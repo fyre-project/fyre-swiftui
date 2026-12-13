@@ -38,9 +38,13 @@ let package = Package(
     ],
     dependencies: [],
     targets: [
+        .binaryTarget(
+            name: "CCraneMock",
+            path: "Vendor/CraneMock.xcframework"
+        ),
         .target(
             name: "FyreBridge",
-            dependencies: [],
+            dependencies: ["CCraneMock"],
             resources: [
                 .copy("PrivacyInfo.xcprivacy"),
             ]

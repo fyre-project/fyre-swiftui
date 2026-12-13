@@ -1,5 +1,5 @@
+import CCraneMock
 import Foundation
-import Synchronization
 
 /// Snapshot of layout, visibility, scroll, and text metrics for a single rendered node.
 public struct FyreNodeGeometry: Sendable, Equatable {
@@ -24,139 +24,24 @@ public struct FyreNodeGeometry: Sendable, Equatable {
     }
 }
 
-/// Lock-protected, actor-agnostic snapshot of rendered node geometry and viewport metrics.
+/// Lock-protected, actor-agnostic snapshot of rendered node geometry and viewport metrics,
+/// backed directly by the shared thread-safe `crane_geometry_t` engine in `CCraneMock`.
 ///
-/// Designed with `Synchronization.Mutex` and zero `@MainActor` isolation so engine threads
-/// (such as a browser layout/JS thread) can read layout boxes and perform hit-testing
-/// synchronously without hopping to the main actor or risking deadlock.
-public final class GeometrySnapshot: Sendable {
-    /// 128-bit monotonic update order `(epoch, sequence)` that provides a total strict weak
-    /// ordering for tie-breaking and sorting without inverting on `UInt64.max` wraparound.
-    private struct UpdateOrder: Sendable, Comparable {
-        var epoch: UInt64
-        var sequence: UInt64
-
-        static let initial = UpdateOrder(epoch: 0, sequence: 1)
-
-        static func < (lhs: UpdateOrder, rhs: UpdateOrder) -> Bool {
-            lhs.epoch < rhs.epoch || (lhs.epoch == rhs.epoch && lhs.sequence < rhs.sequence)
-        }
-
-        mutating func allocateNext() -> UpdateOrder {
-            let current = self
-            if sequence == UInt64.max {
-                sequence = 1
-                epoch &+= 1
-            } else {
-                sequence &+= 1
-            }
-            return current
-        }
-    }
-
-    private struct NodeEntry: Sendable {
-        var frame: FyreRect
-        var isRendered: Bool
-        var zOrder: Int
-        var updateOrder: UpdateOrder
-    }
-
-    private struct HitTarget: Sendable {
-        let id: FyreNodeID
-        let frame: FyreRect
-        let zOrder: Int
-        let updateOrder: UpdateOrder
-    }
-
-    private struct State: Sendable {
-        var nodes: [FyreNodeID: NodeEntry] = [:]
-        var renderedTexts: [FyreNodeID: String] = [:]
-        var scrolls: [FyreNodeID: FyreScrollMetrics] = [:]
-        var viewport: FyreViewportMetrics = FyreViewportMetrics()
-        var nextUpdateOrder: UpdateOrder = .initial
-        var hitTargets: [HitTarget] = []
-        var hitTargetsDirty: Bool = false
-
-        mutating func compactStorageIfNeeded() {
-            Self.compactDictionaryIfNeeded(&nodes)
-            Self.compactDictionaryIfNeeded(&renderedTexts)
-            Self.compactDictionaryIfNeeded(&scrolls)
-            if nodes.isEmpty {
-                hitTargets.removeAll(keepingCapacity: false)
-                hitTargetsDirty = false
-            } else if hitTargets.capacity > max(64, nodes.count * 4) {
-                hitTargets.removeAll(keepingCapacity: false)
-                hitTargetsDirty = true
-            }
-        }
-
-        mutating func rebuildHitTargetsIfNeeded() {
-            guard hitTargetsDirty else {
-                return
-            }
-            hitTargets.removeAll(keepingCapacity: hitTargets.capacity <= max(64, nodes.count * 4))
-            hitTargets.reserveCapacity(nodes.count)
-            for (id, entry) in nodes {
-                guard entry.isRendered, entry.frame.width > 0, entry.frame.height > 0 else {
-                    continue
-                }
-                hitTargets.append(
-                    HitTarget(
-                        id: id,
-                        frame: entry.frame,
-                        zOrder: entry.zOrder,
-                        updateOrder: entry.updateOrder
-                    )
-                )
-            }
-            if hitTargets.isEmpty {
-                hitTargets.removeAll(keepingCapacity: false)
-            } else {
-                hitTargets.sort { lhs, rhs in
-                    if lhs.zOrder != rhs.zOrder {
-                        return lhs.zOrder > rhs.zOrder
-                    }
-                    return lhs.updateOrder > rhs.updateOrder
-                }
-            }
-            hitTargetsDirty = false
-        }
-
-        private static func compactDictionaryIfNeeded<Value>(_ dict: inout [FyreNodeID: Value]) {
-            if dict.isEmpty {
-                if dict.capacity > 0 {
-                    dict.removeAll(keepingCapacity: false)
-                }
-                return
-            }
-            guard dict.capacity > max(64, dict.count * 4) else {
-                return
-            }
-            var compacted: [FyreNodeID: Value] = [:]
-            compacted.reserveCapacity(dict.count)
-            for (key, value) in dict {
-                compacted[key] = value
-            }
-            dict = compacted
-        }
-    }
-
-    private let state: Mutex<State>
+/// Designed with zero `@MainActor` isolation so engine threads (such as a browser layout/JS
+/// thread) can read layout boxes and perform hit-testing synchronously without hopping to the
+/// main actor or risking deadlock.
+public final class GeometrySnapshot: @unchecked Sendable {
+    private let handle: OpaquePointer
 
     public init() {
-        self.state = Mutex(State())
+        guard let ptr = crane_geometry_create() else {
+            fatalError("crane_geometry_create failed to allocate GeometrySnapshot")
+        }
+        self.handle = ptr
     }
 
-    private static func sanitizedFrame(_ frame: FyreRect) -> FyreRect? {
-        guard frame.x.isFinite, frame.y.isFinite, frame.width.isFinite, frame.height.isFinite else {
-            return nil
-        }
-        return FyreRect(
-            x: frame.x,
-            y: frame.y,
-            width: frame.width <= 0 ? 0 : frame.width,
-            height: frame.height <= 0 ? 0 : frame.height
-        )
+    deinit {
+        crane_geometry_destroy(handle)
     }
 
     /// Updates or inserts layout geometry for `nodeID`, preserving any existing scroll metrics.
@@ -170,64 +55,51 @@ public final class GeometrySnapshot: Sendable {
         zOrder: Int = 0,
         renderedText: String? = nil
     ) {
-        guard let sanitized = Self.sanitizedFrame(frame) else {
-            return
-        }
-        state.withLock { state in
-            let wasRendered = state.nodes[nodeID]?.isRendered ?? false
-            let order = state.nextUpdateOrder.allocateNext()
-            state.nodes[nodeID] = NodeEntry(
-                frame: sanitized,
-                isRendered: isRendered,
-                zOrder: zOrder,
-                updateOrder: order
+        let cFrame = crane_rect_t(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+        let emptyScroll = crane_scroll_metrics_t()
+        if let renderedText {
+            withCraneBytes(renderedText) { textBytes in
+                crane_geometry_update_node(
+                    handle,
+                    nodeID,
+                    cFrame,
+                    isRendered,
+                    Int64(zOrder),
+                    false,
+                    emptyScroll,
+                    true,
+                    textBytes
+                )
+            }
+        } else {
+            crane_geometry_update_node(
+                handle,
+                nodeID,
+                cFrame,
+                isRendered,
+                Int64(zOrder),
+                false,
+                emptyScroll,
+                false,
+                crane_bytes_t(ptr: nil, len: 0)
             )
-            if isRendered || wasRendered {
-                state.hitTargetsDirty = true
-            }
-            if let renderedText {
-                state.renderedTexts[nodeID] = renderedText
-            } else if state.renderedTexts.removeValue(forKey: nodeID) != nil {
-                state.compactStorageIfNeeded()
-            }
         }
     }
 
-    /// Batch-updates layout geometry for multiple nodes in a single lock acquisition.
+    /// Batch-updates layout geometry for multiple nodes.
     ///
     /// Entries with non-finite frames are skipped; negative `width` or `height` values are clamped to `0`.
     public func updateNodes(
         _ updates: [(nodeID: FyreNodeID, frame: FyreRect, isRendered: Bool, zOrder: Int, renderedText: String?)]
     ) {
-        guard !updates.isEmpty else {
-            return
-        }
-        state.withLock { state in
-            var removedAnyText = false
-            for update in updates {
-                guard let sanitized = Self.sanitizedFrame(update.frame) else {
-                    continue
-                }
-                let wasRendered = state.nodes[update.nodeID]?.isRendered ?? false
-                let order = state.nextUpdateOrder.allocateNext()
-                state.nodes[update.nodeID] = NodeEntry(
-                    frame: sanitized,
-                    isRendered: update.isRendered,
-                    zOrder: update.zOrder,
-                    updateOrder: order
-                )
-                if update.isRendered || wasRendered {
-                    state.hitTargetsDirty = true
-                }
-                if let renderedText = update.renderedText {
-                    state.renderedTexts[update.nodeID] = renderedText
-                } else if state.renderedTexts.removeValue(forKey: update.nodeID) != nil {
-                    removedAnyText = true
-                }
-            }
-            if removedAnyText {
-                state.compactStorageIfNeeded()
-            }
+        for update in updates {
+            updateNode(
+                update.nodeID,
+                frame: update.frame,
+                isRendered: update.isRendered,
+                zOrder: update.zOrder,
+                renderedText: update.renderedText
+            )
         }
     }
 
@@ -236,77 +108,39 @@ public final class GeometrySnapshot: Sendable {
     /// Negative `contentWidth`, `contentHeight`, `viewportWidth`, and `viewportHeight` extents
     /// are clamped to `0`, while negative `offsetX`/`offsetY` values are preserved for overscroll bounce.
     public func updateScroll(_ nodeID: FyreNodeID, metrics: FyreScrollMetrics) {
-        guard metrics.offsetX.isFinite,
-              metrics.offsetY.isFinite,
-              metrics.contentWidth.isFinite,
-              metrics.contentHeight.isFinite,
-              metrics.viewportWidth.isFinite,
-              metrics.viewportHeight.isFinite else {
-            return
-        }
-        let sanitized = FyreScrollMetrics(
-            offsetX: metrics.offsetX,
-            offsetY: metrics.offsetY,
-            contentWidth: metrics.contentWidth <= 0 ? 0 : metrics.contentWidth,
-            contentHeight: metrics.contentHeight <= 0 ? 0 : metrics.contentHeight,
-            viewportWidth: metrics.viewportWidth <= 0 ? 0 : metrics.viewportWidth,
-            viewportHeight: metrics.viewportHeight <= 0 ? 0 : metrics.viewportHeight
+        let cScroll = crane_scroll_metrics_t(
+            offset_x: metrics.offsetX,
+            offset_y: metrics.offsetY,
+            content_width: metrics.contentWidth,
+            content_height: metrics.contentHeight,
+            viewport_width: metrics.viewportWidth,
+            viewport_height: metrics.viewportHeight
         )
-        state.withLock { state in
-            state.scrolls[nodeID] = sanitized
-        }
+        crane_geometry_update_scroll(handle, nodeID, cScroll)
     }
 
     /// Removes geometry, rendered text, and scroll metrics for a single node.
     public func removeNode(_ nodeID: FyreNodeID) {
-        state.withLock { state in
-            if let removed = state.nodes.removeValue(forKey: nodeID), removed.isRendered {
-                state.hitTargetsDirty = true
-            }
-            state.renderedTexts.removeValue(forKey: nodeID)
-            state.scrolls.removeValue(forKey: nodeID)
-            state.compactStorageIfNeeded()
-        }
+        crane_geometry_remove_node(handle, nodeID)
     }
 
-    /// Removes geometry, rendered text, and scroll metrics for a sequence of node IDs in a single lock acquisition.
+    /// Removes geometry, rendered text, and scroll metrics for a sequence of node IDs.
     ///
-    /// Non-contiguous sequences are materialized before acquiring the lock so lazy or custom sequences
-    /// that inspect this snapshot during iteration cannot deadlock re-entrantly.
+    /// Non-contiguous sequences are materialized before removing so lazy or custom sequences
+    /// that inspect this snapshot during iteration cannot observe mid-removal state or deadlock.
     public func removeNodes<S: Sequence>(_ ids: S) where S.Element == FyreNodeID {
         let handledContiguously: Bool? = ids.withContiguousStorageIfAvailable { buffer in
-            guard !buffer.isEmpty else {
-                return true
-            }
-            state.withLock { state in
-                for id in buffer {
-                    if let removed = state.nodes.removeValue(forKey: id), removed.isRendered {
-                        state.hitTargetsDirty = true
-                    }
-                    state.renderedTexts.removeValue(forKey: id)
-                    state.scrolls.removeValue(forKey: id)
-                }
-                state.compactStorageIfNeeded()
+            for id in buffer {
+                crane_geometry_remove_node(handle, id)
             }
             return true
         }
         if handledContiguously != nil {
             return
         }
-
         let materialized = Array(ids)
-        guard !materialized.isEmpty else {
-            return
-        }
-        state.withLock { state in
-            for id in materialized {
-                if let removed = state.nodes.removeValue(forKey: id), removed.isRendered {
-                    state.hitTargetsDirty = true
-                }
-                state.renderedTexts.removeValue(forKey: id)
-                state.scrolls.removeValue(forKey: id)
-            }
-            state.compactStorageIfNeeded()
+        for id in materialized {
+            crane_geometry_remove_node(handle, id)
         }
     }
 
@@ -315,73 +149,70 @@ public final class GeometrySnapshot: Sendable {
     /// Rejects non-finite metrics as well as non-positive `scaleFactor` or `refreshRateHz`.
     /// Negative `width` or `height` values are clamped to `0`.
     public func updateViewport(_ viewport: FyreViewportMetrics) {
-        guard viewport.width.isFinite,
-              viewport.height.isFinite,
-              viewport.scaleFactor.isFinite,
-              viewport.refreshRateHz.isFinite,
-              viewport.scaleFactor > 0,
-              viewport.refreshRateHz > 0 else {
-            return
-        }
-        let sanitized = FyreViewportMetrics(
-            width: viewport.width <= 0 ? 0 : viewport.width,
-            height: viewport.height <= 0 ? 0 : viewport.height,
-            scaleFactor: viewport.scaleFactor,
-            refreshRateHz: viewport.refreshRateHz
+        let cVP = crane_viewport_metrics_t(
+            width: viewport.width,
+            height: viewport.height,
+            scale_factor: viewport.scaleFactor,
+            refresh_rate_hz: viewport.refreshRateHz
         )
-        state.withLock { state in
-            state.viewport = sanitized
-        }
+        crane_geometry_update_viewport(handle, cVP)
     }
 
     /// Clears all tracked node geometries, rendered texts, and scroll metrics while preserving the current viewport.
     public func reset() {
-        state.withLock { state in
-            state.nodes.removeAll(keepingCapacity: false)
-            state.renderedTexts.removeAll(keepingCapacity: false)
-            state.scrolls.removeAll(keepingCapacity: false)
-            state.hitTargets.removeAll(keepingCapacity: false)
-            state.hitTargetsDirty = false
-            state.nextUpdateOrder = .initial
-        }
+        crane_geometry_reset(handle)
     }
 
     /// Returns the stored layout rectangle for `nodeID`, or `nil` if not tracked.
     public func layoutBox(for nodeID: FyreNodeID) -> FyreRect? {
-        state.withLock { state in
-            state.nodes[nodeID]?.frame
+        var rect = crane_rect_t()
+        guard crane_geometry_get_layout_box(handle, nodeID, &rect) else {
+            return nil
         }
+        return FyreRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
     }
 
     /// Returns client rectangles for `nodeID`, or an empty array when the node is unknown or not rendered.
     public func clientRects(for nodeID: FyreNodeID) -> [FyreRect] {
-        state.withLock { state in
-            guard let entry = state.nodes[nodeID], entry.isRendered else {
-                return []
-            }
-            return [entry.frame]
+        guard crane_geometry_is_rendered(handle, nodeID) else {
+            return []
         }
+        var rect = crane_rect_t()
+        guard crane_geometry_get_layout_box(handle, nodeID, &rect) else {
+            return []
+        }
+        return [FyreRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)]
     }
 
     /// Returns whether `nodeID` is currently marked as rendered.
     public func isRendered(_ nodeID: FyreNodeID) -> Bool {
-        state.withLock { state in
-            state.nodes[nodeID]?.isRendered ?? false
-        }
+        crane_geometry_is_rendered(handle, nodeID)
     }
 
     /// Returns the most recently reported scroll metrics for `nodeID`, if any.
     public func scrollPosition(for nodeID: FyreNodeID) -> FyreScrollMetrics? {
-        state.withLock { state in
-            state.scrolls[nodeID]
+        var scroll = crane_scroll_metrics_t()
+        guard crane_geometry_get_scroll(handle, nodeID, &scroll) else {
+            return nil
         }
+        return FyreScrollMetrics(
+            offsetX: scroll.offset_x,
+            offsetY: scroll.offset_y,
+            contentWidth: scroll.content_width,
+            contentHeight: scroll.content_height,
+            viewportWidth: scroll.viewport_width,
+            viewportHeight: scroll.viewport_height
+        )
     }
 
     /// Returns the most recently reported rendered text for `nodeID`, if any.
     public func renderedText(for nodeID: FyreNodeID) -> String? {
-        state.withLock { state in
-            state.renderedTexts[nodeID]
+        var owned = crane_owned_bytes_t()
+        guard crane_geometry_get_rendered_text(handle, nodeID, &owned) else {
+            return nil
         }
+        defer { crane_bytes_free(owned) }
+        return craneOwnedBytesToString(owned)
     }
 
     /// Performs synchronous point hit-testing across all rendered nodes.
@@ -389,31 +220,26 @@ public final class GeometrySnapshot: Sendable {
     /// Returns the node with the highest `zOrder` whose frame contains `(x, y)`, breaking ties
     /// in favor of the most recently updated node.
     public func hitTest(x: Double, y: Double) -> FyreNodeID? {
-        guard x.isFinite, y.isFinite else {
+        var outNodeID: crane_node_id = 0
+        guard crane_geometry_hit_test(handle, x, y, &outNodeID) else {
             return nil
         }
-        return state.withLock { state in
-            state.rebuildHitTargetsIfNeeded()
-            for target in state.hitTargets {
-                if target.frame.contains(x: x, y: y) {
-                    return target.id
-                }
-            }
-            return nil
-        }
+        return outNodeID
     }
 
     /// Returns the current viewport metrics.
     public func viewport() -> FyreViewportMetrics {
-        state.withLock { state in
-            state.viewport
-        }
+        let vp = crane_geometry_get_viewport(handle)
+        return FyreViewportMetrics(
+            width: vp.width,
+            height: vp.height,
+            scaleFactor: vp.scale_factor,
+            refreshRateHz: vp.refresh_rate_hz
+        )
     }
 
     /// Number of nodes currently tracked with layout geometry.
     public var trackedNodeCount: Int {
-        state.withLock { state in
-            state.nodes.count
-        }
+        Int(crane_geometry_tracked_count(handle))
     }
 }

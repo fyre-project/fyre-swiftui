@@ -1,3 +1,4 @@
+import CCraneMock
 import Foundation
 #if os(iOS)
 import Synchronization
@@ -388,14 +389,19 @@ public struct FyreClientProfile: Sendable, Equatable {
         return pairs
     }
 
-    /// RFC 9110 serialized `Accept` header value, quoting any parameter values containing
-    /// non-token characters (such as `/` in `tz="America/New_York"`).
+    /// RFC 9110 serialized `Accept` header value, delegated to `crane_accept_format` in `CCraneMock`.
     public var acceptHeaderValue: String {
-        var result = FyreMediaType.swiftUIVML
-        for (key, value) in orderedParameters {
-            result += "; \(key)=\(Self.encodeRFC9110ParamValue(value))"
+        var encoder = CraneWireEncoder(capacity: 256)
+        encoder.writeClientProfile(self)
+        var outHeader = crane_owned_bytes_t()
+        let status = withCraneBytes(encoder.bytes) { wireBytes in
+            crane_accept_format(wireBytes, &outHeader)
         }
-        return result
+        defer { crane_bytes_free(outHeader) }
+        guard status == CRANE_MOCK_OK else {
+            return FyreMediaType.swiftUIVML
+        }
+        return craneOwnedBytesToString(outHeader)
     }
 
     /// Canonical BCP 47 calendar identifier.
@@ -439,38 +445,6 @@ public struct FyreClientProfile: Sendable, Equatable {
         }
         return String(format: "%.2g", scale)
     }
-
-    /// Encodes a parameter value as an RFC 9110 `token` when safe, or a `quoted-string` otherwise.
-    static func encodeRFC9110ParamValue(_ value: String) -> String {
-        guard !value.isEmpty, value.utf8.allSatisfy(isRFC9110TokenByte) else {
-            var escaped = "\""
-            for scalar in value.unicodeScalars {
-                if scalar == "\\" || scalar == "\"" {
-                    escaped.append("\\")
-                }
-                escaped.unicodeScalars.append(scalar)
-            }
-            escaped.append("\"")
-            return escaped
-        }
-        return value
-    }
-
-    /// RFC 9110 §5.6.2 `tchar` byte check.
-    private static func isRFC9110TokenByte(_ byte: UInt8) -> Bool {
-        switch byte {
-        case UInt8(ascii: "0")...UInt8(ascii: "9"),
-             UInt8(ascii: "A")...UInt8(ascii: "Z"),
-             UInt8(ascii: "a")...UInt8(ascii: "z"),
-             UInt8(ascii: "!"), UInt8(ascii: "#"), UInt8(ascii: "$"), UInt8(ascii: "%"),
-             UInt8(ascii: "&"), UInt8(ascii: "'"), UInt8(ascii: "*"), UInt8(ascii: "+"),
-             UInt8(ascii: "-"), UInt8(ascii: "."), UInt8(ascii: "^"), UInt8(ascii: "_"),
-             UInt8(ascii: "`"), UInt8(ascii: "|"), UInt8(ascii: "~"):
-            return true
-        default:
-            return false
-        }
-    }
 }
 
 // MARK: - RFC 9110 Accept Header Parser
@@ -498,76 +472,56 @@ public struct FyreAcceptHeader: Sendable, Equatable {
         self.profile = profile
     }
 
-    /// Parses an RFC 9110 `Accept` header string, selecting the highest-priority
-    /// `text/swiftui+vml` (or legacy `application/swiftui+vml`) media range and
-    /// hydrating a typed ``FyreClientProfile`` from its semicolon-delimited parameters.
+    /// Parses an RFC 9110 `Accept` header string via `crane_accept_parse_detailed` in `CCraneMock`,
+    /// selecting the highest-priority `text/swiftui+vml` (or legacy `application/swiftui+vml`)
+    /// media range and hydrating a typed ``FyreClientProfile`` from its parameters.
     public static func parse(
         _ header: String,
         fallbackProfile: FyreClientProfile = FyreClientProfile(target: .ios, osVersion: "18.0")
     ) -> FyreAcceptHeader? {
-        let ranges = splitRespectingQuotes(header, separator: ",")
-        var best: FyreAcceptHeader?
-
-        for rawRange in ranges {
-            let trimmedRange = rawRange.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmedRange.isEmpty else { continue }
-
-            let parts = splitRespectingQuotes(trimmedRange, separator: ";")
-            guard let first = parts.first else { continue }
-            let mediaType = first.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-
-            guard mediaType == FyreMediaType.swiftUIVML
-                || mediaType == FyreMediaType.legacyApplicationSwiftUIVML
-            else {
-                continue
-            }
-
-            var params: [String: String] = [:]
-            var quality: Double = 1.0
-
-            for rawParam in parts.dropFirst() {
-                guard let eqIdx = rawParam.firstIndex(of: "=") else { continue }
-                let key = rawParam[..<eqIdx].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                let rawVal = rawParam[rawParam.index(after: eqIdx)...].trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !key.isEmpty else { continue }
-                let decoded = decodeRFC9110ParamValue(rawVal)
-                if key == "q" {
-                    if let q = Double(decoded), q.isFinite {
-                        quality = min(max(0.0, q), 1.0)
-                    }
-                } else {
-                    params[key] = decoded
-                }
-            }
-
-            guard quality > 0 else { continue }
-
-            let profile = hydrateProfile(from: params, fallback: fallbackProfile)
-            let candidate = FyreAcceptHeader(
-                rawHeader: header,
-                mediaType: mediaType,
-                quality: quality,
-                parameters: params,
-                profile: profile
-            )
-
-            if let currentBest = best {
-                if candidate.quality > currentBest.quality
-                    || (candidate.quality == currentBest.quality
-                        && candidate.mediaType == FyreMediaType.swiftUIVML
-                        && currentBest.mediaType != FyreMediaType.swiftUIVML)
-                {
-                    best = candidate
-                }
-            } else {
-                best = candidate
+        var outWire = crane_owned_bytes_t()
+        var quality: Double = 1.0
+        let status = withCraneBytes(header) { headerBytes in
+            withCraneBytes("swiftui") { dialectBytes in
+                crane_accept_parse_detailed(headerBytes, dialectBytes, &outWire, &quality)
             }
         }
-
-        return best
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK else {
+            return nil
+        }
+        var decoder = CraneWireDecoder(owned: outWire)
+        guard let wireProfile = try? decoder.readWireClientProfile() else {
+            return nil
+        }
+        var params: [String: String] = [:]
+        params.reserveCapacity(wireProfile.params.count)
+        for (key, value) in wireProfile.params {
+            params[key] = value
+        }
+        let profile = hydrateProfile(from: params, fallback: fallbackProfile)
+        return FyreAcceptHeader(
+            rawHeader: header,
+            mediaType: wireProfile.mediaType,
+            quality: quality,
+            parameters: params,
+            profile: profile
+        )
     }
 
-    private static func hydrateProfile(
+    static func hydrateProfile(
+        from wireProfile: CraneWireClientProfile,
+        fallback: FyreClientProfile = FyreClientProfile(target: .ios, osVersion: "18.0")
+    ) -> FyreClientProfile {
+        var params: [String: String] = [:]
+        params.reserveCapacity(wireProfile.params.count)
+        for (key, value) in wireProfile.params {
+            params[key.lowercased()] = value
+        }
+        return hydrateProfile(from: params, fallback: fallback)
+    }
+
+    static func hydrateProfile(
         from params: [String: String],
         fallback: FyreClientProfile
     ) -> FyreClientProfile {
@@ -630,59 +584,5 @@ public struct FyreAcceptHeader: Sendable, Equatable {
             measurementSystem: measure,
             hourCycle: hourCycle
         )
-    }
-
-    private static func splitRespectingQuotes(_ input: String, separator: Character) -> [String] {
-        var result: [String] = []
-        var current = ""
-        var inQuotes = false
-        var escaped = false
-
-        for ch in input {
-            if escaped {
-                current.append(ch)
-                escaped = false
-                continue
-            }
-            if ch == "\\" && inQuotes {
-                current.append(ch)
-                escaped = true
-                continue
-            }
-            if ch == "\"" {
-                inQuotes.toggle()
-                current.append(ch)
-                continue
-            }
-            if ch == separator && !inQuotes {
-                result.append(current)
-                current = ""
-                continue
-            }
-            current.append(ch)
-        }
-        result.append(current)
-        return result
-    }
-
-    private static func decodeRFC9110ParamValue(_ raw: String) -> String {
-        guard raw.count >= 2, raw.first == "\"", raw.last == "\"" else {
-            return raw
-        }
-        let inner = raw.dropFirst().dropLast()
-        var decoded = ""
-        decoded.reserveCapacity(inner.count)
-        var escaped = false
-        for ch in inner {
-            if escaped {
-                decoded.append(ch)
-                escaped = false
-            } else if ch == "\\" {
-                escaped = true
-            } else {
-                decoded.append(ch)
-            }
-        }
-        return decoded
     }
 }

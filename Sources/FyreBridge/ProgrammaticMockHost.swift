@@ -1,3 +1,4 @@
+import CCraneMock
 import Foundation
 import Synchronization
 
@@ -13,11 +14,10 @@ public enum ProgrammaticMockHostError: Error, Sendable, Equatable, CustomStringC
     }
 }
 
-/// Tier 1 deterministic mock implementation of ``FyreEngineHost`` for unit and integration tests.
-///
-/// Records every incoming host call behind a `Synchronization.Mutex` and provides synchronous
-/// helper methods to drive delegate callbacks deterministically from any thread or actor.
-public final class ProgrammaticMockHost: FyreEngineHost, Sendable {
+/// Tier 1 deterministic mock implementation of ``FyreEngineHost`` for unit and integration tests,
+/// backed by the shared Zig `crane-mock` engine (`CRANE_HOST_MODE_PROGRAMMATIC`) for thread-safe
+/// tab lifecycle, monotonic sequence allocation, FIFO event delivery, and recording queries.
+public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     public struct RecordedInput: Sendable, Equatable {
         public let tabID: FyreTabID
         public let event: FyreInputEvent
@@ -55,129 +55,6 @@ public final class ProgrammaticMockHost: FyreEngineHost, Sendable {
         }
     }
 
-    private enum DeliveryEvent: Sendable {
-        case commit(RenderCommit)
-        case navigation(FyreNavigationEvent)
-        case dialog(FyreDialogRequest)
-        case console(level: FyreConsoleLevel, message: String)
-        case navigationFailure(tabID: FyreTabID, failure: FyreNavigationFailure)
-        case connectionState(tabID: FyreTabID, state: FyreConnectionState)
-        case fontFace(FyreFontFacePayload)
-
-        var tabID: FyreTabID? {
-            switch self {
-            case let .commit(commit):
-                return commit.tabID
-            case let .navigation(event):
-                return event.tabID
-            case let .dialog(request):
-                return request.tabID
-            case .console, .fontFace:
-                return nil
-            case let .navigationFailure(tabID, _):
-                return tabID
-            case let .connectionState(tabID, _):
-                return tabID
-            }
-        }
-    }
-
-    /// Ring-buffer FIFO queue that immediately nils dequeued slots, compacts oversized idle buffers,
-    /// and returns purged/evicted elements so callers can release them outside `Mutex`.
-    private struct DeliveryQueue: Sendable {
-        private static let retainedIdleCapacity = 64
-
-        private var storage: [DeliveryEvent?] = []
-        private var head: Int = 0
-        private var count: Int = 0
-
-        mutating func enqueue(_ event: DeliveryEvent) {
-            if count == storage.count {
-                grow()
-            }
-            let tailIndex = (head + count) & (storage.count - 1)
-            storage[tailIndex] = event
-            count += 1
-        }
-
-        mutating func dequeue() -> DeliveryEvent? {
-            guard count > 0 else {
-                compactIfIdle()
-                return nil
-            }
-            let event = storage[head]
-            storage[head] = nil
-            head = (head + 1) & (storage.count - 1)
-            count -= 1
-            if count == 0 {
-                compactIfIdle()
-            }
-            return event
-        }
-
-        mutating func purge(where shouldPurge: (DeliveryEvent) -> Bool) -> [DeliveryEvent] {
-            guard count > 0 else {
-                return []
-            }
-            let capacity = storage.count
-            let mask = capacity - 1
-            var purged: [DeliveryEvent] = []
-            var writeOffset = 0
-            for readOffset in 0..<count {
-                let readIndex = (head + readOffset) & mask
-                guard let item = storage[readIndex] else { continue }
-                if shouldPurge(item) {
-                    purged.append(item)
-                    storage[readIndex] = nil
-                } else {
-                    if writeOffset != readOffset {
-                        let writeIndex = (head + writeOffset) & mask
-                        storage[writeIndex] = item
-                        storage[readIndex] = nil
-                    }
-                    writeOffset += 1
-                }
-            }
-            count = writeOffset
-            if count == 0 {
-                compactIfIdle()
-            }
-            return purged
-        }
-
-        mutating func removeAllReturningEvicted() -> [DeliveryEvent?] {
-            let evicted = storage
-            storage = []
-            head = 0
-            count = 0
-            return evicted
-        }
-
-        private mutating func compactIfIdle() {
-            guard count == 0 else { return }
-            head = 0
-            if storage.count > Self.retainedIdleCapacity {
-                storage.removeAll(keepingCapacity: false)
-            }
-        }
-
-        private mutating func grow() {
-            let oldCapacity = storage.count
-            let newCapacity = oldCapacity == 0 ? 16 : oldCapacity * 2
-            var next = [DeliveryEvent?](repeating: nil, count: newCapacity)
-            if oldCapacity > 0 {
-                let mask = oldCapacity - 1
-                for index in 0..<count {
-                    let sourceIndex = (head + index) & mask
-                    next[index] = storage[sourceIndex]
-                    storage[sourceIndex] = nil
-                }
-            }
-            storage = next
-            head = 0
-        }
-    }
-
     public enum LifecycleEvent: Sendable, Equatable {
         case hostStart
         case devToolsStart(FyreDevToolsOptions)
@@ -185,68 +62,123 @@ public final class ProgrammaticMockHost: FyreEngineHost, Sendable {
         case hostShutdown
     }
 
-    private struct State: Sendable {
+    private struct SwiftState: Sendable {
         weak var delegate: (any FyreHostDelegate)?
         var customImageResourceFetcher: (any FyreImageResourceFetcher)?
         var customFontResourceFetcher: (any FyreFontResourceFetcher)?
         var stubDevToolsInfo: FyreDevToolsInfo?
         var stubDevToolsStartError: (any Error)?
-        var isStarted: Bool = false
         var isShutdown: Bool = false
-        var nextTabID: FyreTabID = 1
-        var openTabs: [FyreTabID] = []
+
         var openTabSet: Set<FyreTabID> = []
         var initialURLs: [FyreTabID: URL] = [:]
         var geometrySnapshots: [FyreTabID: GeometrySnapshot] = [:]
-        var nextSequenceByTab: [FyreTabID: UInt64] = [:]
         var visibilityByTab: [FyreTabID: Bool] = [:]
         var viewportByTab: [FyreTabID: FyreViewportMetrics] = [:]
         var cssEnvByTab: [FyreTabID: FyreCSSEnv] = [:]
 
-        var recordedInputs: [RecordedInput] = []
-        var recordedNavigations: [RecordedNavigation] = []
-        var recordedDialogResponses: [RecordedDialogResponse] = []
         var recordedDevToolsStarts: [FyreDevToolsOptions] = []
         var devToolsStopCount: Int = 0
         var lifecycleTrace: [LifecycleEvent] = []
-        var resyncRequestCount: Int = 0
-        var layoutUpdateCount: Int = 0
-        var preferencesHistory: [FyreUserPreferences] = []
-        var clientProfileHistory: [FyreClientProfile] = []
-        var recordedReachabilityStates: [FyreReachabilityState] = []
         var dialectCapabilities: FyreDialectCapabilities?
         var dialectCapabilitiesUpdateCount: Int = 0
-        var memoryPressureEvents: [FyreMemoryPressureLevel] = []
-        var flushStorageCount: Int = 0
         var registeredCapabilities: [String: any FyreCapabilityProvider] = [:]
 
-        var pendingDeliveries = DeliveryQueue()
-        var isDelivering: Bool = false
+        // Baselines for resetRecordings() over Zig's append-only recording buffers.
+        var inputsBaseline: Int = 0
+        var navsBaseline: Int = 0
+        var dialogsBaseline: Int = 0
+        var profilesBaseline: Int = 0
+        var reachabilityBaseline: Int = 0
+        var prefsBaseline: Int = 0
+        var memoryBaseline: Int = 0
+        var resyncBaseline: UInt64 = 0
+        var layoutBaseline: UInt64 = 0
+        var flushBaseline: UInt64 = 0
+        var profileHistoryCache: [FyreClientProfile] = []
     }
 
-    private let state: Mutex<State>
+    private static let fallbackURL = URL(string: "about:blank")!
+
+    private let handle: OpaquePointer
+    private let swiftState: Mutex<SwiftState>
+
+    private static let cEventCallback: crane_mock_event_fn = { ctx, kind, tabID, payload in
+        guard let ctx else { return }
+        let host = Unmanaged<ProgrammaticMockHost>.fromOpaque(ctx).takeUnretainedValue()
+        guard let delegate = host.swiftState.withLock({ $0.delegate }) else { return }
+        var decoder = CraneWireDecoder(bytes: payload)
+
+        switch kind {
+        case UInt32(CRANE_EVENT_RENDER_COMMIT.rawValue):
+            if let commit = try? decoder.readRenderCommit() {
+                delegate.hostDidEmitCommit(commit)
+            }
+        case UInt32(CRANE_EVENT_NAVIGATION.rawValue):
+            if let nav = try? decoder.readNavigationEvent() {
+                delegate.hostDidEmitNavigation(nav)
+            }
+        case UInt32(CRANE_EVENT_DIALOG_REQUEST.rawValue):
+            if let req = try? decoder.readDialogRequest() {
+                delegate.hostDidRequestDialog(req)
+            }
+        case UInt32(CRANE_EVENT_CONSOLE.rawValue):
+            if let (level, message) = try? decoder.readConsolePayload() {
+                delegate.hostDidEmitConsole(level: level, message: message)
+            }
+        case UInt32(CRANE_EVENT_NAVIGATION_FAILURE.rawValue):
+            if let (failTabID, failure) = try? decoder.readNavigationFailure() {
+                delegate.hostDidFailNavigation(tabID: failTabID, failure: failure)
+            }
+        case UInt32(CRANE_EVENT_CONNECTION_STATE.rawValue):
+            if let connState = try? decoder.readConnectionState() {
+                delegate.hostDidChangeConnectionState(tabID: tabID, state: connState)
+            }
+        case UInt32(CRANE_EVENT_FONT_FACE.rawValue):
+            if let ff = try? decoder.readFontFacePayload() {
+                delegate.hostDidDeclareFontFace(ff)
+            }
+        default:
+            break
+        }
+    }
 
     public init() {
-        self.state = Mutex(State())
+        self.swiftState = Mutex(SwiftState())
+
+        let created: OpaquePointer? = withCraneBytes("swiftui") { dialectBytes in
+            var opts = crane_mock_host_options_t(
+                struct_size: UInt32(MemoryLayout<crane_mock_host_options_t>.size),
+                mode: UInt32(CRANE_HOST_MODE_PROGRAMMATIC.rawValue),
+                dialect: dialectBytes,
+                on_event: nil,
+                event_ctx: nil
+            )
+            return crane_mock_host_create(&opts)
+        }
+        guard let ptr = created else {
+            fatalError("crane_mock_host_create failed to allocate ProgrammaticMockHost")
+        }
+        self.handle = ptr
+        crane_mock_host_set_delegate(handle, Self.cEventCallback, Unmanaged.passUnretained(self).toOpaque())
+    }
+
+    deinit {
+        crane_mock_host_set_delegate(handle, nil, nil)
+        crane_mock_host_destroy(handle)
     }
 
     // MARK: - FyreEngineHost
 
     public var delegate: (any FyreHostDelegate)? {
-        get {
-            state.withLock { $0.delegate }
-        }
-        set {
-            state.withLock { $0.delegate = newValue }
-        }
+        get { swiftState.withLock { $0.delegate } }
+        set { swiftState.withLock { $0.delegate = newValue } }
     }
 
     public var imageResourceFetcher: (any FyreImageResourceFetcher)? {
-        get {
-            state.withLock { $0.customImageResourceFetcher }
-        }
+        get { swiftState.withLock { $0.customImageResourceFetcher } }
         set {
-            let evicted: (any FyreImageResourceFetcher)? = state.withLock { state in
+            let evicted: (any FyreImageResourceFetcher)? = swiftState.withLock { state in
                 let old = state.customImageResourceFetcher
                 state.customImageResourceFetcher = newValue
                 return old
@@ -256,11 +188,9 @@ public final class ProgrammaticMockHost: FyreEngineHost, Sendable {
     }
 
     public var fontResourceFetcher: (any FyreFontResourceFetcher)? {
-        get {
-            state.withLock { $0.customFontResourceFetcher }
-        }
+        get { swiftState.withLock { $0.customFontResourceFetcher } }
         set {
-            let evicted: (any FyreFontResourceFetcher)? = state.withLock { state in
+            let evicted: (any FyreFontResourceFetcher)? = swiftState.withLock { state in
                 let old = state.customFontResourceFetcher
                 state.customFontResourceFetcher = newValue
                 return old
@@ -270,23 +200,23 @@ public final class ProgrammaticMockHost: FyreEngineHost, Sendable {
     }
 
     public func setStubDevToolsInfo(_ info: FyreDevToolsInfo?) {
-        state.withLock { $0.stubDevToolsInfo = info }
+        swiftState.withLock { $0.stubDevToolsInfo = info }
     }
 
     public func setStubDevToolsStartError(_ error: (any Error)?) {
-        state.withLock { $0.stubDevToolsStartError = error }
+        swiftState.withLock { $0.stubDevToolsStartError = error }
     }
 
     public func start() async throws {
-        state.withLock { state in
-            state.isStarted = true
+        swiftState.withLock { state in
             state.isShutdown = false
             state.lifecycleTrace.append(.hostStart)
         }
+        _ = crane_mock_host_start(handle)
     }
 
     public func startDevTools(_ options: FyreDevToolsOptions) async throws -> FyreDevToolsInfo? {
-        try state.withLock { state in
+        try swiftState.withLock { state in
             guard !state.isShutdown else {
                 throw ProgrammaticMockHostError.hostShutDown
             }
@@ -313,215 +243,226 @@ public final class ProgrammaticMockHost: FyreEngineHost, Sendable {
     }
 
     public func stopDevTools() async {
-        state.withLock { state in
+        swiftState.withLock { state in
             state.devToolsStopCount += 1
             state.lifecycleTrace.append(.devToolsStop)
         }
     }
 
     public func shutdown() async {
-        let evicted: (
-            [FyreTabID: GeometrySnapshot],
-            [String: any FyreCapabilityProvider],
-            [DeliveryEvent?]
-        ) = state.withLock { state in
-            state.isStarted = false
+        let evicted: ([FyreTabID: GeometrySnapshot], [String: any FyreCapabilityProvider]) = swiftState.withLock { state in
             state.isShutdown = true
             state.lifecycleTrace.append(.hostShutdown)
-            state.openTabs.removeAll()
             state.openTabSet.removeAll()
             state.initialURLs.removeAll()
-            let oldGeometries = state.geometrySnapshots
+            let oldGeoms = state.geometrySnapshots
             state.geometrySnapshots = [:]
-            state.nextSequenceByTab.removeAll()
             state.visibilityByTab.removeAll()
             state.viewportByTab.removeAll()
             state.cssEnvByTab.removeAll()
-            let oldCapabilities = state.registeredCapabilities
+            let oldCaps = state.registeredCapabilities
             state.registeredCapabilities = [:]
-            let oldDeliveries = state.pendingDeliveries.removeAllReturningEvicted()
-            return (oldGeometries, oldCapabilities, oldDeliveries)
+            return (oldGeoms, oldCaps)
         }
+        crane_mock_host_shutdown(handle)
         withExtendedLifetime(evicted) {}
     }
 
     public func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
-        let (tabID, replacedGeometry): (FyreTabID, GeometrySnapshot?) = try state.withLock { state in
-            guard !state.isShutdown else {
-                throw ProgrammaticMockHostError.hostShutDown
+        var tabID: crane_tab_id = 0
+        let status: crane_mock_status
+        if let initialURL {
+            status = withCraneBytes(initialURL.absoluteString) { urlBytes in
+                crane_mock_host_create_tab(handle, urlBytes, &tabID)
             }
-            var candidate = state.nextTabID == 0 ? 1 : state.nextTabID
-            while state.openTabSet.contains(candidate) {
-                candidate = candidate == UInt64.max ? 1 : candidate &+ 1
-            }
-            state.nextTabID = candidate == UInt64.max ? 1 : candidate &+ 1
-            state.openTabs.append(candidate)
-            state.openTabSet.insert(candidate)
+        } else {
+            status = crane_mock_host_create_tab(handle, crane_bytes_t(ptr: nil, len: 0), &tabID)
+        }
+        if status == CRANE_MOCK_ERR_SHUTDOWN {
+            throw ProgrammaticMockHostError.hostShutDown
+        }
+        guard status == CRANE_MOCK_OK else {
+            throw ProgrammaticMockHostError.hostShutDown
+        }
+
+        let replacedGeometry: GeometrySnapshot? = swiftState.withLock { state in
+            state.openTabSet.insert(tabID)
             if let initialURL {
-                state.initialURLs[candidate] = initialURL
+                state.initialURLs[tabID] = initialURL
             }
-            let previousGeometry = state.geometrySnapshots.updateValue(geometry, forKey: candidate)
-            state.nextSequenceByTab[candidate] = 1
-            return (candidate, previousGeometry)
+            return state.geometrySnapshots.updateValue(geometry, forKey: tabID)
         }
         withExtendedLifetime(replacedGeometry) {}
         return tabID
     }
 
     public func closeTab(_ tabID: FyreTabID) async {
-        let evicted: (GeometrySnapshot?, [DeliveryEvent]) = state.withLock { state in
-            state.openTabs.removeAll { $0 == tabID }
+        let evictedGeometry: GeometrySnapshot? = swiftState.withLock { state in
             state.openTabSet.remove(tabID)
             state.initialURLs.removeValue(forKey: tabID)
-            let oldGeometry = state.geometrySnapshots.removeValue(forKey: tabID)
-            state.nextSequenceByTab.removeValue(forKey: tabID)
             state.visibilityByTab.removeValue(forKey: tabID)
             state.viewportByTab.removeValue(forKey: tabID)
             state.cssEnvByTab.removeValue(forKey: tabID)
-            let purgedDeliveries = state.pendingDeliveries.purge { $0.tabID == tabID }
-            return (oldGeometry, purgedDeliveries)
+            return state.geometrySnapshots.removeValue(forKey: tabID)
         }
-        withExtendedLifetime(evicted) {}
+        crane_mock_host_close_tab(handle, tabID)
+        withExtendedLifetime(evictedGeometry) {}
     }
 
     public func navigate(tabID: FyreTabID, url: URL) async {
-        state.withLock { state in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
-            state.recordedNavigations.append(RecordedNavigation(tabID: tabID, action: .navigate(url: url)))
+        withCraneBytes(url.absoluteString) { urlBytes in
+            crane_mock_host_navigate(handle, tabID, urlBytes)
         }
     }
 
     public func reload(tabID: FyreTabID) async {
-        state.withLock { state in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
-            state.recordedNavigations.append(RecordedNavigation(tabID: tabID, action: .reload))
-        }
+        crane_mock_host_reload(handle, tabID)
     }
 
     public func goBack(tabID: FyreTabID) async {
-        state.withLock { state in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
-            state.recordedNavigations.append(RecordedNavigation(tabID: tabID, action: .goBack))
-        }
+        crane_mock_host_go_history(handle, tabID, -1)
     }
 
     public func goForward(tabID: FyreTabID) async {
-        state.withLock { state in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
-            state.recordedNavigations.append(RecordedNavigation(tabID: tabID, action: .goForward))
-        }
+        crane_mock_host_go_history(handle, tabID, 1)
     }
 
     public func requestResync(tabID: FyreTabID) async {
-        state.withLock { state in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
-            state.resyncRequestCount += 1
-        }
+        crane_mock_host_request_resync(handle, tabID)
     }
 
     public func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {
-        state.withLock { state in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
-            state.recordedInputs.append(RecordedInput(tabID: tabID, event: event))
+        var encoder = CraneWireEncoder(capacity: 128)
+        encoder.writeInputEvent(event)
+        withCraneBytes(encoder.bytes) { inputBytes in
+            crane_mock_host_dispatch_input(handle, tabID, inputBytes)
         }
     }
 
     public func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {
-        state.withLock { state in
-            guard !state.isShutdown else { return }
-            state.recordedDialogResponses.append(
-                RecordedDialogResponse(requestID: requestID, response: response)
-            )
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeDialogResponse(response)
+        withCraneBytes(encoder.bytes) { respBytes in
+            crane_mock_host_respond_dialog(handle, requestID, respBytes)
         }
     }
 
     public func notifyLayoutUpdated(tabID: FyreTabID) async {
-        state.withLock { state in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
-            state.layoutUpdateCount += 1
-        }
+        crane_mock_host_notify_layout_updated(handle, tabID)
     }
 
     public func setVisibility(tabID: FyreTabID, visible: Bool) async {
-        state.withLock { state in
+        swiftState.withLock { state in
             guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
             state.visibilityByTab[tabID] = visible
         }
+        crane_mock_host_set_visibility(handle, tabID, visible)
     }
 
     public func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {
-        state.withLock { state in
+        swiftState.withLock { state in
             guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
             state.viewportByTab[tabID] = metrics
         }
+        let cVP = crane_viewport_metrics_t(
+            width: metrics.width,
+            height: metrics.height,
+            scale_factor: metrics.scaleFactor,
+            refresh_rate_hz: metrics.refreshRateHz
+        )
+        crane_mock_host_set_viewport(handle, tabID, cVP)
     }
 
     public func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {
-        state.withLock { state in
+        swiftState.withLock { state in
             guard !state.isShutdown, state.openTabSet.contains(tabID) else { return }
             state.cssEnvByTab[tabID] = env
+        }
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeCSSEnv(env)
+        withCraneBytes(encoder.bytes) { envBytes in
+            crane_mock_host_set_css_env(handle, tabID, envBytes)
         }
     }
 
     public func setPreferences(_ preferences: FyreUserPreferences) async {
-        state.withLock { state in
-            guard !state.isShutdown else { return }
-            state.preferencesHistory.append(preferences)
+        var encoder = CraneWireEncoder(capacity: 16)
+        encoder.writeUserPreferences(preferences)
+        withCraneBytes(encoder.bytes) { prefsBytes in
+            crane_mock_host_set_preferences(handle, prefsBytes)
         }
     }
 
     public func setClientProfile(_ profile: FyreClientProfile) async {
-        state.withLock { state in
-            guard !state.isShutdown else { return }
-            state.clientProfileHistory.append(profile)
+        let shouldRecord = swiftState.withLock { state -> Bool in
+            guard !state.isShutdown else { return false }
+            state.profileHistoryCache.append(profile)
+            return true
+        }
+        guard shouldRecord else { return }
+        var encoder = CraneWireEncoder(capacity: 256)
+        encoder.writeClientProfile(profile)
+        withCraneBytes(encoder.bytes) { profBytes in
+            crane_mock_host_set_client_profile(handle, profBytes)
         }
     }
 
     public func setNetworkReachability(_ reachability: FyreReachabilityState) async {
-        state.withLock { state in
-            guard !state.isShutdown else { return }
-            state.recordedReachabilityStates.append(reachability)
+        var encoder = CraneWireEncoder(capacity: 32)
+        encoder.writeReachability(reachability)
+        withCraneBytes(encoder.bytes) { reachBytes in
+            crane_mock_host_set_network_reachability(handle, reachBytes)
         }
     }
 
     public func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {
-        state.withLock { state in
-            guard !state.isShutdown else { return }
-            state.memoryPressureEvents.append(level)
-        }
+        let raw: UInt8 = (level == .critical) ? 1 : 0
+        crane_mock_host_notify_memory_pressure(handle, raw)
     }
 
     public func flushStorage() async {
-        state.withLock { state in
-            guard !state.isShutdown else { return }
-            state.flushStorageCount += 1
-        }
+        crane_mock_host_flush_storage(handle)
     }
 
     public func registerCapability(_ provider: any FyreCapabilityProvider) async {
         let capabilityID = provider.capabilityID
-        let evicted: (any FyreCapabilityProvider)? = state.withLock { state in
-            guard !state.isShutdown else { return nil }
-            return state.registeredCapabilities.updateValue(provider, forKey: capabilityID)
+        let (stored, evicted): (Bool, (any FyreCapabilityProvider)?) = swiftState.withLock { state in
+            guard !state.isShutdown else { return (false, nil) }
+            return (true, state.registeredCapabilities.updateValue(provider, forKey: capabilityID))
+        }
+        if stored {
+            withCraneBytes(capabilityID) { idBytes in
+                crane_mock_host_register_capability_id(handle, idBytes)
+            }
         }
         withExtendedLifetime(evicted) {}
     }
 
     public func unregisterCapability(id: String) async {
-        let evicted: (any FyreCapabilityProvider)? = state.withLock { state in
-            guard !state.isShutdown else { return nil }
-            return state.registeredCapabilities.removeValue(forKey: id)
+        let (shouldUnregister, evicted): (Bool, (any FyreCapabilityProvider)?) = swiftState.withLock { state in
+            guard !state.isShutdown else { return (false, nil) }
+            return (true, state.registeredCapabilities.removeValue(forKey: id))
+        }
+        if shouldUnregister {
+            withCraneBytes(id) { idBytes in
+                crane_mock_host_unregister_capability_id(handle, idBytes)
+            }
         }
         withExtendedLifetime(evicted) {}
     }
 
     public func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async {
-        let evicted: FyreDialectCapabilities? = state.withLock { state in
+        let evicted: FyreDialectCapabilities? = swiftState.withLock { state in
             guard !state.isShutdown else { return nil }
             let previous = state.dialectCapabilities
             state.dialectCapabilities = capabilities
             state.dialectCapabilitiesUpdateCount += 1
             return previous
+        }
+        var encoder = CraneWireEncoder(capacity: 512)
+        encoder.writeDialectCapabilities(capabilities)
+        withCraneBytes(encoder.bytes) { capsBytes in
+            crane_mock_host_set_dialect_capabilities(handle, capsBytes, nil, nil, nil)
         }
         withExtendedLifetime(evicted) {}
     }
@@ -529,170 +470,230 @@ public final class ProgrammaticMockHost: FyreEngineHost, Sendable {
     // MARK: - Recorded State Inspection
 
     public var isStarted: Bool {
-        state.withLock { $0.isStarted }
+        querySummary()?.isStarted ?? false
     }
 
     public var isShutdown: Bool {
-        state.withLock { $0.isShutdown }
+        querySummary()?.isShutdown ?? false
     }
 
     public var recordedInputs: [RecordedInput] {
-        state.withLock { $0.recordedInputs }
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_RECORDED_INPUTS.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK else { return [] }
+        var decoder = CraneWireDecoder(owned: outWire)
+        guard let all = try? decoder.readRecordedInputs() else { return [] }
+        let baseline = swiftState.withLock { $0.inputsBaseline }
+        guard baseline < all.count else { return [] }
+        return all[baseline...].map { RecordedInput(tabID: $0.tabID, event: $0.event) }
     }
 
     public var recordedNavigations: [RecordedNavigation] {
-        state.withLock { $0.recordedNavigations }
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_RECORDED_NAVS.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK else { return [] }
+        var decoder = CraneWireDecoder(owned: outWire)
+        guard let all = try? decoder.readRecordedNavs() else { return [] }
+        let baseline = swiftState.withLock { $0.navsBaseline }
+        guard baseline < all.count else { return [] }
+        return all[baseline...].compactMap { item -> RecordedNavigation? in
+            switch item.action {
+            case let .navigate(urlStr):
+                return RecordedNavigation(tabID: item.tabID, action: .navigate(url: URL(string: urlStr) ?? Self.fallbackURL))
+            case .reload:
+                return RecordedNavigation(tabID: item.tabID, action: .reload)
+            case let .goHistory(delta):
+                if delta < 0 {
+                    return RecordedNavigation(tabID: item.tabID, action: .goBack)
+                } else if delta > 0 {
+                    return RecordedNavigation(tabID: item.tabID, action: .goForward)
+                }
+                return nil
+            }
+        }
     }
 
     public var recordedDialogResponses: [RecordedDialogResponse] {
-        state.withLock { $0.recordedDialogResponses }
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_RECORDED_DIALOGS.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK else { return [] }
+        var decoder = CraneWireDecoder(owned: outWire)
+        guard let all = try? decoder.readRecordedDialogs() else { return [] }
+        let baseline = swiftState.withLock { $0.dialogsBaseline }
+        guard baseline < all.count else { return [] }
+        return all[baseline...].map { RecordedDialogResponse(requestID: $0.requestID, response: $0.response) }
     }
 
     public var recordedDevToolsStarts: [FyreDevToolsOptions] {
-        state.withLock { $0.recordedDevToolsStarts }
+        swiftState.withLock { $0.recordedDevToolsStarts }
     }
 
     public var devToolsStopCount: Int {
-        state.withLock { $0.devToolsStopCount }
+        swiftState.withLock { $0.devToolsStopCount }
     }
 
     public var lifecycleTrace: [LifecycleEvent] {
-        state.withLock { $0.lifecycleTrace }
+        swiftState.withLock { $0.lifecycleTrace }
     }
 
     public var resyncRequestCount: Int {
-        state.withLock { $0.resyncRequestCount }
+        let total = querySummary()?.resyncRequestCount ?? 0
+        let baseline = swiftState.withLock { $0.resyncBaseline }
+        return total >= baseline ? Int(total - baseline) : 0
     }
 
     public var layoutUpdateCount: Int {
-        state.withLock { $0.layoutUpdateCount }
+        let total = querySummary()?.layoutUpdateCount ?? 0
+        let baseline = swiftState.withLock { $0.layoutBaseline }
+        return total >= baseline ? Int(total - baseline) : 0
     }
 
     public var preferencesHistory: [FyreUserPreferences] {
-        state.withLock { $0.preferencesHistory }
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_RECORDED_PREFS.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK else { return [] }
+        var decoder = CraneWireDecoder(owned: outWire)
+        guard let all = try? decoder.readRecordedPrefs() else { return [] }
+        let baseline = swiftState.withLock { $0.prefsBaseline }
+        guard baseline < all.count else { return [] }
+        return Array(all[baseline...])
     }
 
     public var clientProfileHistory: [FyreClientProfile] {
-        state.withLock { $0.clientProfileHistory }
+        swiftState.withLock { $0.profileHistoryCache }
     }
 
     public var recordedReachabilityStates: [FyreReachabilityState] {
-        state.withLock { $0.recordedReachabilityStates }
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_RECORDED_REACHABILITY.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK else { return [] }
+        var decoder = CraneWireDecoder(owned: outWire)
+        guard let all = try? decoder.readRecordedReachability() else { return [] }
+        let baseline = swiftState.withLock { $0.reachabilityBaseline }
+        guard baseline < all.count else { return [] }
+        return Array(all[baseline...])
     }
 
     public var dialectCapabilities: FyreDialectCapabilities? {
-        state.withLock { $0.dialectCapabilities }
+        swiftState.withLock { $0.dialectCapabilities }
     }
 
     public var dialectCapabilitiesUpdateCount: Int {
-        state.withLock { $0.dialectCapabilitiesUpdateCount }
+        swiftState.withLock { $0.dialectCapabilitiesUpdateCount }
     }
 
     public var memoryPressureEvents: [FyreMemoryPressureLevel] {
-        state.withLock { $0.memoryPressureEvents }
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_RECORDED_MEMORY.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK else { return [] }
+        var decoder = CraneWireDecoder(owned: outWire)
+        guard let all = try? decoder.readRecordedMemory() else { return [] }
+        let baseline = swiftState.withLock { $0.memoryBaseline }
+        guard baseline < all.count else { return [] }
+        return Array(all[baseline...])
     }
 
     public var flushStorageCount: Int {
-        state.withLock { $0.flushStorageCount }
+        let total = querySummary()?.flushStorageCount ?? 0
+        let baseline = swiftState.withLock { $0.flushBaseline }
+        return total >= baseline ? Int(total - baseline) : 0
     }
 
     public var registeredCapabilities: [String: any FyreCapabilityProvider] {
-        state.withLock { $0.registeredCapabilities }
+        swiftState.withLock { $0.registeredCapabilities }
     }
 
     public var openTabs: [FyreTabID] {
-        state.withLock { $0.openTabs }
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_OPEN_TABS.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK else { return [] }
+        var decoder = CraneWireDecoder(owned: outWire)
+        return (try? decoder.readOpenTabs()) ?? []
     }
 
     public func initialURL(for tabID: FyreTabID) -> URL? {
-        state.withLock { $0.initialURLs[tabID] }
+        swiftState.withLock { $0.initialURLs[tabID] }
     }
 
     public func visibility(for tabID: FyreTabID) -> Bool? {
-        state.withLock { $0.visibilityByTab[tabID] }
+        swiftState.withLock { $0.visibilityByTab[tabID] }
     }
 
     public func viewport(for tabID: FyreTabID) -> FyreViewportMetrics? {
-        state.withLock { $0.viewportByTab[tabID] }
+        swiftState.withLock { $0.viewportByTab[tabID] }
     }
 
     public func cssEnv(for tabID: FyreTabID) -> FyreCSSEnv? {
-        state.withLock { $0.cssEnvByTab[tabID] }
+        swiftState.withLock { $0.cssEnvByTab[tabID] }
     }
 
     // MARK: - Test Driving Helpers
 
     public func emitCommit(_ commit: RenderCommit) {
-        let shouldDrain = state.withLock { state -> Bool in
-            guard !state.isShutdown, state.openTabSet.contains(commit.tabID) else {
-                return false
-            }
-            Self.advanceNextSequence(for: commit.tabID, after: commit.sequence, in: &state)
-            return Self.enqueueDelivery(.commit(commit), in: &state)
-        }
-        if shouldDrain {
-            drainDeliveriesLoop()
+        var encoder = CraneWireEncoder(capacity: 256)
+        encoder.writeRenderCommit(commit)
+        withCraneBytes(encoder.bytes) { wireBytes in
+            crane_mock_host_emit_commit(handle, wireBytes)
         }
     }
 
     @discardableResult
     public func emitOps(tabID: FyreTabID, ops: [RenderOp], sequence: UInt64? = nil) -> RenderCommit {
-        let (commit, shouldDrain) = state.withLock { state -> (RenderCommit, Bool) in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else {
-                return (RenderCommit(tabID: tabID, sequence: 0, ops: []), false)
-            }
-            let seq: UInt64
-            if let explicitSequence = sequence {
-                seq = explicitSequence
-                Self.advanceNextSequence(for: tabID, after: explicitSequence, in: &state)
-            } else {
-                let current = state.nextSequenceByTab[tabID] ?? 1
-                seq = current == 0 ? 1 : current
-                state.nextSequenceByTab[tabID] = seq == UInt64.max ? 1 : seq &+ 1
-            }
-            let commit = RenderCommit(tabID: tabID, sequence: seq, ops: ops)
-            let shouldDrain = Self.enqueueDelivery(.commit(commit), in: &state)
-            return (commit, shouldDrain)
+        var encoder = CraneWireEncoder(capacity: 256)
+        encoder.writeRenderOps(ops)
+        var outCommitWire = crane_owned_bytes_t()
+        let status = withCraneBytes(encoder.bytes) { opsBytes in
+            crane_mock_host_emit_ops(
+                handle,
+                tabID,
+                opsBytes,
+                sequence != nil,
+                sequence ?? 0,
+                &outCommitWire
+            )
         }
-        if shouldDrain {
-            drainDeliveriesLoop()
+        defer { crane_bytes_free(outCommitWire) }
+        guard status == CRANE_MOCK_OK else {
+            return RenderCommit(tabID: tabID, sequence: 0, ops: [])
         }
-        return commit
+        var decoder = CraneWireDecoder(owned: outCommitWire)
+        return (try? decoder.readRenderCommit()) ?? RenderCommit(tabID: tabID, sequence: 0, ops: [])
     }
 
     public func emitNavigation(_ event: FyreNavigationEvent) {
-        let shouldDrain = state.withLock { state -> Bool in
-            guard !state.isShutdown, state.openTabSet.contains(event.tabID) else {
-                return false
-            }
-            return Self.enqueueDelivery(.navigation(event), in: &state)
-        }
-        if shouldDrain {
-            drainDeliveriesLoop()
+        var encoder = CraneWireEncoder(capacity: 128)
+        encoder.writeNavigationEvent(event)
+        withCraneBytes(encoder.bytes) { navBytes in
+            crane_mock_host_emit_navigation(handle, navBytes)
         }
     }
 
     public func emitDialog(_ request: FyreDialogRequest) {
-        let shouldDrain = state.withLock { state -> Bool in
-            guard !state.isShutdown, state.openTabSet.contains(request.tabID) else {
-                return false
-            }
-            return Self.enqueueDelivery(.dialog(request), in: &state)
-        }
-        if shouldDrain {
-            drainDeliveriesLoop()
+        var encoder = CraneWireEncoder(capacity: 128)
+        encoder.writeDialogRequest(request)
+        withCraneBytes(encoder.bytes) { dialogBytes in
+            crane_mock_host_emit_dialog(handle, dialogBytes)
         }
     }
 
     public func emitConsole(level: FyreConsoleLevel, message: String) {
-        let shouldDrain = state.withLock { state -> Bool in
-            guard !state.isShutdown else {
-                return false
-            }
-            return Self.enqueueDelivery(.console(level: level, message: message), in: &state)
+        let lvl: UInt8
+        switch level {
+        case .debug: lvl = 0
+        case .log: lvl = 1
+        case .info: lvl = 2
+        case .warning: lvl = 3
+        case .error: lvl = 4
         }
-        if shouldDrain {
-            drainDeliveriesLoop()
+        withCraneBytes(message) { msgBytes in
+            crane_mock_host_emit_console(handle, lvl, msgBytes)
         }
     }
 
@@ -709,130 +710,64 @@ public final class ProgrammaticMockHost: FyreEngineHost, Sendable {
     }
 
     public func emitNavigationFailure(tabID: FyreTabID, failure: FyreNavigationFailure) {
-        let shouldDrain = state.withLock { state -> Bool in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else {
-                return false
-            }
-            return Self.enqueueDelivery(
-                .navigationFailure(tabID: tabID, failure: failure),
-                in: &state
-            )
-        }
-        if shouldDrain {
-            drainDeliveriesLoop()
+        var encoder = CraneWireEncoder(capacity: 128)
+        encoder.writeNavigationFailure(tabID: tabID, failure: failure)
+        withCraneBytes(encoder.bytes) { failBytes in
+            crane_mock_host_emit_navigation_failure(handle, tabID, failBytes)
         }
     }
 
     public func emitConnectionState(tabID: FyreTabID, state connectionState: FyreConnectionState) {
-        let shouldDrain = state.withLock { state -> Bool in
-            guard !state.isShutdown, state.openTabSet.contains(tabID) else {
-                return false
-            }
-            return Self.enqueueDelivery(
-                .connectionState(tabID: tabID, state: connectionState),
-                in: &state
-            )
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeConnectionState(tabID: tabID, state: connectionState)
+        withCraneBytes(encoder.bytes) { stateBytes in
+            crane_mock_host_simulate_connection_state(handle, tabID, stateBytes)
         }
-        if shouldDrain {
-            drainDeliveriesLoop()
+    }
+
+    public func emitFontFace(_ payload: FyreFontFacePayload) {
+        var encoder = CraneWireEncoder(capacity: 128)
+        encoder.writeFontFacePayload(payload)
+        withCraneBytes(encoder.bytes) { ffBytes in
+            crane_mock_host_emit_font_face(handle, ffBytes)
         }
     }
 
     public func geometrySnapshot(for tabID: FyreTabID) -> GeometrySnapshot? {
-        state.withLock { $0.geometrySnapshots[tabID] }
+        swiftState.withLock { $0.geometrySnapshots[tabID] }
     }
 
     public func resetRecordings() {
-        state.withLock { state in
-            state.recordedInputs.removeAll()
-            state.recordedNavigations.removeAll()
-            state.recordedDialogResponses.removeAll()
+        let summary = querySummary()
+        swiftState.withLock { state in
+            if let summary {
+                state.inputsBaseline = Int(summary.recordedInputsCount)
+                state.navsBaseline = Int(summary.recordedNavsCount)
+                state.dialogsBaseline = Int(summary.recordedDialogsCount)
+                state.profilesBaseline = Int(summary.recordedProfilesCount)
+                state.reachabilityBaseline = Int(summary.recordedReachabilityCount)
+                state.prefsBaseline = Int(summary.recordedPrefsCount)
+                state.memoryBaseline = Int(summary.recordedMemoryCount)
+                state.resyncBaseline = summary.resyncRequestCount
+                state.layoutBaseline = summary.layoutUpdateCount
+                state.flushBaseline = summary.flushStorageCount
+            }
             state.recordedDevToolsStarts.removeAll()
             state.devToolsStopCount = 0
             state.lifecycleTrace.removeAll()
-            state.resyncRequestCount = 0
-            state.layoutUpdateCount = 0
-            state.preferencesHistory.removeAll()
-            state.clientProfileHistory.removeAll()
-            state.recordedReachabilityStates.removeAll()
+            state.profileHistoryCache.removeAll()
             state.dialectCapabilitiesUpdateCount = 0
-            state.memoryPressureEvents.removeAll()
-            state.flushStorageCount = 0
         }
     }
 
-    // MARK: - Internal Delivery & Sequence Helpers
+    // MARK: - Internal Queries
 
-    private static func advanceNextSequence(for tabID: FyreTabID, after sequence: UInt64, in state: inout State) {
-        if sequence == UInt64.max {
-            state.nextSequenceByTab[tabID] = 1
-        } else {
-            let next = sequence &+ 1
-            if let existing = state.nextSequenceByTab[tabID] {
-                if next > existing {
-                    state.nextSequenceByTab[tabID] = next
-                }
-            } else {
-                state.nextSequenceByTab[tabID] = next
-            }
-        }
-    }
-
-    private static func enqueueDelivery(_ event: DeliveryEvent, in state: inout State) -> Bool {
-        guard state.delegate != nil else {
-            return false
-        }
-        state.pendingDeliveries.enqueue(event)
-        if !state.isDelivering {
-            state.isDelivering = true
-            return true
-        }
-        return false
-    }
-
-    public func emitFontFace(_ payload: FyreFontFacePayload) {
-        let shouldDrain = state.withLock { state -> Bool in
-            guard !state.isShutdown else { return false }
-            return Self.enqueueDelivery(.fontFace(payload), in: &state)
-        }
-        if shouldDrain {
-            drainDeliveriesLoop()
-        }
-    }
-
-    private func drainDeliveriesLoop() {
-        while true {
-            let next: (DeliveryEvent, (any FyreHostDelegate)?)? = state.withLock { state in
-                guard let event = state.pendingDeliveries.dequeue() else {
-                    state.isDelivering = false
-                    return nil
-                }
-                return (event, state.delegate)
-            }
-
-            guard let (event, currentDelegate) = next else {
-                return
-            }
-            guard let currentDelegate else {
-                continue
-            }
-
-            switch event {
-            case let .commit(commit):
-                currentDelegate.hostDidEmitCommit(commit)
-            case let .navigation(navEvent):
-                currentDelegate.hostDidEmitNavigation(navEvent)
-            case let .dialog(request):
-                currentDelegate.hostDidRequestDialog(request)
-            case let .console(level, message):
-                currentDelegate.hostDidEmitConsole(level: level, message: message)
-            case let .navigationFailure(tabID, failure):
-                currentDelegate.hostDidFailNavigation(tabID: tabID, failure: failure)
-            case let .connectionState(tabID, connectionState):
-                currentDelegate.hostDidChangeConnectionState(tabID: tabID, state: connectionState)
-            case let .fontFace(payload):
-                currentDelegate.hostDidDeclareFontFace(payload)
-            }
-        }
+    private func querySummary() -> CraneHostSummary? {
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_SUMMARY.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK else { return nil }
+        var decoder = CraneWireDecoder(owned: outWire)
+        return try? decoder.readHostSummary()
     }
 }
