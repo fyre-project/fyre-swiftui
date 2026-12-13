@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "TVAppStoreIcon-Middle@1x.png",
+      "idiom": "tv",
+      "scale": "1x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

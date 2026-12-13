@@ -1,0 +1,185 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fyre-project/fyre-brand/main/svg/fyre-lockup-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/fyre-project/fyre-brand/main/svg/fyre-lockup-light.svg" />
+    <img alt="fyre" src="https://raw.githubusercontent.com/fyre-project/fyre-brand/main/svg/fyre-lockup-dark.svg" height="64" />
+  </picture>
+</p>
+
+# Fyre SwiftUI
+
+A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML 2.0 (`text/swiftui+vml`)** and **View Style Sheets (`text/swiftui+vss` & `text/vss`)** across **iOS 18+, iPadOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
+
+## Highlights
+
+- **Zero External Dependencies** — Pure Swift 6 (`swift-tools-version: 6.2`) built exclusively on Apple platform frameworks (`SwiftUI`, `Observation`, `Synchronization`, `Foundation`, `CoreText`, `os`).
+- **6 Apple Device Families** — Tailored layouts, platform guards, and RFC 9110 `Accept: text/swiftui+vml` environment negotiation across iPhone, iPad, Mac, Apple TV, Apple Watch, and Apple Vision Pro.
+- **Full VSS 1.0 Core Stylesheets** — Supports `<link rel="stylesheet">`, inline `<style>`, `@import`, `@layer`, `@media`, `@supports`, `&` nesting, inheritable `--custom-properties` (`var()`), `attr()`, `reset;`, and interned `RenderCommit.styleTable` diffs.
+- **Atomic Tree Diffing** — `FyreNodeStore` applies sequenced `RenderCommit` / `RenderOp` batches (`resetDocument`, `insertSubtree`, `removeSubtree`, `setAttribute`, `removeAttribute`, `setText`, `setControlState`, `setInteractionStates`, `setFocus`, `setInternedStyles`) with fine-grained `@Observable` SwiftUI invalidation.
+- **Zero-Dependency Modifier Parser** — `ModifierSyntaxParser` and LRU-cached `ModifierParser` parse native SwiftUI `style="..."` chains into **435 hand-maintained SwiftUI modifiers** across generic `View`, `Text`, `Image`, and `Shape` contexts, backed by 140 `SyntaxConvertible` type converters.
+- **Remote Web Fonts, Animations & Media** — Runtime `@font-face` / `<FontFace>` loading via `CoreText` (`FyreFontRegistry`), `FyreImageLoader` + `AsyncImage`, and declarative SwiftUI animation primitives (`KeyframeAnimator`, `PhaseAnimator`, springs, transitions).
+- **4-Tier Lifecycle Templates & Offline PWA UX** — Live `<head>` → Persisted `<head>` → App-Bundled → Built-in cascade for `connecting`, `disconnected`, `error`, and `not-found` states.
+- **Native Navigation, Sheets & Dialogs** — `NavigationCoordinator` bridges host history traversal with SwiftUI `NavigationStack`, frozen outgoing swipe-back snapshots, native `.sheet` / `.fullScreenCover` presentations, and `alert()` / `confirm()` / `prompt()` dialogs.
+- **Opt-In Capability Modules** — Separate `FyreLocation`, `FyreMotion`, and `FyreNotifications` packages keep privacy-sensitive frameworks completely out of core app binaries unless explicitly linked.
+- **Browser-Grade Fault Isolation** — Unknown tags, casing typos, bad modifier arguments, `NaN`/inverted control ranges, and throwing view builders degrade cleanly while emitting structured `FyreDiagnostics`.
+
+## Package Modules
+
+| Module | Description |
+| --- | --- |
+| **`FyreBridge`** | Actor-agnostic host protocol (`FyreEngineHost`), `RenderCommit` / `RenderOp` wire types, `FyreClientProfile` (RFC 9110 `Accept: text/swiftui+vml`), `LocalVMLParser`, `LocalVSSEngine`, `GeometrySnapshot`, `LocalVMLMockHost`, and `ProgrammaticMockHost`. |
+| **`FyreSwiftUI`** | Reactive SwiftUI runtime (`FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `ModifierSyntaxParser`, `ModifierParser`, 435 modifiers, and built-in SwiftUI views). |
+| **`FyreLocation`** | Opt-in CoreLocation capability bridge (`PrivacyInfo.xcprivacy`-clean separation from core). |
+| **`FyreMotion`** | Opt-in CoreMotion capability bridge. |
+| **`FyreNotifications`** | Opt-in UserNotifications capability bridge. |
+| **`FyreShowcaseKit`** | Shared **16-screen** interactive multiplatform showcase (`ShowcaseController`, `ShowcaseRootView`, and tailored VML + VSS fixtures for iOS/iPadOS/macOS/visionOS, tvOS, and watchOS). |
+| **`FyrePreviewApp`** | SwiftPM executable launching the showcase directly on macOS (`swift run FyrePreviewApp`). |
+| **`Example/FyreShowcase`** | Multiplatform Xcode app project (`project.yml` + XcodeGen) targeting iPhone, iPad, Mac, Apple Vision Pro, Apple TV, and Apple Watch with native AppIcons and 3-layer visionOS/tvOS parallax assets. |
+| **`Example/FyreStarter`** | Minimal standalone SwiftPM starter app demonstrating bundled lifecycle templates, offline caching, and custom routes. |
+
+## Installation
+
+Add `fyre-swiftui` to your `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/fyre-project/fyre-swiftui.git", branch: "main"),
+]
+```
+
+## Quick Start
+
+### Rendering `text/swiftui+vml` & `text/swiftui+vss`
+
+```swift
+import SwiftUI
+import FyreBridge
+import FyreSwiftUI
+
+struct DemoView: View {
+    @State private var engine: FyreEngine
+
+    init() {
+        let host = LocalVMLMockHost()
+        host.registerStylesheet(
+            "/styles/app.vss",
+            contentType: "text/swiftui+vss",
+            body: """
+            @layer components {
+                .hero-title { font(.largeTitle); bold(); foregroundStyle(.blue); }
+            }
+            """
+        )
+        host.registerRoute(
+            "/hello",
+            vml: """
+            <!doctype swiftui+vml>
+            <vml>
+                <head>
+                    <title>Hello Fyre</title>
+                    <link rel="stylesheet" type="text/swiftui+vss" href="/styles/app.vss" />
+                </head>
+                <body>
+                    <VStack spacing="16" style="padding(24)">
+                        <Text class="hero-title">Hello from Fyre</Text>
+                        <Button id="btn-greet" style="buttonStyle(.borderedProminent)">
+                            <Label systemImage="sparkles">
+                                <Text>Tap Me</Text>
+                            </Label>
+                        </Button>
+                    </VStack>
+                </body>
+            </vml>
+            """
+        )
+        _engine = State(initialValue: FyreEngine(host: host))
+    }
+
+    var body: some View {
+        FyreView(url: URL(string: "fyre://local/hello")!, engine: engine)
+    }
+}
+```
+
+### Running the 16-Screen Multiplatform Showcase
+
+Launch directly via SwiftPM on macOS:
+
+```bash
+swift run FyrePreviewApp
+swift run FyrePreviewApp --route /vss
+swift run FyrePreviewApp --route=/benchmark
+
+# Or run the minimal starter app
+swift run --package-path Example/FyreStarter
+```
+
+Build and launch the multiplatform `.app` across macOS and all Apple Simulators:
+
+```bash
+./scripts/run-showcase.sh list       # Inspect available simulators & supported OS versions
+./scripts/run-showcase.sh macos      # Build & launch native macOS .app
+./scripts/run-showcase.sh iphone     # Build & launch on iPhone Simulator (iOS 18.0+)
+./scripts/run-showcase.sh ipad       # Build & launch on iPad Simulator (iOS 18.0+)
+./scripts/run-showcase.sh vision     # Build & launch on Apple Vision Pro Simulator (visionOS 2.0+)
+./scripts/run-showcase.sh watch      # Build & launch on Apple Watch Simulator (watchOS 11.0+)
+./scripts/run-showcase.sh tv         # Build & launch on Apple TV Simulator (tvOS 18.0+)
+./scripts/run-showcase.sh multi      # Launch side-by-side on iPhone + iPad (or custom selectors)
+./scripts/run-showcase.sh all        # Launch across all 5 Apple simulator families
+./scripts/run-showcase.sh xcode      # Open Example/FyreShowcase/FyreShowcase.xcodeproj
+```
+
+### Running Tests & Benchmarks
+
+```bash
+# macOS SwiftPM test suite (Debug & Release)
+swift test
+swift test -c release
+
+# Performance budgets, opt-in framework linkage & Release symbol stripping audit
+./scripts/benchmark.sh
+
+# Full multiplatform simulator test suite across macOS + iOS, tvOS, watchOS & visionOS
+./scripts/test-simulators.sh all
+./scripts/test-simulators.sh simulators
+./scripts/test-simulators.sh ios
+```
+
+## VML Markup Overview
+
+### PascalCase Tags & `style="..."` Modifiers
+
+VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style="..."` or external/inline VSS stylesheets:
+
+```xml
+<ScrollView>
+    <VStack alignment="leading" spacing="12" style="padding(20)">
+        <Text style="font(.title2).bold().foregroundStyle(.primary)">
+            Typography &amp; Layout
+        </Text>
+        <Text style="font(.body).foregroundStyle(.secondary)">
+            Nested <Text style="bold().foregroundStyle(.blue)">Text</Text> spans and
+            inline <Image systemName="bolt.fill" /> SF Symbols compose natively.
+        </Text>
+        <Image systemName="star.fill" style="resizable().scaledToFit().frame(width: 48, height: 48).foregroundStyle(.orange)" />
+        <Circle style="trim(from: 0, to: 0.75).stroke(.blue, lineWidth: 8).rotationEffect(.degrees(-90)).frame(width: 80, height: 80)" />
+    </VStack>
+</ScrollView>
+```
+
+### Named Templates, Bindings & Events
+
+```xml
+<VStack style='alert("Confirm Action?", isPresented: $showAlert, actions: alertActions).onTapGesture(perform: cardTapped)'>
+    <Button template="alertActions" role="destructive">
+        <Text>Confirm</Text>
+    </Button>
+    <Text>Tap to dispatch cardTapped</Text>
+</VStack>
+```
+
+## Specifications & Contributor Guide
+
+- [docs/vml-spec-2.0.md](docs/vml-spec-2.0.md) — View Markup Language (VML) 2.0 Specification
+- [docs/vss-spec-1.0.md](docs/vss-spec-1.0.md) — View Style Sheets (VSS) 1.0 Specification
+- [CLAUDE.md](CLAUDE.md) — Architecture conventions, Swift 6 concurrency rules, and contributor guidelines
