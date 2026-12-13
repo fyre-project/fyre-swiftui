@@ -235,6 +235,52 @@ public extension FyreHostDelegate {
     }
 }
 
+/// Errors raised by ``FyreEngineHost`` bridge invocations (manifest registration, capability calls,
+/// native function calls, and DevTools lifecycle).
+public enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvertible {
+    case unsupported
+    case hostShutDown
+    case invalidArgument(String)
+    case noSuchTab(FyreTabID)
+    case parseFailed(String)
+    case outOfMemory
+    case internalError(String)
+
+    public var description: String {
+        switch self {
+        case .unsupported:
+            return "Operation is not supported by this FyreEngineHost."
+        case .hostShutDown:
+            return "FyreEngineHost has been shut down."
+        case let .invalidArgument(detail):
+            return "Invalid host bridge argument: \(detail)"
+        case let .noSuchTab(tabID):
+            return "No active tab with ID \(tabID)."
+        case let .parseFailed(detail):
+            return "Host wire payload parse failure: \(detail)"
+        case .outOfMemory:
+            return "Host engine out of memory."
+        case let .internalError(detail):
+            return "Internal host engine error: \(detail)"
+        }
+    }
+}
+
+/// Asynchronous JS-to-Native host capability invocation hook registered on a ``FyreEngineHost``.
+public typealias FyreCapabilityInvokeHook = @Sendable (
+    _ capabilityID: String,
+    _ method: String,
+    _ payloadJSON: Data
+) async -> Data
+
+/// Asynchronous JS-to-Native runtime/element native function invocation hook registered on a ``FyreEngineHost``.
+public typealias FyreNativeFunctionInvokeHook = @Sendable (
+    _ tabID: FyreTabID,
+    _ nodeID: FyreNodeID,
+    _ name: String,
+    _ argumentJSON: Data
+) async -> Data
+
 /// Primary engine host abstraction bridging native UI sessions to either a real engine or mock host.
 public protocol FyreEngineHost: AnyObject, Sendable {
     var delegate: (any FyreHostDelegate)? { get set }
@@ -281,6 +327,24 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// Publishes the native renderer's dialect capability manifest for O(1) local
     /// VSS `@supports (...)` evaluation and memoized signature probes (VSS 1.0 §9.3).
     func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async
+    /// Registers the complete dialect manifest (custom elements, control-state schemas,
+    /// modifiers, native functions, and capability IDs) with the engine host.
+    func registerDialectManifest(_ manifest: FyreDialectManifest) async throws
+    /// Queries the currently registered dialect manifest from the engine host, if supported.
+    func queryDialectManifest() async -> FyreDialectManifest?
+    /// Installs or clears the JS-to-Native host capability invocation hook.
+    func setCapabilityInvokeHook(_ hook: FyreCapabilityInvokeHook?) async
+    /// Invokes a registered host capability through the engine's JS-to-Native bridge.
+    func invokeCapability(id: String, method: String, payloadJSON: Data) async throws -> Data
+    /// Installs or clears the JS-to-Native native function invocation hook.
+    func setNativeFunctionInvokeHook(_ hook: FyreNativeFunctionInvokeHook?) async
+    /// Invokes a registered native function through the engine's JS-to-Native bridge.
+    func invokeNativeFunction(
+        tabID: FyreTabID,
+        nodeID: FyreNodeID,
+        name: String,
+        argumentJSON: Data
+    ) async throws -> Data
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async
     func flushStorage() async
 
@@ -301,6 +365,27 @@ public extension FyreEngineHost {
     func setNetworkReachability(_ reachability: FyreReachabilityState) async {}
 
     func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async {}
+
+    func registerDialectManifest(_ manifest: FyreDialectManifest) async throws {}
+
+    func queryDialectManifest() async -> FyreDialectManifest? { nil }
+
+    func setCapabilityInvokeHook(_ hook: FyreCapabilityInvokeHook?) async {}
+
+    func invokeCapability(id: String, method: String, payloadJSON: Data) async throws -> Data {
+        throw FyreHostBridgeError.unsupported
+    }
+
+    func setNativeFunctionInvokeHook(_ hook: FyreNativeFunctionInvokeHook?) async {}
+
+    func invokeNativeFunction(
+        tabID: FyreTabID,
+        nodeID: FyreNodeID,
+        name: String,
+        argumentJSON: Data
+    ) async throws -> Data {
+        throw FyreHostBridgeError.unsupported
+    }
 
     /// Traverses session history by `delta` steps (negative for back, positive for forward).
     ///

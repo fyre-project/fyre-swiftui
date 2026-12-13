@@ -225,6 +225,36 @@ public final class FyreEngine {
                 throw CancellationError()
             }
 
+            try await self.host.registerDialectManifest(self.registry.makeDialectManifest())
+
+            try Task.checkCancellation()
+            guard self.shutdownEpoch == epoch else {
+                throw CancellationError()
+            }
+
+            await self.host.setCapabilityInvokeHook { [weak self] capabilityID, method, payloadJSON in
+                guard let self else { return Data() }
+                guard let provider = await self.capabilityProvider(for: capabilityID) else {
+                    return Self.encodeJSONError("Unknown capability '\(capabilityID)'")
+                }
+                return await Self.dispatchCapability(provider, method: method, payloadJSON: payloadJSON)
+            }
+
+            await self.host.setNativeFunctionInvokeHook { [weak self] tabID, nodeID, name, argumentJSON in
+                guard let self else { return Data() }
+                return await self.handleNativeFunctionInvocation(
+                    tabID: tabID,
+                    nodeID: nodeID,
+                    name: name,
+                    argumentJSON: argumentJSON
+                )
+            }
+
+            try Task.checkCancellation()
+            guard self.shutdownEpoch == epoch else {
+                throw CancellationError()
+            }
+
             #if DEBUG
             if let options = self.devToolsOptions, options.enabled {
                 do {
@@ -464,6 +494,8 @@ public final class FyreEngine {
             }
             #endif
 
+            await self.host.setCapabilityInvokeHook(nil)
+            await self.host.setNativeFunctionInvokeHook(nil)
             await self.host.shutdown()
             self.isStarted = false
         }
@@ -821,6 +853,208 @@ public final class FyreEngine {
             }
             #endif
         }
+    }
+
+    // MARK: - JS->Native Capability & Native Function Bridge Dispatch
+
+    private func capabilityProvider(for id: String) -> (any FyreCapabilityProvider)? {
+        registry.capability(for: id)
+    }
+
+    private func handleNativeFunctionInvocation(
+        tabID: FyreTabID,
+        nodeID: FyreNodeID,
+        name: String,
+        argumentJSON: Data
+    ) async -> Data {
+        guard let session = session(for: tabID) else {
+            return Data()
+        }
+        let targetNode: FyreNode?
+        if nodeID != 0 {
+            targetNode = session.store.node(for: nodeID)
+        } else {
+            targetNode = session.store.root
+        }
+        guard let node = targetNode else {
+            return Data()
+        }
+        let argString: String? = argumentJSON.isEmpty
+            ? nil
+            : String(data: argumentJSON, encoding: .utf8)
+        guard let result = await registry.invokeFunction(
+            name,
+            session: session,
+            node: node,
+            argumentJSON: argString
+        ) else {
+            return Data()
+        }
+        return Data(result.utf8)
+    }
+
+    private nonisolated static func parseJSONPayload(_ data: Data) -> [String: Any] {
+        guard !data.isEmpty,
+              let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any]
+        else {
+            return [:]
+        }
+        return parsed
+    }
+
+    private nonisolated static func parseJSONStringFragment(_ data: Data) -> String? {
+        guard !data.isEmpty,
+              let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? String
+        else {
+            return nil
+        }
+        return parsed
+    }
+
+    private nonisolated static func encodeJSON(_ object: [String: Any]) -> Data {
+        (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
+    }
+
+    private nonisolated static func encodeJSONError(_ message: String) -> Data {
+        encodeJSON(["error": message])
+    }
+
+    private nonisolated static func dispatchCapability(
+        _ provider: any FyreCapabilityProvider,
+        method: String,
+        payloadJSON: Data
+    ) async -> Data {
+        if let clipboard = provider as? any FyreClipboardCapability {
+            switch method {
+            case "read", "readText", "readString":
+                let text = await clipboard.readString()
+                return encodeJSON(["value": text ?? NSNull()])
+            case "write", "writeText", "writeString":
+                let text: String = {
+                    let payload = parseJSONPayload(payloadJSON)
+                    return (payload["text"] as? String)
+                        ?? (payload["value"] as? String)
+                        ?? parseJSONStringFragment(payloadJSON)
+                        ?? ""
+                }()
+                let ok = await clipboard.writeString(text)
+                return encodeJSON(["ok": ok])
+            default:
+                return encodeJSONError("Unsupported clipboard method '\(method)'")
+            }
+        }
+
+        if let haptics = provider as? any FyreHapticsCapability {
+            switch method {
+            case "trigger", "impact", "notification", "selection":
+                let kind: String = {
+                    let payload = parseJSONPayload(payloadJSON)
+                    return (payload["kind"] as? String)
+                        ?? (payload["style"] as? String)
+                        ?? method
+                }()
+                await haptics.trigger(kind: kind)
+                return encodeJSON(["ok": true])
+            default:
+                return encodeJSONError("Unsupported haptics method '\(method)'")
+            }
+        }
+
+        if let share = provider as? any FyreShareCapability {
+            switch method {
+            case "share":
+                let args: (title: String?, text: String?, url: URL?) = {
+                    let payload = parseJSONPayload(payloadJSON)
+                    let title = payload["title"] as? String
+                    let text = payload["text"] as? String
+                    let url = (payload["url"] as? String).flatMap(URL.init(string:))
+                    return (title, text, url)
+                }()
+                let ok = await share.share(title: args.title, text: args.text, url: args.url)
+                return encodeJSON(["ok": ok])
+            default:
+                return encodeJSONError("Unsupported share method '\(method)'")
+            }
+        }
+
+        if let filePicker = provider as? any FyreFilePickerCapability {
+            switch method {
+            case "pick", "pickFiles":
+                let args: (accept: [String], multiple: Bool) = {
+                    let payload = parseJSONPayload(payloadJSON)
+                    let accept = payload["accept"] as? [String] ?? []
+                    let multiple = payload["multiple"] as? Bool ?? false
+                    return (accept, multiple)
+                }()
+                let urls = await filePicker.pickFiles(accept: args.accept, multiple: args.multiple)
+                return encodeJSON(["urls": urls.map(\.absoluteString)])
+            default:
+                return encodeJSONError("Unsupported filePicker method '\(method)'")
+            }
+        }
+
+        if let geolocation = provider as? any FyreGeolocationCapability {
+            switch method {
+            case "getCurrentPosition", "requestCurrentPosition":
+                if let coords = await geolocation.requestCurrentPosition() {
+                    var result: [String: Any] = [
+                        "latitude": coords.latitude,
+                        "longitude": coords.longitude,
+                        "accuracy": coords.accuracy,
+                    ]
+                    if let altitude = coords.altitude { result["altitude"] = altitude }
+                    if let altitudeAccuracy = coords.altitudeAccuracy { result["altitudeAccuracy"] = altitudeAccuracy }
+                    if let heading = coords.heading { result["heading"] = heading }
+                    if let speed = coords.speed { result["speed"] = speed }
+                    return encodeJSON(result)
+                }
+                return encodeJSON(["coords": NSNull()])
+            default:
+                return encodeJSONError("Unsupported geolocation method '\(method)'")
+            }
+        }
+
+        if let motion = provider as? any FyreMotionCapability {
+            switch method {
+            case "getCurrentMotion", "requestCurrentMotion":
+                if let snap = await motion.requestCurrentMotion() {
+                    return encodeJSON([
+                        "accelerationX": snap.accelerationX,
+                        "accelerationY": snap.accelerationY,
+                        "accelerationZ": snap.accelerationZ,
+                        "rotationRateAlpha": snap.rotationRateAlpha,
+                        "rotationRateBeta": snap.rotationRateBeta,
+                        "rotationRateGamma": snap.rotationRateGamma,
+                        "attitudeRoll": snap.attitudeRoll,
+                        "attitudePitch": snap.attitudePitch,
+                        "attitudeYaw": snap.attitudeYaw,
+                        "timestamp": snap.timestamp,
+                    ])
+                }
+                return encodeJSON(["motion": NSNull()])
+            default:
+                return encodeJSONError("Unsupported motion method '\(method)'")
+            }
+        }
+
+        if let notifications = provider as? any FyreNotificationCapability {
+            switch method {
+            case "requestPermission":
+                let granted = await notifications.requestPermission()
+                return encodeJSON(["granted": granted])
+            case "post", "show":
+                let args: (title: String, body: String) = {
+                    let payload = parseJSONPayload(payloadJSON)
+                    return (payload["title"] as? String ?? "", payload["body"] as? String ?? "")
+                }()
+                await notifications.post(title: args.title, body: args.body)
+                return encodeJSON(["ok": true])
+            default:
+                return encodeJSONError("Unsupported notifications method '\(method)'")
+            }
+        }
+
+        return encodeJSONError("Unsupported capability provider '\(provider.capabilityID)'")
     }
 }
 

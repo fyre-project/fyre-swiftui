@@ -100,8 +100,53 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
 
     private static let fallbackURL = URL(string: "about:blank")!
 
+    private final class CapabilityHookBox: @unchecked Sendable {
+        let hook: FyreCapabilityInvokeHook
+        init(_ hook: @escaping FyreCapabilityInvokeHook) { self.hook = hook }
+    }
+
+    private final class NativeFunctionHookBox: @unchecked Sendable {
+        let hook: FyreNativeFunctionInvokeHook
+        init(_ hook: @escaping FyreNativeFunctionInvokeHook) { self.hook = hook }
+    }
+
     private let handle: OpaquePointer
     private let swiftState: Mutex<SwiftState>
+
+    private static let cDestroyCapabilityHookBox: crane_destroy_ctx_fn = { ctx in
+        guard let ctx else { return }
+        Unmanaged<CapabilityHookBox>.fromOpaque(ctx).release()
+    }
+
+    private static let cDestroyNativeFunctionHookBox: crane_destroy_ctx_fn = { ctx in
+        guard let ctx else { return }
+        Unmanaged<NativeFunctionHookBox>.fromOpaque(ctx).release()
+    }
+
+    private static let cCapabilityInvokeCallback: crane_capability_invoke_fn = { ctx, capIDBytes, methodBytes, payloadBytes in
+        guard let ctx else { return crane_owned_bytes_t(ptr: nil, len: 0) }
+        let box = Unmanaged<CapabilityHookBox>.fromOpaque(ctx).takeUnretainedValue()
+        let capabilityID = craneBytesToString(capIDBytes)
+        let method = craneBytesToString(methodBytes)
+        let payload = craneBytesToData(payloadBytes)
+        let hook = box.hook
+        let resultData = runAsyncBridgeForC(fallback: Data()) {
+            await hook(capabilityID, method, payload)
+        }
+        return makeCraneOwnedBytes(from: resultData)
+    }
+
+    private static let cNativeFunctionInvokeCallback: crane_native_function_fn = { ctx, tabID, nodeID, nameBytes, argBytes in
+        guard let ctx else { return crane_owned_bytes_t(ptr: nil, len: 0) }
+        let box = Unmanaged<NativeFunctionHookBox>.fromOpaque(ctx).takeUnretainedValue()
+        let functionName = craneBytesToString(nameBytes)
+        let argumentJSON = craneBytesToData(argBytes)
+        let hook = box.hook
+        let resultData = runAsyncBridgeForC(fallback: Data()) {
+            await hook(tabID, nodeID, functionName, argumentJSON)
+        }
+        return makeCraneOwnedBytes(from: resultData)
+    }
 
     private static let cEventCallback: crane_mock_event_fn = { ctx, kind, tabID, payload in
         guard let ctx else { return }
@@ -216,30 +261,38 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     public func startDevTools(_ options: FyreDevToolsOptions) async throws -> FyreDevToolsInfo? {
-        try swiftState.withLock { state in
+        let (stubError, stubInfo): ((any Error)?, FyreDevToolsInfo?) = try swiftState.withLock { state in
             guard !state.isShutdown else {
                 throw ProgrammaticMockHostError.hostShutDown
             }
             state.recordedDevToolsStarts.append(options)
             state.lifecycleTrace.append(.devToolsStart(options))
-            if let error = state.stubDevToolsStartError {
-                throw error
-            }
-            if let stub = state.stubDevToolsInfo {
-                return stub
-            }
-            let effectivePort: UInt16 = options.port == 0 ? 9222 : options.port
-            let inspectorURL = URL(string: "ws://\(options.host):\(effectivePort)/devtools/browser/mock")
-            let mcpURL: URL? = options.enableMCP
-                ? URL(string: "http://\(options.host):\(options.mcpPort == 0 ? 9223 : options.mcpPort)/mcp")
-                : nil
-            return FyreDevToolsInfo(
-                inspectorURL: inspectorURL,
-                frontendURL: URL(string: "http://\(options.host):\(effectivePort)/json"),
-                mcpURL: mcpURL,
-                port: effectivePort
-            )
+            return (state.stubDevToolsStartError, state.stubDevToolsInfo)
         }
+        if let stubError {
+            throw stubError
+        }
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeDevToolsOptions(options)
+        var outInfoWire = crane_owned_bytes_t()
+        let status = withCraneBytes(encoder.bytes) { optBytes in
+            crane_mock_host_start_devtools(handle, optBytes, &outInfoWire)
+        }
+        defer { crane_bytes_free(outInfoWire) }
+        if status == CRANE_MOCK_ERR_SHUTDOWN {
+            throw ProgrammaticMockHostError.hostShutDown
+        }
+        guard status == CRANE_MOCK_OK else {
+            throw mapCraneStatusError(status, context: "startDevTools")
+        }
+        if let stubInfo {
+            return stubInfo
+        }
+        var decoder = CraneWireDecoder(owned: outInfoWire)
+        guard let decoded = try? decoder.readDevToolsInfo(), decoded.active else {
+            return nil
+        }
+        return decoded.info
     }
 
     public func stopDevTools() async {
@@ -247,6 +300,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             state.devToolsStopCount += 1
             state.lifecycleTrace.append(.devToolsStop)
         }
+        crane_mock_host_stop_devtools(handle)
     }
 
     public func shutdown() async {
@@ -467,6 +521,120 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         withExtendedLifetime(evicted) {}
     }
 
+    public func registerDialectManifest(_ manifest: FyreDialectManifest) async throws {
+        var encoder = CraneWireEncoder(capacity: 1024)
+        encoder.writeDialectManifest(manifest)
+        let status = withCraneBytes(encoder.bytes) { manifestBytes in
+            crane_mock_host_register_dialect_manifest(handle, manifestBytes)
+        }
+        guard status == CRANE_MOCK_OK else {
+            throw mapCraneStatusError(status, context: "registerDialectManifest(\(manifest.dialect))")
+        }
+    }
+
+    public func queryDialectManifest() async -> FyreDialectManifest? {
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_DIALECT_MANIFEST.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK, outWire.len > 0 else { return nil }
+        var decoder = CraneWireDecoder(owned: outWire)
+        return try? decoder.readDialectManifest()
+    }
+
+    public func setCapabilityInvokeHook(_ hook: FyreCapabilityInvokeHook?) async {
+        if let hook {
+            let rawCtx = Unmanaged.passRetained(CapabilityHookBox(hook)).toOpaque()
+            crane_mock_host_set_capability_hook(
+                handle,
+                Self.cCapabilityInvokeCallback,
+                rawCtx,
+                Self.cDestroyCapabilityHookBox
+            )
+        } else {
+            crane_mock_host_set_capability_hook(handle, nil, nil, nil)
+        }
+    }
+
+    public func invokeCapability(id: String, method: String, payloadJSON: Data) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { [self] in
+                var outResult = crane_owned_bytes_t()
+                let status = withCraneBytes(id) { idBytes in
+                    withCraneBytes(method) { methodBytes in
+                        withCraneBytes(payloadJSON) { payloadBytes in
+                            crane_mock_host_invoke_capability(
+                                self.handle,
+                                idBytes,
+                                methodBytes,
+                                payloadBytes,
+                                &outResult
+                            )
+                        }
+                    }
+                }
+                defer { crane_bytes_free(outResult) }
+                guard status == CRANE_MOCK_OK else {
+                    continuation.resume(
+                        throwing: mapCraneStatusError(status, context: "invokeCapability(\(id).\(method))")
+                    )
+                    return
+                }
+                continuation.resume(returning: craneOwnedBytesToData(outResult))
+            }
+        }
+    }
+
+    public func setNativeFunctionInvokeHook(_ hook: FyreNativeFunctionInvokeHook?) async {
+        if let hook {
+            let rawCtx = Unmanaged.passRetained(NativeFunctionHookBox(hook)).toOpaque()
+            crane_mock_host_set_native_function_hook(
+                handle,
+                Self.cNativeFunctionInvokeCallback,
+                rawCtx,
+                Self.cDestroyNativeFunctionHookBox
+            )
+        } else {
+            crane_mock_host_set_native_function_hook(handle, nil, nil, nil)
+        }
+    }
+
+    public func invokeNativeFunction(
+        tabID: FyreTabID,
+        nodeID: FyreNodeID,
+        name: String,
+        argumentJSON: Data
+    ) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { [self] in
+                var outResult = crane_owned_bytes_t()
+                let status = withCraneBytes(name) { nameBytes in
+                    withCraneBytes(argumentJSON) { argBytes in
+                        crane_mock_host_invoke_native_function(
+                            self.handle,
+                            tabID,
+                            nodeID,
+                            nameBytes,
+                            argBytes,
+                            &outResult
+                        )
+                    }
+                }
+                defer { crane_bytes_free(outResult) }
+                guard status == CRANE_MOCK_OK else {
+                    continuation.resume(
+                        throwing: mapCraneStatusError(
+                            status,
+                            tabID: tabID,
+                            context: "invokeNativeFunction(\(name))"
+                        )
+                    )
+                    return
+                }
+                continuation.resume(returning: craneOwnedBytesToData(outResult))
+            }
+        }
+    }
+
     // MARK: - Recorded State Inspection
 
     public var isStarted: Bool {
@@ -632,6 +800,17 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
 
     public func cssEnv(for tabID: FyreTabID) -> FyreCSSEnv? {
         swiftState.withLock { $0.cssEnvByTab[tabID] }
+    }
+
+    /// Queries the active DevTools / MCP connection endpoints from `crane-mock` (`CRANE_QUERY_DEVTOOLS_INFO`).
+    public func queryDevToolsInfo() -> FyreDevToolsInfo? {
+        var outWire = crane_owned_bytes_t()
+        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_DEVTOOLS_INFO.rawValue), 0, &outWire)
+        defer { crane_bytes_free(outWire) }
+        guard status == CRANE_MOCK_OK, outWire.len > 0 else { return nil }
+        var decoder = CraneWireDecoder(owned: outWire)
+        guard let decoded = try? decoder.readDevToolsInfo(), decoded.active else { return nil }
+        return decoded.info
     }
 
     // MARK: - Test Driving Helpers

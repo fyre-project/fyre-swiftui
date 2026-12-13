@@ -5,34 +5,254 @@ import FyreBridge
 
 extension FyreElementRegistry {
     func registerBuiltInControlTextImageViews() {
-        registerView("Button") { Button(node: $0) }
+        registerView(
+            "Button",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["role", "action", "disabled"],
+                defaultAriaRole: "button",
+                dispatchedEvents: ["click", "press"]
+            )
+        ) { Button(node: $0) }
         #if os(iOS)
-        registerView("EditButton") { EditButton(node: $0) }
+        registerView(
+            "EditButton",
+            descriptor: FyreElementDescriptor(
+                defaultAriaRole: "button",
+                dispatchedEvents: ["click"]
+            )
+        ) { EditButton(node: $0) }
         #endif
-        registerView("PasteButton") { PasteButton(node: $0) }
-        registerView("ContentUnavailableView") { ContentUnavailableView(node: $0) }
-        registerView("Gauge") { Gauge(node: $0) }
-        registerView("ProgressView") { ProgressView(node: $0) }
-        registerView("Link") { Link(node: $0) }
-        registerView("ShareLink") { ShareLink(node: $0) }
-        registerView("SharePreview") { _ in EmptyView() }
-        registerView("TextFieldLink") { TextFieldLink(node: $0) }
-        registerView("Menu") { Menu(node: $0) }
-        registerView("ColorPicker") { ColorPicker(node: $0) }
-        registerView("DatePicker") { DatePicker(node: $0) }
-        registerView("MultiDatePicker") { MultiDatePicker(node: $0) }
-        registerView("Picker") { Picker(node: $0) }
-        registerView("Slider") { Slider(node: $0) }
-        registerView("Stepper") { Stepper(node: $0) }
-        registerView("Toggle") { Toggle(node: $0) }
-        registerView("Label") { Label(node: $0) }
-        registerView("SecureField") { SecureField(node: $0) }
-        registerView("TextEditor") { TextEditor(node: $0) }
-        registerView("TextField") { TextField(node: $0) }
-        registerView("Text", contextSpecificModifiers: true) { TextView(node: $0) }
-        registerView("FontFace") { FontFaceView(node: $0) }
-        registerView("Image", contextSpecificModifiers: true) { ImageView(node: $0) }
-        registerView("AsyncImage", contextSpecificModifiers: true) { AsyncImage(node: $0) }
+        registerView(
+            "PasteButton",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["payloadType", "disabled"],
+                defaultAriaRole: "button",
+                dispatchedEvents: ["paste"]
+            )
+        ) { PasteButton(node: $0) }
+        registerView(
+            "ContentUnavailableView",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["search", "image", "systemImage", "description"],
+                defaultAriaRole: "status",
+                templateSlots: ["label", "description", "actions"]
+            )
+        ) { ContentUnavailableView(node: $0) }
+        registerView(
+            "Gauge",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["value", "min", "max", "lowerBound", "upperBound"],
+                controlStateSchema: .numeric,
+                defaultAriaRole: "meter",
+                templateSlots: ["label", "currentValueLabel", "minimumValueLabel", "maximumValueLabel"],
+                jsProperties: ["value"]
+            )
+        ) { Gauge(node: $0) }
+        registerView(
+            "ProgressView",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["value", "total", "timerInterval:start", "timerInterval:end"],
+                defaultAriaRole: "progressbar",
+                templateSlots: ["label", "currentValueLabel"]
+            )
+        ) { ProgressView(node: $0) }
+        registerView(
+            "Link",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["destination", "href", "target", "disabled"],
+                defaultAriaRole: "link",
+                dispatchedEvents: ["click"]
+            )
+        ) { Link(node: $0) }
+        registerView(
+            "ShareLink",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["item", "items", "subject", "message"],
+                defaultAriaRole: "button",
+                templateSlots: ["label"],
+                dispatchedEvents: ["click"]
+            )
+        ) { ShareLink(node: $0) }
+        registerView(
+            "SharePreview",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["title", "item"],
+                templateSlots: ["image", "icon"]
+            )
+        ) { _ in EmptyView() }
+        registerView(
+            "TextFieldLink",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["prompt", "value", "text", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .text,
+                defaultAriaRole: "textbox",
+                jsProperties: ["value"],
+                dispatchedEvents: ["input", "change"]
+            )
+        ) { TextFieldLink(node: $0) }
+        registerView(
+            "Menu",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["label", "disabled"],
+                defaultAriaRole: "menu",
+                templateSlots: ["content", "label"]
+            )
+        ) { Menu(node: $0) }
+        registerView(
+            "ColorPicker",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["selection", "value", "color", "supportsOpacity", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .color,
+                defaultAriaRole: "button",
+                jsProperties: ["value"],
+                dispatchedEvents: ["input", "change"]
+            )
+        ) { ColorPicker(node: $0) }
+        registerView(
+            "DatePicker",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["selection", "value", "date", "displayedComponents", "start", "end", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .date,
+                defaultAriaRole: "textbox",
+                jsProperties: ["value"],
+                dispatchedEvents: ["input", "change"]
+            )
+        ) { DatePicker(node: $0) }
+        registerView(
+            "MultiDatePicker",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["selection", "values", "value", "dates", "start", "end", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .multiDate,
+                defaultAriaRole: "grid",
+                jsProperties: ["values"],
+                dispatchedEvents: ["input", "change"]
+            )
+        ) { MultiDatePicker(node: $0) }
+        registerView(
+            "Picker",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["selection", "value", "values", "multiple", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .selection,
+                defaultAriaRole: "listbox",
+                templateSlots: ["content", "label"],
+                jsProperties: ["value", "selectedOptions"],
+                dispatchedEvents: ["change"]
+            )
+        ) { Picker(node: $0) }
+        registerView(
+            "Slider",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["value", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .numeric,
+                defaultAriaRole: "slider",
+                templateSlots: ["label", "minimumValueLabel", "maximumValueLabel"],
+                jsProperties: ["value"],
+                dispatchedEvents: ["input", "change", "editingChanged"]
+            )
+        ) { Slider(node: $0) }
+        registerView(
+            "Stepper",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["value", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .numeric,
+                defaultAriaRole: "spinbutton",
+                jsProperties: ["value"],
+                dispatchedEvents: ["input", "change", "increment", "decrement", "editingChanged"]
+            )
+        ) { Stepper(node: $0) }
+        registerView(
+            "Toggle",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["isOn", "checked", "isChecked", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .checked,
+                defaultAriaRole: "switch",
+                jsProperties: ["checked"],
+                dispatchedEvents: ["input", "change"]
+            )
+        ) { Toggle(node: $0) }
+        registerView(
+            "Label",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["systemImage", "image", "title"],
+                templateSlots: ["title", "icon"]
+            )
+        ) { Label(node: $0) }
+        registerView(
+            "SecureField",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["value", "text", "prompt", "placeholder", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .text,
+                defaultAriaRole: "textbox",
+                jsProperties: ["value"],
+                jsMethods: ["focus", "blur"],
+                dispatchedEvents: ["input", "change", "submit", "focus", "blur"]
+            )
+        ) { SecureField(node: $0) }
+        registerView(
+            "TextEditor",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["value", "text", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .text,
+                defaultAriaRole: "textbox",
+                jsProperties: ["value"],
+                jsMethods: ["focus", "blur"],
+                dispatchedEvents: ["input", "change", "focus", "blur"]
+            )
+        ) { TextEditor(node: $0) }
+        registerView(
+            "TextField",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["value", "text", "prompt", "placeholder", "axis", "disabled"],
+                formAssociated: true,
+                controlStateSchema: .text,
+                defaultAriaRole: "textbox",
+                jsProperties: ["value", "selectionStart", "selectionEnd"],
+                jsMethods: ["focus", "blur"],
+                dispatchedEvents: ["input", "change", "submit", "focus", "blur"]
+            )
+        ) { TextField(node: $0) }
+        registerView(
+            "Text",
+            contextSpecificModifiers: true,
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["verbatim", "markdown"],
+                defaultAriaRole: "text"
+            )
+        ) { TextView(node: $0) }
+        registerView(
+            "FontFace",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["family", "src", "weight", "style", "display", "onload", "onerror"],
+                dispatchedEvents: ["load", "error"]
+            )
+        ) { FontFaceView(node: $0) }
+        registerView(
+            "Image",
+            contextSpecificModifiers: true,
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["systemName", "name", "variableValue", "renderingMode"],
+                defaultAriaRole: "img"
+            )
+        ) { ImageView(node: $0) }
+        registerView(
+            "AsyncImage",
+            contextSpecificModifiers: true,
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["url", "scale", "transaction"],
+                defaultAriaRole: "img",
+                templateSlots: ["phase.empty", "phase.success", "phase.failure"]
+            )
+        ) { AsyncImage(node: $0) }
     }
 }
 

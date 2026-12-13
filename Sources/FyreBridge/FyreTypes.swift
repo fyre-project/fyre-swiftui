@@ -707,3 +707,88 @@ public struct FyreDialectCapabilities: Sendable {
         self.supportsModifierSignature = supportsModifierSignature
     }
 }
+
+// MARK: - VML 2.0 Dialect Manifest & Custom Element Definitions
+
+/// Typed control-state schema declared for a form-associated element in a ``FyreDialectManifest``.
+///
+/// Raw values match `FYRE_WIRE_V1` `ControlStateSchema` (`0 = none` through `7 = color`).
+public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIterable {
+    case none = 0
+    case text = 1
+    case checked = 2
+    case selection = 3
+    case numeric = 4
+    case date = 5
+    case multiDate = 6
+    case color = 7
+}
+
+/// Complete declarative specification for a single dialect element registered in a
+/// ``FyreDialectManifest`` (`FYRE_WIRE_V1` `ElementDefinitionSpec`).
+public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
+    public let tagName: String
+    public let observedAttributes: [String]
+    public let formAssociated: Bool
+    public let controlStateSchema: FyreControlStateSchema
+    public let defaultAriaRole: String
+    public let templateSlots: [String]
+    public let contextSpecificModifiers: Bool
+    public let jsProperties: [String]
+    public let jsMethods: [String]
+    public let dispatchedEvents: [String]
+
+    public init(
+        tagName: String,
+        observedAttributes: [String] = [],
+        formAssociated: Bool = false,
+        controlStateSchema: FyreControlStateSchema = .none,
+        defaultAriaRole: String = "",
+        templateSlots: [String] = [],
+        contextSpecificModifiers: Bool = false,
+        jsProperties: [String] = [],
+        jsMethods: [String] = [],
+        dispatchedEvents: [String] = []
+    ) {
+        self.tagName = tagName
+        self.observedAttributes = observedAttributes
+        self.formAssociated = formAssociated
+        self.controlStateSchema = controlStateSchema
+        self.defaultAriaRole = defaultAriaRole
+        self.templateSlots = templateSlots
+        self.contextSpecificModifiers = contextSpecificModifiers
+        self.jsProperties = jsProperties
+        self.jsMethods = jsMethods
+        self.dispatchedEvents = dispatchedEvents
+    }
+}
+
+/// Complete boot-time or runtime-updated dialect manifest published by a native Fyre renderer
+/// to the engine host (`FYRE_WIRE_V1` `DialectManifest`).
+public struct FyreDialectManifest: Sendable, Equatable, Hashable {
+    public let dialect: String
+    public let contentType: String
+    public let vssMediaType: String
+    public let elements: [FyreElementDefinitionSpec]
+    public let modifiers: [String]
+    public let nativeFunctions: [String]
+    public let capabilityIDs: [String]
+
+    public init(
+        dialect: String = "swiftui",
+        contentType: String = "text/swiftui+vml",
+        vssMediaType: String = "text/swiftui+vss",
+        elements: [FyreElementDefinitionSpec] = [],
+        modifiers: [String] = [],
+        nativeFunctions: [String] = [],
+        capabilityIDs: [String] = []
+    ) {
+        self.dialect = dialect
+        self.contentType = contentType
+        self.vssMediaType = vssMediaType
+        self.elements = elements
+        self.modifiers = modifiers
+        self.nativeFunctions = nativeFunctions
+        self.capabilityIDs = capabilityIDs
+    }
+}

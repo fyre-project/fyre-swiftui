@@ -978,9 +978,11 @@ struct Phase2DeveloperExperienceTests {
         try await engine.start()
         let info = try #require(engine.activeDevToolsInfo)
         #expect(info.port == 9333)
-        #expect(info.inspectorURL?.absoluteString == "ws://127.0.0.1:9333/devtools/browser/mock")
+        #expect(info.inspectorURL?.absoluteString == "ws://127.0.0.1:9333/devtools/page/1")
+        #expect(info.frontendURL?.absoluteString == "http://127.0.0.1:9333/")
         #expect(info.mcpURL?.absoluteString == "http://127.0.0.1:9334/mcp")
         #expect(host.recordedDevToolsStarts == [options])
+        #expect(host.queryDevToolsInfo() == info)
 
         await engine.shutdown()
         #expect(engine.activeDevToolsInfo == nil)

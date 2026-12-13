@@ -3,6 +3,40 @@ import os
 import SwiftUI
 import FyreBridge
 
+/// Declarative metadata describing a registered element's observed attributes,
+/// form association, control-state schema, default ARIA role, template slots,
+/// and JS DOM surface for inclusion in ``FyreDialectManifest``.
+public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
+    public let observedAttributes: [String]
+    public let formAssociated: Bool
+    public let controlStateSchema: FyreControlStateSchema
+    public let defaultAriaRole: String
+    public let templateSlots: [String]
+    public let jsProperties: [String]
+    public let jsMethods: [String]
+    public let dispatchedEvents: [String]
+
+    public init(
+        observedAttributes: [String] = [],
+        formAssociated: Bool = false,
+        controlStateSchema: FyreControlStateSchema = .none,
+        defaultAriaRole: String = "",
+        templateSlots: [String] = [],
+        jsProperties: [String] = [],
+        jsMethods: [String] = [],
+        dispatchedEvents: [String] = []
+    ) {
+        self.observedAttributes = observedAttributes
+        self.formAssociated = formAssociated
+        self.controlStateSchema = controlStateSchema
+        self.defaultAriaRole = defaultAriaRole
+        self.templateSlots = templateSlots
+        self.jsProperties = jsProperties
+        self.jsMethods = jsMethods
+        self.dispatchedEvents = dispatchedEvents
+    }
+}
+
 /// Runtime registry mapping exact case-sensitive element tag names, SwiftUI
 /// modifiers, native functions, and host capabilities.
 @MainActor
@@ -36,6 +70,7 @@ public final class FyreElementRegistry {
     private var viewBuilders: [String: ThrowingViewBuilderClosure] = [:]
     private var lowercasedViewTags: [String: String] = [:]
     private var contextSpecificModifierTags: Set<String> = []
+    private var elementDescriptors: [String: FyreElementDescriptor] = [:]
     private var viewModifiers: [String: [RegisteredFactory<ViewModifierFactory>]] = [:]
     private var textModifiers: [String: [RegisteredFactory<TextModifierFactory>]] = [:]
     private var imageModifiers: [String: [RegisteredFactory<ImageModifierFactory>]] = [:]
@@ -60,6 +95,7 @@ public final class FyreElementRegistry {
     public func registerThrowingView(
         _ tagName: String,
         contextSpecificModifiers: Bool = false,
+        descriptor: FyreElementDescriptor? = nil,
         builder: @escaping ThrowingViewBuilderClosure
     ) {
         viewBuilders[tagName] = builder
@@ -69,15 +105,25 @@ public final class FyreElementRegistry {
         } else {
             contextSpecificModifierTags.remove(tagName)
         }
+        if let descriptor {
+            elementDescriptors[tagName] = descriptor
+        } else {
+            elementDescriptors.removeValue(forKey: tagName)
+        }
     }
 
     /// Registers a typed throwing SwiftUI view factory for an exact case-sensitive tag name.
     public func registerThrowingView<V: View>(
         _ tagName: String,
         contextSpecificModifiers: Bool = false,
+        descriptor: FyreElementDescriptor? = nil,
         _ make: @escaping @MainActor (FyreNode) throws -> V
     ) {
-        registerThrowingView(tagName, contextSpecificModifiers: contextSpecificModifiers) { node in
+        registerThrowingView(
+            tagName,
+            contextSpecificModifiers: contextSpecificModifiers,
+            descriptor: descriptor
+        ) { node in
             AnyView(try make(node))
         }
     }
@@ -86,9 +132,14 @@ public final class FyreElementRegistry {
     public func registerView(
         _ tagName: String,
         contextSpecificModifiers: Bool = false,
+        descriptor: FyreElementDescriptor? = nil,
         builder: @escaping ViewBuilderClosure
     ) {
-        registerThrowingView(tagName, contextSpecificModifiers: contextSpecificModifiers) { node in
+        registerThrowingView(
+            tagName,
+            contextSpecificModifiers: contextSpecificModifiers,
+            descriptor: descriptor
+        ) { node in
             builder(node)
         }
     }
@@ -97,11 +148,21 @@ public final class FyreElementRegistry {
     public func registerView<V: View>(
         _ tagName: String,
         contextSpecificModifiers: Bool = false,
+        descriptor: FyreElementDescriptor? = nil,
         _ make: @escaping @MainActor (FyreNode) -> V
     ) {
-        registerView(tagName, contextSpecificModifiers: contextSpecificModifiers) { node in
+        registerView(
+            tagName,
+            contextSpecificModifiers: contextSpecificModifiers,
+            descriptor: descriptor
+        ) { node in
             AnyView(make(node))
         }
+    }
+
+    /// Returns the ``FyreElementDescriptor`` metadata registered for `tagName`, if any.
+    public func elementDescriptor(for tagName: String) -> FyreElementDescriptor? {
+        elementDescriptors[tagName]
     }
 
     /// Renders a registered view for `node` using exact case-sensitive tag lookup
@@ -468,6 +529,59 @@ public final class FyreElementRegistry {
                 }
                 return Self.evaluateOffMainModifierSignature(query, supportedModifiers: modifiers)
             }
+        )
+    }
+
+    /// Exact case-sensitive set of all registered native function names.
+    public var registeredFunctionNames: Set<String> {
+        Set(nativeFunctions.keys)
+    }
+
+    /// Exact set of all registered host capability identifiers.
+    public var registeredCapabilityIDs: Set<String> {
+        Set(capabilities.keys)
+    }
+
+    /// Builds a complete, deterministic ``FyreDialectManifest`` capturing every registered
+    /// element (with its ``FyreElementDescriptor`` metadata), modifier, native function,
+    /// and capability identifier for publication to a ``FyreEngineHost``.
+    public func makeDialectManifest(
+        dialect: String = "swiftui",
+        contentType: String? = nil,
+        vssMediaType: String? = nil
+    ) -> FyreDialectManifest {
+        let resolvedContentType = contentType ?? "text/\(dialect)+vml"
+        let resolvedVSSMediaType = vssMediaType ?? "text/\(dialect)+vss"
+
+        let sortedTags = viewBuilders.keys.sorted()
+        var elements: [FyreElementDefinitionSpec] = []
+        elements.reserveCapacity(sortedTags.count)
+        for tagName in sortedTags {
+            let descriptor = elementDescriptors[tagName]
+            elements.append(
+                FyreElementDefinitionSpec(
+                    tagName: tagName,
+                    observedAttributes: descriptor?.observedAttributes ?? [],
+                    formAssociated: descriptor?.formAssociated ?? false,
+                    controlStateSchema: descriptor?.controlStateSchema ?? .none,
+                    defaultAriaRole: descriptor?.defaultAriaRole ?? "",
+                    templateSlots: descriptor?.templateSlots ?? [],
+                    contextSpecificModifiers: contextSpecificModifierTags.contains(tagName),
+                    jsProperties: descriptor?.jsProperties ?? [],
+                    jsMethods: descriptor?.jsMethods ?? [],
+                    dispatchedEvents: descriptor?.dispatchedEvents ?? []
+                )
+            )
+        }
+
+        return FyreDialectManifest(
+            dialect: dialect,
+            contentType: resolvedContentType,
+            vssMediaType: resolvedVSSMediaType,
+            elements: elements,
+            modifiers: registeredModifierNames.sorted(),
+            nativeFunctions: nativeFunctions.keys.sorted(),
+            capabilityIDs: capabilities.keys.sorted()
         )
     }
 

@@ -1,8 +1,9 @@
 import CCraneMock
 import Foundation
+import Synchronization
 
 /// Wire decoding errors for `FYRE_WIRE_V1` buffers returned by `CCraneMock`.
-enum CraneWireError: Error, Sendable {
+public enum CraneWireError: Error, Sendable, Equatable {
     case unexpectedEOF
     case invalidMagic
     case invalidTag
@@ -99,7 +100,23 @@ func withCraneBytes<R>(_ bytes: [UInt8], _ body: (crane_bytes_t) throws -> R) re
 }
 
 @inline(__always)
+func withCraneBytes<R>(_ data: Data, _ body: (crane_bytes_t) throws -> R) rethrows -> R {
+    try data.withUnsafeBytes { rawBuffer in
+        let typed = rawBuffer.bindMemory(to: UInt8.self)
+        return try body(crane_bytes_t(ptr: typed.baseAddress, len: typed.count))
+    }
+}
+
+@inline(__always)
 func craneBytesToData(_ bytes: crane_bytes_t) -> Data {
+    guard let ptr = bytes.ptr, bytes.len > 0 else {
+        return Data()
+    }
+    return Data(bytes: ptr, count: bytes.len)
+}
+
+@inline(__always)
+func craneOwnedBytesToData(_ bytes: crane_owned_bytes_t) -> Data {
     guard let ptr = bytes.ptr, bytes.len > 0 else {
         return Data()
     }
@@ -144,6 +161,77 @@ func makeCraneOwnedBytes(from string: String) -> crane_owned_bytes_t {
         }
         dst.update(from: src, count: buffer.count)
         return allocated
+    }
+}
+
+@inline(__always)
+func makeCraneOwnedBytes(from data: Data) -> crane_owned_bytes_t {
+    guard !data.isEmpty else {
+        return crane_owned_bytes_t(ptr: nil, len: 0)
+    }
+    return data.withUnsafeBytes { rawBuffer in
+        let typed = rawBuffer.bindMemory(to: UInt8.self)
+        guard let src = typed.baseAddress, typed.count > 0 else {
+            return crane_owned_bytes_t(ptr: nil, len: 0)
+        }
+        let allocated = crane_alloc_bytes(typed.count)
+        guard let dst = allocated.ptr, allocated.len == typed.count else {
+            crane_bytes_free(allocated)
+            return crane_owned_bytes_t(ptr: nil, len: 0)
+        }
+        dst.update(from: src, count: typed.count)
+        return allocated
+    }
+}
+
+private final class CraneAsyncBridgeBox<T: Sendable>: @unchecked Sendable {
+    private let state = Mutex<T?>(nil)
+
+    func store(_ value: T) {
+        state.withLock { $0 = value }
+    }
+
+    func load() -> T? {
+        state.withLock { $0 }
+    }
+}
+
+/// Bridges a synchronous C ABI callback invoked on a non-main worker thread to an `async` Swift closure
+/// without blocking the MainActor or any Swift cooperative executor thread.
+func runAsyncBridgeForC<T: Sendable>(
+    fallback: @autoclosure () -> T,
+    _ operation: @escaping @Sendable () async -> T
+) -> T {
+    let semaphore = DispatchSemaphore(value: 0)
+    let box = CraneAsyncBridgeBox<T>()
+    Task.detached(priority: .userInitiated) {
+        let value = await operation()
+        box.store(value)
+        semaphore.signal()
+    }
+    semaphore.wait()
+    return box.load() ?? fallback()
+}
+
+/// Maps a non-OK `crane_mock_status` into a typed ``FyreHostBridgeError``.
+func mapCraneStatusError(
+    _ status: crane_mock_status,
+    tabID: FyreTabID? = nil,
+    context: String
+) -> FyreHostBridgeError {
+    switch status {
+    case CRANE_MOCK_ERR_SHUTDOWN:
+        return .hostShutDown
+    case CRANE_MOCK_ERR_INVALID_ARGUMENT:
+        return .invalidArgument(context)
+    case CRANE_MOCK_ERR_NO_SUCH_TAB:
+        return .noSuchTab(tabID ?? 0)
+    case CRANE_MOCK_ERR_PARSE_FAILED:
+        return .parseFailed(context)
+    case CRANE_MOCK_ERR_OUT_OF_MEMORY:
+        return .outOfMemory
+    default:
+        return .internalError("\(context) (status=\(status.rawValue))")
     }
 }
 
@@ -621,6 +709,49 @@ struct CraneWireEncoder {
         writeBool(state.isExpensive)
         writeBool(state.isConstrained)
         writeString(state.interfaceKind)
+    }
+
+    mutating func writeElementDefinitionSpec(_ spec: FyreElementDefinitionSpec) {
+        writeString(spec.tagName)
+        writeStringList(spec.observedAttributes)
+        writeBool(spec.formAssociated)
+        writeU8(spec.controlStateSchema.rawValue)
+        writeString(spec.defaultAriaRole)
+        writeStringList(spec.templateSlots)
+        writeBool(spec.contextSpecificModifiers)
+        writeStringList(spec.jsProperties)
+        writeStringList(spec.jsMethods)
+        writeStringList(spec.dispatchedEvents)
+    }
+
+    mutating func writeDialectManifest(_ manifest: FyreDialectManifest) {
+        writeU32(Self.wireMagic)
+        writeString(manifest.dialect)
+        writeString(manifest.contentType)
+        writeString(manifest.vssMediaType)
+        writeU32(UInt32(manifest.elements.count))
+        for element in manifest.elements {
+            writeElementDefinitionSpec(element)
+        }
+        writeStringList(manifest.modifiers)
+        writeStringList(manifest.nativeFunctions)
+        writeStringList(manifest.capabilityIDs)
+    }
+
+    mutating func writeDevToolsOptions(_ options: FyreDevToolsOptions) {
+        writeBool(options.enabled)
+        writeString(options.host)
+        writeU16(options.port)
+        writeBool(options.enableMCP)
+        writeU16(options.mcpPort)
+    }
+
+    mutating func writeDevToolsInfo(_ info: FyreDevToolsInfo, active: Bool) {
+        writeBool(active)
+        writeString(info.inspectorURL?.absoluteString ?? "")
+        writeString(info.frontendURL?.absoluteString ?? "")
+        writeString(info.mcpURL?.absoluteString ?? "")
+        writeU16(info.port)
     }
 
     mutating func writeVSSResolveRequest(
@@ -1560,5 +1691,143 @@ struct CraneWireDecoder {
             items.append(lvl == 1 ? .critical : .warning)
         }
         return items
+    }
+
+    mutating func readElementDefinitionSpec() throws -> FyreElementDefinitionSpec {
+        let tagName = try readString()
+        let observedAttributes = try readStringList()
+        let formAssociated = try readBool()
+        let schemaRaw = try readU8()
+        guard let schema = FyreControlStateSchema(rawValue: schemaRaw) else {
+            throw CraneWireError.invalidTag
+        }
+        let defaultAriaRole = try readString()
+        let templateSlots = try readStringList()
+        let contextSpecificModifiers = try readBool()
+        let jsProperties = try readStringList()
+        let jsMethods = try readStringList()
+        let dispatchedEvents = try readStringList()
+        return FyreElementDefinitionSpec(
+            tagName: tagName,
+            observedAttributes: observedAttributes,
+            formAssociated: formAssociated,
+            controlStateSchema: schema,
+            defaultAriaRole: defaultAriaRole,
+            templateSlots: templateSlots,
+            contextSpecificModifiers: contextSpecificModifiers,
+            jsProperties: jsProperties,
+            jsMethods: jsMethods,
+            dispatchedEvents: dispatchedEvents
+        )
+    }
+
+    mutating func readDialectManifest() throws -> FyreDialectManifest {
+        let magic = try readU32()
+        guard magic == CraneWireEncoder.wireMagic else { throw CraneWireError.invalidMagic }
+        let dialect = try readString()
+        let contentType = try readString()
+        let vssMediaType = try readString()
+        let elemCount = Int(try readU32())
+        guard elemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        var elements: [FyreElementDefinitionSpec] = []
+        elements.reserveCapacity(elemCount)
+        for _ in 0..<elemCount {
+            elements.append(try readElementDefinitionSpec())
+        }
+        let modifiers = try readStringList()
+        let nativeFunctions = try readStringList()
+        let capabilityIDs = try readStringList()
+        return FyreDialectManifest(
+            dialect: dialect,
+            contentType: contentType,
+            vssMediaType: vssMediaType,
+            elements: elements,
+            modifiers: modifiers,
+            nativeFunctions: nativeFunctions,
+            capabilityIDs: capabilityIDs
+        )
+    }
+
+    mutating func readDevToolsOptions() throws -> FyreDevToolsOptions {
+        let enabled = try readBool()
+        let host = try readString()
+        let port = try readU16()
+        let enableMCP = try readBool()
+        let mcpPort = try readU16()
+        return FyreDevToolsOptions(
+            enabled: enabled,
+            host: host,
+            port: port,
+            enableMCP: enableMCP,
+            mcpPort: mcpPort
+        )
+    }
+
+    mutating func readDevToolsInfo() throws -> (active: Bool, info: FyreDevToolsInfo) {
+        let active = try readBool()
+        let inspectorStr = try readString()
+        let frontendStr = try readString()
+        let mcpStr = try readString()
+        let port = try readU16()
+        let info = FyreDevToolsInfo(
+            inspectorURL: inspectorStr.isEmpty ? nil : URL(string: inspectorStr),
+            frontendURL: frontendStr.isEmpty ? nil : URL(string: frontendStr),
+            mcpURL: mcpStr.isEmpty ? nil : URL(string: mcpStr),
+            port: port
+        )
+        return (active: active, info: info)
+    }
+}
+
+// MARK: - Public FYRE_WIRE_V1 Codec Surface
+
+/// Public `FYRE_WIRE_V1` deterministic binary codec helpers for `DialectManifest`
+/// and `DevToolsOptions` / `DevToolsInfo` payloads exchanged with `CCraneMock`.
+public enum FyreWireCodec {
+    /// Encodes a ``FyreDialectManifest`` into framed `FYRE_WIRE_V1` bytes (magic `0x46595201`).
+    public static func encodeDialectManifest(_ manifest: FyreDialectManifest) -> Data {
+        var encoder = CraneWireEncoder(capacity: 1024)
+        encoder.writeDialectManifest(manifest)
+        return Data(encoder.bytes)
+    }
+
+    /// Decodes framed `FYRE_WIRE_V1` bytes into a ``FyreDialectManifest``.
+    public static func decodeDialectManifest(_ data: Data) throws -> FyreDialectManifest {
+        try data.withUnsafeBytes { rawBuffer in
+            let typed = rawBuffer.bindMemory(to: UInt8.self)
+            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
+            return try decoder.readDialectManifest()
+        }
+    }
+
+    /// Encodes ``FyreDevToolsOptions`` into unframed `FYRE_WIRE_V1` bytes.
+    public static func encodeDevToolsOptions(_ options: FyreDevToolsOptions) -> Data {
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeDevToolsOptions(options)
+        return Data(encoder.bytes)
+    }
+
+    /// Decodes unframed `FYRE_WIRE_V1` `DevToolsInfo` bytes into an `(active, info)` tuple.
+    public static func decodeDevToolsInfo(_ data: Data) throws -> (active: Bool, info: FyreDevToolsInfo) {
+        try data.withUnsafeBytes { rawBuffer in
+            let typed = rawBuffer.bindMemory(to: UInt8.self)
+            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
+            return try decoder.readDevToolsInfo()
+        }
+    }
+
+    /// Formats a ``FyreDialectManifest`` as human-readable JSON via `crane_wire_to_json`
+    /// (`CRANE_WIRE_KIND_DIALECT_MANIFEST = 6`).
+    public static func dialectManifestToJSON(_ manifest: FyreDialectManifest) throws -> String {
+        let encoded = encodeDialectManifest(manifest)
+        var outJSON = crane_owned_bytes_t()
+        let status = withCraneBytes(encoded) { wireBytes in
+            crane_wire_to_json(UInt32(CRANE_WIRE_KIND_DIALECT_MANIFEST.rawValue), wireBytes, &outJSON)
+        }
+        defer { crane_bytes_free(outJSON) }
+        guard status == CRANE_MOCK_OK else {
+            throw mapCraneStatusError(status, context: "crane_wire_to_json(CRANE_WIRE_KIND_DIALECT_MANIFEST)")
+        }
+        return craneOwnedBytesToString(outJSON)
     }
 }
