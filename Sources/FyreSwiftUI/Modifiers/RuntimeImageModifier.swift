@@ -2,12 +2,12 @@ import SwiftUI
 
 /// Protocol for modifiers that can be applied directly to `SwiftUI.Image` (not just `View`).
 @MainActor
-public protocol RuntimeImageModifier {
+public protocol RuntimeImageModifier: SendableMetatype {
     /// The base name of the modifier function (e.g., `"resizable"`).
-    static var baseName: String { get }
+    nonisolated static var baseName: String { get }
 
     /// Initialize from modifier call syntax.
-    init(syntax: ModifierCall) throws
+    nonisolated init(syntax: ModifierCall) throws
 
     /// Apply the modifier to `Image` content.
     func imageBody(content: SwiftUI.Image) -> SwiftUI.Image

@@ -74,7 +74,7 @@ extension FyreElementRegistry {
         registerView(
             "List",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "multiple"],
+                observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
                 defaultAriaRole: "list",
                 dispatchedEvents: ["selectionChange", "delete", "move"]
             )
@@ -82,7 +82,7 @@ extension FyreElementRegistry {
         registerView(
             "Section",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["isExpanded", "header", "footer"],
+                observedAttributes: ["isExpanded"],
                 defaultAriaRole: "region",
                 templateSlots: ["content", "header", "footer"]
             )
@@ -90,21 +90,22 @@ extension FyreElementRegistry {
         registerView(
             "Table",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "sortOrder"],
-                defaultAriaRole: "table"
+                observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                defaultAriaRole: "table",
+                templateSlots: ["columns", "rows"]
             )
         ) { Table(node: $0) }
         registerView(
             "TableColumn",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["title", "sortBy"],
+                observedAttributes: ["title", "width", "minWidth", "idealWidth", "maxWidth"],
                 defaultAriaRole: "columnheader"
             )
         ) { _ in EmptyView() }
         registerView(
             "TableRow",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["id", "value"],
+                observedAttributes: ["id"],
                 defaultAriaRole: "row"
             )
         ) { _ in EmptyView() }
@@ -117,7 +118,7 @@ extension FyreElementRegistry {
         registerView(
             "LabeledContent",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["label", "value"],
+                observedAttributes: ["value", "format", "currencyCode", "nameStyle"],
                 templateSlots: ["content", "label"]
             )
         ) { LabeledContent(node: $0) }
@@ -131,7 +132,7 @@ extension FyreElementRegistry {
         registerView(
             "DisclosureGroup",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["isExpanded", "label"],
+                observedAttributes: ["isExpanded", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .checked,
                 defaultAriaRole: "group",
@@ -149,7 +150,7 @@ extension FyreElementRegistry {
         registerView(
             "GroupBox",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["label"],
+                observedAttributes: ["title"],
                 defaultAriaRole: "group",
                 templateSlots: ["content", "label"]
             )
@@ -185,7 +186,7 @@ extension FyreElementRegistry {
         registerView(
             "TabView",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "value"],
+                observedAttributes: ["selection", "disabled"],
                 controlStateSchema: .selection,
                 defaultAriaRole: "tablist",
                 jsProperties: ["selection"],
@@ -195,7 +196,7 @@ extension FyreElementRegistry {
         registerView(
             "Tab",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["title", "systemImage", "value", "badge", "role"],
+                observedAttributes: ["title", "image", "systemImage", "value", "badge", "role", "disabled"],
                 defaultAriaRole: "tab",
                 templateSlots: ["content", "label"]
             )
@@ -203,8 +204,8 @@ extension FyreElementRegistry {
         registerView(
             "TabSection",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["title"],
-                templateSlots: ["header"]
+                observedAttributes: ["header", "title"],
+                templateSlots: ["content", "header"]
             )
         ) { _ in EmptyView() }
         registerView(
@@ -216,7 +217,7 @@ extension FyreElementRegistry {
         registerView(
             "ToolbarItem",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["placement", "id"],
+                observedAttributes: ["placement", "id", "defaultVisibility", "alwaysAvailable", "customizationBehavior"],
                 templateSlots: ["content"]
             )
         ) { _ in EmptyView() }
@@ -250,7 +251,7 @@ extension FyreElementRegistry {
         registerView(
             "NavigationLink",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["destination", "href", "value", "disabled"],
+                observedAttributes: ["destination", "value", "title", "disabled"],
                 defaultAriaRole: "link",
                 templateSlots: ["label", "destination"],
                 dispatchedEvents: ["click", "navigate"]
@@ -278,7 +279,7 @@ extension FyreElementRegistry {
         registerView(
             "Color",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["name", "value"]
+                observedAttributes: ["name", "red", "green", "blue", "white", "hue", "saturation", "brightness", "opacity", "colorSpace"]
             )
         ) { ColorView(node: $0) }
         registerView(
@@ -296,7 +297,7 @@ extension FyreElementRegistry {
             "RoundedRectangle",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["cornerRadius", "style"],
+                observedAttributes: ["cornerRadius", "cornerSize", "cornerWidth", "cornerHeight", "cornerStyle"],
                 defaultAriaRole: "img"
             )
         ) { ShapeView(node: $0) }
@@ -309,7 +310,7 @@ extension FyreElementRegistry {
             "Capsule",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["style"],
+                observedAttributes: ["cornerStyle"],
                 defaultAriaRole: "img"
             )
         ) { ShapeView(node: $0) }
@@ -322,7 +323,7 @@ extension FyreElementRegistry {
             "UnevenRoundedRectangle",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["topLeadingRadius", "bottomLeadingRadius", "bottomTrailingRadius", "topTrailingRadius", "style"],
+                observedAttributes: ["cornerRadius", "topLeadingRadius", "topLeading", "bottomLeadingRadius", "bottomLeading", "bottomTrailingRadius", "bottomTrailing", "topTrailingRadius", "topTrailing", "cornerStyle"],
                 defaultAriaRole: "img"
             )
         ) { ShapeView(node: $0) }
@@ -336,8 +337,8 @@ extension FyreElementRegistry {
         registerView(
             "Model3D",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["url", "name"],
-                templateSlots: ["phase.empty", "phase.failure"]
+                observedAttributes: ["url", "src", "named"],
+                templateSlots: ["phase.empty", "phase.failure", "placeholder"]
             )
         ) { Model3D(node: $0) }
         registerView("Box") { _ in EmptyView() }
@@ -392,22 +393,34 @@ extension FyreNode {
         }
     }
 
-    /// Returns `true` when `style` declares a parsed `tag(...)` view modifier so enclosing
-    /// containers (`Picker`, `List`, `Section`, `Group`, `TabView`) do not overwrite it.
+    /// Fast pre-check for whether effective styles (pre-resolved VSS statements or inline
+    /// `style`) could contain a `tag(...)` modifier before invoking the modifier parser.
+    @MainActor
+    private var mayContainStyleTag: Bool {
+        if let statements = resolvedStyleStatements {
+            return statements.contains { $0.contains("tag(") }
+        }
+        return style?.contains("tag(") ?? false
+    }
+
+    /// Returns `true` when effective styles (pre-resolved VSS statements or inline `style`)
+    /// declare a parsed `tag(...)` view modifier so enclosing containers
+    /// (`Picker`, `List`, `Section`, `Group`, `TabView`) do not overwrite it.
     @MainActor
     func hasExplicitStyleTag(using parser: ModifierParser? = nil) -> Bool {
-        guard let style, !style.isEmpty, style.contains("tag(") else { return false }
-        let parsed = parser?.parse(style, resolvingAttributesOf: self)
-            ?? ModifierParser.parseStatic(style, resolvingAttributesOf: self)
+        guard mayContainStyleTag else { return false }
+        let parsed = parser?.parse(for: self)
+            ?? ModifierParser.parseStatic(for: self)
         return parsed.modifiers.contains { $0.viewModifier?.modifier is TagModifier }
     }
 
-    /// Extracts the string tag declared via `style="tag(...)"`, if any.
+    /// Extracts the string tag declared via effective styles (pre-resolved VSS statements
+    /// or inline `style="tag(...)"`), if any.
     @MainActor
     func explicitStyleStringTag(using parser: ModifierParser? = nil) -> String? {
-        guard let style, !style.isEmpty, style.contains("tag(") else { return nil }
-        let parsed = parser?.parse(style, resolvingAttributesOf: self)
-            ?? ModifierParser.parseStatic(style, resolvingAttributesOf: self)
+        guard mayContainStyleTag else { return nil }
+        let parsed = parser?.parse(for: self)
+            ?? ModifierParser.parseStatic(for: self)
         var resolved: String?
         for entry in parsed.modifiers {
             if case .tag(let value, _) = entry.viewModifier?.modifier as? TagModifier {

@@ -1,16 +1,21 @@
 import SwiftUI
 
 #if !os(tvOS) && !os(watchOS)
-public struct AnyTextEditorStyle: TextEditorStyle, @preconcurrency SyntaxConvertible {
-    let style: any TextEditorStyle
+public struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
+    private enum Kind: Sendable {
+        case automatic
+        case plain
+    }
 
-    public init?(syntax: ModifierExpr) {
+    private let kind: Kind
+
+    public nonisolated init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "TextEditorStyle") {
             switch name {
             case "automatic":
-                self.style = .automatic
+                self.kind = .automatic
             case "plain":
-                self.style = .plain
+                self.kind = .plain
             default:
                 return nil
             }
@@ -18,22 +23,22 @@ public struct AnyTextEditorStyle: TextEditorStyle, @preconcurrency SyntaxConvert
         }
 
         if syntax.memberName(allowingBase: "AutomaticTextEditorStyle") == "automatic" {
-            self.style = .automatic
+            self.kind = .automatic
             return
         }
 
         if syntax.memberName(allowingBase: "PlainTextEditorStyle") == "plain" {
-            self.style = .plain
+            self.kind = .plain
             return
         }
 
         if case .call(let call) = syntax, call.arguments.isEmpty {
             if call.isInitializerCall(for: "AutomaticTextEditorStyle", allowImplicitInit: false) {
-                self.style = .automatic
+                self.kind = .automatic
                 return
             }
             if call.isInitializerCall(for: "PlainTextEditorStyle", allowImplicitInit: false) {
-                self.style = .plain
+                self.kind = .plain
                 return
             }
         }
@@ -42,16 +47,11 @@ public struct AnyTextEditorStyle: TextEditorStyle, @preconcurrency SyntaxConvert
     }
 
     public func makeBody(configuration: Configuration) -> some View {
-        // TextEditorStyleConfiguration provides direct access to the styled TextEditor
-        // We need to return the styled view properly
-        switch self.style {
-        case _ as AutomaticTextEditorStyle:
+        switch self.kind {
+        case .automatic:
             AutomaticTextEditorStyle().makeBody(configuration: configuration)
-        case _ as PlainTextEditorStyle:
+        case .plain:
             PlainTextEditorStyle().makeBody(configuration: configuration)
-        default:
-            // Fallback to automatic
-            AutomaticTextEditorStyle().makeBody(configuration: configuration)
         }
     }
 }

@@ -73,7 +73,7 @@ enum StarterRoutes {
 
         // 1. Offline-cached home route (simulating PWA Service Worker cache after initial load)
         //    carrying server <head> lifecycle template overrides & <FontFace>.
-        host.registerRoute("/", vml: homeVML)
+        host.registerOfflineCachedRoute("/", vml: homeVML)
 
         // 2. Offline-cached RFC 9110 Accept-negotiated dynamic route tailored to FyreClientProfile.
         //    Works even when Offline mode is active (PWA Service Worker cache hit!).

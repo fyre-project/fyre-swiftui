@@ -25,7 +25,7 @@ extension FyreElementRegistry {
         registerView(
             "PasteButton",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["payloadType", "disabled"],
+                observedAttributes: ["disabled"],
                 defaultAriaRole: "button",
                 dispatchedEvents: ["paste"]
             )
@@ -41,7 +41,7 @@ extension FyreElementRegistry {
         registerView(
             "Gauge",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "min", "max", "lowerBound", "upperBound"],
+                observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound"],
                 controlStateSchema: .numeric,
                 defaultAriaRole: "meter",
                 templateSlots: ["label", "currentValueLabel", "minimumValueLabel", "maximumValueLabel"],
@@ -51,7 +51,7 @@ extension FyreElementRegistry {
         registerView(
             "ProgressView",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "total", "timerInterval:start", "timerInterval:end"],
+                observedAttributes: ["value", "total", "max", "timerInterval:start", "timerIntervalStart", "timerInterval:end", "timerIntervalEnd", "countsDown"],
                 defaultAriaRole: "progressbar",
                 templateSlots: ["label", "currentValueLabel"]
             )
@@ -59,7 +59,7 @@ extension FyreElementRegistry {
         registerView(
             "Link",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["destination", "href", "target", "disabled"],
+                observedAttributes: ["destination", "href", "target", "external", "disabled"],
                 defaultAriaRole: "link",
                 dispatchedEvents: ["click"]
             )
@@ -94,7 +94,7 @@ extension FyreElementRegistry {
         registerView(
             "Menu",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["label", "disabled"],
+                observedAttributes: ["label", "title", "disabled"],
                 defaultAriaRole: "menu",
                 templateSlots: ["content", "label"]
             )
@@ -113,7 +113,7 @@ extension FyreElementRegistry {
         registerView(
             "DatePicker",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "value", "date", "displayedComponents", "start", "end", "disabled"],
+                observedAttributes: ["selection", "value", "date", "displayedComponents", "start", "min", "end", "max", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .date,
                 defaultAriaRole: "textbox",
@@ -124,7 +124,7 @@ extension FyreElementRegistry {
         registerView(
             "MultiDatePicker",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "values", "value", "dates", "start", "end", "disabled"],
+                observedAttributes: ["selection", "values", "value", "dates", "start", "min", "end", "max", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .multiDate,
                 defaultAriaRole: "grid",
@@ -135,7 +135,7 @@ extension FyreElementRegistry {
         registerView(
             "Picker",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["selection", "value", "values", "multiple", "disabled"],
+                observedAttributes: ["selection", "value", "label", "title", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .selection,
                 defaultAriaRole: "listbox",
@@ -147,7 +147,7 @@ extension FyreElementRegistry {
         registerView(
             "Slider",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
+                observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .numeric,
                 defaultAriaRole: "slider",
@@ -170,7 +170,7 @@ extension FyreElementRegistry {
         registerView(
             "Toggle",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["isOn", "checked", "isChecked", "disabled"],
+                observedAttributes: ["isOn", "checked", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .checked,
                 defaultAriaRole: "switch",
@@ -181,14 +181,14 @@ extension FyreElementRegistry {
         registerView(
             "Label",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["systemImage", "image", "title"],
+                observedAttributes: ["systemImage", "image"],
                 templateSlots: ["title", "icon"]
             )
         ) { Label(node: $0) }
         registerView(
             "SecureField",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "text", "prompt", "placeholder", "disabled"],
+                observedAttributes: ["value", "text", "prompt", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .text,
                 defaultAriaRole: "textbox",
@@ -200,7 +200,7 @@ extension FyreElementRegistry {
         registerView(
             "TextEditor",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "text", "disabled"],
+                observedAttributes: ["value", "text", "rich", "format", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .text,
                 defaultAriaRole: "textbox",
@@ -212,7 +212,7 @@ extension FyreElementRegistry {
         registerView(
             "TextField",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "text", "prompt", "placeholder", "axis", "disabled"],
+                observedAttributes: ["value", "text", "prompt", "axis", "format", "currencyCode", "nameStyle", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .text,
                 defaultAriaRole: "textbox",
@@ -225,14 +225,14 @@ extension FyreElementRegistry {
             "Text",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["verbatim", "markdown"],
+                observedAttributes: ["content", "verbatim", "markdown", "date", "date:start", "dateStart", "date:end", "dateEnd", "dateStyle", "value", "format", "currencyCode", "nameStyle"],
                 defaultAriaRole: "text"
             )
         ) { TextView(node: $0) }
         registerView(
             "FontFace",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["family", "src", "weight", "style", "display", "onload", "onerror"],
+                observedAttributes: ["family", "src", "weight", "fontStyle", "font-style", "display"],
                 dispatchedEvents: ["load", "error"]
             )
         ) { FontFaceView(node: $0) }
@@ -240,7 +240,7 @@ extension FyreElementRegistry {
             "Image",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["systemName", "name", "variableValue", "renderingMode"],
+                observedAttributes: ["systemName", "name", "variableValue", "decorative"],
                 defaultAriaRole: "img"
             )
         ) { ImageView(node: $0) }
@@ -248,7 +248,7 @@ extension FyreElementRegistry {
             "AsyncImage",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["url", "scale", "transaction"],
+                observedAttributes: ["url", "src", "scale"],
                 defaultAriaRole: "img",
                 templateSlots: ["phase.empty", "phase.success", "phase.failure"]
             )
@@ -384,16 +384,26 @@ enum FyreControlHelpers {
 /// Reconciles local text input drafts with server-originated control sync commits so
 /// rapid keystrokes (`"a"` -> `"ab"`) and CJK/IME compositions are never clobbered
 /// while focused, while still ensuring any server-authoritative reset, rollback, or clear
-/// immediately overrides the local draft.
+/// immediately overrides the local draft (including on non-echoing hosts).
 struct FyreTextDraftState: Equatable {
     private static let maxUnacknowledgedEdits = 4_096
+    static let defaultEchoWindow: Duration = .milliseconds(500)
+
+    private struct PendingEdit: Equatable {
+        let text: String
+        let sentAt: ContinuousClock.Instant
+    }
 
     var draftText: String = ""
     var hasLocalDraft: Bool = false
     var pendingLocalEdits: Int = 0
-    private(set) var unacknowledgedEdits: [String] = []
+    var echoWindow: Duration = FyreTextDraftState.defaultEchoWindow
+    private var pendingEdits: [PendingEdit] = []
     private(set) var lastSyncedServerRevision: UInt64 = 0
     private var expectingOptimisticSync: Bool = false
+
+    /// Unacknowledged outbound text edits awaiting host echo.
+    var unacknowledgedEdits: [String] { pendingEdits.map(\.text) }
 
     /// Unacknowledged outbound text edits awaiting host echo.
     var recentSentTexts: [String] { unacknowledgedEdits }
@@ -406,11 +416,29 @@ struct FyreTextDraftState: Equatable {
         draftText = text
         hasLocalDraft = true
         pendingLocalEdits = 0
-        unacknowledgedEdits.removeAll()
+        pendingEdits.removeAll()
         if let serverSyncRevision {
             lastSyncedServerRevision = serverSyncRevision
         }
         expectingOptimisticSync = false
+    }
+
+    /// Clears stale pre-focus historical edits when the control gains focus.
+    mutating func handleFocus() {
+        pendingEdits.removeAll()
+        pendingLocalEdits = 0
+        expectingOptimisticSync = false
+    }
+
+    /// Drops unacknowledged edits older than ``echoWindow`` so historical values on
+    /// non-echoing hosts can never swallow a subsequent server-authoritative clear or reset.
+    mutating func pruneExpiredEdits(now: ContinuousClock.Instant = .now) {
+        guard !pendingEdits.isEmpty else { return }
+        let window = echoWindow
+        pendingEdits.removeAll { entry in
+            entry.sentAt.duration(to: now) > window
+        }
+        pendingLocalEdits = pendingEdits.count
     }
 
     /// Records a local edit from SwiftUI `Binding.set`.
@@ -419,7 +447,8 @@ struct FyreTextDraftState: Equatable {
         _ newValue: String,
         authoritative: String,
         isDisabled: Bool,
-        hasSession: Bool
+        hasSession: Bool,
+        now: ContinuousClock.Instant = .now
     ) -> Bool {
         guard !isDisabled else { return false }
         let displayed = displayedText(authoritative: authoritative)
@@ -431,16 +460,17 @@ struct FyreTextDraftState: Equatable {
 
         guard hasSession else {
             pendingLocalEdits = 0
-            unacknowledgedEdits.removeAll()
+            pendingEdits.removeAll()
             expectingOptimisticSync = false
             return false
         }
 
-        unacknowledgedEdits.append(newValue)
-        if unacknowledgedEdits.count > Self.maxUnacknowledgedEdits {
-            unacknowledgedEdits.removeFirst(unacknowledgedEdits.count - Self.maxUnacknowledgedEdits)
+        pruneExpiredEdits(now: now)
+        pendingEdits.append(PendingEdit(text: newValue, sentAt: now))
+        if pendingEdits.count > Self.maxUnacknowledgedEdits {
+            pendingEdits.removeFirst(pendingEdits.count - Self.maxUnacknowledgedEdits)
         }
-        pendingLocalEdits = unacknowledgedEdits.count
+        pendingLocalEdits = pendingEdits.count
         // FyreTabSession.editControl synchronously mirrors the edit onto node.controlState
         // without advancing `node.serverControlSyncRevision`.
         expectingOptimisticSync = (newValue != authoritative)
@@ -451,12 +481,15 @@ struct FyreTextDraftState: Equatable {
     mutating func handleAuthoritativeChange(
         _ updatedText: String,
         isFocused: Bool,
-        serverSyncRevision: UInt64
+        serverSyncRevision: UInt64,
+        now: ContinuousClock.Instant = .now
     ) {
         if !isFocused {
             syncFromAuthoritative(updatedText, serverSyncRevision: serverSyncRevision)
             return
         }
+
+        pruneExpiredEdits(now: now)
 
         if serverSyncRevision == lastSyncedServerRevision {
             // Local optimistic mirror from `FyreTabSession.editControl` (not a server commit).
@@ -468,7 +501,7 @@ struct FyreTextDraftState: Equatable {
                 return
             }
             // Detached / direct attribute mutation outside FyreNodeStore with no pending echoes.
-            if unacknowledgedEdits.isEmpty {
+            if pendingEdits.isEmpty {
                 syncFromAuthoritative(updatedText, serverSyncRevision: serverSyncRevision)
             }
             return
@@ -478,12 +511,12 @@ struct FyreTextDraftState: Equatable {
         lastSyncedServerRevision = serverSyncRevision
         expectingOptimisticSync = false
 
-        if let idx = unacknowledgedEdits.firstIndex(of: updatedText) {
+        if let idx = pendingEdits.firstIndex(where: { $0.text == updatedText }) {
             // Drain this acknowledged edit and any superseded earlier edits so subsequent
             // server rollbacks to earlier strings are recognized as authoritative resets.
-            unacknowledgedEdits.removeSubrange(...idx)
-            pendingLocalEdits = unacknowledgedEdits.count
-            if unacknowledgedEdits.isEmpty && updatedText != draftText {
+            pendingEdits.removeSubrange(...idx)
+            pendingLocalEdits = pendingEdits.count
+            if pendingEdits.isEmpty && updatedText != draftText {
                 draftText = updatedText
                 hasLocalDraft = true
             }
@@ -494,23 +527,28 @@ struct FyreTextDraftState: Equatable {
         syncFromAuthoritative(updatedText, serverSyncRevision: serverSyncRevision)
     }
 
-    mutating func handleAuthoritativeChange(_ updatedText: String, isFocused: Bool) {
+    mutating func handleAuthoritativeChange(
+        _ updatedText: String,
+        isFocused: Bool,
+        now: ContinuousClock.Instant = .now
+    ) {
         if !isFocused {
             syncFromAuthoritative(updatedText)
             return
         }
+        pruneExpiredEdits(now: now)
         if expectingOptimisticSync && updatedText == draftText {
             expectingOptimisticSync = false
             return
         }
-        if let idx = unacknowledgedEdits.firstIndex(of: updatedText) {
+        if let idx = pendingEdits.firstIndex(where: { $0.text == updatedText }) {
             // Stale echoed commit from an earlier local edit — ignore so draft/IME is preserved.
-            unacknowledgedEdits.removeSubrange(...idx)
-            pendingLocalEdits = unacknowledgedEdits.count
+            pendingEdits.removeSubrange(...idx)
+            pendingLocalEdits = pendingEdits.count
             return
         }
         if updatedText == draftText {
-            unacknowledgedEdits.removeAll()
+            pendingEdits.removeAll()
             pendingLocalEdits = 0
             return
         }
@@ -520,7 +558,7 @@ struct FyreTextDraftState: Equatable {
 
     mutating func handleBlur() {
         pendingLocalEdits = 0
-        unacknowledgedEdits.removeAll()
+        pendingEdits.removeAll()
         expectingOptimisticSync = false
     }
 

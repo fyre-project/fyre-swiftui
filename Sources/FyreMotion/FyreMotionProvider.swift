@@ -58,6 +58,79 @@ public final class FyreMotionProvider: FyreMotionCapability, Sendable {
     }
 }
 
+/// Race-free single-shot continuation gate guaranteeing that cancellation or timeout
+/// completing before `withCheckedContinuation` registers never hangs, and at most one
+/// caller wins completion.
+internal final class FyreMotionOneShotGate: Sendable {
+    private enum State: Sendable {
+        case pending
+        case waiting(CheckedContinuation<FyreDeviceMotionSnapshot?, Never>)
+        case finished(FyreDeviceMotionSnapshot?)
+    }
+
+    private let state = Mutex<State>(.pending)
+
+    var isFinished: Bool {
+        state.withLock { state in
+            if case .finished = state { return true }
+            return false
+        }
+    }
+
+    /// Registers `continuation` or resumes immediately if already completed or cancelled.
+    /// Returns `true` iff the gate transitioned to `.waiting` and the caller should start sampling.
+    func install(_ continuation: CheckedContinuation<FyreDeviceMotionSnapshot?, Never>) -> Bool {
+        enum Action {
+            case start
+            case resumeImmediately(FyreDeviceMotionSnapshot?)
+        }
+
+        let action: Action = state.withLock { state in
+            switch state {
+            case .finished(let snapshot):
+                return .resumeImmediately(snapshot)
+            case .pending:
+                if Task.isCancelled {
+                    state = .finished(nil)
+                    return .resumeImmediately(nil)
+                }
+                state = .waiting(continuation)
+                return .start
+            case .waiting:
+                return .resumeImmediately(nil)
+            }
+        }
+
+        switch action {
+        case .start:
+            return true
+        case .resumeImmediately(let snapshot):
+            continuation.resume(returning: snapshot)
+            return false
+        }
+    }
+
+    /// Transitions the gate to `.finished` once, returning `true` for the winning caller
+    /// and resuming any waiting continuation.
+    @discardableResult
+    func complete(with snapshot: FyreDeviceMotionSnapshot?) -> Bool {
+        let outcome: (won: Bool, continuation: CheckedContinuation<FyreDeviceMotionSnapshot?, Never>?) = state.withLock { state in
+            switch state {
+            case .finished:
+                return (false, nil)
+            case .pending:
+                state = .finished(snapshot)
+                return (true, nil)
+            case .waiting(let continuation):
+                state = .finished(snapshot)
+                return (true, continuation)
+            }
+        }
+        outcome.continuation?.resume(returning: snapshot)
+        return outcome.won
+    }
+}
+
 #if canImport(CoreMotion) && (os(iOS) || os(watchOS))
 private final class CoreMotionOneShotSampler: @unchecked Sendable {
     private let manager = CMMotionManager()
@@ -67,8 +140,7 @@ private final class CoreMotionOneShotSampler: @unchecked Sendable {
         q.maxConcurrentOperationCount = 1
         return q
     }()
-    private let lock = Mutex<CheckedContinuation<FyreDeviceMotionSnapshot?, Never>?>(nil)
-    private let finished = Mutex<Bool>(false)
+    private let gate = FyreMotionOneShotGate()
 
     static func sample(timeout: Duration) async -> FyreDeviceMotionSnapshot? {
         guard !Task.isCancelled else { return nil }
@@ -83,7 +155,9 @@ private final class CoreMotionOneShotSampler: @unchecked Sendable {
 
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                sampler.lock.withLock { $0 = continuation }
+                guard sampler.gate.install(continuation) else {
+                    return
+                }
                 sampler.manager.deviceMotionUpdateInterval = 1.0 / 60.0
                 sampler.manager.startDeviceMotionUpdates(to: sampler.queue) { [weak sampler] motion, _ in
                     guard let sampler else { return }
@@ -105,6 +179,10 @@ private final class CoreMotionOneShotSampler: @unchecked Sendable {
                     )
                     sampler.complete(with: snapshot)
                 }
+                // Guard against cancellation/timeout winning immediately after install().
+                if sampler.gate.isFinished {
+                    sampler.manager.stopDeviceMotionUpdates()
+                }
             }
         } onCancel: {
             sampler.complete(with: nil)
@@ -112,19 +190,8 @@ private final class CoreMotionOneShotSampler: @unchecked Sendable {
     }
 
     private func complete(with snapshot: FyreDeviceMotionSnapshot?) {
-        let shouldFinish = finished.withLock { already -> Bool in
-            if already { return false }
-            already = true
-            return true
-        }
-        guard shouldFinish else { return }
+        guard gate.complete(with: snapshot) else { return }
         manager.stopDeviceMotionUpdates()
-        let continuation = lock.withLock { current -> CheckedContinuation<FyreDeviceMotionSnapshot?, Never>? in
-            let c = current
-            current = nil
-            return c
-        }
-        continuation?.resume(returning: snapshot)
     }
 }
 #endif

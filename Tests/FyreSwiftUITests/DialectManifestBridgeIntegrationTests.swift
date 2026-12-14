@@ -71,10 +71,30 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(manifest.elements.count >= 69)
         #expect(manifest.modifiers.count == registry.registeredModifierNames.count)
         #expect(manifest.modifiers.count >= 390)
+        #expect(!manifest.modifiers.contains("fileExporter"))
         #expect(manifest.nativeFunctions == ["scrollToSection"])
         #expect(manifest.capabilityIDs == [FyreCapabilityID.clipboard])
 
         let byTag = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })
+
+        // Descriptor observedAttributes match actual SwiftUI view attributes 1:1.
+        #expect(byTag["TextField"]?.observedAttributes.contains("prompt") == true)
+        #expect(byTag["TextField"]?.observedAttributes.contains("placeholder") == false)
+        #expect(byTag["SecureField"]?.observedAttributes.contains("prompt") == true)
+        #expect(byTag["SecureField"]?.observedAttributes.contains("placeholder") == false)
+        #expect(byTag["GroupBox"]?.observedAttributes.contains("title") == true)
+        #expect(byTag["GroupBox"]?.observedAttributes.contains("label") == false)
+        #expect(byTag["RoundedRectangle"]?.observedAttributes.contains("cornerStyle") == true)
+        #expect(byTag["RoundedRectangle"]?.observedAttributes.contains("style") == false)
+        #expect(byTag["Capsule"]?.observedAttributes.contains("cornerStyle") == true)
+        #expect(byTag["Capsule"]?.observedAttributes.contains("style") == false)
+        #expect(byTag["List"]?.observedAttributes.contains("selectionMode") == true)
+        #expect(byTag["List"]?.observedAttributes.contains("allowsMultipleSelection") == true)
+        #expect(byTag["List"]?.observedAttributes.contains("multiple") == false)
+        #expect(byTag["Table"]?.observedAttributes.contains("selectionMode") == true)
+        #expect(byTag["Table"]?.observedAttributes.contains("allowsMultipleSelection") == true)
+        #expect(byTag["FontFace"]?.observedAttributes.contains("fontStyle") == true)
+        #expect(byTag["FontFace"]?.observedAttributes.contains("style") == false)
 
         // Built-in form-associated controls carry exact ControlStateSchema.
         #expect(byTag["TextField"]?.formAssociated == true)

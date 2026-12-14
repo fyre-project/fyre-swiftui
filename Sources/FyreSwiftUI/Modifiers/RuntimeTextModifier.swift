@@ -2,12 +2,12 @@ import SwiftUI
 
 /// Protocol for modifiers that can be applied directly to `SwiftUI.Text` (not just `View`).
 @MainActor
-public protocol RuntimeTextModifier {
+public protocol RuntimeTextModifier: SendableMetatype {
     /// The base name of the modifier function (e.g., `"bold"`, `"italic"`).
-    static var baseName: String { get }
+    nonisolated static var baseName: String { get }
 
     /// Initialize from modifier call syntax.
-    init(syntax: ModifierCall) throws
+    nonisolated init(syntax: ModifierCall) throws
 
     /// Whether this parsed variant can be applied directly to `SwiftUI.Text`.
     ///

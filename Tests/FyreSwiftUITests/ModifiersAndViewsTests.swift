@@ -241,6 +241,47 @@ struct ModifiersAndViewsTests {
         #expect(state.pendingLocalEdits == 0)
     }
 
+    @Test("FyreTextDraftState does not let stale historical clears on non-echoing hosts swallow a legitimate server clear while focused")
+    func textDraftStateNonEchoingHostAcceptsServerClear() {
+        var state = FyreTextDraftState()
+        let t0 = ContinuousClock.now
+        state.syncFromAuthoritative("initial", serverSyncRevision: 0)
+
+        // 1. User clears field to "" at t0 on a non-echoing host (no server echo arrives).
+        #expect(state.applyLocalEdit("", authoritative: "initial", isDisabled: false, hasSession: true, now: t0) == true)
+        state.handleAuthoritativeChange("", isFocused: true, serverSyncRevision: 0, now: t0)
+        #expect(state.displayedText(authoritative: "") == "")
+
+        // 2. User types "w" -> "wo" -> "world" while focused; host never echoes any edit.
+        let t1 = t0.advanced(by: .milliseconds(50))
+        let t2 = t0.advanced(by: .milliseconds(100))
+        let t3 = t0.advanced(by: .milliseconds(600))
+        #expect(state.applyLocalEdit("w", authoritative: "", isDisabled: false, hasSession: true, now: t1) == true)
+        #expect(state.applyLocalEdit("wo", authoritative: "w", isDisabled: false, hasSession: true, now: t2) == true)
+        #expect(state.applyLocalEdit("world", authoritative: "wo", isDisabled: false, hasSession: true, now: t3) == true)
+        #expect(state.displayedText(authoritative: "world") == "world")
+
+        // 3. Server sends a legitimate clear ("") at revision 1 while still focused -> MUST NOT be swallowed!
+        let tClear = t0.advanced(by: .milliseconds(650))
+        state.handleAuthoritativeChange("", isFocused: true, serverSyncRevision: 1, now: tClear)
+        #expect(state.displayedText(authoritative: "") == "")
+        #expect(state.pendingLocalEdits == 0)
+
+        // 4. Conversely, a rapid in-flight echo of "" within echoWindow still protects active typing.
+        let b0 = tClear.advanced(by: .milliseconds(100))
+        #expect(state.applyLocalEdit("x", authoritative: "", isDisabled: false, hasSession: true, now: b0) == true)
+        #expect(state.applyLocalEdit("", authoritative: "x", isDisabled: false, hasSession: true, now: b0.advanced(by: .milliseconds(20))) == true)
+        #expect(state.applyLocalEdit("y", authoritative: "", isDisabled: false, hasSession: true, now: b0.advanced(by: .milliseconds(40))) == true)
+        state.handleAuthoritativeChange("", isFocused: true, serverSyncRevision: 2, now: b0.advanced(by: .milliseconds(60)))
+        #expect(state.displayedText(authoritative: "") == "y")
+
+        // 5. After focus transition (handleFocus), stale edits are cleared so server clear succeeds immediately.
+        state.handleFocus()
+        #expect(state.pendingLocalEdits == 0)
+        state.handleAuthoritativeChange("", isFocused: true, serverSyncRevision: 3, now: b0.advanced(by: .milliseconds(80)))
+        #expect(state.displayedText(authoritative: "") == "")
+    }
+
     @Test("Tabbing between fields guards blur race synchronously via pendingFocusNodeID")
     func tabFocusBlurRaceGuardedByPendingFocusNodeID() async throws {
         let host = ProgrammaticMockHost()

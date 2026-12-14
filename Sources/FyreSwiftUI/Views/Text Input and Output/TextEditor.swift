@@ -90,7 +90,7 @@ struct TextEditor: View {
                 return Self.attributedString(fromMarkdown: displayed)
             },
             set: { newAttributed in
-                guard !isDisabled else { return }
+                guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 richDraft = newAttributed
                 let markdown = Self.markdown(from: newAttributed, fontContext: fontResolutionContext)
                 richDraftSourceMarkdown = markdown
@@ -101,7 +101,7 @@ struct TextEditor: View {
     #endif
 
     private func applyPlainLocalEdit(_ newValue: String) {
-        guard !isDisabled else { return }
+        guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
         let displayed = draftState.displayedText(authoritative: currentText)
         guard newValue != displayed || newValue != currentText else {
             return
@@ -199,7 +199,9 @@ struct TextEditor: View {
                 }
             }
             .onChange(of: isFocused) { _, focused in
-                if !focused {
+                if focused {
+                    draftState.handleFocus()
+                } else {
                     draftState.handleBlur(
                         authoritative: currentText,
                         serverSyncRevision: node.serverControlSyncRevision

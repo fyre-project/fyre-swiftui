@@ -84,6 +84,7 @@ struct List: View {
         Binding(
             get: { currentSingleSelection },
             set: { newValue in
+                guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let current = currentSingleSelection
                 guard newValue != current else { return }
                 localSingleSelection = newValue
@@ -105,6 +106,7 @@ struct List: View {
         Binding(
             get: { currentMultiSelection },
             set: { newValue in
+                guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let current = currentMultiSelection
                 guard newValue != current else { return }
                 localMultiSelection = newValue
@@ -396,8 +398,9 @@ struct FyreDynamicListRows<RowContent: View>: View {
     }
 
     private var deleteHandler: ((IndexSet) -> Void)? {
-        guard let deleteAction else { return nil }
+        guard let deleteAction, !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return nil }
         return { indexSet in
+            guard !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
             FyreControlHelpers.dispatchCustomEvent(
                 ownerNode,
                 name: deleteAction.eventName,
@@ -410,8 +413,9 @@ struct FyreDynamicListRows<RowContent: View>: View {
     }
 
     private var moveHandler: ((IndexSet, Int) -> Void)? {
-        guard let moveAction else { return nil }
+        guard let moveAction, !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return nil }
         return { source, destination in
+            guard !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
             FyreControlHelpers.dispatchCustomEvent(
                 ownerNode,
                 name: moveAction.eventName,
@@ -434,8 +438,9 @@ struct FyreDynamicListRows<RowContent: View>: View {
         .onDelete(perform: deleteHandler)
         .onMove(perform: moveHandler)
 
-        if let insertAction {
+        if let insertAction, !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot {
             baseForEach.onInsert(of: insertAction.contentTypes) { index, providers in
+                guard !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 FyreControlHelpers.dispatchCustomEvent(
                     ownerNode,
                     name: insertAction.eventName,

@@ -72,6 +72,7 @@ struct TabView: View {
         Binding(
             get: { currentSelection },
             set: { newValue in
+                guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let current = currentSelection
                 guard newValue != current else { return }
                 localSelection = newValue
@@ -113,6 +114,7 @@ struct TabView: View {
                    oldValues.contains(authoritative),
                    !newValues.contains(authoritative)
                 {
+                    guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                     localSelection = fallback
                     if activeSession == nil {
                         hasLocalOverride = true

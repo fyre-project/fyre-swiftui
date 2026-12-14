@@ -42,6 +42,7 @@ struct DisclosureGroup: View {
         Binding(
             get: { currentExpanded },
             set: { newValue in
+                guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let current = currentExpanded
                 guard newValue != current else { return }
                 localExpanded = newValue

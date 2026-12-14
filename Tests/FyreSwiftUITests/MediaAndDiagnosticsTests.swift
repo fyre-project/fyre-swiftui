@@ -359,6 +359,45 @@ struct Phase2ImageLoaderTests {
         #expect(loader.cachedEntryCount == 0)
     }
 
+    @Test("Custom-configured FyreDefaultImageFetcher and FyreDefaultFontFetcher deallocate cleanly with zero URLSession delegate retain cycle")
+    func customFetchersDeallocateWithoutRetainCycle() async {
+        weak var weakImageFetcher: FyreDefaultImageFetcher?
+        weak var weakImageClient: AnyObject?
+        weak var weakFontFetcher: FyreDefaultFontFetcher?
+        weak var weakFontClient: AnyObject?
+
+        do {
+            let imageConfig = URLSessionConfiguration.ephemeral
+            let imageFetcher = FyreDefaultImageFetcher(configuration: imageConfig)
+            weakImageFetcher = imageFetcher
+            weakImageClient = imageFetcher.debugStreamingClientForTesting
+
+            let fontConfig = URLSessionConfiguration.ephemeral
+            let fontFetcher = FyreDefaultFontFetcher(configuration: fontConfig)
+            weakFontFetcher = fontFetcher
+            weakFontClient = fontFetcher.debugStreamingClientForTesting
+
+            #expect(weakImageFetcher != nil)
+            #expect(weakImageClient != nil)
+            #expect(weakFontFetcher != nil)
+            #expect(weakFontClient != nil)
+        }
+
+        // Wait briefly for URLSession's delegate queue teardown if needed.
+        for _ in 0..<50 {
+            if weakImageFetcher == nil && weakImageClient == nil
+                && weakFontFetcher == nil && weakFontClient == nil {
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(weakImageFetcher == nil)
+        #expect(weakImageClient == nil)
+        #expect(weakFontFetcher == nil)
+        #expect(weakFontClient == nil)
+    }
+
     #if os(macOS)
     @Test("Mounted <AsyncImage> loads through engine.imageLoader and handles failure without spurious diagnostics")
     @MainActor

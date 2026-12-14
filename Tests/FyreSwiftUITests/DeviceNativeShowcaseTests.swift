@@ -158,4 +158,86 @@ struct DeviceNativeShowcaseTests {
 
         await controller.shutdown()
     }
+
+    @Test("iOS Device Native ColorPicker applies incremental tint without resetting document, and EditButton List handles delete/move")
+    func iOSDeviceNativeColorPickerIncrementalAndEditableList() async throws {
+        let controller = ShowcaseController()
+        var iosProfile = FyreClientProfile.currentSystemDefault(target: .ios)
+        iosProfile.horizontalSizeClass = .compact
+        iosProfile.orientation = .portrait
+        controller.engine.setClientProfile(iosProfile)
+        controller.selectedRoute = .deviceNative
+        await controller.ensureStartedAndOpenActive()
+
+        let session = try #require(controller.sessionsByRoute[.deviceNative])
+
+        func findNode(elementID: String, in node: FyreNode?) -> FyreNode? {
+            guard let node else { return nil }
+            if node.explicitID == elementID || node.attributes["id"] == elementID {
+                return node
+            }
+            for child in node.children {
+                if let found = findNode(elementID: elementID, in: child) {
+                    return found
+                }
+            }
+            return nil
+        }
+
+        // Wait until the iOS negotiated document is mounted.
+        let mountDeadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while findNode(elementID: "dn-ios-colorpicker", in: session.store.root) == nil && ContinuousClock.now < mountDeadline {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+
+        let initialRoot = try #require(session.store.root)
+        let initialRootInstanceID = initialRoot.instanceID
+        let pickerNode = try #require(findNode(elementID: "dn-ios-colorpicker", in: initialRoot))
+        let editableSection = try #require(findNode(elementID: "dn-ios-editable-section", in: initialRoot))
+        #expect(editableSection.style?.contains("onDelete(perform: delete)") == true)
+        #expect(editableSection.style?.contains("onMove(perform: move)") == true)
+
+        // 1. ColorPicker drag updates card tint & label incrementally WITHOUT replacing the root (no .resetDocument).
+        session.editControl(pickerNode.id, state: .color(cssValue: "#FF2D55"))
+
+        let colorDeadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while findNode(elementID: "dn-ios-card", in: session.store.root)?.style?.contains("tint(#FF2D55)") != true
+                && ContinuousClock.now < colorDeadline
+        {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+
+        let postColorRoot = try #require(session.store.root)
+        #expect(postColorRoot.instanceID == initialRootInstanceID, "ColorPicker tick must NOT emit .resetDocument")
+        let cardNode = try #require(findNode(elementID: "dn-ios-card", in: postColorRoot))
+        #expect(cardNode.style?.contains("tint(#FF2D55)") == true)
+        let headerNode = try #require(findNode(elementID: "dn-ios-card-header", in: postColorRoot))
+        #expect(headerNode.style?.contains("foregroundStyle(#FF2D55)") == true)
+        let labelNode = try #require(findNode(elementID: "dn-ios-colorpicker-label", in: postColorRoot))
+        #expect(labelNode.textContent.contains("#FF2D55"))
+
+        // 2. Editable List section handles `move` and `delete` custom events cleanly.
+        session.dispatchCustomEvent(editableSection.id, name: "move", detail: ["fromOffsets": [0], "toOffset": 3])
+        let moveDeadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while findNode(elementID: "dn-ios-row-0", in: session.store.root)?.textContent.contains("ProMotion 120Hz Diffs") != true
+                && ContinuousClock.now < moveDeadline
+        {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        let movedRow0 = try #require(findNode(elementID: "dn-ios-row-0", in: session.store.root))
+        #expect(movedRow0.textContent.contains("ProMotion 120Hz Diffs"))
+
+        let refreshedSection = try #require(findNode(elementID: "dn-ios-editable-section", in: session.store.root))
+        session.dispatchCustomEvent(refreshedSection.id, name: "delete", detail: ["indices": [0]])
+        let deleteDeadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while !controller.vmlSource(for: .deviceNative).contains("Capabilities (3)")
+                && ContinuousClock.now < deleteDeadline
+        {
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        #expect(controller.vmlSource(for: .deviceNative).contains("Capabilities (3)"))
+        #expect(session.debugDiagnostics.isEmpty)
+
+        await controller.shutdown()
+    }
 }

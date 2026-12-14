@@ -1677,6 +1677,10 @@ public final class ShowcaseController {
             }
             await reloadDeviceNativeTab(tabID: tabID, session: session)
 
+        case "btn-dn-ios-restore-items":
+            deviceNativeStateBox.mutate { $0.iosItems = DeviceNativeShowcaseState().iosItems }
+            await reloadDeviceNativeTab(tabID: tabID, session: session)
+
         case "btn-dn-watch-crown-minus":
             let nextVal = deviceNativeStateBox.mutate { state -> Double in
                 state.watchCrownValue = max(0, state.watchCrownValue - 10)
@@ -1911,9 +1915,41 @@ public final class ShowcaseController {
             }
 
         case ("dn-ios-colorpicker", .color(let cssValue)):
-            deviceNativeStateBox.mutate { $0.iosAccentHex = cssValue }
-            await reloadDeviceNativeTab(tabID: tabID, session: session)
-            return
+            let accentHex = ShowcaseFixtures.sanitizedHexColor(cssValue)
+            deviceNativeStateBox.mutate { $0.iosAccentHex = accentHex }
+            // Apply live tint updates incrementally so dragging inside the native ColorPicker
+            // never triggers a `.resetDocument` that tears down the open picker sheet.
+            if let labelOp = textUpdateOp(
+                elementID: "dn-ios-colorpicker-label",
+                text: "Live Theme Tint (\(accentHex))",
+                tabID: tabID,
+                session: session
+            ) {
+                ops.append(labelOp)
+            }
+            if let pickerOp = attributeUpdateOp(
+                elementID: "dn-ios-colorpicker",
+                name: "selection",
+                value: accentHex,
+                tabID: tabID,
+                session: session
+            ) {
+                ops.append(pickerOp)
+            }
+            let cardStyle = ShowcaseFixtures.iosEditableCardStyle(accentHex: accentHex)
+            if let cardNode = elementNode(withElementID: "dn-ios-card", tabID: tabID, session: session) {
+                ops.append(.setAttribute(nodeID: cardNode.id, name: "style", value: cardStyle))
+                if cardNode.resolvedStyleStatements != nil {
+                    ops.append(.setResolvedStyles(nodeID: cardNode.id, statements: [cardStyle]))
+                }
+            }
+            let headerStyle = ShowcaseFixtures.iosEditableCardHeaderStyle(accentHex: accentHex)
+            if let headerNode = elementNode(withElementID: "dn-ios-card-header", tabID: tabID, session: session) {
+                ops.append(.setAttribute(nodeID: headerNode.id, name: "style", value: headerStyle))
+                if headerNode.resolvedStyleStatements != nil {
+                    ops.append(.setResolvedStyles(nodeID: headerNode.id, statements: [headerStyle]))
+                }
+            }
 
         case ("dn-ios-multidate", .multiDate(let dates)):
             deviceNativeStateBox.mutate { $0.iosSelectedDates = dates }
@@ -1985,18 +2021,68 @@ public final class ShowcaseController {
         tabID: FyreTabID,
         session: FyreTabSession
     ) async {
-        guard elementID == "dn-mac-paste", name == "paste" else { return }
-        var pastedSummary = "Pasted empty clipboard"
-        if let detailJSON,
-           let data = detailJSON.data(using: .utf8),
-           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let strings = obj["strings"] as? [String],
-           let first = strings.first, !first.isEmpty {
-            let trimmed = first.trimmingCharacters(in: .whitespacesAndNewlines)
-            pastedSummary = "Pasted: \(String(trimmed.prefix(80)))"
+        switch (elementID, name) {
+        case ("dn-mac-paste", "paste"):
+            var pastedSummary = "Pasted empty clipboard"
+            if let detailJSON,
+               let data = detailJSON.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let strings = obj["strings"] as? [String],
+               let first = strings.first, !first.isEmpty {
+                let trimmed = first.trimmingCharacters(in: .whitespacesAndNewlines)
+                pastedSummary = "Pasted: \(String(trimmed.prefix(80)))"
+            }
+            deviceNativeStateBox.mutate { $0.macPastedPreview = pastedSummary }
+            await updateText(elementID: "dn-mac-paste-status", text: pastedSummary, tabID: tabID, session: session)
+
+        case ("dn-ios-editable-section", "delete"), ("dn-ios-editable-list", "delete"):
+            guard let detailJSON,
+                  let data = detailJSON.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let rawIndices = obj["indices"] as? [Int]
+            else {
+                return
+            }
+            let didDelete = deviceNativeStateBox.mutate { state -> Bool in
+                let valid = Set(rawIndices.filter { $0 >= 0 && $0 < state.iosItems.count }).sorted(by: >)
+                guard !valid.isEmpty else { return false }
+                for idx in valid {
+                    state.iosItems.remove(at: idx)
+                }
+                return true
+            }
+            guard didDelete else { return }
+            await reloadDeviceNativeTab(tabID: tabID, session: session)
+
+        case ("dn-ios-editable-section", "move"), ("dn-ios-editable-list", "move"):
+            guard let detailJSON,
+                  let data = detailJSON.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let rawOffsets = obj["fromOffsets"] as? [Int],
+                  let toOffset = obj["toOffset"] as? Int
+            else {
+                return
+            }
+            let didMove = deviceNativeStateBox.mutate { state -> Bool in
+                let validOffsets = rawOffsets.filter { $0 >= 0 && $0 < state.iosItems.count }
+                guard !validOffsets.isEmpty else { return false }
+                let clampedDestination = min(max(toOffset, 0), state.iosItems.count)
+                let indexSet = IndexSet(validOffsets)
+                let moving = validOffsets.sorted().map { state.iosItems[$0] }
+                let removedBeforeDestination = validOffsets.filter { $0 < clampedDestination }.count
+                for idx in indexSet.sorted(by: >) {
+                    state.iosItems.remove(at: idx)
+                }
+                let insertAt = min(max(clampedDestination - removedBeforeDestination, 0), state.iosItems.count)
+                state.iosItems.insert(contentsOf: moving, at: insertAt)
+                return true
+            }
+            guard didMove else { return }
+            await reloadDeviceNativeTab(tabID: tabID, session: session)
+
+        default:
+            return
         }
-        deviceNativeStateBox.mutate { $0.macPastedPreview = pastedSummary }
-        await updateText(elementID: "dn-mac-paste-status", text: pastedSummary, tabID: tabID, session: session)
     }
 
     private func handleAttributeMutation(

@@ -374,6 +374,29 @@ extension ShowcaseFixtures {
 
     // MARK: - iOS & iPadOS (Adaptive Compact vs Regular Layout, EditButton, MultiDatePicker, ColorPicker)
 
+    /// Normalizes a CSS hex color string (e.g. `#007AFF`) for safe interpolation into VML styles.
+    public static func sanitizedHexColor(_ raw: String, fallback: String = "#007AFF") -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("#") else { return fallback }
+        let hexDigits = trimmed.dropFirst()
+        guard (hexDigits.count == 3 || hexDigits.count == 4 || hexDigits.count == 6 || hexDigits.count == 8),
+              hexDigits.allSatisfy({ $0.isHexDigit })
+        else {
+            return fallback
+        }
+        return trimmed.uppercased()
+    }
+
+    public static func iosEditableCardStyle(accentHex: String) -> String {
+        let safeHex = sanitizedHexColor(accentHex)
+        return "padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 16)).tint(\(safeHex))"
+    }
+
+    public static func iosEditableCardHeaderStyle(accentHex: String) -> String {
+        let safeHex = sanitizedHexColor(accentHex)
+        return "font(.headline).foregroundStyle(\(safeHex))"
+    }
+
     private static func iOSDeviceNativeVML(
         acceptHeader: String,
         parsed: FyreAcceptHeader,
@@ -382,36 +405,48 @@ extension ShowcaseFixtures {
         let profile = parsed.profile
         let isRegularWide = profile.target == .ipados || profile.horizontalSizeClass == .regular
         let escapedHeader = xmlEscape(acceptHeader)
+        let accentHex = sanitizedHexColor(state.iosAccentHex)
         let joinedDates = state.iosSelectedDates.joined(separator: ",")
         let dateReadout = state.iosSelectedDates.isEmpty ? "None selected" : state.iosSelectedDates.joined(separator: ", ")
 
-        let listRowsXML = state.iosItems.enumerated().map { idx, item in
+        let listRowsXML: String
+        if state.iosItems.isEmpty {
+            listRowsXML = """
+                <Button id="btn-dn-ios-restore-items" style="buttonStyle(.borderless)">
+                  <Label systemImage="arrow.counterclockwise">
+                    <Text>Restore Default Capabilities</Text>
+                  </Label>
+                </Button>
             """
-                <HStack id="dn-ios-row-\(idx)" spacing="10">
-                  <Image systemName="checkmark.circle.fill" style="foregroundStyle(.blue)" />
-                  <Text>\(xmlEscape(item))</Text>
-                </HStack>
-            """
-        }.joined(separator: "\n")
+        } else {
+            listRowsXML = state.iosItems.enumerated().map { idx, item in
+                """
+                    <HStack id="dn-ios-row-\(idx)" spacing="10">
+                      <Image systemName="checkmark.circle.fill" style="foregroundStyle(.tint)" />
+                      <Text>\(xmlEscape(item))</Text>
+                    </HStack>
+                """
+            }.joined(separator: "\n")
+        }
 
         let editableListCard = """
-            <VStack alignment="leading" spacing="10" style="padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 16))">
+            <VStack id="dn-ios-card" alignment="leading" spacing="10" style="\(xmlEscape(iosEditableCardStyle(accentHex: accentHex)))">
               <HStack>
-                <Label systemImage="list.bullet.rectangle.portrait.fill" style="font(.headline).foregroundStyle(.blue)">
+                <Label id="dn-ios-card-header" systemImage="list.bullet.rectangle.portrait.fill" style="\(xmlEscape(iosEditableCardHeaderStyle(accentHex: accentHex)))">
                   <Text>Native EditButton &amp; List</Text>
                 </Label>
                 <Spacer />
                 <EditButton id="dn-ios-edit-btn" />
               </HStack>
-              <Text style="font(.caption).foregroundStyle(.secondary)">iOS/iPadOS-only &lt;EditButton&gt; toggles SwiftUI EditMode directly inside VML.</Text>
+              <Text style="font(.caption).foregroundStyle(.secondary)">iOS/iPadOS-only &lt;EditButton&gt; toggles SwiftUI EditMode for row deletion &amp; reordering directly inside VML.</Text>
               <List id="dn-ios-editable-list" style="listStyle(.insetGrouped).frame(height: 220).clipShape(.rect(cornerRadius: 12))">
-                <Section>
-                  <Text template="header" style="font(.caption).foregroundStyle(.secondary)">Capabilities</Text>
+                <Section id="dn-ios-editable-section" style="onDelete(perform: delete).onMove(perform: move)">
+                  <Text template="header" style="font(.caption).foregroundStyle(.secondary)">Capabilities (\(state.iosItems.count))</Text>
         \(listRowsXML)
                 </Section>
               </List>
-              <ColorPicker id="dn-ios-colorpicker" selection="\(xmlEscape(state.iosAccentHex))" supportsOpacity="false">
-                <Text style="font(.subheadline).bold()">Live Theme Tint (\(xmlEscape(state.iosAccentHex)))</Text>
+              <ColorPicker id="dn-ios-colorpicker" selection="\(xmlEscape(accentHex))" supportsOpacity="false">
+                <Text id="dn-ios-colorpicker-label" style="font(.subheadline).bold()">Live Theme Tint (\(xmlEscape(accentHex)))</Text>
               </ColorPicker>
             </VStack>
         """

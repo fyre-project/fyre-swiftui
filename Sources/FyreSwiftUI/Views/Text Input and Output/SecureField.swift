@@ -52,7 +52,7 @@ struct SecureField: View {
                 draftState.displayedText(authoritative: currentText)
             },
             set: { newValue in
-                guard !isDisabled else { return }
+                guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let displayed = draftState.displayedText(authoritative: currentText)
                 guard newValue != displayed || newValue != currentText else {
                     return
@@ -122,7 +122,9 @@ struct SecureField: View {
             }
         }
         .onChange(of: isFocused) { _, focused in
-            if !focused {
+            if focused {
+                draftState.handleFocus()
+            } else {
                 draftState.handleBlur(
                     authoritative: currentText,
                     serverSyncRevision: node.serverControlSyncRevision

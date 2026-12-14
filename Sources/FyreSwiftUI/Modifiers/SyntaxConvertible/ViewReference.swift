@@ -1,16 +1,16 @@
 import SwiftUI
 
-public struct ViewReference: View, @preconcurrency SyntaxConvertible {
+public struct ViewReference: View, SyntaxConvertible {
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
 
     let reference: String?
 
-    public init(reference: String?) {
+    public nonisolated init(reference: String?) {
         self.reference = reference
     }
 
-    public init?(syntax: ModifierExpr) {
+    public nonisolated init?(syntax: ModifierExpr) {
         switch syntax {
         case .slot(let name), .identifier(let name):
             guard !name.isEmpty, !name.hasPrefix("$") else {

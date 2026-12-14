@@ -74,6 +74,7 @@ struct Table: View {
         Binding(
             get: { currentSingleSelection },
             set: { newValue in
+                guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let current = currentSingleSelection
                 guard newValue != current else { return }
                 localSingleSelection = newValue
@@ -95,6 +96,7 @@ struct Table: View {
         Binding(
             get: { currentMultiSelection },
             set: { newValue in
+                guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let current = currentMultiSelection
                 guard newValue != current else { return }
                 localMultiSelection = newValue

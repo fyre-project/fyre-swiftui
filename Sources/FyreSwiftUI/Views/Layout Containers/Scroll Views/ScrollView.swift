@@ -131,10 +131,17 @@ struct ScrollView: View {
             }
             let unitPoint = Self.unitPoint(for: anchor)
             let performScroll = {
-                if let explicitID = targetNode.explicitID, !explicitID.isEmpty {
+                // `NodeView` attaches `.id(explicitID)` (a `String`) for elements with a non-empty
+                // `id="..."` attribute except `<NavigationStack>`. All other nodes (un-ID'd elements,
+                // text nodes, and `<NavigationStack>`) are keyed by their `ForEach` `FyreRenderID`.
+                if targetNode.kind == .element,
+                   targetNode.tagName != "NavigationStack",
+                   let explicitID = targetNode.explicitID,
+                   !explicitID.isEmpty
+                {
                     proxy.scrollTo(explicitID, anchor: unitPoint)
                 } else {
-                    proxy.scrollTo(targetNode.stableRenderID, anchor: unitPoint)
+                    proxy.scrollTo(Self.resolvedRenderID(for: targetNode), anchor: unitPoint)
                 }
             }
             if command.animated {
@@ -145,6 +152,26 @@ struct ScrollView: View {
                 performScroll()
             }
         }
+    }
+
+    private static func resolvedRenderID(for targetNode: FyreNode) -> FyreRenderID {
+        let base = targetNode.baseRenderID
+        if case .node = base {
+            // `FyreNodeID` is unique across the document, so duplicateOrdinal is always 0.
+            return base
+        }
+        if let parent = targetNode.parent {
+            let siblings: [FyreNode.DisambiguatedChildNode]
+            if let template = targetNode.templateName {
+                siblings = FyreNode.disambiguatedChildren(parent.childNodes(in: template))
+            } else {
+                siblings = parent.disambiguatedNonTemplateChildren()
+            }
+            if let match = siblings.first(where: { $0.node === targetNode }) {
+                return match.id
+            }
+        }
+        return base
     }
 
     private static func isDescendant(_ candidate: FyreNode, of ancestor: FyreNode) -> Bool {

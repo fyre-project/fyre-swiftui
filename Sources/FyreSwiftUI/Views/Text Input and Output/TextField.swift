@@ -110,7 +110,9 @@ struct TextField: View {
                 }
             }
             .onChange(of: isFocused) { _, focused in
-                if !focused {
+                if focused {
+                    draftState.handleFocus()
+                } else {
                     draftState.handleBlur(
                         authoritative: currentText,
                         serverSyncRevision: node.serverControlSyncRevision
@@ -253,7 +255,7 @@ struct TextField: View {
                 return fallbackParse?(text)
             },
             set: { newValue in
-                guard !isDisabled else { return }
+                guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let formatted = newValue.map(format.format) ?? ""
                 let displayed = draftState.displayedText(authoritative: currentText)
                 guard formatted != currentText || formatted != displayed else {
@@ -284,7 +286,7 @@ struct TextField: View {
                 draftState.displayedText(authoritative: currentText)
             },
             set: { newValue in
-                guard !isDisabled else { return }
+                guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let displayed = draftState.displayedText(authoritative: currentText)
                 guard newValue != displayed || newValue != currentText else {
                     return

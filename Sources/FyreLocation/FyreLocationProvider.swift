@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import FyreBridge
 #if canImport(CoreLocation)
 import CoreLocation
@@ -46,13 +47,85 @@ public final class FyreLocationProvider: FyreGeolocationCapability, Sendable {
     }
 }
 
+/// Race-free single-shot continuation gate guaranteeing that cancellation or timeout
+/// completing before `withCheckedContinuation` registers never hangs, and at most one
+/// caller wins completion.
+internal final class FyreLocationOneShotGate: Sendable {
+    private enum State: Sendable {
+        case pending
+        case waiting(CheckedContinuation<FyreGeolocationCoordinates?, Never>)
+        case finished(FyreGeolocationCoordinates?)
+    }
+
+    private let state = Mutex<State>(.pending)
+
+    var isFinished: Bool {
+        state.withLock { state in
+            if case .finished = state { return true }
+            return false
+        }
+    }
+
+    /// Registers `continuation` or resumes immediately if already completed or cancelled.
+    /// Returns `true` iff the gate transitioned to `.waiting` and the caller should start location updates.
+    func install(_ continuation: CheckedContinuation<FyreGeolocationCoordinates?, Never>) -> Bool {
+        enum Action {
+            case start
+            case resumeImmediately(FyreGeolocationCoordinates?)
+        }
+
+        let action: Action = state.withLock { state in
+            switch state {
+            case .finished(let coords):
+                return .resumeImmediately(coords)
+            case .pending:
+                if Task.isCancelled {
+                    state = .finished(nil)
+                    return .resumeImmediately(nil)
+                }
+                state = .waiting(continuation)
+                return .start
+            case .waiting:
+                return .resumeImmediately(nil)
+            }
+        }
+
+        switch action {
+        case .start:
+            return true
+        case .resumeImmediately(let coords):
+            continuation.resume(returning: coords)
+            return false
+        }
+    }
+
+    /// Transitions the gate to `.finished` once, returning `true` for the winning caller
+    /// and resuming any waiting continuation.
+    @discardableResult
+    func complete(with coordinates: FyreGeolocationCoordinates?) -> Bool {
+        let outcome: (won: Bool, continuation: CheckedContinuation<FyreGeolocationCoordinates?, Never>?) = state.withLock { state in
+            switch state {
+            case .finished:
+                return (false, nil)
+            case .pending:
+                state = .finished(coordinates)
+                return (true, nil)
+            case .waiting(let continuation):
+                state = .finished(coordinates)
+                return (true, continuation)
+            }
+        }
+        outcome.continuation?.resume(returning: coordinates)
+        return outcome.won
+    }
+}
+
 #if canImport(CoreLocation)
 @MainActor
 private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
-    private var continuation: CheckedContinuation<FyreGeolocationCoordinates?, Never>?
+    private let gate = FyreLocationOneShotGate()
     private var timeoutTask: Task<Void, Never>?
-    private var isFinished = false
 
     static func execute(timeout: Duration) async -> FyreGeolocationCoordinates? {
         guard !Task.isCancelled else { return nil }
@@ -60,15 +133,16 @@ private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDeleg
         return await withTaskCancellationHandler {
             await request.run(timeout: timeout)
         } onCancel: {
-            Task { @MainActor in
-                request.finish(with: nil)
-            }
+            request.cancelFromAnyThread()
         }
     }
 
     private func run(timeout: Duration) async -> FyreGeolocationCoordinates? {
         await withCheckedContinuation { continuation in
-            self.continuation = continuation
+            guard gate.install(continuation) else {
+                return
+            }
+
             manager.delegate = self
             manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
 
@@ -85,6 +159,11 @@ private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDeleg
             } else {
                 finish(with: nil)
             }
+
+            // Guard against off-main cancellation winning immediately after install().
+            if gate.isFinished {
+                teardownManager()
+            }
         }
     }
 
@@ -98,22 +177,29 @@ private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDeleg
         #endif
     }
 
+    private nonisolated func cancelFromAnyThread() {
+        guard gate.complete(with: nil) else { return }
+        Task { @MainActor in
+            self.teardownManager()
+        }
+    }
+
     private func finish(with coordinates: FyreGeolocationCoordinates?) {
-        guard !isFinished else { return }
-        isFinished = true
+        guard gate.complete(with: coordinates) else { return }
+        teardownManager()
+    }
+
+    private func teardownManager() {
         timeoutTask?.cancel()
         timeoutTask = nil
         manager.stopUpdatingLocation()
         manager.delegate = nil
-        let cont = continuation
-        continuation = nil
-        cont?.resume(returning: coordinates)
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         Task { @MainActor [weak self] in
-            guard let self, !self.isFinished else { return }
+            guard let self, !self.gate.isFinished else { return }
             if Self.isAuthorized(status) {
                 self.manager.requestLocation()
             } else if status != .notDetermined {

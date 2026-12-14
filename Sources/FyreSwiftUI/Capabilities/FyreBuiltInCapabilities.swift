@@ -230,11 +230,19 @@ public final class FyreFilePickerCoordinator {
 
     public private(set) var activeRequest: FyreFilePickerRequest?
 
+    /// Brief settle delay between clearing an active `.fileImporter` request and promoting
+    /// the next queued request so SwiftUI observes `isPresented` transition `true -> false -> true`.
+    @ObservationIgnored
+    public var promotionDelay: Duration = .milliseconds(50)
+
     @ObservationIgnored
     private var activeContinuation: CheckedContinuation<[URL], Never>?
 
     @ObservationIgnored
     private var pendingQueue: [QueuedEntry] = []
+
+    @ObservationIgnored
+    private var promotionTask: Task<Void, Never>?
 
     @ObservationIgnored
     private var isInvalidated: Bool = false
@@ -303,11 +311,14 @@ public final class FyreFilePickerCoordinator {
                     continuation.resume(returning: [])
                     return
                 }
-                if activeRequest == nil {
+                if activeRequest == nil && promotionTask == nil && pendingQueue.isEmpty {
                     activeRequest = request
                     activeContinuation = continuation
                 } else {
                     pendingQueue.append(QueuedEntry(request: request, continuation: continuation))
+                    if activeRequest == nil && promotionTask == nil {
+                        schedulePromotionIfNeeded()
+                    }
                 }
             }
         } onCancel: { [weak self] in
@@ -318,14 +329,16 @@ public final class FyreFilePickerCoordinator {
         #endif
     }
 
-    /// Completes the active file-picker request matching `requestID` and promotes the next queued request.
+    /// Completes the active file-picker request matching `requestID` and schedules promotion
+    /// of the next queued request on a subsequent MainActor turn so SwiftUI observes `isPresented`
+    /// transition `true -> false -> true`.
     public func completeRequest(id requestID: UUID, urls: [URL]) {
         guard activeRequest?.id == requestID else { return }
         let continuation = activeContinuation
         activeRequest = nil
         activeContinuation = nil
         continuation?.resume(returning: urls)
-        promoteNextIfNeeded()
+        schedulePromotionIfNeeded()
     }
 
     /// Cancels a specific active or queued request cleanly with `[]`.
@@ -336,6 +349,10 @@ public final class FyreFilePickerCoordinator {
         }
         if let idx = pendingQueue.firstIndex(where: { $0.request.id == requestID }) {
             let removed = pendingQueue.remove(at: idx)
+            if pendingQueue.isEmpty {
+                promotionTask?.cancel()
+                promotionTask = nil
+            }
             removed.continuation.resume(returning: [])
         }
     }
@@ -343,6 +360,8 @@ public final class FyreFilePickerCoordinator {
     /// Cancels all active and pending requests (called on engine shutdown).
     public func cancelAll() {
         isInvalidated = true
+        promotionTask?.cancel()
+        promotionTask = nil
         let activeCont = activeContinuation
         activeRequest = nil
         activeContinuation = nil
@@ -360,11 +379,29 @@ public final class FyreFilePickerCoordinator {
         isInvalidated = false
     }
 
-    private func promoteNextIfNeeded() {
+    private func schedulePromotionIfNeeded() {
         guard !isInvalidated, activeRequest == nil, !pendingQueue.isEmpty else { return }
-        let next = pendingQueue.removeFirst()
-        activeRequest = next.request
-        activeContinuation = next.continuation
+        promotionTask?.cancel()
+        let delay = promotionDelay
+        promotionTask = Task { @MainActor [weak self] in
+            if delay > .zero {
+                try? await Task.sleep(for: delay)
+            } else {
+                await Task.yield()
+            }
+            guard !Task.isCancelled,
+                  let self,
+                  !self.isInvalidated,
+                  self.activeRequest == nil,
+                  !self.pendingQueue.isEmpty
+            else {
+                return
+            }
+            self.promotionTask = nil
+            let next = self.pendingQueue.removeFirst()
+            self.activeRequest = next.request
+            self.activeContinuation = next.continuation
+        }
     }
 }
 
@@ -397,7 +434,7 @@ struct FyreFilePickerPresenter: ViewModifier {
         let isPresentedBinding = Binding<Bool>(
             get: { coordinator.activeRequest != nil },
             set: { newValue in
-                if !newValue, let requestID = activeRequest?.id {
+                if !newValue, let requestID = coordinator.activeRequest?.id ?? activeRequest?.id {
                     coordinator.cancelRequest(id: requestID)
                 }
             }
@@ -407,7 +444,7 @@ struct FyreFilePickerPresenter: ViewModifier {
             allowedContentTypes: activeRequest?.allowedContentTypes ?? [.item],
             allowsMultipleSelection: activeRequest?.allowsMultipleSelection ?? false
         ) { result in
-            guard let requestID = activeRequest?.id else { return }
+            guard let requestID = coordinator.activeRequest?.id ?? activeRequest?.id else { return }
             switch result {
             case .success(let urls):
                 coordinator.completeRequest(id: requestID, urls: urls)

@@ -486,6 +486,44 @@ struct VML2StyleConformanceTests {
         #expect(value == 8)
     }
 
+    @Test("hasExplicitStyleTag and explicitStyleStringTag resolve VSS-applied tag(...) modifiers from resolvedStyleStatements")
+    func vssResolvedStyleStatementsTagSupport() {
+        let vssNode = FyreNode(
+            id: 77_001,
+            kind: .element,
+            tagName: "Text",
+            attributes: [:],
+            resolvedStyleStatements: ["padding(8)", #"tag("vss-tab-account")"#]
+        )
+        #expect(vssNode.style == nil)
+        #expect(vssNode.hasExplicitStyleTag() == true)
+        #expect(vssNode.explicitStyleStringTag() == "vss-tab-account")
+        #expect(List.rowTag(for: vssNode) == "vss-tab-account")
+        #expect(TabView.tabValue(for: vssNode) == "vss-tab-account")
+
+        // Non-tag VSS statements return false / nil without parsing overhead.
+        let plainVSSNode = FyreNode(
+            id: 77_002,
+            kind: .element,
+            tagName: "Text",
+            attributes: [:],
+            resolvedStyleStatements: ["padding(12)", "foregroundStyle(.blue)"]
+        )
+        #expect(plainVSSNode.hasExplicitStyleTag() == false)
+        #expect(plainVSSNode.explicitStyleStringTag() == nil)
+
+        // When multiple VSS statements set tag(...), the last winning statement takes precedence.
+        let overrideVSSNode = FyreNode(
+            id: 77_003,
+            kind: .element,
+            tagName: "Text",
+            attributes: [:],
+            resolvedStyleStatements: [#"tag("first")"#, #"tag("winning-vss-tag")"#]
+        )
+        #expect(overrideVSSNode.hasExplicitStyleTag() == true)
+        #expect(overrideVSSNode.explicitStyleStringTag() == "winning-vss-tag")
+    }
+
     // MARK: - 3. Single-Quoted Strings, CSS Colors, .mix(), and Degree Angles
 
     @Test("Single-quoted strings parse with escape sequences and reject unterminated literals with FYRE-MOD-004")

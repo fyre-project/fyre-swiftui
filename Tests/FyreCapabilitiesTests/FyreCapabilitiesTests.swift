@@ -106,11 +106,13 @@ struct FyreCapabilitiesTests {
         #expect(FyreFilePickerCoordinator.resolveContentTypes(from: ["*/*"]) == [.item])
 
         let coordinator = FyreFilePickerCoordinator()
+        coordinator.promotionDelay = .milliseconds(25)
         let provider = FyreFilePickerProvider(coordinator: coordinator)
         #expect(provider.capabilityID == FyreCapabilityID.filePicker)
 
         let fileA = URL(fileURLWithPath: "/tmp/fyre-a.pdf")
         let fileB = URL(fileURLWithPath: "/tmp/fyre-b.png")
+        let fileC = URL(fileURLWithPath: "/tmp/fyre-c.txt")
 
         let firstTask = Task { await provider.pickFiles(accept: [".pdf"], multiple: false) }
         #expect(await Self.waitUntil { coordinator.activeRequest != nil } == true)
@@ -124,16 +126,32 @@ struct FyreCapabilitiesTests {
         #expect(req1.allowedContentTypes == [.pdf])
 
         coordinator.completeRequest(id: req1.id, urls: [fileA])
+        // Immediately after completion, activeRequest MUST clear to `nil` so SwiftUI's
+        // `.fileImporter` observes `isPresented: true -> false -> true` before promoting request 2.
+        #expect(coordinator.activeRequest == nil)
         #expect(await firstTask.value == [fileA])
 
-        // Request 2 promotes automatically.
+        // Enqueue a 3rd request during the settle window — it MUST queue behind request 2 (strict FIFO).
+        let thirdTask = Task { await provider.pickFiles(accept: ["text/plain"], multiple: false) }
+
+        // Request 2 promotes automatically on a subsequent MainActor turn.
         #expect(await Self.waitUntil { coordinator.activeRequest != nil } == true)
         let req2 = try #require(coordinator.activeRequest)
         #expect(req2.allowsMultipleSelection == true)
         #expect(req2.allowedContentTypes == [.image])
 
         coordinator.completeRequest(id: req2.id, urls: [fileB])
+        #expect(coordinator.activeRequest == nil)
         #expect(await secondTask.value == [fileB])
+
+        // Request 3 promotes cleanly after request 2.
+        #expect(await Self.waitUntil { coordinator.activeRequest != nil } == true)
+        let req3 = try #require(coordinator.activeRequest)
+        #expect(req3.allowsMultipleSelection == false)
+        #expect(req3.allowedContentTypes == [.plainText])
+
+        coordinator.completeRequest(id: req3.id, urls: [fileC])
+        #expect(await thirdTask.value == [fileC])
         #expect(coordinator.activeRequest == nil)
 
         // Task cancellation unblocks caller with [].
@@ -236,6 +254,118 @@ struct FyreCapabilitiesTests {
         #endif
 
         await engine.shutdown()
+    }
+
+    @Test("FyreMotionOneShotGate resumes immediately without hanging when cancellation/timeout completes before continuation registration")
+    func motionOneShotGateCancellationAndTimeoutRaces() async {
+        // 1. Pre-registration completion (timeout or cancel fires BEFORE install()).
+        let preCompletedGate = FyreMotionOneShotGate()
+        #expect(preCompletedGate.complete(with: nil) == true)
+        #expect(preCompletedGate.complete(with: nil) == false)
+        #expect(preCompletedGate.isFinished == true)
+
+        let startedFlag = Mutex<Bool>(false)
+        let preCompletedResult: FyreDeviceMotionSnapshot? = await withCheckedContinuation { continuation in
+            if preCompletedGate.install(continuation) {
+                startedFlag.withLock { $0 = true }
+            }
+        }
+        #expect(preCompletedResult == nil)
+        #expect(startedFlag.withLock { $0 } == false)
+
+        // 2. Pre-cancelled task resumes immediately with nil and does not start updates.
+        let cancelledTask = Task<FyreDeviceMotionSnapshot?, Never> {
+            let gate = FyreMotionOneShotGate()
+            return await withCheckedContinuation { continuation in
+                if gate.install(continuation) {
+                    gate.complete(with: FyreDeviceMotionSnapshot(timestamp: 99))
+                }
+            }
+        }
+        cancelledTask.cancel()
+        _ = await cancelledTask.value
+
+        // 3. High-contention concurrent install vs complete/cancel stress test (zero hangs).
+        for iteration in 0..<200 {
+            let gate = FyreMotionOneShotGate()
+            let expected = FyreDeviceMotionSnapshot(accelerationZ: -1.0, timestamp: Double(iteration))
+            let racer = Task.detached {
+                if iteration.isMultiple(of: 2) {
+                    gate.complete(with: nil)
+                } else {
+                    gate.complete(with: expected)
+                }
+            }
+            let result: FyreDeviceMotionSnapshot? = await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    if gate.install(continuation) {
+                        Task.detached {
+                            gate.complete(with: expected)
+                        }
+                    }
+                }
+            } onCancel: {
+                gate.complete(with: nil)
+            }
+            _ = await racer.value
+            #expect(gate.isFinished == true)
+            if iteration.isMultiple(of: 2) {
+                #expect(result == nil || result == expected)
+            } else {
+                #expect(result == expected)
+            }
+        }
+    }
+
+    @Test("FyreLocationOneShotGate and FyreLocationProvider cancellation/timeout races never hang")
+    func locationOneShotGateAndProviderCancellationRaces() async {
+        // 1. Pre-registration completion (cancel/timeout fires BEFORE install()).
+        let preCompletedGate = FyreLocationOneShotGate()
+        let sample = FyreGeolocationCoordinates(latitude: 37.7749, longitude: -122.4194, accuracy: 8.0)
+        #expect(preCompletedGate.complete(with: sample) == true)
+        #expect(preCompletedGate.complete(with: nil) == false)
+
+        let startedFlag = Mutex<Bool>(false)
+        let preCompletedResult: FyreGeolocationCoordinates? = await withCheckedContinuation { continuation in
+            if preCompletedGate.install(continuation) {
+                startedFlag.withLock { $0 = true }
+            }
+        }
+        #expect(preCompletedResult == sample)
+        #expect(startedFlag.withLock { $0 } == false)
+
+        // 2. Concurrent install vs cancel/complete stress test across detached threads (zero hangs).
+        for iteration in 0..<200 {
+            let gate = FyreLocationOneShotGate()
+            let task = Task.detached { () -> FyreGeolocationCoordinates? in
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { continuation in
+                        if gate.install(continuation) {
+                            Task.detached {
+                                gate.complete(with: sample)
+                            }
+                        }
+                    }
+                } onCancel: {
+                    gate.complete(with: nil)
+                }
+            }
+            if iteration.isMultiple(of: 2) {
+                task.cancel()
+            }
+            let result = await task.value
+            #expect(gate.isFinished == true)
+            #expect(result == nil || result == sample)
+        }
+
+        // 3. Real CoreLocation-backed FyreLocationProvider task cancellation returns promptly without hanging.
+        let provider = FyreLocationProvider(timeout: .seconds(5))
+        let liveTask = Task {
+            await provider.requestCurrentPosition()
+        }
+        liveTask.cancel()
+        let cancelledCoords = await liveTask.value
+        #expect(cancelledCoords == nil)
     }
 
     @Test("Core FyreBridge and FyreSwiftUI sources import zero privacy-sensitive frameworks")

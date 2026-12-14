@@ -213,6 +213,9 @@ public struct FyreView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .fyreSessionEnvironment(session, namespace: fyreNamespace)
+        #if os(iOS)
+        .modifier(FyreFallbackEditModeModifier())
+        #endif
         .modifier(FyreVoiceOverFocusSyncModifier(session: session, isContentVisible: isContentVisible))
         .modifier(FyreClientProfileSyncModifier(engine: engine, viewportSize: lastViewportSize))
         .onGeometryChange(for: CGSize.self) { proxy in
@@ -1468,3 +1471,21 @@ private struct FyreSessionModalHost<Content: View>: View {
         #endif
     }
 }
+
+#if os(iOS)
+/// Supplies a live mutable `Binding<EditMode>` on iOS/iPadOS whenever `FyreView` is hosted
+/// outside a `NavigationStack` so `<EditButton>` and editable `<List>` sections work out of the box.
+@MainActor
+private struct FyreFallbackEditModeModifier: ViewModifier {
+    @Environment(\.editMode) private var externalEditMode
+    @State private var fallbackEditMode: EditMode = .inactive
+
+    func body(content: Content) -> some View {
+        if externalEditMode != nil {
+            content
+        } else {
+            content.environment(\.editMode, $fallbackEditMode)
+        }
+    }
+}
+#endif

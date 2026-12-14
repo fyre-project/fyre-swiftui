@@ -41,7 +41,7 @@ private struct WindowActivationAnchor: NSViewRepresentable {
 #endif
 
 /// SwiftPM command-line entry point (`swift run FyrePreviewApp`) hosting the
-/// full 12-screen Fyre SwiftUI Showcase.
+/// full 16-screen Fyre SwiftUI Showcase.
 ///
 /// Supports `--route /path` and `--route=/path` launch arguments.
 /// For a full `.app` bundle (with zero unbundled AppKit warnings) or iOS/tvOS/watchOS/visionOS

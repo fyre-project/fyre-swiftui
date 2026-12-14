@@ -152,13 +152,31 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
     }()
 
     private let client: StreamingClient
+    private let ownsClient: Bool
+
+    internal var debugStreamingClientForTesting: AnyObject { client }
 
     public init() {
         self.client = Self.sharedClient
+        self.ownsClient = false
     }
 
     public init(configuration: URLSessionConfiguration) {
         self.client = StreamingClient(configuration: configuration, ownsSession: true)
+        self.ownsClient = true
+    }
+
+    deinit {
+        if ownsClient {
+            client.invalidate()
+        }
+    }
+
+    /// Cancels any in-flight tasks and invalidates the underlying custom `URLSession`.
+    /// No-op for instances backed by the shared default session.
+    public func invalidate() {
+        guard ownsClient else { return }
+        client.invalidate()
     }
 
     public func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
@@ -172,7 +190,64 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
         return try await client.fetch(url: url, maxBytes: maxBytes)
     }
 
-    private final class StreamingClient: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    /// Weak-referencing `URLSessionDataDelegate` trampoline that breaks the strong
+    /// `URLSession -> delegate -> URLSession` retain cycle on custom-configured fetchers.
+    private final class DelegateTrampoline: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        weak var owner: StreamingClient?
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            guard let owner else {
+                completionHandler(nil)
+                return
+            }
+            owner.handleRedirection(task: task, newRequest: request, completionHandler: completionHandler)
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            dataTask: URLSessionDataTask,
+            didReceive response: URLResponse,
+            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+        ) {
+            guard let owner else {
+                completionHandler(.cancel)
+                return
+            }
+            owner.handleResponse(dataTask: dataTask, response: response, completionHandler: completionHandler)
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            dataTask: URLSessionDataTask,
+            didReceive data: Data
+        ) {
+            guard let owner else {
+                dataTask.cancel()
+                return
+            }
+            owner.handleData(dataTask: dataTask, data: data)
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            didCompleteWithError error: (any Error)?
+        ) {
+            owner?.handleCompletion(task: task, error: error)
+        }
+
+        func urlSession(_ session: URLSession, didBecomeInvalidWithError error: (any Error)?) {
+            owner?.handleSessionInvalidated()
+        }
+    }
+
+    private final class StreamingClient: @unchecked Sendable {
         private struct ActiveTransfer {
             let maxBytes: Int
             var statusCode: Int?
@@ -185,21 +260,28 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
 
         private let lock = Mutex<[Int: ActiveTransfer]>([:])
         private let ownsSession: Bool
-        private var session: URLSession!
+        private let session: URLSession
 
         init(configuration: URLSessionConfiguration, ownsSession: Bool) {
             self.ownsSession = ownsSession
-            super.init()
+            let trampoline = DelegateTrampoline()
             let queue = OperationQueue()
             queue.name = "dev.fyre.crane.font-fetcher"
             queue.maxConcurrentOperationCount = 4
-            self.session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
+            self.session = URLSession(configuration: configuration, delegate: trampoline, delegateQueue: queue)
+            trampoline.owner = self
         }
 
         deinit {
             if ownsSession {
-                session?.invalidateAndCancel()
+                invalidate()
             }
+        }
+
+        func invalidate() {
+            guard ownsSession else { return }
+            session.invalidateAndCancel()
+            handleSessionInvalidated()
         }
 
         func fetch(url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
@@ -246,10 +328,8 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             }
         }
 
-        func urlSession(
-            _ session: URLSession,
+        func handleRedirection(
             task: URLSessionTask,
-            willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest,
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
@@ -266,10 +346,9 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             completionHandler(request)
         }
 
-        func urlSession(
-            _ session: URLSession,
+        func handleResponse(
             dataTask: URLSessionDataTask,
-            didReceive response: URLResponse,
+            response: URLResponse,
             completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
         ) {
             let taskID = dataTask.taskIdentifier
@@ -308,11 +387,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             completionHandler(disposition)
         }
 
-        func urlSession(
-            _ session: URLSession,
-            dataTask: URLSessionDataTask,
-            didReceive data: Data
-        ) {
+        func handleData(dataTask: URLSessionDataTask, data: Data) {
             let taskID = dataTask.taskIdentifier
             let exceeded: Bool = lock.withLock { transfers in
                 guard var entry = transfers[taskID] else {
@@ -334,11 +409,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             }
         }
 
-        func urlSession(
-            _ session: URLSession,
-            task: URLSessionTask,
-            didCompleteWithError error: (any Error)?
-        ) {
+        func handleCompletion(task: URLSessionTask, error: (any Error)?) {
             let taskID = task.taskIdentifier
             let entry = lock.withLock { transfers in
                 transfers.removeValue(forKey: taskID)
@@ -373,6 +444,17 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
                     eTag: entry.eTag
                 )
             )
+        }
+
+        func handleSessionInvalidated() {
+            let pending: [CheckedContinuation<FyreFontFetchResponse, any Error>] = lock.withLock { transfers in
+                let continuations = transfers.values.compactMap(\.continuation)
+                transfers.removeAll()
+                return continuations
+            }
+            for continuation in pending {
+                continuation.resume(throwing: CancellationError())
+            }
         }
     }
 }

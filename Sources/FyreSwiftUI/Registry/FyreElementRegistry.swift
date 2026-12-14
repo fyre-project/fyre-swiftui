@@ -51,6 +51,7 @@ public final class FyreElementRegistry {
     public typealias ImageModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeImageModifier
     public typealias ShapeModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeShapeModifier
     public typealias NativeFunctionHandler = @MainActor (FyreTabSession, FyreNode, String?) async -> String?
+    private typealias OffMainSyntaxValidator = @Sendable (ModifierCall) -> Bool
 
     /// Result of attempting to render a registered view for a ``FyreNode``.
     public enum ViewRenderResult {
@@ -75,6 +76,7 @@ public final class FyreElementRegistry {
     private var textModifiers: [String: [RegisteredFactory<TextModifierFactory>]] = [:]
     private var imageModifiers: [String: [RegisteredFactory<ImageModifierFactory>]] = [:]
     private var shapeModifiers: [String: [RegisteredFactory<ShapeModifierFactory>]] = [:]
+    private var syntaxValidators: [String: [RegisteredFactory<OffMainSyntaxValidator>]] = [:]
     private var nativeFunctions: [String: NativeFunctionHandler] = [:]
     private var capabilities: [String: any FyreCapabilityProvider] = [:]
     private var loggedViewErrorKeys: Set<String> = []
@@ -277,6 +279,9 @@ public final class FyreElementRegistry {
             AnyRuntimeViewModifier(try M(syntax: syntax))
         })
         viewModifiers[M.baseName] = list
+        registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
+            (try? M(syntax: syntax)) != nil
+        }
         modifierGeneration &+= 1
     }
 
@@ -289,6 +294,9 @@ public final class FyreElementRegistry {
             AnyRuntimeTextModifier(try M(syntax: syntax))
         })
         textModifiers[M.baseName] = list
+        registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
+            (try? M(syntax: syntax)) != nil
+        }
         modifierGeneration &+= 1
     }
 
@@ -301,6 +309,9 @@ public final class FyreElementRegistry {
             AnyRuntimeImageModifier(try M(syntax: syntax))
         })
         imageModifiers[M.baseName] = list
+        registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
+            (try? M(syntax: syntax)) != nil
+        }
         modifierGeneration &+= 1
     }
 
@@ -313,7 +324,21 @@ public final class FyreElementRegistry {
             AnyRuntimeShapeModifier(try M(syntax: syntax))
         })
         shapeModifiers[M.baseName] = list
+        registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
+            (try? M(syntax: syntax)) != nil
+        }
         modifierGeneration &+= 1
+    }
+
+    private func registerSyntaxValidator(
+        name: String,
+        typeID: ObjectIdentifier,
+        validator: @escaping OffMainSyntaxValidator
+    ) {
+        var list = syntaxValidators[name] ?? []
+        list.removeAll { $0.typeID == typeID }
+        list.append(RegisteredFactory<OffMainSyntaxValidator>(typeID: typeID, factory: validator))
+        syntaxValidators[name] = list
     }
 
     /// Resolves a view modifier in O(1) by its `baseName`, preferring later registrations
@@ -490,8 +515,19 @@ public final class FyreElementRegistry {
     }
 
     /// Evaluates whether a single modifier call signature (e.g., `"glassEffect()"` or
-    /// `"tabViewStyle(.sidebarAdaptable)"`) is supported by this registry.
+    /// `"tabViewStyle(.sidebarAdaptable)"`) is supported by this registry and natively available
+    /// on the current OS/platform.
     public func supportsModifierSignature(_ query: String) -> Bool {
+        supportsModifierSignature(
+            query,
+            nativeLiquidGlassAvailable: Self.isNativeLiquidGlassAvailable
+        )
+    }
+
+    internal func supportsModifierSignature(
+        _ query: String,
+        nativeLiquidGlassAvailable: Bool
+    ) -> Bool {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
         let parsed = ModifierSyntaxParser.parseChains(from: trimmed, maxModifiers: 1)
@@ -499,21 +535,38 @@ public final class FyreElementRegistry {
             return false
         }
         let call = parsed.calls[0]
-        if call.arguments.isEmpty && hasAnyModifier(named: call.name) {
-            return true
-        }
         guard ParsedModifier(call, registry: self, logIssues: false).didResolve else {
             return false
         }
-        return Self.isModifierSignatureAvailableOnCurrentPlatform(call)
+        return Self.isModifierSignatureAvailableOnCurrentPlatform(
+            call,
+            nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
+        )
     }
 
     /// Builds a sendable ``FyreDialectCapabilities`` manifest reflecting this registry's
     /// registered elements, modifiers, and a deadlock-free signature probe closure for
     /// VSS 1.0 `@supports (...)` evaluation (§9.3).
     public func makeDialectCapabilities() -> FyreDialectCapabilities {
+        makeDialectCapabilities(nativeLiquidGlassAvailable: Self.isNativeLiquidGlassAvailable)
+    }
+
+    internal func makeDialectCapabilities(
+        nativeLiquidGlassAvailable: Bool
+    ) -> FyreDialectCapabilities {
         let elements = registeredElementNames
-        let modifiers = registeredModifierNames
+        var modifiers = registeredModifierNames
+        if !nativeLiquidGlassAvailable {
+            modifiers.subtract([
+                "glassEffect",
+                "glassEffectID",
+                "glassEffectTransition",
+                "glassEffectUnion",
+            ])
+        }
+        let validatorsSnapshot: [String: [OffMainSyntaxValidator]] = syntaxValidators.mapValues { entries in
+            entries.map(\.factory)
+        }
         return FyreDialectCapabilities(
             dialect: "swiftui",
             supportedElements: elements,
@@ -522,12 +575,23 @@ public final class FyreElementRegistry {
                 if Thread.isMainThread {
                     return MainActor.assumeIsolated {
                         if let self {
-                            return self.supportsModifierSignature(query)
+                            return self.supportsModifierSignature(
+                                query,
+                                nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
+                            )
                         }
-                        return Self.evaluateOffMainModifierSignature(query, supportedModifiers: modifiers)
+                        return Self.evaluateOffMainModifierSignature(
+                            query,
+                            validatorsByName: validatorsSnapshot,
+                            nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
+                        )
                     }
                 }
-                return Self.evaluateOffMainModifierSignature(query, supportedModifiers: modifiers)
+                return Self.evaluateOffMainModifierSignature(
+                    query,
+                    validatorsByName: validatorsSnapshot,
+                    nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
+                )
             }
         )
     }
@@ -585,9 +649,22 @@ public final class FyreElementRegistry {
         )
     }
 
+    /// Whether native SwiftUI Liquid Glass (`glassEffect`, `glassEffectID`, `glassEffectUnion`,
+    /// `glassEffectTransition`) is available on the running OS/platform (excluding pre-26 fallbacks
+    /// and visionOS).
+    public nonisolated static var isNativeLiquidGlassAvailable: Bool {
+        #if !os(visionOS)
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+            return true
+        }
+        #endif
+        return false
+    }
+
     private nonisolated static func evaluateOffMainModifierSignature(
         _ query: String,
-        supportedModifiers: Set<String>
+        validatorsByName: [String: [OffMainSyntaxValidator]],
+        nativeLiquidGlassAvailable: Bool
     ) -> Bool {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
@@ -596,54 +673,37 @@ public final class FyreElementRegistry {
             return false
         }
         let call = parsed.calls[0]
-        guard supportedModifiers.contains(call.name) else {
+        guard let validators = validatorsByName[call.name], !validators.isEmpty else {
             return false
         }
-        if call.arguments.isEmpty {
-            return true
+        let didResolve = validators.reversed().contains { validator in
+            validator(call)
         }
-        switch call.name {
-        case "tabViewStyle":
-            guard call.arguments.count == 1,
-                  call.arguments[0].label == nil,
-                  let tabStyle = AnyTabViewStyle(syntax: call.arguments[0].expression)
-            else {
-                return false
-            }
-            return isTabViewStyleAvailableOnCurrentPlatform(tabStyle)
-        case "glassEffect":
-            guard call.arguments.count <= 2 else { return false }
-            var unlabeledCount = 0
-            var seenInLabel = false
-            for arg in call.arguments {
-                if let label = arg.label {
-                    guard label == "in", !seenInLabel else { return false }
-                    seenInLabel = true
-                } else {
-                    guard unlabeledCount == 0 else { return false }
-                    unlabeledCount += 1
-                    guard GlassEffectModifier.Spec(syntax: arg.expression) != nil else {
-                        return false
-                    }
-                }
-            }
-            return true
-        default:
-            return isModifierSignatureAvailableOnCurrentPlatform(call)
-        }
+        guard didResolve else { return false }
+        return isModifierSignatureAvailableOnCurrentPlatform(
+            call,
+            nativeLiquidGlassAvailable: nativeLiquidGlassAvailable
+        )
     }
 
     private nonisolated static func isModifierSignatureAvailableOnCurrentPlatform(
-        _ call: ModifierCall
+        _ call: ModifierCall,
+        nativeLiquidGlassAvailable: Bool = isNativeLiquidGlassAvailable
     ) -> Bool {
-        if call.name == "tabViewStyle",
-           call.arguments.count == 1,
-           call.arguments[0].label == nil,
-           let tabStyle = AnyTabViewStyle(syntax: call.arguments[0].expression)
-        {
-            return isTabViewStyleAvailableOnCurrentPlatform(tabStyle)
+        switch call.name {
+        case "tabViewStyle":
+            if call.arguments.count == 1,
+               call.arguments[0].label == nil,
+               let tabStyle = AnyTabViewStyle(syntax: call.arguments[0].expression)
+            {
+                return isTabViewStyleAvailableOnCurrentPlatform(tabStyle)
+            }
+            return true
+        case "glassEffect", "glassEffectID", "glassEffectTransition", "glassEffectUnion":
+            return nativeLiquidGlassAvailable
+        default:
+            return true
         }
-        return true
     }
 
     private nonisolated static func isTabViewStyleAvailableOnCurrentPlatform(

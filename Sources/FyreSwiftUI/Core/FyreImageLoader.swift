@@ -108,13 +108,31 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
     }()
 
     private let client: StreamingClient
+    private let ownsClient: Bool
+
+    internal var debugStreamingClientForTesting: AnyObject { client }
 
     public init() {
         self.client = Self.sharedClient
+        self.ownsClient = false
     }
 
     public init(configuration: URLSessionConfiguration) {
         self.client = StreamingClient(configuration: configuration, ownsSession: true)
+        self.ownsClient = true
+    }
+
+    deinit {
+        if ownsClient {
+            client.invalidate()
+        }
+    }
+
+    /// Cancels any in-flight tasks and invalidates the underlying custom `URLSession`.
+    /// No-op for instances backed by the shared default session.
+    public func invalidate() {
+        guard ownsClient else { return }
+        client.invalidate()
     }
 
     public func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
@@ -128,9 +146,52 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
         return try await client.fetch(url: url, maxBytes: maxBytes)
     }
 
-    /// Streaming `URLSessionDataDelegate` that enforces `maxBytes` incrementally per received chunk
+    /// Weak-referencing `URLSessionDataDelegate` trampoline that breaks the strong
+    /// `URLSession -> delegate -> URLSession` retain cycle on custom-configured fetchers.
+    private final class DelegateTrampoline: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        weak var owner: StreamingClient?
+
+        func urlSession(
+            _ session: URLSession,
+            dataTask: URLSessionDataTask,
+            didReceive response: URLResponse,
+            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+        ) {
+            guard let owner else {
+                completionHandler(.cancel)
+                return
+            }
+            owner.handleResponse(dataTask: dataTask, response: response, completionHandler: completionHandler)
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            dataTask: URLSessionDataTask,
+            didReceive data: Data
+        ) {
+            guard let owner else {
+                dataTask.cancel()
+                return
+            }
+            owner.handleData(dataTask: dataTask, data: data)
+        }
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            didCompleteWithError error: (any Error)?
+        ) {
+            owner?.handleCompletion(task: task, error: error)
+        }
+
+        func urlSession(_ session: URLSession, didBecomeInvalidWithError error: (any Error)?) {
+            owner?.handleSessionInvalidated()
+        }
+    }
+
+    /// Streaming `URLSession` controller that enforces `maxBytes` incrementally per received chunk
     /// without per-byte async overhead or unbounded memory growth.
-    private final class StreamingClient: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private final class StreamingClient: @unchecked Sendable {
         private struct ActiveTransfer {
             let maxBytes: Int
             var statusCode: Int?
@@ -142,21 +203,28 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
 
         private let lock = Mutex<[Int: ActiveTransfer]>([:])
         private let ownsSession: Bool
-        private var session: URLSession!
+        private let session: URLSession
 
         init(configuration: URLSessionConfiguration, ownsSession: Bool) {
             self.ownsSession = ownsSession
-            super.init()
+            let trampoline = DelegateTrampoline()
             let queue = OperationQueue()
             queue.name = "dev.fyre.crane.image-fetcher"
             queue.maxConcurrentOperationCount = 4
-            self.session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
+            self.session = URLSession(configuration: configuration, delegate: trampoline, delegateQueue: queue)
+            trampoline.owner = self
         }
 
         deinit {
             if ownsSession {
-                session?.invalidateAndCancel()
+                invalidate()
             }
+        }
+
+        func invalidate() {
+            guard ownsSession else { return }
+            session.invalidateAndCancel()
+            handleSessionInvalidated()
         }
 
         func fetch(url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
@@ -201,10 +269,9 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
             }
         }
 
-        func urlSession(
-            _ session: URLSession,
+        func handleResponse(
             dataTask: URLSessionDataTask,
-            didReceive response: URLResponse,
+            response: URLResponse,
             completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
         ) {
             let taskID = dataTask.taskIdentifier
@@ -242,11 +309,7 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
             completionHandler(disposition)
         }
 
-        func urlSession(
-            _ session: URLSession,
-            dataTask: URLSessionDataTask,
-            didReceive data: Data
-        ) {
+        func handleData(dataTask: URLSessionDataTask, data: Data) {
             let taskID = dataTask.taskIdentifier
             let exceeded: Bool = lock.withLock { transfers in
                 guard var entry = transfers[taskID] else {
@@ -268,11 +331,7 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
             }
         }
 
-        func urlSession(
-            _ session: URLSession,
-            task: URLSessionTask,
-            didCompleteWithError error: (any Error)?
-        ) {
+        func handleCompletion(task: URLSessionTask, error: (any Error)?) {
             let taskID = task.taskIdentifier
             let finished: ActiveTransfer? = lock.withLock { transfers in
                 transfers.removeValue(forKey: taskID)
@@ -304,6 +363,17 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
                     statusCode: transfer.statusCode
                 )
             )
+        }
+
+        func handleSessionInvalidated() {
+            let pending: [CheckedContinuation<FyreImageFetchResponse, any Error>] = lock.withLock { transfers in
+                let continuations = transfers.values.compactMap(\.continuation)
+                transfers.removeAll()
+                return continuations
+            }
+            for continuation in pending {
+                continuation.resume(throwing: CancellationError())
+            }
         }
     }
 }

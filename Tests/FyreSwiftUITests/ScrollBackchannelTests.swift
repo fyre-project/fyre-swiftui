@@ -190,5 +190,100 @@ struct ScrollBackchannelTests {
             await engine.shutdown()
         }
     }
+
+    @Test("Mounted <ScrollView> executes programmatic scrollIntoView for nodes WITHOUT an explicit id attribute")
+    @MainActor
+    func mountedScrollViewScrollsIntoViewWithoutExplicitID() async throws {
+        try await TestGlobalStateGate.withMainHostWindowIsolation {
+            let host = ProgrammaticMockHost()
+            let engine = FyreEngine(host: host)
+            let session = try await engine.openTab()
+
+            var rows: [FyreSubtreeNode] = []
+            for idx in 1...40 {
+                let rowID = FyreNodeID(100 + idx)
+                let textID = FyreNodeID(200 + idx)
+                // Deliberately omit the `id` attribute so `ForEach` keys solely by `FyreRenderID`.
+                rows.append(
+                    FyreSubtreeNode(
+                        id: rowID,
+                        kind: .element,
+                        tagName: "Text",
+                        attributes: ["style": "frame(height: 44)"],
+                        children: [FyreSubtreeNode(id: textID, kind: .text, textValue: "Un-ID'd Row #\(idx)")]
+                    )
+                )
+            }
+
+            let doc = FyreSubtreeNode(
+                id: 1,
+                kind: .document,
+                children: [
+                    FyreSubtreeNode(
+                        id: 2,
+                        kind: .element,
+                        tagName: "ScrollView",
+                        children: [
+                            FyreSubtreeNode(
+                                id: 3,
+                                kind: .element,
+                                tagName: "VStack",
+                                attributes: ["spacing": "0"],
+                                children: rows
+                            ),
+                        ]
+                    ),
+                ]
+            )
+            host.emitOps(tabID: session.id, ops: [.resetDocument(root: doc)])
+
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            app.finishLaunching()
+
+            let hosting = NSHostingView(rootView: FyreView(session: session).frame(width: 320, height: 220))
+            hosting.frame = NSRect(x: 0, y: 0, width: 320, height: 220)
+            let window = NSWindow(
+                contentRect: NSRect(x: -2000, y: -2000, width: 320, height: 220),
+                styleMask: [.titled, .closable],
+                backing: .buffered,
+                defer: false
+            )
+            window.contentView = hosting
+            window.makeKeyAndOrderFront(nil)
+            window.displayIfNeeded()
+            hosting.layoutSubtreeIfNeeded()
+            defer {
+                window.contentView = nil
+                window.orderOut(nil)
+            }
+
+            let initialScrollReported = await Self.waitUntil {
+                guard let metrics = session.geometry.scrollPosition(for: 2) else { return false }
+                return metrics.contentHeight > metrics.viewportHeight && metrics.viewportHeight > 100
+            }
+            #expect(initialScrollReported == true)
+
+            let targetNode = try #require(session.store.node(for: 140))
+            #expect(targetNode.explicitID == nil)
+
+            // Programmatic scrollIntoView to un-ID'd bottom row (nodeID 140) MUST scroll down.
+            host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: 140, anchor: .bottom, animated: false)])
+            let scrolledToBottom = await Self.waitUntil {
+                (session.geometry.scrollPosition(for: 2)?.offsetY ?? 0) > 800
+            }
+            #expect(scrolledToBottom == true)
+
+            // Scroll back to un-ID'd top row (nodeID 101) MUST scroll back near y = 0.
+            host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: 101, anchor: .top, animated: false)])
+            let scrolledToTop = await Self.waitUntil {
+                (session.geometry.scrollPosition(for: 2)?.offsetY ?? 1000) < 50
+            }
+            #expect(scrolledToTop == true)
+            #expect(session.debugDiagnostics.isEmpty)
+
+            await engine.shutdown()
+        }
+    }
     #endif
 }

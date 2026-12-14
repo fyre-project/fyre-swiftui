@@ -93,7 +93,6 @@ extension FyreElementRegistry {
         registerViewModifier(EdgesIgnoringSafeAreaModifier.self)
         registerViewModifier(EnvironmentModifier.self)
         registerViewModifier(EquatableModifier.self)
-        registerViewModifier(FileExporterModifier.self)
         registerViewModifier(FixedSizeModifier.self)
         registerViewModifier(FlipsForRightToLeftLayoutDirectionModifier.self)
         registerViewModifier(FocusableModifier.self)

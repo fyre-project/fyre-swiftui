@@ -1,7 +1,7 @@
 import SwiftUI
 
-public protocol RuntimeViewModifier: ViewModifier {
-    static var baseName: String { get }
+public protocol RuntimeViewModifier: ViewModifier, SendableMetatype {
+    nonisolated static var baseName: String { get }
 
-    init(syntax: ModifierCall) throws
+    nonisolated init(syntax: ModifierCall) throws
 }

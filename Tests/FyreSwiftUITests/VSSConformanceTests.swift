@@ -294,25 +294,55 @@ struct VSSConformanceTests {
         #expect(probe("padding()") == true)
         #expect(probe("padding(16)") == true)
         #expect(probe("foregroundStyle(.blue)") == true)
-        #expect(probe("glassEffect()") == true)
+        #expect(probe("foregroundStyle()") == false)
+        #expect(probe("fileExporter()") == false)
+        #expect(!caps.supportedModifiers.contains("fileExporter"))
+        #expect(probe("glassEffect()") == FyreElementRegistry.isNativeLiquidGlassAvailable)
         #expect(probe("tabViewStyle(.automatic)") == true)
         #expect(probe("vssCacheProbe()") == true)
         #expect(probe("doesNotExistModifier()") == false)
         #expect(probe("padding(notARealLabel: 999)") == false)
         #expect(probe("") == false)
 
-        // Probe off-MainActor from a detached background Task while MainActor awaits -> MUST NOT deadlock!
-        let offMainResults: (Bool, Bool, Bool, Bool, Bool, [String]?) = await Task.detached {
+        // Probe off-MainActor from a detached background Task while MainActor awaits -> MUST NOT deadlock,
+        // and MUST validate arguments accurately matching MainActor behavior!
+        struct OffMainProbeResults: Sendable {
+            let paddingEmpty: Bool
+            let paddingInvalidLabel: Bool
+            let foregroundStyleEmpty: Bool
+            let foregroundStyleValid: Bool
+            let fileExporterEmpty: Bool
+            let customProbe: Bool
+            let tabViewAutomatic: Bool
+            let tabViewSidebar: Bool
+            let glassRegular: Bool
+            let glassInvalidLabel: Bool
+            let unknownModifier: Bool
+            let resolvedVStackStatements: [String]?
+        }
+        let offMainResults: OffMainProbeResults = await Task.detached {
             let p1 = probe("padding()")
+            let pInvalidLabel = probe("padding(notARealLabel: 999)")
+            let pFGEmpty = probe("foregroundStyle()")
+            let pFGValid = probe("foregroundStyle(.blue)")
+            let pFileExporter = probe("fileExporter()")
+            let pCustom = probe("vssCacheProbe()")
             let p2 = probe("tabViewStyle(.automatic)")
             let p3 = probe("tabViewStyle(.sidebarAdaptable)")
             let p4 = probe("glassEffect(.regular)")
+            let pGlassBad = probe("glassEffect(notALabel: 123)")
             let p5 = probe("doesNotExistModifier()")
 
             // Also run LocalVSSEngine @supports evaluation completely off-MainActor.
             let vss = """
             @supports (element(VStack)) and (padding()) and (tabViewStyle(.automatic)) {
               VStack { padding(12); }
+            }
+            @supports (padding(notARealLabel: 999)) {
+              VStack { opacity(0.1); }
+            }
+            @supports (foregroundStyle(notARealLabel: 123)) {
+              VStack { opacity(0.2); }
             }
             @supports (doesNotExistModifier()) {
               VStack { opacity(0); }
@@ -330,19 +360,69 @@ struct VSSConformanceTests {
                 profile: FyreClientProfile(target: .macos, osVersion: "26.0"),
                 capabilities: caps
             )
-            return (p1, p2, p3, p4, p5, resolved.statementsByNodeID[2] ?? nil)
+            return OffMainProbeResults(
+                paddingEmpty: p1,
+                paddingInvalidLabel: pInvalidLabel,
+                foregroundStyleEmpty: pFGEmpty,
+                foregroundStyleValid: pFGValid,
+                fileExporterEmpty: pFileExporter,
+                customProbe: pCustom,
+                tabViewAutomatic: p2,
+                tabViewSidebar: p3,
+                glassRegular: p4,
+                glassInvalidLabel: pGlassBad,
+                unknownModifier: p5,
+                resolvedVStackStatements: resolved.statementsByNodeID[2] ?? nil
+            )
         }.value
 
-        #expect(offMainResults.0 == true)
-        #expect(offMainResults.1 == true)
+        #expect(offMainResults.paddingEmpty == true)
+        #expect(offMainResults.paddingInvalidLabel == false)
+        #expect(offMainResults.foregroundStyleEmpty == false)
+        #expect(offMainResults.foregroundStyleValid == true)
+        #expect(offMainResults.fileExporterEmpty == false)
+        #expect(offMainResults.customProbe == true)
+        #expect(offMainResults.tabViewAutomatic == true)
         #if os(watchOS)
-        #expect(offMainResults.2 == false)
+        #expect(offMainResults.tabViewSidebar == false)
         #else
-        #expect(offMainResults.2 == true)
+        #expect(offMainResults.tabViewSidebar == true)
         #endif
-        #expect(offMainResults.3 == true)
-        #expect(offMainResults.4 == false)
-        #expect(offMainResults.5 == ["padding(12)"])
+        #expect(offMainResults.glassRegular == FyreElementRegistry.isNativeLiquidGlassAvailable)
+        #expect(offMainResults.glassInvalidLabel == false)
+        #expect(offMainResults.unknownModifier == false)
+        #expect(offMainResults.resolvedVStackStatements == ["padding(12)"])
+
+        // Verify @supports (glassEffect()) / @supports not (glassEffect()) honestly tracks native OS availability.
+        let pre26Caps = registry.makeDialectCapabilities(nativeLiquidGlassAvailable: false)
+        let pre26Probe = try #require(pre26Caps.supportsModifierSignature)
+        #expect(pre26Probe("glassEffect()") == false)
+        #expect(pre26Probe("glassEffect(.regular)") == false)
+        let pre26OffMain = await Task.detached {
+            let vss = """
+            @supports (glassEffect()) {
+              VStack { glassEffect(.regular); }
+            }
+            @supports not (glassEffect()) {
+              VStack { background(.regularMaterial); }
+            }
+            """
+            let compiled = LocalVSSEngine.compile(sources: [VSSStylesheetSource(vss: vss)])
+            let tree = FyreSubtreeNode(
+                id: 1,
+                kind: .document,
+                children: [FyreSubtreeNode(id: 2, kind: .element, tagName: "VStack")]
+            )
+            let resolved = LocalVSSEngine.resolve(
+                root: tree,
+                compiled: compiled,
+                profile: FyreClientProfile(target: .macos, osVersion: "15.0"),
+                capabilities: pre26Caps
+            )
+            return (pre26Probe("glassEffect()"), resolved.statementsByNodeID[2] ?? nil)
+        }.value
+        #expect(pre26OffMain.0 == false)
+        #expect(pre26OffMain.1 == ["background(.regularMaterial)"])
 
         await engine.shutdown()
     }
