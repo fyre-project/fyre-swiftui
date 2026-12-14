@@ -180,7 +180,7 @@ public enum RenderOp: Sendable, Equatable {
     case setAttribute(nodeID: FyreNodeID, name: String, value: String)
     case removeAttribute(nodeID: FyreNodeID, name: String)
     case setText(nodeID: FyreNodeID, text: String)
-    case setControlState(nodeID: FyreNodeID, state: FyreControlState)
+    case setControlState(nodeID: FyreNodeID, state: FyreControlState, acknowledgedEditRevision: UInt64 = 0)
     case setFocus(nodeID: FyreNodeID?)
     case setInteractionStates(nodeID: FyreNodeID, states: FyreInteractionStates)
     case scrollTo(nodeID: FyreNodeID, x: Double, y: Double, animated: Bool = false)
@@ -308,6 +308,7 @@ public struct FyreKeyModifiers: OptionSet, Sendable, Equatable, Hashable {
     public static let control = FyreKeyModifiers(rawValue: 1 << 1)
     public static let option = FyreKeyModifiers(rawValue: 1 << 2)
     public static let command = FyreKeyModifiers(rawValue: 1 << 3)
+    public static let `repeat` = FyreKeyModifiers(rawValue: 1 << 4)
 }
 
 /// Composition lifecycle phase for IME text input events.
@@ -315,18 +316,19 @@ public enum FyreIMEPhase: String, Sendable, Equatable {
     case start
     case update
     case end
+    case cancel
 }
 
-/// User interaction or mutation event dispatched from the UI layer to a ``FyreEngineHost``.
+/// Strictly unidirectional user interaction event dispatched from the UI layer to a ``FyreEngineHost``
+/// (`FYRE_WIRE_V1` `InputEvent` tags `0..6` only).
 public enum FyreInputEvent: Sendable, Equatable {
     case activate(nodeID: FyreNodeID)
-    case editControl(nodeID: FyreNodeID, state: FyreControlState)
+    case editControl(nodeID: FyreNodeID, state: FyreControlState, editRevision: UInt64 = 0)
     case key(nodeID: FyreNodeID?, key: String, code: String, isDown: Bool, modifiers: FyreKeyModifiers)
     case ime(nodeID: FyreNodeID, phase: FyreIMEPhase, text: String)
     case focus(nodeID: FyreNodeID?)
     case hover(nodeID: FyreNodeID, isHovering: Bool)
     case customEvent(nodeID: FyreNodeID, name: String, detailJSON: String?)
-    case attributeMutation(nodeID: FyreNodeID, name: String, value: String?, eventName: String, detailJSON: String?)
 }
 
 /// Preferred appearance color scheme reported to the engine.
@@ -373,29 +375,27 @@ public struct FyreViewportMetrics: Sendable, Equatable {
     }
 }
 
-/// CSS environment variables exposed to layout and stylesheets.
+/// Physical TRBL CSS Environment Variables Level 1 insets exposed to layout and stylesheets
+/// (`FYRE_WIRE_V1` `CSSEnv` order: top, right, bottom, left, keyboard_height).
 public struct FyreCSSEnv: Sendable, Equatable {
     public var safeAreaTop: Double
+    public var safeAreaRight: Double
     public var safeAreaBottom: Double
-    public var safeAreaLeading: Double
-    public var safeAreaTrailing: Double
-    public var keyboardInsetBottom: Double
-    public var preferredTextScale: Double
+    public var safeAreaLeft: Double
+    public var keyboardHeight: Double
 
     public init(
         safeAreaTop: Double = 0,
+        safeAreaRight: Double = 0,
         safeAreaBottom: Double = 0,
-        safeAreaLeading: Double = 0,
-        safeAreaTrailing: Double = 0,
-        keyboardInsetBottom: Double = 0,
-        preferredTextScale: Double = 1.0
+        safeAreaLeft: Double = 0,
+        keyboardHeight: Double = 0
     ) {
         self.safeAreaTop = safeAreaTop
+        self.safeAreaRight = safeAreaRight
         self.safeAreaBottom = safeAreaBottom
-        self.safeAreaLeading = safeAreaLeading
-        self.safeAreaTrailing = safeAreaTrailing
-        self.keyboardInsetBottom = keyboardInsetBottom
-        self.preferredTextScale = preferredTextScale
+        self.safeAreaLeft = safeAreaLeft
+        self.keyboardHeight = keyboardHeight
     }
 }
 
@@ -578,15 +578,19 @@ public struct FyreFontFaceDescriptor: Sendable, Equatable, Hashable {
 /// the renderer registers those bytes immediately; when ``data`` is `nil`, the renderer fetches
 /// ``descriptor/sourceURL`` via its configured ``FyreFontResourceFetcher``.
 public struct FyreFontFacePayload: Sendable, Equatable {
+    /// Originating `<FontFace>` element node ID (`0` for CSS `@font-face` rules).
+    public let nodeID: FyreNodeID
     public let descriptor: FyreFontFaceDescriptor
     public let data: Data?
     public let fileExtension: String?
 
     public init(
+        nodeID: FyreNodeID = 0,
         descriptor: FyreFontFaceDescriptor,
         data: Data? = nil,
         fileExtension: String? = nil
     ) {
+        self.nodeID = nodeID
         self.descriptor = descriptor
         self.data = data
         self.fileExtension = fileExtension
@@ -790,5 +794,61 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
         self.modifiers = modifiers
         self.nativeFunctions = nativeFunctions
         self.capabilityIDs = capabilityIDs
+    }
+}
+
+// MARK: - VML 2.1 Document Envelope (`crane_vml_parse_ex(..., extract_envelope: true)`)
+
+/// External `<link rel="stylesheet">` reference extracted from a VML `<head>` envelope.
+public struct FyreEnvelopeStylesheetLink: Sendable, Equatable, Hashable {
+    public let href: String
+    public let mediaType: String?
+    public let mediaQuery: String?
+
+    public init(href: String, mediaType: String? = nil, mediaQuery: String? = nil) {
+        self.href = href
+        self.mediaType = mediaType
+        self.mediaQuery = mediaQuery
+    }
+}
+
+/// Lifecycle template (`launch` / `connecting` / `disconnected` / `error`) extracted from a
+/// VML `<head>` envelope by `crane_vml_parse_ex(..., extract_envelope: true)`.
+public struct FyreEnvelopeLifecycleTemplate: Sendable, Equatable {
+    /// Raw `LifecycleKind` wire value (`0 = launch`, `1 = connecting`, `2 = disconnected`, `3 = error`).
+    public let kindRawValue: UInt8
+    /// Raw `LifecyclePresentation` wire value (`0 = automatic`, `1 = overlay`, `2 = replace`).
+    public let presentationRawValue: UInt8
+    /// Parsed template root subtree (with its `template` attribute already stripped by Crane).
+    public let node: FyreSubtreeNode
+
+    public init(kindRawValue: UInt8, presentationRawValue: UInt8, node: FyreSubtreeNode) {
+        self.kindRawValue = kindRawValue
+        self.presentationRawValue = presentationRawValue
+        self.node = node
+    }
+}
+
+/// Full VML 2.1 document envelope returned by `LocalVMLParser.parseEnvelope(_:startingNodeID:)`
+/// (`crane_vml_parse_ex(..., extract_envelope: true)`).
+public struct FyreVMLEnvelope: Sendable, Equatable {
+    public let root: FyreSubtreeNode
+    public let title: String?
+    public let stylesheetLinks: [FyreEnvelopeStylesheetLink]
+    public let fontFaces: [FyreFontFacePayload]
+    public let lifecycleTemplates: [FyreEnvelopeLifecycleTemplate]
+
+    public init(
+        root: FyreSubtreeNode,
+        title: String? = nil,
+        stylesheetLinks: [FyreEnvelopeStylesheetLink] = [],
+        fontFaces: [FyreFontFacePayload] = [],
+        lifecycleTemplates: [FyreEnvelopeLifecycleTemplate] = []
+    ) {
+        self.root = root
+        self.title = title
+        self.stylesheetLinks = stylesheetLinks
+        self.fontFaces = fontFaces
+        self.lifecycleTemplates = lifecycleTemplates
     }
 }

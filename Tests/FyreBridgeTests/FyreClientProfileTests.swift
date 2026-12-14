@@ -99,7 +99,7 @@ struct FyreClientProfileTests {
         )
 
         let tabID = try await host.createTab(initialURL: URL(string: "fyre://test/device"), geometry: GeometrySnapshot())
-        let root1 = try #require(host.currentRoot(for: tabID)?.children.first)
+        let root1 = try #require(host.currentRoot(for: tabID))
         #expect(root1.attributes["target"] == "visionos")
         #expect(root1.attributes["scheme"] == "dark")
         #expect(root1.attributes["orient"] == "landscape")
@@ -116,7 +116,7 @@ struct FyreClientProfileTests {
         )
         await host.reload(tabID: tabID)
 
-        let root2 = try #require(host.currentRoot(for: tabID)?.children.first)
+        let root2 = try #require(host.currentRoot(for: tabID))
         #expect(root2.attributes["target"] == "ios")
         #expect(root2.attributes["scheme"] == "light")
         #expect(root2.attributes["orient"] == "portrait")

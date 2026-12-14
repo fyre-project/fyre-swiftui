@@ -137,7 +137,9 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
 
     public func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
         let scheme = url.scheme?.lowercased() ?? ""
-        guard Self.allowedSchemes.contains(scheme) else {
+        guard Self.allowedSchemes.contains(scheme),
+              FyreNode.sanitizedURL(from: url.absoluteString, context: .image) != nil
+        else {
             throw FyreImageLoadError.unsupportedScheme(scheme)
         }
         guard maxBytes > 0 else {
@@ -150,6 +152,20 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
     /// `URLSession -> delegate -> URLSession` retain cycle on custom-configured fetchers.
     private final class DelegateTrampoline: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         weak var owner: StreamingClient?
+
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            guard let owner else {
+                completionHandler(nil)
+                return
+            }
+            owner.handleRedirection(task: task, newRequest: request, completionHandler: completionHandler)
+        }
 
         func urlSession(
             _ session: URLSession,
@@ -267,6 +283,27 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
                 task.cancel()
                 pending?.resume(throwing: CancellationError())
             }
+        }
+
+        func handleRedirection(
+            task: URLSessionTask,
+            newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            let scheme = request.url?.scheme?.lowercased() ?? ""
+            guard let targetURL = request.url,
+                  FyreDefaultImageFetcher.allowedSchemes.contains(scheme),
+                  FyreNode.sanitizedURL(from: targetURL.absoluteString, context: .image) != nil
+            else {
+                lock.withLock { transfers in
+                    guard var entry = transfers[task.taskIdentifier] else { return }
+                    entry.failure = FyreImageLoadError.unsupportedScheme(scheme)
+                    transfers[task.taskIdentifier] = entry
+                }
+                completionHandler(nil)
+                return
+            }
+            completionHandler(request)
         }
 
         func handleResponse(
@@ -513,7 +550,12 @@ public final class FyreImageLoader: Sendable {
         }
     }
 
-    /// Decodes raw image bytes off the main actor using `ImageIO`, honoring EXIF orientation
+    /// Hard pre-decode header dimension ceiling (4096×4096 pixels) preventing decompression bombs
+    /// from allocating gigabytes of bitmap memory inside ImageIO before thumbnailing.
+    public static let maxPreDecodeSourceDimension: Int = 4096
+
+    /// Decodes raw image bytes off the main actor using `ImageIO`, enforcing the pre-decode
+    /// `<= 4096×4096` source dimension ceiling, rejecting SVG payloads, honoring EXIF orientation,
     /// and downsampling when either dimension exceeds `maxPixelDimension`.
     public static func decodeImage(
         from data: Data,
@@ -528,13 +570,26 @@ public final class FyreImageLoader: Sendable {
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
             throw FyreImageLoadError.decodeFailed
         }
+        if let uti = CGImageSourceGetType(source) as String?,
+           uti.lowercased().contains("svg")
+        {
+            throw FyreImageLoadError.decodeFailed
+        }
 
         let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let pixelWidth = (props?[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
         let pixelHeight = (props?[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
         let orientation = (props?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
         let maxSide = max(pixelWidth, pixelHeight)
-        let safeMaxDim = max(1, maxPixelDimension)
+        let preDecodeCeiling = max(Self.maxPreDecodeSourceDimension, maxPixelDimension)
+        guard pixelWidth >= 0,
+              pixelHeight >= 0,
+              pixelWidth <= preDecodeCeiling,
+              pixelHeight <= preDecodeCeiling
+        else {
+            throw FyreImageLoadError.decodeFailed
+        }
+        let safeMaxDim = max(1, min(maxPixelDimension, Self.maxPreDecodeSourceDimension))
 
         let cgImage: CGImage?
         if maxSide > safeMaxDim {

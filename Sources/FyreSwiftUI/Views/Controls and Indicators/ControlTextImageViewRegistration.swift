@@ -318,34 +318,6 @@ enum FyreControlHelpers {
     }
 
     @MainActor
-    static func updateBinding(
-        _ node: FyreNode,
-        attributeName: String,
-        value: String?,
-        eventName: String,
-        session: FyreTabSession?,
-        fyreContext: FyreRenderContext,
-        isFrozenSnapshot: Bool
-    ) {
-        guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
-        if let activeSession = session ?? fyreContext.session {
-            activeSession.updateBinding(
-                node.id,
-                attributeName: attributeName,
-                value: value,
-                eventName: eventName
-            )
-        } else {
-            fyreContext.withNode(node).updateBinding(
-                node.id,
-                attributeName: attributeName,
-                value: value,
-                eventName: eventName
-            )
-        }
-    }
-
-    @MainActor
     static func navigate(
         _ node: FyreNode,
         to url: URL,

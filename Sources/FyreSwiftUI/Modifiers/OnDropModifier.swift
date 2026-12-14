@@ -27,21 +27,17 @@ extension OnDropModifier: RuntimeViewModifier {
         if let targetArg = syntax.argument(named: "isTargeted") {
             if targetArg.expression.isNil {
                 isTargeted = nil
-            } else if let rawName = targetArg.expression.identifierName ?? String(syntax: targetArg.expression) {
-                let stripped = rawName.hasPrefix("$") ? String(rawName.dropFirst()) : rawName
-                guard !stripped.isEmpty else {
-                    throw ModifierParseError.invalidArgumentValue(
-                        modifier: "OnDropModifier",
-                        argument: "isTargeted",
-                        reason: "empty binding or event identifier"
-                    )
-                }
-                isTargeted = stripped
+            } else if case .attr(let attrName, _, _) = targetArg.expression, !attrName.isEmpty {
+                isTargeted = attrName
+            } else if let rawName = targetArg.expression.identifierName ?? String(syntax: targetArg.expression),
+                      !rawName.hasPrefix("$"),
+                      !rawName.isEmpty {
+                isTargeted = rawName
             } else {
                 throw ModifierParseError.invalidArgumentValue(
                     modifier: "OnDropModifier",
                     argument: "isTargeted",
-                    reason: "expected a $binding, identifier, string literal, or nil"
+                    reason: "expected an event identifier, attr(name), string literal, or nil"
                 )
             }
         } else {

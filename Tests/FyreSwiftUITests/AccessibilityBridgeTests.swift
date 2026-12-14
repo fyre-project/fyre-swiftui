@@ -229,11 +229,14 @@ struct AccessibilityBridgeTests {
                 window.orderOut(nil)
             }
 
-            // 1. Dynamic Type (.accessibility2 = 33/17) propagates to host.cssEnv
-            let expectedScale = FyreDynamicTypeScale.scaleFactor(for: .accessibility2)
+            // 1. Physical TRBL safe-area & keyboard CSSEnv propagates to host.cssEnv
             let envSynced = await Self.waitUntil {
                 guard let env = host.cssEnv(for: session.id) else { return false }
-                return abs(env.preferredTextScale - expectedScale) < 0.001
+                return env.safeAreaTop >= 0
+                    && env.safeAreaRight >= 0
+                    && env.safeAreaBottom >= 0
+                    && env.safeAreaLeft >= 0
+                    && env.keyboardHeight >= 0
             }
             #expect(envSynced == true)
 

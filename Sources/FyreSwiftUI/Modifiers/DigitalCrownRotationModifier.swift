@@ -2,31 +2,19 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for tracking Digital Crown rotation on watchOS.
-///
-/// Supports the simplest form of digitalCrownRotation that takes a binding to a Double value.
+/// Modifier for tracking Digital Crown rotation on watchOS using unidirectional `attr(name)` reads
+/// and upward `"change"` DOM events.
 ///
 /// Usage:
 /// ```html
-/// <vstack modifiers="digitalCrownRotation($crownValue)">
-///     <text>Crown: {crownValue}</text>
-/// </vstack>
-/// ```
-///
-/// ## Event Handling
-/// The binding dispatches a `{name}Changed` event when the crown is rotated:
-/// ```javascript
-/// element.addEventListener("crownvaluechanged", (event) => {
-///     console.log("Crown rotation:", event.detail.value);
-/// });
-///
-/// // Programmatically set the crown value:
-/// element.setAttribute("crownvalue", "0.5");
+/// <VStack crownValue="50" style="digitalCrownRotation(attr(crownValue))">
+///     <Text>Crown: 50</Text>
+/// </VStack>
 /// ```
 @MainActor
 public enum DigitalCrownRotationModifier: @unchecked Sendable {
-    /// digitalCrownRotation($binding)
-    case binding(NodeBinding<Double>)
+    /// digitalCrownRotation(attr(crownValue))
+    case attributeReference(NodeAttributeReference<Double>)
 }
 
 extension DigitalCrownRotationModifier: RuntimeViewModifier {
@@ -35,10 +23,10 @@ extension DigitalCrownRotationModifier: RuntimeViewModifier {
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "DigitalCrownRotationModifier")
         guard let firstArg = syntax.unlabeledArgument(at: 0),
-              let binding = NodeBinding<Double>(syntax: firstArg.expression) else {
+              let attrRef = NodeAttributeReference<Double>(syntax: firstArg.expression) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "DigitalCrownRotationModifier", argument: "detent")
         }
-        self = .binding(binding)
+        self = .attributeReference(attrRef)
     }
 
     @ViewBuilder
@@ -47,7 +35,7 @@ extension DigitalCrownRotationModifier: RuntimeViewModifier {
     }
 }
 
-/// Internal view that resolves NodeBinding to Binding at runtime using environment.
+/// Internal view that resolves `NodeAttributeReference` to a one-way SwiftUI `Binding`.
 private struct DigitalCrownRotationModifierBody: View {
     let modifier: DigitalCrownRotationModifier
     let content: DigitalCrownRotationModifier.Content
@@ -64,8 +52,8 @@ private struct DigitalCrownRotationModifierBody: View {
     var body: some View {
         if !effectiveFrozen, let activeNode, let activeSession {
             switch modifier {
-            case .binding(let nodeBinding):
-                content.digitalCrownRotation(nodeBinding.binding(node: activeNode, session: activeSession))
+            case .attributeReference(let attrRef):
+                content.digitalCrownRotation(attrRef.changeBinding(node: activeNode, session: activeSession))
             }
         } else {
             content

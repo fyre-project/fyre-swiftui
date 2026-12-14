@@ -1,32 +1,12 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for dialog suppression toggle (macOS 14+).
-///
-/// Enables user suppression of dialogs and alerts presented within, with a custom
-/// suppression message on macOS. This modifier is unused on other platforms.
-///
-/// ## Usage
-/// ```html
-/// <vstack modifiers='confirmationDialog("Delete?", isPresented: $showDelete, actions: deleteActions).dialogSuppressionToggle("Don't ask again", isSuppressed: $suppressDialog)'>
-///     ...
-/// </vstack>
-/// ```
-///
-/// ## Event Handling
-/// The `$suppressDialog` binding will dispatch a `suppressdialogchanged` event when toggled:
-/// ```javascript
-/// element.addEventListener("suppressdialogchanged", (event) => {
-///     console.log("Suppression state:", event.detail.value);
-/// });
-/// ```
+/// Modifier for dialog suppression toggle (macOS 14+), using unidirectional `attr(name)` reads
+/// and standard upward `"change"` DOM events.
 @MainActor
 public enum DialogSuppressionToggleModifier: @unchecked Sendable {
-    /// dialogSuppressionToggle("Title", isSuppressed: $binding)
-    case titleIsSuppressed(title: String, isSuppressed: NodeBinding<Bool>)
-
-    /// dialogSuppressionToggle(isSuppressed: $binding)
-    case isSuppressed(isSuppressed: NodeBinding<Bool>)
+    case titleIsSuppressed(title: String, isSuppressed: NodeAttributeReference<Bool>)
+    case isSuppressed(isSuppressed: NodeAttributeReference<Bool>)
 }
 
 extension DialogSuppressionToggleModifier: RuntimeViewModifier {
@@ -34,7 +14,7 @@ extension DialogSuppressionToggleModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["isSuppressed"], maxUnlabeled: 1, modifier: "DialogSuppressionToggleModifier")
-        guard let isSuppressed = syntax.argument(named: "isSuppressed").flatMap({ NodeBinding<Bool>(syntax: $0.expression) }) else {
+        guard let isSuppressed = syntax.argument(named: "isSuppressed").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "DialogSuppressionToggleModifier", argument: "isSuppressed")
         }
 
@@ -59,7 +39,7 @@ extension DialogSuppressionToggleModifier: RuntimeViewModifier {
     }
 }
 
-/// Internal view that resolves NodeBinding to Binding at runtime using environment.
+/// Internal view that resolves `NodeAttributeReference` to a one-way SwiftUI `Binding`.
 private struct DialogSuppressionToggleModifierBody: View {
     let modifier: DialogSuppressionToggleModifier
     let content: DialogSuppressionToggleModifier.Content
@@ -77,9 +57,9 @@ private struct DialogSuppressionToggleModifierBody: View {
         if !effectiveFrozen, let activeNode, let activeSession {
             switch modifier {
             case .titleIsSuppressed(let title, let isSuppressed):
-                content.dialogSuppressionToggle(title, isSuppressed: isSuppressed.binding(node: activeNode, session: activeSession))
+                content.dialogSuppressionToggle(title, isSuppressed: isSuppressed.changeBinding(node: activeNode, session: activeSession))
             case .isSuppressed(let isSuppressed):
-                content.dialogSuppressionToggle(isSuppressed: isSuppressed.binding(node: activeNode, session: activeSession))
+                content.dialogSuppressionToggle(isSuppressed: isSuppressed.changeBinding(node: activeNode, session: activeSession))
             }
         } else {
             content

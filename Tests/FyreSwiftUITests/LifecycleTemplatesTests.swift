@@ -552,9 +552,14 @@ struct LifecycleTemplatesTests {
             #expect(session.headStyleURLs == ["/styles/main.vss", "/styles/tokens.vss"])
             #expect(session.activeOrigin == origin)
 
-            // Verify structured <head> extraction for <link rel="stylesheet">, <FontFace>, and lifecycle templates.
-            let root = try #require(session.store.root)
-            let extracted = FyreLifecycleTemplateSet.extractHead(from: root, baseURL: homeURL)
+            // Verify structured <head> extraction for <link rel="stylesheet">, <FontFace>, and lifecycle templates
+            // (both via raw DOM store extraction and via crane-mock v0.3.0 parseEnvelope).
+            var rawNextID: FyreNodeID = 1
+            let rawDocument = try LocalVMLParser.parse(remoteDocumentVML, startingNodeID: &rawNextID)
+            let rawStore = FyreNodeStore()
+            #expect(rawStore.apply(RenderCommit(tabID: session.id, sequence: 1, ops: [.resetDocument(root: rawDocument)])) == .applied)
+            let rawRoot = try #require(rawStore.root)
+            let extracted = FyreLifecycleTemplateSet.extractHead(from: rawRoot, baseURL: homeURL)
             #expect(extracted.hasHeadElement == true)
             #expect(extracted.styleURLs == ["/styles/main.vss", "/styles/tokens.vss"])
             #expect(extracted.fontFaces.count == 1)
@@ -600,9 +605,11 @@ struct LifecycleTemplatesTests {
             // in session.geometry while <body>'s Text node IS rendered and tracked.
             #if os(macOS)
             do {
-                let headNode = try #require(Self.findLiveNode(in: root) { $0.kind == .element && $0.tagName == "head" })
-                let bodyTextNode = try #require(Self.findLiveNode(in: root) { $0.explicitID == "body-greeting" })
-                let headDescendantIDs = Self.collectLiveNodeIDs(in: headNode)
+                let liveRoot = try #require(session.store.root)
+                #expect(Self.findLiveNode(in: liveRoot) { $0.kind == .element && $0.tagName == "head" } == nil)
+                let bodyTextNode = try #require(Self.findLiveNode(in: liveRoot) { $0.explicitID == "body-greeting" })
+                let headDescendantIDs: [FyreNodeID] = Self.findLiveNode(in: rawRoot) { $0.kind == .element && $0.tagName == "head" }
+                    .map { Self.collectLiveNodeIDs(in: $0) } ?? []
 
                 let (window, hosting) = Self.mountOffscreenWindow(
                     rootView: FyreView(session: session).frame(width: 400, height: 300),
@@ -700,7 +707,11 @@ struct LifecycleTemplatesTests {
         let slotsLoaded = await Self.waitUntil { session.hasRenderedBody && session.connectionState == .connected }
         #expect(slotsLoaded == true)
 
-        let root = try #require(session.store.root)
+        var slotsRawID: FyreNodeID = 1
+        let slotsRawDoc = try LocalVMLParser.parse(bodySlotVML, startingNodeID: &slotsRawID)
+        let slotsRawStore = FyreNodeStore()
+        #expect(slotsRawStore.apply(RenderCommit(tabID: session.id, sequence: 1, ops: [.resetDocument(root: slotsRawDoc)])) == .applied)
+        let root = try #require(slotsRawStore.root)
         let extraction = FyreLifecycleTemplateSet.extractHead(from: root, baseURL: slotsURL)
         #expect(extraction.hasHeadElement == true)
         #expect(extraction.templates.isEmpty == true)

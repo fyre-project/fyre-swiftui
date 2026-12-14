@@ -2,13 +2,13 @@ import Foundation
 import SwiftUI
 import FyreBridge
 
-/// Modifier for binding search focus state to a view.
-/// Syncs search focus through `FyreTabSession.setFocus` and `NodeBinding`.
+/// Modifier for synchronizing search focus state with a view using unidirectional `attr(name)`
+/// reads and standard upward `FyreTabSession.setFocus` / `"change"` DOM events.
 #if os(iOS) || os(macOS) || os(visionOS)
 @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 public enum SearchFocusedModifier: @unchecked Sendable {
-    case searchFocusedBool(NodeBinding<Bool>)
-    case searchFocusedEquals(NodeBinding<String>, equals: String)
+    case searchFocusedBool(NodeAttributeReference<Bool>)
+    case searchFocusedEquals(NodeAttributeReference<String>, equals: String)
 }
 
 @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
@@ -23,7 +23,7 @@ extension SearchFocusedModifier: RuntimeViewModifier {
                 modifier: "SearchFocusedModifier"
             )
             guard let bindingArg = syntax.unlabeledArgument(at: 0),
-                  let binding = NodeBinding<String>(syntax: bindingArg.expression) else {
+                  let binding = NodeAttributeReference<String>(syntax: bindingArg.expression) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "SearchFocusedModifier", argument: "binding")
             }
             guard let equalsValue = equalsArg.expression.memberName
@@ -46,7 +46,7 @@ extension SearchFocusedModifier: RuntimeViewModifier {
             modifier: "SearchFocusedModifier"
         )
         guard let bindingArg = syntax.unlabeledArgument(at: 0),
-              let binding = NodeBinding<Bool>(syntax: bindingArg.expression) else {
+              let binding = NodeAttributeReference<Bool>(syntax: bindingArg.expression) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "SearchFocusedModifier", argument: "binding")
         }
         self = .searchFocusedBool(binding)
@@ -67,7 +67,7 @@ extension SearchFocusedModifier: RuntimeViewModifier {
 
 @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 private struct SearchFocusedBoolBody<Content: View>: View {
-    let binding: NodeBinding<Bool>
+    let binding: NodeAttributeReference<Bool>
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -101,12 +101,10 @@ private struct SearchFocusedBoolBody<Content: View>: View {
 
                     // Suppress redundant echo when authoritative attribute already matches.
                     guard activeNode.boolAttribute(binding.attributeName) != newValue else { return }
-                    activeSession.updateBinding(
+                    activeSession.dispatchCustomEvent(
                         activeNode.id,
-                        attributeName: binding.attributeName,
-                        value: newValue ? "true" : nil,
-                        eventName: binding.eventName,
-                        detailJSON: #"{"value":\#(newValue ? "true" : "false")}"#
+                        name: "change",
+                        detail: ["attribute": binding.attributeName, "value": newValue]
                     )
                 }
                 .onAppear {
@@ -141,7 +139,7 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
     @MainActor
     private static var jsonEncoder: JSONEncoder { SearchFocusedEqualsCodec.jsonEncoder }
 
-    let binding: NodeBinding<String>
+    let binding: NodeAttributeReference<String>
     let equals: String
     let content: Content
 
@@ -183,21 +181,19 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
                         return
                     }
 
-                    let detailJSON: String
-                    if let value = newValue,
-                       let encoded = try? Self.jsonEncoder.encode(value),
-                       let json = String(data: encoded, encoding: .utf8) {
-                        detailJSON = #"{"value":\#(json)}"#
+                    if let value = newValue {
+                        activeSession.dispatchCustomEvent(
+                            activeNode.id,
+                            name: "change",
+                            detail: ["attribute": binding.attributeName, "value": value]
+                        )
                     } else {
-                        detailJSON = #"{"value":null}"#
+                        activeSession.dispatchCustomEvent(
+                            activeNode.id,
+                            name: "change",
+                            detail: ["attribute": binding.attributeName, "value": NSNull()]
+                        )
                     }
-                    activeSession.updateBinding(
-                        activeNode.id,
-                        attributeName: binding.attributeName,
-                        value: newValue,
-                        eventName: binding.eventName,
-                        detailJSON: detailJSON
-                    )
                 }
                 .onAppear {
                     guard !frozen else { return }

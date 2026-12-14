@@ -478,13 +478,13 @@ struct FyreEngineAndSessionTests {
         let recordedEvents = Set(host.recordedInputs.map { String(describing: $0) })
         #expect(recordedEvents.count == 8)
         #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .activate(nodeID: 10))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 11, state: textState))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 12, state: checkedState))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 13, state: numericState))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 14, state: selectionState))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 15, state: dateState))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 16, state: multiDateState))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 17, state: colorState))))
+        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 11, state: textState, editRevision: 1))))
+        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 12, state: checkedState, editRevision: 1))))
+        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 13, state: numericState, editRevision: 1))))
+        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 14, state: selectionState, editRevision: 1))))
+        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 15, state: dateState, editRevision: 1))))
+        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 16, state: multiDateState, editRevision: 1))))
+        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 17, state: colorState, editRevision: 1))))
 
         await engine.shutdown()
     }
@@ -564,8 +564,8 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
-    @Test("updateBinding mirrors attribute set/removal on FyreNode and dispatches .attributeMutation")
-    func sessionUpdateBindingMirrorsAttributeAndDispatchesAttributeMutation() async throws {
+    @Test("NodeAttributeReference presentationBinding dispatches upward dismiss/change CustomEvents without mutating DOM attributes locally")
+    func sessionUnidirectionalPresentationReferenceDispatchesOnlyCustomEvents() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -573,45 +573,27 @@ struct FyreEngineAndSessionTests {
         let root = FyreSubtreeNode(
             id: 1,
             kind: .document,
-            children: [FyreSubtreeNode(id: 5, kind: .element, tagName: "VStack")]
+            children: [FyreSubtreeNode(id: 5, kind: .element, tagName: "VStack", attributes: ["showAlert": "true"])]
         )
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: root)])
         #expect(await waitUntil { session.store.node(for: 5) != nil } == true)
 
-        session.updateBinding(
-            5,
-            attributeName: "showAlert",
-            value: "true",
-            eventName: "showAlertChanged",
-            detailJSON: #"{"value":true}"#
-        )
-        #expect(session.store.node(for: 5)?.attributeValue(for: "showAlert") == "true")
+        let node = try #require(session.store.node(for: 5))
+        let binding = NodeAttributeReference<Bool>(attributeName: "showAlert")
+            .presentationBinding(node: node, session: session)
 
-        session.updateBinding(
-            5,
-            attributeName: "showAlert",
-            value: nil,
-            eventName: "showAlertChanged",
-            detailJSON: #"{"value":false}"#
-        )
-        #expect(session.store.node(for: 5)?.attributeValue(for: "showAlert") == nil)
+        #expect(binding.wrappedValue == true)
+        binding.wrappedValue = false
+        // Strictly unidirectional: local DOM attribute MUST NOT be mutated!
+        #expect(node.attributeValue(for: "showAlert") == "true")
 
-        #expect(await waitUntil { host.recordedInputs.count == 2 } == true)
+        #expect(await waitUntil { host.recordedInputs.count == 1 } == true)
         let events = host.recordedInputs.map(\.event)
-        #expect(events.contains(.attributeMutation(
+        #expect(events == [.customEvent(
             nodeID: 5,
-            name: "showAlert",
-            value: "true",
-            eventName: "showAlertChanged",
-            detailJSON: #"{"value":true}"#
-        )))
-        #expect(events.contains(.attributeMutation(
-            nodeID: 5,
-            name: "showAlert",
-            value: nil,
-            eventName: "showAlertChanged",
-            detailJSON: #"{"value":false}"#
-        )))
+            name: "dismiss",
+            detailJSON: #"{"attribute":"showAlert","value":false}"#
+        )])
 
         await engine.shutdown()
     }
@@ -695,7 +677,7 @@ struct FyreEngineAndSessionTests {
         let session = try await engine.openTab()
 
         let viewport = FyreViewportMetrics(width: 393, height: 852, scaleFactor: 3, refreshRateHz: 120)
-        let cssEnv = FyreCSSEnv(safeAreaTop: 59, safeAreaBottom: 34, keyboardInsetBottom: 280, preferredTextScale: 1.15)
+        let cssEnv = FyreCSSEnv(safeAreaTop: 59, safeAreaRight: 0, safeAreaBottom: 34, safeAreaLeft: 0, keyboardHeight: 280)
 
         session.setViewport(viewport)
         session.setVisibility(false)
@@ -780,10 +762,10 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
-    // MARK: - NodeBinding Integration with ProgrammaticMockHost
+    // MARK: - Unidirectional NodeAttributeReference Integration with ProgrammaticMockHost
 
-    @Test("NodeBinding<Bool> dispatches exact camelCase .attributeMutation and JSON detail on set")
-    func nodeBindingBoolIntegrationWithProgrammaticMockHost() async throws {
+    @Test("NodeAttributeReference<Bool> dispatches upward CustomEvent without local DOM attribute mutation")
+    func nodeAttributeReferenceBoolIntegrationWithProgrammaticMockHost() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -797,41 +779,42 @@ struct FyreEngineAndSessionTests {
         #expect(await waitUntil { session.store.node(for: 42) != nil } == true)
 
         let node = try #require(session.store.node(for: 42))
-        let nodeBinding = NodeBinding<Bool>(attributeName: "showDeleteAlert")
-        let swiftUIBinding = nodeBinding.binding(node: node, session: session)
+        let ref = NodeAttributeReference<Bool>(attributeName: "showDeleteAlert")
+        let swiftUIBinding = ref.presentationBinding(node: node, session: session)
 
         #expect(swiftUIBinding.wrappedValue == false)
 
         swiftUIBinding.wrappedValue = true
-        #expect(node.boolAttribute("showDeleteAlert") == true)
+        // Strictly unidirectional: local DOM attribute remains untouched until host commits.
+        #expect(node.boolAttribute("showDeleteAlert") == false)
+        #expect(swiftUIBinding.wrappedValue == false)
+
+        // Simulate authoritative host commit turning showDeleteAlert on, then user dismisses.
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 42, name: "showDeleteAlert", value: "true")])
+        #expect(await waitUntil { node.boolAttribute("showDeleteAlert") == true } == true)
         #expect(swiftUIBinding.wrappedValue == true)
 
         swiftUIBinding.wrappedValue = false
-        #expect(node.boolAttribute("showDeleteAlert") == false)
-        #expect(node.attributeValue(for: "showDeleteAlert") == nil)
+        #expect(node.boolAttribute("showDeleteAlert") == true)
 
         #expect(await waitUntil { host.recordedInputs.count == 2 } == true)
         let events = host.recordedInputs.map(\.event)
-        #expect(events.contains(.attributeMutation(
+        #expect(events.contains(.customEvent(
             nodeID: 42,
-            name: "showDeleteAlert",
-            value: "true",
-            eventName: "showDeleteAlertChanged",
-            detailJSON: #"{"value":true}"#
+            name: "change",
+            detailJSON: #"{"attribute":"showDeleteAlert","value":true}"#
         )))
-        #expect(events.contains(.attributeMutation(
+        #expect(events.contains(.customEvent(
             nodeID: 42,
-            name: "showDeleteAlert",
-            value: nil,
-            eventName: "showDeleteAlertChanged",
-            detailJSON: #"{"value":false}"#
+            name: "dismiss",
+            detailJSON: #"{"attribute":"showDeleteAlert","value":false}"#
         )))
 
         await engine.shutdown()
     }
 
-    @Test("NodeBinding<String>, <String?>, <Double>, and <Int> dispatch exact camelCase attribute mutations")
-    func nodeBindingStringOptionalDoubleIntIntegration() async throws {
+    @Test("NodeAttributeReference<String>, <String?>, <Double>, and <Int> dispatch standard input/change CustomEvents without mutating DOM attributes")
+    func nodeAttributeReferenceStringOptionalDoubleIntIntegration() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -839,68 +822,52 @@ struct FyreEngineAndSessionTests {
         let root = FyreSubtreeNode(
             id: 1,
             kind: .document,
-            children: [FyreSubtreeNode(id: 50, kind: .element, tagName: "VStack")]
+            children: [FyreSubtreeNode(id: 50, kind: .element, tagName: "VStack", attributes: ["selectedItemID": "item-9"])]
         )
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: root)])
         #expect(await waitUntil { session.store.node(for: 50) != nil } == true)
 
         let node = try #require(session.store.node(for: 50))
 
-        let strBinding = NodeBinding<String>(attributeName: "searchQuery").binding(node: node, session: session)
+        let strBinding = NodeAttributeReference<String>(attributeName: "searchQuery").inputBinding(node: node, session: session)
         strBinding.wrappedValue = #"hello "fyre""#
-        #expect(strBinding.wrappedValue == #"hello "fyre""#)
+        #expect(node.attributeValue(for: "searchQuery") == nil)
 
-        let optStrBinding = NodeBinding<String?>(attributeName: "selectedItemID").binding(node: node, session: session)
-        optStrBinding.wrappedValue = "item-9"
+        let optStrBinding = NodeAttributeReference<String?>(attributeName: "selectedItemID").changeBinding(node: node, session: session)
         #expect(optStrBinding.wrappedValue == "item-9")
         optStrBinding.wrappedValue = nil
-        #expect(optStrBinding.wrappedValue == nil)
+        #expect(node.attributeValue(for: "selectedItemID") == "item-9")
 
-        let doubleBinding = NodeBinding<Double>(attributeName: "zoomLevel").binding(node: node, session: session)
+        let doubleBinding = NodeAttributeReference<Double>(attributeName: "zoomLevel").changeBinding(node: node, session: session)
         doubleBinding.wrappedValue = 2.5
-        #expect(doubleBinding.wrappedValue == 2.5)
+        #expect(node.attributeValue(for: "zoomLevel") == nil)
 
-        let intBinding = NodeBinding<Int>(attributeName: "selectedTabIndex").binding(node: node, session: session)
+        let intBinding = NodeAttributeReference<Int>(attributeName: "selectedTabIndex").changeBinding(node: node, session: session)
         intBinding.wrappedValue = 3
-        #expect(intBinding.wrappedValue == 3)
+        #expect(node.attributeValue(for: "selectedTabIndex") == nil)
 
-        #expect(await waitUntil { host.recordedInputs.count == 5 } == true)
+        #expect(await waitUntil { host.recordedInputs.count == 4 } == true)
         let events = host.recordedInputs.map(\.event)
 
-        #expect(events.contains(.attributeMutation(
+        #expect(events.contains(.customEvent(
             nodeID: 50,
-            name: "searchQuery",
-            value: #"hello "fyre""#,
-            eventName: "searchQueryChanged",
-            detailJSON: #"{"value":"hello \"fyre\""}"#
+            name: "input",
+            detailJSON: #"{"attribute":"searchQuery","value":"hello \"fyre\""}"#
         )))
-        #expect(events.contains(.attributeMutation(
+        #expect(events.contains(.customEvent(
             nodeID: 50,
-            name: "selectedItemID",
-            value: "item-9",
-            eventName: "selectedItemIDChanged",
-            detailJSON: #"{"value":"item-9"}"#
+            name: "change",
+            detailJSON: #"{"attribute":"selectedItemID","value":null}"#
         )))
-        #expect(events.contains(.attributeMutation(
+        #expect(events.contains(.customEvent(
             nodeID: 50,
-            name: "selectedItemID",
-            value: nil,
-            eventName: "selectedItemIDChanged",
-            detailJSON: #"{"value":null}"#
+            name: "change",
+            detailJSON: #"{"attribute":"zoomLevel","value":2.5}"#
         )))
-        #expect(events.contains(.attributeMutation(
+        #expect(events.contains(.customEvent(
             nodeID: 50,
-            name: "zoomLevel",
-            value: "2.5",
-            eventName: "zoomLevelChanged",
-            detailJSON: #"{"value":2.5}"#
-        )))
-        #expect(events.contains(.attributeMutation(
-            nodeID: 50,
-            name: "selectedTabIndex",
-            value: "3",
-            eventName: "selectedTabIndexChanged",
-            detailJSON: #"{"value":3}"#
+            name: "change",
+            detailJSON: #"{"attribute":"selectedTabIndex","value":3}"#
         )))
 
         await engine.shutdown()

@@ -12,7 +12,9 @@ import CoreGraphics
 /// Validation and URL-rewriting policy for incoming Universal Links and custom URL schemes.
 public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     private static let defaultAllowedSchemes: Set<String> = ["https", "http"]
-    private static let forbiddenSchemes: Set<String> = ["javascript", "vbscript", "data"]
+    private static let forbiddenSchemes: Set<String> = [
+        "javascript", "vbscript", "data", "file", "intent", "content", "blob", "about",
+    ]
 
     /// Allowed hosts for direct Universal Links (lowercased).
     ///
@@ -73,6 +75,9 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     /// Validates and optionally rewrites `incomingURL`, returning `nil` if the URL is
     /// rejected by scheme, host allowlist, path-traversal checks, or ``transform``.
     public func resolve(_ incomingURL: URL) -> URL? {
+        guard !FyreNode.containsURLInjectionBytes(incomingURL.absoluteString) else {
+            return nil
+        }
         guard let components = URLComponents(url: incomingURL, resolvingAgainstBaseURL: true),
               let rawScheme = components.scheme?.lowercased(),
               !rawScheme.isEmpty,
@@ -192,6 +197,24 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     }
 
     private func isValidDirectURL(components: URLComponents, scheme: String) -> Bool {
+        // Reject embedded credentials (userinfo), control bytes, and path traversal in deep links.
+        guard components.user == nil, components.password == nil else {
+            return false
+        }
+        if Self.containsForbiddenRawSequence(components.percentEncodedPath) {
+            return false
+        }
+        for rawPiece in components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: true) {
+            guard Self.validatedPathSegment(String(rawPiece)) != nil else {
+                return false
+            }
+        }
+        if let query = components.percentEncodedQuery, Self.containsNullOrControlBytes(query) {
+            return false
+        }
+        if let fragment = components.percentEncodedFragment, Self.containsNullOrControlBytes(fragment) {
+            return false
+        }
         if scheme == "http" || scheme == "https" {
             guard let host = components.host, !host.isEmpty else {
                 return false
@@ -385,7 +408,9 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
 @MainActor
 public final class FyreWindowCoordinator {
     private static let maxRetainedRequests = 64
-    private static let forbiddenSchemes: Set<String> = ["javascript", "vbscript", "data"]
+    private static let forbiddenSchemes: Set<String> = [
+        "javascript", "vbscript", "data", "file", "intent", "content", "blob", "about",
+    ]
 
     /// Most recently dispatched window-open request, if any.
     public private(set) var latestRequest: FyreWindowOpenRequest?
@@ -444,7 +469,8 @@ public final class FyreWindowCoordinator {
 
     /// Records and dispatches a new ``FyreWindowOpenRequest`` for `url`.
     ///
-    /// Unsafe schemes (`javascript:`, `vbscript:`, `data:`) are rejected and logged.
+    /// Unsafe schemes (`file:`, `javascript:`, `vbscript:`, `intent:`, `content:`, `data:`),
+    /// control-character injection, and path traversal are rejected and logged.
     @discardableResult
     public func dispatch(
         url: URL,
@@ -453,7 +479,8 @@ public final class FyreWindowCoordinator {
     ) -> FyreWindowOpenRequest? {
         guard let scheme = url.scheme?.lowercased(),
               !scheme.isEmpty,
-              !Self.forbiddenSchemes.contains(scheme)
+              !Self.forbiddenSchemes.contains(scheme),
+              FyreNode.sanitizedURL(from: url.absoluteString, context: .navigation) != nil
         else {
             FyreLoggers.navigation.warning(
                 "Rejected window.open request with unsafe or missing URL scheme '\(url.scheme ?? "<none>", privacy: .public)'"

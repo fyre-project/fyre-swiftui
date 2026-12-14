@@ -836,7 +836,7 @@ struct FyreShowcaseSimulatorTests {
                 #expect(source.contains("buttonStyle(.card)"))
                 #elseif os(watchOS)
                 #expect(parsed.profile.target == .watchos)
-                #expect(source.contains("digitalCrownRotation($crownValue)"))
+                #expect(source.contains("digitalCrownRotation(attr(crownValue))"))
                 #expect(source.contains("tabViewStyle(.verticalPage)"))
                 #else
                 #expect(parsed.profile.target == .ios || parsed.profile.target == .ipados)

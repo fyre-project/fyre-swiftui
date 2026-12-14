@@ -167,10 +167,10 @@ VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style
 </ScrollView>
 ```
 
-### Named Templates, Bindings & Events
+### Named Templates, One-Way `attr()` & Events
 
 ```xml
-<VStack style='alert("Confirm Action?", isPresented: $showAlert, actions: alertActions).onTapGesture(perform: cardTapped)'>
+<VStack style='alert("Confirm Action?", isPresented: attr(showAlert), actions: :alertActions).onTapGesture(perform: cardTapped)'>
     <Button template="alertActions" role="destructive">
         <Text>Confirm</Text>
     </Button>

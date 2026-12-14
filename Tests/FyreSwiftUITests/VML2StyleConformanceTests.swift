@@ -85,8 +85,8 @@ struct VML2StyleConformanceTests {
         }
         #expect(bgContent.reference == "bg")
 
-        // sheet(isPresented: $show, content: :sheet)
-        let sheetParsed = parser.parse("sheet(isPresented: $show, content: :sheet)")
+        // sheet(isPresented: attr(show), content: :sheet)
+        let sheetParsed = parser.parse("sheet(isPresented: attr(show), content: :sheet)")
         #expect(!sheetParsed.hasIssues, "Unexpected issues: \(sheetParsed.issues)")
         let sheetMod = try #require(sheetParsed.modifiers.first?.viewModifier?.modifier as? SheetModifier)
         guard case .isPresented(let isPresented, let sheetContent) = sheetMod else {
@@ -96,8 +96,8 @@ struct VML2StyleConformanceTests {
         #expect(isPresented.attributeName == "show")
         #expect(sheetContent.reference == "sheet")
 
-        // alert('Delete?', isPresented: $show, actions: :actions, message: :msg)
-        let alertParsed = parser.parse("alert('Delete?', isPresented: $show, actions: :actions, message: :msg)")
+        // alert('Delete?', isPresented: attr(show), actions: :actions, message: :msg)
+        let alertParsed = parser.parse("alert('Delete?', isPresented: attr(show), actions: :actions, message: :msg)")
         #expect(!alertParsed.hasIssues, "Unexpected issues: \(alertParsed.issues)")
         let alertMod = try #require(alertParsed.modifiers.first?.viewModifier?.modifier as? AlertModifier)
         guard case .titleIsPresentedActionsMessage(let title, let alertBinding, let actions, let message) = alertMod else {
@@ -389,15 +389,15 @@ struct VML2StyleConformanceTests {
         #expect(parser.cacheCount == beforeCount + 1)
     }
 
-    @Test("attr() supports legacy two-way NodeBinding compatibility in sheet() and alert()")
-    func attrTwoWayNodeBindingCompatibility() throws {
+    @Test("attr() supports unidirectional NodeAttributeReference in sheet() and alert() while rejecting $ bindings")
+    func attrUnidirectionalNodeAttributeReferenceCompatibility() throws {
         let parser = makeParser()
 
-        // NodeBinding(syntax:) accepts both $identifier and attr(name)
-        let attrBinding = try #require(NodeBinding<Bool>(syntax: .attr(name: "showSheet", typeHint: nil, fallback: nil)))
-        #expect(attrBinding.attributeName == "showSheet")
-        #expect(attrBinding.eventName == "showSheetChanged")
-        #expect(NodeBinding<Bool>(syntax: .attr(name: "", typeHint: nil, fallback: nil)) == nil)
+        // NodeAttributeReference(syntax:) accepts ONLY attr(name) and rejects $identifier
+        let attrRef = try #require(NodeAttributeReference<Bool>(syntax: .attr(name: "showSheet", typeHint: nil, fallback: nil)))
+        #expect(attrRef.attributeName == "showSheet")
+        #expect(NodeAttributeReference<Bool>(syntax: .attr(name: "", typeHint: nil, fallback: nil)) == nil)
+        #expect(NodeAttributeReference<Bool>(syntax: .identifier("$show")) == nil)
 
         // 1. sheet(isPresented: attr(showSheet), content: :sheet) with showSheet absent (omitted when false)
         let nodeWithoutAttr = makeNode(attributes: [:])
@@ -405,7 +405,7 @@ struct VML2StyleConformanceTests {
             "sheet(isPresented: attr(showSheet), content: :sheet)",
             resolvingAttributesOf: nodeWithoutAttr
         )
-        #expect(!sheetAbsent.hasIssues, "Expected zero warnings for two-way attr() binding, got: \(sheetAbsent.issues)")
+        #expect(!sheetAbsent.hasIssues, "Expected zero warnings for unidirectional attr() reference, got: \(sheetAbsent.issues)")
         let sheetMod1 = try #require(sheetAbsent.modifiers.first?.viewModifier?.modifier as? SheetModifier)
         guard case .isPresented(let binding1, let content1) = sheetMod1 else {
             Issue.record("Expected SheetModifier.isPresented, got \(sheetMod1)")

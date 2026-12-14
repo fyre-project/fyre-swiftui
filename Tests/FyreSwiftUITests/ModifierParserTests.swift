@@ -379,57 +379,60 @@ struct ModifierParserTests {
         #expect(instanceParser.cacheCount == 0)
     }
 
-    // MARK: - NodeBinding & Exact CamelCase Preservation
+    // MARK: - Unidirectional NodeAttributeReference & Two-Way Syntax Rejection
 
-    @Test("NodeBinding<Bool> and NodeBinding<String> preserve exact camelCase attributeName and eventName")
-    func nodeBindingPreservesCamelCaseForBoolAndString() throws {
-        let boolBinding = try #require(
-            NodeBinding<Bool>(syntax: ModifierExpr.identifier("$showAlert"))
+    @Test("NodeAttributeReference parses one-way attr(name) and rejects forbidden $ two-way bindings")
+    func nodeAttributeReferencePreservesCamelCaseAndRejectsDollarBindings() throws {
+        let boolRef = try #require(
+            NodeAttributeReference<Bool>(syntax: ModifierExpr.attr(name: "showAlert", typeHint: nil, fallback: nil))
         )
-        #expect(boolBinding.attributeName == "showAlert")
-        #expect(boolBinding.eventName == "showAlertChanged")
+        #expect(boolRef.attributeName == "showAlert")
 
-        let stringBinding = try #require(
-            NodeBinding<String>(syntax: ModifierExpr.identifier("$userSearchQuery"))
+        let stringRef = try #require(
+            NodeAttributeReference<String>(syntax: ModifierExpr.attr(name: "userSearchQuery", typeHint: nil, fallback: nil))
         )
-        #expect(stringBinding.attributeName == "userSearchQuery")
-        #expect(stringBinding.eventName == "userSearchQueryChanged")
+        #expect(stringRef.attributeName == "userSearchQuery")
 
-        // Identifiers without leading '$' and non-identifier syntax nodes must fail cleanly.
-        #expect(NodeBinding<Bool>(syntax: ModifierExpr.identifier("showAlert")) == nil)
-        #expect(NodeBinding<String>(syntax: ModifierExpr.integer(42)) == nil)
+        // Dollar-prefixed two-way bindings, bare identifiers, empty attr names, and literals must fail cleanly.
+        #expect(NodeAttributeReference<Bool>(syntax: ModifierExpr.identifier("$showAlert")) == nil)
+        #expect(NodeAttributeReference<Bool>(syntax: ModifierExpr.identifier("showAlert")) == nil)
+        #expect(NodeAttributeReference<Bool>(syntax: ModifierExpr.attr(name: "", typeHint: nil, fallback: nil)) == nil)
+        #expect(NodeAttributeReference<String>(syntax: ModifierExpr.integer(42)) == nil)
 
         // SwiftUI.Binding itself intentionally returns nil at parse time.
-        #expect(SwiftUI.Binding<Bool>(syntax: ModifierExpr.identifier("$showAlert")) == nil)
+        #expect(SwiftUI.Binding<Bool>(syntax: ModifierExpr.attr(name: "showAlert", typeHint: nil, fallback: nil)) == nil)
     }
 
-    @Test("NodeBinding<Bool> and NodeBinding<String> parse inside alert() and searchable() modifiers")
-    func nodeBindingParsedInsideAlertAndSearchableModifiers() throws {
+    @Test("Unidirectional attr() parses inside alert() and searchable() modifiers while $ syntax emits FYRE-MOD-004")
+    func nodeAttributeReferenceParsedInsideAlertAndSearchableModifiers() throws {
         let parser = makeStandardParser()
 
         let alertParsed = parser.parse(
-            #"alert("Delete?", isPresented: $showDeleteAlert, actions: deleteActions, message: deleteMessage)"#
+            #"alert("Delete?", isPresented: attr(showDeleteAlert), actions: deleteActions, message: deleteMessage)"#
         )
         let alertModifier = try #require(alertParsed.modifiers.first?.viewModifier?.modifier as? AlertModifier)
         if case let .titleIsPresentedActionsMessage(title, isPresented, actions, message) = alertModifier {
             #expect(title == "Delete?")
             #expect(isPresented.attributeName == "showDeleteAlert")
-            #expect(isPresented.eventName == "showDeleteAlertChanged")
             #expect(actions.reference == "deleteActions")
             #expect(message.reference == "deleteMessage")
         } else {
             Issue.record("Expected AlertModifier.titleIsPresentedActionsMessage")
         }
 
-        let searchParsed = parser.parse(#"searchable(text: $searchFilterText, prompt: "Filter items")"#)
+        let searchParsed = parser.parse(#"searchable(text: attr(searchFilterText), prompt: "Filter items")"#)
         let searchModifier = try #require(searchParsed.modifiers.first?.viewModifier?.modifier as? SearchableModifier)
         if case let .searchable(text, _, prompt) = searchModifier {
             #expect(text.attributeName == "searchFilterText")
-            #expect(text.eventName == "searchFilterTextChanged")
             #expect(prompt == "Filter items")
         } else {
             Issue.record("Expected SearchableModifier.searchable")
         }
+
+        // Forbidden two-way `$` binding syntax must be rejected with FYRE-MOD-004.
+        let rejectedDollar = parser.parse(#"alert("Delete?", isPresented: $showDeleteAlert, actions: deleteActions)"#)
+        #expect(rejectedDollar.hasIssues)
+        #expect(rejectedDollar.issues.contains { $0.code == "FYRE-MOD-004" })
     }
 
     // MARK: - SyntaxConvertible Types
@@ -831,7 +834,7 @@ struct ModifierParserTests {
         }
 
         // Verify direct String(syntax:) via alert title (which strictly stores String)
-        let alertEscaped = parser.parse(#"alert("Hello\n\"World\"\u{21}", isPresented: $show, actions: act)"#)
+        let alertEscaped = parser.parse(#"alert("Hello\n\"World\"\u{21}", isPresented: attr(show), actions: act)"#)
         #expect(!alertEscaped.hasIssues)
         let alertMod = try #require(alertEscaped.modifiers.first?.viewModifier?.modifier as? AlertModifier)
         if case let .titleIsPresentedActions(title, _, _) = alertMod {
@@ -841,7 +844,7 @@ struct ModifierParserTests {
         }
 
         // String interpolation must be rejected
-        let interpolated = parser.parse(#"alert("Hello \(name)", isPresented: $show, actions: act)"#)
+        let interpolated = parser.parse(#"alert("Hello \(name)", isPresented: attr(show), actions: act)"#)
         #expect(interpolated.modifiers.first?.viewModifier == nil)
         #expect(interpolated.modifiers.first?.issue?.code == "FYRE-MOD-002")
     }
@@ -870,11 +873,11 @@ struct ModifierParserTests {
         #expect(textResult.viewModifiers.modifiers[0].modifier is PaddingModifier)
     }
 
-    @Test("SymbolEffect parses $binding, chained effects (.bounce.up), static isActive: false, and validates options")
+    @Test("SymbolEffect parses attr(name), chained effects (.bounce.up), static isActive: false, and validates options")
     func symbolEffectBindingChainedAndOptionValidation() throws {
         let parser = makeStandardParser()
 
-        let chainedBinding = parser.parse("symbolEffect(.bounce.up, options: .repeating.speed(2), isActive: $isActive)")
+        let chainedBinding = parser.parse("symbolEffect(.bounce.up, options: .repeating.speed(2), isActive: attr(isActive))")
         #expect(!chainedBinding.hasIssues)
         let mod1 = try #require(chainedBinding.modifiers.first?.viewModifier?.modifier as? SymbolEffectModifier)
         if case let .effectOptionsIsActive(effect, _, attr) = mod1 {
@@ -1021,8 +1024,8 @@ struct ModifierParserTests {
         }
         #expect(parser.parse("frame(width: 100, maxWidth: 200)").modifiers.first?.issue?.code == "FYRE-MOD-002")
 
-        // Bare "$" rejected by NodeBinding
-        #expect(NodeBinding<Bool>(syntax: ModifierExpr.identifier("$")) == nil)
+        // Bare "$" rejected by NodeAttributeReference
+        #expect(NodeAttributeReference<Bool>(syntax: ModifierExpr.identifier("$")) == nil)
 
         // Unary + parses cleanly
         let plusInt = ModifierExpr.prefix(op: "+", operand: .integer(15))
@@ -1106,17 +1109,17 @@ struct ModifierParserTests {
         #expect(interpExpr == .interpolatedString(raw: #""hi \(x)""#))
         #expect(String(syntax: interpExpr) == nil)
 
-        let interpParsed = parser.parse(#"alert("hi \(x)", isPresented: $show, actions: act)"#)
+        let interpParsed = parser.parse(#"alert("hi \(x)", isPresented: attr(show), actions: act)"#)
         #expect(interpParsed.modifiers.count == 1)
         #expect(interpParsed.modifiers[0].viewModifier == nil)
         #expect(interpParsed.modifiers[0].issue?.code == "FYRE-MOD-002")
 
         // Raw string interpolation (\#(x)) is rejected with FYRE-MOD-002, while literal \(x) in raw string succeeds
-        let rawInterp = parser.parse(###"alert(#"hi \#(x)"#, isPresented: $show, actions: act)"###)
+        let rawInterp = parser.parse(###"alert(#"hi \#(x)"#, isPresented: attr(show), actions: act)"###)
         #expect(rawInterp.modifiers.first?.viewModifier == nil)
         #expect(rawInterp.modifiers.first?.issue?.code == "FYRE-MOD-002")
 
-        let rawLiteral = parser.parse(###"alert(#"hi \(x)"#, isPresented: $show, actions: act)"###)
+        let rawLiteral = parser.parse(###"alert(#"hi \(x)"#, isPresented: attr(show), actions: act)"###)
         #expect(!rawLiteral.hasIssues)
         let rawAlertMod = try #require(rawLiteral.modifiers.first?.viewModifier?.modifier as? AlertModifier)
         if case let .titleIsPresentedActions(title, _, _) = rawAlertMod {

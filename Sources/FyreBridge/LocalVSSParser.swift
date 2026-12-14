@@ -543,32 +543,189 @@ public enum LocalVSSParser {
         return VSSMediaQueryList(queries: [], rawSource: trimmed)
     }
 
-    /// Parses a VSS `@supports` condition expression (§9.3).
+    /// Parses a VSS `@supports` condition expression (§9.3), supporting `not`, `and`, `or`,
+    /// parenthesized grouping, `element(Tag)`, and `modifier(args)` up to `LocalVSSLimits.maxNestingDepth`.
     public static func parseSupportsCondition(
         _ source: String,
         allowBareQuery: Bool = false
     ) -> VSSSupportsCondition {
-        _ = allowBareQuery
-        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return .invalid }
-        if trimmed.hasPrefix("("), trimmed.hasSuffix(")") {
-            let inner = String(trimmed.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
-            if inner.hasPrefix("element("), inner.hasSuffix(")") {
-                let name = String(inner.dropFirst(8).dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
-                return name.isEmpty ? .invalid : .element(name)
-            }
-            if let open = inner.firstIndex(of: "("), inner.hasSuffix(")") {
-                let name = String(inner[..<open]).trimmingCharacters(in: .whitespacesAndNewlines)
-                let args = String(inner[inner.index(after: open)..<inner.index(before: inner.endIndex)])
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty {
-                    let argOpt: String? = args.isEmpty ? nil : args
-                    let norm = argOpt.map { "\(name)(\($0))" } ?? "\(name)()"
-                    return .modifier(name: name, arguments: argOpt, normalizedQuery: norm)
-                }
+        var parser = SupportsConditionParser(source, allowBareQuery: allowBareQuery)
+        return parser.parse()
+    }
+
+    private struct SupportsConditionParser {
+        let chars: [Character]
+        let count: Int
+        var index: Int = 0
+        let allowBareQuery: Bool
+
+        init(_ source: String, allowBareQuery: Bool) {
+            self.chars = Array(source)
+            self.count = chars.count
+            self.allowBareQuery = allowBareQuery
+        }
+
+        mutating func parse() -> VSSSupportsCondition {
+            skipWS()
+            guard index < count else { return .invalid }
+            let result = parseCondition(depth: 0)
+            skipWS()
+            guard index == count else { return .invalid }
+            return result
+        }
+
+        private mutating func skipWS() {
+            while index < count, chars[index].isWhitespace || chars[index].isNewline {
+                index += 1
             }
         }
-        return .invalid
+
+        private mutating func peekKeyword(_ keyword: String) -> Bool {
+            let saved = index
+            skipWS()
+            let kwChars = Array(keyword)
+            guard index + kwChars.count <= count else {
+                index = saved
+                return false
+            }
+            for i in 0..<kwChars.count {
+                if chars[index + i].lowercased() != kwChars[i].lowercased() {
+                    index = saved
+                    return false
+                }
+            }
+            let after = index + kwChars.count
+            if after < count {
+                let next = chars[after]
+                if next.isLetter || next.isNumber || next == "_" || next == "-" {
+                    index = saved
+                    return false
+                }
+            }
+            index = after
+            return true
+        }
+
+        private mutating func parseCondition(depth: Int) -> VSSSupportsCondition {
+            guard depth <= LocalVSSLimits.maxNestingDepth else { return .invalid }
+            skipWS()
+            if peekKeyword("not") {
+                skipWS()
+                guard index < count, chars[index] == "(" else { return .invalid }
+                let inner = parseInParens(depth: depth + 1)
+                return inner == .invalid ? .invalid : .not(inner)
+            }
+
+            let first = parsePrimary(depth: depth)
+            if first == .invalid { return .invalid }
+
+            skipWS()
+            var mode: String? = nil
+            var items: [VSSSupportsCondition] = [first]
+            while index < count {
+                if peekKeyword("and") {
+                    if let existing = mode, existing != "and" { return .invalid }
+                    mode = "and"
+                } else if peekKeyword("or") {
+                    if let existing = mode, existing != "or" { return .invalid }
+                    mode = "or"
+                } else {
+                    break
+                }
+                skipWS()
+                guard index < count, chars[index] == "(" else { return .invalid }
+                let next = parseInParens(depth: depth + 1)
+                if next == .invalid { return .invalid }
+                items.append(next)
+                skipWS()
+            }
+
+            if mode == "and" { return .and(items) }
+            if mode == "or" { return .or(items) }
+            return first
+        }
+
+        private mutating func parsePrimary(depth: Int) -> VSSSupportsCondition {
+            skipWS()
+            guard index < count else { return .invalid }
+            if chars[index] == "(" {
+                return parseInParens(depth: depth + 1)
+            }
+            if allowBareQuery {
+                let start = index
+                while index < count { index += 1 }
+                return parseAtom(String(chars[start..<index]))
+            }
+            return .invalid
+        }
+
+        private mutating func parseInParens(depth: Int) -> VSSSupportsCondition {
+            guard depth <= LocalVSSLimits.maxNestingDepth else { return .invalid }
+            guard index < count, chars[index] == "(" else { return .invalid }
+            index += 1
+            let start = index
+            var parenDepth = 1
+            var inQuote: Character? = nil
+            var escaped = false
+            while index < count && parenDepth > 0 {
+                let ch = chars[index]
+                if let q = inQuote {
+                    if escaped { escaped = false }
+                    else if ch == "\\" { escaped = true }
+                    else if ch == q { inQuote = nil }
+                } else if ch == "\"" || ch == "'" {
+                    inQuote = ch
+                } else if ch == "(" {
+                    parenDepth += 1
+                } else if ch == ")" {
+                    parenDepth -= 1
+                    if parenDepth == 0 {
+                        let inner = String(chars[start..<index]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        index += 1
+                        return parseParenContent(inner, depth: depth)
+                    }
+                }
+                index += 1
+            }
+            return .invalid
+        }
+
+        private func parseParenContent(_ inner: String, depth: Int) -> VSSSupportsCondition {
+            guard !inner.isEmpty, depth <= LocalVSSLimits.maxNestingDepth else { return .invalid }
+            // Check if inner is a compound condition (`not (...)`, `(...) and (...)`, `(...) or (...)`, `((...))`).
+            let lower = inner.lowercased()
+            if inner.hasPrefix("(") || lower.hasPrefix("not ") || lower.hasPrefix("not(") {
+                var sub = SupportsConditionParser(inner, allowBareQuery: false)
+                let parsed = sub.parseCondition(depth: depth + 1)
+                sub.skipWS()
+                if sub.index == sub.count && parsed != .invalid {
+                    return parsed
+                }
+            }
+            return parseAtom(inner)
+        }
+
+        private func parseAtom(_ raw: String) -> VSSSupportsCondition {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return .invalid }
+            if trimmed.hasPrefix("element("), trimmed.hasSuffix(")") {
+                let name = String(trimmed.dropFirst(8).dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+                return name.isEmpty ? .invalid : .element(name)
+            }
+            if let open = trimmed.firstIndex(of: "("), trimmed.hasSuffix(")") {
+                let name = String(trimmed[..<open]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let args = String(trimmed[trimmed.index(after: open)..<trimmed.index(before: trimmed.endIndex)])
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty,
+                      name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else {
+                    return .invalid
+                }
+                let argOpt: String? = args.isEmpty ? nil : args
+                let norm = argOpt.map { "\(name)(\($0))" } ?? "\(name)()"
+                return .modifier(name: name, arguments: argOpt, normalizedQuery: norm)
+            }
+            return .invalid
+        }
     }
 
     // MARK: - Top-Level Item & @import URL Extraction (Backed by Zig Strip + Resolve + Inline Parser)

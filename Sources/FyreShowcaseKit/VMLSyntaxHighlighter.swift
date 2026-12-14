@@ -262,17 +262,6 @@ public enum VMLSyntaxHighlighter {
                 continue
             }
 
-            // Reactive $binding identifier (e.g. $crownValue)
-            if ch == "$", i + 1 < end, isIdentStart(chars[i + 1]) {
-                let bStart = i
-                i += 1
-                while i < end && isIdentContinue(chars[i]) {
-                    i += 1
-                }
-                append(bStart, i, color: palette.modKeyword, bold: true)
-                continue
-            }
-
             // Numeric literal (including leading '-' before digit)
             if ch.isNumber || (ch == "-" && i + 1 < end && chars[i + 1].isNumber) {
                 let nStart = i

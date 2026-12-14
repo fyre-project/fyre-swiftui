@@ -1162,7 +1162,7 @@ private struct LiveStatusBar: View {
                 Text(
                     isCompact
                         ? (session?.navigation.path.last?.url.path ?? route.rawValue)
-                        : "fyre://showcase\(session?.navigation.path.last?.url.path ?? route.rawValue)"
+                        : "https://showcase.fyre.local\(session?.navigation.path.last?.url.path ?? route.rawValue)"
                 )
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)

@@ -375,7 +375,7 @@ struct LifecycleAndPWABridgeTests {
 
         // 1. Online: /dashboard serves live route; /server-500 triggers statusCode 500; /explicit-offline triggers isOffline: true.
         let tabID = try await host.createTab(initialURL: cachedURL, geometry: GeometrySnapshot())
-        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.children.first?.textValue == "Live Dashboard")
+        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.textValue == "Live Dashboard")
 
         await host.navigate(tabID: tabID, url: serverErrorURL)
         let http500 = try #require(delegate.failures.last)
@@ -398,7 +398,7 @@ struct LifecycleAndPWABridgeTests {
 
         // Online fallback to offline-cached-only route succeeds.
         await host.navigate(tabID: tabID, url: dynamicCachedURL)
-        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.children.first?.textValue == "SW Cached Item 42")
+        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.textValue == "SW Cached Item 42")
 
         // 2. Simulated offline: SW offline-cached routes succeed (200 OK commit + navigation), uncached routes fail with isOffline: true!
         host.setSimulatedOffline(true)
@@ -409,11 +409,11 @@ struct LifecycleAndPWABridgeTests {
         await host.navigate(tabID: tabID, url: cachedURL)
         #expect(delegate.commits.count == commitsBeforeCached + 1)
         #expect(delegate.navigations.count == navsBeforeCached + 1)
-        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.children.first?.textValue == "Cached Dashboard")
+        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.textValue == "Cached Dashboard")
 
         // Dynamic offline-cached route succeeds while offline.
         await host.navigate(tabID: tabID, url: dynamicCachedURL)
-        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.children.first?.textValue == "SW Cached Item 42")
+        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.textValue == "SW Cached Item 42")
 
         // Uncached route while offline emits offline navigation failure.
         let failuresBeforeMiss = delegate.failures.count
@@ -428,7 +428,7 @@ struct LifecycleAndPWABridgeTests {
 
         // createTab(initialURL:) while offline also checks offline cache vs offline failure.
         let offlineTabOK = try await host.createTab(initialURL: cachedURL, geometry: GeometrySnapshot())
-        #expect(host.currentRoot(for: offlineTabOK)?.children.first?.children.first?.children.first?.textValue == "Cached Dashboard")
+        #expect(host.currentRoot(for: offlineTabOK)?.children.first?.children.first?.textValue == "Cached Dashboard")
 
         let failuresBeforeCreateMiss = delegate.failures.count
         let offlineTabMiss = try await host.createTab(initialURL: liveOnlyURL, geometry: GeometrySnapshot())
@@ -440,7 +440,7 @@ struct LifecycleAndPWABridgeTests {
         // loadVML while offline: hits offline cache when registered, emits offline failure on cache miss.
         let loadHit = host.loadVML("<VStack><Text>Ignored Raw</Text></VStack>", into: offlineTabMiss, url: cachedURL)
         #expect(loadHit != nil)
-        #expect(host.currentRoot(for: offlineTabMiss)?.children.first?.children.first?.children.first?.textValue == "Cached Dashboard")
+        #expect(host.currentRoot(for: offlineTabMiss)?.children.first?.children.first?.textValue == "Cached Dashboard")
 
         let failuresBeforeLoadMiss = delegate.failures.count
         let loadMiss = host.loadVML("<VStack><Text>Direct</Text></VStack>", into: offlineTabMiss, url: liveOnlyURL)
@@ -458,7 +458,7 @@ struct LifecycleAndPWABridgeTests {
         #expect(host.isSimulatedOffline == false)
         host.registerRoute("/server-500", vml: "<VStack><Text>Recovered</Text></VStack>")
         await host.navigate(tabID: tabID, url: serverErrorURL)
-        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.children.first?.textValue == "Recovered")
+        #expect(host.currentRoot(for: tabID)?.children.first?.children.first?.textValue == "Recovered")
     }
 
     @Test("LocalVMLMockHost simulates connection states via FIFO queue, records reachability, and preserves legacy delegate fallback")

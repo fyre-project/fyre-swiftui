@@ -162,15 +162,15 @@ extension KeyframeAnimatorModifier: RuntimeViewModifier {
         }
 
         if let triggerArg {
-            if let binding = NodeBinding<String>(syntax: triggerArg.expression) {
-                return .triggered(binding.attributeName)
+            if let ref = NodeAttributeReference<String>(syntax: triggerArg.expression) {
+                return .triggered(ref.attributeName)
             } else if let ident = triggerArg.expression.identifierName {
                 return .triggered(ident)
             } else {
                 throw ModifierParseError.invalidArgumentValue(
                     modifier: "KeyframeAnimatorModifier",
                     argument: "trigger",
-                    reason: "expected an attribute identifier or $binding"
+                    reason: "expected an attribute identifier or attr(name)"
                 )
             }
         }

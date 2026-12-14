@@ -3,10 +3,10 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for setting the default focused view within a scope.
-/// Coordinates focus state via `FyreTabSession` and `NodeBinding`.
+/// Coordinates focus state via `FyreTabSession` and `NodeAttributeReference`.
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
 public enum DefaultFocusModifier: @unchecked Sendable {
-    case defaultFocus(NodeBinding<String>, String, priority: DefaultFocusEvaluationPriority)
+    case defaultFocus(NodeAttributeReference<String>, String, priority: DefaultFocusEvaluationPriority)
 }
 
 @available(iOS 17.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
@@ -16,7 +16,7 @@ extension DefaultFocusModifier: RuntimeViewModifier {
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["priority"], maxUnlabeled: 2, modifier: "DefaultFocusModifier")
 
-        guard let binding = syntax.unlabeledArgument(at: 0).flatMap({ NodeBinding<String>(syntax: $0.expression) }) else {
+        guard let binding = syntax.unlabeledArgument(at: 0).flatMap({ NodeAttributeReference<String>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "DefaultFocusModifier", argument: "binding")
         }
 
@@ -53,7 +53,7 @@ private struct DefaultFocusBody<Content: View>: View {
     @MainActor
     private static var jsonEncoder: JSONEncoder { DefaultFocusCodec.jsonEncoder }
 
-    let binding: NodeBinding<String>
+    let binding: NodeAttributeReference<String>
     let value: String
     let priority: DefaultFocusEvaluationPriority
     let content: Content
@@ -114,11 +114,9 @@ private struct DefaultFocusBody<Content: View>: View {
                             activeSession.setFocus(activeNode.id)
                         }
                         if activeNode.attributeValue(for: binding.attributeName) != value {
-                            activeSession.updateBinding(
+                            activeSession.dispatchCustomEvent(
                                 activeNode.id,
-                                attributeName: binding.attributeName,
-                                value: value,
-                                eventName: binding.eventName,
+                                name: "change",
                                 detailJSON: Self.encodeDetailJSON(value)
                             )
                         }
@@ -128,20 +126,16 @@ private struct DefaultFocusBody<Content: View>: View {
                         }
                         if newValue == nil {
                             if activeNode.attributeValue(for: binding.attributeName) == value {
-                                activeSession.updateBinding(
+                                activeSession.dispatchCustomEvent(
                                     activeNode.id,
-                                    attributeName: binding.attributeName,
-                                    value: nil,
-                                    eventName: binding.eventName,
+                                    name: "change",
                                     detailJSON: #"{"value":null}"#
                                 )
                             }
                         } else if activeNode.attributeValue(for: binding.attributeName) != newValue {
-                            activeSession.updateBinding(
+                            activeSession.dispatchCustomEvent(
                                 activeNode.id,
-                                attributeName: binding.attributeName,
-                                value: newValue,
-                                eventName: binding.eventName,
+                                name: "change",
                                 detailJSON: Self.encodeDetailJSON(newValue)
                             )
                         }

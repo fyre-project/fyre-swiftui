@@ -18,6 +18,7 @@ struct ScrollView: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
     @State private var nativeScrollPosition = SwiftUI.ScrollPosition()
+    @State private var lastProcessedScrollCommandID: UInt64 = 0
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
@@ -94,12 +95,22 @@ struct ScrollView: View {
             }
             .onChange(of: activeSession?.latestScrollCommand?.id) { _, _ in
                 guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot,
-                      let activeSession,
-                      let command = activeSession.latestScrollCommand
+                      let activeSession
                 else {
                     return
                 }
-                handleScrollCommand(command, proxy: proxy, session: activeSession)
+                let pending = activeSession.scrollCommands.filter { $0.id > lastProcessedScrollCommandID }
+                if !pending.isEmpty {
+                    for command in pending {
+                        lastProcessedScrollCommandID = command.id
+                        handleScrollCommand(command, proxy: proxy, session: activeSession)
+                    }
+                } else if let command = activeSession.latestScrollCommand,
+                          command.id != lastProcessedScrollCommandID
+                {
+                    lastProcessedScrollCommandID = command.id
+                    handleScrollCommand(command, proxy: proxy, session: activeSession)
+                }
             }
         }
     }

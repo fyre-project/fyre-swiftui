@@ -1,23 +1,18 @@
 import SwiftUI
 import FyreBridge
 
-/// Confirmation dialog presentation modifier using NodeBinding for `$identifier` syntax.
+/// Confirmation dialog presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// ## Usage
 /// ```html
-/// <vstack modifiers='confirmationDialog("Choose Option", isPresented: $showDialog, titleVisibility: .visible, actions: dialogActions)'>
-///     <button template="dialogActions">
-///         <text template="label">Option 1</text>
-///     </button>
-///     <button>
-///         <text template="label">Show Dialog</text>
-///     </button>
-/// </vstack>
+/// <VStack style='confirmationDialog("Choose Option", isPresented: attr(showDialog), titleVisibility: .visible, actions: :dialogActions)'>
+///     <Button template="dialogActions"><Text>Option 1</Text></Button>
+/// </VStack>
 /// ```
 @MainActor
 public enum ConfirmationDialogModifier: @unchecked Sendable {
-    case titleIsPresentedActions(title: String, isPresented: NodeBinding<Bool>, titleVisibility: Visibility, actions: ViewReference)
-    case titleIsPresentedActionsMessage(title: String, isPresented: NodeBinding<Bool>, titleVisibility: Visibility, actions: ViewReference, message: ViewReference)
+    case titleIsPresentedActions(title: String, isPresented: NodeAttributeReference<Bool>, titleVisibility: Visibility, actions: ViewReference)
+    case titleIsPresentedActionsMessage(title: String, isPresented: NodeAttributeReference<Bool>, titleVisibility: Visibility, actions: ViewReference, message: ViewReference)
 }
 
 extension ConfirmationDialogModifier: RuntimeViewModifier {
@@ -35,7 +30,7 @@ extension ConfirmationDialogModifier: RuntimeViewModifier {
             guard let title = syntax.unlabeledArgument(at: 0).flatMap({ String(syntax: $0.expression) }) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "ConfirmationDialogModifier", argument: "title")
             }
-            guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeBinding<Bool>(syntax: $0.expression) }) else {
+            guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "ConfirmationDialogModifier", argument: "isPresented")
             }
             let titleVisibility: Visibility = try syntax.parseDefaultArgument(
@@ -103,7 +98,7 @@ private struct ConfirmationDialogModifierBody: View {
             case .titleIsPresentedActions(let title, let isPresented, let titleVisibility, let actions):
                 content.confirmationDialog(
                     title,
-                    isPresented: isPresented.binding(node: activeNode, session: activeSession),
+                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
                     titleVisibility: titleVisibility
                 ) {
                     actions
@@ -116,7 +111,7 @@ private struct ConfirmationDialogModifierBody: View {
             case .titleIsPresentedActionsMessage(let title, let isPresented, let titleVisibility, let actions, let message):
                 content.confirmationDialog(
                     title,
-                    isPresented: isPresented.binding(node: activeNode, session: activeSession),
+                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
                     titleVisibility: titleVisibility
                 ) {
                     actions

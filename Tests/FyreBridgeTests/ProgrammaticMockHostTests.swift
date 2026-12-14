@@ -210,7 +210,7 @@ struct ProgrammaticMockHostTests {
         await host.setViewport(tabID: tabID, metrics: vp)
         #expect(host.viewport(for: tabID) == vp)
 
-        let cssEnv = FyreCSSEnv(safeAreaTop: 59, safeAreaBottom: 34, keyboardInsetBottom: 300, preferredTextScale: 1.2)
+        let cssEnv = FyreCSSEnv(safeAreaTop: 59, safeAreaRight: 0, safeAreaBottom: 34, safeAreaLeft: 0, keyboardHeight: 300)
         await host.setCSSEnv(tabID: tabID, env: cssEnv)
         #expect(host.cssEnv(for: tabID) == cssEnv)
 

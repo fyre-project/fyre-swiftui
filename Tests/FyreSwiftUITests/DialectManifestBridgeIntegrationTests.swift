@@ -234,7 +234,7 @@ struct DialectManifestBridgeIntegrationTests {
         let initialReadJSON = try #require(
             try JSONSerialization.jsonObject(with: initialReadData) as? [String: Any]
         )
-        #expect(initialReadJSON["value"] as? String == "initial-pasteboard")
+        #expect(initialReadJSON["text"] as? String == "initial-pasteboard")
 
         // 2. Write clipboard via crane-mock capability hook, then read back.
         let writeData = try await host.invokeCapability(
@@ -255,13 +255,13 @@ struct DialectManifestBridgeIntegrationTests {
         let secondReadJSON = try #require(
             try JSONSerialization.jsonObject(with: secondReadData) as? [String: Any]
         )
-        #expect(secondReadJSON["value"] as? String == "copied-from-js")
+        #expect(secondReadJSON["text"] as? String == "copied-from-js")
 
         // 3. Trigger haptics capability via crane-mock.
         let hapticData = try await host.invokeCapability(
             id: FyreCapabilityID.haptics,
             method: "trigger",
-            payloadJSON: Data("{\"kind\":\"success\"}".utf8)
+            payloadJSON: Data("{\"style\":\"success\"}".utf8)
         )
         let hapticJSON = try #require(
             try JSONSerialization.jsonObject(with: hapticData) as? [String: Any]

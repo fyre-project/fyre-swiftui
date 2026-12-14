@@ -1,18 +1,15 @@
 import SwiftUI
 import FyreBridge
 
-/// Simplified AlertModifier that supports the most common alert patterns.
+/// Alert presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// Supported variants:
-/// - `alert("Title", isPresented: $showAlert, actions: actions)`
-/// - `alert("Title", isPresented: $showAlert, actions: actions, message: message)`
+/// - `alert("Title", isPresented: attr(showAlert), actions: :actions)`
+/// - `alert("Title", isPresented: attr(showAlert), actions: :actions, message: :message)`
 @MainActor
 public enum AlertModifier: @unchecked Sendable {
-    /// alert(title, isPresented: $binding, actions: { ... })
-    case titleIsPresentedActions(title: String, isPresented: NodeBinding<Bool>, actions: ViewReference)
-
-    /// alert(title, isPresented: $binding, actions: { ... }, message: { ... })
-    case titleIsPresentedActionsMessage(title: String, isPresented: NodeBinding<Bool>, actions: ViewReference, message: ViewReference)
+    case titleIsPresentedActions(title: String, isPresented: NodeAttributeReference<Bool>, actions: ViewReference)
+    case titleIsPresentedActionsMessage(title: String, isPresented: NodeAttributeReference<Bool>, actions: ViewReference, message: ViewReference)
 }
 
 extension AlertModifier: RuntimeViewModifier {
@@ -21,13 +18,13 @@ extension AlertModifier: RuntimeViewModifier {
     public init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
-        // Try to parse: alert("Title", isPresented: $binding, actions: ..., message: ...)
+        // Try to parse: alert("Title", isPresented: attr(name), actions: ..., message: ...)
         do {
             try syntax.validateArguments(allowedLabels: ["isPresented", "actions", "message"], maxUnlabeled: 1, modifier: "AlertModifier")
             guard let title = syntax.unlabeledArgument(at: 0).flatMap({ String(syntax: $0.expression) }) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "AlertModifier", argument: "title")
             }
-            guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeBinding<Bool>(syntax: $0.expression) }) else {
+            guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "AlertModifier", argument: "isPresented")
             }
             guard let actions = syntax.argument(named: "actions").flatMap({ ViewReference(syntax: $0.expression) }) else {
@@ -55,7 +52,7 @@ extension AlertModifier: RuntimeViewModifier {
     }
 }
 
-/// Internal view that resolves NodeBinding to Binding at runtime using environment
+/// Internal view that resolves `NodeAttributeReference` to a one-way SwiftUI `Binding` at runtime.
 /// and forwards full Fyre session/node environment onto alert actions and messages.
 private struct AlertModifierBody: View {
     let modifier: AlertModifier
@@ -79,7 +76,7 @@ private struct AlertModifierBody: View {
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
             case .titleIsPresentedActions(let title, let isPresented, let actions):
-                content.alert(title, isPresented: isPresented.binding(node: activeNode, session: activeSession)) {
+                content.alert(title, isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
                     actions
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
@@ -88,7 +85,7 @@ private struct AlertModifierBody: View {
                         .environment(\.fyreStackAxis, nil)
                 }
             case .titleIsPresentedActionsMessage(let title, let isPresented, let actions, let message):
-                content.alert(title, isPresented: isPresented.binding(node: activeNode, session: activeSession)) {
+                content.alert(title, isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
                     actions
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)

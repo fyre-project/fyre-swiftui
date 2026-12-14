@@ -181,7 +181,9 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
 
     public func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
         let scheme = url.scheme?.lowercased() ?? ""
-        guard Self.allowedSchemes.contains(scheme) else {
+        guard Self.allowedSchemes.contains(scheme),
+              FyreNode.sanitizedURL(from: url.absoluteString, context: .font) != nil
+        else {
             throw FyreFontRegistrationError.unsupportedScheme(scheme)
         }
         guard maxBytes > 0 else {
@@ -334,7 +336,10 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
             let scheme = request.url?.scheme?.lowercased() ?? ""
-            guard FyreDefaultFontFetcher.allowedSchemes.contains(scheme) else {
+            guard let targetURL = request.url,
+                  FyreDefaultFontFetcher.allowedSchemes.contains(scheme),
+                  FyreNode.sanitizedURL(from: targetURL.absoluteString, context: .font) != nil
+            else {
                 lock.withLock { transfers in
                     guard var entry = transfers[task.taskIdentifier] else { return }
                     entry.failure = FyreFontRegistrationError.unsupportedScheme(scheme)
@@ -766,9 +771,13 @@ public final class FyreFontRegistry: Sendable {
         return try await loadFont(payload.descriptor, fileExtension: payload.fileExtension)
     }
 
-    /// Loads a remote (or local `file://`) font described by `descriptor`, caches downloaded SFNT bytes
-    /// on disk under `Library/Caches`, registers them with CoreText, binds the CSS family alias, and
-    /// reactively notifies SwiftUI views referencing `descriptor.family`.
+    /// Loads a remote `http://` / `https://` font (or validated `data:font/...;base64,...` URI)
+    /// described by `descriptor`, caches downloaded SFNT bytes on disk under `Library/Caches`,
+    /// registers them with CoreText, binds the CSS family alias, and reactively notifies SwiftUI
+    /// views referencing `descriptor.family`.
+    ///
+    /// Rejects `file://` and all other local/unsafe schemes so untrusted VML/VSS `@font-face`
+    /// rules cannot read arbitrary local files; use ``registerFont(at:)`` for trusted bundled fonts.
     @discardableResult
     public func loadFont(
         _ descriptor: FyreFontFaceDescriptor,
@@ -778,14 +787,38 @@ public final class FyreFontRegistry: Sendable {
             throw FyreFontRegistrationError.missingSourceURL
         }
 
-        // Local file:// URLs register directly without network I/O.
-        if url.isFileURL {
-            let registered = try registerFont(at: url)
+        let scheme = url.scheme?.lowercased() ?? ""
+        guard FyreNode.sanitizedURL(from: url.absoluteString, context: .font) != nil else {
+            reportFailure(
+                code: "FYRE-FONT-001",
+                message: "Rejected font URL '\(url.absoluteString)' with unsupported or unsafe scheme '\(scheme)'.",
+                hint: "Use an http:// or https:// URL for remote fonts, or registerFont(at:) for trusted bundled fonts."
+            )
+            throw FyreFontRegistrationError.unsupportedScheme(scheme)
+        }
+
+        if scheme == "data" {
+            let rawString = url.absoluteString
+            guard let commaIndex = rawString.firstIndex(of: ",") else {
+                throw FyreFontRegistrationError.invalidFontData
+            }
+            let header = rawString[..<commaIndex].lowercased()
+            let payloadString = String(rawString[rawString.index(after: commaIndex)...])
+            let decodedData: Data?
+            if header.contains(";base64") {
+                decodedData = Data(base64Encoded: payloadString, options: .ignoreUnknownCharacters)
+            } else {
+                decodedData = payloadString.removingPercentEncoding.map { Data($0.utf8) }
+            }
+            guard let data = decodedData, !data.isEmpty else {
+                throw FyreFontRegistrationError.invalidFontData
+            }
+            let safeExt = fileExtension.flatMap(FyreNode.sanitizedFontExtension) ?? "ttf"
+            let registered = try registerFont(data: data, fileExtension: safeExt)
             bindAlias(for: descriptor, registered: registered)
             return registered
         }
 
-        let scheme = url.scheme?.lowercased() ?? ""
         guard Self.remoteAllowedSchemes.contains(scheme) else {
             reportFailure(
                 code: "FYRE-FONT-001",
@@ -821,24 +854,30 @@ public final class FyreFontRegistry: Sendable {
             notifyFamiliesChanged([normalizedFamily])
         }
 
-        let (entryID, task) = acquireOrCreateInFlightLoad(url: url, preferredExtension: fileExtension)
-        do {
-            let registered = try await withTaskCancellationHandler {
-                try await task.value
-            } onCancel: {
-                self.releaseInFlightWaiter(for: url, entryID: entryID)
-            }
+        switch acquireOrCreateInFlightLoad(url: url, preferredExtension: fileExtension) {
+        case .alreadyRegistered(let existing):
             endLoadingState(for: normalizedFamily, display: descriptor.display, outcome: .loaded)
-            bindAlias(for: descriptor, registered: registered)
-            return registered
-        } catch {
-            releaseInFlightWaiter(for: url, entryID: entryID)
-            let failedState: FyreFontLoadState = (error is CancellationError)
-                ? .idle
-                : .failed(error.localizedDescription)
-            endLoadingState(for: normalizedFamily, display: descriptor.display, outcome: failedState)
-            notifyFamiliesChanged([normalizedFamily])
-            throw error
+            bindAlias(for: descriptor, registered: existing)
+            return existing
+        case .inFlight(let entryID, let task):
+            do {
+                let registered = try await withTaskCancellationHandler {
+                    try await task.value
+                } onCancel: {
+                    self.releaseInFlightWaiter(for: url, entryID: entryID)
+                }
+                endLoadingState(for: normalizedFamily, display: descriptor.display, outcome: .loaded)
+                bindAlias(for: descriptor, registered: registered)
+                return registered
+            } catch {
+                releaseInFlightWaiter(for: url, entryID: entryID)
+                let failedState: FyreFontLoadState = (error is CancellationError)
+                    ? .idle
+                    : .failed(error.localizedDescription)
+                endLoadingState(for: normalizedFamily, display: descriptor.display, outcome: failedState)
+                notifyFamiliesChanged([normalizedFamily])
+                throw error
+            }
         }
     }
 
@@ -1017,15 +1056,25 @@ public final class FyreFontRegistry: Sendable {
 
     // MARK: - In-Flight Coalescing & Disk Cache Helpers
 
+    private enum AcquiredFontLoad {
+        case alreadyRegistered(FyreRegisteredFont)
+        case inFlight(UUID, Task<FyreRegisteredFont, any Error>)
+    }
+
     private func acquireOrCreateInFlightLoad(
         url: URL,
         preferredExtension: String?
-    ) -> (UUID, Task<FyreRegisteredFont, any Error>) {
+    ) -> AcquiredFontLoad {
         state.withLock { state in
+            // Re-check registered cache inside the same lock as inFlightByURL to eliminate
+            // the TOCTOU race where an earlier fetch finished between fast-path check and acquire.
+            if let existing = state.byRemoteURL[url] {
+                return .alreadyRegistered(existing)
+            }
             if var existing = state.inFlightByURL[url] {
                 existing.activeWaiters += 1
                 state.inFlightByURL[url] = existing
-                return (existing.id, existing.task)
+                return .inFlight(existing.id, existing.task)
             }
 
             let entryID = UUID()
@@ -1069,7 +1118,7 @@ public final class FyreFontRegistry: Sendable {
             }
 
             state.inFlightByURL[url] = InFlightLoad(id: entryID, task: task, activeWaiters: 1)
-            return (entryID, task)
+            return .inFlight(entryID, task)
         }
     }
 
@@ -1629,22 +1678,19 @@ public final class FyreFontRegistry: Sendable {
     }
 
     private static func sanitizedExtension(_ raw: String, data: Data) -> String {
-        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch lower {
-        case "ttf", "otf", "ttc":
-            return lower
-        default:
-            // Inspect SFNT signature: 'OTTO' -> otf, 'ttcf' -> ttc, otherwise ttf.
-            if data.count >= 4 {
-                let b0 = data[data.startIndex]
-                let b1 = data[data.index(data.startIndex, offsetBy: 1)]
-                let b2 = data[data.index(data.startIndex, offsetBy: 2)]
-                let b3 = data[data.index(data.startIndex, offsetBy: 3)]
-                if b0 == 0x4F, b1 == 0x54, b2 == 0x54, b3 == 0x4F { return "otf" } // OTTO
-                if b0 == 0x74, b1 == 0x74, b2 == 0x63, b3 == 0x66 { return "ttc" } // ttcf
-            }
-            return "ttf"
+        if let safe = FyreNode.sanitizedFontExtension(raw), safe != "woff2" {
+            return safe
         }
+        // Inspect SFNT signature: 'OTTO' -> otf, 'ttcf' -> ttc, otherwise ttf.
+        if data.count >= 4 {
+            let b0 = data[data.startIndex]
+            let b1 = data[data.index(data.startIndex, offsetBy: 1)]
+            let b2 = data[data.index(data.startIndex, offsetBy: 2)]
+            let b3 = data[data.index(data.startIndex, offsetBy: 3)]
+            if b0 == 0x4F, b1 == 0x54, b2 == 0x54, b3 == 0x4F { return "otf" } // OTTO
+            if b0 == 0x74, b1 == 0x74, b2 == 0x63, b3 == 0x66 { return "ttc" } // ttcf
+        }
+        return "ttf"
     }
 
     private static func sha256Hex(_ data: Data) -> String {

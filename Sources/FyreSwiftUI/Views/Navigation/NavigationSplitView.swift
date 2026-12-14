@@ -61,11 +61,13 @@ struct NavigationSplitView: View {
                 let currentAttrVisibility = requestedVisibility
                 guard newValue != currentAttrVisibility else { return }
                 let serialized = Self.serializeVisibility(newValue)
-                FyreControlHelpers.updateBinding(
+                FyreControlHelpers.dispatchCustomEvent(
                     node,
-                    attributeName: "columnVisibility",
-                    value: serialized,
-                    eventName: "change",
+                    name: "change",
+                    detail: [
+                        "attribute": "columnVisibility",
+                        "value": serialized
+                    ],
                     session: session,
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot

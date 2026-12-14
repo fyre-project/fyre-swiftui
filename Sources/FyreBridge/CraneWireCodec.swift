@@ -9,6 +9,7 @@ public enum CraneWireError: Error, Sendable, Equatable {
     case invalidTag
     case limitExceeded
     case invalidUTF8
+    case trailingBytes
 }
 
 /// Wire-level client profile matching `crane-mock` `types.ClientProfile`.
@@ -462,10 +463,11 @@ struct CraneWireEncoder {
             writeU8(5)
             writeU64(nodeID)
             writeString(text)
-        case let .setControlState(nodeID, state):
+        case let .setControlState(nodeID, state, acknowledgedEditRevision):
             writeU8(6)
             writeU64(nodeID)
             writeControlState(state)
+            writeU64(acknowledgedEditRevision)
         case let .setFocus(nodeID):
             writeU8(7)
             writeOptU64(nodeID)
@@ -596,8 +598,8 @@ struct CraneWireEncoder {
     }
 
     mutating func writeFontFacePayload(_ payload: FyreFontFacePayload) {
+        writeU64(payload.nodeID)
         writeString(payload.descriptor.family)
-        writeOptString(payload.descriptor.sourceURL?.absoluteString)
         writeU16(UInt16(clamping: payload.descriptor.weight.rawValue))
         switch payload.descriptor.style {
         case .normal: writeU8(0)
@@ -611,8 +613,8 @@ struct CraneWireEncoder {
         case .fallback: writeU8(3)
         case .optional: writeU8(4)
         }
+        writeOptString(payload.descriptor.sourceURL?.absoluteString)
         writeOptRawBytes(payload.data)
-        writeOptString(payload.fileExtension)
     }
 
     mutating func writeInputEvent(_ event: FyreInputEvent) {
@@ -620,10 +622,11 @@ struct CraneWireEncoder {
         case let .activate(nodeID):
             writeU8(0)
             writeU64(nodeID)
-        case let .editControl(nodeID, state):
+        case let .editControl(nodeID, state, editRevision):
             writeU8(1)
             writeU64(nodeID)
             writeControlState(state)
+            writeU64(editRevision)
         case let .key(nodeID, key, code, isDown, modifiers):
             writeU8(2)
             writeOptU64(nodeID)
@@ -638,6 +641,7 @@ struct CraneWireEncoder {
             case .start: writeU8(0)
             case .update: writeU8(1)
             case .end: writeU8(2)
+            case .cancel: writeU8(3)
             }
             writeString(text)
         case let .focus(nodeID):
@@ -651,13 +655,6 @@ struct CraneWireEncoder {
             writeU8(6)
             writeU64(nodeID)
             writeString(name)
-            writeOptString(detailJSON)
-        case let .attributeMutation(nodeID, name, value, eventName, detailJSON):
-            writeU8(7)
-            writeU64(nodeID)
-            writeString(name)
-            writeOptString(value)
-            writeString(eventName)
             writeOptString(detailJSON)
         }
     }
@@ -683,11 +680,10 @@ struct CraneWireEncoder {
 
     mutating func writeCSSEnv(_ env: FyreCSSEnv) {
         writeF64(env.safeAreaTop)
+        writeF64(env.safeAreaRight)
         writeF64(env.safeAreaBottom)
-        writeF64(env.safeAreaLeading)
-        writeF64(env.safeAreaTrailing)
-        writeF64(env.keyboardInsetBottom)
-        writeF64(env.preferredTextScale)
+        writeF64(env.safeAreaLeft)
+        writeF64(env.keyboardHeight)
     }
 
     mutating func writeColorScheme(_ scheme: FyreColorScheme) {
@@ -809,35 +805,102 @@ struct CraneWireEncoder {
 
 // MARK: - FYRE_WIRE_V1 Decoder
 
+struct CraneDecodeBudget: Sendable, Equatable {
+    static let defaultMaxFrameBytes = 64 * 1024 * 1024
+    static let defaultMaxTreeNodes = 500_000
+    static let defaultMaxCommitOps = 100_000
+
+    var maxBytes: Int = defaultMaxFrameBytes
+    var maxNodes: Int = defaultMaxTreeNodes
+    var maxOps: Int = defaultMaxCommitOps
+    var nodesUsed: Int = 0
+    var opsUsed: Int = 0
+
+    mutating func consumeNode() throws {
+        guard nodesUsed < maxNodes else { throw CraneWireError.limitExceeded }
+        nodesUsed += 1
+    }
+
+    var remainingNodes: Int {
+        max(0, maxNodes - nodesUsed)
+    }
+
+    mutating func consumeOps(_ count: Int) throws {
+        guard count >= 0, count <= maxOps, opsUsed <= maxOps - count else {
+            throw CraneWireError.limitExceeded
+        }
+        opsUsed += count
+    }
+}
+
 struct CraneWireDecoder {
-    static let maxTreeNodes = 500_000
+    static let maxFrameBytes = CraneDecodeBudget.defaultMaxFrameBytes
+    static let maxTreeNodes = CraneDecodeBudget.defaultMaxTreeNodes
+    static let maxCommitOps = CraneDecodeBudget.defaultMaxCommitOps
     static let maxListItems = 500_000
     static let maxStringBytes = 32 * 1024 * 1024
+    /// Minimum encoded bytes of a single SubtreeNode:
+    /// u64(8) + u8(1) + str(4) + str(4) + kv(4) + cs(1) + u32(4) + opt_strlist(1) + u32(4) = 31.
+    static let minSubtreeNodeWireBytes = 31
     static let fallbackURL = URL(string: "about:blank")!
 
     private let base: UnsafePointer<UInt8>?
     private let count: Int
     private(set) var pos: Int = 0
+    var budget: CraneDecodeBudget
 
-    init(pointer: UnsafePointer<UInt8>?, count: Int) {
+    init(pointer: UnsafePointer<UInt8>?, count: Int, budget: CraneDecodeBudget = CraneDecodeBudget()) {
         self.base = pointer
         self.count = count
+        self.budget = budget
     }
 
-    init(bytes: crane_bytes_t) {
+    init(bytes: crane_bytes_t, budget: CraneDecodeBudget = CraneDecodeBudget()) {
         self.base = bytes.ptr
         self.count = bytes.len
+        self.budget = budget
     }
 
-    init(owned: crane_owned_bytes_t) {
+    init(owned: crane_owned_bytes_t, budget: CraneDecodeBudget = CraneDecodeBudget()) {
         self.base = UnsafePointer(owned.ptr)
         self.count = owned.len
+        self.budget = budget
     }
 
     var remaining: Int { count - pos }
 
+    func checkFrameBudget() throws {
+        guard count <= budget.maxBytes else { throw CraneWireError.limitExceeded }
+    }
+
+    func checkListPrealloc(count itemCount: Int, maxItems: Int, minItemWireBytes: Int) throws {
+        guard itemCount >= 0, itemCount <= maxItems else {
+            throw CraneWireError.limitExceeded
+        }
+        if minItemWireBytes > 0 {
+            let (minBytes, overflow) = itemCount.multipliedReportingOverflow(by: minItemWireBytes)
+            if overflow || minBytes > remaining {
+                throw CraneWireError.unexpectedEOF
+            }
+        }
+    }
+
+    func ensureFullyConsumed() throws {
+        guard pos == count else {
+            throw CraneWireError.trailingBytes
+        }
+    }
+
+    private mutating func readCount() throws -> Int {
+        let raw = try readU32()
+        guard let converted = Int(exactly: raw) else {
+            throw CraneWireError.limitExceeded
+        }
+        return converted
+    }
+
     mutating func readU8() throws -> UInt8 {
-        guard pos < count, let base else { throw CraneWireError.unexpectedEOF }
+        guard remaining >= 1, let base else { throw CraneWireError.unexpectedEOF }
         let v = base[pos]
         pos += 1
         return v
@@ -848,7 +911,7 @@ struct CraneWireDecoder {
     }
 
     mutating func readU16() throws -> UInt16 {
-        guard pos + 2 <= count, let base else { throw CraneWireError.unexpectedEOF }
+        guard remaining >= 2, let base else { throw CraneWireError.unexpectedEOF }
         let b0 = UInt16(base[pos])
         let b1 = UInt16(base[pos + 1]) << 8
         pos += 2
@@ -856,7 +919,7 @@ struct CraneWireDecoder {
     }
 
     mutating func readU32() throws -> UInt32 {
-        guard pos + 4 <= count, let base else { throw CraneWireError.unexpectedEOF }
+        guard remaining >= 4, let base else { throw CraneWireError.unexpectedEOF }
         let b0 = UInt32(base[pos])
         let b1 = UInt32(base[pos + 1]) << 8
         let b2 = UInt32(base[pos + 2]) << 16
@@ -870,7 +933,7 @@ struct CraneWireDecoder {
     }
 
     mutating func readU64() throws -> UInt64 {
-        guard pos + 8 <= count, let base else { throw CraneWireError.unexpectedEOF }
+        guard remaining >= 8, let base else { throw CraneWireError.unexpectedEOF }
         var val: UInt64 = 0
         for i in 0..<8 {
             val |= UInt64(base[pos + i]) << (i * 8)
@@ -888,9 +951,9 @@ struct CraneWireDecoder {
     }
 
     mutating func readRawBytes() throws -> Data {
-        let len = Int(try readU32())
+        let len = try readCount()
         guard len <= Self.maxStringBytes else { throw CraneWireError.limitExceeded }
-        guard pos + len <= count else { throw CraneWireError.unexpectedEOF }
+        guard len <= remaining else { throw CraneWireError.unexpectedEOF }
         guard len > 0, let base else { return Data() }
         let data = Data(bytes: base.advanced(by: pos), count: len)
         pos += len
@@ -903,13 +966,16 @@ struct CraneWireDecoder {
     }
 
     mutating func readString() throws -> String {
-        let len = Int(try readU32())
+        let len = try readCount()
         guard len <= Self.maxStringBytes else { throw CraneWireError.limitExceeded }
-        guard pos + len <= count else { throw CraneWireError.unexpectedEOF }
+        guard len <= remaining else { throw CraneWireError.unexpectedEOF }
         guard len > 0, let base else { return "" }
         let slice = UnsafeBufferPointer(start: base.advanced(by: pos), count: len)
         pos += len
-        return String(decoding: slice, as: UTF8.self)
+        guard let decoded = String(validating: slice, as: UTF8.self) else {
+            throw CraneWireError.invalidUTF8
+        }
+        return decoded
     }
 
     mutating func readOptString() throws -> String? {
@@ -933,8 +999,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readStringList() throws -> [String] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 4)
         guard itemCount > 0 else { return [] }
         var result: [String] = []
         result.reserveCapacity(itemCount)
@@ -950,8 +1016,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readKVList() throws -> [(key: String, value: String)] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 8)
         guard itemCount > 0 else { return [] }
         var result: [(key: String, value: String)] = []
         result.reserveCapacity(itemCount)
@@ -964,8 +1030,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readAttributes() throws -> [String: String] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 8)
         guard itemCount > 0 else { return [:] }
         var dict: [String: String] = [:]
         dict.reserveCapacity(itemCount)
@@ -1008,8 +1074,11 @@ struct CraneWireDecoder {
         }
     }
 
-    /// Strictly iterative pre-order decoder matching `wire.zig:readSubtreeNode` — safe at 2,000+ depth.
+    /// Strictly iterative pre-order decoder matching `wire.zig:readSubtreeNode` — safe at 2,000+ depth,
+    /// bounded by aggregate commit-wide `DecodeBudget` and remaining-byte pre-alloc verification.
     mutating func readSubtreeNode() throws -> FyreSubtreeNode {
+        try checkFrameBudget()
+
         struct Frame {
             let id: FyreNodeID
             let kind: FyreNodeKind
@@ -1024,13 +1093,13 @@ struct CraneWireDecoder {
         }
 
         var stack: [Frame] = []
-        var nodesRead = 0
+        var pendingChildren = 0
 
         while true {
-            nodesRead += 1
-            guard nodesRead <= Self.maxTreeNodes else {
-                throw CraneWireError.limitExceeded
+            if !stack.isEmpty && pendingChildren > 0 {
+                pendingChildren -= 1
             }
+            try budget.consumeNode()
 
             let id = try readU64()
             let kindRaw = try readU8()
@@ -1043,12 +1112,18 @@ struct CraneWireDecoder {
             let controlState = try readControlState()
             let interactionStates = FyreInteractionStates(rawValue: try readU32())
             let resolvedStyles = try readOptStringList()
-            let childCount = Int(try readU32())
-            guard childCount <= Self.maxListItems else {
-                throw CraneWireError.limitExceeded
-            }
+            let childCount = try readCount()
 
             if childCount > 0 {
+                let (nextPending, overflow) = pendingChildren.addingReportingOverflow(childCount)
+                guard !overflow else { throw CraneWireError.limitExceeded }
+                try checkListPrealloc(
+                    count: nextPending,
+                    maxItems: budget.remainingNodes,
+                    minItemWireBytes: Self.minSubtreeNodeWireBytes
+                )
+                pendingChildren = nextPending
+
                 var childrenBuf: [FyreSubtreeNode] = []
                 childrenBuf.reserveCapacity(childCount)
                 stack.append(Frame(
@@ -1144,7 +1219,12 @@ struct CraneWireDecoder {
         case 6:
             let nodeID = try readU64()
             let state = try readControlState()
-            return .setControlState(nodeID: nodeID, state: state)
+            let acknowledgedEditRevision = try readU64()
+            return .setControlState(
+                nodeID: nodeID,
+                state: state,
+                acknowledgedEditRevision: acknowledgedEditRevision
+            )
         case 7:
             return .setFocus(nodeID: try readOptU64())
         case 8:
@@ -1168,12 +1248,12 @@ struct CraneWireDecoder {
             return .setResolvedStyles(nodeID: nodeID, statements: stmts)
         case 12:
             let nodeID = try readU64()
-            let idxCount = Int(try readU32())
-            guard idxCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+            let idxCount = try readCount()
+            try checkListPrealloc(count: idxCount, maxItems: Self.maxListItems, minItemWireBytes: 4)
             var indices: [Int] = []
             indices.reserveCapacity(idxCount)
             for _ in 0..<idxCount {
-                indices.append(Int(try readU32()))
+                indices.append(try readCount())
             }
             return .setInternedStyles(nodeID: nodeID, indices: indices)
         default:
@@ -1182,19 +1262,22 @@ struct CraneWireDecoder {
     }
 
     mutating func readRenderCommit() throws -> RenderCommit {
+        try checkFrameBudget()
         let magic = try readU32()
         guard magic == CraneWireEncoder.wireMagic else { throw CraneWireError.invalidMagic }
         let tabID = try readU64()
         let sequence = try readU64()
         let timestampNS = try readU64()
         let styleTable = try readStringList()
-        let opCount = Int(try readU32())
-        guard opCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let opCount = try readCount()
+        try budget.consumeOps(opCount)
+        try checkListPrealloc(count: opCount, maxItems: budget.maxOps, minItemWireBytes: 2)
         var ops: [RenderOp] = []
         ops.reserveCapacity(opCount)
         for _ in 0..<opCount {
             ops.append(try readRenderOp())
         }
+        try ensureFullyConsumed()
         return RenderCommit(
             tabID: tabID,
             sequence: sequence,
@@ -1312,8 +1395,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readFontFacePayload() throws -> FyreFontFacePayload {
+        let nodeID = try readU64()
         let family = try readString()
-        let sourceURL = try readOptString().flatMap(URL.init(string:))
         let rawWeight = Int(try readU16())
         let weight = FyreFontWeight(rawValue: rawWeight)
             ?? FyreFontWeight(cssValue: String(rawWeight))
@@ -1334,9 +1417,18 @@ struct CraneWireDecoder {
         case 4: display = .optional
         default: throw CraneWireError.invalidTag
         }
+        let sourceURL = try readOptString().flatMap(URL.init(string:))
         let data = try readOptRawBytes()
-        let ext = try readOptString()
+        let inferredExtension: String?
+        if let rawExt = sourceURL?.pathExtension.lowercased(),
+           rawExt == "ttf" || rawExt == "otf" || rawExt == "woff2" || rawExt == "ttc"
+        {
+            inferredExtension = rawExt
+        } else {
+            inferredExtension = nil
+        }
         return FyreFontFacePayload(
+            nodeID: nodeID,
             descriptor: FyreFontFaceDescriptor(
                 family: family,
                 sourceURL: sourceURL,
@@ -1345,7 +1437,78 @@ struct CraneWireDecoder {
                 display: display
             ),
             data: data,
-            fileExtension: ext
+            fileExtension: inferredExtension
+        )
+    }
+
+    mutating func readVMLEnvelope() throws -> FyreVMLEnvelope {
+        let root = try readSubtreeNode()
+        let title = try readOptString()
+
+        let linkCount = Int(try readU32())
+        try checkListPrealloc(count: linkCount, maxItems: Self.maxListItems, minItemWireBytes: 6)
+        var links: [FyreEnvelopeStylesheetLink] = []
+        links.reserveCapacity(linkCount)
+        for _ in 0..<linkCount {
+            let href = try readString()
+            let mediaType = try readOptString()
+            let mediaQuery = try readOptString()
+            links.append(FyreEnvelopeStylesheetLink(href: href, mediaType: mediaType, mediaQuery: mediaQuery))
+        }
+
+        let inlineStyleCount = Int(try readU32())
+        try checkListPrealloc(count: inlineStyleCount, maxItems: Self.maxListItems, minItemWireBytes: 5)
+        for _ in 0..<inlineStyleCount {
+            _ = try readOptString()
+            _ = try readString()
+        }
+
+        let fontCount = Int(try readU32())
+        try checkListPrealloc(count: fontCount, maxItems: Self.maxListItems, minItemWireBytes: 18)
+        var fontFaces: [FyreFontFacePayload] = []
+        fontFaces.reserveCapacity(fontCount)
+        for _ in 0..<fontCount {
+            fontFaces.append(try readFontFacePayload())
+        }
+
+        let templateCount = Int(try readU32())
+        try checkListPrealloc(count: templateCount, maxItems: Self.maxListItems, minItemWireBytes: 33)
+        var lifecycleTemplates: [FyreEnvelopeLifecycleTemplate] = []
+        lifecycleTemplates.reserveCapacity(templateCount)
+        for _ in 0..<templateCount {
+            let kindRaw = try readU8()
+            let presRaw = try readU8()
+            let node = try readSubtreeNode()
+            lifecycleTemplates.append(
+                FyreEnvelopeLifecycleTemplate(
+                    kindRawValue: kindRaw,
+                    presentationRawValue: presRaw,
+                    node: node
+                )
+            )
+        }
+
+        return FyreVMLEnvelope(
+            root: root,
+            title: title,
+            stylesheetLinks: links,
+            fontFaces: fontFaces,
+            lifecycleTemplates: lifecycleTemplates
+        )
+    }
+
+    mutating func readCSSEnv() throws -> FyreCSSEnv {
+        let top = try readF64()
+        let right = try readF64()
+        let bottom = try readF64()
+        let left = try readF64()
+        let keyboard = try readF64()
+        return FyreCSSEnv(
+            safeAreaTop: top,
+            safeAreaRight: right,
+            safeAreaBottom: bottom,
+            safeAreaLeft: left,
+            keyboardHeight: keyboard
         )
     }
 
@@ -1357,7 +1520,8 @@ struct CraneWireDecoder {
         case 1:
             let nodeID = try readU64()
             let state = try readControlState()
-            return .editControl(nodeID: nodeID, state: state)
+            let editRevision = try readU64()
+            return .editControl(nodeID: nodeID, state: state, editRevision: editRevision)
         case 2:
             let nodeID = try readOptU64()
             let key = try readString()
@@ -1372,6 +1536,7 @@ struct CraneWireDecoder {
             case 0: phase = .start
             case 1: phase = .update
             case 2: phase = .end
+            case 3: phase = .cancel
             default: throw CraneWireError.invalidTag
             }
             let text = try readString()
@@ -1387,19 +1552,6 @@ struct CraneWireDecoder {
             let name = try readString()
             let detail = try readOptString()
             return .customEvent(nodeID: nodeID, name: name, detailJSON: detail)
-        case 7:
-            let nodeID = try readU64()
-            let name = try readString()
-            let value = try readOptString()
-            let eventName = try readString()
-            let detail = try readOptString()
-            return .attributeMutation(
-                nodeID: nodeID,
-                name: name,
-                value: value,
-                eventName: eventName,
-                detailJSON: detail
-            )
         default:
             throw CraneWireError.invalidTag
         }
@@ -1456,19 +1608,20 @@ struct CraneWireDecoder {
     }
 
     mutating func readVSSParsedSummary() throws -> CraneVSSParsedSummary {
+        try checkFrameBudget()
         let magic = try readU32()
         guard magic == CraneWireEncoder.wireMagic else { throw CraneWireError.invalidMagic }
         let topLevel = try readU32()
         let totalRules = try readU32()
-        let ffCount = Int(try readU32())
-        guard ffCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let ffCount = try readCount()
+        try checkListPrealloc(count: ffCount, maxItems: Self.maxListItems, minItemWireBytes: 18)
         var fontFaces: [FyreFontFacePayload] = []
         fontFaces.reserveCapacity(ffCount)
         for _ in 0..<ffCount {
             fontFaces.append(try readFontFacePayload())
         }
-        let diagCount = Int(try readU32())
-        guard diagCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let diagCount = try readCount()
+        try checkListPrealloc(count: diagCount, maxItems: Self.maxListItems, minItemWireBytes: 5)
         var diagnostics: [VSSDiagnostic] = []
         diagnostics.reserveCapacity(diagCount)
         for _ in 0..<diagCount {
@@ -1483,10 +1636,11 @@ struct CraneWireDecoder {
     }
 
     mutating func readVSSInlineStyle() throws -> CraneVSSInlineStyle {
+        try checkFrameBudget()
         let magic = try readU32()
         guard magic == CraneWireEncoder.wireMagic else { throw CraneWireError.invalidMagic }
-        let propCount = Int(try readU32())
-        guard propCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let propCount = try readCount()
+        try checkListPrealloc(count: propCount, maxItems: Self.maxListItems, minItemWireBytes: 8)
         var customProps: [VSSCustomPropertyDeclaration] = []
         customProps.reserveCapacity(propCount)
         for _ in 0..<propCount {
@@ -1494,8 +1648,8 @@ struct CraneWireDecoder {
             let value = try readString()
             customProps.append(VSSCustomPropertyDeclaration(name: name, value: value))
         }
-        let stmtCount = Int(try readU32())
-        guard stmtCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let stmtCount = try readCount()
+        try checkListPrealloc(count: stmtCount, maxItems: Self.maxListItems, minItemWireBytes: 1)
         var statements: [VSSRuleStatement] = []
         statements.reserveCapacity(stmtCount)
         for _ in 0..<stmtCount {
@@ -1508,8 +1662,8 @@ struct CraneWireDecoder {
                 throw CraneWireError.invalidTag
             }
         }
-        let diagCount = Int(try readU32())
-        guard diagCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let diagCount = try readCount()
+        try checkListPrealloc(count: diagCount, maxItems: Self.maxListItems, minItemWireBytes: 5)
         var diagnostics: [VSSDiagnostic] = []
         diagnostics.reserveCapacity(diagCount)
         for _ in 0..<diagCount {
@@ -1523,33 +1677,34 @@ struct CraneWireDecoder {
     }
 
     mutating func readVSSResolveResult() throws -> CraneVSSResolveResult {
+        try checkFrameBudget()
         let magic = try readU32()
         guard magic == CraneWireEncoder.wireMagic else { throw CraneWireError.invalidMagic }
         let styleTable = try readStringList()
-        let mapCount = Int(try readU32())
-        guard mapCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let mapCount = try readCount()
+        try checkListPrealloc(count: mapCount, maxItems: Self.maxListItems, minItemWireBytes: 12)
         var nodeStyleIndices: [FyreNodeID: [Int]] = [:]
         nodeStyleIndices.reserveCapacity(mapCount)
         for _ in 0..<mapCount {
             let nodeID = try readU64()
-            let idxCount = Int(try readU32())
-            guard idxCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+            let idxCount = try readCount()
+            try checkListPrealloc(count: idxCount, maxItems: Self.maxListItems, minItemWireBytes: 4)
             var indices: [Int] = []
             indices.reserveCapacity(idxCount)
             for _ in 0..<idxCount {
-                indices.append(Int(try readU32()))
+                indices.append(try readCount())
             }
             nodeStyleIndices[nodeID] = indices
         }
-        let ffCount = Int(try readU32())
-        guard ffCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let ffCount = try readCount()
+        try checkListPrealloc(count: ffCount, maxItems: Self.maxListItems, minItemWireBytes: 18)
         var fontFaces: [FyreFontFacePayload] = []
         fontFaces.reserveCapacity(ffCount)
         for _ in 0..<ffCount {
             fontFaces.append(try readFontFacePayload())
         }
-        let diagCount = Int(try readU32())
-        guard diagCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let diagCount = try readCount()
+        try checkListPrealloc(count: diagCount, maxItems: Self.maxListItems, minItemWireBytes: 5)
         var diagnostics: [VSSDiagnostic] = []
         diagnostics.reserveCapacity(diagCount)
         for _ in 0..<diagCount {
@@ -1586,8 +1741,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readOpenTabs() throws -> [FyreTabID] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 8)
         var tabs: [FyreTabID] = []
         tabs.reserveCapacity(itemCount)
         for _ in 0..<itemCount {
@@ -1604,8 +1759,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readRecordedInputs() throws -> [(tabID: FyreTabID, event: FyreInputEvent)] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 10)
         var items: [(tabID: FyreTabID, event: FyreInputEvent)] = []
         items.reserveCapacity(itemCount)
         for _ in 0..<itemCount {
@@ -1617,8 +1772,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readRecordedNavs() throws -> [(tabID: FyreTabID, action: CraneRecordedNavAction)] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 9)
         var items: [(tabID: FyreTabID, action: CraneRecordedNavAction)] = []
         items.reserveCapacity(itemCount)
         for _ in 0..<itemCount {
@@ -1636,8 +1791,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readRecordedDialogs() throws -> [(requestID: UInt64, response: FyreDialogResponse)] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 10)
         var items: [(requestID: UInt64, response: FyreDialogResponse)] = []
         items.reserveCapacity(itemCount)
         for _ in 0..<itemCount {
@@ -1649,8 +1804,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readRecordedProfiles() throws -> [CraneWireClientProfile] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 12)
         var items: [CraneWireClientProfile] = []
         items.reserveCapacity(itemCount)
         for _ in 0..<itemCount {
@@ -1660,8 +1815,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readRecordedReachability() throws -> [FyreReachabilityState] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 7)
         var items: [FyreReachabilityState] = []
         items.reserveCapacity(itemCount)
         for _ in 0..<itemCount {
@@ -1671,8 +1826,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readRecordedPrefs() throws -> [FyreUserPreferences] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 3)
         var items: [FyreUserPreferences] = []
         items.reserveCapacity(itemCount)
         for _ in 0..<itemCount {
@@ -1682,8 +1837,8 @@ struct CraneWireDecoder {
     }
 
     mutating func readRecordedMemory() throws -> [FyreMemoryPressureLevel] {
-        let itemCount = Int(try readU32())
-        guard itemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let itemCount = try readCount()
+        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 1)
         var items: [FyreMemoryPressureLevel] = []
         items.reserveCapacity(itemCount)
         for _ in 0..<itemCount {
@@ -1722,13 +1877,14 @@ struct CraneWireDecoder {
     }
 
     mutating func readDialectManifest() throws -> FyreDialectManifest {
+        try checkFrameBudget()
         let magic = try readU32()
         guard magic == CraneWireEncoder.wireMagic else { throw CraneWireError.invalidMagic }
         let dialect = try readString()
         let contentType = try readString()
         let vssMediaType = try readString()
-        let elemCount = Int(try readU32())
-        guard elemCount <= Self.maxListItems else { throw CraneWireError.limitExceeded }
+        let elemCount = try readCount()
+        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 31)
         var elements: [FyreElementDefinitionSpec] = []
         elements.reserveCapacity(elemCount)
         for _ in 0..<elemCount {
@@ -1737,6 +1893,7 @@ struct CraneWireDecoder {
         let modifiers = try readStringList()
         let nativeFunctions = try readStringList()
         let capabilityIDs = try readStringList()
+        try ensureFullyConsumed()
         return FyreDialectManifest(
             dialect: dialect,
             contentType: contentType,
@@ -1781,9 +1938,90 @@ struct CraneWireDecoder {
 
 // MARK: - Public FYRE_WIRE_V1 Codec Surface
 
-/// Public `FYRE_WIRE_V1` deterministic binary codec helpers for `DialectManifest`
-/// and `DevToolsOptions` / `DevToolsInfo` payloads exchanged with `CCraneMock`.
+/// Public `FYRE_WIRE_V1` deterministic binary codec helpers for `RenderCommit`, `InputEvent`,
+/// `FontFacePayload`, `CSSEnv`, `DialectManifest`, and `DevToolsOptions` / `DevToolsInfo` payloads
+/// exchanged with `CCraneMock`.
 public enum FyreWireCodec {
+    /// Linked `crane-mock` engine version string (e.g. `"0.3.0"`).
+    public static var craneMockVersion: String {
+        String(cString: crane_mock_version())
+    }
+
+    /// Encodes a ``RenderCommit`` into framed `FYRE_WIRE_V1` bytes (magic `0x46595201`).
+    public static func encodeRenderCommit(_ commit: RenderCommit) -> Data {
+        var encoder = CraneWireEncoder(capacity: 512)
+        encoder.writeRenderCommit(commit)
+        return Data(encoder.bytes)
+    }
+
+    /// Decodes framed `FYRE_WIRE_V1` bytes into a ``RenderCommit`` enforcing bounded budgets,
+    /// strict UTF-8 validation, and exact buffer consumption.
+    public static func decodeRenderCommit(_ data: Data) throws -> RenderCommit {
+        try data.withUnsafeBytes { rawBuffer in
+            let typed = rawBuffer.bindMemory(to: UInt8.self)
+            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
+            return try decoder.readRenderCommit()
+        }
+    }
+
+    /// Encodes a ``FyreInputEvent`` (`0..6` strictly) into `FYRE_WIRE_V1` bytes.
+    public static func encodeInputEvent(_ event: FyreInputEvent) -> Data {
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeInputEvent(event)
+        return Data(encoder.bytes)
+    }
+
+    /// Decodes a standalone `FYRE_WIRE_V1` ``FyreInputEvent`` enforcing tags `0..6`,
+    /// strict UTF-8 validation, and exact buffer consumption.
+    public static func decodeInputEvent(_ data: Data) throws -> FyreInputEvent {
+        try data.withUnsafeBytes { rawBuffer in
+            let typed = rawBuffer.bindMemory(to: UInt8.self)
+            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
+            try decoder.checkFrameBudget()
+            let event = try decoder.readInputEvent()
+            try decoder.ensureFullyConsumed()
+            return event
+        }
+    }
+
+    /// Encodes a ``FyreFontFacePayload`` into `FYRE_WIRE_V1` bytes (`CRANE_EVENT_FONT_FACE`).
+    public static func encodeFontFacePayload(_ payload: FyreFontFacePayload) -> Data {
+        var encoder = CraneWireEncoder(capacity: 128)
+        encoder.writeFontFacePayload(payload)
+        return Data(encoder.bytes)
+    }
+
+    /// Decodes a standalone `FYRE_WIRE_V1` ``FyreFontFacePayload`` (raw binary `font_bytes`,
+    /// strict UTF-8 on `family`/`src_url`, exact buffer consumption).
+    public static func decodeFontFacePayload(_ data: Data) throws -> FyreFontFacePayload {
+        try data.withUnsafeBytes { rawBuffer in
+            let typed = rawBuffer.bindMemory(to: UInt8.self)
+            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
+            try decoder.checkFrameBudget()
+            let payload = try decoder.readFontFacePayload()
+            try decoder.ensureFullyConsumed()
+            return payload
+        }
+    }
+
+    /// Encodes physical TRBL ``FyreCSSEnv`` into 40 bytes of `FYRE_WIRE_V1`.
+    public static func encodeCSSEnv(_ env: FyreCSSEnv) -> Data {
+        var encoder = CraneWireEncoder(capacity: 40)
+        encoder.writeCSSEnv(env)
+        return Data(encoder.bytes)
+    }
+
+    /// Decodes standalone 40-byte `FYRE_WIRE_V1` physical TRBL ``FyreCSSEnv``.
+    public static func decodeCSSEnv(_ data: Data) throws -> FyreCSSEnv {
+        try data.withUnsafeBytes { rawBuffer in
+            let typed = rawBuffer.bindMemory(to: UInt8.self)
+            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
+            let env = try decoder.readCSSEnv()
+            try decoder.ensureFullyConsumed()
+            return env
+        }
+    }
+
     /// Encodes a ``FyreDialectManifest`` into framed `FYRE_WIRE_V1` bytes (magic `0x46595201`).
     public static func encodeDialectManifest(_ manifest: FyreDialectManifest) -> Data {
         var encoder = CraneWireEncoder(capacity: 1024)
@@ -1812,7 +2050,9 @@ public enum FyreWireCodec {
         try data.withUnsafeBytes { rawBuffer in
             let typed = rawBuffer.bindMemory(to: UInt8.self)
             var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
-            return try decoder.readDevToolsInfo()
+            let result = try decoder.readDevToolsInfo()
+            try decoder.ensureFullyConsumed()
+            return result
         }
     }
 

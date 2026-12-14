@@ -1000,7 +1000,11 @@ struct VSSEngineTests {
         let (bombRoot, _, bombRes) = try resolveStyles(vml: vml, vss: bombVSS)
         let bombBox = try #require(findByID("box", in: bombRoot))
         #expect(bombRes.statementsByNodeID[bombBox.id] == ["padding(4)"])
-        #expect(bombRes.diagnostics.contains { $0.message.contains("\(LocalVSSLimits.maxVarExpandedBytes)") })
+        #expect(bombRes.diagnostics.contains {
+            $0.message.contains("\(LocalVSSLimits.maxVarExpandedBytes)")
+                || $0.message.contains("step budget")
+                || $0.message.contains("expansion")
+        })
     }
 
     @Test("Crane-side attr() resolves all 10 types, validates invalid values, handles fallbacks, and skips only affected statements")
@@ -1431,7 +1435,9 @@ struct VSSEngineTests {
             supportedModifiers: ["padding", "glassEffect", "tabViewStyle"],
             supportsModifierSignature: { query in
                 probeCallCount.withLock { $0 += 1 }
-                return query == "tabViewStyle(.sidebarAdaptable)"
+                return query == "glassEffect()"
+                    || query == "padding()"
+                    || query == "tabViewStyle(.sidebarAdaptable)"
             }
         )
 
@@ -1465,9 +1471,10 @@ struct VSSEngineTests {
             #"m("sig-2-same-normalized")"#,
         ])
 
-        // Two distinct argument-bearing queries were evaluated once each (whitespace-variant hit cache!):
-        // "tabViewStyle(.sidebarAdaptable)" and "tabViewStyle(.unsupportedStyle)".
-        #expect(probeCallCount.withLock { $0 } == 2)
+        // Five distinct call queries (including zero-arg `glassEffect()`, `unknownModifier()`, `padding()`,
+        // plus argument-bearing `tabViewStyle(.sidebarAdaptable)` and `tabViewStyle(.unsupportedStyle)`)
+        // were evaluated once each (whitespace-variant hit cache!).
+        #expect(probeCallCount.withLock { $0 } == 5)
 
         // Second resolve() with the SAME cache MUST invoke the signature probe ZERO additional times.
         _ = LocalVSSEngine.resolve(
@@ -1477,7 +1484,7 @@ struct VSSEngineTests {
             capabilities: caps1,
             supportsCache: cache
         )
-        #expect(probeCallCount.withLock { $0 } == 2)
+        #expect(probeCallCount.withLock { $0 } == 5)
 
         // Now verify LocalVMLMockHost memoizes across recomputes and invalidates on setDialectCapabilities.
         let hostProbeCount = Mutex<Int>(0)

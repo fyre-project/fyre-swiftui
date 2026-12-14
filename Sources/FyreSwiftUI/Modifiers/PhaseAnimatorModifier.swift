@@ -136,15 +136,15 @@ extension PhaseAnimatorModifier: RuntimeViewModifier {
         guard let triggerArg = syntax.argument(named: "trigger") else {
             return nil
         }
-        if let binding = NodeBinding<String>(syntax: triggerArg.expression) {
-            return binding.attributeName
+        if let ref = NodeAttributeReference<String>(syntax: triggerArg.expression) {
+            return ref.attributeName
         } else if let ident = triggerArg.expression.identifierName {
             return ident
         } else {
             throw ModifierParseError.invalidArgumentValue(
                 modifier: "PhaseAnimatorModifier",
                 argument: "trigger",
-                reason: "expected an attribute identifier or $binding"
+                reason: "expected an attribute identifier or attr(name)"
             )
         }
     }

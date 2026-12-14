@@ -445,7 +445,7 @@ public final class ShowcaseController {
 
     /// Canonical origin key used to scope persisted `<head>` lifecycle templates for `/lifecycle`.
     public var lifecycleOriginKey: String {
-        FyreLifecycleTemplateStore.originKey(for: ShowcaseRoute.lifecycleAndPWA.url) ?? "fyre://showcase"
+        FyreLifecycleTemplateStore.originKey(for: ShowcaseRoute.lifecycleAndPWA.url) ?? "https://showcase.fyre.local"
     }
 
     /// Human-readable label for the highest-priority template tier currently active for `/lifecycle`.
@@ -1041,7 +1041,7 @@ public final class ShowcaseController {
             }
             await handleActivation(elementID: elementID, tabID: tabID, session: session)
 
-        case let .editControl(nodeID, controlState):
+        case let .editControl(nodeID, controlState, _):
             guard let element = session.store.node(for: nodeID),
                   let elementID = element.explicitID ?? element.attributes["id"]
             else {
@@ -1064,20 +1064,6 @@ public final class ShowcaseController {
                 elementID: elementID,
                 name: name,
                 detailJSON: detailJSON,
-                tabID: tabID,
-                session: session
-            )
-
-        case let .attributeMutation(nodeID, name, value, _, _):
-            guard let element = session.store.node(for: nodeID),
-                  let elementID = element.explicitID ?? element.attributes["id"]
-            else {
-                return
-            }
-            await handleAttributeMutation(
-                elementID: elementID,
-                name: name,
-                value: value,
                 tabID: tabID,
                 session: session
             )
@@ -2080,28 +2066,28 @@ public final class ShowcaseController {
             guard didMove else { return }
             await reloadDeviceNativeTab(tabID: tabID, session: session)
 
+        case ("dn-watch-crown-host", "change"):
+            guard let detailJSON,
+                  let data = detailJSON.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return
+            }
+            let parsed: Double?
+            if let num = obj["value"] as? Double {
+                parsed = num
+            } else if let str = obj["value"] as? String {
+                parsed = Double(str)
+            } else {
+                parsed = nil
+            }
+            guard let value = parsed, value.isFinite else { return }
+            let clamped = min(max(value, 0), 100)
+            deviceNativeStateBox.mutate { $0.watchCrownValue = clamped }
+            await emitWatchCrownUpdate(value: clamped, tabID: tabID, session: session)
+
         default:
             return
         }
-    }
-
-    private func handleAttributeMutation(
-        elementID: String,
-        name: String,
-        value: String?,
-        tabID: FyreTabID,
-        session: FyreTabSession
-    ) async {
-        guard elementID == "dn-watch-crown-host",
-              name.lowercased() == "crownvalue",
-              let value,
-              let parsed = Double(value),
-              parsed.isFinite else {
-            return
-        }
-        let clamped = min(max(parsed, 0), 100)
-        deviceNativeStateBox.mutate { $0.watchCrownValue = clamped }
-        await emitWatchCrownUpdate(value: clamped, tabID: tabID, session: session)
     }
 
     private func emitWatchCrownUpdate(value: Double, tabID: FyreTabID, session: FyreTabSession) async {

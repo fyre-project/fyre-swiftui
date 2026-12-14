@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 ///
 /// Example usage in markup:
 /// ```html
-/// <view modifiers='fileImporter(isPresented: $showPicker, allowedContentTypes: [.pdf, .image])'>
+/// <VStack style='fileImporter(isPresented: attr(showPicker), allowedContentTypes: [.pdf, .image])'>
 /// ```
 extension UTType: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {

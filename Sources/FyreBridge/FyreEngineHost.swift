@@ -223,10 +223,13 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidFailNavigation(tabID: FyreTabID, failure: FyreNavigationFailure)
     func hostDidChangeConnectionState(tabID: FyreTabID, state: FyreConnectionState)
     func hostDidDeclareFontFace(_ payload: FyreFontFacePayload)
+    func hostDidReceiveDocumentEnvelope(tabID: FyreTabID, url: URL, envelope: FyreVMLEnvelope)
 }
 
 public extension FyreHostDelegate {
     func hostDidDeclareFontFace(_ payload: FyreFontFacePayload) {}
+
+    func hostDidReceiveDocumentEnvelope(tabID: FyreTabID, url: URL, envelope: FyreVMLEnvelope) {}
 
     func hostDidChangeConnectionState(tabID: FyreTabID, state: FyreConnectionState) {}
 

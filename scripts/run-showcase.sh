@@ -158,9 +158,9 @@ PY
 # Outputs: platform\tudid\tname\tversion
 # platform is one of: ios | visionos | watchos | tvos
 resolve_simulator() {
-  local query="$1"
+  local sim_query="$1"
   local kind="$2" # iphone | ipad | vision | watch | tv | any
-  python3 - "$query" "$kind" <<'PY'
+  python3 - "$sim_query" "$kind" <<'PY'
 import json, subprocess, sys
 
 query = sys.argv[1].strip()

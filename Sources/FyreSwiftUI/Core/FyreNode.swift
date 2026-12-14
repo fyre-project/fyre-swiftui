@@ -79,18 +79,31 @@ public final class FyreNode: Identifiable {
 
     public let kind: FyreNodeKind
     public let tagName: String
-    public var textValue: String
+    public var textValue: String {
+        didSet {
+            let oldBlank = oldValue.allSatisfy { $0.isWhitespace || $0.isNewline }
+            let newBlank = textValue.allSatisfy { $0.isWhitespace || $0.isNewline }
+            if oldBlank != newBlank {
+                parent?.childIdentityDidChange()
+            }
+        }
+    }
     public var attributes: [String: String] {
         didSet {
+            var identityChanged = false
             let nextTemplate = attributes["template"]
             if templateName != nextTemplate {
                 templateName = nextTemplate
-                childIdentityVersion = Self.allocateChildIdentityVersion()
+                identityChanged = true
             }
             let nextID = attributes["id"]
             if explicitID != nextID {
                 explicitID = nextID
+                identityChanged = true
+            }
+            if identityChanged {
                 childIdentityVersion = Self.allocateChildIdentityVersion()
+                parent?.childIdentityDidChange()
             }
             let nextStyle = attributes["style"]
             if style != nextStyle {
@@ -151,12 +164,20 @@ public final class FyreNode: Identifiable {
     public var interactionStates: FyreInteractionStates
 
     /// Monotonically incremented on each local ``FyreTabSession/editControl(_:state:)``
-    /// call targeting this node.
+    /// call targeting this node (wrapping `UInt64.max -> 1`).
     public var outboundEditRevision: UInt64 = 0
+
+    /// Highest outbound edit revision acknowledged by the engine via `.setControlState`.
+    public var acknowledgedEditRevision: UInt64 = 0
 
     /// Monotonically incremented ONLY when ``FyreNodeStore`` applies a server-originated
     /// `.setControlState`, control-relevant `.setAttribute`/`.removeAttribute`, or `.resetDocument`.
     public var serverControlSyncRevision: UInt64 = 0
+
+    /// Monotonically incremented ONLY when a direct child's `templateName`, `explicitID`, or
+    /// renderable whitespace status changes, giving parent containers O(1) `@Observable`
+    /// invalidation instead of O(2N) per-child subscriptions.
+    public private(set) var childStructureVersion: UInt64 = 0
 
     /// Raw child storage owned directly so iterative eviction and `deinit` can dismantle
     /// deep subtrees without firing `@Observable` storms or overflowing the call stack.
@@ -176,10 +197,26 @@ public final class FyreNode: Identifiable {
     private var cachedNonTemplateChildrenVersion: UInt64 = 0
 
     @ObservationIgnored
-    private var cachedNonTemplateMaxChildIdentityVersion: UInt64 = 0
+    private var cachedNonTemplateStructureVersion: UInt64 = 0
 
     @ObservationIgnored
     private var hasNonTemplateDisambiguatedCache: Bool = false
+
+    @ObservationIgnored
+    nonisolated(unsafe) private var cachedRenderableNonTemplateDisambiguated: [DisambiguatedChildNode] = []
+
+    @ObservationIgnored
+    private var cachedRenderableChildrenVersion: UInt64 = 0
+
+    @ObservationIgnored
+    private var cachedRenderableStructureVersion: UInt64 = 0
+
+    @ObservationIgnored
+    private var hasRenderableNonTemplateDisambiguatedCache: Bool = false
+
+    func childIdentityDidChange() {
+        childStructureVersion &+= 1
+    }
 
     public var children: [FyreNode] {
         get {
@@ -269,6 +306,7 @@ public final class FyreNode: Identifiable {
 
     deinit {
         cachedNonTemplateDisambiguated.removeAll(keepingCapacity: false)
+        cachedRenderableNonTemplateDisambiguated.removeAll(keepingCapacity: false)
         guard !rawChildren.isEmpty else { return }
         var stack: [FyreNode] = []
         stack.append(contentsOf: rawChildren)
@@ -278,6 +316,7 @@ public final class FyreNode: Identifiable {
             if isKnownUniquelyReferenced(&current) {
                 current.parent = nil
                 current.cachedNonTemplateDisambiguated.removeAll(keepingCapacity: false)
+                current.cachedRenderableNonTemplateDisambiguated.removeAll(keepingCapacity: false)
                 if !current.rawChildren.isEmpty {
                     stack.append(contentsOf: current.rawChildren)
                     current.rawChildren.removeAll(keepingCapacity: false)
@@ -536,24 +575,16 @@ public final class FyreNode: Identifiable {
         return result
     }
 
-    /// Returns disambiguated non-template children, caching the result across render
-    /// passes whenever `children` and child `template`/`id` attributes are unchanged.
+    /// Returns disambiguated non-template children with O(1) `@Observable` tracking
+    /// (subscribing only to `children` and `childStructureVersion` on this parent node),
+    /// eliminating O(2N) per-child observation fan-out on large virtualized lists.
     public func disambiguatedNonTemplateChildren() -> [DisambiguatedChildNode] {
         let currentChildren = self.children
-        var maxChildIdentityVersion: UInt64 = 0
-        for child in currentChildren {
-            // Subscribe `@Observable` tracking solely to `templateName` and `explicitID`
-            // without touching unrelated child attributes.
-            _ = child.templateName
-            _ = child.explicitID
-            if child.childIdentityVersion > maxChildIdentityVersion {
-                maxChildIdentityVersion = child.childIdentityVersion
-            }
-        }
+        let structureVersion = self.childStructureVersion
 
         if hasNonTemplateDisambiguatedCache,
            cachedNonTemplateChildrenVersion == childrenMutationVersion,
-           cachedNonTemplateMaxChildIdentityVersion == maxChildIdentityVersion
+           cachedNonTemplateStructureVersion == structureVersion
         {
             return cachedNonTemplateDisambiguated
         }
@@ -566,8 +597,44 @@ public final class FyreNode: Identifiable {
         let computed = Self.disambiguatedChildren(nonTemplate)
         cachedNonTemplateDisambiguated = computed
         cachedNonTemplateChildrenVersion = childrenMutationVersion
-        cachedNonTemplateMaxChildIdentityVersion = maxChildIdentityVersion
+        cachedNonTemplateStructureVersion = structureVersion
         hasNonTemplateDisambiguatedCache = true
+        return computed
+    }
+
+    /// Returns disambiguated renderable non-template children (excluding `.comment`, `.template`,
+    /// and whitespace-only `.text` nodes) with O(1) cached lookup and O(1) `@Observable` tracking.
+    public func disambiguatedRenderableNonTemplateChildren() -> [DisambiguatedChildNode] {
+        let currentChildren = self.children
+        let structureVersion = self.childStructureVersion
+
+        if hasRenderableNonTemplateDisambiguatedCache,
+           cachedRenderableChildrenVersion == childrenMutationVersion,
+           cachedRenderableStructureVersion == structureVersion
+        {
+            return cachedRenderableNonTemplateDisambiguated
+        }
+
+        var renderable: [FyreNode] = []
+        renderable.reserveCapacity(currentChildren.count)
+        for child in currentChildren {
+            guard child.templateName == nil else { continue }
+            switch child.kind {
+            case .comment, .template:
+                continue
+            case .text:
+                if !child.textValue.allSatisfy({ $0.isWhitespace || $0.isNewline }) {
+                    renderable.append(child)
+                }
+            case .document, .element, .documentType, .documentFragment:
+                renderable.append(child)
+            }
+        }
+        let computed = Self.disambiguatedChildren(renderable)
+        cachedRenderableNonTemplateDisambiguated = computed
+        cachedRenderableChildrenVersion = childrenMutationVersion
+        cachedRenderableStructureVersion = structureVersion
+        hasRenderableNonTemplateDisambiguatedCache = true
         return computed
     }
 
@@ -596,6 +663,8 @@ public final class FyreNode: Identifiable {
         parent = nil
         cachedNonTemplateDisambiguated.removeAll(keepingCapacity: false)
         hasNonTemplateDisambiguatedCache = false
+        cachedRenderableNonTemplateDisambiguated.removeAll(keepingCapacity: false)
+        hasRenderableNonTemplateDisambiguatedCache = false
         guard !rawChildren.isEmpty else { return [] }
         var drained: [FyreNode] = []
         swap(&drained, &rawChildren)

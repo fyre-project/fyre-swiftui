@@ -5,7 +5,7 @@ import FyreBridge
 ///
 /// Supported variants:
 /// - `accessibilityQuickAction(style: .outline, content: contentView)`
-/// - `accessibilityQuickAction(style: .outline, isActive: $isActive, content: contentView)`
+/// - `accessibilityQuickAction(style: .outline, isActive: attr(isActive), content: contentView)`
 ///
 /// ## Usage
 /// ```html
@@ -40,7 +40,7 @@ public enum AccessibilityQuickActionModifier: @unchecked Sendable {
     case styleContent(style: Style, content: ViewReference)
 
     /// accessibilityQuickAction(style:, isActive:, content:)
-    case styleIsActiveContent(style: Style, isActive: NodeBinding<Bool>, content: ViewReference)
+    case styleIsActiveContent(style: Style, isActive: NodeAttributeReference<Bool>, content: ViewReference)
 }
 
 extension AccessibilityQuickActionModifier: RuntimeViewModifier {
@@ -58,11 +58,11 @@ extension AccessibilityQuickActionModifier: RuntimeViewModifier {
         }
 
         if let isActiveArg = syntax.argument(named: "isActive") {
-            guard let isActive = NodeBinding<Bool>(syntax: isActiveArg.expression) else {
+            guard let isActive = NodeAttributeReference<Bool>(syntax: isActiveArg.expression) else {
                 throw ModifierParseError.invalidArgumentValue(
                     modifier: "AccessibilityQuickActionModifier",
                     argument: "isActive",
-                    reason: "expected $binding"
+                    reason: "expected attr(name)"
                 )
             }
             self = .styleIsActiveContent(style: style, isActive: isActive, content: content)
@@ -86,7 +86,7 @@ extension AccessibilityQuickActionModifier: RuntimeViewModifier {
 }
 
 #if os(watchOS)
-/// Internal view that resolves NodeBinding to Binding at runtime using environment.
+/// Internal view that resolves NodeAttributeReference to a one-way Binding at runtime using environment.
 private struct AccessibilityQuickActionModifierBody: View {
     let modifier: AccessibilityQuickActionModifier
     let content: AccessibilityQuickActionModifier.Content
@@ -153,11 +153,11 @@ private struct AccessibilityQuickActionModifierBody: View {
                 if let activeNode, let activeSession {
                     switch style {
                     case .outline:
-                        content.accessibilityQuickAction(style: .outline, isActive: isActive.binding(node: activeNode, session: activeSession)) {
+                        content.accessibilityQuickAction(style: .outline, isActive: isActive.changeBinding(node: activeNode, session: activeSession)) {
                             propagated(contentView)
                         }
                     case .prompt:
-                        content.accessibilityQuickAction(style: .prompt, isActive: isActive.binding(node: activeNode, session: activeSession)) {
+                        content.accessibilityQuickAction(style: .prompt, isActive: isActive.changeBinding(node: activeNode, session: activeSession)) {
                             propagated(contentView)
                         }
                     }

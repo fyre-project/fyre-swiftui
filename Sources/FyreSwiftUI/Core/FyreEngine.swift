@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import os
 import Synchronization
+import UniformTypeIdentifiers
 import FyreBridge
 
 /// Coordinates a ``FyreEngineHost``, ``FyreElementRegistry``, ``ModifierParser``,
@@ -717,28 +718,60 @@ public final class FyreEngine {
 
         case .fontFace(let payload):
             handleHostFontFace(payload)
+
+        case .documentEnvelope(let tabID, _, _):
+            routeTabEvent(event, tabID: tabID)
         }
     }
 
     private func handleHostFontFace(_ payload: FyreFontFacePayload) {
         let taskID = UUID()
         let registry = self.fontRegistry
+        let targetNodeID = payload.nodeID
         let task = Task { @MainActor [weak self] in
             defer {
                 self?.fontLoadTasks.removeValue(forKey: taskID)
             }
             guard !Task.isCancelled else { return }
             do {
-                _ = try await registry.registerFontFace(payload)
+                let registered = try await registry.registerFontFace(payload)
+                guard !Task.isCancelled, targetNodeID != 0, let self else { return }
+                if let session = self.sessionOwningNode(targetNodeID) {
+                    let psName = registered.postScriptNames.first ?? ""
+                    if let jsonData = try? JSONSerialization.data(withJSONObject: [
+                        "family": payload.descriptor.family,
+                        "postScriptName": psName,
+                    ]), let json = String(data: jsonData, encoding: .utf8) {
+                        session.dispatchCustomEvent(targetNodeID, name: "load", detailJSON: json)
+                    }
+                }
             } catch is CancellationError {
                 return
             } catch {
                 FyreLoggers.media.warning(
                     "Host @font-face '\(payload.descriptor.family, privacy: .public)' failed: \(error.localizedDescription, privacy: .public)"
                 )
+                guard targetNodeID != 0, let self else { return }
+                if let session = self.sessionOwningNode(targetNodeID) {
+                    if let jsonData = try? JSONSerialization.data(withJSONObject: [
+                        "family": payload.descriptor.family,
+                        "message": error.localizedDescription,
+                    ]), let json = String(data: jsonData, encoding: .utf8) {
+                        session.dispatchCustomEvent(targetNodeID, name: "error", detailJSON: json)
+                    }
+                }
             }
         }
         fontLoadTasks[taskID] = task
+    }
+
+    private func sessionOwningNode(_ nodeID: FyreNodeID) -> FyreTabSession? {
+        for box in sessions.values {
+            if let session = box.value, session.store.node(for: nodeID) != nil {
+                return session
+            }
+        }
+        return nil
     }
 
     func loadDeclarativeFontFace(
@@ -816,6 +849,8 @@ public final class FyreEngine {
             session.receiveNavigationFailure(failure)
         case .connectionState(_, let state):
             session.receiveConnectionState(state)
+        case .documentEnvelope(_, let url, let envelope):
+            session.receiveDocumentEnvelope(url: url, envelope: envelope)
         case .console, .fontFace:
             break
         }
@@ -919,7 +954,15 @@ public final class FyreEngine {
         encodeJSON(["error": message])
     }
 
-    private nonisolated static func dispatchCapability(
+    private nonisolated static let allowedHapticStyles: Set<String> = [
+        "light", "medium", "heavy", "soft", "rigid",
+        "selection", "select", "click",
+        "success", "warning", "error", "failure",
+        "impact.light", "impact.medium", "impact.heavy", "impact.soft", "impact.rigid",
+        "notification.success", "notification.warning", "notification.error",
+    ]
+
+    internal nonisolated static func dispatchCapability(
         _ provider: any FyreCapabilityProvider,
         method: String,
         payloadJSON: Data
@@ -928,7 +971,7 @@ public final class FyreEngine {
             switch method {
             case "read", "readText", "readString":
                 let text = await clipboard.readString()
-                return encodeJSON(["value": text ?? NSNull()])
+                return encodeJSON(["text": text ?? NSNull()])
             case "write", "writeText", "writeString":
                 let text: String = {
                     let payload = parseJSONPayload(payloadJSON)
@@ -947,13 +990,20 @@ public final class FyreEngine {
         if let haptics = provider as? any FyreHapticsCapability {
             switch method {
             case "trigger", "impact", "notification", "selection":
-                let kind: String = {
+                let style: String? = {
                     let payload = parseJSONPayload(payloadJSON)
-                    return (payload["kind"] as? String)
-                        ?? (payload["style"] as? String)
-                        ?? method
+                    return (payload["style"] as? String)
+                        ?? (payload["kind"] as? String)
+                        ?? (method == "trigger" ? nil : method)
                 }()
-                await haptics.trigger(kind: kind)
+                guard let style else {
+                    return encodeJSONError("Missing required haptics style")
+                }
+                let normalized = style.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard allowedHapticStyles.contains(normalized) else {
+                    return encodeJSONError("Unsupported haptics style '\(style)'")
+                }
+                await haptics.trigger(kind: normalized)
                 return encodeJSON(["ok": true])
             default:
                 return encodeJSONError("Unsupported haptics method '\(method)'")
@@ -963,15 +1013,23 @@ public final class FyreEngine {
         if let share = provider as? any FyreShareCapability {
             switch method {
             case "share":
-                let args: (title: String?, text: String?, url: URL?) = {
+                let parsed: (title: String?, text: String?, rawURL: String?) = {
                     let payload = parseJSONPayload(payloadJSON)
-                    let title = payload["title"] as? String
-                    let text = payload["text"] as? String
-                    let url = (payload["url"] as? String).flatMap(URL.init(string:))
-                    return (title, text, url)
+                    return (
+                        payload["title"] as? String,
+                        payload["text"] as? String,
+                        payload["url"] as? String
+                    )
                 }()
-                let ok = await share.share(title: args.title, text: args.text, url: args.url)
-                return encodeJSON(["ok": ok])
+                var validatedURL: URL?
+                if let rawURL = parsed.rawURL, !rawURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    guard let safeURL = FyreNode.sanitizedURL(from: rawURL, context: .share) else {
+                        return encodeJSONError("Disallowed or malformed URL in fyre.share (only http/https URLs are permitted)")
+                    }
+                    validatedURL = safeURL
+                }
+                let shared = await share.share(title: parsed.title, text: parsed.text, url: validatedURL)
+                return encodeJSON(["shared": shared, "cancelled": !shared])
             default:
                 return encodeJSONError("Unsupported share method '\(method)'")
             }
@@ -987,7 +1045,24 @@ public final class FyreEngine {
                     return (accept, multiple)
                 }()
                 let urls = await filePicker.pickFiles(accept: args.accept, multiple: args.multiple)
-                return encodeJSON(["urls": urls.map(\.absoluteString)])
+                let files: [[String: Any]] = urls.map { url in
+                    var entry: [String: Any] = [
+                        "name": url.lastPathComponent,
+                        "uri": url.absoluteString,
+                    ]
+                    let ext = url.pathExtension
+                    if !ext.isEmpty, let mime = UTType(filenameExtension: ext)?.preferredMIMEType {
+                        entry["mimeType"] = mime
+                    }
+                    if url.isFileURL,
+                       let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+                       let size = values.fileSize
+                    {
+                        entry["size"] = size
+                    }
+                    return entry
+                }
+                return encodeJSON(["files": files, "cancelled": files.isEmpty])
             default:
                 return encodeJSONError("Unsupported filePicker method '\(method)'")
             }
@@ -997,18 +1072,36 @@ public final class FyreEngine {
             switch method {
             case "getCurrentPosition", "requestCurrentPosition":
                 if let coords = await geolocation.requestCurrentPosition() {
+                    guard coords.latitude.isFinite,
+                          coords.longitude.isFinite,
+                          coords.accuracy.isFinite,
+                          (-90.0...90.0).contains(coords.latitude),
+                          (-180.0...180.0).contains(coords.longitude),
+                          coords.accuracy >= 0.0
+                    else {
+                        return encodeJSON(["error": "unavailable"])
+                    }
                     var result: [String: Any] = [
                         "latitude": coords.latitude,
                         "longitude": coords.longitude,
                         "accuracy": coords.accuracy,
+                        "timestamp": Int64(Date().timeIntervalSince1970 * 1000.0),
                     ]
-                    if let altitude = coords.altitude { result["altitude"] = altitude }
-                    if let altitudeAccuracy = coords.altitudeAccuracy { result["altitudeAccuracy"] = altitudeAccuracy }
-                    if let heading = coords.heading { result["heading"] = heading }
-                    if let speed = coords.speed { result["speed"] = speed }
+                    if let altitude = coords.altitude, altitude.isFinite {
+                        result["altitude"] = altitude
+                    }
+                    if let altitudeAccuracy = coords.altitudeAccuracy, altitudeAccuracy.isFinite, altitudeAccuracy >= 0 {
+                        result["altitudeAccuracy"] = altitudeAccuracy
+                    }
+                    if let heading = coords.heading, heading.isFinite {
+                        result["heading"] = heading
+                    }
+                    if let speed = coords.speed, speed.isFinite, speed >= 0 {
+                        result["speed"] = speed
+                    }
                     return encodeJSON(result)
                 }
-                return encodeJSON(["coords": NSNull()])
+                return encodeJSON(["error": "unavailable"])
             default:
                 return encodeJSONError("Unsupported geolocation method '\(method)'")
             }
@@ -1016,22 +1109,41 @@ public final class FyreEngine {
 
         if let motion = provider as? any FyreMotionCapability {
             switch method {
-            case "getCurrentMotion", "requestCurrentMotion":
+            case "requestCurrentMotion", "getCurrentMotion":
                 if let snap = await motion.requestCurrentMotion() {
+                    let allFinite = snap.accelerationX.isFinite
+                        && snap.accelerationY.isFinite
+                        && snap.accelerationZ.isFinite
+                        && snap.rotationRateAlpha.isFinite
+                        && snap.rotationRateBeta.isFinite
+                        && snap.rotationRateGamma.isFinite
+                        && snap.attitudeRoll.isFinite
+                        && snap.attitudePitch.isFinite
+                        && snap.attitudeYaw.isFinite
+                        && snap.timestamp.isFinite
+                    guard allFinite else {
+                        return encodeJSON(["error": "unavailable"])
+                    }
                     return encodeJSON([
-                        "accelerationX": snap.accelerationX,
-                        "accelerationY": snap.accelerationY,
-                        "accelerationZ": snap.accelerationZ,
-                        "rotationRateAlpha": snap.rotationRateAlpha,
-                        "rotationRateBeta": snap.rotationRateBeta,
-                        "rotationRateGamma": snap.rotationRateGamma,
-                        "attitudeRoll": snap.attitudeRoll,
-                        "attitudePitch": snap.attitudePitch,
-                        "attitudeYaw": snap.attitudeYaw,
+                        "acceleration": [
+                            "x": snap.accelerationX,
+                            "y": snap.accelerationY,
+                            "z": snap.accelerationZ,
+                        ],
+                        "rotationRate": [
+                            "alpha": snap.rotationRateAlpha,
+                            "beta": snap.rotationRateBeta,
+                            "gamma": snap.rotationRateGamma,
+                        ],
+                        "attitude": [
+                            "roll": snap.attitudeRoll,
+                            "pitch": snap.attitudePitch,
+                            "yaw": snap.attitudeYaw,
+                        ],
                         "timestamp": snap.timestamp,
                     ])
                 }
-                return encodeJSON(["motion": NSNull()])
+                return encodeJSON(["error": "unavailable"])
             default:
                 return encodeJSONError("Unsupported motion method '\(method)'")
             }
@@ -1041,14 +1153,21 @@ public final class FyreEngine {
             switch method {
             case "requestPermission":
                 let granted = await notifications.requestPermission()
-                return encodeJSON(["granted": granted])
+                return encodeJSON(["status": granted ? "granted" : "denied"])
             case "post", "show":
-                let args: (title: String, body: String) = {
+                let args: (id: String, title: String, body: String) = {
                     let payload = parseJSONPayload(payloadJSON)
-                    return (payload["title"] as? String ?? "", payload["body"] as? String ?? "")
+                    let id = (payload["id"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? UUID().uuidString
+                    let title = payload["title"] as? String ?? ""
+                    let body = payload["body"] as? String ?? ""
+                    return (id, title, body)
                 }()
-                await notifications.post(title: args.title, body: args.body)
-                return encodeJSON(["ok": true])
+                let trimmedTitle = args.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmedTitle.isEmpty else {
+                    return encodeJSONError("Missing required notification title")
+                }
+                await notifications.post(title: trimmedTitle, body: args.body)
+                return encodeJSON(["delivered": true, "id": args.id])
             default:
                 return encodeJSONError("Unsupported notifications method '\(method)'")
             }
@@ -1068,6 +1187,7 @@ private enum FyreHostQueuedEvent: Sendable {
     case navigationFailureRich(tabID: FyreTabID, failure: FyreNavigationFailure)
     case connectionState(tabID: FyreTabID, state: FyreConnectionState)
     case fontFace(FyreFontFacePayload)
+    case documentEnvelope(tabID: FyreTabID, url: URL, envelope: FyreVMLEnvelope)
 }
 
 private struct WeakFyreEngineBox: @unchecked Sendable {
@@ -1119,6 +1239,10 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidDeclareFontFace(_ payload: FyreFontFacePayload) {
         enqueue(.fontFace(payload))
+    }
+
+    func hostDidReceiveDocumentEnvelope(tabID: FyreTabID, url: URL, envelope: FyreVMLEnvelope) {
+        enqueue(.documentEnvelope(tabID: tabID, url: url, envelope: envelope))
     }
 
     func takePendingBatch() -> [FyreHostQueuedEvent] {

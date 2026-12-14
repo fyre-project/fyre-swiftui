@@ -114,6 +114,71 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
         self.templates = templates
     }
 
+    /// Builds a ``FyreLifecycleTemplateSet`` from lifecycle templates extracted by
+    /// `LocalVMLParser.parseEnvelope(_:startingNodeID:)` (`crane_vml_parse_ex(..., extract_envelope: true)`).
+    public init(
+        envelopeTemplates: [FyreEnvelopeLifecycleTemplate],
+        source: FyreLifecycleTemplateSource = .liveRemoteHead
+    ) {
+        var extracted: [FyreLifecycleTemplateKind: FyreLifecycleTemplate] = [:]
+        for item in envelopeTemplates {
+            let kind: FyreLifecycleTemplateKind
+            switch item.kindRawValue {
+            case 0: kind = .launch
+            case 1: kind = .connecting
+            case 2: kind = .disconnected
+            case 3: kind = .error
+            default: continue
+            }
+
+            let presentation: FyreLifecyclePresentation
+            switch item.presentationRawValue {
+            case 1: presentation = .overlay
+            case 2: presentation = .replace
+            default: presentation = .automatic
+            }
+
+            var renderAttributes = item.node.attributes
+            renderAttributes.removeValue(forKey: "template")
+            let renderSubtree = FyreSubtreeNode(
+                id: item.node.id,
+                kind: item.node.kind,
+                tagName: item.node.tagName,
+                textValue: item.node.textValue,
+                attributes: renderAttributes,
+                controlState: item.node.controlState,
+                interactionStates: item.node.interactionStates,
+                children: item.node.children
+            )
+
+            var canonicalAttributes = item.node.attributes
+            canonicalAttributes["template"] = kind.rawValue
+            if presentation != .automatic, canonicalAttributes["presentation"] == nil {
+                canonicalAttributes["presentation"] = presentation.rawValue
+            }
+            let canonicalSubtree = FyreSubtreeNode(
+                id: item.node.id,
+                kind: item.node.kind,
+                tagName: item.node.tagName,
+                textValue: item.node.textValue,
+                attributes: canonicalAttributes,
+                controlState: item.node.controlState,
+                interactionStates: item.node.interactionStates,
+                children: item.node.children
+            )
+            let canonicalVML = LocalVMLSerializer.serialize(canonicalSubtree)
+
+            extracted[kind] = FyreLifecycleTemplate(
+                kind: kind,
+                presentation: presentation,
+                vml: canonicalVML,
+                subtree: renderSubtree,
+                source: source
+            )
+        }
+        self.templates = extracted
+    }
+
     /// Parses VML markup into a ``FyreLifecycleTemplateSet``.
     ///
     /// - When a `<head>` element exists (directly under the document or directly under `<vml>`),
@@ -312,7 +377,7 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
 
     // MARK: - Helpers
 
-    private static func isCompatibleStylesheetType(_ raw: String?) -> Bool {
+    internal static func isCompatibleStylesheetType(_ raw: String?) -> Bool {
         guard let raw else { return true }
         let mediaType = raw
             .split(separator: ";", maxSplits: 1)
@@ -516,7 +581,13 @@ public final class FyreLifecycleTemplateStore {
     private var liveByOrigin: [String: FyreLifecycleTemplateSet] = [:]
 
     @ObservationIgnored
+    private var liveOriginLRUOrder: [String] = []
+
+    @ObservationIgnored
     private var diskCachedByOrigin: [String: FyreLifecycleTemplateSet] = [:]
+
+    @ObservationIgnored
+    private var diskOriginLRUOrder: [String] = []
 
     @ObservationIgnored
     private var diskLoadedOrigins: Set<String> = []
@@ -533,15 +604,22 @@ public final class FyreLifecycleTemplateStore {
             .appendingPathComponent("dev.fyre.crane.lifecycle", isDirectory: true)
     }
 
+    private nonisolated static let forbiddenOriginSchemes: Set<String> = [
+        "javascript", "vbscript", "data", "file", "intent", "content", "blob", "about",
+    ]
+
     /// Computes a normalized origin key `"<scheme>://<host>[:<port>]"` for `url`.
     ///
     /// Lowercases scheme and host, omits default ports (`80` for `http`, `443` for `https`),
-    /// and returns `nil` when `url` is `nil` or lacks a scheme or host.
+    /// rejects forbidden non-origin schemes (`file:`, `javascript:`, `data:`, etc.), and
+    /// returns `nil` when `url` is `nil` or lacks a scheme or host.
     public static func originKey(for url: URL?) -> String? {
         guard let url,
+              !FyreNode.containsURLInjectionBytes(url.absoluteString),
               let components = URLComponents(url: url, resolvingAgainstBaseURL: true),
               let rawScheme = components.scheme?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               !rawScheme.isEmpty,
+              !forbiddenOriginSchemes.contains(rawScheme),
               let rawHost = components.host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               !rawHost.isEmpty
         else {
@@ -590,7 +668,14 @@ public final class FyreLifecycleTemplateStore {
 
         let existing = liveByOrigin[normalizedOrigin] ?? FyreLifecycleTemplateSet()
         let merged = existing.merging(templates, sourceOverride: .liveRemoteHead)
+        let hadExisting = liveByOrigin[normalizedOrigin] != nil
         liveByOrigin[normalizedOrigin] = merged
+        touchLRU(&liveOriginLRUOrder, origin: normalizedOrigin) { evictedOrigin in
+            liveByOrigin.removeValue(forKey: evictedOrigin)
+        }
+        guard !hadExisting || merged != existing else {
+            return
+        }
         revision &+= 1
 
         guard let cacheDirectory else { return }
@@ -667,7 +752,9 @@ public final class FyreLifecycleTemplateStore {
         guard !normalizedOrigin.isEmpty else { return }
 
         liveByOrigin.removeValue(forKey: normalizedOrigin)
+        liveOriginLRUOrder.removeAll { $0 == normalizedOrigin }
         diskCachedByOrigin.removeValue(forKey: normalizedOrigin)
+        diskOriginLRUOrder.removeAll { $0 == normalizedOrigin }
         // Keep marked as loaded so lookups before async file removal finishes never resurrect stale data.
         diskLoadedOrigins.insert(normalizedOrigin)
         revision &+= 1
@@ -681,7 +768,9 @@ public final class FyreLifecycleTemplateStore {
     /// Clears all live and disk-cached templates across all origins and removes all cache files.
     public func clearAllCachedTemplates() {
         liveByOrigin.removeAll()
+        liveOriginLRUOrder.removeAll()
         diskCachedByOrigin.removeAll()
+        diskOriginLRUOrder.removeAll()
         diskLoadedOrigins.removeAll()
         revision &+= 1
 
@@ -714,8 +803,27 @@ public final class FyreLifecycleTemplateStore {
         let loaded = Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory)
         if !loaded.isEmpty {
             diskCachedByOrigin[origin] = loaded
+            touchLRU(&diskOriginLRUOrder, origin: origin) { evictedOrigin in
+                diskCachedByOrigin.removeValue(forKey: evictedOrigin)
+                diskLoadedOrigins.remove(evictedOrigin)
+            }
         }
         return loaded
+    }
+
+    private func touchLRU(
+        _ order: inout [String],
+        origin: String,
+        onEvict: (String) -> Void
+    ) {
+        if let existingIdx = order.firstIndex(of: origin) {
+            order.remove(at: existingIdx)
+        }
+        order.append(origin)
+        while order.count > Self.maxCachedOrigins {
+            let evicted = order.removeFirst()
+            onEvict(evicted)
+        }
     }
 
     private func enqueuePersistence(_ work: @escaping @Sendable () async -> Void) {

@@ -5,7 +5,7 @@ import FyreBridge
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 @MainActor
 public enum TabViewCustomizationModifier: @unchecked Sendable {
-    case customizationBinding(NodeBinding<TabViewCustomizationState>)
+    case customizationReference(NodeAttributeReference<TabViewCustomizationState>)
     case customizationNone
 }
 
@@ -24,14 +24,14 @@ extension TabViewCustomizationModifier: RuntimeViewModifier {
             modifier: "TabViewCustomizationModifier"
         )
         if let firstArg = syntax.unlabeledArgument(at: 0) {
-            guard let nodeBinding = NodeBinding<TabViewCustomizationState>(syntax: firstArg.expression) else {
+            guard let attrRef = NodeAttributeReference<TabViewCustomizationState>(syntax: firstArg.expression) else {
                 throw ModifierParseError.invalidArgumentValue(
                     modifier: "TabViewCustomizationModifier",
                     argument: "customization",
-                    reason: "expected a $binding reference"
+                    reason: "expected an attr(name) reference"
                 )
             }
-            self = .customizationBinding(nodeBinding)
+            self = .customizationReference(attrRef)
             return
         }
 
@@ -70,15 +70,15 @@ private struct TabViewCustomizationModifierBody: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         switch modifier {
-        case .customizationBinding(let nodeBinding):
+        case .customizationReference(let attrRef):
             content
                 .tabViewCustomization($customization)
                 .onChange(of: customization) { _, _ in
                     guard !frozen, let activeNode, let activeSession else { return }
                     activeSession.dispatchCustomEvent(
                         activeNode.id,
-                        name: nodeBinding.eventName,
-                        detailJSON: "{}"
+                        name: "change",
+                        detail: ["attribute": attrRef.attributeName]
                     )
                 }
         case .customizationNone:
@@ -88,22 +88,3 @@ private struct TabViewCustomizationModifierBody: View {
     }
 }
 #endif
-
-extension NodeBinding where Value == TabViewCustomizationState {
-    @MainActor
-    public func binding(node: FyreNode, session: FyreTabSession) -> Binding<TabViewCustomizationState> {
-        let _ = node.attributes[self.attributeName]
-        return Binding(
-            get: { TabViewCustomizationState() },
-            set: { _ in }
-        )
-    }
-
-    @MainActor
-    public func binding(node: FyreNode?, session: FyreTabSession?) -> Binding<TabViewCustomizationState> {
-        guard let node, let session else {
-            return .constant(TabViewCustomizationState())
-        }
-        return binding(node: node, session: session)
-    }
-}

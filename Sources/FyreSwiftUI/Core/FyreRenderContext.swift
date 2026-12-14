@@ -189,36 +189,6 @@ public struct FyreRenderContext: @unchecked Sendable {
     }
 
     @MainActor
-    public func updateBinding(
-        _ nodeID: FyreNodeID,
-        attributeName: String,
-        value: String?,
-        eventName: String,
-        detailJSON: String? = nil
-    ) {
-        guard !isFrozenSnapshot else { return }
-        guard let session else {
-            FyreDiagnostics.emit(
-                severity: .error,
-                category: .environment,
-                code: "FYRE-ENV-001",
-                message: "Ignored updateBinding(\(nodeID), attribute: \"\(attributeName)\") in detached FyreRenderContext (no active FyreTabSession).",
-                hint: "Host this view inside FyreView or attach .fyreSessionEnvironment(session).",
-                node: node,
-                dedupeKey: "detached-update-binding:\(nodeID):\(attributeName)"
-            )
-            return
-        }
-        session.updateBinding(
-            nodeID,
-            attributeName: attributeName,
-            value: value,
-            eventName: eventName,
-            detailJSON: detailJSON
-        )
-    }
-
-    @MainActor
     public func navigate(to url: URL) {
         guard !isFrozenSnapshot else { return }
         guard let session else {

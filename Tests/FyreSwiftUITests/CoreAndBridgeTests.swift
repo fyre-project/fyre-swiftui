@@ -1168,10 +1168,10 @@ struct CoreAndBridgeTests {
     }
     #endif
 
-    // MARK: - Attribute Control Sync, updateBinding, Sequence 0 & UInt64.max Wraparound
+    // MARK: - Attribute Control Sync, Sequence 0 & UInt64.max Wraparound
 
-    @Test("setAttribute syncs controlState even when string matches pre-edit value; updateBinding syncs controlState; store sanitizes bounds")
-    func setAttributeMatchingPreEditValueAndUpdateBindingSyncControlState() async throws {
+    @Test("setAttribute syncs controlState even when string matches pre-edit value; store sanitizes bounds")
+    func setAttributeMatchingPreEditValueSyncsControlState() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -1217,11 +1217,6 @@ struct CoreAndBridgeTests {
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 10, name: "isOn", value: "true")])
         #expect(await waitUntil { toggle.controlState == .checked(true) } == true)
         #expect(toggle.serverControlSyncRevision != syncRevBefore)
-
-        // updateBinding routes through FyreNodeStore and keeps controlState synchronized.
-        session.updateBinding(10, attributeName: "isOn", value: "false", eventName: "change")
-        #expect(toggle.attributeValue(for: "isOn") == "false")
-        #expect(toggle.controlState == .checked(false))
 
         // Invalid numeric step/bounds and invalid text selection bounds are sanitized by FyreNodeStore.
         host.emitOps(tabID: session.id, ops: [
@@ -1289,7 +1284,7 @@ struct CoreAndBridgeTests {
         )
         #expect(freshStore.root?.id == 20)
 
-        // 4. resetDocument with duplicate node IDs is rejected without clobbering live tree.
+        // 4. resetDocument with duplicate node IDs is rejected atomically without clobbering live tree.
         let duplicateDoc = FyreSubtreeNode(
             id: 50,
             kind: .document,
@@ -1298,7 +1293,12 @@ struct CoreAndBridgeTests {
                 FyreSubtreeNode(id: 51, kind: .element, tagName: "Text"),
             ]
         )
-        #expect(freshStore.apply(RenderCommit(tabID: 1, sequence: 3, ops: [.resetDocument(root: duplicateDoc)])) == .applied)
+        if case .invalidBatch = freshStore.apply(RenderCommit(tabID: 1, sequence: 3, ops: [.resetDocument(root: duplicateDoc)])) {
+            // expected
+        } else {
+            Issue.record("Expected .invalidBatch for duplicate node IDs in resetDocument")
+        }
+        #expect(freshStore.lastSequence == 2)
         #expect(freshStore.root?.id == 20)
         #expect(freshStore.node(for: 50) == nil)
     }

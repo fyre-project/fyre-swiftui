@@ -19,7 +19,7 @@ struct DeviceNativeShowcaseTests {
             (.macos, ["<HSplitView", "<VSplitView", "<PasteButton", "<Table", "keyboardShortcut(", "target=macos"]),
             (.ipados, ["<EditButton", "<MultiDatePicker", "<ColorPicker", "iPadOS Adaptive Canvas", "target=ipados"]),
             (.ios, ["<EditButton", "<MultiDatePicker", "<ColorPicker", "iOS Native Canvas", "target=ios"]),
-            (.watchos, ["tabViewStyle(.verticalPage)", "digitalCrownRotation($crownValue)", "<TextFieldLink", "target=watchos"]),
+            (.watchos, ["tabViewStyle(.verticalPage)", "digitalCrownRotation(attr(crownValue))", "<TextFieldLink", "target=watchos"]),
             (.tvos, ["focusSection()", "buttonStyle(.card)", "target=tvos"]),
         ]
 

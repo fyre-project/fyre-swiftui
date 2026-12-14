@@ -397,11 +397,17 @@ struct ShareLink: View {
     #endif
 
     private static let disallowedShareSchemes: Set<String> = [
-        "file", "javascript", "data", "blob", "vbscript",
+        "file", "javascript", "data", "blob", "vbscript", "intent", "content", "about",
     ]
 
     static func hasDisallowedURLScheme(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if FyreNode.containsURLInjectionBytes(raw) {
+            return true
+        }
+        let trimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: " "))
+        if trimmed.hasPrefix(":") || trimmed.hasPrefix("//") {
+            return true
+        }
         guard let colon = trimmed.firstIndex(of: ":") else { return false }
         let scheme = trimmed[..<colon].lowercased()
         return disallowedShareSchemes.contains(scheme)
@@ -411,7 +417,7 @@ struct ShareLink: View {
         FyreNode.sanitizedURL(
             from: raw,
             relativeTo: nil,
-            allowedSchemes: FyreNode.shareLinkAllowedURLSchemes
+            context: .share
         )
     }
 

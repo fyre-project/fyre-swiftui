@@ -1,21 +1,11 @@
 import SwiftUI
 import FyreBridge
 
-/// Inspector presentation modifier using NodeBinding for `$identifier` syntax.
-///
-/// ## Usage
-/// ```html
-/// <vstack modifiers='inspector(isPresented: $showInspector, content: inspectorContent)'>
-///     <text template="inspectorContent">Inspector Content</text>
-///     <button>
-///         <text template="label">Show Inspector</text>
-///     </button>
-/// </vstack>
-/// ```
+/// Inspector presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 @available(iOS 17.0, macOS 14.0, *)
 @MainActor
 public enum InspectorModifier: @unchecked Sendable {
-    case isPresented(isPresented: NodeBinding<Bool>, content: ViewReference)
+    case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
 }
 
 @available(iOS 17.0, macOS 14.0, *)
@@ -25,7 +15,7 @@ extension InspectorModifier: RuntimeViewModifier {
     public init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS)
         try syntax.validateArguments(allowedLabels: ["isPresented", "content"], maxUnlabeled: 0, modifier: "InspectorModifier")
-        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeBinding<Bool>(syntax: $0.expression) }) else {
+        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "InspectorModifier", argument: "isPresented")
         }
         guard let content = syntax.argument(named: "content").flatMap({ ViewReference(syntax: $0.expression) }) else {
@@ -71,7 +61,7 @@ private struct InspectorModifierBody: View {
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
             case .isPresented(let isPresented, let inspectorContent):
-                content.inspector(isPresented: isPresented.binding(node: activeNode, session: activeSession)) {
+                content.inspector(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
                     inspectorContent
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)

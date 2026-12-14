@@ -1,28 +1,13 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for programmatically presenting the find and replace interface.
-///
-/// ## Usage
-/// ```html
-/// <texteditor modifiers='findNavigator(isPresented: $showFind)'>...</texteditor>
-/// ```
-///
-/// ## JavaScript Integration
-/// ```javascript
-/// // Show the find navigator
-/// element.setAttribute("showFind", "true");
-///
-/// // Listen for changes
-/// element.addEventListener("showFindChanged", (e) => {
-///     console.log("Find navigator visible:", e.detail.value);
-/// });
-/// ```
+/// Modifier for programmatically presenting the find and replace interface
+/// using unidirectional `attr(name)` reads and standard upward `"dismiss"`/`"change"` events.
 #if os(iOS) || os(macOS)
 @available(iOS 16.0, macOS 26.0, *)
 @MainActor
 public enum FindNavigatorModifier: @unchecked Sendable {
-    case findNavigator(isPresented: NodeBinding<Bool>)
+    case findNavigator(isPresented: NodeAttributeReference<Bool>)
 }
 
 @available(iOS 16.0, macOS 26.0, *)
@@ -31,7 +16,7 @@ extension FindNavigatorModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["isPresented"], maxUnlabeled: 0, modifier: "FindNavigatorModifier")
-        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeBinding<Bool>(syntax: $0.expression) }) else {
+        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FindNavigatorModifier", argument: "isPresented")
         }
         self = .findNavigator(isPresented: isPresented)
@@ -62,7 +47,7 @@ private struct FindNavigatorModifierBody: View {
             switch modifier {
             case .findNavigator(let isPresented):
                 if #available(iOS 16.0, macOS 26.0, *) {
-                    content.findNavigator(isPresented: isPresented.binding(node: activeNode, session: activeSession))
+                    content.findNavigator(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession))
                 } else {
                     content
                 }

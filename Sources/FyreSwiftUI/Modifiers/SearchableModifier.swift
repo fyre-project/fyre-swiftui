@@ -2,17 +2,18 @@ import Foundation
 import SwiftUI
 import FyreBridge
 
-/// Modifier for adding search functionality to views.
+/// Modifier for adding search functionality to views using unidirectional `attr(name)` reads
+/// and upward `"input"` / `"change"` DOM events.
 /// Supports:
-/// - `.searchable(text: $searchText)`
-/// - `.searchable(text: $searchText, prompt: "Search...")`
-/// - `.searchable(text: $searchText, placement: .sidebar)`
-/// - `.searchable(text: $searchText, tokens: $searchTokens, token: tokenTemplate)`
-/// - `.searchable(text: $searchText, tokens: $searchTokens, suggestedTokens: $suggestions, token: tokenTemplate)`
+/// - `.searchable(text: attr(searchText))`
+/// - `.searchable(text: attr(searchText), prompt: "Search...")`
+/// - `.searchable(text: attr(searchText), placement: .sidebar)`
+/// - `.searchable(text: attr(searchText), tokens: attr(searchTokens), token: :tokenTemplate)`
+/// - `.searchable(text: attr(searchText), tokens: attr(searchTokens), suggestedTokens: attr(suggestions), token: :tokenTemplate)`
 public enum SearchableModifier: @unchecked Sendable {
-    case searchable(text: NodeBinding<String>, placement: SearchFieldPlacement, prompt: String?)
-    case searchableWithTokens(text: NodeBinding<String>, tokens: NodeBinding<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference)
-    case searchableWithSuggestedTokens(text: NodeBinding<String>, tokens: NodeBinding<String>, suggestedTokens: NodeBinding<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference)
+    case searchable(text: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?)
+    case searchableWithTokens(text: NodeAttributeReference<String>, tokens: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference)
+    case searchableWithSuggestedTokens(text: NodeAttributeReference<String>, tokens: NodeAttributeReference<String>, suggestedTokens: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference)
 }
 
 extension SearchableModifier: RuntimeViewModifier {
@@ -26,7 +27,7 @@ extension SearchableModifier: RuntimeViewModifier {
         )
 
         guard let textArg = syntax.argument(named: "text"),
-              let text = NodeBinding<String>(syntax: textArg.expression) else {
+              let text = NodeAttributeReference<String>(syntax: textArg.expression) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "SearchableModifier", argument: "text")
         }
 
@@ -38,16 +39,16 @@ extension SearchableModifier: RuntimeViewModifier {
         let prompt: String? = try syntax.parseOptionalArgument(named: "prompt", modifier: "SearchableModifier")
 
         if let tokensArg = syntax.argument(named: "tokens") {
-            guard let tokens = NodeBinding<String>(syntax: tokensArg.expression) else {
-                throw ModifierParseError.invalidArgumentValue(modifier: "SearchableModifier", argument: "tokens", reason: "expected $binding")
+            guard let tokens = NodeAttributeReference<String>(syntax: tokensArg.expression) else {
+                throw ModifierParseError.invalidArgumentValue(modifier: "SearchableModifier", argument: "tokens", reason: "expected attr(name)")
             }
             guard let tokenArg = syntax.argument(named: "token"),
                   let token = ViewReference(syntax: tokenArg.expression) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "SearchableModifier", argument: "token")
             }
             if let suggestedTokensArg = syntax.argument(named: "suggestedTokens") {
-                guard let suggestedTokens = NodeBinding<String>(syntax: suggestedTokensArg.expression) else {
-                    throw ModifierParseError.invalidArgumentValue(modifier: "SearchableModifier", argument: "suggestedTokens", reason: "expected $binding")
+                guard let suggestedTokens = NodeAttributeReference<String>(syntax: suggestedTokensArg.expression) else {
+                    throw ModifierParseError.invalidArgumentValue(modifier: "SearchableModifier", argument: "suggestedTokens", reason: "expected attr(name)")
                 }
                 self = .searchableWithSuggestedTokens(text: text, tokens: tokens, suggestedTokens: suggestedTokens, placement: placement, prompt: prompt, token: token)
                 return
@@ -82,45 +83,26 @@ private enum SearchableBindingSupport {
     static let jsonDecoder = JSONDecoder()
 
     static func textBinding(
-        for binding: NodeBinding<String>,
+        for reference: NodeAttributeReference<String>,
         node: FyreNode,
         session: FyreTabSession,
         frozen: Bool
     ) -> Binding<String> {
-        let _ = node.attributes[binding.attributeName]
-        let attributeName = binding.attributeName
-        let eventName = binding.eventName
-
-        return Binding(
-            get: {
-                node.attributeValue(for: attributeName) ?? ""
-            },
-            set: { newValue in
-                guard !frozen else { return }
-                let current = node.attributeValue(for: attributeName) ?? ""
-                guard current != newValue else { return }
-                let detailJSON: String
-                if let encoded = try? jsonEncoder.encode(newValue),
-                   let json = String(data: encoded, encoding: .utf8) {
-                    detailJSON = #"{"value":\#(json)}"#
-                } else {
-                    detailJSON = "{}"
-                }
-                session.updateBinding(
-                    node.id,
-                    attributeName: attributeName,
-                    value: newValue,
-                    eventName: eventName,
-                    detailJSON: detailJSON
-                )
-            }
-        )
+        let _ = node.attributes[reference.attributeName]
+        if frozen {
+            let attributeName = reference.attributeName
+            return Binding(
+                get: { node.attributeValue(for: attributeName) ?? "" },
+                set: { _ in }
+            )
+        }
+        return reference.inputBinding(node: node, session: session)
     }
 }
 
-/// Helper view that resolves the `NodeBinding` to a real SwiftUI `Binding`.
+/// Helper view that resolves `NodeAttributeReference` to a one-way SwiftUI `Binding`.
 private struct SearchableModifierBody<Content: View>: View {
-    let text: NodeBinding<String>
+    let text: NodeAttributeReference<String>
     let placement: SearchFieldPlacement
     let prompt: String?
     let content: Content
@@ -172,9 +154,9 @@ extension EnvironmentValues {
 
 /// Helper view for `searchable` with tokens.
 private struct SearchableWithTokensModifierBody<Content: View>: View {
-    let text: NodeBinding<String>
-    let tokens: NodeBinding<String>
-    let suggestedTokens: NodeBinding<String>?
+    let text: NodeAttributeReference<String>
+    let tokens: NodeAttributeReference<String>
+    let suggestedTokens: NodeAttributeReference<String>?
     let placement: SearchFieldPlacement
     let prompt: String?
     let tokenTemplate: ViewReference
@@ -187,15 +169,16 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
     private func parseTokensBinding(
-        _ binding: NodeBinding<String>,
+        _ reference: NodeAttributeReference<String>,
         node: FyreNode,
         session: FyreTabSession,
         frozen: Bool
     ) -> Binding<[SearchToken]> {
-        let _ = node.attributes[binding.attributeName]
+        let _ = node.attributes[reference.attributeName]
+        let attributeName = reference.attributeName
         return Binding(
             get: {
-                guard let jsonString = node.attributeValue(for: binding.attributeName),
+                guard let jsonString = node.attributeValue(for: attributeName),
                       let data = jsonString.data(using: .utf8),
                       let decoded = try? SearchableBindingSupport.jsonDecoder.decode([SearchToken].self, from: data) else {
                     return []
@@ -208,15 +191,17 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                       let jsonString = String(data: data, encoding: .utf8) else {
                     return
                 }
-                guard node.attributeValue(for: binding.attributeName) != jsonString else {
+                guard node.attributeValue(for: attributeName) != jsonString else {
                     return
                 }
-                session.updateBinding(
+                let detailJSON = NodeAttributeReference<String>.encodeRawJSONEventDetail(
+                    attribute: attributeName,
+                    rawJSON: jsonString
+                )
+                session.dispatchCustomEvent(
                     node.id,
-                    attributeName: binding.attributeName,
-                    value: jsonString,
-                    eventName: binding.eventName,
-                    detailJSON: #"{"value":\#(jsonString)}"#
+                    name: "change",
+                    detailJSON: detailJSON
                 )
             }
         )

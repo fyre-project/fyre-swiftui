@@ -3,7 +3,7 @@ import SwiftUI
 ///
 /// Usage:
 /// ```html
-/// <list modifiers='searchable(text: $searchText).searchSuggestions(suggestions)'>
+/// <List style='searchable(text: attr(searchText)).searchSuggestions(:suggestions)'>
 ///     <text template="suggestions">Suggestion 1</text>
 ///     <text template="suggestions">Suggestion 2</text>
 /// </list>

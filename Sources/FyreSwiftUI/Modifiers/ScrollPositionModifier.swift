@@ -1,37 +1,15 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for controlling scroll position in a ScrollView.
-///
-/// Usage:
-/// ```html
-/// <scrollview modifiers="scrollPosition(id: $scrollId).scrollTargetLayout()">
-///     <lazyvstack>
-///         <foreach>
-///             <text id="item-1">Item 1</text>
-///             <text id="item-2">Item 2</text>
-///         </foreach>
-///     </lazyvstack>
-/// </scrollview>
-/// ```
-///
-/// ## Event Handling
-/// The binding dispatches a `{name}Changed` event when the scroll position changes:
-/// ```javascript
-/// element.addEventListener("scrollidchanged", (event) => {
-///     console.log("Scroll position:", event.detail.value);
-/// });
-///
-/// // Programmatically scroll to an item:
-/// element.setAttribute("scrollid", "item-5");
-/// ```
+/// Modifier for controlling scroll position in a ScrollView using unidirectional `attr(name)` reads
+/// and upward `"change"` DOM events.
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 public enum ScrollPositionModifier: @unchecked Sendable {
-    /// scrollPosition(id: $binding)
-    case idOnly(id: NodeBinding<String?>)
+    /// scrollPosition(id: attr(scrollId))
+    case idOnly(id: NodeAttributeReference<String?>)
 
-    /// scrollPosition(id: $binding, anchor: .top)
-    case idAnchor(id: NodeBinding<String?>, anchor: UnitPoint?)
+    /// scrollPosition(id: attr(scrollId), anchor: .top)
+    case idAnchor(id: NodeAttributeReference<String?>, anchor: UnitPoint?)
 }
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
@@ -48,11 +26,11 @@ extension ScrollPositionModifier: RuntimeViewModifier {
         guard let idArg = syntax.argument(named: "id") else {
             throw ModifierParseError.missingRequiredArgument(modifier: "ScrollPositionModifier", argument: "id")
         }
-        guard let idBinding = NodeBinding<String?>(syntax: idArg.expression) else {
+        guard let idBinding = NodeAttributeReference<String?>(syntax: idArg.expression) else {
             throw ModifierParseError.invalidArgumentValue(
                 modifier: "ScrollPositionModifier",
                 argument: "id",
-                reason: "expected a $binding reference"
+                reason: "expected an attr(name) reference"
             )
         }
 
@@ -70,7 +48,7 @@ extension ScrollPositionModifier: RuntimeViewModifier {
     }
 }
 
-/// Internal view that resolves NodeBinding to Binding at runtime using environment.
+/// Internal view that resolves `NodeAttributeReference` to a one-way SwiftUI `Binding`.
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct ScrollPositionModifierBody: View {
     let modifier: ScrollPositionModifier
@@ -91,12 +69,12 @@ private struct ScrollPositionModifierBody: View {
             case .idOnly(let id):
                 let binding = frozen
                     ? Binding<String?>(get: { activeNode.attributeValue(for: id.attributeName) }, set: { _ in })
-                    : id.binding(node: activeNode, session: activeSession)
+                    : id.changeBinding(node: activeNode, session: activeSession)
                 content.scrollPosition(id: binding)
             case .idAnchor(let id, let anchor):
                 let binding = frozen
                     ? Binding<String?>(get: { activeNode.attributeValue(for: id.attributeName) }, set: { _ in })
-                    : id.binding(node: activeNode, session: activeSession)
+                    : id.changeBinding(node: activeNode, session: activeSession)
                 content.scrollPosition(id: binding, anchor: anchor)
             }
         } else {

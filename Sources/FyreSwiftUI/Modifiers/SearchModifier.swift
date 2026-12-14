@@ -1,26 +1,10 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for adding basic search functionality to views.
-///
-/// This is a simplified version of `searchable` that provides basic search with just a text binding.
-/// For more advanced search features (placement, prompt, tokens), use `searchable` instead.
-///
-/// Usage:
-/// - `.search(text: $searchText)` - basic search with binding
-///
-/// JavaScript integration:
-/// ```javascript
-/// // Listen for search text changes
-/// element.addEventListener("searchtextchanged", (event) => {
-///     console.log("Search text:", event.detail.value);
-/// });
-///
-/// // Set search text
-/// element.setAttribute("searchtext", "query");
-/// ```
+/// Modifier for adding basic search functionality to views using unidirectional `attr(name)` reads
+/// and upward `"input"` DOM events.
 public enum SearchModifier: @unchecked Sendable {
-    case search(text: NodeBinding<String>)
+    case search(text: NodeAttributeReference<String>)
 }
 
 extension SearchModifier: RuntimeViewModifier {
@@ -36,11 +20,11 @@ extension SearchModifier: RuntimeViewModifier {
         guard let textArg = syntax.argument(named: "text") else {
             throw ModifierParseError.missingRequiredArgument(modifier: "SearchModifier", argument: "text")
         }
-        guard let text = NodeBinding<String>(syntax: textArg.expression) else {
+        guard let text = NodeAttributeReference<String>(syntax: textArg.expression) else {
             throw ModifierParseError.invalidArgumentValue(
                 modifier: "SearchModifier",
                 argument: "text",
-                reason: "expected a $binding reference"
+                reason: "expected an attr(name) reference"
             )
         }
 
@@ -56,9 +40,9 @@ extension SearchModifier: RuntimeViewModifier {
     }
 }
 
-/// Helper view that resolves the NodeBinding to a real Binding
+/// Helper view that resolves `NodeAttributeReference` to a unidirectional SwiftUI `Binding`.
 private struct SearchModifierBody<Content: View>: View {
-    let text: NodeBinding<String>
+    let text: NodeAttributeReference<String>
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -78,7 +62,7 @@ private struct SearchModifierBody<Content: View>: View {
                     set: { _ in }
                 )
             } else {
-                text.binding(node: activeNode, session: activeSession)
+                text.inputBinding(node: activeNode, session: activeSession)
             }
             content.searchable(text: binding)
         } else {

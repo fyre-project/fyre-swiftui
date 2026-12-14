@@ -1,10 +1,10 @@
 import SwiftUI
 import FyreBridge
 
-/// Sheet presentation modifier using `NodeBinding` for `$identifier` syntax.
+/// Sheet presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 @MainActor
 public enum SheetModifier: @unchecked Sendable {
-    case isPresented(isPresented: NodeBinding<Bool>, content: ViewReference)
+    case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
 }
 
 extension SheetModifier: RuntimeViewModifier {
@@ -19,11 +19,11 @@ extension SheetModifier: RuntimeViewModifier {
         guard let isPresentedArg = syntax.argument(named: "isPresented") else {
             throw ModifierParseError.missingRequiredArgument(modifier: "SheetModifier", argument: "isPresented")
         }
-        guard let isPresented = NodeBinding<Bool>(syntax: isPresentedArg.expression) else {
+        guard let isPresented = NodeAttributeReference<Bool>(syntax: isPresentedArg.expression) else {
             throw ModifierParseError.invalidArgumentValue(
                 modifier: "SheetModifier",
                 argument: "isPresented",
-                reason: "expected a $binding reference"
+                reason: "expected an attr(name) reference"
             )
         }
         guard let contentArg = syntax.argument(named: "content") else {
@@ -70,7 +70,7 @@ private struct SheetModifierBody: View {
             )
             switch modifier {
             case .isPresented(let isPresented, let sheetContent):
-                let binding = frozen ? .constant(false) : isPresented.binding(node: activeNode, session: activeSession)
+                let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
                 content.sheet(isPresented: binding) {
                     sheetContent
                         .environment(\.fyreStackAxis, nil)

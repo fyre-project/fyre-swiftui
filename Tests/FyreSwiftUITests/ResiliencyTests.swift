@@ -258,7 +258,7 @@ struct ResiliencyTests {
             id: 999,
             kind: .element,
             tagName: "VStack",
-            attributes: ["isPresented": "true", "style": "sheet(isPresented: $isPresented, content: modal).alert(\"Title\", isPresented: $isPresented, actions: actions, message: msg).popover(isPresented: $isPresented, content: pop)"]
+            attributes: ["isPresented": "true", "style": "sheet(isPresented: attr(isPresented), content: modal).alert(\"Title\", isPresented: attr(isPresented), actions: actions, message: msg).popover(isPresented: attr(isPresented), content: pop)"]
         )
         let parsed = ModifierParser.parseStatic(sampleNode.style ?? "")
         let modifierRenderer = ImageRenderer(
@@ -453,7 +453,6 @@ struct ResiliencyTests {
         detached.setHover(1, isHovering: true)
         detached.dispatchCustomEvent(1, name: "tap")
         detached.dispatchCustomEvent(1, name: "tap", detail: ["k": "v"])
-        detached.updateBinding(1, attributeName: "value", value: "abc", eventName: "change")
         if let url = URL(string: "https://fyre.local/test") {
             detached.navigate(to: url)
         }
@@ -1206,15 +1205,13 @@ struct FyreDiagnosticsTests {
                 events.contains { $0.code == "FYRE-TAG-003" && $0.message.contains("missingHeader") }
             } == true)
 
-            // Detached activation, updateBinding, dispatchCustomEvent, and navigate all emit FYRE-ENV-001.
+            // Detached activation, dispatchCustomEvent, and navigate all emit FYRE-ENV-001.
             FyreRenderContext.detached.activate(77)
-            FyreRenderContext.detached.updateBinding(77, attributeName: "value", value: "x", eventName: "change")
             FyreRenderContext.detached.dispatchCustomEvent(77, name: "ping")
             if let url = URL(string: "https://fyre.local/detached") {
                 FyreRenderContext.detached.navigate(to: url)
             }
             #expect(events.contains { $0.code == "FYRE-ENV-001" && $0.message.contains("activate(77)") })
-            #expect(events.contains { $0.code == "FYRE-ENV-001" && $0.message.contains("updateBinding(77") })
             #expect(events.contains { $0.code == "FYRE-ENV-001" && $0.message.contains("dispatchCustomEvent(77") })
             #expect(events.contains { $0.code == "FYRE-ENV-001" && $0.message.contains("navigate(to:") })
         }

@@ -1,42 +1,17 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for adding search scope filtering to searchable views.
-///
-/// Supported variants:
-/// - `.searchScopes($activeScope, scopes: scopesTemplate)` - basic search scopes
-/// - `.searchScopes($activeScope, activation: .onTextEntry, scopes: scopesTemplate)` - with activation strategy
-///
-/// ## Usage
-/// ```html
-/// <navigationstack modifiers='searchable(text: $searchText).searchScopes($scope, scopes: searchScopes)'>
-///     <text template="searchScopes" tag="all">All</text>
-///     <text template="searchScopes" tag="favorites">Favorites</text>
-///     <text template="searchScopes" tag="recent">Recent</text>
-///
-///     <list>...</list>
-/// </navigationstack>
-/// ```
-///
-/// ## Event Handling
-/// The `$scope` binding dispatches a `scopeChanged` event when the selection changes:
-/// ```javascript
-/// element.addEventListener("scopeChanged", (event) => {
-///     console.log("Selected scope:", event.detail.value);
-/// });
-///
-/// // Set initial scope
-/// element.setAttribute("scope", "favorites");
-/// ```
+/// Modifier for adding search scope filtering to searchable views using unidirectional `attr(name)`
+/// reads and upward `"change"` DOM events.
 #if os(iOS) || os(macOS) || os(tvOS)
 @MainActor
 public enum SearchScopesModifier: @unchecked Sendable {
-    /// searchScopes($selection, scopes: { ... })
-    case searchScopes(selection: NodeBinding<String>, scopes: ViewReference)
+    /// searchScopes(attr(selection), scopes: :scopes)
+    case searchScopes(selection: NodeAttributeReference<String>, scopes: ViewReference)
 
-    /// searchScopes($selection, activation: .onTextEntry, scopes: { ... })
+    /// searchScopes(attr(selection), activation: .onTextEntry, scopes: :scopes)
     @available(iOS 16.4, macOS 13.3, tvOS 16.4, *)
-    case searchScopesWithActivation(selection: NodeBinding<String>, activation: SearchScopeActivation, scopes: ViewReference)
+    case searchScopesWithActivation(selection: NodeAttributeReference<String>, activation: SearchScopeActivation, scopes: ViewReference)
 }
 
 extension SearchScopesModifier: RuntimeViewModifier {
@@ -53,11 +28,11 @@ extension SearchScopesModifier: RuntimeViewModifier {
         guard let selectionArg = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "SearchScopesModifier", argument: "selection")
         }
-        guard let selection = NodeBinding<String>(syntax: selectionArg.expression) else {
+        guard let selection = NodeAttributeReference<String>(syntax: selectionArg.expression) else {
             throw ModifierParseError.invalidArgumentValue(
                 modifier: "SearchScopesModifier",
                 argument: "selection",
-                reason: "expected a $binding reference"
+                reason: "expected an attr(name) reference"
             )
         }
 
@@ -97,7 +72,7 @@ extension SearchScopesModifier: RuntimeViewModifier {
     }
 }
 
-/// Internal view that resolves NodeBinding to Binding at runtime using environment.
+/// Internal view that resolves `NodeAttributeReference` to a one-way SwiftUI `Binding`.
 private struct SearchScopesModifierBody: View {
     let modifier: SearchScopesModifier
     let content: SearchScopesModifier.Content
@@ -126,7 +101,7 @@ private struct SearchScopesModifierBody: View {
                 if #available(iOS 16.0, macOS 13.0, tvOS 16.4, *) {
                     let binding: Binding<String> = frozen
                         ? Binding(get: { activeNode.attributeValue(for: selection.attributeName) ?? "" }, set: { _ in })
-                        : selection.binding(node: activeNode, session: activeSession)
+                        : selection.changeBinding(node: activeNode, session: activeSession)
                     content.searchScopes(binding) {
                         scopes
                             .environment(\.fyreStackAxis, nil)
@@ -141,7 +116,7 @@ private struct SearchScopesModifierBody: View {
                 if #available(iOS 16.4, macOS 13.3, tvOS 16.4, *) {
                     let binding: Binding<String> = frozen
                         ? Binding(get: { activeNode.attributeValue(for: selection.attributeName) ?? "" }, set: { _ in })
-                        : selection.binding(node: activeNode, session: activeSession)
+                        : selection.changeBinding(node: activeNode, session: activeSession)
                     content.searchScopes(binding, activation: activation) {
                         scopes
                             .environment(\.fyreStackAxis, nil)

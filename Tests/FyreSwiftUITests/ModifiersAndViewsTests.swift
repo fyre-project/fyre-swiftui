@@ -628,15 +628,15 @@ struct ModifiersAndViewsTests {
         // 3. Presentation modifiers (contextMenu, inspector, sheet, popover, fullScreenCover) parse & render cleanly
         // inside a VStack (where fyreStackAxis is .vertical) with session/node environment propagated.
         var presentationStyles = [
-            "sheet(isPresented: $showSheet, content: slotContent)",
-            "popover(isPresented: $showPopover, content: slotContent)",
-            "fullScreenCover(isPresented: $showCover, content: slotContent)",
+            "sheet(isPresented: attr(showSheet), content: slotContent)",
+            "popover(isPresented: attr(showPopover), content: slotContent)",
+            "fullScreenCover(isPresented: attr(showCover), content: slotContent)",
         ]
         #if !os(watchOS)
         presentationStyles.append("contextMenu(menuItems: slotContent)")
         #endif
         #if os(iOS) || os(macOS)
-        presentationStyles.append("inspector(isPresented: $showInspector, content: slotContent)")
+        presentationStyles.append("inspector(isPresented: attr(showInspector), content: slotContent)")
         #endif
 
         for (idx, style) in presentationStyles.enumerated() {
@@ -815,7 +815,6 @@ struct ModifiersAndViewsTests {
         FyreControlHelpers.activate(node, session: session, fyreContext: liveContext, isFrozenSnapshot: true)
         FyreControlHelpers.editControl(node, state: .checked(true), session: session, fyreContext: liveContext, isFrozenSnapshot: true)
         FyreControlHelpers.dispatchCustomEvent(node, name: "tap", detail: [:], session: session, fyreContext: liveContext, isFrozenSnapshot: true)
-        FyreControlHelpers.updateBinding(node, attributeName: "isOn", value: "true", eventName: "isOnChanged", session: session, fyreContext: liveContext, isFrozenSnapshot: true)
         FyreControlHelpers.navigate(node, to: URL(string: "https://fyre.dev/next")!, session: session, fyreContext: liveContext, isFrozenSnapshot: true)
 
         FyreControlHelpers.activate(node, session: session, fyreContext: frozenContext, isFrozenSnapshot: false)
@@ -1354,7 +1353,7 @@ struct ModifiersAndViewsTests {
             ("onTapGesture", "onTapGesture(count: 1, perform: tapEvent)", [:]),
             ("onAppear", "onAppear(perform: appearEvent)", [:]),
             ("refreshable", "refreshable(action: refreshEvent)", [:]),
-            ("fullScreenCover", "fullScreenCover(isPresented: $showCover, content: slot)", ["showCover": "false"]),
+            ("fullScreenCover", "fullScreenCover(isPresented: attr(showCover), content: slot)", ["showCover": "false"]),
             ("navigationDestination", "navigationDestination(for: String.self, destination: slot)", [:]),
             ("matchedGeometryEffect", #"matchedGeometryEffect(id: "heroCard", in: heroNS)"#, [:]),
             ("transition", "transition(.opacity)", [:]),

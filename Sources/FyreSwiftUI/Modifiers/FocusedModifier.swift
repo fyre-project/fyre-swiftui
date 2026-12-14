@@ -2,11 +2,11 @@ import Foundation
 import SwiftUI
 import FyreBridge
 
-/// Modifier for binding focus state to a view.
-/// Wires focus transitions through `FyreTabSession.setFocus` and `NodeBinding`.
+/// Modifier for synchronizing focus state with a view using unidirectional `attr(name)` reads
+/// and standard upward `FyreTabSession.setFocus` / `"change"` DOM events.
 public enum FocusedModifier: @unchecked Sendable {
-    case focusedBool(NodeBinding<Bool>)
-    case focusedEquals(NodeBinding<String>, equals: String)
+    case focusedBool(NodeAttributeReference<Bool>)
+    case focusedEquals(NodeAttributeReference<String>, equals: String)
 }
 
 extension FocusedModifier: RuntimeViewModifier {
@@ -15,11 +15,11 @@ extension FocusedModifier: RuntimeViewModifier {
     public init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
-        // Try focused($binding, equals: .value) or focused($binding, equals: "value")
+        // Try focused(attr(name), equals: .value) or focused(attr(name), equals: "value")
         if let equalsArg = syntax.argument(named: "equals") {
             do {
                 try syntax.validateArguments(allowedLabels: ["equals"], maxUnlabeled: 1, modifier: "FocusedModifier")
-                guard let binding = syntax.unlabeledArgument(at: 0).flatMap({ NodeBinding<String>(syntax: $0.expression) }) else {
+                guard let binding = syntax.unlabeledArgument(at: 0).flatMap({ NodeAttributeReference<String>(syntax: $0.expression) }) else {
                     throw ModifierParseError.missingRequiredArgument(modifier: "FocusedModifier", argument: "binding")
                 }
                 guard let equalsValue = equalsArg.expression.memberName
@@ -34,11 +34,11 @@ extension FocusedModifier: RuntimeViewModifier {
             }
         }
 
-        // Try focused($binding) for Bool
+        // Try focused(attr(name)) for Bool
         do {
             try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "FocusedModifier")
             guard syntax.arguments.count == 1,
-                  let binding = syntax.unlabeledArgument(at: 0).flatMap({ NodeBinding<Bool>(syntax: $0.expression) }) else {
+                  let binding = syntax.unlabeledArgument(at: 0).flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "FocusedModifier", argument: "binding")
             }
             self = .focusedBool(binding)
@@ -64,7 +64,7 @@ extension FocusedModifier: RuntimeViewModifier {
 // MARK: - Boolean Focus
 
 private struct FocusedBoolBody<Content: View>: View {
-    let binding: NodeBinding<Bool>
+    let binding: NodeAttributeReference<Bool>
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -95,12 +95,10 @@ private struct FocusedBoolBody<Content: View>: View {
                             activeSession.setFocus(activeNode.id)
                         }
                         if !activeNode.boolAttribute(binding.attributeName) {
-                            activeSession.updateBinding(
+                            activeSession.dispatchCustomEvent(
                                 activeNode.id,
-                                attributeName: binding.attributeName,
-                                value: "true",
-                                eventName: binding.eventName,
-                                detailJSON: #"{"value":true}"#
+                                name: "change",
+                                detail: ["attribute": binding.attributeName, "value": true]
                             )
                         }
                     } else {
@@ -109,12 +107,10 @@ private struct FocusedBoolBody<Content: View>: View {
                             activeSession.setFocus(nil)
                         }
                         if activeNode.boolAttribute(binding.attributeName) {
-                            activeSession.updateBinding(
+                            activeSession.dispatchCustomEvent(
                                 activeNode.id,
-                                attributeName: binding.attributeName,
-                                value: nil,
-                                eventName: binding.eventName,
-                                detailJSON: #"{"value":false}"#
+                                name: "change",
+                                detail: ["attribute": binding.attributeName, "value": false]
                             )
                         }
                     }
@@ -150,7 +146,7 @@ private struct FocusedEqualsBody<Content: View>: View {
     @MainActor
     private static var jsonEncoder: JSONEncoder { FocusedEqualsCodec.jsonEncoder }
 
-    let binding: NodeBinding<String>
+    let binding: NodeAttributeReference<String>
     let equals: String
     let content: Content
 
@@ -194,12 +190,10 @@ private struct FocusedEqualsBody<Content: View>: View {
                             activeSession.setFocus(activeNode.id)
                         }
                         if activeNode.attributeValue(for: binding.attributeName) != equals {
-                            activeSession.updateBinding(
+                            activeSession.dispatchCustomEvent(
                                 activeNode.id,
-                                attributeName: binding.attributeName,
-                                value: equals,
-                                eventName: binding.eventName,
-                                detailJSON: Self.encodeDetailJSON(equals)
+                                name: "change",
+                                detail: ["attribute": binding.attributeName, "value": equals]
                             )
                         }
                     } else {
@@ -208,12 +202,10 @@ private struct FocusedEqualsBody<Content: View>: View {
                             activeSession.setFocus(nil)
                         }
                         if activeNode.attributeValue(for: binding.attributeName) == equals {
-                            activeSession.updateBinding(
+                            activeSession.dispatchCustomEvent(
                                 activeNode.id,
-                                attributeName: binding.attributeName,
-                                value: nil,
-                                eventName: binding.eventName,
-                                detailJSON: #"{"value":null}"#
+                                name: "change",
+                                detail: ["attribute": binding.attributeName, "value": NSNull()]
                             )
                         }
                     }

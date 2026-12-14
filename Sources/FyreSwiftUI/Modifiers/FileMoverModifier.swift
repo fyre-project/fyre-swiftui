@@ -5,7 +5,7 @@ import FyreBridge
 @MainActor
 public enum FileMoverModifier: @unchecked Sendable {
     case fileMover(
-        isPresented: NodeBinding<Bool>,
+        isPresented: NodeAttributeReference<Bool>,
         file: URL?,
         onCompletion: String
     )
@@ -21,7 +21,7 @@ extension FileMoverModifier: RuntimeViewModifier {
             maxUnlabeled: 0,
             modifier: "FileMoverModifier"
         )
-        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeBinding<Bool>(syntax: $0.expression) }) else {
+        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FileMoverModifier", argument: "isPresented")
         }
 
@@ -80,7 +80,7 @@ private struct FileMoverModifierBody: View {
             switch modifier {
             case .fileMover(let isPresented, let file, let onCompletion):
                 content.fileMover(
-                    isPresented: isPresented.binding(node: activeNode, session: activeSession),
+                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
                     file: file
                 ) { result in
                     guard !effectiveFrozen else { return }

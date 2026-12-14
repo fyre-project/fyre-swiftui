@@ -518,7 +518,7 @@ extension ShowcaseFixtures {
 
         return """
         <TabView id="dn-watch-tabs" style="tabViewStyle(.verticalPage)">
-          <VStack id="dn-watch-crown-host" crownValue="\(intCrown)" alignment="center" spacing="8" style="padding(8).frame(maxWidth: .infinity, maxHeight: .infinity).focusable(true).digitalCrownRotation($crownValue)">
+          <VStack id="dn-watch-crown-host" crownValue="\(intCrown)" alignment="center" spacing="8" style="padding(8).frame(maxWidth: .infinity, maxHeight: .infinity).focusable(true).digitalCrownRotation(attr(crownValue))">
             <Text style="font(.caption2).bold().foregroundStyle(.mint)">DIGITAL CROWN</Text>
             <Gauge id="dn-watch-gauge" value="\(intCrown)" lowerBound="0" upperBound="100" style="gaugeStyle(.accessoryCircular).tint(.mint)">
               <Text template="label">Dial</Text>

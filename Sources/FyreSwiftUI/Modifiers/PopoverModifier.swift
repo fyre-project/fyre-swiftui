@@ -1,18 +1,18 @@
 import SwiftUI
 import FyreBridge
 
-/// Popover presentation modifier using NodeBinding for `$identifier` syntax.
+/// Popover presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// ## Usage
 /// ```html
-/// <button modifiers='popover(isPresented: $showPopover, content: popoverContent)'>
-///     <text template="label">Show Popover</text>
-///     <text template="popoverContent">Popover Content</text>
-/// </button>
+/// <Button style='popover(isPresented: attr(showPopover), content: :popoverContent)'>
+///     <Text template="label">Show Popover</Text>
+///     <Text template="popoverContent">Popover Content</Text>
+/// </Button>
 /// ```
 @MainActor
 public enum PopoverModifier: @unchecked Sendable {
-    case isPresented(isPresented: NodeBinding<Bool>, content: ViewReference)
+    case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
 }
 
 extension PopoverModifier: RuntimeViewModifier {
@@ -27,11 +27,11 @@ extension PopoverModifier: RuntimeViewModifier {
         guard let isPresentedArg = syntax.argument(named: "isPresented") else {
             throw ModifierParseError.missingRequiredArgument(modifier: "PopoverModifier", argument: "isPresented")
         }
-        guard let isPresented = NodeBinding<Bool>(syntax: isPresentedArg.expression) else {
+        guard let isPresented = NodeAttributeReference<Bool>(syntax: isPresentedArg.expression) else {
             throw ModifierParseError.invalidArgumentValue(
                 modifier: "PopoverModifier",
                 argument: "isPresented",
-                reason: "expected a $binding reference"
+                reason: "expected an attr(name) reference"
             )
         }
         guard let contentArg = syntax.argument(named: "content") else {
@@ -78,7 +78,7 @@ private struct PopoverModifierBody: View {
             )
             switch modifier {
             case .isPresented(let isPresented, let popoverContent):
-                let binding = frozen ? .constant(false) : isPresented.binding(node: activeNode, session: activeSession)
+                let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
                 #if os(tvOS) || os(watchOS)
                 content.sheet(isPresented: binding) {
                     popoverContent

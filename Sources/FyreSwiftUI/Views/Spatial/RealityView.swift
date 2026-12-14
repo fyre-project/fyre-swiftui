@@ -388,8 +388,10 @@ struct Model3D: View {
         let rawURL = (node.attributeValue(for: "url") ?? node.attributeValue(for: "src"))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if let rawURL, !rawURL.isEmpty,
-           let url = FyreControlHelpers.resolveURL(rawURL, relativeTo: FyreControlHelpers.activeURL(for: activeSession)) {
+        let baseURL = FyreControlHelpers.activeURL(for: activeSession)
+        if let url = node.safeURL(for: "url", relativeTo: baseURL, session: activeSession)
+            ?? node.safeURL(for: "src", relativeTo: baseURL, session: activeSession)
+        {
             RealityKit.Model3D(url: url) { phase in
                 renderPhase(phase)
             }

@@ -314,42 +314,337 @@ extension FyreNode {
 
     // MARK: - Safe URL Allowlists & Parsing
 
+    /// Security context controlling which URL schemes, relative paths, and userinfo
+    /// forms are permitted by ``FyreNode/sanitizedURL(from:relativeTo:context:)``.
+    public enum FyreURLContext: String, Sendable, Equatable, CaseIterable {
+        case navigation
+        case link
+        case share
+        case image
+        case font
+        case deepLink = "deep_link"
+    }
+
     /// Default safe web URL schemes (`http`, `https`).
     public nonisolated static let defaultAllowedURLSchemes: Set<String> = ["http", "https"]
 
     /// Allowed URL schemes for `<Link>` destinations (`http`, `https`, `mailto`, `tel`, `sms`).
     public nonisolated static let linkAllowedURLSchemes: Set<String> = ["http", "https", "mailto", "tel", "sms"]
 
-    /// Allowed URL schemes for `<ShareLink>` URL items (`http`, `https`, `mailto`, `tel`).
-    public nonisolated static let shareLinkAllowedURLSchemes: Set<String> = ["http", "https", "mailto", "tel"]
+    /// Allowed URL schemes for `<ShareLink>` and `fyre.share` URL items (`http`, `https`).
+    public nonisolated static let shareLinkAllowedURLSchemes: Set<String> = ["http", "https"]
 
     /// Allowed URL schemes for remote images such as `<AsyncImage>` (`http`, `https`).
     public nonisolated static let remoteImageAllowedURLSchemes: Set<String> = ["http", "https"]
 
+    /// Canonical font filename extension allowlist (`ttf`, `otf`, `woff2`, `ttc`).
+    public nonisolated static let allowedFontExtensions: Set<String> = ["ttf", "otf", "woff2", "ttc"]
+
+    private nonisolated static let universallyForbiddenURLSchemes: Set<String> = [
+        "javascript", "vbscript", "file", "intent", "content", "blob", "about",
+    ]
+
+    private nonisolated static let allowedImageDataMIMETypes: Set<String> = [
+        "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp", "image/avif", "image/heic", "image/heif",
+    ]
+
+    private nonisolated static let allowedFontDataMIMETypes: Set<String> = [
+        "font/ttf",
+        "font/otf",
+        "font/woff2",
+        "font/sfnt",
+        "font/collection",
+        "application/font-sfnt",
+        "application/x-font-ttf",
+        "application/x-font-truetype",
+        "application/x-font-opentype",
+        "application/vnd.ms-opentype",
+    ]
+
+    /// Returns `true` iff `raw` is a clean, allowed font file extension (`ttf`, `otf`, `woff2`, `ttc`)
+    /// with no path separators, traversal markers, dots, whitespace, or control bytes.
+    public nonisolated static func isAllowedFontExtension(_ raw: String) -> Bool {
+        sanitizedFontExtension(raw) != nil
+    }
+
+    /// Validates and lowercases a font filename extension against ``allowedFontExtensions``,
+    /// returning `nil` for empty, path-traversal, null-byte, multi-dot, or disallowed extensions.
+    public nonisolated static func sanitizedFontExtension(_ raw: String) -> String? {
+        guard !raw.isEmpty else { return nil }
+        for scalar in raw.unicodeScalars {
+            guard (scalar.value >= 0x30 && scalar.value <= 0x39)
+                || (scalar.value >= 0x41 && scalar.value <= 0x5A)
+                || (scalar.value >= 0x61 && scalar.value <= 0x7A)
+            else {
+                return nil
+            }
+        }
+        let lower = raw.lowercased()
+        return allowedFontExtensions.contains(lower) ? lower : nil
+    }
+
+    /// Returns `true` if `raw` contains ASCII control characters (`0x00...0x1F`, `0x7F`),
+    /// percent-encoded control bytes (`%00`, `%0d`, `%0a`, etc.), or backslashes (`\`, `%5c`).
+    public nonisolated static func containsURLInjectionBytes(_ raw: String) -> Bool {
+        for scalar in raw.unicodeScalars {
+            if scalar.value < 0x20 || scalar.value == 0x7F || scalar.value == 0x5C {
+                return true
+            }
+        }
+        let bytes = Array(raw.utf8)
+        var i = 0
+        while i + 2 < bytes.count {
+            if bytes[i] == 0x25 { // '%'
+                if let hi = hexNibble(bytes[i + 1]), let lo = hexNibble(bytes[i + 2]) {
+                    let decoded = (hi << 4) | lo
+                    if decoded < 0x20 || decoded == 0x7F || decoded == 0x5C {
+                        return true
+                    }
+                    i += 3
+                    continue
+                }
+            }
+            i += 1
+        }
+        return false
+    }
+
+    private nonisolated static func hexNibble(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case 0x30...0x39: return byte - 0x30
+        case 0x41...0x46: return byte - 0x41 + 10
+        case 0x61...0x66: return byte - 0x61 + 10
+        default: return nil
+        }
+    }
+
+    private nonisolated static func containsPathTraversal(_ rawPath: String) -> Bool {
+        guard !rawPath.isEmpty else { return false }
+        for piece in rawPath.split(separator: "/", omittingEmptySubsequences: false) {
+            let segment = String(piece)
+            if segment == ".." {
+                return true
+            }
+            if let decoded = segment.removingPercentEncoding {
+                if decoded == ".." || decoded.contains("/") || decoded.contains("\\") || decoded.contains("\0") {
+                    return true
+                }
+                if let doublyDecoded = decoded.removingPercentEncoding,
+                   doublyDecoded == ".." || doublyDecoded.contains("/") || doublyDecoded.contains("\\") || doublyDecoded.contains("\0")
+                {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private nonisolated static func extractExplicitScheme(from trimmed: String) -> String? {
+        guard let colonIdx = trimmed.firstIndex(of: ":") else { return nil }
+        let prefix = trimmed[..<colonIdx]
+        guard !prefix.isEmpty else { return nil }
+        var isFirst = true
+        for scalar in prefix.unicodeScalars {
+            if isFirst {
+                guard (scalar.value >= 0x41 && scalar.value <= 0x5A)
+                    || (scalar.value >= 0x61 && scalar.value <= 0x7A)
+                else {
+                    return nil
+                }
+                isFirst = false
+            } else {
+                guard (scalar.value >= 0x41 && scalar.value <= 0x5A)
+                    || (scalar.value >= 0x61 && scalar.value <= 0x7A)
+                    || (scalar.value >= 0x30 && scalar.value <= 0x39)
+                    || scalar.value == 0x2B // '+'
+                    || scalar.value == 0x2D // '-'
+                    || scalar.value == 0x2E // '.'
+                else {
+                    return nil
+                }
+            }
+        }
+        return prefix.lowercased()
+    }
+
+    private nonisolated static func extractPathForTraversalCheck(from trimmed: String, hasScheme: Bool) -> String {
+        var slice = Substring(trimmed)
+        if let qIdx = slice.firstIndex(of: "?") {
+            slice = slice[..<qIdx]
+        }
+        if let hIdx = slice.firstIndex(of: "#") {
+            slice = slice[..<hIdx]
+        }
+        if hasScheme, let colonIdx = slice.firstIndex(of: ":") {
+            let afterColon = slice[slice.index(after: colonIdx)...]
+            if afterColon.hasPrefix("//") {
+                let afterSlashes = afterColon.dropFirst(2)
+                if let pathStart = afterSlashes.firstIndex(of: "/") {
+                    return String(afterSlashes[pathStart...])
+                }
+                return ""
+            }
+            return String(afterColon)
+        }
+        return String(slice)
+    }
+
+    /// Context-aware URL sanitizer enforcing the canonical `client-spec` v1.2.0 allow/deny matrix
+    /// across `navigation`, `link`, `share`, `image`, `font`, and `deep_link`.
+    ///
+    /// Rejects all control characters (`\r`, `\n`, `\0`), percent-encoded control bytes (`%00`,
+    /// `%0d`, `%0a`), backslashes, leading-colon malformed schemes (`:javascript:`), protocol-relative
+    /// URLs (`//evil.example`), path traversal (`..`, `%2e%2e`, `%252e%252e`), dangerous schemes
+    /// (`javascript:`, `vbscript:`, `file:`, `intent:`, `content:`, `data:text/html`,
+    /// `data:image/svg+xml`), and userinfo in deep links.
+    public nonisolated static func sanitizedURL(
+        from raw: String,
+        relativeTo baseURL: URL? = nil,
+        context: FyreURLContext
+    ) -> URL? {
+        guard !containsURLInjectionBytes(raw) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: " "))
+        guard !trimmed.isEmpty else { return nil }
+
+        // Reject malformed leading colon (e.g. `:javascript:alert(1)`) and protocol-relative (`//evil`).
+        guard !trimmed.hasPrefix(":"), !trimmed.hasPrefix("//") else { return nil }
+
+        // Handle relative paths (`/relative/route`).
+        if trimmed.hasPrefix("/") {
+            guard context == .navigation || context == .link || context == .image || context == .font else {
+                return nil
+            }
+            let pathPart = extractPathForTraversalCheck(from: trimmed, hasScheme: false)
+            guard !containsPathTraversal(pathPart) else { return nil }
+            guard let parsedRelative = URL(string: trimmed, encodingInvalidCharacters: false) else {
+                return nil
+            }
+            if let baseURL {
+                guard let resolved = URL(string: trimmed, relativeTo: baseURL)?.absoluteURL else {
+                    return nil
+                }
+                return sanitizedURL(from: resolved.absoluteString, relativeTo: nil, context: context)
+            }
+            return parsedRelative
+        }
+
+        // Non-leading-slash relative URLs require a baseURL and a context that permits relative URLs.
+        guard let scheme = extractExplicitScheme(from: trimmed) else {
+            guard let baseURL,
+                  context == .navigation || context == .link || context == .image || context == .font,
+                  !trimmed.contains(":"),
+                  !containsPathTraversal(extractPathForTraversalCheck(from: trimmed, hasScheme: false)),
+                  let resolved = URL(string: trimmed, relativeTo: baseURL)?.absoluteURL
+            else {
+                return nil
+            }
+            return sanitizedURL(from: resolved.absoluteString, relativeTo: nil, context: context)
+        }
+
+        guard !universallyForbiddenURLSchemes.contains(scheme) else { return nil }
+
+        if scheme == "data" {
+            guard context == .image || context == .font else { return nil }
+            let afterScheme = trimmed.dropFirst(5) // drop "data:"
+            guard let commaIdx = afterScheme.firstIndex(of: ",") else { return nil }
+            let meta = afterScheme[..<commaIdx]
+            let payload = afterScheme[afterScheme.index(after: commaIdx)...]
+            guard !payload.isEmpty else { return nil }
+            let mediaType = meta.split(separator: ";", maxSplits: 1).first?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() ?? ""
+            let allowedMIMEs = (context == .image) ? allowedImageDataMIMETypes : allowedFontDataMIMETypes
+            guard allowedMIMEs.contains(mediaType) else { return nil }
+            return URL(string: trimmed, encodingInvalidCharacters: false)
+        }
+
+        let pathPart = extractPathForTraversalCheck(from: trimmed, hasScheme: true)
+        guard !containsPathTraversal(pathPart) else { return nil }
+
+        switch scheme {
+        case "http", "https":
+            guard let url = URL(string: trimmed, encodingInvalidCharacters: false),
+                  let components = URLComponents(url: url, resolvingAgainstBaseURL: true),
+                  let host = components.host, !host.isEmpty
+            else {
+                return nil
+            }
+            if context == .deepLink, (components.user != nil || components.password != nil) {
+                return nil
+            }
+            return url
+
+        case "fyre":
+            guard context == .navigation || context == .deepLink else { return nil }
+            guard let url = URL(string: trimmed, encodingInvalidCharacters: false),
+                  let components = URLComponents(url: url, resolvingAgainstBaseURL: true),
+                  components.user == nil,
+                  components.password == nil
+            else {
+                return nil
+            }
+            let hasHost = components.host.map { !$0.isEmpty } ?? false
+            let hasPath = !components.path.isEmpty && components.path != "/"
+            guard hasHost || hasPath else { return nil }
+            return url
+
+        case "mailto", "tel", "sms":
+            guard context == .link else { return nil }
+            guard let url = URL(string: trimmed, encodingInvalidCharacters: false) else { return nil }
+            let afterColon = trimmed.dropFirst(scheme.count + 1)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !afterColon.isEmpty else { return nil }
+            return url
+
+        default:
+            return nil
+        }
+    }
+
     /// Parses and validates a raw URL string against `allowedSchemes` without emitting diagnostics.
     ///
-    /// Rejects dangerous schemes (`file:`, `javascript:`, `data:`, etc.), schemeless URLs,
-    /// `http`/`https` URLs with empty hosts, and `mailto`/`tel`/`sms` URLs with empty payloads.
+    /// Rejects dangerous schemes (`file:`, `javascript:`, `vbscript:`, `intent:`, `content:`, `data:`),
+    /// control bytes (`\r`, `\n`, `\0`, `%00`, `%0d`, `%0a`), malformed `:javascript:`, protocol-relative
+    /// `//`, path traversal (`..`, `%2e%2e`), schemeless URLs, `http`/`https` URLs with empty hosts,
+    /// and `mailto`/`tel`/`sms` URLs with empty payloads.
     public nonisolated static func sanitizedURL(
         from raw: String,
         relativeTo baseURL: URL? = nil,
         allowedSchemes: Set<String> = FyreNode.defaultAllowedURLSchemes
     ) -> URL? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !containsURLInjectionBytes(raw) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: " "))
         guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.hasPrefix(":"), !trimmed.hasPrefix("//") else { return nil }
 
         let candidate: URL?
-        if let baseURL, let resolved = URL(string: trimmed, relativeTo: baseURL)?.absoluteURL {
-            candidate = resolved
+        if let baseURL,
+           let parsedRelative = URL(string: trimmed, encodingInvalidCharacters: false),
+           parsedRelative.scheme == nil
+        {
+            guard !containsPathTraversal(extractPathForTraversalCheck(from: trimmed, hasScheme: false)) else {
+                return nil
+            }
+            candidate = URL(string: trimmed, relativeTo: baseURL)?.absoluteURL
         } else {
-            candidate = URL(string: trimmed)
+            guard extractExplicitScheme(from: trimmed) != nil else { return nil }
+            guard !containsPathTraversal(extractPathForTraversalCheck(from: trimmed, hasScheme: true)) else {
+                return nil
+            }
+            candidate = URL(string: trimmed, encodingInvalidCharacters: false)
         }
 
         guard let url = candidate,
               let scheme = url.scheme?.lowercased(),
               !scheme.isEmpty,
+              !universallyForbiddenURLSchemes.contains(scheme),
               allowedSchemes.contains(scheme)
         else {
+            return nil
+        }
+
+        guard !containsURLInjectionBytes(url.absoluteString) else { return nil }
+        guard !containsPathTraversal(extractPathForTraversalCheck(from: url.absoluteString, hasScheme: true)) else {
             return nil
         }
 
@@ -426,7 +721,7 @@ extension FyreNode {
         safeURL(for: name, relativeTo: baseURL, allowedSchemes: Self.linkAllowedURLSchemes, session: session)
     }
 
-    /// Parses a `<ShareLink>` URL attribute using ``shareLinkAllowedURLSchemes`` (`http`, `https`, `mailto`, `tel`).
+    /// Parses a `<ShareLink>` URL attribute using ``shareLinkAllowedURLSchemes`` (`http`, `https`).
     public func safeShareURL(
         for name: String,
         relativeTo baseURL: URL? = nil,

@@ -91,7 +91,7 @@ public struct FyreView: View {
     @State private var pendingDeepLinkURL: URL?
     @State private var lastViewportSize: CGSize = .zero
     @State private var lastSafeAreaInsets: EdgeInsets = EdgeInsets()
-    @State private var keyboardInsetBottom: Double = 0
+    @State private var keyboardHeight: Double = 0
     @State private var isContentVisible: Bool = false
 
     @Namespace private var fyreNamespace
@@ -100,6 +100,7 @@ public struct FyreView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.displayScale) private var displayScale
     @Environment(\.fyreReachabilityMonitor) private var environmentReachability
@@ -238,6 +239,9 @@ public struct FyreView: View {
         .onChange(of: dynamicTypeSize) { _, _ in
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
+        .onChange(of: layoutDirection) { _, _ in
+            syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
+        }
         .onAppear {
             isContentVisible = true
             syncPreferences()
@@ -268,14 +272,14 @@ public struct FyreView: View {
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
             let inset = Self.keyboardBottomInset(from: notification)
-            if keyboardInsetBottom != inset {
-                keyboardInsetBottom = inset
+            if keyboardHeight != inset {
+                keyboardHeight = inset
                 syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            if keyboardInsetBottom != 0 {
-                keyboardInsetBottom = 0
+            if keyboardHeight != 0 {
+                keyboardHeight = 0
                 syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
             }
         }
@@ -390,13 +394,15 @@ public struct FyreView: View {
             let d = Double(value)
             return d.isFinite ? max(0, d) : 0
         }
+        let leading = safeNonNegative(safeArea.leading)
+        let trailing = safeNonNegative(safeArea.trailing)
+        let isRTL = (layoutDirection == .rightToLeft)
         let env = FyreCSSEnv(
             safeAreaTop: safeNonNegative(safeArea.top),
+            safeAreaRight: isRTL ? leading : trailing,
             safeAreaBottom: safeNonNegative(safeArea.bottom),
-            safeAreaLeading: safeNonNegative(safeArea.leading),
-            safeAreaTrailing: safeNonNegative(safeArea.trailing),
-            keyboardInsetBottom: max(0, keyboardInsetBottom),
-            preferredTextScale: FyreDynamicTypeScale.scaleFactor(for: dynamicTypeSize)
+            safeAreaLeft: isRTL ? trailing : leading,
+            keyboardHeight: max(0, keyboardHeight)
         )
         session.setCSSEnv(env)
     }

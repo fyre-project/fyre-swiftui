@@ -103,5 +103,15 @@ let package = Package(
                 "FyreNotifications",
             ]
         ),
+        .testTarget(
+            name: "FyreTCKTests",
+            dependencies: [
+                "FyreBridge",
+                "FyreSwiftUI",
+                "FyreLocation",
+                "FyreMotion",
+                "FyreNotifications",
+            ]
+        ),
     ]
 )

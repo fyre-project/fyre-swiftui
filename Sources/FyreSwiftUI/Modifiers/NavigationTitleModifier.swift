@@ -11,7 +11,7 @@ public enum NavigationTitleModifier: @unchecked Sendable {
     #if !os(iOS) && !os(macOS) && !os(tvOS) && !os(visionOS)
     case navigationTitleWithView(ViewReference)
     #endif
-    case navigationTitleWithNodeBinding(NodeBinding<Swift.String>)
+    case navigationTitleWithAttributeReference(NodeAttributeReference<Swift.String>)
 }
 
 extension NavigationTitleModifier: RuntimeViewModifier {
@@ -27,9 +27,9 @@ extension NavigationTitleModifier: RuntimeViewModifier {
             throw ModifierParseError.missingRequiredArgument(modifier: "NavigationTitleModifier", argument: "title")
         }
 
-        // Check $binding first so `$title` resolves to editable/bound navigationTitle(_ title: Binding<String>).
-        if let binding = NodeBinding<Swift.String>(syntax: titleArg.expression) {
-            self = .navigationTitleWithNodeBinding(binding)
+        // Check one-way attr(title) reference for editable navigationTitle(_ title: Binding<String>).
+        if let attrRef = NodeAttributeReference<Swift.String>(syntax: titleArg.expression) {
+            self = .navigationTitleWithAttributeReference(attrRef)
             return
         }
 
@@ -64,7 +64,7 @@ extension NavigationTitleModifier: RuntimeViewModifier {
         throw ModifierParseError.invalidArgumentValue(
             modifier: "NavigationTitleModifier",
             argument: "title",
-            reason: "could not parse '\(titleArg.expression.boundedDescription())' as a navigation title or $binding"
+            reason: "could not parse '\(titleArg.expression.boundedDescription())' as a navigation title or attr(name)"
         )
     }
 
@@ -88,9 +88,9 @@ extension NavigationTitleModifier: RuntimeViewModifier {
         case .navigationTitleWithView(let value0):
             NavigationTitleViewBody(titleView: value0, content: _content)
         #endif
-        case .navigationTitleWithNodeBinding(let binding):
+        case .navigationTitleWithAttributeReference(let attrRef):
             if #available(iOS 16.0, macOS 13.0, watchOS 9.0, tvOS 16.0, *) {
-                NavigationTitleBindingBody(binding: binding, content: _content)
+                NavigationTitleAttributeBody(attrRef: attrRef, content: _content)
             } else {
                 _content
             }
@@ -99,8 +99,8 @@ extension NavigationTitleModifier: RuntimeViewModifier {
 }
 
 @available(iOS 16.0, macOS 13.0, watchOS 9.0, tvOS 16.0, *)
-private struct NavigationTitleBindingBody<Content: View>: View {
-    let binding: NodeBinding<String>
+private struct NavigationTitleAttributeBody<Content: View>: View {
+    let attrRef: NodeAttributeReference<String>
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -115,10 +115,10 @@ private struct NavigationTitleBindingBody<Content: View>: View {
 
         if let activeNode {
             let resolvedBinding: Binding<String> = if !frozen, let activeSession {
-                binding.binding(node: activeNode, session: activeSession)
+                attrRef.inputBinding(node: activeNode, session: activeSession)
             } else {
                 Binding(
-                    get: { activeNode.attributeValue(for: binding.attributeName) ?? "" },
+                    get: { activeNode.attributeValue(for: attrRef.attributeName) ?? "" },
                     set: { _ in }
                 )
             }

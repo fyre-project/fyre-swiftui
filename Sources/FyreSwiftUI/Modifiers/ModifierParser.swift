@@ -382,20 +382,21 @@ public final class ModifierParser {
             return pass1Modifier
         }
 
-        // Legacy two-way binding compatibility (e.g. `sheet(isPresented: attr(showSheet), content: :sheet)`,
+        // One-way `attr(...)` reference support for presentation/search modifiers
+        // (e.g. `sheet(isPresented: attr(showSheet), content: :sheet)`,
         // `alert(attr(alertTitle), isPresented: attr(showAlert), actions: :actions)`):
-        // retry keeping top-level untyped `.attr(...)` arguments intact so `NodeBinding(syntax:)` binds
-        // reactively while still substituting all other `.attr(...)` arguments.
+        // retry keeping top-level untyped `.attr(...)` arguments intact so `NodeAttributeReference(syntax:)`
+        // binds downward reads cleanly while still substituting all other value `.attr(...)` arguments.
         if registry.hasAnyModifier(named: call.name) {
-            let bindingCandidateIndices = call.arguments.indices.filter { idx in
+            let attrRefCandidateIndices = call.arguments.indices.filter { idx in
                 if case .attr(_, typeHint: nil, _) = call.arguments[idx].expression {
                     return true
                 }
                 return false
             }
 
-            if !bindingCandidateIndices.isEmpty {
-                let subsets = nonEmptySubsets(of: bindingCandidateIndices)
+            if !attrRefCandidateIndices.isEmpty {
+                let subsets = nonEmptySubsets(of: attrRefCandidateIndices)
                 for keepRawIndices in subsets {
                     var attemptIssues: [ModifierResolutionIssue] = []
                     let candidateCall = substituteCall(
@@ -660,7 +661,14 @@ public final class ModifierParser {
             }
             return .member(name: trimmed)
 
-        case nil:
+        case .ident:
+            let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            let clean = trimmed.hasPrefix(".") ? String(trimmed.dropFirst()) : trimmed
+            guard !clean.isEmpty else { return nil }
+            return .member(name: clean)
+
+        case .any, nil:
             let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
             switch trimmed {
             case "true":
@@ -792,10 +800,43 @@ public final class ModifierParser {
 
 // MARK: - Modifier Collection (ViewModifier)
 
+/// Concrete, zero-`AnyView` visual modifier layer applied unconditionally on `ModifierCollection`
+/// so adding, updating, or removing common visual/animation modifiers (`opacity`, `scaleEffect`,
+/// `rotationEffect`, `offset`, `blur`, `zIndex`) preserves SwiftUI structural view identity
+/// (`@State`, `@FocusState`, scroll position, and animations) without flipping `_ConditionalContent`.
+private struct FyreFastStyleLayer: ViewModifier, Sendable, Equatable {
+    var opacity: Double = 1.0
+    var scaleX: CGFloat = 1.0
+    var scaleY: CGFloat = 1.0
+    var scaleAnchor: UnitPoint = .center
+    var rotationDegrees: Double = 0.0
+    var rotationAnchor: UnitPoint = .center
+    var offsetX: CGFloat = 0.0
+    var offsetY: CGFloat = 0.0
+    var blurRadius: CGFloat = 0.0
+    var blurOpaque: Bool = false
+    var zIndex: Double = 0.0
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(opacity)
+            .scaleEffect(x: scaleX, y: scaleY, anchor: scaleAnchor)
+            .rotationEffect(.degrees(rotationDegrees), anchor: rotationAnchor)
+            .offset(x: offsetX, y: offsetY)
+            .blur(radius: blurRadius, opaque: blurOpaque)
+            .zIndex(zIndex)
+    }
+}
+
 public struct ModifierCollection: ViewModifier, Sendable {
     /// Shared empty collection so views can apply `.modifier(parsed?.allAsViewModifiers ?? .empty)`
     /// unconditionally without introducing extra conditional structural branches.
     public nonisolated static let empty = ModifierCollection()
+
+    /// Maximum number of concrete modifiers opened inside a single CPS existential chain
+    /// before folding into one `AnyView` boundary (bounding stack depth while eliminating
+    /// per-modifier `AnyView` wrapping).
+    private nonisolated static let cpsChunkSize = 8
 
     public var modifiers: [AnyRuntimeViewModifier]
 
@@ -805,19 +846,136 @@ public struct ModifierCollection: ViewModifier, Sendable {
 
     @ViewBuilder
     public func body(content: Content) -> some View {
-        if modifiers.isEmpty {
-            content
+        let decomposed = Self.decompose(modifiers)
+        if decomposed.dynamic.isEmpty {
+            content.modifier(decomposed.fast)
         } else {
-            applyAll(to: content)
+            Self.applyDynamic(decomposed.dynamic, to: content)
+                .modifier(decomposed.fast)
         }
     }
 
-    private func applyAll(to content: Content) -> AnyView {
-        var current = modifiers[0].apply(to: content)
-        for index in 1..<modifiers.count {
-            current = modifiers[index].apply(to: current)
+    /// Splits `modifiers` into an order-exact dynamic prefix and a trailing concrete
+    /// ``FyreFastStyleLayer`` so common visual diffs never allocate `AnyView` or reset
+    /// SwiftUI view identity.
+    private static func decompose(
+        _ modifiers: [AnyRuntimeViewModifier]
+    ) -> (dynamic: ArraySlice<AnyRuntimeViewModifier>, fast: FyreFastStyleLayer) {
+        guard !modifiers.isEmpty else {
+            return (modifiers[0..<0], FyreFastStyleLayer())
+        }
+
+        // Scan backward collecting trailing fast-layer modifiers whose canonical rank
+        // is strictly decreasing as we move right-to-left (i.e. strictly increasing left-to-right),
+        // guaranteeing 100% identical SwiftUI application order.
+        var fast = FyreFastStyleLayer()
+        var nextAllowedMaxRank = Int.max
+        var splitIndex = modifiers.count
+
+        var idx = modifiers.count - 1
+        while idx >= 0 {
+            let candidate = modifiers[idx].modifier
+            guard let rank = fastRank(for: candidate), rank < nextAllowedMaxRank else {
+                break
+            }
+            applyToFastLayer(candidate, into: &fast)
+            nextAllowedMaxRank = rank
+            splitIndex = idx
+            idx -= 1
+        }
+
+        return (modifiers[0..<splitIndex], fast)
+    }
+
+    private static func fastRank(for modifier: any RuntimeViewModifier) -> Int? {
+        if modifier is OpacityModifier { return 0 }
+        if modifier is ScaleEffectModifier { return 1 }
+        if modifier is RotationEffectModifier { return 2 }
+        if let offset = modifier as? OffsetModifier {
+            #if os(visionOS)
+            if case .offset3D = offset { return nil }
+            #endif
+            return 3
+        }
+        if modifier is BlurModifier { return 4 }
+        if modifier is ZIndexModifier { return 5 }
+        return nil
+    }
+
+    private static func applyToFastLayer(_ modifier: any RuntimeViewModifier, into layer: inout FyreFastStyleLayer) {
+        if let opacityMod = modifier as? OpacityModifier, case .opacity(let value) = opacityMod {
+            layer.opacity = value
+        } else if let scaleMod = modifier as? ScaleEffectModifier {
+            switch scaleMod {
+            case .scaleEffectWithCoreFoundationCGSizeSwiftUICoreUnitPoint(let size, let anchor):
+                layer.scaleX = size.width
+                layer.scaleY = size.height
+                layer.scaleAnchor = anchor
+            case .scaleEffectWithCoreFoundationCGFloatSwiftUICoreUnitPoint(let s, let anchor):
+                layer.scaleX = s
+                layer.scaleY = s
+                layer.scaleAnchor = anchor
+            case .scaleEffectWithCoreFoundationCGFloatCoreFoundationCGFloatSwiftUICoreUnitPoint(let x, let y, let anchor):
+                layer.scaleX = x
+                layer.scaleY = y
+                layer.scaleAnchor = anchor
+            }
+        } else if let rotMod = modifier as? RotationEffectModifier, case .rotationEffect(let angle, let anchor) = rotMod {
+            layer.rotationDegrees = angle.degrees
+            layer.rotationAnchor = anchor
+        } else if let offsetMod = modifier as? OffsetModifier {
+            switch offsetMod {
+            case .offsetWithCoreFoundationCGSize(let size):
+                layer.offsetX = size.width
+                layer.offsetY = size.height
+            case .offsetWithCoreFoundationCGFloatCoreFoundationCGFloat(let x, let y):
+                layer.offsetX = x
+                layer.offsetY = y
+            #if os(visionOS)
+            case .offset3D:
+                break
+            #endif
+            }
+        } else if let blurMod = modifier as? BlurModifier, case .blur(let radius, let opaque) = blurMod {
+            layer.blurRadius = radius
+            layer.blurOpaque = opaque
+        } else if let zMod = modifier as? ZIndexModifier, case .zIndex(let value) = zMod {
+            layer.zIndex = value
+        }
+    }
+
+    @MainActor
+    private static func applyDynamic(
+        _ slice: ArraySlice<AnyRuntimeViewModifier>,
+        to content: Content
+    ) -> AnyView {
+        var cursor = slice.startIndex
+        let end = slice.endIndex
+        let firstEnd = min(cursor + cpsChunkSize, end)
+        var current = applyCPSChunk(slice, index: cursor, endIndex: firstEnd, to: content)
+        cursor = firstEnd
+        while cursor < end {
+            let nextEnd = min(cursor + cpsChunkSize, end)
+            current = applyCPSChunk(slice, index: cursor, endIndex: nextEnd, to: current)
+            cursor = nextEnd
         }
         return current
+    }
+
+    /// Opens up to `cpsChunkSize` existential modifiers via Continuation-Passing Style so
+    /// the entire chunk composes as concrete `ModifiedContent` types inside ONE single `AnyView`
+    /// rather than wrapping every modifier in its own `AnyView`.
+    @MainActor
+    fileprivate static func applyCPSChunk<V: View>(
+        _ slice: ArraySlice<AnyRuntimeViewModifier>,
+        index: Int,
+        endIndex: Int,
+        to view: V
+    ) -> AnyView {
+        guard index < endIndex else {
+            return AnyView(view)
+        }
+        return slice[index].applyChained(to: view, slice: slice, nextIndex: index + 1, endIndex: endIndex)
     }
 }
 
@@ -844,6 +1002,21 @@ public struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
     func apply<V: View>(to view: V) -> AnyView {
         func open<M: RuntimeViewModifier>(_ concrete: M) -> AnyView {
             AnyView(view.modifier(concrete))
+        }
+        return open(modifier)
+    }
+
+    /// Opens the existential `RuntimeViewModifier` and forwards the concrete `ModifiedContent`
+    /// directly into the next modifier in the chunk before erasing once at chunk end.
+    @MainActor
+    func applyChained<V: View>(
+        to view: V,
+        slice: ArraySlice<AnyRuntimeViewModifier>,
+        nextIndex: Int,
+        endIndex: Int
+    ) -> AnyView {
+        func open<M: RuntimeViewModifier>(_ concrete: M) -> AnyView {
+            ModifierCollection.applyCPSChunk(slice, index: nextIndex, endIndex: endIndex, to: view.modifier(concrete))
         }
         return open(modifier)
     }

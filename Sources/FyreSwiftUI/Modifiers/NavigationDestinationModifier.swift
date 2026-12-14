@@ -15,22 +15,22 @@ import FyreBridge
 /// </list>
 /// ```
 ///
-/// ## Usage with isPresented binding
+/// ## Usage with isPresented attribute read
 /// ```html
-/// <vstack
+/// <VStack
 ///     showDetail="false"
-///     modifiers="navigationDestination(isPresented: $showDetail, destination: detailView)"
+///     style="navigationDestination(isPresented: attr(showDetail), destination: :detailView)"
 /// >
-///     <group template="detailView">
-///         <text>Detail Content</text>
-///     </group>
-/// </vstack>
+///     <Group template="detailView">
+///         <Text>Detail Content</Text>
+///     </Group>
+/// </VStack>
 /// ```
 public enum NavigationDestinationModifier: @unchecked Sendable {
     /// Value-based navigation destination (for use with NavigationLink value="...")
     case forValue(identifier: String, destination: ViewReference)
-    /// Boolean binding-based navigation destination
-    case isPresented(NodeBinding<Bool>, destination: ViewReference)
+    /// Boolean attribute-driven navigation destination
+    case isPresented(NodeAttributeReference<Bool>, destination: ViewReference)
 }
 
 extension NavigationDestinationModifier: RuntimeViewModifier {
@@ -39,11 +39,11 @@ extension NavigationDestinationModifier: RuntimeViewModifier {
     public init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
-        // Try parsing .navigationDestination(isPresented: $showDetail, destination: detailView)
+        // Try parsing .navigationDestination(isPresented: attr(showDetail), destination: :detailView)
         do {
             try syntax.validateArguments(allowedLabels: ["isPresented", "destination"], maxUnlabeled: 0, modifier: "NavigationDestinationModifier")
             guard let isPresentedArg = syntax.argument(named: "isPresented"),
-                  let isPresented = NodeBinding<Bool>(syntax: isPresentedArg.expression) else {
+                  let isPresented = NodeAttributeReference<Bool>(syntax: isPresentedArg.expression) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "NavigationDestinationModifier", argument: "isPresented")
             }
             guard let destinationArg = syntax.argument(named: "destination"),
@@ -154,7 +154,7 @@ private struct NavigationDestinationForValueBody<Content: View>: View {
 
 /// Helper view for isPresented-based navigation destination
 private struct NavigationDestinationIsPresentedBody<Content: View>: View {
-    let isPresented: NodeBinding<Bool>
+    let isPresented: NodeAttributeReference<Bool>
     let destination: ViewReference
     let content: Content
 
@@ -177,7 +177,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
                 namespace: activeNamespace,
                 isFrozenSnapshot: frozen
             )
-            let binding = frozen ? .constant(false) : isPresented.binding(node: activeNode, session: activeSession)
+            let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
             content.navigationDestination(isPresented: binding) {
                 destination
                     .environment(\.fyreStackAxis, nil)

@@ -28,10 +28,10 @@ public enum ShowcaseFixtures {
 
     public static func previewURL(path: String) -> URL {
         var components = URLComponents()
-        components.scheme = "fyre"
-        components.host = "showcase"
+        components.scheme = "https"
+        components.host = "showcase.fyre.local"
         components.path = path.hasPrefix("/") ? path : "/\(path)"
-        return components.url ?? URL(fileURLWithPath: path)
+        return components.url ?? URL(string: "https://showcase.fyre.local/")!
     }
 
     // MARK: - Platform-Selected Active VML

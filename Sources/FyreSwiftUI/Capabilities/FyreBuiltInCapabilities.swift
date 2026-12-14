@@ -483,10 +483,19 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
     }
 
     public func share(title: String?, text: String?, url: URL?) async -> Bool {
-        await shareHandler(title, text, url)
+        if let url {
+            guard FyreNode.sanitizedURL(from: url.absoluteString, context: .share) != nil else {
+                FyreLoggers.engine.warning(
+                    "Rejected disallowed URL scheme in FyreShareProvider: '\(url.scheme ?? "<none>", privacy: .public)'"
+                )
+                return false
+            }
+        }
+        return await shareHandler(title, text, url)
     }
 
     /// Assembles normalized non-empty share items from `title`, `text`, and `url`.
+    /// Rejects any non-`http`/`https` URL (such as `file://` or `javascript:`).
     public static func buildShareItems(title: String?, text: String?, url: URL?) -> [Any] {
         var items: [Any] = []
         let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -500,8 +509,8 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
             items.append(trimmedTitle)
         }
 
-        if let url {
-            items.append(url)
+        if let url, let safeURL = FyreNode.sanitizedURL(from: url.absoluteString, context: .share) {
+            items.append(safeURL)
         }
         return items
     }
@@ -528,7 +537,8 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
         picker.show(relativeTo: anchorRect, of: contentView, preferredEdge: .minY)
         return true
         #elseif os(iOS) || os(visionOS)
-        guard let scene = UIApplication.shared.connectedScenes
+        guard !Task.isCancelled,
+              let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive }),
               let rootVC = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController
@@ -540,25 +550,76 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
         while let next = presenter.presentedViewController {
             presenter = next
         }
-        return await withCheckedContinuation { continuation in
-            let activityVC = UIActivityViewController(activityItems: items, applicationActivities: nil)
-            if let popover = activityVC.popoverPresentationController {
-                popover.sourceView = presenter.view
-                popover.sourceRect = CGRect(
-                    x: presenter.view.bounds.midX,
-                    y: presenter.view.bounds.midY,
-                    width: 1,
-                    height: 1
-                )
-                popover.permittedArrowDirections = []
+        guard presenter.viewIfLoaded?.window != nil,
+              !presenter.isBeingDismissed,
+              !presenter.isBeingPresented,
+              presenter.presentedViewController == nil
+        else {
+            return false
+        }
+
+        final class ShareCompletionGate: @unchecked Sendable {
+            private var continuation: CheckedContinuation<Bool, Never>?
+            private var finished = false
+
+            @MainActor
+            func install(_ continuation: CheckedContinuation<Bool, Never>) -> Bool {
+                if finished {
+                    continuation.resume(returning: false)
+                    return false
+                }
+                self.continuation = continuation
+                return true
             }
-            var resumed = false
-            activityVC.completionWithItemsHandler = { _, completed, _, _ in
-                guard !resumed else { return }
-                resumed = true
-                continuation.resume(returning: completed)
+
+            @MainActor
+            func finish(_ result: Bool) {
+                guard !finished else { return }
+                finished = true
+                let cont = continuation
+                continuation = nil
+                cont?.resume(returning: result)
             }
-            presenter.present(activityVC, animated: true)
+        }
+
+        let gate = ShareCompletionGate()
+        let activityVC = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let popover = activityVC.popoverPresentationController {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(
+                x: presenter.view.bounds.midX,
+                y: presenter.view.bounds.midY,
+                width: 1,
+                height: 1
+            )
+            popover.permittedArrowDirections = []
+        }
+
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard gate.install(continuation) else { return }
+                activityVC.completionWithItemsHandler = { _, completed, _, _ in
+                    Task { @MainActor in
+                        gate.finish(completed)
+                    }
+                }
+                presenter.present(activityVC, animated: true) {
+                    // Guard against UIKit silently refusing presentation (which never calls completionWithItemsHandler).
+                    if activityVC.presentingViewController == nil {
+                        gate.finish(false)
+                    }
+                }
+                if presenter.presentedViewController !== activityVC && !activityVC.isBeingPresented {
+                    gate.finish(false)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in
+                if activityVC.presentingViewController != nil {
+                    activityVC.dismiss(animated: false)
+                }
+                gate.finish(false)
+            }
         }
         #else
         return false

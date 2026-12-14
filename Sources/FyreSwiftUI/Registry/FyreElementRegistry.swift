@@ -44,6 +44,14 @@ public final class FyreElementRegistry {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "Registry")
     private static let maxLoggedViewErrors = 256
 
+    /// The 9 exact lowercase VML 2.1.0 reserved document envelope tags (`vml`, `head`, `body`,
+    /// `title`, `meta`, `link`, `script`, `style`, `template`) that dialect registries MUST NOT
+    /// shadow (`client-spec` v1.2.0). PascalCase component tags such as `<Link>` and `<Title>`
+    /// remain completely valid and distinct.
+    public static let reservedEnvelopeTags: Set<String> = [
+        "vml", "head", "body", "title", "meta", "link", "script", "style", "template",
+    ]
+
     public typealias ViewBuilderClosure = @MainActor (FyreNode) -> AnyView
     public typealias ThrowingViewBuilderClosure = @MainActor (FyreNode) throws -> AnyView
     public typealias ViewModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeViewModifier
@@ -92,6 +100,8 @@ public final class FyreElementRegistry {
 
     /// Registers a throwing view builder closure for an exact case-sensitive tag name.
     ///
+    /// Rejects the 9 exact lowercase reserved VML envelope tags (`reservedEnvelopeTags`) with
+    /// diagnostic `FYRE-TAG-004` while allowing PascalCase component tags (`<Link>`, `<Title>`).
     /// Any error thrown during view construction is caught centrally by ``renderView(for:onError:)``
     /// so malformed markup or add-on errors degrade gracefully without crashing the app.
     public func registerThrowingView(
@@ -100,6 +110,16 @@ public final class FyreElementRegistry {
         descriptor: FyreElementDescriptor? = nil,
         builder: @escaping ThrowingViewBuilderClosure
     ) {
+        if Self.reservedEnvelopeTags.contains(tagName) {
+            FyreDiagnostics.emit(
+                severity: .error,
+                category: .tag,
+                code: "FYRE-TAG-004",
+                message: "Rejected registration of reserved lowercase VML envelope tag '<\(tagName)>'.",
+                hint: "Use a PascalCase component tag name (such as '<Link>' or '<Title>') instead of shadowing reserved lowercase VML envelope tags."
+            )
+            return
+        }
         viewBuilders[tagName] = builder
         lowercasedViewTags[tagName.lowercased()] = tagName
         if contextSpecificModifiers {

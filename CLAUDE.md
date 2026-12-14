@@ -209,12 +209,14 @@ Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `Asy
 <Circle style="trim(from: 0, to: 0.72).stroke(.blue, lineWidth: 10).rotationEffect(.degrees(-90)).frame(width: 110, height: 110)" />
 ```
 
-## Modifier Bindings (`NodeBinding`)
+## Unidirectional Attribute Reads (`NodeAttributeReference`)
 
-Modifiers accepting SwiftUI `Binding<T>` parameters (such as `alert(isPresented:)`, `sheet(isPresented:)`, `confirmationDialog(isPresented:)`, `popover(isPresented:)`) use `NodeBinding<Value>` parsed from `$identifier` syntax:
+Fyre enforces strict unidirectional data flow (`client-spec` v1.2.0 §7.4). Two-way `$`-prefixed bindings and client-side DOM attribute mutations are forbidden (`FYRE-MOD-004`).
+
+Modifiers whose underlying SwiftUI API accepts a `Binding<T>` (such as `alert(isPresented:)`, `sheet(isPresented:)`, `confirmationDialog(isPresented:)`, `popover(isPresented:)`, `searchable(text:)`) use `NodeAttributeReference<Value>` parsed from one-way `attr(name)` syntax:
 
 ```xml
-<VStack style='alert("Delete Item?", isPresented: $showDeleteAlert, actions: alertActions)'>
+<VStack style='alert("Delete Item?", isPresented: attr(showDeleteAlert), actions: :alertActions)'>
     <Button template="alertActions" role="destructive">
         <Text>Delete</Text>
     </Button>
@@ -224,8 +226,8 @@ Modifiers accepting SwiftUI `Binding<T>` parameters (such as `alert(isPresented:
 </VStack>
 ```
 
-- `$showDeleteAlert` parses into `NodeBinding<Bool>(attributeName: "showDeleteAlert")` with `eventName == "showDeleteAlertChanged"`.
-- At runtime, resolve via `isPresented.binding(node: node, session: session)` which reads from `node.attributes` and calls `session.updateBinding(...)` on writes.
+- `attr(showDeleteAlert)` parses into `NodeAttributeReference<Bool>(attributeName: "showDeleteAlert")`.
+- At runtime, resolve via `isPresented.presentationBinding(node: node, session: session)` (or `.inputBinding` / `.changeBinding`) which reads downward from `node.attributes` and dispatches standard upward DOM `CustomEvent`s (`"dismiss"`, `"input"`, `"change"`) without ever mutating `node.attributes` locally.
 
 ## Event-Dispatching Modifiers
 

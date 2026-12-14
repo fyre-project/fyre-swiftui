@@ -1,22 +1,19 @@
 import SwiftUI
 import FyreBridge
 
-/// Full screen cover presentation modifier using NodeBinding for `$identifier` syntax.
+/// Full screen cover presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// ## Usage
 /// ```html
-/// <vstack modifiers='fullScreenCover(isPresented: $showCover, content: coverContent)'>
-///     <text template="coverContent">Full Screen Content</text>
-///     <button>
-///         <text template="label">Show Cover</text>
-///     </button>
-/// </vstack>
+/// <VStack style='fullScreenCover(isPresented: attr(showCover), content: :coverContent)'>
+///     <Text template="coverContent">Full Screen Content</Text>
+/// </VStack>
 /// ```
 ///
-/// - Note: Only available on iOS/tvOS/watchOS. On macOS, this modifier has no effect.
+/// - Note: Only available on iOS/tvOS/watchOS. On macOS, falls back to `.sheet`.
 @MainActor
 public enum FullScreenCoverModifier: @unchecked Sendable {
-    case isPresented(isPresented: NodeBinding<Bool>, content: ViewReference)
+    case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
 }
 
 extension FullScreenCoverModifier: RuntimeViewModifier {
@@ -24,7 +21,7 @@ extension FullScreenCoverModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["isPresented", "content"], maxUnlabeled: 0, modifier: "FullScreenCoverModifier")
-        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeBinding<Bool>(syntax: $0.expression) }) else {
+        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FullScreenCoverModifier", argument: "isPresented")
         }
         guard let content = syntax.argument(named: "content").flatMap({ ViewReference(syntax: $0.expression) }) else {
@@ -62,7 +59,7 @@ private struct FullScreenCoverModifierBody: View {
             switch modifier {
             case .isPresented(let isPresented, let coverContent):
                 #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-                content.fullScreenCover(isPresented: isPresented.binding(node: activeNode, session: activeSession)) {
+                content.fullScreenCover(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
                     coverContent
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
@@ -72,7 +69,7 @@ private struct FullScreenCoverModifierBody: View {
                 }
                 #else
                 // fullScreenCover is not available on macOS, fall back to sheet
-                content.sheet(isPresented: isPresented.binding(node: activeNode, session: activeSession)) {
+                content.sheet(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
                     coverContent
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)

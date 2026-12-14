@@ -140,7 +140,7 @@ struct List: View {
                 SwiftUI.List {
                     FyreDynamicListRows(
                         ownerNode: node,
-                        items: FyreNode.disambiguatedChildren(node.renderableNonTemplateChildren()),
+                        items: node.disambiguatedRenderableNonTemplateChildren(),
                         session: session,
                         fyreContext: fyreContext,
                         isFrozenSnapshot: isFrozenSnapshot,
@@ -194,7 +194,7 @@ struct List: View {
     private var selectableListRows: some View {
         FyreDynamicListRows(
             ownerNode: node,
-            items: FyreNode.disambiguatedChildren(node.renderableNonTemplateChildren()),
+            items: node.disambiguatedRenderableNonTemplateChildren(),
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot,

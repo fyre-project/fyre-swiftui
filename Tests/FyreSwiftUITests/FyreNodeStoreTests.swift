@@ -329,8 +329,8 @@ struct FyreNodeStoreTests {
         #expect(store.node(for: 60) == nil)
     }
 
-    @Test("insertSubtree with existing node ID evicts stale subtree and prevents duplicate children")
-    func insertSubtreeWithExistingIDEvictsStaleSubtreeBeforeReinserting() throws {
+    @Test("insertSubtree with colliding live node ID rejects entire batch atomically without mutating live store")
+    func insertSubtreeWithExistingIDRejectsBatchAtomically() throws {
         let geometry = GeometrySnapshot()
         let store = FyreNodeStore(geometry: geometry)
         #expect(
@@ -340,24 +340,51 @@ struct FyreNodeStoreTests {
         )
         geometry.updateNode(4, frame: FyreRect(x: 0, y: 0, width: 40, height: 20), isRendered: true)
 
-        let replacement = FyreSubtreeNode(
+        let colliding = FyreSubtreeNode(
             id: 3,
             kind: .element,
             tagName: "Text",
             attributes: ["id": "replaced"],
             children: [FyreSubtreeNode(id: 70, kind: .text, textValue: "Replaced")]
         )
-        #expect(
-            store.apply(
-                RenderCommit(
-                    tabID: 1,
-                    sequence: 2,
-                    ops: [.insertSubtree(parentID: 2, previousSiblingID: 5, node: replacement)]
-                )
-            ) == .applied
+        let result = store.apply(
+            RenderCommit(
+                tabID: 1,
+                sequence: 2,
+                ops: [
+                    .setAttribute(nodeID: 2, name: "staged", value: "must-rollback"),
+                    .insertSubtree(parentID: 2, previousSiblingID: 5, node: colliding),
+                ]
+            )
         )
+        if case .invalidBatch = result {
+            // expected
+        } else {
+            Issue.record("Expected .invalidBatch for colliding live node ID, got \(result)")
+        }
 
+        // Entire batch rolled back: sequence stays 1, staged attribute not applied, live tree intact.
+        #expect(store.lastSequence == 1)
         let vstack = try #require(store.node(for: 2))
+        #expect(vstack.attributeValue(for: "staged") == nil)
+        #expect(vstack.children.map(\.id) == [3, 5])
+        #expect(store.node(for: 4) != nil)
+        #expect(geometry.layoutBox(for: 4) != nil)
+        #expect(store.node(for: 70) == nil)
+        #expect(store.nodeCount == 6)
+
+        // Explicit removeNode followed by insertSubtree reusing the removed ID in the same batch succeeds.
+        let replaceAfterRemove = store.apply(
+            RenderCommit(
+                tabID: 1,
+                sequence: 2,
+                ops: [
+                    .removeNode(nodeID: 3),
+                    .insertSubtree(parentID: 2, previousSiblingID: 5, node: colliding),
+                ]
+            )
+        )
+        #expect(replaceAfterRemove == .applied)
         #expect(vstack.children.map(\.id) == [5, 3])
         #expect(store.node(for: 4) == nil)
         #expect(geometry.layoutBox(for: 4) == nil)
@@ -657,15 +684,15 @@ struct FyreNodeStoreTests {
         #expect(try #require(store.node(for: 4)).textValue == "First")
         #expect(try #require(store.node(for: 3)).attributeValue(for: "corrupted") == nil)
 
-        // Duplicate / stale sequence: expected 2, received 1.
-        let duplicateGap = store.apply(
+        // Duplicate sequence (== lastSequence) is ignored idempotently without mutation.
+        let duplicateResult = store.apply(
             RenderCommit(
                 tabID: 1,
                 sequence: 1,
                 ops: [.removeNode(nodeID: 3)]
             )
         )
-        #expect(duplicateGap == .sequenceGap(expected: 2, received: 1))
+        #expect(duplicateResult == .ignoredDuplicate)
         #expect(store.lastSequence == 1)
         #expect(store.node(for: 3) != nil)
     }
@@ -931,7 +958,7 @@ struct FyreNodeStoreTests {
 
     // MARK: - Subtree Collision, Cycle, Stale Reset & Control Sync Regressions
 
-    @Test("insertSubtree rejects self re-insertion, ancestor re-insertion, and duplicate IDs inside subtree")
+    @Test("insertSubtree rejects self re-insertion, ancestor re-insertion, and duplicate IDs inside subtree atomically")
     func insertSubtreeRejectsCyclesAndInternalDuplicateIDs() throws {
         let store = FyreNodeStore()
         #expect(
@@ -941,32 +968,46 @@ struct FyreNodeStoreTests {
         )
         #expect(store.nodeCount == 6)
 
-        // 1. Self re-insertion (subtree root ID == parentID 2) is rejected.
+        // 1. Self re-insertion (subtree root ID == parentID 2) fails entire batch atomically.
         let selfCycle = FyreSubtreeNode(id: 2, kind: .element, tagName: "VStack")
-        #expect(
-            store.apply(
-                RenderCommit(tabID: 1, sequence: 2, ops: [.insertSubtree(parentID: 2, previousSiblingID: nil, node: selfCycle)])
-            ) == .applied
-        )
+        if case .invalidBatch = store.apply(
+            RenderCommit(tabID: 1, sequence: 2, ops: [
+                .setAttribute(nodeID: 2, name: "k", value: "v"),
+                .insertSubtree(parentID: 2, previousSiblingID: nil, node: selfCycle),
+            ])
+        ) {
+            // expected
+        } else {
+            Issue.record("Expected .invalidBatch for self re-insertion")
+        }
+        #expect(store.lastSequence == 1)
         #expect(store.nodeCount == 6)
+        #expect(store.node(for: 2)?.attributeValue(for: "k") == nil)
         #expect(store.node(for: 2)?.children.map(\.id) == [3, 5])
 
-        // 2. Ancestor re-insertion (inserting document root 1 or VStack 2 under child 3) is rejected.
+        // 2. Ancestor re-insertion (inserting VStack 2 under child 3) fails entire batch atomically.
         let ancestorCycle = FyreSubtreeNode(
             id: 90,
             kind: .element,
             tagName: "HStack",
             children: [FyreSubtreeNode(id: 2, kind: .element, tagName: "VStack")]
         )
-        #expect(
-            store.apply(
-                RenderCommit(tabID: 1, sequence: 3, ops: [.insertSubtree(parentID: 3, previousSiblingID: nil, node: ancestorCycle)])
-            ) == .applied
-        )
+        if case .invalidBatch = store.apply(
+            RenderCommit(tabID: 1, sequence: 2, ops: [
+                .setAttribute(nodeID: 3, name: "k", value: "v"),
+                .insertSubtree(parentID: 3, previousSiblingID: nil, node: ancestorCycle),
+            ])
+        ) {
+            // expected
+        } else {
+            Issue.record("Expected .invalidBatch for ancestor cycle")
+        }
+        #expect(store.lastSequence == 1)
+        #expect(store.node(for: 3)?.attributeValue(for: "k") == nil)
         #expect(store.node(for: 90) == nil)
         #expect(store.nodeCount == 6)
 
-        // 3. Duplicate node IDs inside the inserted subtree itself are rejected.
+        // 3. Duplicate node IDs inside the inserted subtree fail entire batch atomically.
         let dupInternal = FyreSubtreeNode(
             id: 95,
             kind: .element,
@@ -976,18 +1017,25 @@ struct FyreNodeStoreTests {
                 FyreSubtreeNode(id: 96, kind: .element, tagName: "Text"),
             ]
         )
-        #expect(
-            store.apply(
-                RenderCommit(tabID: 1, sequence: 4, ops: [.insertSubtree(parentID: 2, previousSiblingID: nil, node: dupInternal)])
-            ) == .applied
-        )
+        if case .invalidBatch = store.apply(
+            RenderCommit(tabID: 1, sequence: 2, ops: [
+                .setAttribute(nodeID: 2, name: "k", value: "v"),
+                .insertSubtree(parentID: 2, previousSiblingID: nil, node: dupInternal),
+            ])
+        ) {
+            // expected
+        } else {
+            Issue.record("Expected .invalidBatch for intra-subtree duplicate IDs")
+        }
+        #expect(store.lastSequence == 1)
+        #expect(store.node(for: 2)?.attributeValue(for: "k") == nil)
         #expect(store.node(for: 95) == nil)
         #expect(store.node(for: 96) == nil)
         #expect(store.nodeCount == 6)
     }
 
-    @Test("insertSubtree evicts colliding descendant IDs and preserves anchor when previousSiblingID is evicted")
-    func insertSubtreeEvictsDescendantCollisionsAndPreservesAnchor() throws {
+    @Test("insertSubtree rejects colliding descendant IDs atomically without mutating live tree")
+    func insertSubtreeRejectsDescendantCollisionsAtomically() throws {
         let store = FyreNodeStore()
         #expect(
             store.apply(
@@ -1008,32 +1056,37 @@ struct FyreNodeStoreTests {
         let vstack = try #require(store.node(for: 2))
         #expect(vstack.children.map(\.id) == [3, 5, 7])
 
-        // Replace node 5 with a subtree that also collides with node 4 (a descendant of node 3),
-        // using previousSiblingID: 5 (which itself is evicted). Anchor must fall back to node 3 -> [3, 5, 7].
-        let replacement = FyreSubtreeNode(
-            id: 5,
+        // Attempting to insert a subtree containing live descendant ID 4 must fail atomically.
+        let collidingDescendant = FyreSubtreeNode(
+            id: 80,
             kind: .element,
             tagName: "HStack",
-            children: [FyreSubtreeNode(id: 4, kind: .text, textValue: "Moved Leaf")]
+            children: [FyreSubtreeNode(id: 4, kind: .text, textValue: "Colliding Leaf")]
         )
-        #expect(
-            store.apply(
-                RenderCommit(
-                    tabID: 1,
-                    sequence: 3,
-                    ops: [.insertSubtree(parentID: 2, previousSiblingID: 5, node: replacement)]
-                )
-            ) == .applied
-        )
+        if case .invalidBatch = store.apply(
+            RenderCommit(
+                tabID: 1,
+                sequence: 3,
+                ops: [
+                    .setAttribute(nodeID: 7, name: "mutated", value: "true"),
+                    .insertSubtree(parentID: 2, previousSiblingID: 5, node: collidingDescendant),
+                ]
+            )
+        ) {
+            // expected
+        } else {
+            Issue.record("Expected .invalidBatch for colliding descendant ID")
+        }
 
+        #expect(store.lastSequence == 2)
         #expect(vstack.children.map(\.id) == [3, 5, 7])
-        #expect(store.node(for: 3)?.children.isEmpty == true)
-        #expect(store.node(for: 4)?.parent === store.node(for: 5))
-        #expect(store.node(for: 4)?.textValue == "Moved Leaf")
-        #expect(store.node(for: 6) == nil)
+        #expect(store.node(for: 7)?.attributeValue(for: "mutated") == nil)
+        #expect(store.node(for: 80) == nil)
+        #expect(store.node(for: 4)?.parent === store.node(for: 3))
+        #expect(store.node(for: 4)?.textValue == "First")
     }
 
-    @Test("Stale resetDocument commits with sequence <= lastSequence are rejected without mutating store")
+    @Test("Duplicate resetDocument is ignored idempotently while strictly stale resetDocument is rejected")
     func staleResetDocumentRejected() throws {
         let store = FyreNodeStore()
         #expect(
@@ -1048,10 +1101,10 @@ struct FyreNodeStoreTests {
         )
 
         let staleRoot = FyreSubtreeNode(id: 999, kind: .document)
-        let staleEqual = store.apply(
+        let duplicateEqual = store.apply(
             RenderCommit(tabID: 1, sequence: 2, ops: [.resetDocument(root: staleRoot)])
         )
-        #expect(staleEqual == .sequenceGap(expected: 3, received: 2))
+        #expect(duplicateEqual == .ignoredDuplicate)
         #expect(store.root?.id == 1)
         #expect(store.node(for: 4)?.textValue == "Current")
 
@@ -1063,7 +1116,7 @@ struct FyreNodeStoreTests {
     }
 
     @Test("setAttribute and removeAttribute synchronize controlState on form controls")
-    func attributeMutationsSynchronizeControlState() throws {
+    func setAttributeAndRemoveAttributeSynchronizeControlState() throws {
         let store = FyreNodeStore()
         let controlsRoot = FyreSubtreeNode(
             id: 1,
@@ -1175,8 +1228,8 @@ struct FyreNodeStoreTests {
         #expect(store.node(for: 3) != nil)
     }
 
-    @Test("Mutating unrelated attributes on a child does NOT invalidate parent nonTemplateChildren or stableRenderID")
-    func observableParentIsolationOnChildAttributeMutation() throws {
+    @Test("Updating unrelated attributes on a child does NOT invalidate parent nonTemplateChildren or stableRenderID")
+    func observableParentIsolationOnChildAttributeUpdate() throws {
         let store = FyreNodeStore()
         #expect(
             store.apply(

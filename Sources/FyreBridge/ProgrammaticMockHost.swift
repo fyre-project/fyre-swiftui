@@ -63,7 +63,6 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     private struct SwiftState: Sendable {
-        weak var delegate: (any FyreHostDelegate)?
         var customImageResourceFetcher: (any FyreImageResourceFetcher)?
         var customFontResourceFetcher: (any FyreFontResourceFetcher)?
         var stubDevToolsInfo: FyreDevToolsInfo?
@@ -110,7 +109,27 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         init(_ hook: @escaping FyreNativeFunctionInvokeHook) { self.hook = hook }
     }
 
+    private final class EventRelayBox: @unchecked Sendable {
+        private struct WeakDelegate: @unchecked Sendable {
+            weak var value: (any FyreHostDelegate)?
+        }
+
+        private let storage = Mutex<WeakDelegate>(WeakDelegate())
+
+        var delegate: (any FyreHostDelegate)? {
+            get { storage.withLock { $0.value } }
+            set { storage.withLock { $0.value = newValue } }
+        }
+
+        func clear() {
+            storage.withLock { $0.value = nil }
+        }
+    }
+
     private let handle: OpaquePointer
+    private let lifecycleLock = Mutex<Void>(())
+    private let eventRelay: EventRelayBox
+    private let retainedEventRelay: Unmanaged<EventRelayBox>
     private let swiftState: Mutex<SwiftState>
 
     private static let cDestroyCapabilityHookBox: crane_destroy_ctx_fn = { ctx in
@@ -150,8 +169,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
 
     private static let cEventCallback: crane_mock_event_fn = { ctx, kind, tabID, payload in
         guard let ctx else { return }
-        let host = Unmanaged<ProgrammaticMockHost>.fromOpaque(ctx).takeUnretainedValue()
-        guard let delegate = host.swiftState.withLock({ $0.delegate }) else { return }
+        let relay = Unmanaged<EventRelayBox>.fromOpaque(ctx).takeUnretainedValue()
+        guard let delegate = relay.delegate else { return }
         var decoder = CraneWireDecoder(bytes: payload)
 
         switch kind {
@@ -205,19 +224,27 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             fatalError("crane_mock_host_create failed to allocate ProgrammaticMockHost")
         }
         self.handle = ptr
-        crane_mock_host_set_delegate(handle, Self.cEventCallback, Unmanaged.passUnretained(self).toOpaque())
+        let relay = EventRelayBox()
+        self.eventRelay = relay
+        self.retainedEventRelay = Unmanaged.passRetained(relay)
+        crane_mock_host_set_delegate(handle, Self.cEventCallback, retainedEventRelay.toOpaque())
     }
 
     deinit {
-        crane_mock_host_set_delegate(handle, nil, nil)
-        crane_mock_host_destroy(handle)
+        eventRelay.clear()
+        lifecycleLock.withLock { _ in
+            crane_mock_host_set_delegate(handle, nil, nil)
+            crane_mock_host_shutdown(handle)
+            crane_mock_host_destroy(handle)
+        }
+        retainedEventRelay.release()
     }
 
     // MARK: - FyreEngineHost
 
     public var delegate: (any FyreHostDelegate)? {
-        get { swiftState.withLock { $0.delegate } }
-        set { swiftState.withLock { $0.delegate = newValue } }
+        get { eventRelay.delegate }
+        set { eventRelay.delegate = newValue }
     }
 
     public var imageResourceFetcher: (any FyreImageResourceFetcher)? {
@@ -257,7 +284,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             state.isShutdown = false
             state.lifecycleTrace.append(.hostStart)
         }
-        _ = crane_mock_host_start(handle)
+        lifecycleLock.withLock { _ in
+            _ = crane_mock_host_start(handle)
+            crane_mock_host_set_delegate(handle, Self.cEventCallback, retainedEventRelay.toOpaque())
+        }
     }
 
     public func startDevTools(_ options: FyreDevToolsOptions) async throws -> FyreDevToolsInfo? {
@@ -318,7 +348,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             state.registeredCapabilities = [:]
             return (oldGeoms, oldCaps)
         }
-        crane_mock_host_shutdown(handle)
+        lifecycleLock.withLock { _ in
+            crane_mock_host_set_delegate(handle, nil, nil)
+            crane_mock_host_shutdown(handle)
+        }
         withExtendedLifetime(evicted) {}
     }
 

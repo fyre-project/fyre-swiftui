@@ -6,12 +6,12 @@ import FyreBridge
 @MainActor
 public enum FileImporterModifier: @unchecked Sendable {
     case singleSelection(
-        isPresented: NodeBinding<Bool>,
+        isPresented: NodeAttributeReference<Bool>,
         allowedContentTypes: [UTType],
         onCompletion: String
     )
     case multipleSelection(
-        isPresented: NodeBinding<Bool>,
+        isPresented: NodeAttributeReference<Bool>,
         allowedContentTypes: [UTType],
         allowsMultipleSelection: Bool,
         onCompletion: String
@@ -28,7 +28,7 @@ extension FileImporterModifier: RuntimeViewModifier {
             maxUnlabeled: 0,
             modifier: "FileImporterModifier"
         )
-        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeBinding<Bool>(syntax: $0.expression) }) else {
+        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FileImporterModifier", argument: "isPresented")
         }
         guard let allowedContentTypes = syntax.argument(named: "allowedContentTypes").flatMap({ [UTType](syntax: $0.expression) }) else {
@@ -105,7 +105,7 @@ private struct FileImporterModifierBody: View {
             switch modifier {
             case .singleSelection(let isPresented, let allowedContentTypes, let onCompletion):
                 content.fileImporter(
-                    isPresented: isPresented.binding(node: activeNode, session: activeSession),
+                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
                     allowedContentTypes: allowedContentTypes
                 ) { result in
                     guard !effectiveFrozen else { return }
@@ -114,7 +114,7 @@ private struct FileImporterModifierBody: View {
 
             case .multipleSelection(let isPresented, let allowedContentTypes, let allowsMultipleSelection, let onCompletion):
                 content.fileImporter(
-                    isPresented: isPresented.binding(node: activeNode, session: activeSession),
+                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
                     allowedContentTypes: allowedContentTypes,
                     allowsMultipleSelection: allowsMultipleSelection
                 ) { result in

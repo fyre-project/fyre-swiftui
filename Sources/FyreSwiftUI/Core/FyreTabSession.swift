@@ -145,6 +145,12 @@ public final class FyreTabSession: Identifiable {
     /// Most recent programmatic scroll command (`scrollTo` / `scrollIntoView`), observed by `<ScrollView>`.
     public private(set) var latestScrollCommand: FyreScrollCommand?
 
+    /// Bounded FIFO queue of recent programmatic scroll commands so multiple scroll ops in a single
+    /// `RenderCommit` are all delivered without overwriting earlier commands.
+    public private(set) var scrollCommands: [FyreScrollCommand] = []
+
+    private static let maxRetainedScrollCommands = 64
+
     @ObservationIgnored
     private var nextScrollCommandID: UInt64 = 0
 
@@ -352,6 +358,9 @@ public final class FyreTabSession: Identifiable {
         if latestScrollCommand != nil {
             latestScrollCommand = nil
         }
+        if !scrollCommands.isEmpty {
+            scrollCommands.removeAll(keepingCapacity: false)
+        }
         #if DEBUG
         if highlightedNodeID != nil {
             highlightedNodeID = nil
@@ -481,6 +490,9 @@ public final class FyreTabSession: Identifiable {
                 if latestScrollCommand != nil {
                     latestScrollCommand = nil
                 }
+                if !scrollCommands.isEmpty {
+                    scrollCommands.removeAll(keepingCapacity: true)
+                }
                 #if DEBUG
                 if highlightedNodeID != nil {
                     highlightedNodeID = nil
@@ -535,32 +547,34 @@ public final class FyreTabSession: Identifiable {
             }
 
             if let root = store.root {
-                let currentBaseURL = navigation.activeSheet?.url
-                    ?? navigation.activeFullScreenCover?.url
-                    ?? navigation.path.last?.url
-                    ?? navigation.rootEntry?.url
-                let headResult = FyreLifecycleTemplateSet.extractHead(from: root, baseURL: currentBaseURL)
-                if !headResult.templates.isEmpty {
-                    if let origin = activeOrigin {
-                        pendingHeadTemplatesWithoutOrigin = nil
-                        engine.lifecycleTemplates.updateRemoteTemplates(headResult.templates, forOrigin: origin)
-                    } else {
-                        pendingHeadTemplatesWithoutOrigin = headResult.templates
+                if isFreshReset || commitTouchesHead(commit, root: root) {
+                    let currentBaseURL = navigation.activeSheet?.url
+                        ?? navigation.activeFullScreenCover?.url
+                        ?? navigation.path.last?.url
+                        ?? navigation.rootEntry?.url
+                    let headResult = FyreLifecycleTemplateSet.extractHead(from: root, baseURL: currentBaseURL)
+                    if !headResult.templates.isEmpty {
+                        if let origin = activeOrigin {
+                            pendingHeadTemplatesWithoutOrigin = nil
+                            engine.lifecycleTemplates.updateRemoteTemplates(headResult.templates, forOrigin: origin)
+                        } else {
+                            pendingHeadTemplatesWithoutOrigin = headResult.templates
+                        }
                     }
-                }
 
-                for descriptor in headResult.fontFaces {
-                    triggerHeadFontFaceIfNeeded(descriptor)
-                }
+                    for descriptor in headResult.fontFaces {
+                        triggerHeadFontFaceIfNeeded(descriptor)
+                    }
 
-                if headStyleURLs != headResult.styleURLs {
-                    headStyleURLs = headResult.styleURLs
-                    if !headResult.styleURLs.isEmpty {
-                        let unseen = headResult.styleURLs.filter { loggedHeadStyleURLs.insert($0).inserted }
-                        if !unseen.isEmpty {
-                            FyreLoggers.dom.info(
-                                "Parsed external <link rel=\"stylesheet\"> (VSS) reference(s) from <head>: \(unseen.joined(separator: ", "), privacy: .public)"
-                            )
+                    if headResult.hasHeadElement, headStyleURLs != headResult.styleURLs {
+                        headStyleURLs = headResult.styleURLs
+                        if !headResult.styleURLs.isEmpty {
+                            let unseen = headResult.styleURLs.filter { loggedHeadStyleURLs.insert($0).inserted }
+                            if !unseen.isEmpty {
+                                FyreLoggers.dom.info(
+                                    "Parsed external <link rel=\"stylesheet\"> (VSS) reference(s) from <head>: \(unseen.joined(separator: ", "), privacy: .public)"
+                                )
+                            }
                         }
                     }
                 }
@@ -582,6 +596,10 @@ public final class FyreTabSession: Identifiable {
                 }
             }
 
+        case .ignoredDuplicate:
+            // Idempotent no-op: do not mutate state, emit diagnostics, or request resync.
+            break
+
         case .sequenceGap(let expected, let received):
             pendingOutgoingSnapshot = nil
             awaitingResyncReset = true
@@ -598,7 +616,61 @@ public final class FyreTabSession: Identifiable {
             enqueueOutbound {
                 await host.requestResync(tabID: tabID)
             }
+
+        case .invalidBatch(let reason):
+            pendingOutgoingSnapshot = nil
+            awaitingResyncReset = true
+            FyreDiagnostics.emit(
+                severity: .warning,
+                category: .commit,
+                code: "FYRE-BRIDGE-001",
+                message: "RenderCommit sequence \(commit.sequence) rejected atomically (\(reason)) — requesting full document resync.",
+                hint: "Ensure commits never introduce duplicate node IDs, live-tree ID collisions, or ancestor cycles.",
+                session: self
+            )
+            let host = engine.host
+            let tabID = id
+            enqueueOutbound {
+                await host.requestResync(tabID: tabID)
+            }
         }
+    }
+
+    private func commitTouchesHead(_ commit: RenderCommit, root: FyreNode) -> Bool {
+        func isInHead(_ nodeID: FyreNodeID) -> Bool {
+            var cursor = store.node(for: nodeID)
+            while let current = cursor {
+                if current.kind == .element && current.tagName == "head" {
+                    return true
+                }
+                cursor = current.parent
+            }
+            return false
+        }
+
+        for op in commit.ops {
+            switch op {
+            case .resetDocument:
+                return true
+            case let .insertSubtree(parentID, _, subtree):
+                if subtree.tagName == "head" || isInHead(parentID) || isInHead(subtree.id) {
+                    return true
+                }
+            case let .removeNode(nodeID):
+                if isInHead(nodeID) || root.id == nodeID {
+                    return true
+                }
+            case let .setAttribute(nodeID, _, _),
+                 let .removeAttribute(nodeID, _),
+                 let .setText(nodeID, _):
+                if isInHead(nodeID) {
+                    return true
+                }
+            default:
+                break
+            }
+        }
+        return false
     }
 
     /// Iteratively determines whether `root` contains a committed renderable `<body>`
@@ -763,6 +835,51 @@ public final class FyreTabSession: Identifiable {
             }
         }
         headFontLoadTasks[taskID] = task
+    }
+
+    func receiveDocumentEnvelope(url: URL, envelope: FyreVMLEnvelope) {
+        guard !isInvalidated else { return }
+
+        if let origin = FyreLifecycleTemplateStore.originKey(for: url) {
+            if activeOrigin != origin {
+                activeOrigin = origin
+            }
+            let templateSet = FyreLifecycleTemplateSet(
+                envelopeTemplates: envelope.lifecycleTemplates,
+                source: .liveRemoteHead
+            )
+            if !templateSet.isEmpty {
+                pendingHeadTemplatesWithoutOrigin = nil
+                engine.lifecycleTemplates.updateRemoteTemplates(templateSet, forOrigin: origin)
+            }
+        } else {
+            let templateSet = FyreLifecycleTemplateSet(
+                envelopeTemplates: envelope.lifecycleTemplates,
+                source: .liveRemoteHead
+            )
+            if !templateSet.isEmpty {
+                pendingHeadTemplatesWithoutOrigin = templateSet
+            }
+        }
+
+        let compatibleStyleURLs = envelope.stylesheetLinks.compactMap { link -> String? in
+            guard FyreLifecycleTemplateSet.isCompatibleStylesheetType(link.mediaType) else {
+                return nil
+            }
+            let trimmed = link.href.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        if headStyleURLs != compatibleStyleURLs {
+            headStyleURLs = compatibleStyleURLs
+            if !compatibleStyleURLs.isEmpty {
+                let unseen = compatibleStyleURLs.filter { loggedHeadStyleURLs.insert($0).inserted }
+                if !unseen.isEmpty {
+                    FyreLoggers.dom.info(
+                        "Parsed external <link rel=\"stylesheet\"> (VSS) reference(s) from <head>: \(unseen.joined(separator: ", "), privacy: .public)"
+                    )
+                }
+            }
+        }
     }
 
     func receiveDialog(_ request: FyreDialogRequest) {
@@ -1001,16 +1118,23 @@ public final class FyreTabSession: Identifiable {
         dispatchInput(.activate(nodeID: nodeID))
     }
 
-    /// Dispatches a live form control edit and optimistically mirrors it on the node.
+    /// Dispatches a live form control edit with a monotonic per-node `editRevision` and
+    /// mirrors the in-flight control state locally without ever mutating DOM attributes.
     public func editControl(_ nodeID: FyreNodeID, state: FyreControlState) {
         outboundEditRevision &+= 1
+        if outboundEditRevision == 0 { outboundEditRevision = 1 }
+        let editRevision: UInt64
         if let node = store.node(for: nodeID) {
             node.outboundEditRevision &+= 1
+            if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
+            editRevision = node.outboundEditRevision
             if node.controlState != state {
                 node.controlState = state
             }
+        } else {
+            editRevision = outboundEditRevision
         }
-        dispatchInput(.editControl(nodeID: nodeID, state: state))
+        dispatchInput(.editControl(nodeID: nodeID, state: state, editRevision: editRevision))
     }
 
     /// Dispatches a keyboard event targeted at `nodeID` (or the focused element if `nil`).
@@ -1100,32 +1224,6 @@ public final class FyreTabSession: Identifiable {
                 session: self
             )
         }
-    }
-
-    /// Updates a two-way bound attribute on `nodeID` through ``FyreNodeStore`` (keeping
-    /// associated `controlState` synchronized) and notifies the engine with `eventName`.
-    public func updateBinding(
-        _ nodeID: FyreNodeID,
-        attributeName: String,
-        value: String?,
-        eventName: String,
-        detailJSON: String? = nil
-    ) {
-        store.applyLocalBindingMutation(
-            nodeID: nodeID,
-            attributeName: attributeName,
-            value: value
-        )
-
-        dispatchInput(
-            .attributeMutation(
-                nodeID: nodeID,
-                name: attributeName,
-                value: value,
-                eventName: eventName,
-                detailJSON: detailJSON
-            )
-        )
     }
 
     // MARK: - Navigation & Dialog Actions
@@ -1478,11 +1576,12 @@ public final class FyreTabSession: Identifiable {
         guard !isInvalidated, x.isFinite, y.isFinite else { return }
         nextScrollCommandID &+= 1
         if nextScrollCommandID == 0 { nextScrollCommandID = 1 }
-        latestScrollCommand = FyreScrollCommand(
+        let command = FyreScrollCommand(
             id: nextScrollCommandID,
             target: .offset(containerNodeID: containerNodeID, x: max(0, x), y: max(0, y)),
             animated: animated
         )
+        enqueueScrollCommand(command)
     }
 
     /// Dispatches a programmatic `scrollIntoView` command to any ancestor `<ScrollView>` containing `nodeID`.
@@ -1494,11 +1593,20 @@ public final class FyreTabSession: Identifiable {
         guard !isInvalidated else { return }
         nextScrollCommandID &+= 1
         if nextScrollCommandID == 0 { nextScrollCommandID = 1 }
-        latestScrollCommand = FyreScrollCommand(
+        let command = FyreScrollCommand(
             id: nextScrollCommandID,
             target: .node(nodeID: nodeID, anchor: anchor),
             animated: animated
         )
+        enqueueScrollCommand(command)
+    }
+
+    private func enqueueScrollCommand(_ command: FyreScrollCommand) {
+        scrollCommands.append(command)
+        if scrollCommands.count > Self.maxRetainedScrollCommands {
+            scrollCommands.removeFirst(scrollCommands.count - Self.maxRetainedScrollCommands)
+        }
+        latestScrollCommand = command
     }
 
     // MARK: - DevTools Node Highlighting (DEBUG only)

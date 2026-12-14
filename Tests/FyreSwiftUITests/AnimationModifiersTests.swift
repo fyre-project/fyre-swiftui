@@ -101,7 +101,7 @@ struct AnimationModifiersTests {
             """,
             "keyframeAnimator(keyframes: [keyframe(offsetX: 12, scale: 1.2, rotation: .degrees(15), duration: 0.2, curve: .linear), keyframe(offsetX: 0, scale: 1.0, curve: .move)], repeating: true)",
             "keyframeAnimator(keyframes: [keyframe(opacity: 0.3, duration: 0.15, curve: .cubic), keyframe(opacity: 1.0, duration: 0.2, curve: .spring)], repeating: false)",
-            "keyframeAnimator(keyframes: [keyframe(offsetY: -10, duration: 0.2, curve: .bouncy)], trigger: $bounceTick)",
+            "keyframeAnimator(keyframes: [keyframe(offsetY: -10, duration: 0.2, curve: .bouncy)], trigger: attr(bounceTick))",
             "keyframeAnimator(keyframes: [keyframe(rotation3DY: 180, duration: 0.4, curve: .smooth)])",
         ]
 
@@ -216,7 +216,7 @@ struct AnimationModifiersTests {
             )
             """,
             "phaseAnimator(phases: [phase(scaleX: 0.95, scaleY: 1.05, opacity: 0.8, offsetX: -6, blur: 2, hueRotation: 25), phase(scale: 1.0, opacity: 1.0, offsetX: 6, rotation3DY: 18, blur: 0, hueRotation: 0, animation: .easeInOut(duration: 0.5).delay(0.1))])",
-            "phaseAnimator(phases: [phase(), phase(opacity: 0.5, animation: nil)], trigger: $pulse)",
+            "phaseAnimator(phases: [phase(), phase(opacity: 0.5, animation: nil)], trigger: attr(pulse))",
         ]
 
         for style in validStyles {

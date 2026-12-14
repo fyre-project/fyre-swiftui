@@ -125,7 +125,7 @@ enum StarterRoutes {
                     host.emitOps(tabID: tabID, ops: [.setText(nodeID: textID, text: "\(nextCount)")])
                 }
 
-            case let .editControl(nodeID, .text(value, _, _)):
+            case let .editControl(nodeID, .text(value, _, _), _):
                 guard elementID(for: nodeID, in: root) == "input-name" else { return }
                 let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
                 let resolvedName = trimmed.isEmpty ? "World" : trimmed

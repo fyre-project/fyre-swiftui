@@ -1,6 +1,7 @@
 import Foundation
 
-/// Supported CSS-style type hints for `attr(name type(<type>))` expressions inside `style="..."`.
+/// Supported CSS-style type hints for `attr(name type(<type>))` expressions inside `style="..."`
+/// (VSS 1.1.0 unified 10 types: string, number, integer, length, angle, color, url, boolean, ident, `*`).
 public enum ModifierAttrType: String, Sendable, Equatable, Hashable, CaseIterable {
     case string
     case number
@@ -10,15 +11,17 @@ public enum ModifierAttrType: String, Sendable, Equatable, Hashable, CaseIterabl
     case color
     case url
     case boolean
+    case ident
+    case any = "*"
 }
 
 /// A single parsed expression inside a Fyre `style="..."` modifier chain.
 ///
 /// Replaces `SwiftSyntax` with a lightweight, zero-dependency, `Sendable` AST
 /// tailored to SwiftUI modifier syntax (calls, member chains, literals, ranges,
-/// arrays, tuples, key paths, and `$binding` identifiers).
+/// arrays, tuples, key paths, template slots, and one-way `attr(...)` reads).
 public indirect enum ModifierExpr: Sendable, Equatable {
-    /// A bare identifier or `$binding` reference (e.g. `myTemplate`, `Color`, `$isPresented`).
+    /// A bare identifier (e.g. `myTemplate`, `Color`).
     case identifier(String)
 
     /// A member access expression (e.g. `.blue`, `Color.red`, `Font.TextStyle.title`).
