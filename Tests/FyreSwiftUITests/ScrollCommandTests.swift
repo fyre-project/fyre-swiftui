@@ -1,0 +1,318 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+import FyreBridge
+import FyreSwiftUI
+import FyreTestSupport
+
+/// What a page's `scrollTo` and `scrollIntoView` move.
+@Suite("Scroll Commands", .oneAtATime)
+@MainActor
+struct ScrollCommandTests {
+    enum Container: CaseIterable {
+        case vStack, lazyVStack, list, table, form
+
+        /// A page of 400 points height with one container. It shows about 10 rows at a time.
+        func page(rowCount: Int) -> String {
+            let rows = (0..<rowCount).map(row).joined()
+            switch self {
+            case .vStack: return #"<ScrollView id="it"><VStack id="rows">\#(rows)</VStack></ScrollView>"#
+            case .lazyVStack: return #"<ScrollView id="it"><LazyVStack id="rows">\#(rows)</LazyVStack></ScrollView>"#
+            case .list: return #"<List id="it">\#(rows)</List>"#
+            case .table: return #"<Table id="it"><TableColumn title="Name" />\#(rows)</Table>"#
+            case .form: return #"<Form id="it" style="formStyle(.grouped)">\#(rows)</Form>"#
+            }
+        }
+
+        func row(_ index: Int) -> String {
+            let text = #"<Text id="text-\#(index)" style="frame(height: 40)">Row \#(index)</Text>"#
+            return self == .table
+                ? #"<TableRow id="row-\#(index)">\#(text)</TableRow>"#
+                : #"<HStack id="row-\#(index)">\#(text)</HStack>"#
+        }
+
+        /// The parent of the rows.
+        var rows: String { self == .vStack || self == .lazyVStack ? "rows" : "it" }
+    }
+
+    @Test("A command that arrives with the page scrolls to its element", arguments: Container.allCases, ["row", "text"])
+    func arrivesWithThePage(container: Container, target: String) async throws {
+        let page = try await ScrollPage(container.page(rowCount: 200)) {
+            [.scrollIntoView(nodeID: $0("\(target)-150"), anchor: .bottom)]
+        }
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+    }
+
+    @Test("A command scrolls to a row that arrives with it", arguments: Container.allCases)
+    func arrivesWithARow(container: Container) async throws {
+        let page = try await ScrollPage(container.page(rowCount: 200))
+        defer { page.close() }
+        #expect(await page.stillShows("text-0"))
+
+        try page.add(container.row(200), to: container.rows, after: "row-199") {
+            [.scrollIntoView(nodeID: $0("row-200"), anchor: .bottom)]
+        }
+        #expect(await page.stillShows("text-200"))
+    }
+
+    @Test("A command scrolls to rows far away, and back", arguments: Container.allCases, [false, true])
+    func farAway(container: Container, animated: Bool) async throws {
+        let page = try await ScrollPage(container.page(rowCount: 200))
+        defer { page.close() }
+        #expect(await page.stillShows("text-0"))
+
+        for (row, anchor) in [(150, FyreScrollAnchor.top), (20, .center), (199, .bottom), (0, .nearest)] {
+            page.send([.scrollIntoView(nodeID: page.id("row-\(row)"), anchor: anchor, animated: animated)])
+            #expect(await page.stillShows("text-\(row)"), "Row \(row) is not on screen")
+        }
+    }
+
+    /// SwiftUI cannot scroll a list or a table to a position on a Mac.
+    @Test("A command scrolls to a position", arguments: [Container.vStack, .lazyVStack, .form])
+    func position(container: Container) async throws {
+        let page = try await ScrollPage(container.page(rowCount: 200)) {
+            [.scrollTo(nodeID: $0("it"), x: 0, y: 300)]
+        }
+        defer { page.close() }
+        #expect(await page.scrolls("it", to: 300))
+        page.send([.scrollTo(nodeID: page.id("it"), x: 0, y: 500)])
+        #expect(await page.scrolls("it", to: 500))
+    }
+
+    @Test("Every container reports its position", arguments: Container.allCases)
+    func reports(container: Container) async throws {
+        let page = try await ScrollPage(container.page(rowCount: 200))
+        defer { page.close() }
+        #expect(await page.stillShows("text-0"))
+        let start = try #require(await waitUntilStill { page.metrics(of: "it")?.offsetY })
+        let scrollView = try #require(page.scrollViews.first)
+        #expect(start == Double(scrollView.contentView.bounds.minY))
+
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 700))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        #expect(await page.scrolls("it", to: 700))
+        let metrics = try #require(page.metrics(of: "it"))
+        #expect(metrics.contentHeight > 200 * 20)
+        #expect(metrics.contentHeight == scrollView.documentView.map { Double($0.frame.height) })
+        #expect(metrics.viewportHeight == 400)
+    }
+
+    @Test("A command for the whole page moves only the outermost scroll view")
+    func wholePage() async throws {
+        let lines = (0..<50).map { "<Text>Line \($0)</Text>" }.joined()
+        let page = try await ScrollPage("""
+        <ScrollView id="outer"><VStack>
+            <ScrollView id="inner" style="frame(height: 100)"><VStack>\(lines)</VStack></ScrollView>
+            \(lines)
+        </VStack></ScrollView>
+        """) { [.scrollTo(nodeID: $0("page"), x: 0, y: 60)] }
+        defer { page.close() }
+        #expect(await page.scrolls("outer", to: 60))
+        #expect(page.metrics(of: "inner")?.offsetY == 0)
+
+        page.send([.scrollTo(nodeID: page.id("page"), x: 0, y: 80), .scrollTo(nodeID: page.id("inner"), x: 0, y: 20)])
+        #expect(await page.scrolls("outer", to: 80))
+        #expect(await page.scrolls("inner", to: 20))
+    }
+
+    @Test("A command for the whole page moves the largest of several scroll views", arguments: ["first", "last"])
+    func wholePageWithSeveralScrollViews(largest: String) async throws {
+        let lines = (0..<50).map { "<Text>Line \($0)</Text>" }.joined()
+        func scrollView(_ id: String) -> String {
+            let width = id == largest ? 200 : 100
+            return #"<ScrollView id="\#(id)" style="frame(width: \#(width))"><VStack>\#(lines)</VStack></ScrollView>"#
+        }
+        let page = try await ScrollPage("<HStack>\(scrollView("first"))\(scrollView("last"))</HStack>") {
+            [.scrollTo(nodeID: $0("page"), x: 0, y: 60)]
+        }
+        defer { page.close() }
+        #expect(await page.scrolls(largest, to: 60))
+        #expect(page.metrics(of: largest == "first" ? "last" : "first")?.offsetY == 0)
+    }
+
+    @Test("A command is carried out once, even if its view is made again", arguments: Container.allCases)
+    func once(container: Container) async throws {
+        let page = try await ScrollPage(container.page(rowCount: 200)) {
+            [.scrollIntoView(nodeID: $0("row-150"), anchor: .bottom)]
+        }
+        #expect(await page.stillShows("text-150"))
+        page.close()
+
+        page.open()
+        defer { page.close() }
+        #expect(await page.stillShows("text-0"))
+    }
+
+    @Test("A command that was sent before the page is shown scrolls")
+    func sentBeforeTheViewExists() async throws {
+        let page = try await ScrollPage(Container.list.page(rowCount: 200), isShown: false) {
+            [.scrollIntoView(nodeID: $0("row-150"), anchor: .bottom)]
+        }
+        page.open()
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+    }
+
+    @Test("A command that arrives with a pushed page scrolls it", arguments: [Container.lazyVStack, .list])
+    func pushedPage(container: Container) async throws {
+        let page = try await ScrollPage(#"<NavigationStack id="stack"><Text id="home">Home</Text></NavigationStack>"#)
+        defer { page.close() }
+        page.navigate(to: "home", entryIndex: 0)
+        #expect(await page.stillShows("home"))
+
+        let vml = #"<NavigationStack id="stack">\#(container.page(rowCount: 200))</NavigationStack>"#
+        try page.load(vml) { [.scrollIntoView(nodeID: $0("row-150"))] }
+        page.navigate(to: "rows", entryIndex: 1, presentationHint: .push)
+        #expect(await waitUntil { page.session.navigation.path.count == 1 })
+        #expect(await page.stillShows("text-150"))
+    }
+
+    @Test("A command scrolls the page around a form that does not scroll")
+    func formInsideAScrollView() async throws {
+        let rows = (0..<200).map(Container.form.row).joined()
+        let page = try await ScrollPage(#"<ScrollView id="it"><Form>\#(rows)</Form></ScrollView>"#) {
+            [.scrollIntoView(nodeID: $0("row-150"), anchor: .bottom)]
+        }
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+    }
+
+    @Test("Of several commands the last one wins")
+    func severalCommands() async throws {
+        let page = try await ScrollPage(Container.lazyVStack.page(rowCount: 200)) {
+            [.scrollIntoView(nodeID: $0("row-150"), anchor: .bottom), .scrollTo(nodeID: $0("it"), x: 0, y: 300)]
+        }
+        defer { page.close() }
+        #expect(await page.scrolls("it", to: 300))
+        #expect(await page.stillShows("text-7"))
+    }
+
+    @Test("A command wins over the scrollPosition attribute")
+    func commandAndAttribute() async throws {
+        let rows = (0..<200).map(Container.vStack.row).joined()
+        let page = try await ScrollPage(#"<ScrollView scrollPosition="row-20"><VStack>\#(rows)</VStack></ScrollView>"#) {
+            [.scrollIntoView(nodeID: $0("row-150"), anchor: .bottom)]
+        }
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+    }
+}
+
+/// A page in a window of 320 by 400 points.
+@MainActor
+private final class ScrollPage {
+    let engine: FyreEngine
+    let session: FyreTabSession
+    private let host = ProgrammaticMockHost()
+    private var ids: [String: FyreNodeID] = [:]
+    private var nextID: FyreNodeID = 1
+    private var window: HostedWindow<FyreView>?
+
+    /// The page and the `commands` arrive in one update. The id of the page itself is "page".
+    init(
+        _ vml: String,
+        isShown: Bool = true,
+        commands: ((String) -> FyreNodeID) -> [RenderOp] = { _ in [] }
+    ) async throws {
+        engine = FyreEngine(host: host)
+        session = try await engine.openTab()
+        // With Reduce Motion on this Mac, no scroll would be animated.
+        engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "15.0", reducedMotion: false))
+        if isShown { open() }
+        try load(vml, commands: commands)
+        let hasArrived = await waitUntil { self.session.store.root != nil }
+        try #require(hasArrived)
+    }
+
+    func open() {
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
+    }
+
+    func close() {
+        window?.close()
+        window = nil
+    }
+
+    func id(_ name: String) -> FyreNodeID {
+        ids[name] ?? 0
+    }
+
+    func load(_ vml: String, commands: ((String) -> FyreNodeID) -> [RenderOp]) throws {
+        let root = try parse("<vml><body>\(vml)</body></vml>")
+        ids["page"] = root.id
+        send([.resetDocument(root: root)] + commands(id))
+    }
+
+    func navigate(to path: String, entryIndex: Int, presentationHint: FyrePresentationHint? = nil) {
+        host.emitNavigation(
+            FyreNavigationEvent(
+                tabID: session.id,
+                kind: .committed,
+                url: URL(string: "https://fyre.local/\(path)")!,
+                entryIndex: entryIndex,
+                entryKey: path,
+                presentationHint: presentationHint
+            )
+        )
+    }
+
+    func send(_ ops: [RenderOp]) {
+        _ = host.emitOps(tabID: session.id, ops: ops)
+    }
+
+    func add(
+        _ vml: String,
+        to parent: String,
+        after sibling: String,
+        commands: ((String) -> FyreNodeID) -> [RenderOp]
+    ) throws {
+        let node = try #require(try parse(vml).children.first)
+        send([.insertSubtree(parentID: id(parent), previousSiblingID: id(sibling), node: node)] + commands(id))
+    }
+
+    private func parse(_ vml: String) throws -> FyreSubtreeNode {
+        let root = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        var nodes = [root]
+        while let node = nodes.popLast() {
+            if let name = node.attributes["id"] { ids[name] = node.id }
+            nodes += node.children
+        }
+        return root
+    }
+
+    var scrollViews: [NSScrollView] {
+        var found: [NSScrollView] = []
+        var views: [NSView] = window.map { [$0.hosting] } ?? []
+        while let view = views.popLast() {
+            if let scrollView = view as? NSScrollView { found.append(scrollView) }
+            views += view.subviews
+        }
+        return found
+    }
+
+    func metrics(of name: String) -> FyreScrollMetrics? {
+        session.geometry.scrollPosition(for: id(name))
+    }
+
+    /// Whether a container gets to this position.
+    func scrolls(_ name: String, to y: Double) async -> Bool {
+        await waitUntil { metrics(of: name)?.offsetY == y }
+    }
+
+    /// Whether the whole element is on screen, also once nothing moves any more.
+    func stillShows(_ name: String) async -> Bool {
+        let hasAppeared = await waitUntil { shows(name) }
+        guard hasAppeared else { return false }
+        _ = await waitUntilStill { session.geometry.layoutBox(for: id(name)) }
+        return shows(name)
+    }
+
+    private func shows(_ name: String) -> Bool {
+        window?.layout()
+        guard session.geometry.isRendered(id(name)), let box = session.geometry.layoutBox(for: id(name)) else { return false }
+        return box.height > 0 && box.y >= -1 && box.y + box.height <= 401
+    }
+}
+#endif

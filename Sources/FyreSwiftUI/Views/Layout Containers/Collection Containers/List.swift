@@ -129,6 +129,7 @@ struct List: View {
                 }
             }
         }
+        .modifier(FyreScrollContainer(node: node))
         .onChange(of: node.id) { _, _ in
             hasLocalOverride = false
             let values = Self.authoritativeValues(for: node, session: activeSession)
