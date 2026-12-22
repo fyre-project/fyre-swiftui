@@ -131,6 +131,7 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
             code: "FYRE-NAV-003",
             message: "Refused an address with scheme '\(incomingURL.scheme ?? "<none>")' and host '\(incomingURL.host() ?? "<none>")'",
             hint: "The FyreDeepLinkConfiguration of the app decides which addresses may open.",
+            address: incomingURL,
             session: session
         )
         return nil
@@ -322,7 +323,7 @@ public struct FyreDeepLinkRouter: Sendable, Equatable {
             return nil
         }
         FyreLoggers.navigation.debug(
-            "Navigating session \(session.id) to resolved deep link \(resolved.absoluteString, privacy: .public)"
+            "Navigating session \(session.id) to resolved deep link \(resolved.schemeAndHost, privacy: .public)"
         )
         session.navigate(to: resolved)
         return resolved
@@ -339,7 +340,7 @@ struct FyreDeepLinkModifier: ViewModifier {
         self.configuration = configuration
         self.onResolve = { resolvedURL in
             FyreLoggers.navigation.debug(
-                "Navigating session \(session.id) to resolved deep link \(resolvedURL.absoluteString, privacy: .public)"
+                "Navigating session \(session.id) to resolved deep link \(resolvedURL.schemeAndHost, privacy: .public)"
             )
             session.navigate(to: resolvedURL)
         }
@@ -517,7 +518,7 @@ public final class FyreWindowCoordinator {
 
         dispatchRevision &+= 1
         FyreLoggers.navigation.debug(
-            "Dispatched window.open request \(request.id.uuidString, privacy: .public) for \(url.absoluteString, privacy: .public)"
+            "Dispatched window.open request \(request.id.uuidString, privacy: .public) for \(url.schemeAndHost, privacy: .public)"
         )
         onOpenRequest?(request)
         return request
@@ -613,7 +614,7 @@ private struct FyreWindowOpenSupportModifier: ViewModifier {
                 fallback(request)
             } else {
                 FyreLoggers.navigation.info(
-                    "Multi-window scenes are unavailable on this platform; opening \(request.url.absoluteString, privacy: .public) in-place"
+                    "Multi-window scenes are unavailable on this platform; opening \(request.url.schemeAndHost, privacy: .public) in-place"
                 )
                 session.navigate(to: request.url)
             }
@@ -946,7 +947,7 @@ public final class FyreSessionStateRestorer {
         pendingScrollOffsets = restored.scrollOffsets
         if restored.currentURL != currentURL {
             FyreLoggers.navigation.info(
-                "Restoring session \(session.id) to persisted URL \(restored.currentURL.absoluteString, privacy: .public)"
+                "Restoring session \(session.id) to persisted URL \(restored.currentURL.schemeAndHost, privacy: .public)"
             )
             session.navigate(to: restored.currentURL)
         } else {
@@ -1201,7 +1202,7 @@ public enum FyreReconnectPolicy {
     public static func retry(_ session: FyreTabSession) {
         if let failedURL = session.lastFailedNavigationURL {
             FyreLoggers.network.info(
-                "Retrying failed navigation to \(failedURL.absoluteString, privacy: .public)"
+                "Retrying failed navigation to \(failedURL.schemeAndHost, privacy: .public)"
             )
             session.navigate(to: failedURL)
         } else {
@@ -1222,7 +1223,7 @@ public enum FyreReconnectPolicy {
     ) -> Bool {
         if let failedURL = session.lastFailedNavigationURL {
             FyreLoggers.network.info(
-                "Connection restored; auto-retrying failed navigation to \(failedURL.absoluteString, privacy: .public)"
+                "Connection restored; auto-retrying failed navigation to \(failedURL.schemeAndHost, privacy: .public)"
             )
             session.navigate(to: failedURL)
             return true

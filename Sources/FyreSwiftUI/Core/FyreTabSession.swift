@@ -596,7 +596,7 @@ public final class FyreTabSession: Identifiable {
                             let unseen = headResult.styleURLs.filter { loggedHeadStyleURLs.insert($0).inserted }
                             if !unseen.isEmpty {
                                 FyreLoggers.dom.info(
-                                    "Parsed external <link rel=\"stylesheet\"> (VSS) reference(s) from <head>: \(unseen.joined(separator: ", "), privacy: .public)"
+                                    "Parsed \(unseen.count) external <link rel=\"stylesheet\"> (VSS) reference(s) from <head>: \(unseen.joined(separator: ", "), privacy: .private)"
                                 )
                             }
                         }
@@ -854,7 +854,7 @@ public final class FyreTabSession: Identifiable {
                 return
             } catch {
                 FyreLoggers.media.warning(
-                    "Head <FontFace> '\(descriptor.family, privacy: .public)' failed: \(error.localizedDescription, privacy: .public)"
+                    "Head <FontFace> '\(descriptor.family, privacy: .private)' from \(descriptor.sourceURL?.schemeAndHost ?? "<none>", privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
                 )
             }
         }
@@ -899,7 +899,7 @@ public final class FyreTabSession: Identifiable {
                 let unseen = compatibleStyleURLs.filter { loggedHeadStyleURLs.insert($0).inserted }
                 if !unseen.isEmpty {
                     FyreLoggers.dom.info(
-                        "Parsed external <link rel=\"stylesheet\"> (VSS) reference(s) from <head>: \(unseen.joined(separator: ", "), privacy: .public)"
+                        "Parsed \(unseen.count) external <link rel=\"stylesheet\"> (VSS) reference(s) from <head>: \(unseen.joined(separator: ", "), privacy: .private)"
                     )
                 }
             }
@@ -960,6 +960,7 @@ public final class FyreTabSession: Identifiable {
             code: "FYRE-NAV-003",
             message: "Navigation failed for '\(failure.url.absoluteString)': \(failure.message)",
             hint: "Verify the route is registered/reachable and returns well-formed VML markup.",
+            address: failure.url,
             session: self
         )
     }
@@ -1670,11 +1671,11 @@ public final class FyreTabSession: Identifiable {
         if logToOSLog {
             switch severity {
             case .info:
-                FyreLoggers.dom.info("[\(category, privacy: .public)] \(message, privacy: .public)")
+                FyreLoggers.dom.info("[\(category, privacy: .public)] \(message, privacy: .private)")
             case .warning:
-                FyreLoggers.dom.warning("[\(category, privacy: .public)] \(message, privacy: .public)")
+                FyreLoggers.dom.warning("[\(category, privacy: .public)] \(message, privacy: .private)")
             case .error:
-                FyreLoggers.dom.error("[\(category, privacy: .public)] \(message, privacy: .public)")
+                FyreLoggers.dom.error("[\(category, privacy: .public)] \(message, privacy: .private)")
             }
         }
         diagnosticsRevision &+= 1

@@ -203,7 +203,7 @@ public final class FyreElementRegistry {
             let errorKey = "\(node.instanceID):\(node.tagName):\(error.localizedDescription)"
             if recordLoggedViewErrorKey(errorKey) {
                 Self.logger.error(
-                    "View builder for '<\(node.tagName, privacy: .public)>' threw: \(error.localizedDescription, privacy: .public); falling back to children"
+                    "View builder for '<\(node.tagName, privacy: .public)>' threw: \(error.localizedDescription, privacy: .private); falling back to children"
                 )
             }
             onError?(error)
@@ -555,7 +555,7 @@ public final class FyreElementRegistry {
             return false
         }
         let call = parsed.calls[0]
-        guard ParsedModifier(call, registry: self, logIssues: false).didResolve else {
+        guard ParsedModifier(call, registry: self).didResolve else {
             return false
         }
         return Self.isModifierSignatureAvailableOnCurrentPlatform(

@@ -544,7 +544,7 @@ public final class ShowcaseController {
             return
         } catch {
             let message = error.localizedDescription
-            Self.logger.error("Failed to simulate cold offline install: \(message, privacy: .public)")
+            Self.logger.error("Failed to simulate cold offline install: \(message, privacy: .private)")
             startupError = message
         }
     }
@@ -719,7 +719,7 @@ public final class ShowcaseController {
                 startTask = nil
             }
             let message = error.localizedDescription
-            Self.logger.error("Failed to start FyreEngine: \(message, privacy: .public)")
+            Self.logger.error("Failed to start FyreEngine: \(message, privacy: .private)")
             startupError = message
             return false
         }
@@ -798,7 +798,7 @@ public final class ShowcaseController {
                 return nil
             } catch {
                 let message = error.localizedDescription
-                Self.logger.error("Failed to open tab for \(route.rawValue, privacy: .public): \(message, privacy: .public)")
+                Self.logger.error("Failed to open tab for \(route.rawValue, privacy: .public): \(message, privacy: .private)")
                 self.startupError = message
                 return nil
             }

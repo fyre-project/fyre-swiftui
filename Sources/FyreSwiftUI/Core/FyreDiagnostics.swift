@@ -84,16 +84,18 @@ public struct FyreDiagnosticEvent: Identifiable, Sendable, Equatable {
 
     /// Multi-line developer-friendly console message including the fix hint.
     public var formattedConsoleLine: String {
-        let level = severity.rawValue.uppercased()
-        var line = "[Fyre \(level)][\(code)][\(category.rawValue)]"
-        if let nodeSummary {
-            line += " \(nodeSummary):"
-        }
-        line += " \(message)"
-        if let hint, !hint.isEmpty {
-            line += "\n  Hint: \(hint)"
-        }
-        return line
+        "\(label) \(text)"
+    }
+
+    /// The start of the console line. It never holds anything from a page.
+    var label: String {
+        "[Fyre \(severity.rawValue.uppercased())][\(code)][\(category.rawValue)]"
+    }
+
+    /// The rest of the console line, which can quote a page, a script or an address.
+    var text: String {
+        guard let hint, !hint.isEmpty else { return messageWithNode }
+        return "\(messageWithNode)\n  Hint: \(hint)"
     }
 }
 
@@ -193,12 +195,16 @@ public enum FyreDiagnostics {
     ///
     /// Pass `dedupeKey` when emitting from SwiftUI `View.body` or attribute getters so
     /// repeated re-renders of the same malformed node emit once rather than flooding logs.
+    ///
+    /// The system log keeps `message` and `hint` private. It shows the scheme and host of `address`,
+    /// the one that the diagnostic is about.
     public static func emit(
         severity: FyreDiagnosticSeverity,
         category: FyreDiagnosticCategory,
         code: String,
         message: String,
         hint: String? = nil,
+        address: URL? = nil,
         node: FyreNode? = nil,
         session: FyreTabSession? = nil,
         dedupeKey: String? = nil,
@@ -216,24 +222,25 @@ public enum FyreDiagnostics {
             severity: severity,
             category: category,
             code: code,
-            nodeSummary: node.map(describe),
-            message: message,
-            hint: hint
+            nodeSummary: node.map { shortened(describe($0)) },
+            // The stack trace of a script is of use only as a whole.
+            message: category == .console ? message : shortened(message),
+            hint: hint.map(shortened)
         )
 
         let logger = logger(for: category)
-        let consoleLine = event.formattedConsoleLine
+        let label = address.map { "\(event.label) \($0.schemeAndHost)" } ?? event.label
         switch severity {
         case .info:
-            logger.info("\(consoleLine, privacy: .public)")
+            logger.info("\(label, privacy: .public) \(event.text, privacy: .private)")
         case .warning:
-            logger.warning("\(consoleLine, privacy: .public)")
+            logger.warning("\(label, privacy: .public) \(event.text, privacy: .private)")
         case .error:
-            logger.error("\(consoleLine, privacy: .public)")
+            logger.error("\(label, privacy: .public) \(event.text, privacy: .private)")
         }
 
         if mirrorToStderr {
-            if let data = (consoleLine + "\n").data(using: .utf8) {
+            if let data = (event.formattedConsoleLine + "\n").data(using: .utf8) {
                 stderrQueue.async {
                     try? FileHandle.standardError.write(contentsOf: data)
                 }
@@ -295,6 +302,12 @@ public enum FyreDiagnostics {
                 deferSessionRecord: true
             )
         }
+    }
+
+    /// Leaves out the middle of a long text. It can quote an attribute that holds a whole font or image.
+    private static func shortened(_ text: String) -> String {
+        guard text.utf8.count > 1_000, text.count > 1_000 else { return text }
+        return "\(text.prefix(500))…\(text.suffix(500))"
     }
 
     private static func recordDedupeKey(_ key: String) -> Bool {

@@ -459,7 +459,7 @@ struct FyreFilePickerPresenter: ViewModifier {
             case .success(let urls):
                 coordinator.completeRequest(id: request.id, urls: urls)
             case .failure(let error):
-                FyreLoggers.engine.warning("File picker failed: \(error.localizedDescription, privacy: .public)")
+                FyreLoggers.engine.warning("File picker failed: \(error.localizedDescription, privacy: .private)")
                 coordinator.cancelRequest(id: request.id)
             }
         } onCancellation: {
