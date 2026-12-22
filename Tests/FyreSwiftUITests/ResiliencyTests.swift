@@ -432,9 +432,7 @@ struct ResiliencyTests {
             SwiftUI.ScrollView {
                 SwiftUI.VStack {
                     SwiftUI.Slider(value: .constant(0), in: 0...100)
-                    SwiftUI.Stepper(onIncrement: {}, onDecrement: nil) {
-                        SwiftUI.Text("Bad Stepper")
-                    }
+                    SwiftUI.Stepper(label: { SwiftUI.Text("Bad Stepper") }, onIncrement: {}, onDecrement: nil)
                     SwiftUI.Gauge(value: 1, in: 1...5) {
                         SwiftUI.Text("Bad Gauge")
                     }

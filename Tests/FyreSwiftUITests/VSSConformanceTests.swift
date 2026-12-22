@@ -595,6 +595,7 @@ struct VSSConformanceTests {
     // MARK: - 4. VSS 1.0 §11 SwiftUI Cross-Statement Context-Specific Modifier Partitioning
 
     /// The dashboard page of the end-to-end test, written in SwiftUI.
+    @MainActor
     private static func expectedDashboard(
         cardPadding: CGFloat,
         surface: SwiftUI.Color,
