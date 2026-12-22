@@ -60,9 +60,6 @@ public final class FyreElementRegistry {
     public typealias TextModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeTextModifier
     public typealias ImageModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeImageModifier
     public typealias ShapeModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeShapeModifier
-    /// Gets the tab, the element whose method was called (or else the root), and the argument as JSON. It can throw a
-    /// ``FyreCallError``. The page gets any other error as an `OperationError`.
-    public typealias NativeFunctionHandler = @MainActor (FyreTabSession, FyreNode, String?) async throws -> FyreCallResponse
     private typealias OffMainSyntaxValidator = @Sendable (ModifierCall) -> Bool
 
     /// Result of attempting to render a registered view for a ``FyreNode``.
@@ -92,7 +89,7 @@ public final class FyreElementRegistry {
     private var shapeModifiers: [String: [RegisteredFactory<ShapeModifierFactory>]] = [:]
     private var attributeReferences: Set<String> = []
     private var syntaxValidators: [String: [RegisteredFactory<OffMainSyntaxValidator>]] = [:]
-    private var nativeFunctions: [String: NativeFunctionHandler] = [:]
+    private var nativeFunctions: [String: @MainActor (FyrePageCall) async throws -> (any Encodable)?] = [:]
     private var capabilities: [String: any FyreCapabilityProvider] = [:]
     /// The engines to tell about capabilities that come or go.
     private let engines = NSHashTable<FyreEngine>.weakObjects()
@@ -519,30 +516,54 @@ public final class FyreElementRegistry {
 
     // MARK: - Native Functions
 
-    /// Registers a native function callable from the runtime for a given name.
-    public func registerFunction(_ name: String, handler: @escaping NativeFunctionHandler) {
+    /// Registers a function that a page calls with `fyre.call("name", argument)`, or as a method of an element.
+    ///
+    /// ```swift
+    /// registry.registerFunction("deleteDraft") { call in
+    ///     let draft = try call.argument(as: Draft.self)
+    ///     guard call.hasUserActivation else { throw FyreCallError(.notAllowed, "Tap Delete first.") }
+    ///     return try await drafts.delete(draft)
+    /// }
+    /// ```
+    ///
+    /// The page gets the result as JSON, or `Data` as an `ArrayBuffer`. Throw a ``FyreCallError`` to refuse a call.
+    /// The page gets any other error as an `OperationError`. If the tab closes first, the task is cancelled.
+    public func registerFunction<Result: Encodable>(
+        _ name: String,
+        handler: @escaping @MainActor (FyrePageCall) async throws -> Result
+    ) {
         guard canRegister("function '\(name)'") else { return }
-        nativeFunctions[name] = handler
+        nativeFunctions[name] = { try await handler($0) }
+    }
+
+    /// Registers a function that returns nothing. The page gets `null` when it is done.
+    public func registerFunction(_ name: String, handler: @escaping @MainActor (FyrePageCall) async throws -> Void) {
+        guard canRegister("function '\(name)'") else { return }
+        nativeFunctions[name] = {
+            try await handler($0)
+            return nil
+        }
     }
 
     /// Runs a registered native function.
-    public func invokeFunction(
-        _ name: String,
-        session: FyreTabSession,
-        node: FyreNode,
-        argumentJSON: String?
-    ) async throws -> FyreCallResponse {
+    func invokeFunction(_ name: String, _ call: FyrePageCall) async throws -> FyreCallResponse {
         guard let handler = nativeFunctions[name] else {
             throw FyreCallError(.notFound, "The app has no function '\(name)'.")
         }
-        return try await handler(session, node, argumentJSON)
+        return try await FyrePageJSON.response(handler(call))
     }
 
     // MARK: - Capabilities
 
     /// Registers a host capability provider keyed by its capability identifier. Pages can use it at once.
+    ///
+    /// Does nothing where the provider does not work, such as `FyreMotionProvider` on a Mac.
     public func registerCapability(_ provider: any FyreCapabilityProvider) {
         let id = provider.capabilityID
+        guard provider.isAvailable else {
+            Self.logger.info("Did not register \(id, privacy: .public), because it does not work here.")
+            return
+        }
         capabilities[id] = provider
         for engine in engines.allObjects { engine.capabilityChanged(id: id) }
     }
@@ -808,12 +829,16 @@ public final class FyreElementRegistry {
 
     // MARK: - Standard Registry
 
-    /// Creates a registry populated with all built-in SwiftUI views and modifiers.
+    /// Creates a registry with all built-in SwiftUI views and modifiers, and with the capabilities that need no
+    /// permission: clipboard, file picker, share and haptics, where the platform has them.
+    ///
+    /// To leave one out, call ``unregisterCapability(id:)``.
     public static func standard() -> FyreElementRegistry {
         let registry = FyreElementRegistry()
         registry.registerBuiltInControlTextImageViews()
         registry.registerBuiltInContainerNavShapeViews()
         registry.registerBuiltInModifiers()
+        registry.registerBuiltInCapabilities()
         return registry
     }
 }

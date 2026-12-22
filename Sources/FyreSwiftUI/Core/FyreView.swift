@@ -286,7 +286,7 @@ public struct FyreView: View {
         .modifier(FyreDialogPresenter(session: session))
         .background {
             SwiftUI.Color.clear
-                .modifier(FyreFilePickerPresenter(coordinator: engine.filePickerCoordinator))
+                .modifier(FyreFilePickerPresenter(coordinator: engine.filePickerCoordinator, tabID: session.id))
         }
         #if DEBUG
         .overlay {

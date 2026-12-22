@@ -13,24 +13,35 @@ public enum FyreCapabilityID {
 }
 
 /// Base protocol for host-provided native capabilities exposed to the engine.
+///
+/// Any method can throw a ``FyreCallError``, for example if the user has refused. The page gets any other error as an
+/// `OperationError`.
 public protocol FyreCapabilityProvider: Sendable {
     var capabilityID: String { get }
+    /// Whether this device and this app can do it at all. If not, registering it does nothing.
+    var isAvailable: Bool { get }
+}
+
+public extension FyreCapabilityProvider {
+    var isAvailable: Bool { true }
 }
 
 /// Clipboard read/write capability.
 public protocol FyreClipboardCapability: FyreCapabilityProvider {
-    func readString() async -> String?
-    func writeString(_ value: String) async -> Bool
+    func readString() async throws -> String?
+    func writeString(_ value: String) async throws -> Bool
 }
 
 /// Native file picker capability.
 public protocol FyreFilePickerCapability: FyreCapabilityProvider {
-    func pickFiles(accept: [String], multiple: Bool) async -> [URL]
+    /// Returns no files if the user has changed their mind.
+    func pickFiles(accept: [String], multiple: Bool) async throws -> [URL]
 }
 
 /// System share sheet capability.
 public protocol FyreShareCapability: FyreCapabilityProvider {
-    func share(title: String?, text: String?, url: URL?) async -> Bool
+    /// Returns `false` if the user has changed their mind.
+    func share(title: String?, text: String?, url: URL?) async throws -> Bool
 }
 
 /// Geographic coordinates returned by ``FyreGeolocationCapability``.
@@ -64,18 +75,29 @@ public struct FyreGeolocationCoordinates: Sendable, Equatable {
 
 /// Device geolocation capability.
 public protocol FyreGeolocationCapability: FyreCapabilityProvider {
-    func requestCurrentPosition() async -> FyreGeolocationCoordinates?
+    /// `timeout` is how long to wait for a position once the user has allowed it, or `nil` if the page does not say.
+    func requestCurrentPosition(highAccuracy: Bool, timeout: Duration?) async throws -> FyreGeolocationCoordinates
+}
+
+/// Whether the user lets the app post notifications.
+public enum FyreNotificationPermission: String, Sendable, Equatable {
+    case granted
+    case denied
+    /// The user has not decided yet.
+    case undetermined
 }
 
 /// Local notification capability.
 public protocol FyreNotificationCapability: FyreCapabilityProvider {
-    func requestPermission() async -> Bool
-    func post(title: String, body: String) async
+    func requestPermission() async throws -> FyreNotificationPermission
+    /// Replaces an earlier notification with the same `id`. Returns `false` if nobody gets to see it, because the app
+    /// is in front and shows no notifications then.
+    func post(id: String, title: String, body: String) async throws -> Bool
 }
 
 /// Tactile haptics feedback capability.
 public protocol FyreHapticsCapability: FyreCapabilityProvider {
-    func trigger(kind: String) async
+    func trigger(kind: String) async throws
 }
 
 /// Instantaneous device motion & orientation sample returned by ``FyreMotionCapability``.
@@ -118,7 +140,7 @@ public struct FyreDeviceMotionSnapshot: Sendable, Equatable {
 
 /// Device motion & orientation capability (`DeviceMotionEvent` / `DeviceOrientationEvent`).
 public protocol FyreMotionCapability: FyreCapabilityProvider {
-    func requestCurrentMotion() async -> FyreDeviceMotionSnapshot?
+    func requestCurrentMotion() async throws -> FyreDeviceMotionSnapshot
 }
 
 /// Raw image payload fetched by a ``FyreImageResourceFetcher``.
