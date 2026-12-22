@@ -1084,6 +1084,11 @@ public struct ParsedModifier: @unchecked Sendable {
     /// Index of the originating pre-split VSS style statement (`0` for single-string styles).
     public let statementIndex: Int
 
+    /// SwiftUI modifiers that receive an address the system gives the app, or choose the window that gets it.
+    private static let appOnlyModifiers: Set<String> = [
+        "handlesExternalEvents", "onContinueUserActivity", "onOpenURL",
+    ]
+
     var didResolve: Bool {
         textModifier != nil || imageModifier != nil || shapeModifier != nil || viewModifier != nil
     }
@@ -1141,6 +1146,14 @@ public struct ParsedModifier: @unchecked Sendable {
                     rawSyntax: callSnippet,
                     message: "Invalid arguments for modifier '\(callSnippet)': \(reason) — skipped.",
                     hint: "Check the SwiftUI parameter labels and value types for '.\(modifierName)(...)'."
+                )
+            } else if Self.appOnlyModifiers.contains(modifierName) {
+                resolvedIssue = ModifierResolutionIssue(
+                    code: "FYRE-MOD-001",
+                    name: modifierName,
+                    rawSyntax: callSnippet,
+                    message: "Modifier '\(callSnippet)' is not available to a page, because only the app handles addresses from the system — skipped.",
+                    hint: "Such an address can hold a login code. The app decides with FyreDeepLinkConfiguration which ones open a page."
                 )
             } else {
                 resolvedIssue = ModifierResolutionIssue(

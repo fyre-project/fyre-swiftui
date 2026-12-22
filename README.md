@@ -16,7 +16,7 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML 2.0 (`text/swi
 - **6 Apple Device Families** — Tailored layouts, platform guards, and RFC 9110 `Accept: text/swiftui+vml` environment negotiation across iPhone, iPad, Mac, Apple TV, Apple Watch, and Apple Vision Pro.
 - **Full VSS 1.0 Core Stylesheets** — Supports `<link rel="stylesheet">`, inline `<style>`, `@import`, `@layer`, `@media`, `@supports`, `&` nesting, inheritable `--custom-properties` (`var()`), `attr()`, `reset;`, and interned `RenderCommit.styleTable` diffs.
 - **Atomic Tree Diffing** — `FyreNodeStore` applies sequenced `RenderCommit` / `RenderOp` batches (`resetDocument`, `insertSubtree`, `removeSubtree`, `setAttribute`, `removeAttribute`, `setText`, `setControlState`, `setInteractionStates`, `setFocus`, `setInternedStyles`) with fine-grained `@Observable` SwiftUI invalidation.
-- **Zero-Dependency Modifier Parser** — `ModifierSyntaxParser` and LRU-cached `ModifierParser` parse native SwiftUI `style="..."` chains into **435 hand-maintained SwiftUI modifiers** across generic `View`, `Text`, `Image`, and `Shape` contexts, backed by 140 `SyntaxConvertible` type converters.
+- **Zero-Dependency Modifier Parser** — `ModifierSyntaxParser` and LRU-cached `ModifierParser` parse native SwiftUI `style="..."` chains into **431 hand-maintained SwiftUI modifiers** across generic `View`, `Text`, `Image`, and `Shape` contexts, backed by 140 `SyntaxConvertible` type converters.
 - **Remote Web Fonts, Animations & Media** — Runtime `@font-face` / `<FontFace>` loading via `CoreText` (`FyreFontRegistry`), `FyreImageLoader` + `AsyncImage`, and declarative SwiftUI animation primitives (`KeyframeAnimator`, `PhaseAnimator`, springs, transitions).
 - **4-Tier Lifecycle Templates & Offline PWA UX** — Live `<head>` → Persisted `<head>` → App-Bundled → Built-in cascade for `connecting`, `disconnected`, `error`, and `not-found` states.
 - **Native Navigation, Sheets & Dialogs** — `NavigationCoordinator` bridges host history traversal with SwiftUI `NavigationStack`, frozen outgoing swipe-back snapshots, native `.sheet` / `.fullScreenCover` presentations, and `alert()` / `confirm()` / `prompt()` dialogs.
@@ -28,7 +28,7 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML 2.0 (`text/swi
 | Module | Description |
 | --- | --- |
 | **`FyreBridge`** | Actor-agnostic host protocol (`FyreEngineHost`), `RenderCommit` / `RenderOp` wire types, `FyreClientProfile` (RFC 9110 `Accept: text/swiftui+vml`), `LocalVMLParser`, `LocalVSSEngine`, `GeometrySnapshot`, `LocalVMLMockHost`, and `ProgrammaticMockHost`. |
-| **`FyreSwiftUI`** | Reactive SwiftUI runtime (`FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `ModifierSyntaxParser`, `ModifierParser`, 435 modifiers, and built-in SwiftUI views). |
+| **`FyreSwiftUI`** | Reactive SwiftUI runtime (`FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `ModifierSyntaxParser`, `ModifierParser`, 431 modifiers, and built-in SwiftUI views). |
 | **`FyreLocation`** | Opt-in CoreLocation capability bridge (`PrivacyInfo.xcprivacy`-clean separation from core). |
 | **`FyreMotion`** | Opt-in CoreMotion capability bridge. |
 | **`FyreNotifications`** | Opt-in UserNotifications capability bridge. |
