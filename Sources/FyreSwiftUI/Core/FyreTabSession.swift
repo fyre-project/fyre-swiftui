@@ -722,7 +722,7 @@ public final class FyreTabSession: Identifiable {
                     return true
                 }
             case .text:
-                if !node.textValue.allSatisfy({ $0.isWhitespace || $0.isNewline }) {
+                if !node.textValue.allSatisfy(\.isXMLWhitespace) {
                     return true
                 }
             case .comment, .documentType, .template:

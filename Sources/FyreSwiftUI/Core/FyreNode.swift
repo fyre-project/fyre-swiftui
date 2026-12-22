@@ -81,8 +81,8 @@ public final class FyreNode: Identifiable {
     public let tagName: String
     public var textValue: String {
         didSet {
-            let oldBlank = oldValue.allSatisfy { $0.isWhitespace || $0.isNewline }
-            let newBlank = textValue.allSatisfy { $0.isWhitespace || $0.isNewline }
+            let oldBlank = oldValue.allSatisfy(\.isXMLWhitespace)
+            let newBlank = textValue.allSatisfy(\.isXMLWhitespace)
             if oldBlank != newBlank {
                 parent?.childIdentityDidChange()
             }
@@ -497,7 +497,7 @@ public final class FyreNode: Identifiable {
             case .comment, .template:
                 return false
             case .text:
-                return !child.textValue.allSatisfy { $0.isWhitespace || $0.isNewline }
+                return !child.textValue.allSatisfy(\.isXMLWhitespace)
             case .document, .element, .documentType, .documentFragment:
                 return true
             }
@@ -623,7 +623,7 @@ public final class FyreNode: Identifiable {
             case .comment, .template:
                 continue
             case .text:
-                if !child.textValue.allSatisfy({ $0.isWhitespace || $0.isNewline }) {
+                if !child.textValue.allSatisfy(\.isXMLWhitespace) {
                     renderable.append(child)
                 }
             case .document, .element, .documentType, .documentFragment:
@@ -918,4 +918,9 @@ public struct FyreNodeSnapshot: Identifiable, Sendable, Equatable {
 
         return root
     }
+}
+
+extension Character {
+    /// Whether XML counts this as white space. A non-breaking space is a text like any other.
+    var isXMLWhitespace: Bool { isASCII && isWhitespace }
 }
