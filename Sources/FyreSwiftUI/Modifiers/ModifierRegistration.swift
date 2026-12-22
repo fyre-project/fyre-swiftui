@@ -480,6 +480,12 @@ extension FyreElementRegistry {
         }
         #endif
 
+        registerViewModifier(TextContentTypeModifier.self)
+
+        #if os(iOS) || os(visionOS)
+        registerViewModifier(SearchDictationBehaviorModifier.self)
+        #endif
+
         #if !os(macOS)
         registerViewModifier(TextInputAutocapitalizationModifier.self)
         #endif
@@ -487,7 +493,6 @@ extension FyreElementRegistry {
         #if os(iOS) || os(tvOS) || os(visionOS)
         registerViewModifier(AutocapitalizationModifier.self)
         registerViewModifier(KeyboardTypeModifier.self)
-        registerViewModifier(TextContentTypeModifier.self)
         registerViewModifier(HoverEffectDisabledModifier.self)
         registerViewModifier(ListRowSpacingModifier.self)
         registerViewModifier(NavigationBarItemsModifier.self)

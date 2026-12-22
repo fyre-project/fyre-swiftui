@@ -423,7 +423,7 @@ scrollTransition                              ios macos tvos watchos visionos
 search                                        ios macos tvos watchos visionos                 | own name of the client
 searchable                                    ios macos tvos watchos visionos
 searchCompletion                              ios macos tvos watchos visionos
-searchDictationBehavior                       ios visionos                                    | not done yet (#133)
+searchDictationBehavior                       ios visionos
 searchFocused                                 ios macos visionos
 searchPresentationToolbarBehavior             ios macos tvos watchos visionos
 searchScopes                                  ios macos tvos visionos
@@ -480,7 +480,7 @@ tabViewStyle                                  ios macos tvos watchos visionos
 tag                                           ios macos tvos watchos visionos
 task                                          ios macos tvos watchos visionos
 textCase                                      ios macos tvos watchos visionos
-textContentType                               ios macos tvos watchos visionos                 | macos watchos: not done yet (#133)
+textContentType                               ios macos tvos watchos visionos
 textEditorStyle                               ios macos visionos
 textFieldStyle                                ios macos tvos watchos visionos
 textInputAutocapitalization                   ios tvos watchos visionos
