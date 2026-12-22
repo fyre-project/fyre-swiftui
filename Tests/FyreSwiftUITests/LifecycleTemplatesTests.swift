@@ -1444,7 +1444,7 @@ struct LifecycleTemplatesTests {
           </body>
         </vml>
         """)
-        let engine = FyreEngine(host: host)
+        let engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(cacheDirectory: nil))
         let session = try await engine.openTab(url: URL(string: "https://live.example.com/short"))
         #expect(await waitUntil { session.hasRenderedBody && session.connectionState == .connected })
         host.simulateConnectionState(tabID: session.id, state: .disconnected(reason: "Socket closed"))
@@ -1465,6 +1465,16 @@ struct LifecycleTemplatesTests {
     }
 
     // MARK: - 10. Disk Cache Security & Resilience
+
+    @Test("Each app has its own folder for offline screens and fonts")
+    @MainActor
+    func cacheFoldersBelongToTheApp() {
+        let app = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+        let folders = [FyreLifecycleTemplateStore.defaultCacheDirectory(), FyreFontRegistry().diskCacheDirectory]
+        #expect(folders.map { $0?.pathComponents.suffix(3) } == [
+            ["Caches", app, "dev.fyre.crane.lifecycle"], ["Caches", app, "dev.fyre.crane.fonts"],
+        ])
+    }
 
     @Test("10. Disk cache safely ignores corrupt JSON, wrong schemaVersion, mismatched origin, oversized files, and non-regular entries")
     @MainActor

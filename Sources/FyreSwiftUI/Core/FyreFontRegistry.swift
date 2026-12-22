@@ -94,6 +94,16 @@ public struct FyreResolvedCustomFont: Sendable, Equatable {
     }
 }
 
+extension FileManager {
+    /// `Library/Caches/<app>/<name>`. All Mac apps without a sandbox share `Library/Caches`.
+    func fyreCacheDirectory(named name: String) -> URL? {
+        let app = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+        return urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appending(path: app, directoryHint: .isDirectory)
+            .appending(path: name, directoryHint: .isDirectory)
+    }
+}
+
 /// Persistent disk cache and download limits for remote web fonts.
 public struct FyreFontCacheConfiguration: Sendable, Equatable {
     public var cacheDirectory: URL?
@@ -574,7 +584,7 @@ public final class FyreFontRegistry: Sendable {
     private let fetcher: any FyreFontResourceFetcher
     private let cacheConfiguration: FyreFontCacheConfiguration
     private let tempDirectory: URL
-    private let diskCacheDirectory: URL
+    let diskCacheDirectory: URL
     private let observerBox = FontObservationBox()
 
     public init(
@@ -587,14 +597,9 @@ public final class FyreFontRegistry: Sendable {
         self.tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("dev.fyre.crane.fonts", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        if let customCacheDir = cacheConfiguration.cacheDirectory {
-            self.diskCacheDirectory = customCacheDir
-        } else {
-            let cachesBase = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-                ?? FileManager.default.temporaryDirectory
-            self.diskCacheDirectory = cachesBase
-                .appendingPathComponent("dev.fyre.crane.fonts", isDirectory: true)
-        }
+        self.diskCacheDirectory = cacheConfiguration.cacheDirectory
+            ?? FileManager.default.fyreCacheDirectory(named: "dev.fyre.crane.fonts")
+            ?? self.tempDirectory
     }
 
     deinit {
