@@ -40,8 +40,8 @@ public struct Drawing: Equatable, Sendable {
 
     /// Whether both look the same.
     public func looksLike(_ other: Drawing) -> Bool {
-        // Text that sits a fraction of a pixel to the side reaches 200. "Savc" in place of "Save" reaches 3,800.
-        difference(from: other) <= 500
+        // A control that sits a fraction of a pixel to the side reaches 700. "Savc" in place of "Save" reaches 3,800.
+        difference(from: other) <= 1_000
     }
 
     /// How far the colors of both drawings are apart, summed up over all pixels.
