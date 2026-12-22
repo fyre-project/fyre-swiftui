@@ -21,6 +21,7 @@ Usage:
   ./scripts/test-simulators.sh tvos [device]      Run `FyreShowcaseTests` on a tvOS 18+ Simulator
   ./scripts/test-simulators.sh watchos [device]   Run `FyreShowcaseWatchTests` on a watchOS 11+ Simulator
   ./scripts/test-simulators.sh visionos [device]  Run `FyreShowcaseTests` on a visionOS 2+ Simulator
+  ./scripts/test-simulators.sh tvos watchos ...   Run several of these, one after the other
 
 Device selectors accept a Simulator UDID, device name substring, or "Name@OS"
 (e.g. "iPhone 18 Pro", "iPad Pro 13-inch", "Apple Watch Ultra 4@27.0").
@@ -291,7 +292,11 @@ case "$cmd" in
     run_macos_tests || status=1
     ;;
   ios|tvos|watchos|visionos)
-    run_simulator_tests "$cmd" "$selector" || status=1
+    if [[ "$selector" =~ ^(ios|tvos|watchos|visionos)$ ]]; then
+      for platform in "$@"; do run_simulator_tests "$platform" || status=1; done
+    else
+      run_simulator_tests "$cmd" "$selector" || status=1
+    fi
     ;;
   *)
     echo "error: unknown target '$cmd'" >&2

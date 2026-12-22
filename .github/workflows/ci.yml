@@ -1,9 +1,13 @@
 # CONTRIBUTING.md lists these checks, so everybody can run them too.
+#
+# GitHub has too few Macs, and cancels a job that has waited 15 minutes for one. So there are only a few jobs, which do
+# a lot each, and retry.yml starts those again that never got a Mac.
 name: CI
 
 on:
   push:
     branches: ["**"]
+    paths-ignore: ["**.md"]
   workflow_call:
 
 permissions:
@@ -31,69 +35,57 @@ jobs:
       - run: ./scripts/tck.sh check
 
   macos:
-    name: Tests on macOS
+    name: macOS
+    needs: copies
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The job's own limit would skip the upload. With this one, a test that hangs leaves its log behind.
+      # The tests in a file that the project does not name would never run in a simulator.
+      - run: ./scripts/xcode-project.sh --check
+      # Each check runs even if the one before it failed. The time limit is not that of the job, which would skip the
+      # upload: a test that hangs leaves its log behind.
       - run: ./scripts/test-simulators.sh macos
+        if: ${{ !cancelled() }}
         timeout-minutes: 45
       - run: ./scripts/tck.sh run
+        if: ${{ !cancelled() }}
+      - run: ./scripts/audit-release.sh
+        if: ${{ !cancelled() }}
+      - name: Tests with the oldest Swift
+        run: swift test --scratch-path .build/oldest-swift
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        env:
+          # Swift 6.4, the version that Package.swift asks for.
+          DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: macos-logs
           path: .build/simulator-test-logs
 
-  oldest-swift:
-    name: Tests with the oldest Swift
-    runs-on: xcode-27
-    timeout-minutes: 60
-    env:
-      # Swift 6.4, the version that Package.swift asks for.
-      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: swift test
-
   simulators:
-    name: Tests on ${{ matrix.platform }}
+    name: ${{ matrix.name }}
+    needs: copies
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        platform: [ios, tvos, watchos, visionos]
+        include:
+          # The UI tests take half of the 40 minutes that iOS needs.
+          - { name: iOS, tests: ios }
+          - { name: visionOS, tests: visionos }
+          - { name: "tvOS, watchOS and release builds", tests: "tvos watchos", builds: "ios tvos watchos visionos" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: ./scripts/test-simulators.sh ${{ matrix.platform }}
-        # The UI tests on iOS take half of the 40 minutes that this needs.
-        timeout-minutes: 60
+      - run: ./scripts/test-simulators.sh ${{ matrix.tests }}
+        timeout-minutes: 75
+      - run: ./scripts/build-devices.sh ${{ matrix.builds }}
+        if: ${{ !cancelled() && matrix.builds }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: ${{ matrix.platform }}-logs
+          name: ${{ matrix.name }} logs
           path: .build/simulator-test-logs
-
-  devices:
-    name: Release build for ${{ matrix.platform }}
-    runs-on: xcode-27
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [ios, tvos, watchos, visionos]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: ./scripts/build-devices.sh ${{ matrix.platform }}
-
-  audit:
-    name: Warnings, SwiftLint and release audit
-    runs-on: xcode-27
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The tests in a file that the project does not name would never run in a simulator.
-      - run: ./scripts/xcode-project.sh --check
-      - run: ./scripts/audit-release.sh

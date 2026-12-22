@@ -15,7 +15,7 @@ Write a failing test first, then the code that makes it pass. [AGENTS.md](AGENTS
 
 ## Checks
 
-CI runs these on every push. You can run each one yourself.
+CI runs these on every push that changes more than documents. You can run each one yourself.
 
 | Check | Command |
 | --- | --- |
@@ -31,7 +31,7 @@ CI runs these on every push. You can run each one yourself.
 
 - **While you work,** `swift test` and `./scripts/lint.sh` tell you most of it. `./scripts/lint.sh --fix` repairs most of what SwiftLint reports.
 - **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`. CI attaches that folder to the run. Xcode opens the `.xcresult` files in it.
-- **When GitHub has no free Mac,** it cancels a check after about 20 minutes. Choose "Re-run failed jobs".
+- **When GitHub has no free Mac,** it cancels a job after 15 minutes. The Retry workflow then starts it again, up to 25 times. A test that failed is not run again by itself.
 - **Speed is not checked in CI,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
 
 ## Files you should not edit by hand

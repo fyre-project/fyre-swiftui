@@ -1,0 +1,39 @@
+# Starts the jobs again that never got a Mac (https://github.com/actions/runner-images/issues/15291).
+# A job that ran and failed stays failed, so that somebody looks at it.
+name: Retry
+
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    name: Retry jobs that got no Mac
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 25
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - run: |
+          jobs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')"
+          for job in $jobs; do
+            got_no_mac="$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" \
+              --jq 'any(.[]; .message | contains("not acquired by Runner"))')"
+            if [[ "$got_no_mac" != true ]]; then echo "Job $job failed, or somebody cancelled it."; exit; fi
+          done
+          # A newer run of this branch would make the old one wait, or the other way round.
+          newest="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW" --branch "$BRANCH" \
+            --limit 1 --json databaseId --jq '.[].databaseId')"
+          if [[ -z "$jobs" || "$newest" != "$RUN" ]]; then echo "There is nothing to start again."; exit; fi
+          gh run rerun "$RUN" --repo "$GITHUB_REPOSITORY" --failed
