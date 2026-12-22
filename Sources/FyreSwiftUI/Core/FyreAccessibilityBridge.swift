@@ -385,6 +385,11 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     @State private var lastAnnouncedLiveText: String?
 
+    /// Whether the modifiers are there without an attribute too, so that the view stays the same when one comes.
+    private var keepsState: Bool {
+        !isFrozenSnapshot && !node.stateToKeep.isEmpty
+    }
+
     func body(content: Content) -> some View {
         let spec = node.accessibilitySpec
         let base = applySemantics(to: content, spec: spec)
@@ -394,16 +399,11 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     @ViewBuilder
     private func applySemantics(to content: Content, spec: FyreAccessibilitySpec) -> some View {
-        if !spec.hasExplicitSemantics {
-            content
+        if spec.hasExplicitSemantics || keepsState {
+            applyChildBehavior(to: content, behavior: spec.childBehavior)
+                .modifier(Self.attributes(for: spec))
         } else {
-            let grouped = applyChildBehavior(to: content, behavior: spec.childBehavior)
-            let labeled = applyLabel(to: grouped, label: spec.label)
-            let hinted = applyHint(to: labeled, hint: spec.hint)
-            let valued = applyValue(to: hinted, value: spec.resolvedValue)
-            let headed = applyHeading(to: valued, level: spec.resolvedHeadingLevel)
-            let traited = applyTraits(to: headed, traits: spec.resolvedTraits)
-            applyHidden(to: traited, hidden: spec.hidden)
+            content
         }
     }
 
@@ -419,58 +419,15 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
         }
     }
 
-    @ViewBuilder
-    private func applyLabel<V: View>(to view: V, label: String?) -> some View {
-        if let label {
-            view.accessibilityLabel(SwiftUI.Text(verbatim: label))
-        } else {
-            view
-        }
-    }
-
-    @ViewBuilder
-    private func applyHint<V: View>(to view: V, hint: String?) -> some View {
-        if let hint {
-            view.accessibilityHint(SwiftUI.Text(verbatim: hint))
-        } else {
-            view
-        }
-    }
-
-    @ViewBuilder
-    private func applyValue<V: View>(to view: V, value: String?) -> some View {
-        if let value {
-            view.accessibilityValue(SwiftUI.Text(verbatim: value))
-        } else {
-            view
-        }
-    }
-
-    @ViewBuilder
-    private func applyHeading<V: View>(to view: V, level: AccessibilityHeadingLevel?) -> some View {
-        if let level {
-            view.accessibilityHeading(level)
-        } else {
-            view
-        }
-    }
-
-    @ViewBuilder
-    private func applyTraits<V: View>(to view: V, traits: AccessibilityTraits) -> some View {
-        if traits != [] {
-            view.accessibilityAddTraits(traits)
-        } else {
-            view
-        }
-    }
-
-    @ViewBuilder
-    private func applyHidden<V: View>(to view: V, hidden: Bool?) -> some View {
-        if let hidden {
-            view.accessibilityHidden(hidden)
-        } else {
-            view
-        }
+    /// All attributes in one modifier. So its type stays the same when one of them comes or goes.
+    private static func attributes(for spec: FyreAccessibilitySpec) -> AccessibilityAttachmentModifier {
+        var view = SwiftUI.EmptyView().accessibilityAddTraits(spec.resolvedTraits)
+        if let label = spec.label { view = view.accessibilityLabel(SwiftUI.Text(verbatim: label)) }
+        if let hint = spec.hint { view = view.accessibilityHint(SwiftUI.Text(verbatim: hint)) }
+        if let value = spec.resolvedValue { view = view.accessibilityValue(SwiftUI.Text(verbatim: value)) }
+        if let level = spec.resolvedHeadingLevel { view = view.accessibilityHeading(level) }
+        if let hidden = spec.hidden { view = view.accessibilityHidden(hidden) }
+        return view.modifier
     }
 
     @ViewBuilder
@@ -491,8 +448,8 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     @ViewBuilder
     private func applyLiveRegion<V: View>(to view: V, spec: FyreAccessibilitySpec) -> some View {
-        if !isFrozenSnapshot, spec.livePoliteness != .off {
-            let liveText = node.liveRegionAnnouncementText
+        if !isFrozenSnapshot, spec.livePoliteness != .off || keepsState {
+            let liveText = spec.livePoliteness == .off ? "" : node.liveRegionAnnouncementText
             view
                 .onAppear {
                     if !liveText.isEmpty, lastAnnouncedLiveText != liveText {

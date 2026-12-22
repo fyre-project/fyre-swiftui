@@ -1234,6 +1234,24 @@ struct FyreNodeStoreTests {
         #expect(store.focusedNodeID == nil)
     }
 
+    @Test("The elements of a full copy know what their views have to keep")
+    func copyKnowsWhatToKeep() {
+        func element(_ id: FyreNodeID, _ tagName: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: tagName, children: children)
+        }
+        let store = FyreNodeStore()
+        let field = element(2, "TextField")
+        // The field is new, then it moves into another stack, and then below 40 of them.
+        let deepest = (100..<140).reduce(field) { element($1, "HStack", [$0]) }
+        let pages = [element(1, "VStack", [field]), element(1, "VStack", [element(3, "HStack", [field])]), deepest]
+        for (index, page) in pages.enumerated() {
+            store.apply(RenderCommit(tabID: 1, sequence: UInt64(index + 1), ops: [.resetDocument(root: page)]))
+            #expect(store.root?.stateToKeep == .input)
+            #expect(store.node(for: 3)?.stateToKeep == (index == 1 ? .input : nil))
+            #expect(store.node(for: 2)?.stateToKeep == (index < 2 ? .input : []))
+        }
+    }
+
     @Test("Observable nodeCount tracks changes and setFocus rejects missing node IDs")
     func observableNodeCountAndSetFocusValidation() {
         let store = FyreNodeStore()

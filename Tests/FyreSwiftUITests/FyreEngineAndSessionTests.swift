@@ -1209,28 +1209,42 @@ struct FyreEngineAndSessionTests {
         _ = host.loadVML(sheetVML, into: session.id, url: sheetURL, presentationHint: .sheet)
         #expect(await waitUntil { session.navigation.activeSheet != nil } == true)
 
-        // A sheet is a window of its own, which expectMatch does not see.
-        let expectedDrawing = await drawingOfSheet(
-            over: SwiftUI.Color.clear.sheet(isPresented: .constant(true)) {
-                SwiftUI.NavigationStack {
-                    SwiftUI.VStack {
-                        SwiftUI.Text("Sheet")
+        // A sheet is a window of its own, which expectMatch does not see. It first has the colors of the Mac, and then
+        // those of its parent. So a page that misses this change only fails in the mode that the Mac is not in.
+        for colorScheme in [ColorScheme.light, .dark] {
+            let expectedDrawing = await drawingOfSheet(
+                over: SwiftUI.Color.clear.sheet(isPresented: .constant(true)) {
+                    SwiftUI.NavigationStack {
+                        SwiftUI.VStack {
+                            SwiftUI.Text("Sheet")
+                        }
+                        .padding(16)
                     }
-                    .padding(16)
-                }
-            },
-            size: size
-        )
-        let expectedSheet = try #require(expectedDrawing)
-        let sheet = await drawingOfSheet(over: FyreView(session: session), size: size, expected: expectedSheet)
-        #expect(sheet?.looksLike(expectedSheet) == true)
+                },
+                size: size,
+                colorScheme: colorScheme
+            )
+            let expectedSheet = try #require(expectedDrawing)
+            let sheet = await drawingOfSheet(
+                over: FyreView(session: session),
+                size: size,
+                colorScheme: colorScheme,
+                expected: expectedSheet
+            )
+            #expect(sheet?.looksLike(expectedSheet) == true, "In \(colorScheme) mode")
+        }
 
         await engine.shutdown()
     }
 
     /// What the sheet of `view` draws once it has stopped changing.
-    private func drawingOfSheet(over view: some View, size: CGSize, expected: Drawing? = nil) async -> Drawing? {
-        let window = HostedWindow(view, size: size)
+    private func drawingOfSheet(
+        over view: some View,
+        size: CGSize,
+        colorScheme: ColorScheme,
+        expected: Drawing? = nil
+    ) async -> Drawing? {
+        let window = HostedWindow(view, size: size, colorScheme: colorScheme)
         defer {
             window.window.attachedSheet.map(window.window.endSheet)
             window.close()
