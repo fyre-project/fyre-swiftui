@@ -1068,6 +1068,38 @@ struct Phase2DeveloperExperienceTests {
 
         await engine.shutdown()
     }
+
+    @Test("A highlighted element can have any size", arguments: ["1e300", "-1e300", ".infinity", ".nan"])
+    @MainActor
+    func highlightsElementOfAnySize(width: String) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/huge", vml: """
+        <VStack style="frame(width: 100)">
+            <Text style="frame(width: \(width))">Any size</Text>
+            <Text>Small</Text>
+        </VStack>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/huge"))
+        let window = HostedWindow(
+            FyreView(session: session).frame(width: 200, height: 200),
+            size: CGSize(width: 200, height: 200)
+        )
+        defer { window.close() }
+        var stack = session.store.root
+        while let node = stack, node.tagName != "VStack" { stack = node.children.first }
+        let texts = try #require(stack).children
+        try #require(texts.count == 2)
+        #expect(await waitUntil { texts.allSatisfy { session.geometry.isRendered($0.id) } })
+        let page = window.draw()
+
+        session.setHighlightedNode(texts[0].id)
+        window.layout()
+        // SwiftUI cannot draw a highlight as large as 1e300. That of the next text shows that the page still works.
+        session.setHighlightedNode(texts[1].id)
+        #expect(await waitUntil { window.draw() != page })
+        await engine.shutdown()
+    }
     #endif
     #endif
 }

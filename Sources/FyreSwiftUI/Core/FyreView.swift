@@ -1061,7 +1061,8 @@ private struct FyreNodeHighlightOverlay: View {
     }
 
     private func resolvedLabel(for nodeID: FyreNodeID, rect: CGRect) -> String {
-        let dims = "\(Int(rect.width.rounded()))×\(Int(rect.height.rounded()))"
+        // A page can make an element larger than an `Int` can hold.
+        let dims = String(format: "%.0f×%.0f", rect.width.rounded(), rect.height.rounded())
         if let custom = session.highlightLabel, !custom.isEmpty {
             return "\(custom) \(dims)"
         }

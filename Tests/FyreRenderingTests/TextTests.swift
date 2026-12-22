@@ -105,4 +105,24 @@ struct TextTests {
             Label("Lightning", systemImage: "bolt.fill")
         }
     }
+
+    /// These numbers are for VoiceOver. Whatever they are, they change nothing on the screen.
+    @Test(arguments: ["1e300", "-1e300", "infinity", "nan"])
+    func numbersInARIAAttributes(number: String) async throws {
+        try await expectMatch("""
+        <VStack>
+            <Text aria-valuenow="\(number)" aria-valuemin="0" aria-valuemax="100">Now</Text>
+            <Text aria-valuenow="50" aria-valuemin="\(number)" aria-valuemax="100">Min</Text>
+            <Text aria-valuenow="50" aria-valuemin="0" aria-valuemax="\(number)">Max</Text>
+            <Text role="heading" aria-level="\(number)">Level</Text>
+        </VStack>
+        """) {
+            VStack {
+                Text("Now")
+                Text("Min")
+                Text("Max")
+                Text("Level")
+            }
+        }
+    }
 }
