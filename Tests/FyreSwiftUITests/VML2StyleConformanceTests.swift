@@ -5,9 +5,10 @@ import Synchronization
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 @MainActor
-@Suite("VML 2.0 Style Conformance (Lane 1)")
+@Suite("VML 2.0 Style Conformance (Lane 1)", .oneAtATime)
 struct VML2StyleConformanceTests {
 
     private func makeParser() -> ModifierParser {
@@ -739,13 +740,11 @@ struct VML2StyleConformanceTests {
 
         // Linear time on 32,768 '#' characters
         let repeatedHashes = String(repeating: "#", count: 32_768)
-        let clock = ContinuousClock()
-        let start = clock.now
+        let time = processorTime { _ = parser.parse(repeatedHashes) }
+        #expect(time < .milliseconds(500), "Repeated '#' lexing took too long (\(time))")
+
         let chains = ModifierSyntaxParser.parseChains(from: repeatedHashes)
         let parsed = parser.parse(repeatedHashes)
-        let elapsed = start.duration(to: clock.now)
-
-        #expect(elapsed < .milliseconds(500), "Repeated '#' lexing took too long (\(elapsed))")
         #expect(chains.calls.isEmpty)
         #expect(chains.issues.contains { $0.code == "FYRE-MOD-004" })
         #expect(parsed.modifiers.isEmpty)

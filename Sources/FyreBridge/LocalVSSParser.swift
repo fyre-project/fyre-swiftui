@@ -60,6 +60,10 @@ public struct VSSSpecificity: Sendable, Equatable, Hashable, Comparable {
     public static func + (lhs: VSSSpecificity, rhs: VSSSpecificity) -> VSSSpecificity {
         VSSSpecificity(a: lhs.a + rhs.a, b: lhs.b + rhs.b, c: lhs.c + rhs.c)
     }
+
+    static func += (lhs: inout VSSSpecificity, rhs: VSSSpecificity) {
+        lhs = lhs + rhs
+    }
 }
 
 // MARK: - Selector AST (§5)
@@ -159,11 +163,11 @@ public struct VSSCompoundSelector: Sendable, Equatable, Hashable {
         for simple in simples {
             switch simple {
             case .id:
-                total = total + VSSSpecificity(a: 1, b: 0, c: 0)
+                total += VSSSpecificity(a: 1, b: 0, c: 0)
             case .className, .attribute:
-                total = total + VSSSpecificity(a: 0, b: 1, c: 0)
+                total += VSSSpecificity(a: 0, b: 1, c: 0)
             case .type:
-                total = total + VSSSpecificity(a: 0, b: 0, c: 1)
+                total += VSSSpecificity(a: 0, b: 0, c: 1)
             case .universal, .nestingParent:
                 break
             case let .pseudoClass(pc):
@@ -172,24 +176,24 @@ public struct VSSCompoundSelector: Sendable, Equatable, Hashable {
                     break
                 case let .isSelectors(list), let .notSelectors(list):
                     if let maxSpec = list.map(\.specificity).max() {
-                        total = total + maxSpec
+                        total += maxSpec
                     }
                 case let .hasSelectors(list):
                     if let maxSpec = list.map(\.specificity).max() {
-                        total = total + maxSpec
+                        total += maxSpec
                     }
                 case let .nthChild(expr), let .nthLastChild(expr):
-                    total = total + VSSSpecificity(a: 0, b: 1, c: 0)
+                    total += VSSSpecificity(a: 0, b: 1, c: 0)
                     if let ofList = expr.ofSelectors, let maxSpec = ofList.map(\.specificity).max() {
-                        total = total + maxSpec
+                        total += maxSpec
                     }
                 default:
-                    total = total + VSSSpecificity(a: 0, b: 1, c: 0)
+                    total += VSSSpecificity(a: 0, b: 1, c: 0)
                 }
             }
         }
         if pseudoElement != nil {
-            total = total + VSSSpecificity(a: 0, b: 0, c: 1)
+            total += VSSSpecificity(a: 0, b: 0, c: 1)
         }
         return total
     }
@@ -222,7 +226,7 @@ public struct VSSComplexSelector: Sendable, Equatable, Hashable {
         self.tail = tail
         var spec = head.specificity
         for segment in tail {
-            spec = spec + segment.compound.specificity
+            spec += segment.compound.specificity
         }
         self.specificity = spec
     }

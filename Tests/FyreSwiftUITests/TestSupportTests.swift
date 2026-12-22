@@ -1,0 +1,140 @@
+import Foundation
+import SwiftUI
+import Testing
+import FyreSwiftUI
+import FyreTestSupport
+
+/// The helpers the other tests rely on, to pass on a busy machine and to leave each other alone.
+@Suite("Test support", .oneAtATime)
+@MainActor
+struct TestSupportTests {
+    @Test("waitUntil ends as soon as its condition holds")
+    func waitEndsWithTheCondition() async {
+        var isDone = false
+        Task { isDone = true }
+        #expect(await waitUntil { isDone })
+    }
+
+    @Test("waitUntil keeps going after the time has run out, until the awaited work has had its turns")
+    func waitOutlastsAStarvedMainActor() async {
+        var turns = 0
+        Task {
+            while turns < 100 {
+                await Task.yield()
+                turns += 1
+            }
+        }
+        #expect(await waitUntil(timeout: .zero) { turns == 100 })
+    }
+
+    @Test("waitUntil gives up when nothing happens")
+    func waitGivesUp() async {
+        #expect(await waitUntil(timeout: .milliseconds(1), minimumChecks: 3) { false } == false)
+    }
+
+    @Test("Processor time leaves out the time a thread spends waiting")
+    func processorTimeIgnoresWaiting() {
+        // swiftlint:disable:next fixed_wait
+        let idle = processorTime { Thread.sleep(forTimeInterval: 0.2) }
+        #expect(idle < .milliseconds(100))
+
+        var sum = 0.0
+        let busy = processorTime {
+            for number in 1...200_000 { sum += Double(number).squareRoot() }
+        }
+        #expect(sum > 0)
+        #expect(busy > .zero)
+    }
+
+    @Test("A test starts with fresh diagnostics and hears about warnings", arguments: 0..<2)
+    func diagnosticsAreFresh(_: Int) async {
+        let events = await captureDiagnostics {
+            FyreDiagnostics.emit(
+                severity: .warning, category: .modifier, code: "TEST", message: "Hello", dedupeKey: "hello"
+            )
+        }
+        #expect(events.map(\.code) == ["TEST"])
+    }
+
+    #if os(macOS)
+    @Test("A hosted window appears, redraws, and receives clicks without a pumped run loop")
+    func hostedWindowIsLive() async {
+        let model = ClickModel()
+        let window = HostedWindow(ClickProbe(model: model), size: CGSize(width: 200, height: 120))
+        defer { window.close() }
+
+        #expect(await waitUntil { window.hasAppeared && model.buttonFrame.height > 0 })
+
+        window.click(global: model.buttonFrame)
+        #expect(await waitUntil { model.clicks == 1 && model.drawnClicks == 1 })
+
+        window.click(content: CGRect(x: 0, y: 0, width: 200, height: 60))
+        #expect(await waitUntil { model.clicks == 2 && model.drawnClicks == 2 })
+    }
+    #endif
+}
+
+/// Without the trait, the tests of this suite and those of ``SecondTurnTests`` would meet in the ``Room``.
+@Suite("One at a time: first suite", .oneAtATime)
+@MainActor
+struct FirstTurnTests {
+    @Test("Nobody else is in the room", arguments: 0..<3)
+    func isAlone(_: Int) async {
+        #expect(await Room.stayAlone())
+    }
+}
+
+@Suite("One at a time: second suite", .oneAtATime)
+@MainActor
+struct SecondTurnTests {
+    @Test("Nobody else is in the room", arguments: 0..<3)
+    func isAlone(_: Int) async {
+        #expect(await Room.stayAlone())
+    }
+}
+
+/// A place where tests that run at the same time meet.
+@MainActor
+private enum Room {
+    private static var visitors = 0
+
+    /// Stays long enough for others to come in too, and returns whether nobody did.
+    static func stayAlone() async -> Bool {
+        visitors += 1
+        defer { visitors -= 1 }
+        for _ in 0..<500 {
+            guard visitors == 1 else { return false }
+            await Task.yield()
+        }
+        return true
+    }
+}
+
+#if os(macOS)
+@Observable
+@MainActor
+private final class ClickModel {
+    var clicks = 0
+    @ObservationIgnored var drawnClicks = 0
+    @ObservationIgnored var buttonFrame: CGRect = .zero
+}
+
+/// A button over the top half of the window, so a click that lands too low misses it.
+private struct ClickProbe: View {
+    let model: ClickModel
+
+    var body: some View {
+        SwiftUI.VStack(spacing: 0) {
+            SwiftUI.Button {
+                model.clicks += 1
+            } label: {
+                SwiftUI.Text("\(model.clicks)").frame(width: 200, height: 60).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.buttonFrame = $0 }
+            SwiftUI.Color.clear.frame(height: 60)
+        }
+        .onChange(of: model.clicks, initial: true) { model.drawnClicks = model.clicks }
+    }
+}
+#endif

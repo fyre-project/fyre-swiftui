@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 @testable import FyreLocation
 @testable import FyreMotion
 @testable import FyreNotifications
+import FyreTestSupport
 
 private final class MockNotificationCenterClient: FyreNotificationCenterClient, Sendable {
     private struct State: Sendable {
@@ -40,7 +41,7 @@ private final class MockNotificationCenterClient: FyreNotificationCenterClient, 
     }
 }
 
-@Suite("Platform Services & Opt-In Capability Packages")
+@Suite("Platform Services & Opt-In Capability Packages", .oneAtATime)
 struct FyreCapabilitiesTests {
     @Test("FyreClipboardProvider reads and writes strings via custom adapter cleanly")
     func clipboardProviderRoundTrip() async {
@@ -72,23 +73,6 @@ struct FyreCapabilitiesTests {
         #expect(recorded.withLock { $0 } == [.light, .heavy, .success, .warning, .error, .selection, .medium])
     }
 
-    @MainActor
-    private static func waitUntil(
-        maxAttempts: Int = 200,
-        condition: @MainActor () -> Bool
-    ) async -> Bool {
-        if condition() { return true }
-        for attempt in 0..<maxAttempts {
-            await Task.yield()
-            if condition() { return true }
-            if attempt >= 10 {
-                try? await Task.sleep(for: .milliseconds(5))
-                if condition() { return true }
-            }
-        }
-        return condition()
-    }
-
     @Test("FyreFilePickerCoordinator resolves HTML accept strings to UTTypes, serializes FIFO, and cancels cleanly")
     @MainActor
     func filePickerAcceptParsingAndFIFOQueue() async throws {
@@ -115,12 +99,11 @@ struct FyreCapabilitiesTests {
         let fileC = URL(fileURLWithPath: "/tmp/fyre-c.txt")
 
         let firstTask = Task { await provider.pickFiles(accept: [".pdf"], multiple: false) }
-        #expect(await Self.waitUntil { coordinator.activeRequest != nil } == true)
-
-        let secondTask = Task { await provider.pickFiles(accept: ["image/*"], multiple: true) }
-        try? await Task.sleep(for: .milliseconds(15))
+        #expect(await waitUntil { coordinator.activeRequest != nil } == true)
 
         // Request 1 is active; request 2 waits in FIFO queue.
+        let secondTask = Task { await provider.pickFiles(accept: ["image/*"], multiple: true) }
+        #expect(await waitUntil { coordinator.queuedRequestCount == 1 } == true)
         let req1 = try #require(coordinator.activeRequest)
         #expect(req1.allowsMultipleSelection == false)
         #expect(req1.allowedContentTypes == [.pdf])
@@ -135,7 +118,7 @@ struct FyreCapabilitiesTests {
         let thirdTask = Task { await provider.pickFiles(accept: ["text/plain"], multiple: false) }
 
         // Request 2 promotes automatically on a subsequent MainActor turn.
-        #expect(await Self.waitUntil { coordinator.activeRequest != nil } == true)
+        #expect(await waitUntil { coordinator.activeRequest != nil } == true)
         let req2 = try #require(coordinator.activeRequest)
         #expect(req2.allowsMultipleSelection == true)
         #expect(req2.allowedContentTypes == [.image])
@@ -145,7 +128,7 @@ struct FyreCapabilitiesTests {
         #expect(await secondTask.value == [fileB])
 
         // Request 3 promotes cleanly after request 2.
-        #expect(await Self.waitUntil { coordinator.activeRequest != nil } == true)
+        #expect(await waitUntil { coordinator.activeRequest != nil } == true)
         let req3 = try #require(coordinator.activeRequest)
         #expect(req3.allowsMultipleSelection == false)
         #expect(req3.allowedContentTypes == [.plainText])
@@ -156,10 +139,10 @@ struct FyreCapabilitiesTests {
 
         // Task cancellation unblocks caller with [].
         let cancelledTask = Task { await provider.pickFiles(accept: [], multiple: false) }
-        #expect(await Self.waitUntil { coordinator.activeRequest != nil } == true)
+        #expect(await waitUntil { coordinator.activeRequest != nil } == true)
         cancelledTask.cancel()
         #expect(await cancelledTask.value == [])
-        #expect(await Self.waitUntil { coordinator.activeRequest == nil } == true)
+        #expect(await waitUntil { coordinator.activeRequest == nil } == true)
     }
 
     @Test("FyreShareProvider assembles normalized share payloads and handles empty inputs")

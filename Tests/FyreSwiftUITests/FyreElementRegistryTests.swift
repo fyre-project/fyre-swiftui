@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 // MARK: - Test Doubles
 
@@ -135,7 +136,7 @@ private struct RegistryMockCapability: FyreCapabilityProvider {
     let version: Int
 }
 
-@Suite("FyreElementRegistry Tests")
+@Suite("FyreElementRegistry Tests", .oneAtATime)
 @MainActor
 struct FyreElementRegistryTests {
     // MARK: - Standard Built-In VML View Registration

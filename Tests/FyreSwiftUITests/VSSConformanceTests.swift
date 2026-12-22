@@ -8,6 +8,7 @@ import CoreText
 #endif
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 // MARK: - Deterministic Test Doubles & Spy Modifiers
 
@@ -182,7 +183,7 @@ private struct VSSSpyViewTagModifier: RuntimeViewModifier {
 
 // MARK: - VSS 1.0 SwiftUI Conformance & End-to-End Test Suite
 
-@Suite("VSS 1.0 SwiftUI Conformance, §11 Partitioning & End-to-End Rendering Tests", .serialized)
+@Suite("VSS 1.0 SwiftUI Conformance, §11 Partitioning & End-to-End Rendering Tests", .oneAtATime)
 struct VSSConformanceTests {
     /// Valid 1x1 solid red PNG (67 bytes) for deterministic zero-network `<AsyncImage>` tests.
     private static let oneByOnePNGData: Data = Data(
@@ -211,23 +212,6 @@ struct VSSConformanceTests {
             .appendingPathComponent("fyre-vss-\(label)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
-    }
-
-    @MainActor
-    private static func waitUntil(
-        maxAttempts: Int = 200,
-        condition: @MainActor () -> Bool
-    ) async -> Bool {
-        if condition() { return true }
-        for attempt in 0..<maxAttempts {
-            await Task.yield()
-            if condition() { return true }
-            if attempt >= 10 {
-                try? await Task.sleep(for: .milliseconds(5))
-                if condition() { return true }
-            }
-        }
-        return condition()
     }
 
     @MainActor
@@ -600,294 +584,288 @@ struct VSSConformanceTests {
     @Test("§11 Cross-statement partitioning on <Text> applies bold() + italic() to Text and padding(8) as ViewModifier with ZERO FYRE-MOD-003 warnings")
     @MainActor
     func section11TextCrossStatementPartitioningAndNegativeGuard() async throws {
-        try await TestGlobalStateGate.withDiagnosticsIsolation(minimumSeverity: .warning) {
-            var diagnostics: [FyreDiagnosticEvent] = []
-            let token = FyreDiagnostics.addObserver { diagnostics.append($0) }
-            defer { FyreDiagnostics.removeObserver(token) }
+        var diagnostics: [FyreDiagnosticEvent] = []
+        let token = FyreDiagnostics.addObserver { diagnostics.append($0) }
+        defer { FyreDiagnostics.removeObserver(token) }
 
-            let registry = FyreElementRegistry.standard()
-            registry.registerTextModifier(VSSSpyTextOnlyModifier.self)
-            let host = ProgrammaticMockHost()
-            let engine = FyreEngine(host: host, registry: registry)
-            let session = try await engine.openTab()
-            let parser = engine.modifierParser
+        let registry = FyreElementRegistry.standard()
+        registry.registerTextModifier(VSSSpyTextOnlyModifier.self)
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab()
+        let parser = engine.modifierParser
 
-            // Positive case 1: separate pre-split statements `["padding(8)", "bold()", "italic()"]`.
-            // Cross-statement partitioning lifts bold() + italic() directly onto SwiftUI.Text while
-            // keeping padding(8) as the sole ViewModifier with ZERO FYRE-MOD-003 warnings.
-            let textNode = FyreNode(
-                id: 10,
-                kind: .element,
-                tagName: "Text",
-                resolvedStyleStatements: ["padding(8)", "bold()", "italic()"],
-                children: [FyreNode(id: 11, kind: .text, textValue: "Partitioned Text")]
-            )
-            let parsed = parser.parse(for: textNode)
-            #expect(parsed.allowsCrossStatementContextPartitioning == true)
-            #expect(!parsed.hasIssues)
+        // Positive case 1: separate pre-split statements `["padding(8)", "bold()", "italic()"]`.
+        // Cross-statement partitioning lifts bold() + italic() directly onto SwiftUI.Text while
+        // keeping padding(8) as the sole ViewModifier with ZERO FYRE-MOD-003 warnings.
+        let textNode = FyreNode(
+            id: 10,
+            kind: .element,
+            tagName: "Text",
+            resolvedStyleStatements: ["padding(8)", "bold()", "italic()"],
+            children: [FyreNode(id: 11, kind: .text, textValue: "Partitioned Text")]
+        )
+        let parsed = parser.parse(for: textNode)
+        #expect(parsed.allowsCrossStatementContextPartitioning == true)
+        #expect(!parsed.hasIssues)
 
-            let (_, viewMods) = parsed.applyToText(SwiftUI.Text("Partitioned Text"))
-            #expect(viewMods.modifiers.count == 1)
-            #expect(viewMods.modifiers.first?.modifier is PaddingModifier)
+        let (_, viewMods) = parsed.applyToText(SwiftUI.Text("Partitioned Text"))
+        #expect(viewMods.modifiers.count == 1)
+        #expect(viewMods.modifiers.first?.modifier is PaddingModifier)
 
-            // Live render via NodeView + ImageRenderer produces non-nil cgImage and ZERO FYRE-MOD-003 warnings.
-            let renderer = ImageRenderer(
-                content: NodeView(node: textNode)
-                    .fyreSessionEnvironment(session)
-                    .frame(width: 200, height: 60)
-            )
-            #expect(renderer.cgImage != nil)
-            await Task.yield()
-            #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
-            #expect(session.debugDiagnostics.isEmpty)
+        // Live render via NodeView + ImageRenderer produces non-nil cgImage and ZERO FYRE-MOD-003 warnings.
+        let renderer = ImageRenderer(
+            content: NodeView(node: textNode)
+                .fyreSessionEnvironment(session)
+                .frame(width: 200, height: 60)
+        )
+        #expect(renderer.cgImage != nil)
+        await Task.yield()
+        #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
+        #expect(session.debugDiagnostics.isEmpty)
 
-            // Positive case 2: strict Text-only modifier (no RuntimeViewModifier conformance) in a later statement
-            // is lifted onto SwiftUI.Text and executed with ZERO FYRE-MOD-003 warnings.
-            VSSShapeOrderSession.withRecorder { spyToken, recorder in
-                let parsedTextOnly = parser.parse(statements: [
-                    "padding(8)",
-                    #"vssTextOnly("\#(spyToken)")"#,
-                ])
-                let (_, liftedViewMods) = parsedTextOnly.applyToText(SwiftUI.Text("Text Only Lifted"))
-                #expect(liftedViewMods.modifiers.count == 1)
-                #expect(liftedViewMods.modifiers.first?.modifier is PaddingModifier)
-                #expect(recorder.events == ["text:only"])
-            }
-            await Task.yield()
-            #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
-
-            // Negative guard 1 (§11 strict intra-statement ordering for built-in dual Text/View modifiers):
-            // A SINGLE statement `"padding(8).bold()"` does NOT lift bold() onto SwiftUI.Text!
-            let singleStmtNode = FyreNode(
-                id: 12,
-                kind: .element,
-                tagName: "Text",
-                resolvedStyleStatements: ["padding(8).bold()"],
-                children: [FyreNode(id: 13, kind: .text, textValue: "Single Statement")]
-            )
-            let singleStmtParsed = parser.parse(for: singleStmtNode)
-            #expect(singleStmtParsed.allowsCrossStatementContextPartitioning == false)
-            let (_, singleStmtViewMods) = singleStmtParsed.applyToText(SwiftUI.Text("Single Statement"))
-            #expect(singleStmtViewMods.modifiers.count == 2)
-            #expect(singleStmtViewMods.modifiers[0].modifier is PaddingModifier)
-            #expect(singleStmtViewMods.modifiers[1].modifier is BoldModifier)
-
-            // Negative guard 2 (§11 strict intra-statement ordering for Text-only modifiers):
-            // A SINGLE statement `"padding(8).vssTextOnly(...)"` MUST emit FYRE-MOD-003 and skip vssTextOnly!
-            VSSShapeOrderSession.withRecorder { spyToken, recorder in
-                let badSingleParsed = parser.parse(#"padding(8).vssTextOnly("\#(spyToken)")"#)
-                let (_, badViewMods) = badSingleParsed.applyToText(SwiftUI.Text("Bad Single Statement"))
-                #expect(badViewMods.modifiers.count == 1)
-                #expect(recorder.events.isEmpty)
-            }
-            let sawSingleStmtMod003 = await Self.waitUntil {
-                diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("vssTextOnly") }
-            }
-            #expect(sawSingleStmtMod003 == true)
-
-            // Negative guard 3: intra-statement violation INSIDE a multi-statement array STILL emits FYRE-MOD-003 and skips!
-            diagnostics.removeAll()
-            FyreDiagnostics.resetDeduplication()
-            VSSShapeOrderSession.withRecorder { spyToken, recorder in
-                let mixedStatements = parser.parse(statements: [
-                    "opacity(0.9)",
-                    #"padding(8).vssTextOnly("\#(spyToken)")"#,
-                ])
-                #expect(mixedStatements.allowsCrossStatementContextPartitioning == true)
-                let (_, mixedViewMods) = mixedStatements.applyToText(SwiftUI.Text("Mixed"))
-                #expect(mixedViewMods.modifiers.count == 2)
-                #expect(recorder.events.isEmpty)
-            }
-            let sawMixedMod003 = await Self.waitUntil {
-                diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("vssTextOnly") }
-            }
-            #expect(sawMixedMod003 == true)
-
-            await engine.shutdown()
+        // Positive case 2: strict Text-only modifier (no RuntimeViewModifier conformance) in a later statement
+        // is lifted onto SwiftUI.Text and executed with ZERO FYRE-MOD-003 warnings.
+        VSSShapeOrderSession.withRecorder { spyToken, recorder in
+            let parsedTextOnly = parser.parse(statements: [
+                "padding(8)",
+                #"vssTextOnly("\#(spyToken)")"#,
+            ])
+            let (_, liftedViewMods) = parsedTextOnly.applyToText(SwiftUI.Text("Text Only Lifted"))
+            #expect(liftedViewMods.modifiers.count == 1)
+            #expect(liftedViewMods.modifiers.first?.modifier is PaddingModifier)
+            #expect(recorder.events == ["text:only"])
         }
+        await Task.yield()
+        #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
+
+        // Negative guard 1 (§11 strict intra-statement ordering for built-in dual Text/View modifiers):
+        // A SINGLE statement `"padding(8).bold()"` does NOT lift bold() onto SwiftUI.Text!
+        let singleStmtNode = FyreNode(
+            id: 12,
+            kind: .element,
+            tagName: "Text",
+            resolvedStyleStatements: ["padding(8).bold()"],
+            children: [FyreNode(id: 13, kind: .text, textValue: "Single Statement")]
+        )
+        let singleStmtParsed = parser.parse(for: singleStmtNode)
+        #expect(singleStmtParsed.allowsCrossStatementContextPartitioning == false)
+        let (_, singleStmtViewMods) = singleStmtParsed.applyToText(SwiftUI.Text("Single Statement"))
+        #expect(singleStmtViewMods.modifiers.count == 2)
+        #expect(singleStmtViewMods.modifiers[0].modifier is PaddingModifier)
+        #expect(singleStmtViewMods.modifiers[1].modifier is BoldModifier)
+
+        // Negative guard 2 (§11 strict intra-statement ordering for Text-only modifiers):
+        // A SINGLE statement `"padding(8).vssTextOnly(...)"` MUST emit FYRE-MOD-003 and skip vssTextOnly!
+        VSSShapeOrderSession.withRecorder { spyToken, recorder in
+            let badSingleParsed = parser.parse(#"padding(8).vssTextOnly("\#(spyToken)")"#)
+            let (_, badViewMods) = badSingleParsed.applyToText(SwiftUI.Text("Bad Single Statement"))
+            #expect(badViewMods.modifiers.count == 1)
+            #expect(recorder.events.isEmpty)
+        }
+        let sawSingleStmtMod003 = await waitUntil {
+            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("vssTextOnly") }
+        }
+        #expect(sawSingleStmtMod003 == true)
+
+        // Negative guard 3: intra-statement violation INSIDE a multi-statement array STILL emits FYRE-MOD-003 and skips!
+        diagnostics.removeAll()
+        FyreDiagnostics.resetDeduplication()
+        VSSShapeOrderSession.withRecorder { spyToken, recorder in
+            let mixedStatements = parser.parse(statements: [
+                "opacity(0.9)",
+                #"padding(8).vssTextOnly("\#(spyToken)")"#,
+            ])
+            #expect(mixedStatements.allowsCrossStatementContextPartitioning == true)
+            let (_, mixedViewMods) = mixedStatements.applyToText(SwiftUI.Text("Mixed"))
+            #expect(mixedViewMods.modifiers.count == 2)
+            #expect(recorder.events.isEmpty)
+        }
+        let sawMixedMod003 = await waitUntil {
+            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("vssTextOnly") }
+        }
+        #expect(sawMixedMod003 == true)
+
+        await engine.shutdown()
     }
 
     @Test("§11 Cross-statement partitioning on <Image> and <AsyncImage> applies resizable() to Image and frame(...) as ViewModifier with ZERO FYRE-MOD-003 warnings")
     @MainActor
     func section11ImageAndAsyncImagePartitioningAndNegativeGuard() async throws {
-        try await TestGlobalStateGate.withDiagnosticsIsolation(minimumSeverity: .warning) {
-            var diagnostics: [FyreDiagnosticEvent] = []
-            let token = FyreDiagnostics.addObserver { diagnostics.append($0) }
-            defer { FyreDiagnostics.removeObserver(token) }
+        var diagnostics: [FyreDiagnosticEvent] = []
+        let token = FyreDiagnostics.addObserver { diagnostics.append($0) }
+        defer { FyreDiagnostics.removeObserver(token) }
 
-            let assetURL = try #require(URL(string: "https://assets.example.com/icon.png"))
-            let imageFetcher = VSSMockImageFetcher(
-                responses: [
-                    assetURL: .success(
-                        FyreImageFetchResponse(data: Self.oneByOnePNGData, mimeType: "image/png", statusCode: 200)
-                    ),
-                ]
-            )
-            let host = ProgrammaticMockHost()
-            host.imageResourceFetcher = imageFetcher
-            let engine = FyreEngine(host: host)
-            let session = try await engine.openTab()
-            let parser = engine.modifierParser
+        let assetURL = try #require(URL(string: "https://assets.example.com/icon.png"))
+        let imageFetcher = VSSMockImageFetcher(
+            responses: [
+                assetURL: .success(
+                    FyreImageFetchResponse(data: Self.oneByOnePNGData, mimeType: "image/png", statusCode: 200)
+                ),
+            ]
+        )
+        let host = ProgrammaticMockHost()
+        host.imageResourceFetcher = imageFetcher
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        let parser = engine.modifierParser
 
-            // Pre-warm FyreImageLoader cache with the deterministic mock PNG (zero live network).
-            _ = try await engine.imageLoader.loadImage(from: assetURL)
-            #expect(imageFetcher.fetchCount(for: assetURL) == 1)
+        // Pre-warm FyreImageLoader cache with the deterministic mock PNG (zero live network).
+        _ = try await engine.imageLoader.loadImage(from: assetURL)
+        #expect(imageFetcher.fetchCount(for: assetURL) == 1)
 
-            // 1. <Image> with merged multi-statement styles `["frame(width: 48, height: 48)", "resizable()"]`.
-            let imageNode = FyreNode(
-                id: 20,
-                kind: .element,
-                tagName: "Image",
-                attributes: ["systemName": "star.fill"],
-                resolvedStyleStatements: ["frame(width: 48, height: 48)", "resizable()"]
-            )
-            let parsedImage = parser.parse(for: imageNode)
-            let imageSplit = parsedImage.splitImageAndViewModifiers(
-                node: imageNode,
-                session: session,
-                elementName: "<Image>"
-            )
-            #expect(imageSplit.imageModifiers.count == 1)
-            #expect(imageSplit.viewModifiers.modifiers.count == 1)
-            #expect(imageSplit.viewModifiers.modifiers.first?.modifier is FrameModifier)
-            #expect(diagnostics.isEmpty)
+        // 1. <Image> with merged multi-statement styles `["frame(width: 48, height: 48)", "resizable()"]`.
+        let imageNode = FyreNode(
+            id: 20,
+            kind: .element,
+            tagName: "Image",
+            attributes: ["systemName": "star.fill"],
+            resolvedStyleStatements: ["frame(width: 48, height: 48)", "resizable()"]
+        )
+        let parsedImage = parser.parse(for: imageNode)
+        let imageSplit = parsedImage.splitImageAndViewModifiers(
+            node: imageNode,
+            session: session,
+            elementName: "<Image>"
+        )
+        #expect(imageSplit.imageModifiers.count == 1)
+        #expect(imageSplit.viewModifiers.modifiers.count == 1)
+        #expect(imageSplit.viewModifiers.modifiers.first?.modifier is FrameModifier)
+        #expect(diagnostics.isEmpty)
 
-            let imageRenderer = ImageRenderer(
-                content: NodeView(node: imageNode)
-                    .fyreSessionEnvironment(session)
-                    .frame(width: 80, height: 80)
-            )
-            #expect(imageRenderer.cgImage != nil)
-            #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
+        let imageRenderer = ImageRenderer(
+            content: NodeView(node: imageNode)
+                .fyreSessionEnvironment(session)
+                .frame(width: 80, height: 80)
+        )
+        #expect(imageRenderer.cgImage != nil)
+        #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
 
-            // 2. <AsyncImage> with merged multi-statement styles `["frame(width: 48, height: 48)", "resizable()"]`.
-            let asyncImageNode = FyreNode(
-                id: 21,
-                kind: .element,
-                tagName: "AsyncImage",
-                attributes: ["url": assetURL.absoluteString],
-                resolvedStyleStatements: ["frame(width: 48, height: 48)", "resizable()"]
-            )
-            let parsedAsync = parser.parse(for: asyncImageNode)
-            let asyncSplit = parsedAsync.splitImageAndViewModifiers(
-                node: asyncImageNode,
-                session: session,
-                elementName: "<AsyncImage>"
-            )
-            #expect(asyncSplit.imageModifiers.count == 1)
-            #expect(asyncSplit.viewModifiers.modifiers.count == 1)
+        // 2. <AsyncImage> with merged multi-statement styles `["frame(width: 48, height: 48)", "resizable()"]`.
+        let asyncImageNode = FyreNode(
+            id: 21,
+            kind: .element,
+            tagName: "AsyncImage",
+            attributes: ["url": assetURL.absoluteString],
+            resolvedStyleStatements: ["frame(width: 48, height: 48)", "resizable()"]
+        )
+        let parsedAsync = parser.parse(for: asyncImageNode)
+        let asyncSplit = parsedAsync.splitImageAndViewModifiers(
+            node: asyncImageNode,
+            session: session,
+            elementName: "<AsyncImage>"
+        )
+        #expect(asyncSplit.imageModifiers.count == 1)
+        #expect(asyncSplit.viewModifiers.modifiers.count == 1)
 
-            let asyncRenderer = ImageRenderer(
-                content: NodeView(node: asyncImageNode)
-                    .fyreSessionEnvironment(session)
-                    .frame(width: 80, height: 80)
-            )
-            #expect(asyncRenderer.cgImage != nil)
-            await Task.yield()
-            #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
+        let asyncRenderer = ImageRenderer(
+            content: NodeView(node: asyncImageNode)
+                .fyreSessionEnvironment(session)
+                .frame(width: 80, height: 80)
+        )
+        #expect(asyncRenderer.cgImage != nil)
+        await Task.yield()
+        #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
 
-            // 3. Negative guard: single statement `"frame(width: 48, height: 48).resizable()"` MUST emit FYRE-MOD-003!
-            let badImageParsed = parser.parse("frame(width: 48, height: 48).resizable()")
-            let badSplit = badImageParsed.splitImageAndViewModifiers(
-                node: imageNode,
-                session: session,
-                elementName: "<Image>"
-            )
-            #expect(badSplit.imageModifiers.isEmpty)
-            #expect(badSplit.viewModifiers.modifiers.count == 1)
-            let sawResizableMod003 = await Self.waitUntil {
-                diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("resizable") }
-            }
-            #expect(sawResizableMod003 == true)
-
-            // 4. Negative guard: intra-statement violation INSIDE a multi-statement array ALSO emits FYRE-MOD-003!
-            diagnostics.removeAll()
-            FyreDiagnostics.resetDeduplication()
-            let badMultiImageParsed = parser.parse(statements: ["opacity(0.9)", "frame(width: 48, height: 48).resizable()"])
-            let badMultiSplit = badMultiImageParsed.splitImageAndViewModifiers(
-                node: imageNode,
-                session: session,
-                elementName: "<Image>"
-            )
-            #expect(badMultiSplit.imageModifiers.isEmpty)
-            #expect(badMultiSplit.viewModifiers.modifiers.count == 2)
-            let sawMultiResizableMod003 = await Self.waitUntil {
-                diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("resizable") }
-            }
-            #expect(sawMultiResizableMod003 == true)
-
-            await engine.shutdown()
+        // 3. Negative guard: single statement `"frame(width: 48, height: 48).resizable()"` MUST emit FYRE-MOD-003!
+        let badImageParsed = parser.parse("frame(width: 48, height: 48).resizable()")
+        let badSplit = badImageParsed.splitImageAndViewModifiers(
+            node: imageNode,
+            session: session,
+            elementName: "<Image>"
+        )
+        #expect(badSplit.imageModifiers.isEmpty)
+        #expect(badSplit.viewModifiers.modifiers.count == 1)
+        let sawResizableMod003 = await waitUntil {
+            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("resizable") }
         }
+        #expect(sawResizableMod003 == true)
+
+        // 4. Negative guard: intra-statement violation INSIDE a multi-statement array ALSO emits FYRE-MOD-003!
+        diagnostics.removeAll()
+        FyreDiagnostics.resetDeduplication()
+        let badMultiImageParsed = parser.parse(statements: ["opacity(0.9)", "frame(width: 48, height: 48).resizable()"])
+        let badMultiSplit = badMultiImageParsed.splitImageAndViewModifiers(
+            node: imageNode,
+            session: session,
+            elementName: "<Image>"
+        )
+        #expect(badMultiSplit.imageModifiers.isEmpty)
+        #expect(badMultiSplit.viewModifiers.modifiers.count == 2)
+        let sawMultiResizableMod003 = await waitUntil {
+            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("resizable") }
+        }
+        #expect(sawMultiResizableMod003 == true)
+
+        await engine.shutdown()
     }
 
     @Test("§11 Cross-statement partitioning on <Circle> applies fill(.blue) to Shape and padding(6) as ViewModifier with ZERO FYRE-MOD-003 warnings")
     @MainActor
     func section11ShapePartitioningAndNegativeGuard() async throws {
-        try await TestGlobalStateGate.withDiagnosticsIsolation(minimumSeverity: .warning) {
-            var diagnostics: [FyreDiagnosticEvent] = []
-            let token = FyreDiagnostics.addObserver { diagnostics.append($0) }
-            defer { FyreDiagnostics.removeObserver(token) }
+        var diagnostics: [FyreDiagnosticEvent] = []
+        let token = FyreDiagnostics.addObserver { diagnostics.append($0) }
+        defer { FyreDiagnostics.removeObserver(token) }
 
-            let registry = FyreElementRegistry.standard()
-            registry.registerShapeModifier(VSSSpyShapeTrimModifier.self)
-            registry.registerShapeModifier(VSSSpyShapeFillModifier.self)
-            registry.registerViewModifier(VSSSpyViewTagModifier.self)
+        let registry = FyreElementRegistry.standard()
+        registry.registerShapeModifier(VSSSpyShapeTrimModifier.self)
+        registry.registerShapeModifier(VSSSpyShapeFillModifier.self)
+        registry.registerViewModifier(VSSSpyViewTagModifier.self)
 
-            let host = ProgrammaticMockHost()
-            let engine = FyreEngine(host: host, registry: registry)
-            let session = try await engine.openTab()
-            let parser = engine.modifierParser
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab()
+        let parser = engine.modifierParser
 
-            // 1. Spy verification: shape modifiers from later statements execute on Shape BEFORE view modifiers.
-            VSSShapeOrderSession.withRecorder { spyToken, recorder in
-                let parsedSpy = parser.parse(statements: [
-                    #"vssSpyView("\#(spyToken)")"#,
-                    #"vssSpyTrim("\#(spyToken)")"#,
-                    #"vssSpyFill("\#(spyToken)")"#,
-                ])
-                let view = parsedSpy.applyToShape(SwiftUI.Circle())
-                let spyRenderer = ImageRenderer(content: view.frame(width: 40, height: 40))
-                #expect(spyRenderer.cgImage != nil)
-                #expect(recorder.events == ["shape:trim", "shape:fill", "view:applied"])
-            }
-            #expect(diagnostics.isEmpty)
-
-            // 2. Real <Circle> node with `["padding(6)", "fill(.blue)"]` via NodeView + ImageRenderer.
-            let circleNode = FyreNode(
-                id: 30,
-                kind: .element,
-                tagName: "Circle",
-                resolvedStyleStatements: ["padding(6)", "fill(.blue)"]
-            )
-            let circleRenderer = ImageRenderer(
-                content: NodeView(node: circleNode)
-                    .fyreSessionEnvironment(session)
-                    .frame(width: 60, height: 60)
-            )
-            #expect(circleRenderer.cgImage != nil)
-            await Task.yield()
-            #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
-
-            // 3. Negative guard: single statement `"padding(6).fill(.blue)"` MUST emit FYRE-MOD-003!
-            let badShapeParsed = parser.parse("padding(6).fill(.blue)")
-            _ = badShapeParsed.applyToShape(SwiftUI.Circle())
-            let sawFillMod003 = await Self.waitUntil {
-                diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("fill") }
-            }
-            #expect(sawFillMod003 == true)
-
-            // 4. Terminal shape barrier stays sticky across statements (`fill` converts Shape -> View, so later `trim` warns).
-            diagnostics.removeAll()
-            FyreDiagnostics.resetDeduplication()
-            let postTerminalParsed = parser.parse(statements: ["fill(.blue)", "trim(from: 0, to: 0.5)"])
-            _ = postTerminalParsed.applyToShape(SwiftUI.Circle())
-            let sawTrimMod003 = await Self.waitUntil {
-                diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("trim") }
-            }
-            #expect(sawTrimMod003 == true)
-
-            await engine.shutdown()
+        // 1. Spy verification: shape modifiers from later statements execute on Shape BEFORE view modifiers.
+        VSSShapeOrderSession.withRecorder { spyToken, recorder in
+            let parsedSpy = parser.parse(statements: [
+                #"vssSpyView("\#(spyToken)")"#,
+                #"vssSpyTrim("\#(spyToken)")"#,
+                #"vssSpyFill("\#(spyToken)")"#,
+            ])
+            let view = parsedSpy.applyToShape(SwiftUI.Circle())
+            let spyRenderer = ImageRenderer(content: view.frame(width: 40, height: 40))
+            #expect(spyRenderer.cgImage != nil)
+            #expect(recorder.events == ["shape:trim", "shape:fill", "view:applied"])
         }
+        #expect(diagnostics.isEmpty)
+
+        // 2. Real <Circle> node with `["padding(6)", "fill(.blue)"]` via NodeView + ImageRenderer.
+        let circleNode = FyreNode(
+            id: 30,
+            kind: .element,
+            tagName: "Circle",
+            resolvedStyleStatements: ["padding(6)", "fill(.blue)"]
+        )
+        let circleRenderer = ImageRenderer(
+            content: NodeView(node: circleNode)
+                .fyreSessionEnvironment(session)
+                .frame(width: 60, height: 60)
+        )
+        #expect(circleRenderer.cgImage != nil)
+        await Task.yield()
+        #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
+
+        // 3. Negative guard: single statement `"padding(6).fill(.blue)"` MUST emit FYRE-MOD-003!
+        let badShapeParsed = parser.parse("padding(6).fill(.blue)")
+        _ = badShapeParsed.applyToShape(SwiftUI.Circle())
+        let sawFillMod003 = await waitUntil {
+            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("fill") }
+        }
+        #expect(sawFillMod003 == true)
+
+        // 4. Terminal shape barrier stays sticky across statements (`fill` converts Shape -> View, so later `trim` warns).
+        diagnostics.removeAll()
+        FyreDiagnostics.resetDeduplication()
+        let postTerminalParsed = parser.parse(statements: ["fill(.blue)", "trim(from: 0, to: 0.5)"])
+        _ = postTerminalParsed.applyToShape(SwiftUI.Circle())
+        let sawTrimMod003 = await waitUntil {
+            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("trim") }
+        }
+        #expect(sawTrimMod003 == true)
+
+        await engine.shutdown()
     }
 
     // MARK: - 5. End-to-End Live Rendering via FyreEngine + LocalVMLMockHost + FyreView
@@ -895,242 +873,240 @@ struct VSSConformanceTests {
     @Test("End-to-end VSS 1.0 rendering with @import, inline <style>, @media dark, @supports, @font-face, var(), attr(), reset;, and live mutations renders with zero diagnostics")
     @MainActor
     func endToEndLiveRenderingAndReactiveMutations() async throws {
-        try await TestGlobalStateGate.withDiagnosticsIsolation(minimumSeverity: .warning) {
-            var observedDiagnostics: [FyreDiagnosticEvent] = []
-            let diagToken = FyreDiagnostics.addObserver { observedDiagnostics.append($0) }
-            defer { FyreDiagnostics.removeObserver(diagToken) }
+        var observedDiagnostics: [FyreDiagnosticEvent] = []
+        let diagToken = FyreDiagnostics.addObserver { observedDiagnostics.append($0) }
+        defer { FyreDiagnostics.removeObserver(diagToken) }
 
-            let tempDir = try Self.makeIsolatedTempDirectory(label: "e2e-fonts")
-            defer { try? FileManager.default.removeItem(at: tempDir) }
+        let tempDir = try Self.makeIsolatedTempDirectory(label: "e2e-fonts")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
 
-            let fontURL = try #require(URL(string: "https://cdn.example.com/BrandDisplay-Bold.ttf"))
-            let sampleFontData = try #require(
-                Self.loadSystemFontSample(),
-                "Expected CoreText system font sample for zero-network @font-face verification"
-            )
-            let mockFontFetcher = VSSMockFontFetcher(
-                responses: [
-                    fontURL: .success(
-                        FyreFontFetchResponse(data: sampleFontData, mimeType: "font/ttf", statusCode: 200)
-                    ),
-                ]
-            )
-            let fontRegistry = FyreFontRegistry(
-                fetcher: mockFontFetcher,
-                cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: tempDir)
-            )
+        let fontURL = try #require(URL(string: "https://cdn.example.com/BrandDisplay-Bold.ttf"))
+        let sampleFontData = try #require(
+            Self.loadSystemFontSample(),
+            "Expected CoreText system font sample for zero-network @font-face verification"
+        )
+        let mockFontFetcher = VSSMockFontFetcher(
+            responses: [
+                fontURL: .success(
+                    FyreFontFetchResponse(data: sampleFontData, mimeType: "font/ttf", statusCode: 200)
+                ),
+            ]
+        )
+        let fontRegistry = FyreFontRegistry(
+            fetcher: mockFontFetcher,
+            cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: tempDir)
+        )
 
-            let host = LocalVMLMockHost()
-            host.fontResourceFetcher = mockFontFetcher
+        let host = LocalVMLMockHost()
+        host.fontResourceFetcher = mockFontFetcher
 
-            let lightProfile = FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .light)
-            let darkProfile = FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .dark)
-            await host.setClientProfile(lightProfile)
+        let lightProfile = FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .light)
+        let darkProfile = FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .dark)
+        await host.setClientProfile(lightProfile)
 
-            // Shared token sheet (`text/vss`) imported by `/styles/app.vss`
-            let tokensVSS = """
-            @font-face {
-              font-family: "BrandDisplay";
-              src: url("https://cdn.example.com/BrandDisplay-Bold.woff2") format("woff2"),
-                   url("https://cdn.example.com/BrandDisplay-Bold.ttf") format("truetype");
-              font-weight: 700;
-              font-style: normal;
-              font-display: swap;
-            }
-            :root {
-              --card-pad: 16;
-              --surface: #ffffff;
-              --brand: #2563eb;
-            }
-            @media (prefers-color-scheme: dark) {
-              :root {
-                --surface: #111827;
-                --brand: #60a5fa;
-              }
-            }
-            """
-
-            // Dialect stylesheet (`text/swiftui+vss`) exercising @import, @layer, @supports, var(), attr(), reset;, and §11 partitioning
-            let appVSS = """
-            @layer tokens, base, components, utilities;
-            @import url("./tokens.vss") layer(tokens);
-
-            @layer base {
-              Button {
-                padding(20);
-                background(.gray);
-              }
-              .padded {
-                padding(8);
-              }
-            }
-
-            @layer components {
-              .card {
-                padding(var(--card-pad, 16));
-                background(var(--surface));
-              }
-              .card.compact {
-                --card-pad: 8;
-              }
-              Text.headline {
-                font(.custom("BrandDisplay", size: 22));
-                bold();
-                foregroundStyle(var(--brand));
-              }
-              .badge {
-                padding(attr(data-pad type(<number>), 6));
-                background(var(--brand));
-              }
-              .icon-box {
-                frame(width: 24, height: 24);
-              }
-              Image.icon-box {
-                resizable();
-              }
-              @supports (padding()) and (element(VStack)) {
-                .supported-box {
-                  opacity(0.98);
-                }
-              }
-            }
-
-            @layer utilities {
-              .unstyled {
-                reset;
-                buttonStyle(.plain);
-              }
-            }
-            """
-
-            let dashboardVML = """
-            <!doctype swiftui+vml>
-            <vml>
-              <head>
-                <link rel="stylesheet" type="text/swiftui+vss" href="/styles/app.vss"/>
-                <style type="text/swiftui+vss">
-                  .dot { fill(.blue); }
-                </style>
-              </head>
-              <body>
-                <VStack id="card" class="card supported-box" spacing="8">
-                  <Text id="headline" class="padded headline">Quarterly Report</Text>
-                  <HStack spacing="6">
-                    <Image id="icon" class="icon-box" systemName="star.fill"/>
-                    <Circle id="dot" class="padded dot"/>
-                    <Text id="badge" class="badge" data-pad="10">LIVE</Text>
-                  </HStack>
-                  <Button id="plainBtn" class="unstyled">Dismiss</Button>
-                </VStack>
-              </body>
-            </vml>
-            """
-
-            host.registerStylesheet("/styles/tokens.vss", vss: tokensVSS, contentType: "text/vss")
-            host.registerStylesheet("/styles/app.vss", vss: appVSS, contentType: "text/swiftui+vss")
-            host.registerRoute("/dashboard", vml: dashboardVML)
-
-            let engine = FyreEngine(host: host, fontRegistry: fontRegistry)
-            let dashboardURL = try #require(URL(string: "https://app.example.com/dashboard"))
-            let session = try await engine.openTab(url: dashboardURL)
-
-            let loaded = await Self.waitUntil {
-                session.hasRenderedBody && session.connectionState == .connected
-            }
-            #expect(loaded == true)
-
-            // Wait for asynchronous @font-face fetch & CoreText registration via mock fetcher (zero live network).
-            let fontLoaded = await Self.waitUntil {
-                mockFontFetcher.fetchCount(for: fontURL) == 1
-                    && fontRegistry.loadState(for: "BrandDisplay") == .loaded
-            }
-            #expect(fontLoaded == true)
-            #expect(fontRegistry.isRegistered(familyName: "BrandDisplay") == true)
-            #expect(fontRegistry.resolveCustomFont(family: "BrandDisplay", weight: .bold).matchedAlias == true)
-
-            // Verify initial resolved VSS statements in light mode.
-            let cardNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "card" })
-            let headlineNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "headline" })
-            let iconNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "icon" })
-            let dotNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "dot" })
-            let badgeNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "badge" })
-            let plainBtnNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "plainBtn" })
-
-            #expect(cardNode.resolvedStyleStatements == [
-                "padding(16)",
-                "background(#ffffff)",
-                "opacity(0.98)",
-            ])
-            #expect(headlineNode.resolvedStyleStatements == [
-                "padding(8)",
-                #"font(.custom("BrandDisplay", size: 22))"#,
-                "bold()",
-                "foregroundStyle(#2563eb)",
-            ])
-            #expect(iconNode.resolvedStyleStatements == [
-                "frame(width: 24, height: 24)",
-                "resizable()",
-            ])
-            #expect(dotNode.resolvedStyleStatements == [
-                "padding(8)",
-                "fill(.blue)",
-            ])
-            #expect(badgeNode.resolvedStyleStatements == [
-                "padding(10)",
-                "background(#2563eb)",
-            ])
-            #expect(plainBtnNode.resolvedStyleStatements == [
-                "buttonStyle(.plain)",
-            ])
-
-            // Render initial FyreView via ImageRenderer -> non-nil cgImage and ZERO diagnostics!
-            let lightRenderer = ImageRenderer(
-                content: FyreView(session: session).frame(width: 400, height: 300)
-            )
-            #expect(lightRenderer.cgImage != nil)
-            await Task.yield()
-            #expect(session.debugDiagnostics.isEmpty)
-            #expect(observedDiagnostics.isEmpty)
-
-            // Live mutation 1: Switch profile light -> dark via FyreEngine.setClientProfile(_:).
-            engine.setClientProfile(darkProfile)
-            let switchedToDark = await Self.waitUntil {
-                cardNode.resolvedStyleStatements?.contains("background(#111827)") == true
-            }
-            #expect(switchedToDark == true)
-            #expect(headlineNode.resolvedStyleStatements?.contains("foregroundStyle(#60a5fa)") == true)
-            #expect(badgeNode.resolvedStyleStatements == ["padding(10)", "background(#60a5fa)"])
-
-            // Live mutation 2: Add `.compact` class to `#card` -> `--card-pad` becomes 8 without duplicating padding().
-            host.emitOps(
-                tabID: session.id,
-                ops: [.setAttribute(nodeID: cardNode.id, name: "class", value: "card compact supported-box")]
-            )
-            let becameCompact = await Self.waitUntil {
-                cardNode.resolvedStyleStatements == ["padding(8)", "background(#111827)", "opacity(0.98)"]
-            }
-            #expect(becameCompact == true)
-
-            // Live mutation 3: Update `data-pad` on `#badge` -> attr() recomputes padding(18).
-            host.emitOps(
-                tabID: session.id,
-                ops: [.setAttribute(nodeID: badgeNode.id, name: "data-pad", value: "18")]
-            )
-            let updatedBadge = await Self.waitUntil {
-                badgeNode.resolvedStyleStatements == ["padding(18)", "background(#60a5fa)"]
-            }
-            #expect(updatedBadge == true)
-
-            // Re-render mutated FyreView via ImageRenderer -> non-nil cgImage and ZERO diagnostics!
-            let darkRenderer = ImageRenderer(
-                content: FyreView(session: session).frame(width: 400, height: 300)
-            )
-            #expect(darkRenderer.cgImage != nil)
-            await Task.yield()
-            #expect(session.debugDiagnostics.isEmpty)
-            #expect(observedDiagnostics.isEmpty)
-
-            await engine.shutdown()
+        // Shared token sheet (`text/vss`) imported by `/styles/app.vss`
+        let tokensVSS = """
+        @font-face {
+          font-family: "BrandDisplay";
+          src: url("https://cdn.example.com/BrandDisplay-Bold.woff2") format("woff2"),
+               url("https://cdn.example.com/BrandDisplay-Bold.ttf") format("truetype");
+          font-weight: 700;
+          font-style: normal;
+          font-display: swap;
         }
+        :root {
+          --card-pad: 16;
+          --surface: #ffffff;
+          --brand: #2563eb;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root {
+            --surface: #111827;
+            --brand: #60a5fa;
+          }
+        }
+        """
+
+        // Dialect stylesheet (`text/swiftui+vss`) exercising @import, @layer, @supports, var(), attr(), reset;, and §11 partitioning
+        let appVSS = """
+        @layer tokens, base, components, utilities;
+        @import url("./tokens.vss") layer(tokens);
+
+        @layer base {
+          Button {
+            padding(20);
+            background(.gray);
+          }
+          .padded {
+            padding(8);
+          }
+        }
+
+        @layer components {
+          .card {
+            padding(var(--card-pad, 16));
+            background(var(--surface));
+          }
+          .card.compact {
+            --card-pad: 8;
+          }
+          Text.headline {
+            font(.custom("BrandDisplay", size: 22));
+            bold();
+            foregroundStyle(var(--brand));
+          }
+          .badge {
+            padding(attr(data-pad type(<number>), 6));
+            background(var(--brand));
+          }
+          .icon-box {
+            frame(width: 24, height: 24);
+          }
+          Image.icon-box {
+            resizable();
+          }
+          @supports (padding()) and (element(VStack)) {
+            .supported-box {
+              opacity(0.98);
+            }
+          }
+        }
+
+        @layer utilities {
+          .unstyled {
+            reset;
+            buttonStyle(.plain);
+          }
+        }
+        """
+
+        let dashboardVML = """
+        <!doctype swiftui+vml>
+        <vml>
+          <head>
+            <link rel="stylesheet" type="text/swiftui+vss" href="/styles/app.vss"/>
+            <style type="text/swiftui+vss">
+              .dot { fill(.blue); }
+            </style>
+          </head>
+          <body>
+            <VStack id="card" class="card supported-box" spacing="8">
+              <Text id="headline" class="padded headline">Quarterly Report</Text>
+              <HStack spacing="6">
+                <Image id="icon" class="icon-box" systemName="star.fill"/>
+                <Circle id="dot" class="padded dot"/>
+                <Text id="badge" class="badge" data-pad="10">LIVE</Text>
+              </HStack>
+              <Button id="plainBtn" class="unstyled">Dismiss</Button>
+            </VStack>
+          </body>
+        </vml>
+        """
+
+        host.registerStylesheet("/styles/tokens.vss", vss: tokensVSS, contentType: "text/vss")
+        host.registerStylesheet("/styles/app.vss", vss: appVSS, contentType: "text/swiftui+vss")
+        host.registerRoute("/dashboard", vml: dashboardVML)
+
+        let engine = FyreEngine(host: host, fontRegistry: fontRegistry)
+        let dashboardURL = try #require(URL(string: "https://app.example.com/dashboard"))
+        let session = try await engine.openTab(url: dashboardURL)
+
+        let loaded = await waitUntil {
+            session.hasRenderedBody && session.connectionState == .connected
+        }
+        #expect(loaded == true)
+
+        // Wait for asynchronous @font-face fetch & CoreText registration via mock fetcher (zero live network).
+        let fontLoaded = await waitUntil {
+            mockFontFetcher.fetchCount(for: fontURL) == 1
+                && fontRegistry.loadState(for: "BrandDisplay") == .loaded
+        }
+        #expect(fontLoaded == true)
+        #expect(fontRegistry.isRegistered(familyName: "BrandDisplay") == true)
+        #expect(fontRegistry.resolveCustomFont(family: "BrandDisplay", weight: .bold).matchedAlias == true)
+
+        // Verify initial resolved VSS statements in light mode.
+        let cardNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "card" })
+        let headlineNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "headline" })
+        let iconNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "icon" })
+        let dotNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "dot" })
+        let badgeNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "badge" })
+        let plainBtnNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "plainBtn" })
+
+        #expect(cardNode.resolvedStyleStatements == [
+            "padding(16)",
+            "background(#ffffff)",
+            "opacity(0.98)",
+        ])
+        #expect(headlineNode.resolvedStyleStatements == [
+            "padding(8)",
+            #"font(.custom("BrandDisplay", size: 22))"#,
+            "bold()",
+            "foregroundStyle(#2563eb)",
+        ])
+        #expect(iconNode.resolvedStyleStatements == [
+            "frame(width: 24, height: 24)",
+            "resizable()",
+        ])
+        #expect(dotNode.resolvedStyleStatements == [
+            "padding(8)",
+            "fill(.blue)",
+        ])
+        #expect(badgeNode.resolvedStyleStatements == [
+            "padding(10)",
+            "background(#2563eb)",
+        ])
+        #expect(plainBtnNode.resolvedStyleStatements == [
+            "buttonStyle(.plain)",
+        ])
+
+        // Render initial FyreView via ImageRenderer -> non-nil cgImage and ZERO diagnostics!
+        let lightRenderer = ImageRenderer(
+            content: FyreView(session: session).frame(width: 400, height: 300)
+        )
+        #expect(lightRenderer.cgImage != nil)
+        await Task.yield()
+        #expect(session.debugDiagnostics.isEmpty)
+        #expect(observedDiagnostics.isEmpty)
+
+        // Live mutation 1: Switch profile light -> dark via FyreEngine.setClientProfile(_:).
+        engine.setClientProfile(darkProfile)
+        let switchedToDark = await waitUntil {
+            cardNode.resolvedStyleStatements?.contains("background(#111827)") == true
+        }
+        #expect(switchedToDark == true)
+        #expect(headlineNode.resolvedStyleStatements?.contains("foregroundStyle(#60a5fa)") == true)
+        #expect(badgeNode.resolvedStyleStatements == ["padding(10)", "background(#60a5fa)"])
+
+        // Live mutation 2: Add `.compact` class to `#card` -> `--card-pad` becomes 8 without duplicating padding().
+        host.emitOps(
+            tabID: session.id,
+            ops: [.setAttribute(nodeID: cardNode.id, name: "class", value: "card compact supported-box")]
+        )
+        let becameCompact = await waitUntil {
+            cardNode.resolvedStyleStatements == ["padding(8)", "background(#111827)", "opacity(0.98)"]
+        }
+        #expect(becameCompact == true)
+
+        // Live mutation 3: Update `data-pad` on `#badge` -> attr() recomputes padding(18).
+        host.emitOps(
+            tabID: session.id,
+            ops: [.setAttribute(nodeID: badgeNode.id, name: "data-pad", value: "18")]
+        )
+        let updatedBadge = await waitUntil {
+            badgeNode.resolvedStyleStatements == ["padding(18)", "background(#60a5fa)"]
+        }
+        #expect(updatedBadge == true)
+
+        // Re-render mutated FyreView via ImageRenderer -> non-nil cgImage and ZERO diagnostics!
+        let darkRenderer = ImageRenderer(
+            content: FyreView(session: session).frame(width: 400, height: 300)
+        )
+        #expect(darkRenderer.cgImage != nil)
+        await Task.yield()
+        #expect(session.debugDiagnostics.isEmpty)
+        #expect(observedDiagnostics.isEmpty)
+
+        await engine.shutdown()
     }
 }

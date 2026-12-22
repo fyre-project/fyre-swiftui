@@ -43,9 +43,9 @@ public struct AnyListStyle: @unchecked Sendable {
         case grouped
         case bordered
     }
-    
+
     let style: Style
-    
+
     init(_ style: Style) {
         self.style = style
     }
@@ -91,9 +91,9 @@ public struct AnyTableStyle: @unchecked Sendable {
         case bordered
         #endif
     }
-    
+
     let style: Style
-    
+
     init(_ style: Style) {
         self.style = style
     }

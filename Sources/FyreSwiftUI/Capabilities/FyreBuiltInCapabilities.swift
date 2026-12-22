@@ -241,6 +241,9 @@ public final class FyreFilePickerCoordinator {
     @ObservationIgnored
     private var pendingQueue: [QueuedEntry] = []
 
+    /// Number of requests waiting for the active one to finish.
+    var queuedRequestCount: Int { pendingQueue.count }
+
     @ObservationIgnored
     private var promotionTask: Task<Void, Never>?
 

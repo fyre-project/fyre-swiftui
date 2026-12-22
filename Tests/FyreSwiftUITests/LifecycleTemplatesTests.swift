@@ -5,11 +5,9 @@ import Testing
 #if canImport(CoreText)
 import CoreText
 #endif
-#if os(macOS)
-import AppKit
-#endif
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 // MARK: - Deterministic Test Doubles
 
@@ -91,7 +89,7 @@ private final class LifecycleMockFontFetcher: FyreFontResourceFetcher, Sendable 
 
 // MARK: - Lifecycle Templates & PWA Offline UX Test Suite
 
-@Suite("VML §3.1/§3.3 Lifecycle Templates, 4-Tier Cascade & PWA Offline UX", .serialized)
+@Suite("VML §3.1/§3.3 Lifecycle Templates, 4-Tier Cascade & PWA Offline UX", .oneAtATime)
 struct LifecycleTemplatesTests {
     // MARK: - Shared Helpers
 
@@ -143,29 +141,6 @@ struct LifecycleTemplatesTests {
         }
         #endif
         return nil
-    }
-
-    @MainActor
-    private static func spinMainRunLoop(_ seconds: TimeInterval = 0.015) {
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(seconds))
-    }
-
-    @MainActor
-    private static func waitUntil(
-        maxAttempts: Int = 200,
-        condition: @MainActor () -> Bool
-    ) async -> Bool {
-        if condition() { return true }
-        for attempt in 0..<maxAttempts {
-            await Task.yield()
-            if condition() { return true }
-            if attempt >= 10 {
-                spinMainRunLoop(0.01)
-                try? await Task.sleep(for: .milliseconds(10))
-                if condition() { return true }
-            }
-        }
-        return condition()
     }
 
     private static func collectTextValues(in subtree: FyreSubtreeNode) -> [String] {
@@ -257,224 +232,135 @@ struct LifecycleTemplatesTests {
         return ids
     }
 
-    #if os(macOS)
-    @MainActor
-    private static func mountOffscreenWindow<V: View>(
-        rootView: V,
-        size: CGSize = CGSize(width: 420, height: 300)
-    ) -> (window: NSWindow, hosting: NSHostingView<V>) {
-        let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
-        app.finishLaunching()
-
-        let hosting = NSHostingView(rootView: rootView)
-        hosting.frame = NSRect(origin: .zero, size: size)
-
-        let window = NSWindow(
-            contentRect: NSRect(x: -2000, y: -2000, width: size.width, height: size.height),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
-        )
-        window.contentView = hosting
-        window.makeKeyAndOrderFront(nil)
-        window.displayIfNeeded()
-        hosting.layoutSubtreeIfNeeded()
-        return (window, hosting)
-    }
-
-    @MainActor
-    private static func clickWindowPoint(in window: NSWindow, windowPoint: NSPoint) -> Bool {
-        guard let down = NSEvent.mouseEvent(
-            with: .leftMouseDown,
-            location: windowPoint,
-            modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber,
-            context: nil,
-            eventNumber: 1,
-            clickCount: 1,
-            pressure: 1.0
-        ),
-        let up = NSEvent.mouseEvent(
-            with: .leftMouseUp,
-            location: windowPoint,
-            modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime + 0.01,
-            windowNumber: window.windowNumber,
-            context: nil,
-            eventNumber: 2,
-            clickCount: 1,
-            pressure: 0.0
-        ) else {
-            return false
-        }
-        window.sendEvent(down)
-        window.sendEvent(up)
-        return true
-    }
-
-    @MainActor
-    private static func clickContentPoint(in window: NSWindow, contentFrame: CGRect) -> Bool {
-        guard contentFrame.width > 0, contentFrame.height > 0 else { return false }
-        let contentHeight = window.contentView?.bounds.height ?? window.contentLayoutRect.height
-        let clickPt = NSPoint(
-            x: contentFrame.midX,
-            y: contentHeight - contentFrame.midY
-        )
-        return clickWindowPoint(in: window, windowPoint: clickPt)
-    }
-
-    @MainActor
-    private static func clickViewPoint(in window: NSWindow, globalFrame: CGRect) -> Bool {
-        guard globalFrame.width > 0, globalFrame.height > 0 else { return false }
-        let winH = window.contentView?.bounds.height ?? window.contentLayoutRect.height
-        let titlebarH = window.frame.height - window.contentLayoutRect.height
-        let clickPt = NSPoint(
-            x: globalFrame.midX,
-            y: winH - globalFrame.midY + titlebarH
-        )
-        return clickWindowPoint(in: window, windowPoint: clickPt)
-    }
-    #endif
-
     // MARK: - 1. Fresh App Store Install, Offline (Tier 3 Bundled Fallback)
 
     @Test("1. Fresh install offline resolves Tier 3 bundled templates, logs FYRE-NAV-003, and mounts cleanly")
     @MainActor
     func freshInstallOfflineUsesBundledFallbackAndLogsFYRENAV003() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            try await TestGlobalStateGate.withDiagnosticsIsolation(minimumSeverity: .warning) {
-            let tempDir = try Self.makeIsolatedTempDirectory(label: "tier3-bundled")
-            defer { try? FileManager.default.removeItem(at: tempDir) }
+        let tempDir = try Self.makeIsolatedTempDirectory(label: "tier3-bundled")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
 
-            let bundledSet = try Self.makeBundledTemplateSet()
-            #expect(bundledSet[.launch]?.source == .bundled)
-            #expect(bundledSet[.connecting]?.source == .bundled)
-            #expect(bundledSet[.disconnected]?.source == .bundled)
-            #expect(bundledSet[.error]?.source == .bundled)
+        let bundledSet = try Self.makeBundledTemplateSet()
+        #expect(bundledSet[.launch]?.source == .bundled)
+        #expect(bundledSet[.connecting]?.source == .bundled)
+        #expect(bundledSet[.disconnected]?.source == .bundled)
+        #expect(bundledSet[.error]?.source == .bundled)
 
-            // Verify missing bundle resource throws typed error cleanly.
-            do {
-                _ = try FyreLifecycleTemplateSet.fromBundle(.main, resource: "__fyre_missing_lifecycle_template__")
-                Issue.record("Expected FyreLifecycleTemplateError.resourceNotFound")
-            } catch let error as FyreLifecycleTemplateError {
-                #expect(
-                    error == .resourceNotFound(
-                        resource: "__fyre_missing_lifecycle_template__",
-                        extension: "vml"
-                    )
+        // Verify missing bundle resource throws typed error cleanly.
+        do {
+            _ = try FyreLifecycleTemplateSet.fromBundle(.main, resource: "__fyre_missing_lifecycle_template__")
+            Issue.record("Expected FyreLifecycleTemplateError.resourceNotFound")
+        } catch let error as FyreLifecycleTemplateError {
+            #expect(
+                error == .resourceNotFound(
+                    resource: "__fyre_missing_lifecycle_template__",
+                    extension: "vml"
                 )
-            }
-
-            let store = FyreLifecycleTemplateStore(
-                bundledTemplates: bundledSet,
-                cacheDirectory: tempDir
             )
-            let host = LocalVMLMockHost()
-            host.setSimulatedOffline(true)
-
-            let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
-            let uncachedURL = try #require(URL(string: "https://fresh.example.com/welcome"))
-            let origin = try #require(FyreLifecycleTemplateStore.originKey(for: uncachedURL))
-            #expect(origin == "https://fresh.example.com")
-
-            // Tier 3 bundled fallback resolves before any network or disk cache exists.
-            let resolvedLaunch = try #require(engine.lifecycleTemplates.template(for: .launch, origin: origin))
-            let resolvedDisconnected = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
-            #expect(resolvedLaunch.source == .bundled)
-            #expect(resolvedDisconnected.source == .bundled)
-            #expect(resolvedLaunch.vml.contains("Bundled Launch"))
-            #expect(resolvedDisconnected.vml.contains("Bundled Offline"))
-
-            var observedDiagnostics: [FyreDiagnosticEvent] = []
-            let diagToken = FyreDiagnostics.addObserver { observedDiagnostics.append($0) }
-            defer { FyreDiagnostics.removeObserver(diagToken) }
-
-            let session = try await engine.openTab(url: uncachedURL)
-
-            let failedOffline = await Self.waitUntil {
-                session.lastNavigationFailure?.isOffline == true
-            }
-            #expect(failedOffline == true)
-            #expect(session.hasRenderedBody == false)
-            #expect(session.activeOrigin == origin)
-            #expect(session.lastFailedNavigationURL == uncachedURL)
-            #expect(session.lastNavigationFailure?.isOffline == true)
-            if case let .disconnected(reason) = session.connectionState {
-                #expect(reason?.isEmpty == false)
-            } else {
-                Issue.record("Expected .disconnected(reason:), got \(session.connectionState)")
-            }
-
-            // FYRE-NAV-003 diagnostic must be recorded on both the session and FyreDiagnostics.
-            #expect(session.debugDiagnostics.contains { $0.code == "FYRE-NAV-003" })
-            #expect(observedDiagnostics.contains { $0.code == "FYRE-NAV-003" })
-
-            // Render isolated FyreLifecycleTemplateView cleanly with zero new view/tag/modifier errors.
-            let templateView = FyreLifecycleTemplateView(
-                template: resolvedDisconnected,
-                engine: engine,
-                session: session,
-                hasRenderedBody: false,
-                context: FyreLifecycleRenderContext(
-                    errorMessage: session.lastNavigationFailure?.message,
-                    statusCode: session.lastNavigationFailure?.statusCode,
-                    url: uncachedURL
-                ),
-                onAction: { _ in }
-            )
-            .frame(width: 360, height: 240)
-            let templateRenderer = ImageRenderer(content: templateView)
-            #expect(templateRenderer.cgImage != nil)
-
-            // Render FyreView(session:) cleanly via ImageRenderer.
-            let fyreRenderer = ImageRenderer(
-                content: FyreView(session: session).frame(width: 360, height: 240)
-            )
-            #expect(fyreRenderer.cgImage != nil)
-
-            // Mount FyreView(session:) in a real offscreen macOS window and confirm clean mount with zero view errors.
-            #if os(macOS)
-            do {
-                let (window, hosting) = Self.mountOffscreenWindow(
-                    rootView: FyreView(session: session).frame(width: 360, height: 240),
-                    size: CGSize(width: 360, height: 240)
-                )
-                defer {
-                    window.contentView = nil
-                    window.orderOut(nil)
-                }
-                Self.spinMainRunLoop(0.03)
-                hosting.layoutSubtreeIfNeeded()
-                #expect(hosting.bounds.size == CGSize(width: 360, height: 240))
-            }
-            #endif
-
-            let nonNavDiagnostics = session.debugDiagnostics.filter { $0.code != "FYRE-NAV-003" }
-            #expect(nonNavDiagnostics.isEmpty)
-
-            // Verify Tier 4 built-in fallback (empty bundled templates) also renders cleanly without crashing.
-            let emptyStore = FyreLifecycleTemplateStore(
-                bundledTemplates: FyreLifecycleTemplateSet(),
-                cacheDirectory: nil
-            )
-            let tier4Host = LocalVMLMockHost()
-            tier4Host.setSimulatedOffline(true)
-            let tier4Engine = FyreEngine(host: tier4Host, lifecycleTemplateStore: emptyStore)
-            #expect(tier4Engine.lifecycleTemplates.template(for: .disconnected, origin: origin) == nil)
-            let tier4Session = try await tier4Engine.openTab(url: uncachedURL)
-            let tier4FailedOffline = await Self.waitUntil { tier4Session.lastNavigationFailure?.isOffline == true }
-            #expect(tier4FailedOffline == true)
-            let tier4Renderer = ImageRenderer(
-                content: FyreView(session: tier4Session).frame(width: 360, height: 240)
-            )
-            #expect(tier4Renderer.cgImage != nil)
-
-            await tier4Engine.shutdown()
-            await engine.shutdown()
-            }
         }
+
+        let store = FyreLifecycleTemplateStore(
+            bundledTemplates: bundledSet,
+            cacheDirectory: tempDir
+        )
+        let host = LocalVMLMockHost()
+        host.setSimulatedOffline(true)
+
+        let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
+        let uncachedURL = try #require(URL(string: "https://fresh.example.com/welcome"))
+        let origin = try #require(FyreLifecycleTemplateStore.originKey(for: uncachedURL))
+        #expect(origin == "https://fresh.example.com")
+
+        // Tier 3 bundled fallback resolves before any network or disk cache exists.
+        let resolvedLaunch = try #require(engine.lifecycleTemplates.template(for: .launch, origin: origin))
+        let resolvedDisconnected = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
+        #expect(resolvedLaunch.source == .bundled)
+        #expect(resolvedDisconnected.source == .bundled)
+        #expect(resolvedLaunch.vml.contains("Bundled Launch"))
+        #expect(resolvedDisconnected.vml.contains("Bundled Offline"))
+
+        var observedDiagnostics: [FyreDiagnosticEvent] = []
+        let diagToken = FyreDiagnostics.addObserver { observedDiagnostics.append($0) }
+        defer { FyreDiagnostics.removeObserver(diagToken) }
+
+        let session = try await engine.openTab(url: uncachedURL)
+
+        let failedOffline = await waitUntil {
+            session.lastNavigationFailure?.isOffline == true
+        }
+        #expect(failedOffline == true)
+        #expect(session.hasRenderedBody == false)
+        #expect(session.activeOrigin == origin)
+        #expect(session.lastFailedNavigationURL == uncachedURL)
+        #expect(session.lastNavigationFailure?.isOffline == true)
+        if case let .disconnected(reason) = session.connectionState {
+            #expect(reason?.isEmpty == false)
+        } else {
+            Issue.record("Expected .disconnected(reason:), got \(session.connectionState)")
+        }
+
+        // FYRE-NAV-003 diagnostic must be recorded on both the session and FyreDiagnostics.
+        #expect(session.debugDiagnostics.contains { $0.code == "FYRE-NAV-003" })
+        #expect(observedDiagnostics.contains { $0.code == "FYRE-NAV-003" })
+
+        // Render isolated FyreLifecycleTemplateView cleanly with zero new view/tag/modifier errors.
+        let templateView = FyreLifecycleTemplateView(
+            template: resolvedDisconnected,
+            engine: engine,
+            session: session,
+            hasRenderedBody: false,
+            context: FyreLifecycleRenderContext(
+                errorMessage: session.lastNavigationFailure?.message,
+                statusCode: session.lastNavigationFailure?.statusCode,
+                url: uncachedURL
+            ),
+            onAction: { _ in }
+        )
+        .frame(width: 360, height: 240)
+        let templateRenderer = ImageRenderer(content: templateView)
+        #expect(templateRenderer.cgImage != nil)
+
+        // Render FyreView(session:) cleanly via ImageRenderer.
+        let fyreRenderer = ImageRenderer(
+            content: FyreView(session: session).frame(width: 360, height: 240)
+        )
+        #expect(fyreRenderer.cgImage != nil)
+
+        // Mount FyreView(session:) in a real offscreen macOS window and confirm clean mount with zero view errors.
+        #if os(macOS)
+        do {
+            let window = HostedWindow(
+                FyreView(session: session).frame(width: 360, height: 240),
+                size: CGSize(width: 360, height: 240)
+            )
+            defer { window.close() }
+            #expect(await waitUntil { window.hasAppeared } == true)
+            #expect(window.hosting.bounds.size == CGSize(width: 360, height: 240))
+        }
+        #endif
+
+        let nonNavDiagnostics = session.debugDiagnostics.filter { $0.code != "FYRE-NAV-003" }
+        #expect(nonNavDiagnostics.isEmpty)
+
+        // Verify Tier 4 built-in fallback (empty bundled templates) also renders cleanly without crashing.
+        let emptyStore = FyreLifecycleTemplateStore(
+            bundledTemplates: FyreLifecycleTemplateSet(),
+            cacheDirectory: nil
+        )
+        let tier4Host = LocalVMLMockHost()
+        tier4Host.setSimulatedOffline(true)
+        let tier4Engine = FyreEngine(host: tier4Host, lifecycleTemplateStore: emptyStore)
+        #expect(tier4Engine.lifecycleTemplates.template(for: .disconnected, origin: origin) == nil)
+        let tier4Session = try await tier4Engine.openTab(url: uncachedURL)
+        let tier4FailedOffline = await waitUntil { tier4Session.lastNavigationFailure?.isOffline == true }
+        #expect(tier4FailedOffline == true)
+        let tier4Renderer = ImageRenderer(
+            content: FyreView(session: tier4Session).frame(width: 360, height: 240)
+        )
+        #expect(tier4Renderer.cgImage != nil)
+
+        await tier4Engine.shutdown()
+        await engine.shutdown()
     }
 
     // MARK: - 2. First Online Connect Overrides Bundled Templates & Extracts <FontFace> + <link rel="stylesheet">
@@ -482,161 +368,150 @@ struct LifecycleTemplatesTests {
     @Test("2. First online connect overrides bundled templates (Tier 1 live remote head), extracts FontFace/link stylesheet, and never renders head inline")
     @MainActor
     func firstOnlineConnectOverridesBundledHeadTemplatesExtractsFontFaceAndStyleURLs() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            try await TestGlobalStateGate.withDiagnosticsIsolation(minimumSeverity: .warning) {
-            let tempDir = try Self.makeIsolatedTempDirectory(label: "tier1-live-head")
-            let fontCacheDir = tempDir.appendingPathComponent("fonts", isDirectory: true)
-            defer { try? FileManager.default.removeItem(at: tempDir) }
+        let tempDir = try Self.makeIsolatedTempDirectory(label: "tier1-live-head")
+        let fontCacheDir = tempDir.appendingPathComponent("fonts", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
 
-            let fontURL = try #require(URL(string: "https://cdn.example.com/head.ttf"))
-            let sampleFontData = Self.loadSystemFontSample() ?? Data("dummy".utf8)
-            let fontFetcher = LifecycleMockFontFetcher(
-                responses: [
-                    fontURL: .success(
-                        FyreFontFetchResponse(data: sampleFontData, mimeType: "font/ttf", statusCode: 200)
-                    ),
-                ]
-            )
-            let fontRegistry = FyreFontRegistry(
-                fetcher: fontFetcher,
-                cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: fontCacheDir)
-            )
+        let fontURL = try #require(URL(string: "https://cdn.example.com/head.ttf"))
+        let sampleFontData = Self.loadSystemFontSample() ?? Data("dummy".utf8)
+        let fontFetcher = LifecycleMockFontFetcher(
+            responses: [
+                fontURL: .success(
+                    FyreFontFetchResponse(data: sampleFontData, mimeType: "font/ttf", statusCode: 200)
+                ),
+            ]
+        )
+        let fontRegistry = FyreFontRegistry(
+            fetcher: fontFetcher,
+            cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: fontCacheDir)
+        )
 
-            let bundledSet = try Self.makeBundledTemplateSet()
-            let store = FyreLifecycleTemplateStore(
-                bundledTemplates: bundledSet,
-                cacheDirectory: tempDir
-            )
-            let host = LocalVMLMockHost()
-            host.fontResourceFetcher = fontFetcher
+        let bundledSet = try Self.makeBundledTemplateSet()
+        let store = FyreLifecycleTemplateStore(
+            bundledTemplates: bundledSet,
+            cacheDirectory: tempDir
+        )
+        let host = LocalVMLMockHost()
+        host.fontResourceFetcher = fontFetcher
 
-            let homeURL = try #require(URL(string: "https://app.example.com/home"))
-            let origin = try #require(FyreLifecycleTemplateStore.originKey(for: homeURL))
+        let homeURL = try #require(URL(string: "https://app.example.com/home"))
+        let origin = try #require(FyreLifecycleTemplateStore.originKey(for: homeURL))
 
-            let remoteDocumentVML = """
-            <!doctype swiftui+vml>
-            <vml>
-              <head>
-                <link rel="stylesheet" type="text/swiftui+vss" href="/styles/main.vss"/>
-                <link rel="stylesheet" type="text/vss" href="/styles/tokens.vss"/>
-                <link rel="stylesheet" type="text/jetpack+vss" href="/styles/android-only.vss"/>
-                <link rel="alternate stylesheet" href="/styles/alt.vss"/>
-                <link rel="manifest" href="/manifest.webmanifest"/>
-                <FontFace family="HeadFont" src="https://cdn.example.com/head.ttf"/>
-                <VStack template="launch"><Text>Remote Launch Splash</Text></VStack>
-                <VStack template="disconnected" presentation="overlay"><Text>Remote Offline Overlay</Text></VStack>
-                <VStack template="error" presentation="replace"><Text context="errorMessage">Remote Error Page</Text></VStack>
-              </head>
-              <body>
-                <VStack>
-                  <Text id="body-greeting">Hello Body</Text>
-                </VStack>
-              </body>
-            </vml>
-            """
-            host.registerRoute("/home", vml: remoteDocumentVML)
+        let remoteDocumentVML = """
+        <!doctype swiftui+vml>
+        <vml>
+          <head>
+            <link rel="stylesheet" type="text/swiftui+vss" href="/styles/main.vss"/>
+            <link rel="stylesheet" type="text/vss" href="/styles/tokens.vss"/>
+            <link rel="stylesheet" type="text/jetpack+vss" href="/styles/android-only.vss"/>
+            <link rel="alternate stylesheet" href="/styles/alt.vss"/>
+            <link rel="manifest" href="/manifest.webmanifest"/>
+            <FontFace family="HeadFont" src="https://cdn.example.com/head.ttf"/>
+            <VStack template="launch"><Text>Remote Launch Splash</Text></VStack>
+            <VStack template="disconnected" presentation="overlay"><Text>Remote Offline Overlay</Text></VStack>
+            <VStack template="error" presentation="replace"><Text context="errorMessage">Remote Error Page</Text></VStack>
+          </head>
+          <body>
+            <VStack>
+              <Text id="body-greeting">Hello Body</Text>
+            </VStack>
+          </body>
+        </vml>
+        """
+        host.registerRoute("/home", vml: remoteDocumentVML)
 
-            let engine = FyreEngine(
-                host: host,
-                fontRegistry: fontRegistry,
-                lifecycleTemplateStore: store
-            )
-            let session = try await engine.openTab(url: homeURL)
+        let engine = FyreEngine(
+            host: host,
+            fontRegistry: fontRegistry,
+            lifecycleTemplateStore: store
+        )
+        let session = try await engine.openTab(url: homeURL)
 
-            let loaded = await Self.waitUntil {
-                session.hasRenderedBody && session.connectionState == .connected
-            }
-            #expect(loaded == true)
-            #expect(session.hasRenderedBody == true)
-            #expect(session.connectionState == .connected)
-            #expect(session.headStyleURLs == ["/styles/main.vss", "/styles/tokens.vss"])
-            #expect(session.activeOrigin == origin)
-
-            // Verify structured <head> extraction for <link rel="stylesheet">, <FontFace>, and lifecycle templates
-            // (both via raw DOM store extraction and via crane-mock v0.3.0 parseEnvelope).
-            var rawNextID: FyreNodeID = 1
-            let rawDocument = try LocalVMLParser.parse(remoteDocumentVML, startingNodeID: &rawNextID)
-            let rawStore = FyreNodeStore()
-            #expect(rawStore.apply(RenderCommit(tabID: session.id, sequence: 1, ops: [.resetDocument(root: rawDocument)])) == .applied)
-            let rawRoot = try #require(rawStore.root)
-            let extracted = FyreLifecycleTemplateSet.extractHead(from: rawRoot, baseURL: homeURL)
-            #expect(extracted.hasHeadElement == true)
-            #expect(extracted.styleURLs == ["/styles/main.vss", "/styles/tokens.vss"])
-            #expect(extracted.fontFaces.count == 1)
-            #expect(extracted.fontFaces.first?.family == "HeadFont")
-            #expect(extracted.fontFaces.first?.sourceURL == fontURL)
-
-            // Wait for asynchronous <FontFace> load dispatch against mock fetcher (zero live network).
-            let fetchedFont = await Self.waitUntil {
-                fontFetcher.fetchCount(for: fontURL) == 1
-            }
-            #expect(fetchedFont == true)
-
-            // Tier 1 live remote <head> overrides bundled templates with exact presentation attributes.
-            let liveLaunch = try #require(engine.lifecycleTemplates.template(for: .launch, origin: origin))
-            let liveDisconnected = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
-            let liveError = try #require(engine.lifecycleTemplates.template(for: .error, origin: origin))
-            let unchangedConnecting = try #require(engine.lifecycleTemplates.template(for: .connecting, origin: origin))
-
-            #expect(liveLaunch.source == .liveRemoteHead)
-            #expect(liveLaunch.presentation == .automatic)
-            #expect(liveLaunch.vml.contains("Remote Launch Splash"))
-            #expect(liveLaunch.subtree.attributes["template"] == nil)
-
-            #expect(liveDisconnected.source == .liveRemoteHead)
-            #expect(liveDisconnected.presentation == .overlay)
-            #expect(liveDisconnected.vml.contains("Remote Offline Overlay"))
-
-            #expect(liveError.source == .liveRemoteHead)
-            #expect(liveError.presentation == .replace)
-            #expect(liveError.vml.contains("Remote Error Page"))
-
-            // Non-overridden kinds remain on Tier 3 bundled fallback.
-            #expect(unchangedConnecting.source == .bundled)
-
-            // Verify <head> is NOT rendered inline in NodeView: renders cleanly with zero diagnostics.
-            let renderer = ImageRenderer(
-                content: FyreView(session: session).frame(width: 400, height: 300)
-            )
-            #expect(renderer.cgImage != nil)
-            #expect(session.debugDiagnostics.isEmpty)
-
-            // On macOS, also mount in NSHostingView and verify zero <head> nodes are ever tracked
-            // in session.geometry while <body>'s Text node IS rendered and tracked.
-            #if os(macOS)
-            do {
-                let liveRoot = try #require(session.store.root)
-                #expect(Self.findLiveNode(in: liveRoot) { $0.kind == .element && $0.tagName == "head" } == nil)
-                let bodyTextNode = try #require(Self.findLiveNode(in: liveRoot) { $0.explicitID == "body-greeting" })
-                let headDescendantIDs: [FyreNodeID] = Self.findLiveNode(in: rawRoot) { $0.kind == .element && $0.tagName == "head" }
-                    .map { Self.collectLiveNodeIDs(in: $0) } ?? []
-
-                let (window, hosting) = Self.mountOffscreenWindow(
-                    rootView: FyreView(session: session).frame(width: 400, height: 300),
-                    size: CGSize(width: 400, height: 300)
-                )
-                defer {
-                    window.contentView = nil
-                    window.orderOut(nil)
-                }
-
-                let bodyTracked = await Self.waitUntil {
-                    Self.spinMainRunLoop(0.01)
-                    hosting.layoutSubtreeIfNeeded()
-                    return session.geometry.layoutBox(for: bodyTextNode.id) != nil
-                }
-                #expect(bodyTracked == true)
-                for headID in headDescendantIDs {
-                    #expect(session.geometry.layoutBox(for: headID) == nil)
-                }
-                #expect(session.debugDiagnostics.isEmpty)
-            }
-            #endif
-
-            await engine.lifecycleTemplates.flushPersistence()
-            await engine.shutdown()
-            }
+        let loaded = await waitUntil {
+            session.hasRenderedBody && session.connectionState == .connected
         }
+        #expect(loaded == true)
+        #expect(session.hasRenderedBody == true)
+        #expect(session.connectionState == .connected)
+        #expect(session.headStyleURLs == ["/styles/main.vss", "/styles/tokens.vss"])
+        #expect(session.activeOrigin == origin)
+
+        // Verify structured <head> extraction for <link rel="stylesheet">, <FontFace>, and lifecycle templates
+        // (both via raw DOM store extraction and via crane-mock v0.3.0 parseEnvelope).
+        var rawNextID: FyreNodeID = 1
+        let rawDocument = try LocalVMLParser.parse(remoteDocumentVML, startingNodeID: &rawNextID)
+        let rawStore = FyreNodeStore()
+        #expect(rawStore.apply(RenderCommit(tabID: session.id, sequence: 1, ops: [.resetDocument(root: rawDocument)])) == .applied)
+        let rawRoot = try #require(rawStore.root)
+        let extracted = FyreLifecycleTemplateSet.extractHead(from: rawRoot, baseURL: homeURL)
+        #expect(extracted.hasHeadElement == true)
+        #expect(extracted.styleURLs == ["/styles/main.vss", "/styles/tokens.vss"])
+        #expect(extracted.fontFaces.count == 1)
+        #expect(extracted.fontFaces.first?.family == "HeadFont")
+        #expect(extracted.fontFaces.first?.sourceURL == fontURL)
+
+        // Wait for asynchronous <FontFace> load dispatch against mock fetcher (zero live network).
+        let fetchedFont = await waitUntil {
+            fontFetcher.fetchCount(for: fontURL) == 1
+        }
+        #expect(fetchedFont == true)
+
+        // Tier 1 live remote <head> overrides bundled templates with exact presentation attributes.
+        let liveLaunch = try #require(engine.lifecycleTemplates.template(for: .launch, origin: origin))
+        let liveDisconnected = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
+        let liveError = try #require(engine.lifecycleTemplates.template(for: .error, origin: origin))
+        let unchangedConnecting = try #require(engine.lifecycleTemplates.template(for: .connecting, origin: origin))
+
+        #expect(liveLaunch.source == .liveRemoteHead)
+        #expect(liveLaunch.presentation == .automatic)
+        #expect(liveLaunch.vml.contains("Remote Launch Splash"))
+        #expect(liveLaunch.subtree.attributes["template"] == nil)
+
+        #expect(liveDisconnected.source == .liveRemoteHead)
+        #expect(liveDisconnected.presentation == .overlay)
+        #expect(liveDisconnected.vml.contains("Remote Offline Overlay"))
+
+        #expect(liveError.source == .liveRemoteHead)
+        #expect(liveError.presentation == .replace)
+        #expect(liveError.vml.contains("Remote Error Page"))
+
+        // Non-overridden kinds remain on Tier 3 bundled fallback.
+        #expect(unchangedConnecting.source == .bundled)
+
+        // Verify <head> is NOT rendered inline in NodeView: renders cleanly with zero diagnostics.
+        let renderer = ImageRenderer(
+            content: FyreView(session: session).frame(width: 400, height: 300)
+        )
+        #expect(renderer.cgImage != nil)
+        #expect(session.debugDiagnostics.isEmpty)
+
+        // On macOS, also mount in NSHostingView and verify zero <head> nodes are ever tracked
+        // in session.geometry while <body>'s Text node IS rendered and tracked.
+        #if os(macOS)
+        do {
+            let liveRoot = try #require(session.store.root)
+            #expect(Self.findLiveNode(in: liveRoot) { $0.kind == .element && $0.tagName == "head" } == nil)
+            let bodyTextNode = try #require(Self.findLiveNode(in: liveRoot) { $0.explicitID == "body-greeting" })
+            let headDescendantIDs: [FyreNodeID] = Self.findLiveNode(in: rawRoot) { $0.kind == .element && $0.tagName == "head" }
+                .map { Self.collectLiveNodeIDs(in: $0) } ?? []
+
+            let window = HostedWindow(
+                FyreView(session: session).frame(width: 400, height: 300),
+                size: CGSize(width: 400, height: 300)
+            )
+            defer { window.close() }
+
+            let bodyTracked = await waitUntil { session.geometry.layoutBox(for: bodyTextNode.id) != nil }
+            #expect(bodyTracked == true)
+            for headID in headDescendantIDs {
+                #expect(session.geometry.layoutBox(for: headID) == nil)
+            }
+            #expect(session.debugDiagnostics.isEmpty)
+        }
+        #endif
+
+        await engine.lifecycleTemplates.flushPersistence()
+        await engine.shutdown()
     }
 
     // MARK: - 3. Strict VML §3.3.1 <head>-Only Scoping
@@ -704,7 +579,7 @@ struct LifecycleTemplatesTests {
         let origin = try #require(FyreLifecycleTemplateStore.originKey(for: slotsURL))
 
         let session = try await engine.openTab(url: slotsURL)
-        let slotsLoaded = await Self.waitUntil { session.hasRenderedBody && session.connectionState == .connected }
+        let slotsLoaded = await waitUntil { session.hasRenderedBody && session.connectionState == .connected }
         #expect(slotsLoaded == true)
 
         var slotsRawID: FyreNodeID = 1
@@ -728,7 +603,7 @@ struct LifecycleTemplatesTests {
         host.registerRoute("/nohead", vml: noHeadVML)
 
         session.navigate(to: try #require(URL(string: "https://slots.example.com/nested")))
-        let nestedLoaded = await Self.waitUntil {
+        let nestedLoaded = await waitUntil {
             Self.collectTextValues(in: session.store.root).contains("Body Content")
         }
         #expect(nestedLoaded == true)
@@ -737,7 +612,7 @@ struct LifecycleTemplatesTests {
         #expect(engine.lifecycleTemplates.template(for: .error, origin: origin)?.source == .bundled)
 
         session.navigate(to: try #require(URL(string: "https://slots.example.com/nohead")))
-        let noHeadLoaded = await Self.waitUntil {
+        let noHeadLoaded = await waitUntil {
             Self.collectTextValues(in: session.store.root).contains("No Head Element")
         }
         #expect(noHeadLoaded == true)
@@ -784,7 +659,7 @@ struct LifecycleTemplatesTests {
         )
         let engine1 = FyreEngine(host: host1, lifecycleTemplateStore: store1)
         let session1 = try await engine1.openTab(url: homeURL)
-        let session1Loaded = await Self.waitUntil { session1.hasRenderedBody && session1.connectionState == .connected }
+        let session1Loaded = await waitUntil { session1.hasRenderedBody && session1.connectionState == .connected }
         #expect(session1Loaded == true)
         #expect(engine1.lifecycleTemplates.template(for: .disconnected, origin: origin)?.source == .liveRemoteHead)
 
@@ -827,7 +702,7 @@ struct LifecycleTemplatesTests {
 
         // Opening an uncached tab offline renders the cached remote template cleanly.
         let session2 = try await engine2.openTab(url: homeURL)
-        let session2FailedOffline = await Self.waitUntil { session2.lastNavigationFailure?.isOffline == true }
+        let session2FailedOffline = await waitUntil { session2.lastNavigationFailure?.isOffline == true }
         #expect(session2FailedOffline == true)
         #expect(session2.hasRenderedBody == false)
         let offlineRenderer = ImageRenderer(
@@ -864,6 +739,8 @@ struct LifecycleTemplatesTests {
 
         let host = LocalVMLMockHost()
         let notesURL = try #require(URL(string: "https://pwa.example.com/notes"))
+        let aboutURL = try #require(URL(string: "https://pwa.example.com/about"))
+        host.registerRoute("/about", vml: "<VStack><Text>About</Text></VStack>")
 
         // Distinct live vs SW-cached VML so any unintended reload on reconnect is immediately caught.
         host.registerRoute(
@@ -902,40 +779,30 @@ struct LifecycleTemplatesTests {
         let monitor = FyreReachabilityMonitor(provider: provider)
 
         #if os(macOS)
-        await TestGlobalStateGate.withMainHostWindowIsolation {
+        do {
             let rootView = FyreView(session: session)
                 .fyreReachabilityMonitor(monitor)
                 .frame(width: 420, height: 280)
 
-            let (window, hosting) = Self.mountOffscreenWindow(
-                rootView: rootView,
-                size: CGSize(width: 420, height: 280)
-            )
-            defer {
-                window.contentView = nil
-                window.orderOut(nil)
-            }
+            let window = HostedWindow(rootView, size: CGSize(width: 420, height: 280))
+            defer { window.close() }
 
             // Mounting FyreView starts reachability lazily and forwards initial reachability to host.
-            let monitorStarted = await Self.waitUntil { monitor.isMonitoring && provider.startCount == 1 }
+            let monitorStarted = await waitUntil { monitor.isMonitoring && provider.startCount == 1 }
             #expect(monitorStarted == true)
 
             // Transition OS reachability to .offline and verify forwarding to host (`navigator.onLine`).
             provider.emit(.offline)
-            let offlineForwarded = await Self.waitUntil {
-                Self.spinMainRunLoop(0.01)
-                hosting.layoutSubtreeIfNeeded()
-                return !monitor.isConnected
+            let offlineForwarded = await waitUntil {
+                !monitor.isConnected
                     && host.recordedReachabilityStates.contains { $0.isConnected == false }
             }
             #expect(offlineForwarded == true)
 
             // Navigate to SW-cached /notes while completely offline.
             session.navigate(to: notesURL)
-            let notesRendered = await Self.waitUntil {
-                Self.spinMainRunLoop(0.01)
-                hosting.layoutSubtreeIfNeeded()
-                return session.hasRenderedBody
+            let notesRendered = await waitUntil {
+                session.hasRenderedBody
                     && Self.collectTextValues(in: session.store.root).contains("Cached Notes")
             }
             #expect(notesRendered == true)
@@ -951,32 +818,31 @@ struct LifecycleTemplatesTests {
             // Restore connectivity (.offline -> .connected): healthy PWA must NOT force-reload with default autoReloadOnReconnect == false.
             host.setSimulatedOffline(false)
             provider.emit(.connected(interfaceKind: .wifi))
-            let reconnectedForwarded = await Self.waitUntil {
-                Self.spinMainRunLoop(0.01)
-                hosting.layoutSubtreeIfNeeded()
-                return monitor.isConnected
+            let reconnectedForwarded = await waitUntil {
+                monitor.isConnected
                     && monitor.reconnectRevision == 1
                     && host.recordedReachabilityStates.last?.isConnected == true
             }
             #expect(reconnectedForwarded == true)
 
-            // Allow several run-loop ticks to confirm no spurious reload commit arrives.
-            for _ in 0..<5 {
-                Self.spinMainRunLoop(0.01)
-                try? await Task.sleep(for: .milliseconds(10))
-            }
-            #expect(session.store.lastSequence == sequenceBeforeReconnect)
             #expect(Self.collectTextValues(in: session.store.root).contains("Cached Notes"))
-            #expect(!Self.collectTextValues(in: session.store.root).contains("Live Server Notes"))
             #expect(FyreReconnectPolicy.handleReconnect(session: session, autoReloadOnReconnect: false) == false)
+
+            // A reload would have been asked for before this page, and would have added a commit of its own.
+            session.navigate(to: aboutURL)
+            let aboutRendered = await waitUntil {
+                Self.collectTextValues(in: session.store.root).contains("About")
+            }
+            #expect(aboutRendered == true)
+            #expect(session.store.lastSequence == sequenceBeforeReconnect + 1)
         }
         #else
         provider.emit(.offline)
         engine.setNetworkReachability(.offline)
         session.navigate(to: notesURL)
-        let pwaLoaded = await Self.waitUntil { session.hasRenderedBody && session.connectionState == .connected }
+        let pwaLoaded = await waitUntil { session.hasRenderedBody && session.connectionState == .connected }
         #expect(pwaLoaded == true)
-        let offlineRecorded = await Self.waitUntil { host.recordedReachabilityStates.contains { $0.isConnected == false } }
+        let offlineRecorded = await waitUntil { host.recordedReachabilityStates.contains { $0.isConnected == false } }
         #expect(offlineRecorded == true)
         #expect(FyreReconnectPolicy.handleReconnect(session: session, autoReloadOnReconnect: false) == false)
         #endif
@@ -1039,7 +905,7 @@ struct LifecycleTemplatesTests {
         let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
         let session = try await engine.openTab(url: notesURL)
 
-        let notesLoaded = await Self.waitUntil { session.hasRenderedBody && session.connectionState == .connected }
+        let notesLoaded = await waitUntil { session.hasRenderedBody && session.connectionState == .connected }
         #expect(notesLoaded == true)
         let preservedRoot = try #require(session.store.root)
         let preservedSequence = session.store.lastSequence
@@ -1048,7 +914,7 @@ struct LifecycleTemplatesTests {
         host.setSimulatedOffline(true)
         session.navigate(to: settingsURL)
 
-        let failedSettings = await Self.waitUntil {
+        let failedSettings = await waitUntil {
             session.lastNavigationFailure?.url == settingsURL
         }
         #expect(failedSettings == true)
@@ -1139,7 +1005,7 @@ struct LifecycleTemplatesTests {
         )
         #expect(didRetry == true)
 
-        let settingsLoaded = await Self.waitUntil {
+        let settingsLoaded = await waitUntil {
             session.connectionState == .connected
                 && session.lastNavigationFailure == nil
                 && Self.collectTextValues(in: session.store.root).contains("Settings Loaded")
@@ -1191,7 +1057,7 @@ struct LifecycleTemplatesTests {
             statusCode: 503,
             isOffline: false
         )
-        let errored = await Self.waitUntil {
+        let errored = await waitUntil {
             session.connectionState == .error(expectedFailure)
         }
         #expect(errored == true)
@@ -1322,7 +1188,7 @@ struct LifecycleTemplatesTests {
         #expect(staticRenderer.cgImage != nil)
 
         #if os(macOS)
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
+        do {
             // Part A: Inside FyreLifecycleTemplateView (fyreLifecycleActionHandler != nil),
             // clicking Retry, Reload, and Back invokes onAction locally with ZERO host activate events.
             var receivedActions: [FyreLifecycleLocalAction] = []
@@ -1338,16 +1204,9 @@ struct LifecycleTemplatesTests {
             )
             .frame(width: windowSize.width, height: windowSize.height)
 
-            let (lifecycleWindow, lifecycleHosting) = Self.mountOffscreenWindow(
-                rootView: templateView,
-                size: windowSize
-            )
-            defer {
-                lifecycleWindow.contentView = nil
-                lifecycleWindow.orderOut(nil)
-            }
-            Self.spinMainRunLoop(0.03)
-            lifecycleHosting.layoutSubtreeIfNeeded()
+            let lifecycleWindow = HostedWindow(templateView, size: windowSize)
+            defer { lifecycleWindow.close() }
+            #expect(await waitUntil { lifecycleWindow.hasAppeared } == true)
 
             // Three stacked 240x60 buttons centered inside 300x180 sit at y=0..60, y=60..120, y=120..180
             // in content-view coordinates (origin top-left of contentView).
@@ -1355,22 +1214,16 @@ struct LifecycleTemplatesTests {
             let reloadRect = CGRect(x: 30, y: 60, width: 240, height: 60)
             let backRect = CGRect(x: 30, y: 120, width: 240, height: 60)
 
-            #expect(Self.clickContentPoint(in: lifecycleWindow, contentFrame: retryRect) == true)
-            Self.spinMainRunLoop(0.02)
-            #expect(Self.clickContentPoint(in: lifecycleWindow, contentFrame: reloadRect) == true)
-            Self.spinMainRunLoop(0.02)
-            #expect(Self.clickContentPoint(in: lifecycleWindow, contentFrame: backRect) == true)
-            Self.spinMainRunLoop(0.02)
-
-            let actionsReceived = await Self.waitUntil {
-                receivedActions.count == 3
-            }
-            #expect(actionsReceived == true)
+            lifecycleWindow.click(content: retryRect)
+            #expect(await waitUntil { receivedActions.count == 1 } == true)
+            lifecycleWindow.click(content: reloadRect)
+            #expect(await waitUntil { receivedActions.count == 2 } == true)
+            lifecycleWindow.click(content: backRect)
+            #expect(await waitUntil { receivedActions.count == 3 } == true)
             #expect(receivedActions == [.retry, .reload, .back])
             #expect(recordedActivations.withLock { $0 }.isEmpty)
 
-            lifecycleWindow.contentView = nil
-            lifecycleWindow.orderOut(nil)
+            lifecycleWindow.close()
 
             // Part B: End-to-end offline FyreView(session:) Retry button recovers a failed navigation
             // via FyreRootDocumentView's local action handler without JS/server round-trip.
@@ -1387,37 +1240,30 @@ struct LifecycleTemplatesTests {
             )
             host.setSimulatedOffline(true)
             let offlineSession = try await engine.openTab(url: retryTargetURL)
-            let offlineFailed = await Self.waitUntil {
+            let offlineFailed = await waitUntil {
                 offlineSession.lastNavigationFailure?.isOffline == true
             }
             #expect(offlineFailed == true)
 
-            let (retryWindow, retryHosting) = Self.mountOffscreenWindow(
-                rootView: FyreView(session: offlineSession).frame(width: windowSize.width, height: windowSize.height),
+            let retryWindow = HostedWindow(
+                FyreView(session: offlineSession).frame(width: windowSize.width, height: windowSize.height),
                 size: windowSize
             )
-            defer {
-                retryWindow.contentView = nil
-                retryWindow.orderOut(nil)
-            }
-            Self.spinMainRunLoop(0.03)
-            retryHosting.layoutSubtreeIfNeeded()
+            defer { retryWindow.close() }
+            #expect(await waitUntil { retryWindow.hasAppeared } == true)
 
             // Restore network and click the local <Button action="retry"> inside the mounted offline template.
             host.setSimulatedOffline(false)
-            #expect(Self.clickContentPoint(in: retryWindow, contentFrame: retryRect) == true)
-            let recovered = await Self.waitUntil {
-                Self.spinMainRunLoop(0.01)
-                retryHosting.layoutSubtreeIfNeeded()
-                return offlineSession.hasRenderedBody
+            retryWindow.click(content: retryRect)
+            let recovered = await waitUntil {
+                offlineSession.hasRenderedBody
                     && offlineSession.connectionState == .connected
                     && Self.collectTextValues(in: offlineSession.store.root).contains("Recovered Successfully")
             }
             #expect(recovered == true)
             #expect(recordedActivations.withLock { $0 }.isEmpty)
 
-            retryWindow.contentView = nil
-            retryWindow.orderOut(nil)
+            retryWindow.close()
 
             // Part C: Outside lifecycle templates (fyreLifecycleActionHandler == nil),
             // a normal <Button action="retry"> in <body> MUST dispatch normal .activate(nodeID:) to the host.
@@ -1437,7 +1283,7 @@ struct LifecycleTemplatesTests {
                 """
             )
             session.navigate(to: bodyURL)
-            let normalButtonRendered = await Self.waitUntil {
+            let normalButtonRendered = await waitUntil {
                 session.hasRenderedBody
                     && Self.findLiveNode(in: session.store.root) { $0.explicitID == "normal-retry" } != nil
             }
@@ -1447,30 +1293,17 @@ struct LifecycleTemplatesTests {
                 Self.findLiveNode(in: session.store.root) { $0.explicitID == "normal-retry" }
             )
 
-            let (bodyWindow, bodyHosting) = Self.mountOffscreenWindow(
-                rootView: FyreView(session: session).frame(width: 300, height: 200),
+            let bodyWindow = HostedWindow(
+                FyreView(session: session).frame(width: 300, height: 200),
                 size: CGSize(width: 300, height: 200)
             )
-            defer {
-                bodyWindow.contentView = nil
-                bodyWindow.orderOut(nil)
-            }
+            defer { bodyWindow.close() }
 
-            let buttonLaidOut = await Self.waitUntil {
-                Self.spinMainRunLoop(0.01)
-                bodyHosting.layoutSubtreeIfNeeded()
-                guard let box = session.geometry.layoutBox(for: buttonNode.id) else { return false }
-                return box.width > 0 && box.height > 0
-            }
-            #expect(buttonLaidOut == true)
+            let box = try #require(await waitUntilStill { session.geometry.layoutBox(for: buttonNode.id) })
+            bodyWindow.click(global: CGRect(x: box.x, y: box.y, width: box.width, height: box.height))
 
-            let box = try #require(session.geometry.layoutBox(for: buttonNode.id))
-            let buttonFrame = CGRect(x: box.x, y: box.y, width: box.width, height: box.height)
-            #expect(Self.clickViewPoint(in: bodyWindow, globalFrame: buttonFrame) == true)
-
-            let activated = await Self.waitUntil {
-                Self.spinMainRunLoop(0.01)
-                return recordedActivations.withLock { $0.contains(buttonNode.id) }
+            let activated = await waitUntil {
+                recordedActivations.withLock { $0.contains(buttonNode.id) }
             }
             #expect(activated == true)
         }
@@ -1514,14 +1347,14 @@ struct LifecycleTemplatesTests {
         )
         let session = try await engine.openTab(url: liveURL)
 
-        let feedLoaded = await Self.waitUntil { session.hasRenderedBody && session.connectionState == .connected }
+        let feedLoaded = await waitUntil { session.hasRenderedBody && session.connectionState == .connected }
         #expect(feedLoaded == true)
         let liveRoot = try #require(session.store.root)
         let liveSequence = session.store.lastSequence
 
         // .connected -> .connecting
         host.simulateConnectionState(tabID: session.id, state: .connecting)
-        let reachedConnecting = await Self.waitUntil { session.connectionState == .connecting }
+        let reachedConnecting = await waitUntil { session.connectionState == .connecting }
         #expect(reachedConnecting == true)
         #expect(session.hasRenderedBody == true)
         #expect(session.store.root === liveRoot)
@@ -1529,7 +1362,7 @@ struct LifecycleTemplatesTests {
 
         // .connecting -> .disconnected(reason: "Socket closed")
         host.simulateConnectionState(tabID: session.id, state: .disconnected(reason: "Socket closed"))
-        let reachedDisconnected = await Self.waitUntil { session.connectionState == .disconnected(reason: "Socket closed") }
+        let reachedDisconnected = await waitUntil { session.connectionState == .disconnected(reason: "Socket closed") }
         #expect(reachedDisconnected == true)
         #expect(session.hasRenderedBody == true)
         #expect(session.store.root === liveRoot)
@@ -1543,7 +1376,7 @@ struct LifecycleTemplatesTests {
 
         // .disconnected -> .connected
         host.simulateConnectionState(tabID: session.id, state: .connected)
-        let reachedConnected = await Self.waitUntil { session.connectionState == .connected }
+        let reachedConnected = await waitUntil { session.connectionState == .connected }
         #expect(reachedConnected == true)
         #expect(session.hasRenderedBody == true)
         #expect(session.store.root === liveRoot)
@@ -1558,7 +1391,7 @@ struct LifecycleTemplatesTests {
             isOffline: false
         )
         host.simulateConnectionState(tabID: session.id, state: .error(transportFailure))
-        let reachedError = await Self.waitUntil { session.connectionState == .error(transportFailure) }
+        let reachedError = await waitUntil { session.connectionState == .error(transportFailure) }
         #expect(reachedError == true)
         #expect(session.lastNavigationFailure == transportFailure)
         #expect(session.store.root === liveRoot)

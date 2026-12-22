@@ -1,140 +1,124 @@
 #!/usr/bin/env bash
+# Installs the Crane engine this package links, and checks that it is the one Vendor/CraneMock.lock names.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEST_DIR="$ROOT_DIR/Vendor"
-DEST_XCFRAMEWORK="$DEST_DIR/CraneMock.xcframework"
-RELEASE_TAG="${CRANE_MOCK_VERSION:-v0.3.0}"
-GITHUB_REPO="${CRANE_MOCK_REPO:-fyre-project/crane-mock}"
+VENDOR_DIR="$ROOT_DIR/Vendor"
+LOCK_FILE="$VENDOR_DIR/CraneMock.lock"
+FRAMEWORK="CraneMock.xcframework"
+ARCHIVE="$FRAMEWORK.zip"
+REPOSITORY="https://github.com/fyre-project/crane-mock"
 
-sha256_file() {
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" | awk '{print $1}'
-  elif command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | awk '{print $1}'
-  else
-    echo "error: neither shasum nor sha256sum is available for SHA256 verification" >&2
-    exit 1
-  fi
+usage() {
+  cat <<'EOF'
+Usage:
+  ./scripts/sync-crane-mock.sh                  Install the release named in Vendor/CraneMock.lock
+  ./scripts/sync-crane-mock.sh --check          Check that Vendor holds exactly that release
+  ./scripts/sync-crane-mock.sh --update v0.4.0  Install another release and name it in the lock file
+  ./scripts/sync-crane-mock.sh --local [dir]    Install your own build from a crane-mock checkout
+EOF
 }
 
-verify_dist_checksums() {
-  local dist_dir="$1"
-  local sums_file="$dist_dir/SHA256SUMS"
-  if [[ ! -f "$sums_file" ]]; then
-    echo "error: missing $sums_file — refusing to install unverified CraneMock artifacts" >&2
-    exit 1
-  fi
-  local checked=0
-  while IFS= read -r line; do
-    [[ -z "$line" ]] && continue
-    local expected rel_path
-    expected="$(awk '{print $1}' <<<"$line")"
-    rel_path="$(awk '{print $2}' <<<"$line")"
-    case "$rel_path" in
-      ./apple/CraneMock.xcframework/*|apple/CraneMock.xcframework/*|./include/crane_mock.h|include/crane_mock.h)
-        local target="$dist_dir/${rel_path#./}"
-        if [[ ! -f "$target" ]]; then
-          echo "error: expected artifact missing: $target" >&2
-          exit 1
-        fi
-        local actual
-        actual="$(sha256_file "$target")"
-        if [[ "$actual" != "$expected" ]]; then
-          echo "error: SHA-256 mismatch for $rel_path" >&2
-          echo "  expected: $expected" >&2
-          echo "  actual:   $actual" >&2
-          exit 1
-        fi
-        checked=$((checked + 1))
-        ;;
-    esac
-  done < "$sums_file"
-  if [[ "$checked" -eq 0 ]]; then
-    echo "error: no CraneMock.xcframework or crane_mock.h entries verified in $sums_file" >&2
-    exit 1
-  fi
-  echo "Verified SHA-256 checksums for $checked Apple/header artifacts."
+fail() {
+  echo "error: $*" >&2
+  exit 1
 }
 
-find_local_dist() {
-  local candidates=()
-  if [[ -n "${CRANE_MOCK_DIR:-}" ]]; then
-    candidates+=("${CRANE_MOCK_DIR}/dist")
-  fi
-  candidates+=(
-    "$ROOT_DIR/../../crane-mock/dist"
-    "$ROOT_DIR/../../../crane-mock/dist"
-    "$ROOT_DIR/../crane-mock/dist"
-  )
-  for dir in "${candidates[@]}"; do
-    if [[ -d "$dir/apple/CraneMock.xcframework" ]]; then
-      (cd "$dir" && pwd)
-      return 0
-    fi
-  done
-  return 1
+locked() {
+  awk -v key="$1" '$1 == key { print $2 }' "$LOCK_FILE"
 }
 
-mkdir -p "$DEST_DIR"
+# The lines of the lock file that shasum understands: a checksum and a file.
+locked_checksums() {
+  grep -E '^[0-9a-f]{64}  ' "$LOCK_FILE"
+}
 
-if LOCAL_DIST="$(find_local_dist)"; then
-  LOCAL_XCFRAMEWORK="$LOCAL_DIST/apple/CraneMock.xcframework"
-  echo "Syncing CraneMock.xcframework from local checkout: $LOCAL_XCFRAMEWORK"
-  verify_dist_checksums "$LOCAL_DIST"
-  rm -rf "$DEST_XCFRAMEWORK"
-  cp -R "$LOCAL_XCFRAMEWORK" "$DEST_XCFRAMEWORK"
-  if [[ -f "$LOCAL_DIST/include/crane_mock.h" ]]; then
-    for header_dir in "$DEST_XCFRAMEWORK"/*/Headers; do
-      if [[ -d "$header_dir" ]]; then
-        cp "$LOCAL_DIST/include/crane_mock.h" "$header_dir/crane_mock.h"
-      fi
-    done
-  fi
-  echo "Synced verified CraneMock.xcframework -> $DEST_XCFRAMEWORK"
-  exit 0
-fi
+framework_files() {
+  (cd "$1" && find "$FRAMEWORK" -type f | LC_ALL=C sort)
+}
 
-echo "Local crane-mock/dist not found; downloading pinned release ($GITHUB_REPO @ $RELEASE_TAG)..."
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+# Compares the framework in directory $1 with the lock file: the same files with the same contents.
+check() {
+  local listed
+  listed="$(locked_checksums | awk '{ print $2 }' | grep "^$FRAMEWORK/" | LC_ALL=C sort)"
+  diff <(echo "$listed") <(framework_files "$1") >&2 ||
+    fail "$1/$FRAMEWORK holds other files than $LOCK_FILE lists"
+  (cd "$1" && locked_checksums | grep "  $FRAMEWORK/" | shasum -a 256 --check --quiet -) >&2 ||
+    fail "$1/$FRAMEWORK is not the engine that $LOCK_FILE names"
+}
 
-BASE_URL="https://github.com/$GITHUB_REPO/releases/download/$RELEASE_TAG"
-SUMS_FILE="$TMP_DIR/SHA256SUMS"
-curl -fsSL "$BASE_URL/SHA256SUMS" -o "$SUMS_FILE"
+# The commit of release $1. An annotated tag is an object of its own: the line that ends in ^{} is its commit.
+commit_of() {
+  git ls-remote "$REPOSITORY.git" "refs/tags/$1" "refs/tags/$1^{}" | tail -n 1 | cut -f 1
+}
 
-ARCHIVE_NAME="CraneMock.xcframework.tar.gz"
-ARCHIVE="$TMP_DIR/$ARCHIVE_NAME"
-if ! curl -fsSL "$BASE_URL/$ARCHIVE_NAME" -o "$ARCHIVE"; then
-  ARCHIVE_NAME="CraneMock.xcframework.zip"
-  ARCHIVE="$TMP_DIR/$ARCHIVE_NAME"
-  curl -fsSL "$BASE_URL/$ARCHIVE_NAME" -o "$ARCHIVE"
-fi
+# Downloads the archive of release $1 into directory $2.
+download() {
+  curl -fsSL "$REPOSITORY/releases/download/$1/$ARCHIVE" -o "$2/$ARCHIVE" ||
+    fail "$REPOSITORY has no $ARCHIVE in release $1"
+}
 
-EXPECTED_ARCHIVE_SHA="$(awk -v name="$ARCHIVE_NAME" '$2 == name || $2 == "./" name {print $1; exit}' "$SUMS_FILE")"
-if [[ -z "$EXPECTED_ARCHIVE_SHA" ]]; then
-  echo "error: SHA256SUMS does not contain checksum for $ARCHIVE_NAME — refusing unverified download" >&2
-  exit 1
-fi
-ACTUAL_ARCHIVE_SHA="$(sha256_file "$ARCHIVE")"
-if [[ "$ACTUAL_ARCHIVE_SHA" != "$EXPECTED_ARCHIVE_SHA" ]]; then
-  echo "error: SHA-256 mismatch for downloaded $ARCHIVE_NAME" >&2
-  exit 1
-fi
+install_from() {
+  rm -rf "${VENDOR_DIR:?}/$FRAMEWORK"
+  cp -R "$1/$FRAMEWORK" "$VENDOR_DIR/$FRAMEWORK"
+}
 
-mkdir -p "$TMP_DIR/extracted"
-if [[ "$ARCHIVE_NAME" == *.tar.gz ]]; then
-  tar -xzf "$ARCHIVE" -C "$TMP_DIR/extracted"
-else
-  unzip -q "$ARCHIVE" -d "$TMP_DIR/extracted"
-fi
+case "${1:-}" in
+  "")
+    work_dir="$(mktemp -d)"
+    trap 'rm -rf "$work_dir"' EXIT
+    version="$(locked version)"
+    commit="$(commit_of "$version")"
+    [[ "$commit" == "$(locked commit)" ]] ||
+      fail "release $version is commit $commit, and $LOCK_FILE names $(locked commit)"
+    download "$version" "$work_dir"
+    (cd "$work_dir" && locked_checksums | grep "  $ARCHIVE$" | shasum -a 256 --check --quiet -) >&2 ||
+      fail "$ARCHIVE in release $version is not the file that $LOCK_FILE names"
+    unzip -q "$work_dir/$ARCHIVE" -d "$work_dir"
+    check "$work_dir"
+    install_from "$work_dir"
+    echo "Installed crane-mock $version."
+    ;;
 
-EXTRACTED_XCF="$(find "$TMP_DIR/extracted" -maxdepth 3 -type d -name 'CraneMock.xcframework' | head -n 1)"
-if [[ -z "$EXTRACTED_XCF" || ! -d "$EXTRACTED_XCF" ]]; then
-  echo "error: CraneMock.xcframework not found in downloaded release archive" >&2
-  exit 1
-fi
+  --check)
+    check "$VENDOR_DIR"
+    echo "Vendor holds crane-mock $(locked version)."
+    ;;
 
-rm -rf "$DEST_XCFRAMEWORK"
-cp -R "$EXTRACTED_XCF" "$DEST_XCFRAMEWORK"
-echo "Downloaded, SHA-256 verified, and installed -> $DEST_XCFRAMEWORK"
+  --update)
+    version="${2:?"Name a release, for example v0.4.0"}"
+    work_dir="$(mktemp -d)"
+    trap 'rm -rf "$work_dir"' EXIT
+    commit="$(commit_of "$version")"
+    [[ -n "$commit" ]] || fail "$REPOSITORY has no tag $version"
+    download "$version" "$work_dir"
+    unzip -q "$work_dir/$ARCHIVE" -d "$work_dir"
+    {
+      echo "# The engine in $FRAMEWORK. scripts/sync-crane-mock.sh installs it, checks it and writes this file."
+      echo "version $version"
+      echo "commit $commit"
+      (cd "$work_dir" && shasum -a 256 "$ARCHIVE" && framework_files . | tr '\n' '\0' | xargs -0 shasum -a 256)
+    } > "$LOCK_FILE"
+    install_from "$work_dir"
+    echo "Installed crane-mock $version and named it in $LOCK_FILE."
+    ;;
+
+  --local)
+    checkout="${2:-${CRANE_MOCK_DIR:-$ROOT_DIR/../../crane-mock}}"
+    [[ -d "$checkout/dist/apple/$FRAMEWORK" ]] ||
+      fail "$checkout has no build. Run ./scripts/build-dist.sh there first"
+    (cd "$checkout/dist" && shasum -a 256 --check --quiet SHA256SUMS) >&2 ||
+      fail "the build in $checkout/dist is not the one its SHA256SUMS describes"
+    install_from "$checkout/dist/apple"
+    echo "Installed the engine built in $checkout. Commit it only if --check passes."
+    ;;
+
+  -h | --help)
+    usage
+    ;;
+
+  *)
+    usage >&2
+    exit 1
+    ;;
+esac

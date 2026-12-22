@@ -4,7 +4,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 
 ## Package Architecture
 
-`Package.swift` uses `swift-tools-version: 6.2` with **zero external package dependencies** (`dependencies: []`):
+`Package.swift` uses `swift-tools-version: 6.4` with **zero external package dependencies** (`dependencies: []`):
 
 | Target / Folder | Role |
 | --- | --- |
@@ -15,7 +15,10 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
 | `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`) generated from `project.yml` via XcodeGen. |
 | `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
+| `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its release, commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
+| `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one release. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
+| `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets. |
 
 ## Build, Test & Showcase Commands
 
@@ -25,6 +28,15 @@ swift build --target FyreSwiftUI                 # Build a single target
 swift test                                       # Run all SwiftPM unit tests (macOS)
 swift test -c release                            # Run all SwiftPM unit tests in Release mode
 swift test --filter "ModifierParserTests"        # Run a filtered test suite/case
+./scripts/lint.sh                                # Check the code with SwiftLint. --fix repairs most of it
+./scripts/audit-release.sh                       # Warnings as errors, SwiftLint, and what a release build holds and links
+./scripts/build-devices.sh ios                   # Release build for real devices: ios, tvos, watchos, visionos
+./scripts/benchmark.sh                           # Time limits, on a Mac that has nothing else to do
+./scripts/xcode-project.sh                       # Write FyreShowcase.xcodeproj again, after a change to project.yml or a new file
+./scripts/sync-crane-mock.sh --check             # Check that Vendor holds the engine that its lock file names
+./scripts/sync-crane-mock.sh --update v0.4.0     # Move to another release of the engine
+./scripts/tck.sh run                             # Let the conformance kit check this client
+./scripts/tck.sh sync                            # Copy in the fixtures of the release that the script names
 
 # Run automated simulator unit/hosting tests across all 5 Apple platforms
 ./scripts/test-simulators.sh all                 # macOS + iOS + tvOS + watchOS + visionOS
@@ -51,6 +63,18 @@ swift run FyrePreviewApp --route=/benchmark
 ./scripts/run-showcase.sh all                    # Launch across all 5 Apple simulator families
 ./scripts/run-showcase.sh xcode                  # Open Example/FyreShowcase/FyreShowcase.xcodeproj
 ```
+
+## Writing Tests
+
+A test has to pass on a busy machine too, where everything takes ten times as long. The helpers are in `Tests/FyreTestSupport`.
+
+- **Give every suite that tests `FyreSwiftUI` the `.oneAtATime` trait.** These tests share the main actor, the screen, the keyboard focus and `FyreDiagnostics`. The trait lets them run one by one, each with fresh diagnostics. Side by side they would be no faster, and they would disturb each other.
+- **Wait for a condition, never for time to pass:** `#expect(await waitUntil { session.store.root != nil })`. Use `waitUntilStill` before clicking on something that may still be moving.
+- **Never block a thread to wait for a task**, for example with a semaphore. All tasks together get as many threads as the computer has processors, so on a small one the whole run can hang. Where a callback leaves no other way, use `onOwnThread` in `Tests/FyreBridgeTests`.
+- **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
+- **Show a view in a `HostedWindow`.** To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
+- **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning. Directly in a test function this does not happen.
+- **Time limits only run in `scripts/benchmark.sh`** (the `.benchmark` trait). To catch work that grows too fast with its input, limit its `processorTime` instead.
 
 ## Code Style & Concurrency Guidelines
 

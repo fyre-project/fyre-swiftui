@@ -12,7 +12,7 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML 2.0 (`text/swi
 
 ## Highlights
 
-- **Zero External Dependencies** — Pure Swift 6 (`swift-tools-version: 6.2`) built exclusively on Apple platform frameworks (`SwiftUI`, `Observation`, `Synchronization`, `Foundation`, `CoreText`, `os`).
+- **Zero External Dependencies** — Pure Swift 6 (`swift-tools-version: 6.4`) built exclusively on Apple platform frameworks (`SwiftUI`, `Observation`, `Synchronization`, `Foundation`, `CoreText`, `os`).
 - **6 Apple Device Families** — Tailored layouts, platform guards, and RFC 9110 `Accept: text/swiftui+vml` environment negotiation across iPhone, iPad, Mac, Apple TV, Apple Watch, and Apple Vision Pro.
 - **Full VSS 1.0 Core Stylesheets** — Supports `<link rel="stylesheet">`, inline `<style>`, `@import`, `@layer`, `@media`, `@supports`, `&` nesting, inheritable `--custom-properties` (`var()`), `attr()`, `reset;`, and interned `RenderCommit.styleTable` diffs.
 - **Atomic Tree Diffing** — `FyreNodeStore` applies sequenced `RenderCommit` / `RenderOp` batches (`resetDocument`, `insertSubtree`, `removeSubtree`, `setAttribute`, `removeAttribute`, `setText`, `setControlState`, `setInteractionStates`, `setFocus`, `setInternedStyles`) with fine-grained `@Observable` SwiftUI invalidation.
@@ -46,6 +46,14 @@ dependencies: [
     .package(url: "https://github.com/fyre-project/fyre-swiftui.git", branch: "main"),
 ]
 ```
+
+### Versions and Compatibility
+
+Version numbers follow [semantic versioning](https://semver.org), but there are no patch versions: a fix comes with the next version. [CHANGELOG.md](CHANGELOG.md) says what changed.
+
+- **Until 1.0, every version may break your code or change how a page looks.** Once 0.1.0 is released, depend on `.upToNextMinor(from: "0.1.0")`. SwiftPM's `from: "0.1.0"` would also accept 0.2.0.
+- **You need Swift 6.4 (Xcode 27) or later** and iOS 18, macOS 15, tvOS 18, watchOS 11 or visionOS 2 as the oldest system. A version that needs more than the one before it counts as a breaking change.
+- **It follows** VML 2.1.0, VSS 1.1.0 and version 1.2.0 of the Fyre Client Specification.
 
 ## Quick Start
 
@@ -136,14 +144,25 @@ Build and launch the multiplatform `.app` across macOS and all Apple Simulators:
 swift test
 swift test -c release
 
-# Performance budgets, opt-in framework linkage & Release symbol stripping audit
+# Let the conformance kit check this client: first its files, then its tests
+./scripts/tck.sh run
+
+# Time limits for parsing and updating a page, on a Mac that has nothing else to do
 ./scripts/benchmark.sh
+
+# No warnings, nothing from SwiftLint, and no debug code or privacy framework in a release
+./scripts/audit-release.sh
+
+# A release build for real devices
+./scripts/build-devices.sh ios
 
 # Full multiplatform simulator test suite across macOS + iOS, tvOS, watchOS & visionOS
 ./scripts/test-simulators.sh all
 ./scripts/test-simulators.sh simulators
 ./scripts/test-simulators.sh ios
 ```
+
+`swift test` needs nothing but this repository. The conformance tests use the fixtures of one release of [fyre-tck](https://github.com/fyre-project/fyre-tck), which are copied into `Tests/FyreTCKTests/fyre-tck`. To move to another release, change the version in `scripts/tck.sh` and run `./scripts/tck.sh sync`. To try fixtures you are still writing, point `FYRE_TCK_DIR` at your checkout of the kit.
 
 ## VML Markup Overview
 
@@ -182,6 +201,8 @@ VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style
 
 - [VML 2.0 Specification](https://github.com/fyre-project/vml-spec) — View Markup Language (VML) 2.0 Specification
 - [VSS 1.0 Specification](https://github.com/fyre-project/vss-spec) — View Style Sheets (VSS) 1.0 Specification
-- [crane-mock](https://github.com/fyre-project/crane-mock) — Shared Zig Mock Crane Engine (`CCraneMock`)
+- [crane-mock](https://github.com/fyre-project/crane-mock) — Shared Zig Mock Crane Engine (`CCraneMock`). `Vendor/CraneMock.lock` names the release in this repository, and `./scripts/sync-crane-mock.sh` installs, checks or updates it.
 - [Fyre Client Specification & Skill](https://github.com/fyre-project/client-spec) — Cross-platform Fyre Client Specification
+- [CONTRIBUTING.md](CONTRIBUTING.md) — How to report a bug, the checks every change has to pass, files that come from elsewhere, and how to release a version
 - [AGENTS.md](AGENTS.md) — Architecture conventions, Swift 6 concurrency rules, and contributor guidelines
+- [SECURITY.md](SECURITY.md) — How to report a security problem

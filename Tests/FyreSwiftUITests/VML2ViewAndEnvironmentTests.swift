@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 @MainActor
 private final class LocaleRecorder {
@@ -19,31 +20,11 @@ private struct LocaleProbeView: View {
     }
 }
 
-@Suite("VML 2.0 View & Environment Conformance Tests", .serialized)
+@Suite("VML 2.0 View & Environment Conformance Tests", .oneAtATime)
 @MainActor
 struct VML2ViewAndEnvironmentTests {
 
     // MARK: - Helpers
-
-    private func captureDiagnostics(
-        during body: @MainActor () throws -> Void
-    ) async rethrows -> [FyreDiagnosticEvent] {
-        try await TestGlobalStateGate.withDiagnosticsIsolation(
-            minimumSeverity: .warning,
-            resetDeduplication: true
-        ) {
-            var captured: [FyreDiagnosticEvent] = []
-            let token = FyreDiagnostics.addObserver { event in
-                captured.append(event)
-            }
-            defer { FyreDiagnostics.removeObserver(token) }
-            try body()
-            // Drain deferred `Task { @MainActor in notifyObservers(event) }` deliveries.
-            await Task.yield()
-            await Task.yield()
-            return captured
-        }
-    }
 
     private func parseSingleRootElement(_ vml: String) throws -> FyreNode {
         var nextID: FyreNodeID = 1

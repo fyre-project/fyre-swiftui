@@ -1,0 +1,119 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+/// A SwiftUI view in a real window that sits off-screen.
+///
+/// Windows compete for the keyboard focus and for the main run loop, so the test's suite needs the
+/// ``Testing/Trait/oneAtATime`` trait.
+@MainActor
+public final class HostedWindow<Content: View> {
+    public let window: NSWindow
+    public let hosting: NSHostingView<HostedRoot<Content>>
+
+    /// Whether SwiftUI has shown the view.
+    public var hasAppeared: Bool { hosting.rootView.hasAppeared }
+
+    public init(_ rootView: Content, size: CGSize) {
+        OneAtATimeTrait.requireTurn()
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.finishLaunching()
+
+        hosting = NSHostingView(rootView: HostedRoot(content: rootView))
+        hosting.frame = NSRect(origin: .zero, size: size)
+        window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = hosting
+        window.makeKeyAndOrderFront(nil)
+        layout()
+    }
+
+    /// Lays out and draws whatever has changed.
+    public func layout() {
+        hosting.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+    }
+
+    /// Clicks the middle of `frame`, measured from the top left corner of the window's content.
+    public func click(content frame: CGRect) {
+        click(NSPoint(x: frame.midX, y: contentHeight - frame.midY))
+    }
+
+    /// Clicks the middle of `frame` in SwiftUI's global coordinates, which start above the title bar.
+    public func click(global frame: CGRect) {
+        let titleBarHeight = window.frame.height - window.contentLayoutRect.height
+        click(NSPoint(x: frame.midX, y: contentHeight - frame.midY + titleBarHeight))
+    }
+
+    public func close() {
+        window.contentView = nil
+        window.orderOut(nil)
+    }
+
+    private var contentHeight: CGFloat {
+        window.contentView?.bounds.height ?? window.contentLayoutRect.height
+    }
+
+    private func click(_ point: NSPoint) {
+        for (index, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+            let event = NSEvent.mouseEvent(
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: index + 1,
+                clickCount: 1,
+                pressure: type == .leftMouseDown ? 1 : 0
+            )
+            if let event { window.sendEvent(event) }
+        }
+    }
+}
+#elseif canImport(UIKit) && !os(watchOS)
+import SwiftUI
+import UIKit
+
+/// A SwiftUI view in a real window.
+///
+/// Windows compete for the keyboard focus and for the main run loop, so the test's suite needs the
+/// ``Testing/Trait/oneAtATime`` trait.
+@MainActor
+public final class HostedWindow<Content: View> {
+    public let window: UIWindow
+    public let hosting: UIHostingController<HostedRoot<Content>>
+
+    /// Whether SwiftUI has shown the view.
+    public var hasAppeared: Bool { hosting.rootView.hasAppeared }
+
+    public init(_ rootView: Content, size: CGSize) {
+        OneAtATimeTrait.requireTurn()
+        hosting = UIHostingController(rootView: HostedRoot(content: rootView))
+        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
+        window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
+        window.frame = CGRect(origin: .zero, size: size)
+        window.rootViewController = hosting
+        window.makeKeyAndVisible()
+        layout()
+    }
+
+    /// Lays out whatever has changed.
+    public func layout() {
+        hosting.view.frame = window.bounds
+        hosting.view.setNeedsLayout()
+        hosting.view.layoutIfNeeded()
+    }
+
+    public func close() {
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+}
+#endif

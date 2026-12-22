@@ -1,0 +1,50 @@
+# ./scripts/lint.sh runs SwiftLint with these rules, and so does CI.
+included:
+  - Sources
+  - Tests
+  - Example
+  - Package.swift
+excluded:
+  - Example/FyreStarter/.build
+
+disabled_rules:
+  # How long a line, a name, a function or a file may be is for the author and the reviewer to judge.
+  - cyclomatic_complexity
+  - file_length
+  - function_body_length
+  - function_parameter_count
+  - identifier_name
+  - large_tuple
+  - line_length
+  - nesting
+  - type_body_length
+  - type_name
+  # Inside a view builder `let _ = …` is the only way to run a statement.
+  - redundant_discardable_let
+  # Text from the engine or the network has to become a string, even when a few bytes are wrong.
+  - optional_data_string_conversion
+  # A chain of short branches reads best with every `else` on a line of its own.
+  - statement_position
+  # Both ways to write these are fine.
+  - control_statement
+  - for_where
+  - implicit_optional_initialization
+  - trailing_comma
+
+opening_brace:
+  # After a condition with several lines, the brace on a line of its own shows where the body starts.
+  ignore_multiline_statement_conditions: true
+
+# The rules for tests in AGENTS.md that a pattern can check.
+custom_rules:
+  fixed_wait:
+    included: (Tests|Example)/.*\.swift
+    excluded: Tests/FyreTestSupport/.*\.swift
+    regex: '\bu?sleep\(|\bRunLoop\.\w+\.run\('
+    message: "Wait for a condition with waitUntil, not for time to pass."
+    severity: error
+  one_at_a_time:
+    included: Tests/(FyreSwiftUITests|FyreCapabilitiesTests|FyreTCKTests|FyreRenderingTests)/.*\.swift
+    regex: '@Suite(?![^\n]*\.oneAtATime)'
+    message: "A suite that tests FyreSwiftUI needs the .oneAtATime trait."
+    severity: error

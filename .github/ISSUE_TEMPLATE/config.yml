@@ -1,0 +1,12 @@
+# The Fyre team opens the issues. CONTRIBUTING.md explains it.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a bug
+    url: https://github.com/fyre-project/fyre-swiftui/discussions/new?category=general
+    about: Start a discussion, unless there already is one. We open the issue and link the two.
+  - name: Suggest something
+    url: https://github.com/fyre-project/fyre-swiftui/discussions/new?category=ideas
+    about: Start a discussion, unless there already is one. We open the issue and link the two.
+  - name: Report a security problem
+    url: https://github.com/fyre-project/fyre-swiftui/security/policy
+    about: Never in public. SECURITY.md says how.

@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 import PackageDescription
@@ -81,6 +81,12 @@ let package = Package(
                 "FyreShowcaseKit",
             ]
         ),
+        // Shared by the test targets below. No product contains it, so apps never build it.
+        .target(
+            name: "FyreTestSupport",
+            dependencies: ["FyreSwiftUI"],
+            path: "Tests/FyreTestSupport"
+        ),
         .testTarget(
             name: "FyreBridgeTests",
             dependencies: ["FyreBridge"]
@@ -91,6 +97,7 @@ let package = Package(
                 "FyreBridge",
                 "FyreSwiftUI",
                 "FyreShowcaseKit",
+                "FyreTestSupport",
             ]
         ),
         .testTarget(
@@ -101,6 +108,7 @@ let package = Package(
                 "FyreLocation",
                 "FyreMotion",
                 "FyreNotifications",
+                "FyreTestSupport",
             ]
         ),
         .testTarget(
@@ -111,6 +119,10 @@ let package = Package(
                 "FyreLocation",
                 "FyreMotion",
                 "FyreNotifications",
+                "FyreTestSupport",
+            ],
+            resources: [
+                .copy("fyre-tck"),
             ]
         ),
     ]

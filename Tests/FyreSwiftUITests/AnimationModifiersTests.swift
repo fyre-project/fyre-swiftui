@@ -4,8 +4,9 @@ import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
 @testable import FyreShowcaseKit
+import FyreTestSupport
 
-@Suite("Advanced SwiftUI Animations & Motion Tests")
+@Suite("Advanced SwiftUI Animations & Motion Tests", .oneAtATime)
 @MainActor
 struct AnimationModifiersTests {
     @Test("Parses chained Animation timings, interpolatingSpring, timingCurve, and rejects invalid arguments")
@@ -563,11 +564,8 @@ struct AnimationModifiersTests {
             let node = try #require(findNode(elementID), "Missing element '\(elementID)'")
             let seqBefore = session.store.lastSequence
             session.activate(node.id)
-            let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-            while session.store.lastSequence <= seqBefore && ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(15))
-            }
-            #expect(session.store.lastSequence > seqBefore, "No commit received after activating '\(elementID)'")
+            let committed = await waitUntil { session.store.lastSequence > seqBefore }
+            #expect(committed == true, "No commit received after activating '\(elementID)'")
         }
 
         // 1. Matched geometry tab switch preserves NamespaceContext and moves pill

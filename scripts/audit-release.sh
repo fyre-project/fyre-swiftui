@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# The four checks of client-spec 11.4 that a release has to pass:
+#   1. The code compiles without a warning.
+#   2. SwiftLint has nothing to report.
+#   3. A release build holds no code that belongs in debug builds only.
+#   4. A release build links none of the frameworks that make an app ask for permission (client-spec 8.4).
+#
+#   ./scripts/audit-release.sh            Check the package and the starter app on macOS
+#   ./scripts/audit-release.sh BINARY...  Run checks 3 and 4 on these binaries
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+# Names that only exist between `#if DEBUG` and `#endif`.
+DEBUG_ONLY=(
+  FyreDiagnosticsOverlay
+  FyreNodeHighlightOverlay
+  devToolsOptions
+  activeDevToolsInfo
+  consoleDiagnostics
+  highlightedNodeID
+  setHighlightedNode
+)
+
+# An app that needs one of these adds FyreLocation, FyreMotion or FyreNotifications, or links it itself.
+PRIVACY_FRAMEWORKS="CoreLocation|CoreMotion|UserNotifications|AVFoundation|Contacts|Photos"
+
+work_dir="$(mktemp -d)"
+trap 'rm -rf "$work_dir"' EXIT
+
+fail() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+# Writes every name in binary $1 to file $2: all symbols, private ones too, and the names of types,
+# which stay when the symbols are stripped. Swift shortens a symbol's name when a word in it repeats,
+# so a search through the symbols as they are would miss some.
+list_names() {
+  nm "$1" | xcrun swift-demangle > "$2"
+  strings -a "$1" >> "$2"
+}
+
+audit() {
+  local binary="$1" name linked
+  list_names "$binary" "$work_dir/names"
+  for name in "${DEBUG_ONLY[@]}"; do
+    ! grep -q "$name" "$work_dir/names" || fail "$binary holds the debug-only $name"
+  done
+  otool -L "$binary" > "$work_dir/linked"
+  ! linked="$(grep -oE "/($PRIVACY_FRAMEWORKS)\.framework/" "$work_dir/linked")" ||
+    fail "$binary links $linked"
+  echo "$binary holds no debug-only code and links no privacy framework."
+}
+
+if [[ $# -gt 0 ]]; then
+  for binary in "$@"; do audit "$binary"; done
+  exit
+fi
+
+./scripts/lint.sh
+
+# These builds have folders of their own, because the flag makes everything compile again.
+strict=(-Xswiftc -warnings-as-errors)
+package="$PWD/.build/strict"
+starter="$PWD/.build/strict-starter"
+swift build "${strict[@]}" --scratch-path "$package" --build-tests
+swift build "${strict[@]}" --scratch-path "$package" -c release
+swift build "${strict[@]}" --scratch-path "$starter" -c release --package-path Example/FyreStarter
+
+# If somebody renames one of the types, the search for it would never find anything again. So every
+# name has to be in the debug build.
+list_names "$package/debug/FyrePreviewApp" "$work_dir/names"
+for name in "${DEBUG_ONLY[@]}"; do
+  grep -q "$name" "$work_dir/names" || fail "the debug build has no $name. Update the list in $0"
+done
+
+audit "$package/release/FyrePreviewApp"
+audit "$starter/release/FyreStarter"

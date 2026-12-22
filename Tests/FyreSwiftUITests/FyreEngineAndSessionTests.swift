@@ -4,6 +4,7 @@ import Synchronization
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 // MARK: - Test Doubles & Helpers
 
@@ -206,29 +207,6 @@ private struct WeakLifecycleRefs {
 }
 
 @MainActor
-private func waitUntil(
-    maxAttempts: Int = 250,
-    condition: @MainActor @escaping () -> Bool
-) async -> Bool {
-    if condition() {
-        return true
-    }
-    for attempt in 0..<maxAttempts {
-        await Task.yield()
-        if condition() {
-            return true
-        }
-        if attempt >= 20 {
-            try? await Task.sleep(nanoseconds: 1_000_000)
-            if condition() {
-                return true
-            }
-        }
-    }
-    return condition()
-}
-
-@MainActor
 private func findNode(withElementID elementID: String, in node: FyreNode) -> FyreNode? {
     if node.kind == .element && node.attributeValue(for: "id") == elementID {
         return node
@@ -253,7 +231,7 @@ private func findSubtreeElement(withElementID elementID: String, in node: FyreSu
     return nil
 }
 
-@Suite("FyreEngine, FyreTabSession & LocalVML Integration Tests")
+@Suite("FyreEngine, FyreTabSession & LocalVML Integration Tests", .oneAtATime)
 @MainActor
 struct FyreEngineAndSessionTests {
     // MARK: - FyreEngine Lifecycle
@@ -381,46 +359,44 @@ struct FyreEngineAndSessionTests {
 
     @Test("Sequence gap automatically invokes host.requestResync(tabID:) and recovers on resetDocument")
     func sequenceGapTriggersAutomaticHostRequestResync() async throws {
-        try await TestGlobalStateGate.withDiagnosticsIsolation {
-            let host = ProgrammaticMockHost()
-            let engine = FyreEngine(host: host, registry: .standard())
-            let session = try await engine.openTab()
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
 
-            let initialRoot = FyreSubtreeNode(
-                id: 1,
-                kind: .document,
-                children: [FyreSubtreeNode(id: 2, kind: .element, tagName: "Text", children: [
-                    FyreSubtreeNode(id: 3, kind: .text, textValue: "Healthy"),
-                ])]
-            )
-            host.emitOps(tabID: session.id, ops: [.resetDocument(root: initialRoot)], sequence: 1)
-            let initialReady = await waitUntil { session.store.lastSequence == 1 }
-            #expect(initialReady == true)
+        let initialRoot = FyreSubtreeNode(
+            id: 1,
+            kind: .document,
+            children: [FyreSubtreeNode(id: 2, kind: .element, tagName: "Text", children: [
+                FyreSubtreeNode(id: 3, kind: .text, textValue: "Healthy"),
+            ])]
+        )
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: initialRoot)], sequence: 1)
+        let initialReady = await waitUntil { session.store.lastSequence == 1 }
+        #expect(initialReady == true)
 
-            // Emit sequence 5 (skipping 2..4) -> triggers sequence gap & automatic requestResync.
-            host.emitOps(tabID: session.id, ops: [.setText(nodeID: 3, text: "Gap")], sequence: 5)
+        // Emit sequence 5 (skipping 2..4) -> triggers sequence gap & automatic requestResync.
+        host.emitOps(tabID: session.id, ops: [.setText(nodeID: 3, text: "Gap")], sequence: 5)
 
-            let resynced = await waitUntil { host.resyncRequestCount == 1 }
-            #expect(resynced == true)
-            #expect(session.store.lastSequence == 1)
-            #expect(session.store.node(for: 3)?.textValue == "Healthy")
-            #expect(session.debugDiagnostics.contains { $0.category == "commit" })
+        let resynced = await waitUntil { host.resyncRequestCount == 1 }
+        #expect(resynced == true)
+        #expect(session.store.lastSequence == 1)
+        #expect(session.store.node(for: 3)?.textValue == "Healthy")
+        #expect(session.debugDiagnostics.contains { $0.category == "commit" })
 
-            // Host responds with a full resetDocument at sequence 6 -> recovers cleanly.
-            let recoveredRoot = FyreSubtreeNode(
-                id: 10,
-                kind: .document,
-                children: [FyreSubtreeNode(id: 11, kind: .element, tagName: "Text", children: [
-                    FyreSubtreeNode(id: 12, kind: .text, textValue: "Resynced"),
-                ])]
-            )
-            host.emitOps(tabID: session.id, ops: [.resetDocument(root: recoveredRoot)], sequence: 6)
-            let recoveredReady = await waitUntil { session.store.lastSequence == 6 }
-            #expect(recoveredReady == true)
-            #expect(session.store.node(for: 12)?.textValue == "Resynced")
+        // Host responds with a full resetDocument at sequence 6 -> recovers cleanly.
+        let recoveredRoot = FyreSubtreeNode(
+            id: 10,
+            kind: .document,
+            children: [FyreSubtreeNode(id: 11, kind: .element, tagName: "Text", children: [
+                FyreSubtreeNode(id: 12, kind: .text, textValue: "Resynced"),
+            ])]
+        )
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: recoveredRoot)], sequence: 6)
+        let recoveredReady = await waitUntil { session.store.lastSequence == 6 }
+        #expect(recoveredReady == true)
+        #expect(session.store.node(for: 12)?.textValue == "Resynced")
 
-            await engine.shutdown()
-        }
+        await engine.shutdown()
     }
 
     // MARK: - Trusted Input Dispatches
@@ -1472,23 +1448,21 @@ struct FyreEngineAndSessionTests {
         host.emitOps(tabID: session.id, ops: [.removeNode(nodeID: textNode.id)])
         #expect(await waitUntil { session.trackedGeometryCount == 1 } == true)
 
-        // RefreshableModifier settles immediately on the next commit (no artificial 150ms floor or polling).
+        // RefreshableModifier settles on the next commit, not when its timeout runs out.
         let seqBefore = session.store.lastSequence
-        let clock = ContinuousClock()
-        let start = clock.now
-        let commitTask = Task {
-            try? await Task.sleep(for: .milliseconds(10))
-            host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: rootNode.id, name: "refreshed", value: "true")])
+        var hasSettled = false
+        let refresh = Task {
+            await RefreshableModifier.awaitRefreshSettlement(
+                session: session,
+                initialSequence: seqBefore,
+                timeout: .seconds(3600)
+            )
+            hasSettled = true
         }
-        await RefreshableModifier.awaitRefreshSettlement(
-            session: session,
-            initialSequence: seqBefore,
-            timeout: .seconds(5)
-        )
-        await commitTask.value
-        let elapsed = start.duration(to: clock.now)
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: rootNode.id, name: "refreshed", value: "true")])
+        #expect(await waitUntil { hasSettled } == true)
         #expect(session.store.lastSequence > seqBefore)
-        #expect(elapsed < .seconds(2))
+        refresh.cancel()
 
         // Invalidating resets trackedGeometryCount to 0.
         await engine.closeTab(session)

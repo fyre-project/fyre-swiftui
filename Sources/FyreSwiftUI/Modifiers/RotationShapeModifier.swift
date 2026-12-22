@@ -10,9 +10,9 @@ import SwiftUI
 @MainActor
 enum RotationShapeModifier: RuntimeShapeModifier {
     case rotation(angle: Angle, anchor: UnitPoint)
-    
+
     static let baseName: String = "rotation"
-    
+
     init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["anchor"],
@@ -36,7 +36,7 @@ enum RotationShapeModifier: RuntimeShapeModifier {
         )
         self = .rotation(angle: angle, anchor: anchor)
     }
-    
+
     func shapeBody<S: SwiftUI.Shape>(content: S) -> ShapeModifierResult {
         switch self {
         case .rotation(let angle, let anchor):

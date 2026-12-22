@@ -385,9 +385,6 @@ struct Model3D: View {
 
     var body: some View {
         let named = node.attributeValue(for: "named")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawURL = (node.attributeValue(for: "url") ?? node.attributeValue(for: "src"))?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
         let baseURL = FyreControlHelpers.activeURL(for: activeSession)
         if let url = node.safeURL(for: "url", relativeTo: baseURL, session: activeSession)
             ?? node.safeURL(for: "src", relativeTo: baseURL, session: activeSession)

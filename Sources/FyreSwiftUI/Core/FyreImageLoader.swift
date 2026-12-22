@@ -486,6 +486,11 @@ public final class FyreImageLoader: Sendable {
         state.withLock { $0.inFlight.count }
     }
 
+    /// Number of callers sharing the in-flight request for `url`.
+    func waiterCount(for url: URL) -> Int {
+        state.withLock { $0.inFlight[url]?.activeWaiters ?? 0 }
+    }
+
     /// Removes all cached images immediately (called on system memory pressure and engine shutdown).
     public func clearCache() {
         let evicted: [URL: CacheEntry] = state.withLock { state in

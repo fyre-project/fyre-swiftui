@@ -4,8 +4,9 @@ import Synchronization
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
-@Suite("DialectManifest, Custom Form Inference & JS->Native Bridge Integration Tests", .serialized)
+@Suite("DialectManifest, Custom Form Inference & JS->Native Bridge Integration Tests", .oneAtATime)
 struct DialectManifestBridgeIntegrationTests {
     @MainActor
     private static func findNode(withElementID elementID: String, in root: FyreNode?) -> FyreNode? {
@@ -20,23 +21,6 @@ struct DialectManifestBridgeIntegrationTests {
             }
         }
         return nil
-    }
-
-    @MainActor
-    private static func waitUntil(
-        maxAttempts: Int = 200,
-        condition: @MainActor () -> Bool
-    ) async -> Bool {
-        if condition() { return true }
-        for attempt in 0..<maxAttempts {
-            await Task.yield()
-            if condition() { return true }
-            if attempt >= 10 {
-                try? await Task.sleep(for: .milliseconds(5))
-                if condition() { return true }
-            }
-        }
-        return condition()
     }
 
     // MARK: - Registry Descriptor & DialectManifest Completeness
@@ -171,7 +155,7 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(queried.elements.contains { $0.tagName == "StarRating" && $0.formAssociated && $0.controlStateSchema == .numeric })
 
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/rating")!)
-        #expect(await Self.waitUntil { session.store.root != nil } == true)
+        #expect(await waitUntil { session.store.root != nil } == true)
 
         let starsNode = try #require(Self.findNode(withElementID: "stars", in: session.store.root))
         #expect(starsNode.tagName == "StarRating")
@@ -223,7 +207,7 @@ struct DialectManifestBridgeIntegrationTests {
 
         let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/bridge")!)
-        #expect(await Self.waitUntil { Self.findNode(withElementID: "headline", in: session.store.root) != nil } == true)
+        #expect(await waitUntil { Self.findNode(withElementID: "headline", in: session.store.root) != nil } == true)
 
         // 1. Read initial clipboard via crane-mock capability hook (called from @MainActor!).
         let initialReadData = try await host.invokeCapability(
@@ -307,7 +291,7 @@ struct DialectManifestBridgeIntegrationTests {
             weakEngine = engine
             let session = try await engine.openTab(url: URL(string: "https://fyre.local/leak")!)
             weakSession = session
-            #expect(await Self.waitUntil { Self.findNode(withElementID: "t", in: session.store.root) != nil } == true)
+            #expect(await waitUntil { Self.findNode(withElementID: "t", in: session.store.root) != nil } == true)
 
             _ = try await host.invokeCapability(id: FyreCapabilityID.clipboard, method: "readText", payloadJSON: Data())
             let node = try #require(Self.findNode(withElementID: "t", in: session.store.root))
@@ -317,7 +301,7 @@ struct DialectManifestBridgeIntegrationTests {
             await engine.shutdown()
         }
 
-        #expect(await Self.waitUntil { weakSession == nil && weakEngine == nil } == true)
+        #expect(await waitUntil { weakSession == nil && weakEngine == nil } == true)
         #expect(weakSession == nil)
         #expect(weakEngine == nil)
     }
