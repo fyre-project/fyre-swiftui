@@ -300,6 +300,34 @@ enum FyreControlHelpers {
         }
     }
 
+    /// Keeps and sends the text that a text control has written to its binding.
+    @MainActor
+    static func editText(
+        _ node: FyreNode,
+        text: String,
+        authoritative: String,
+        draftState: Binding<FyreTextDraftState>,
+        session: FyreTabSession?,
+        fyreContext: FyreRenderContext,
+        isFrozenSnapshot: Bool
+    ) {
+        guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
+        let isEdit = draftState.wrappedValue.applyLocalEdit(
+            text,
+            authoritative: authoritative,
+            isDisabled: isDisabled(node),
+            hasSession: (session ?? fyreContext.session) != nil
+        )
+        guard isEdit else { return }
+        editControl(
+            node,
+            state: .text(value: text),
+            session: session,
+            fyreContext: fyreContext,
+            isFrozenSnapshot: isFrozenSnapshot
+        )
+    }
+
     @MainActor
     static func dispatchCustomEvent(
         _ node: FyreNode,
@@ -423,10 +451,8 @@ struct FyreTextDraftState: Equatable {
         now: ContinuousClock.Instant = .now
     ) -> Bool {
         guard !isDisabled else { return false }
-        let displayed = displayedText(authoritative: authoritative)
-        guard newValue != displayed || newValue != authoritative else {
-            return false
-        }
+        // When the text of the page changes, SwiftUI can write back the text that was there before.
+        guard newValue != displayedText(authoritative: authoritative) else { return false }
         draftText = newValue
         hasLocalDraft = true
 
@@ -434,7 +460,7 @@ struct FyreTextDraftState: Equatable {
             pendingLocalEdits = 0
             pendingEdits.removeAll()
             expectingOptimisticSync = false
-            return false
+            return true
         }
 
         pruneExpiredEdits(now: now)

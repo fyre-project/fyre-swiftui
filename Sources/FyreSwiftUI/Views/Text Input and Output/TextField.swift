@@ -254,27 +254,16 @@ struct TextField: View {
                 return fallbackParse?(text)
             },
             set: { newValue in
-                guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 let formatted = newValue.map(format.format) ?? ""
-                let displayed = draftState.displayedText(authoritative: currentText)
-                guard formatted != currentText || formatted != displayed else {
-                    return
-                }
-                let shouldDispatch = draftState.applyLocalEdit(
-                    formatted,
+                FyreControlHelpers.editText(
+                    node,
+                    text: formatted,
                     authoritative: currentText,
-                    isDisabled: isDisabled,
-                    hasSession: activeSession != nil
+                    draftState: $draftState,
+                    session: session,
+                    fyreContext: fyreContext,
+                    isFrozenSnapshot: isFrozenSnapshot
                 )
-                if shouldDispatch || activeSession == nil {
-                    FyreControlHelpers.editControl(
-                        node,
-                        state: .text(value: formatted),
-                        session: session,
-                        fyreContext: fyreContext,
-                        isFrozenSnapshot: isFrozenSnapshot
-                    )
-                }
             }
         )
     }
@@ -285,26 +274,15 @@ struct TextField: View {
                 draftState.displayedText(authoritative: currentText)
             },
             set: { newValue in
-                guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-                let displayed = draftState.displayedText(authoritative: currentText)
-                guard newValue != displayed || newValue != currentText else {
-                    return
-                }
-                let shouldDispatch = draftState.applyLocalEdit(
-                    newValue,
+                FyreControlHelpers.editText(
+                    node,
+                    text: newValue,
                     authoritative: currentText,
-                    isDisabled: isDisabled,
-                    hasSession: activeSession != nil
+                    draftState: $draftState,
+                    session: session,
+                    fyreContext: fyreContext,
+                    isFrozenSnapshot: isFrozenSnapshot
                 )
-                if shouldDispatch || activeSession == nil {
-                    FyreControlHelpers.editControl(
-                        node,
-                        state: .text(value: newValue),
-                        session: session,
-                        fyreContext: fyreContext,
-                        isFrozenSnapshot: isFrozenSnapshot
-                    )
-                }
             }
         )
     }
