@@ -43,7 +43,8 @@ kit="$work_dir/fyre-tck"
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 git init --quiet "$kit"
-git -C "$kit" fetch --quiet --depth 1 "$REPOSITORY.git" "$COMMIT"
+# Without the setting, Git goes on writing to the folder in the background while this script removes it.
+git -C "$kit" -c maintenance.auto=false fetch --quiet --depth 1 "$REPOSITORY.git" "$COMMIT"
 git -C "$kit" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
 
 case "$command" in
