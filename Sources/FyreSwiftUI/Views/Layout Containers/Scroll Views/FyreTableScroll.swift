@@ -13,6 +13,7 @@ extension EnvironmentValues {
 @MainActor
 final class FyreTableScroll: NSObject {
     private(set) var metrics: FyreScrollMetrics?
+    var topInset: Double { Double(scrollView?.contentView.contentInsets.top ?? 0) }
     @ObservationIgnored private weak var scrollView: NSScrollView?
 
     func follow(_ newScrollView: NSScrollView?) {
