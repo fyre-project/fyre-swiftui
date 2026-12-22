@@ -61,9 +61,6 @@ struct GridItemParseStrategy: ParseStrategy, Sendable {
     /// never underflow to `0` on 32-bit `CGFloat` (watchOS).
     static let minimumPositiveDimension: CGFloat = 0.000_001
 
-    /// Upper bound for finite grid dimensions to avoid overflow or layout hangs.
-    static let maxFiniteDimension: CGFloat = 100_000.0
-
     private static let maxCacheEntries = 64
     private static let maxCachedInputLength = 4096
 
@@ -446,14 +443,12 @@ struct GridItemParseStrategy: ParseStrategy, Sendable {
         _ value: Double,
         floor: CGFloat = minimumPositiveDimension
     ) -> CGFloat {
-        let clampedDouble = min(max(value, Double(floor)), Double(maxFiniteDimension))
-        return CGFloat(clampedDouble)
+        max(CGFloat(limiting: value), floor)
     }
 
     private static func nonNegativeCGFloatValue(_ raw: Any?) -> CGFloat? {
         guard let value = finiteDoubleValue(raw), value >= 0 else { return nil }
-        let clampedDouble = min(value, Double(maxFiniteDimension))
-        return CGFloat(clampedDouble)
+        return CGFloat(limiting: value)
     }
 
     private static func positiveDimensionValue(

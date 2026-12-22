@@ -62,12 +62,12 @@ struct LayoutNavToolbarsViewsTests {
         #expect(try strategy.parse("adaptive(0)").isEmpty)
         #expect(try strategy.parse("adaptive(-12)").isEmpty)
 
-        // Huge finite value is clamped to maxFiniteDimension.
+        // Huge finite value is clamped to the largest length.
         let hugeJSON = try strategy.parse(#"[{"size": {"adaptive": {"minimum": 999999999}}}]"#)
         #expect(hugeJSON.count == 1)
         if case .adaptive(let minimum, _) = hugeJSON[0].size {
             #expect(minimum.isFinite)
-            #expect(minimum <= GridItemParseStrategy.maxFiniteDimension)
+            #expect(minimum <= CGFloat.largestLength)
         } else {
             Issue.record("Expected .adaptive grid item")
         }

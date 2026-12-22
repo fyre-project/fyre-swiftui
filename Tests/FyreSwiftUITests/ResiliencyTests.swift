@@ -523,6 +523,60 @@ struct ResiliencyTests {
         #expect(node.safeURL(for: "badURL", relativeTo: base) == nil)
     }
 
+    @Test("A length of a page ends at 100,000 points", arguments: [
+        ("99999.5", 99_999.5), ("100001", 100_000), ("1e300", 100_000), ("-100001", -100_000), ("-1e300", -100_000)
+    ])
+    func limitsLengths(written: String, expected: CGFloat) {
+        let node = FyreNode(id: 1, kind: .element, tagName: "Spacer", attributes: ["minLength": written])
+        #expect(node.finiteCGFloat(for: "minLength") == expected)
+        #expect(FyreNumberParsing.parseFiniteCGFloat(written) == expected)
+        #expect(ModifierSyntaxParser.parseExpression(written).flatMap(CGFloat.init(syntax:)) == expected)
+        if expected > 0 {
+            #expect(node.nonNegativeCGFloat(for: "minLength") == expected)
+            #expect(node.positiveCGFloat(for: "minLength") == expected)
+            #expect(FyreNumberParsing.parseNonNegativeCGFloat(written) == expected)
+            #expect(FyreNumberParsing.parseNonNegativeCGFloat(node: node, attribute: "minLength", session: nil) == expected)
+        }
+    }
+
+    #if os(macOS)
+    /// AppKit ends the app when a window gets larger than an `Int32` can say.
+    @Test("A page cannot get too large for a window", arguments: [
+        #"<Text style="frame(width: 1e300)">A</Text>"#,
+        #"<Text style="frame(minHeight: 1e300)">A</Text>"#,
+        #"<Text style="padding(1e300)">A</Text>"#,
+        #"<HStack spacing="1e300"><Text>A</Text><Text>B</Text></HStack>"#,
+        #"<HStack><Text>A</Text><Spacer minLength="1e300" /><Text>B</Text></HStack>"#,
+    ])
+    func limitsPageSize(vml: String) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: vml)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        #expect(await waitUntil { session.hasRenderedBody })
+
+        let size = NSHostingView(rootView: FyreView(session: session)).fittingSize
+        #expect(max(size.width, size.height) > 90_000)
+        #expect(max(size.width, size.height) < 210_000)
+        await engine.shutdown()
+    }
+
+    @Test("An image with a tiny scale does not get too large for a window")
+    func limitsImageSize() async throws {
+        let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        let address = "data:image/png;base64,\(pixel)"
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: #"<AsyncImage src="\#(address)" scale="1e-300" />"#)
+        let engine = FyreEngine(host: host)
+        _ = try await engine.imageLoader.loadImage(from: #require(URL(string: address)))
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        #expect(await waitUntil { session.hasRenderedBody })
+
+        #expect(NSHostingView(rootView: FyreView(session: session)).fittingSize.width == 100)
+        await engine.shutdown()
+    }
+    #endif
+
     @Test("A colon behind the first part of a relative address does not end a scheme", arguments: [
         ("fonts/a.ttf?v=1:2", "https://fyre.local/fonts/a.ttf?v=1:2"),
         ("a.png#t=0:10", "https://fyre.local/a.png#t=0:10"),

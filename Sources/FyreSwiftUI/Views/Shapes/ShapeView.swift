@@ -146,7 +146,7 @@ extension SwiftUI.RoundedRectangle {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
-        func clampDimension(_ val: Double) -> CGFloat? {
+        func clampDimension(_ val: Double) -> CGFloat {
             if val < 0, let node {
                 FyreDiagnostics.emit(
                     severity: .warning,
@@ -160,20 +160,15 @@ extension SwiftUI.RoundedRectangle {
                     deferSessionRecord: true
                 )
             }
-            let cg = CGFloat(max(0, val))
-            return cg.isFinite ? cg : nil
+            return CGFloat(limiting: max(0, val))
         }
 
         if trimmed.hasPrefix("{"),
            let data = trimmed.data(using: .utf8),
            let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         {
-            if let w = parseJSONFiniteDouble(dict["width"]),
-               let h = parseJSONFiniteDouble(dict["height"]),
-               let cgW = clampDimension(w),
-               let cgH = clampDimension(h)
-            {
-                return CGSize(width: cgW, height: cgH)
+            if let w = parseJSONFiniteDouble(dict["width"]), let h = parseJSONFiniteDouble(dict["height"]) {
+                return CGSize(width: clampDimension(w), height: clampDimension(h))
             }
             if let node {
                 FyreDiagnostics.emit(
@@ -195,15 +190,12 @@ extension SwiftUI.RoundedRectangle {
             .map { $0.trimmingCharacters(in: .whitespaces) }
         if parts.count == 2,
            let w = FyreNumberParsing.parseDouble(parts[0]),
-           let h = FyreNumberParsing.parseDouble(parts[1]),
-           let cgW = clampDimension(w),
-           let cgH = clampDimension(h) {
-            return CGSize(width: cgW, height: cgH)
+           let h = FyreNumberParsing.parseDouble(parts[1]) {
+            return CGSize(width: clampDimension(w), height: clampDimension(h))
         }
-        if parts.count == 1,
-           let v = FyreNumberParsing.parseDouble(parts[0]),
-           let cgV = clampDimension(v) {
-            return CGSize(width: cgV, height: cgV)
+        if parts.count == 1, let v = FyreNumberParsing.parseDouble(parts[0]) {
+            let length = clampDimension(v)
+            return CGSize(width: length, height: length)
         }
 
         if let node {
