@@ -278,6 +278,44 @@ extension FyreNode {
         return lower...upper
     }
 
+    /// Reads an attribute with `parse`, and warns when that can't read the value.
+    func attributeValue<Value>(
+        for name: String,
+        expected: String,
+        session: FyreTabSession?,
+        parse: (String) -> Value?
+    ) -> Value? {
+        guard let raw = attributeValue(for: name)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        if let value = parse(raw) { return value }
+        FyreDiagnostics.emit(
+            severity: .warning,
+            category: .attribute,
+            code: "FYRE-ATTR-001",
+            message: "Ignored invalid attribute \(name)=\"\(raw)\" (expected \(expected)).",
+            hint: "Provide \(expected) for '\(name)'.",
+            node: self,
+            session: session,
+            dedupeKey: "attr-value:\(id):\(name):\(raw)",
+            deferSessionRecord: true
+        )
+        return nil
+    }
+
+    /// Reads an attribute whose value is written as in a `style`, such as `[.red, .blue]`. `top` is the same as `.top`.
+    func syntaxValue<Value: SyntaxConvertible>(
+        for name: String,
+        expected: String,
+        session: FyreTabSession?
+    ) -> Value? {
+        attributeValue(for: name, expected: expected, session: session) {
+            ModifierSyntaxParser.parseExpression($0).flatMap { expression in
+                if case .identifier(let name) = expression { Value(syntax: .member(name: name)) } else { Value(syntax: expression) }
+            }
+        }
+    }
+
     // MARK: - Safe URL Allowlists & Parsing
 
     /// Security context controlling which URL schemes, relative paths, and userinfo

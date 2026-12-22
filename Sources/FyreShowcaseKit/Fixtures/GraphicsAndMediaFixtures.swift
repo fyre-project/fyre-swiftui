@@ -4,7 +4,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 8: Shapes, Colors, Materials & Visual Effects
 
-    /// Showcases all 6 built-in SwiftUI `Shape` primitives, an interactive trim progress ring,
+    /// Showcases the built-in SwiftUI shapes and gradients, an interactive trim progress ring,
     /// a live visual effects playground (rotation, opacity, blur + reset), `Color` swatches
     /// across named/hex/RGB/HSB formats, and layered system materials.
     public static let graphicsAndEffectsVML: String = """
@@ -12,12 +12,12 @@ extension ShowcaseFixtures {
       <VStack alignment="leading" spacing="20" style="padding(16).frame(maxWidth: 680).frame(maxWidth: .infinity)">
         <VStack alignment="leading" spacing="6">
           <Text style="font(.title2).bold().foregroundStyle(.primary)">Shapes, Colors &amp; Effects</Text>
-          <Text style="font(.subheadline).foregroundStyle(.secondary)">Vector shape primitives, live trim &amp; transform pipelines, multi-space colors, and frosted system materials.</Text>
+          <Text style="font(.subheadline).foregroundStyle(.secondary)">Vector shape primitives, gradients, live trim &amp; transform pipelines, multi-space colors, and frosted system materials.</Text>
         </VStack>
 
         <VStack alignment="leading" spacing="12">
           <Label systemImage="square.on.circle.fill" style="font(.headline).foregroundStyle(.pink)">
-            <Text>Built-in Shape Primitives</Text>
+            <Text>Shapes &amp; Gradients</Text>
           </Label>
 
           <LazyVGrid columns="adaptive(96)" spacing="12">
@@ -61,6 +61,48 @@ extension ShowcaseFixtures {
                 <UnevenRoundedRectangle topLeadingRadius="20" bottomTrailingRadius="20" topTrailingRadius="4" bottomLeadingRadius="4" cornerStyle="continuous" style="stroke(.indigo, lineWidth: 4).frame(width: 54, height: 48)" />
               </ZStack>
               <Text style="font(.caption).bold()">UnevenRect</Text>
+            </VStack>
+
+            <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
+              <ZStack style="frame(height: 54)">
+                <ZStack style="containerShape(.rect(cornerRadius: 14))"><ContainerRelativeShape style="strokeBorder(.teal, lineWidth: 4).frame(width: 54, height: 48)" /></ZStack>
+              </ZStack>
+              <Text style="font(.caption).bold()">Container</Text>
+            </VStack>
+
+            <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
+              <ZStack style="frame(height: 54)">
+                <LinearGradient colors="[.pink, .orange]" startPoint=".topLeading" endPoint=".bottomTrailing" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+              </ZStack>
+              <Text style="font(.caption).bold()">Linear</Text>
+            </VStack>
+
+            <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
+              <ZStack style="frame(height: 54)">
+                <RadialGradient colors="[.yellow, .red]" startRadius="0" endRadius="27" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+              </ZStack>
+              <Text style="font(.caption).bold()">Radial</Text>
+            </VStack>
+
+            <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
+              <ZStack style="frame(height: 54)">
+                <AngularGradient colors="[.red, .yellow, .green, .blue, .red]" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+              </ZStack>
+              <Text style="font(.caption).bold()">Angular</Text>
+            </VStack>
+
+            <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
+              <ZStack style="frame(height: 54)">
+                <EllipticalGradient stops="[.init(color: .white, location: 0), .init(color: .purple, location: 0.8)]" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+              </ZStack>
+              <Text style="font(.caption).bold()">Elliptical</Text>
+            </VStack>
+
+            <VStack spacing="8" style="padding(12).frame(maxWidth: .infinity, minHeight: 104).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))">
+              <ZStack style="frame(height: 54)">
+                <MeshGradient width="3" height="2" points="[[0, 0], [0.7, 0], [1, 0], [0, 1], [0.3, 1], [1, 1]]" colors="[.red, .orange, .yellow, .purple, .blue, .mint]" style="frame(width: 54, height: 48).clipShape(.rect(cornerRadius: 14))" />
+              </ZStack>
+              <Text style="font(.caption).bold()">Mesh</Text>
             </VStack>
           </LazyVGrid>
         </VStack>

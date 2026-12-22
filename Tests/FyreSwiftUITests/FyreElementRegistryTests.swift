@@ -185,6 +185,8 @@ struct FyreElementRegistryTests {
             "Label", "SecureField", "TextEditor", "TextField",
             "Text", "FontFace", "Image", "AsyncImage",
             "Rectangle", "RoundedRectangle", "Circle", "Capsule", "Ellipse", "UnevenRoundedRectangle",
+            "ContainerRelativeShape", "RenameButton", "SignInWithAppleButton",
+            "LinearGradient", "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient",
         ]
 
         for tag in expectedTags {
@@ -218,7 +220,7 @@ struct FyreElementRegistryTests {
         let contextSpecificTags = [
             "Text", "Image", "AsyncImage",
             "Rectangle", "Circle", "RoundedRectangle",
-            "Capsule", "Ellipse", "UnevenRoundedRectangle",
+            "Capsule", "Ellipse", "UnevenRoundedRectangle", "ContainerRelativeShape",
         ]
         for tag in contextSpecificTags {
             #expect(
