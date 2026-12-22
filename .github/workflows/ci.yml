@@ -29,8 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck scripts/*.sh
-      # Nobody can review a change to the engine, because it is a binary. So it has to be the published
-      # release that the lock file names: the first command compares the files, the second downloads it.
+      # Nobody can review a change to the engine, because it is a binary. So it has to be the one in the commit
+      # of crane-mock that the lock file names: the first command compares the files, the second downloads it.
       - run: ./scripts/sync-crane-mock.sh --check
       - run: ./scripts/sync-crane-mock.sh
       - run: ./scripts/tck.sh check

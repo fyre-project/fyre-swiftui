@@ -39,8 +39,8 @@ CI runs these on every push that changes more than documents. You can run each o
 
 | Files | Where they come from | How to change them |
 | --- | --- | --- |
-| `Vendor` | A release of [crane-mock](https://github.com/fyre-project/crane-mock) | `./scripts/sync-crane-mock.sh --update v0.4.0` |
-| `Tests/FyreTCKTests/fyre-tck` | A release of [fyre-tck](https://github.com/fyre-project/fyre-tck) | Change the version in `scripts/tck.sh`, then `./scripts/tck.sh sync` |
+| `Vendor` | A commit of [crane-mock](https://github.com/fyre-project/crane-mock) | `./scripts/sync-crane-mock.sh --update` takes the newest one |
+| `Tests/FyreTCKTests/fyre-tck` | A commit of [fyre-tck](https://github.com/fyre-project/fyre-tck) | Change the commit in `scripts/tck.sh`, then `./scripts/tck.sh sync` |
 | `Example/FyreShowcase/FyreShowcase.xcodeproj` | `project.yml` in the same folder | Change `project.yml`, then `./scripts/xcode-project.sh` |
 
 ## Release a version

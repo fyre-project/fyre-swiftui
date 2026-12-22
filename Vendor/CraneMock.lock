@@ -1,7 +1,5 @@
 # The engine in CraneMock.xcframework. scripts/sync-crane-mock.sh installs it, checks it and writes this file.
-version v0.3.0
 commit daf173e0ab69483b528b1ccb704a3bb557ea18f5
-c6362e0185dd2837b2fbe9e05dc2e91abc75ce122ea87f6035ec8ca0ad0845a6  CraneMock.xcframework.zip
 c7b0570d3051feefae02802053d434b8921f272feebfe51f3d02e731a614fe11  CraneMock.xcframework/Info.plist
 55f236aa9911f94ef467f8aebd63d696ff6d034c42a0499963d09c996de56d0b  CraneMock.xcframework/ios-arm64-simulator/Headers/crane_mock.h
 0958d03d72dd028754fd82180e54dc9d546961c2d85ae859c027929dac392a9f  CraneMock.xcframework/ios-arm64-simulator/Headers/module.modulemap
