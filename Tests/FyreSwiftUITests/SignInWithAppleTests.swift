@@ -121,7 +121,7 @@ struct SignInWithAppleTests {
         session.dispatchCustomEvent(2, name: "last", detail: [:])
         let events = {
             host.recordedInputs.compactMap { input -> Event? in
-                guard case let .customEvent(2, name, detail) = input.event else { return nil }
+                guard case let .customEvent(2, name, detail, _) = input.event else { return nil }
                 return Event(name, detail)
             }
         }

@@ -50,9 +50,6 @@ public final class FyreEngine {
     private var hasSyncedClientProfile: Bool = false
 
     @ObservationIgnored
-    private var currentPreferences: FyreUserPreferences?
-
-    @ObservationIgnored
     private var lastSentReachability: FyreReachabilityState?
 
     /// The capabilities that came or went since the host last heard of them.
@@ -67,7 +64,7 @@ public final class FyreEngine {
     /// Active DevTools / MCP connection endpoints when the server is running.
     public private(set) var activeDevToolsInfo: FyreDevToolsInfo?
 
-    /// Recent `.error` console messages emitted by the engine, surfaced in the debug HUD.
+    /// Recent warnings and errors of the engine that belong to no tab, surfaced in the debug HUD of every tab.
     public private(set) var consoleDiagnostics: [FyreDebugDiagnostic] = []
 
     /// Monotonically incremented whenever ``consoleDiagnostics`` receives a new entry.
@@ -247,29 +244,6 @@ public final class FyreEngine {
                 throw CancellationError()
             }
 
-            await self.host.setCapabilityInvokeHook { [weak self] capabilityID, method, payloadJSON in
-                guard let self else { return Data() }
-                guard let provider = await self.capabilityProvider(for: capabilityID) else {
-                    return Self.encodeJSONError("Unknown capability '\(capabilityID)'")
-                }
-                return await Self.dispatchCapability(provider, method: method, payloadJSON: payloadJSON)
-            }
-
-            await self.host.setNativeFunctionInvokeHook { [weak self] tabID, nodeID, name, argumentJSON in
-                guard let self else { return Data() }
-                return await self.handleNativeFunctionInvocation(
-                    tabID: tabID,
-                    nodeID: nodeID,
-                    name: name,
-                    argumentJSON: argumentJSON
-                )
-            }
-
-            try Task.checkCancellation()
-            guard self.shutdownEpoch == epoch else {
-                throw CancellationError()
-            }
-
             #if DEBUG
             if let options = self.devToolsOptions, options.enabled {
                 do {
@@ -304,7 +278,6 @@ public final class FyreEngine {
             }
             self.isStarted = true
             self.sendClientProfile()
-            self.sendPreferences()
             self.sendChangedCapabilities()
         }
 
@@ -320,8 +293,8 @@ public final class FyreEngine {
     /// Opens a new tab on the host and creates a corresponding ``FyreTabSession``.
     ///
     /// Waits for any active ``shutdown()`` to finish, automatically calls ``start()``
-    /// if the engine has not yet been started, tells the host the client profile and the
-    /// preferences before it asks for the page, buffers and drains events emitted during
+    /// if the engine has not yet been started, tells the host the client profile together
+    /// with the address of the page, buffers and drains events emitted during
     /// `host.createTab`, and cleans up (including dismissing buffered dialogs and closing
     /// the host tab in an uncancelled task) if cancelled or racing with ``shutdown()``.
     public func openTab(url: URL? = nil) async throws -> FyreTabSession {
@@ -347,9 +320,6 @@ public final class FyreEngine {
         if !hasSyncedClientProfile {
             setClientProfile(.current())
         }
-        if currentPreferences == nil {
-            setPreferences(FyreUserPreferences(currentClientProfile))
-        }
         await maintenanceTask?.value
 
         if Task.isCancelled || shutdownEpoch != epoch || shutdownTask != nil {
@@ -367,9 +337,10 @@ public final class FyreEngine {
         }
 
         let geometry = GeometrySnapshot()
+        let profile = currentClientProfile
         let tabID: FyreTabID
         do {
-            tabID = try await host.createTab(initialURL: url, geometry: geometry)
+            tabID = try await host.createTab(initialURL: url, profile: profile, geometry: geometry)
         } catch {
             if Task.isCancelled || shutdownEpoch != epoch {
                 throw CancellationError()
@@ -399,6 +370,10 @@ public final class FyreEngine {
         let session = FyreTabSession(id: tabID, engine: self, geometry: geometry)
         session.setInitialOrigin(for: url)
         sessions[tabID] = WeakSessionBox(value: session)
+        // The window can have changed while the tab opened.
+        if currentClientProfile != profile {
+            sendClientProfile()
+        }
 
         if let bufferedEvents = pendingEventsByTab.removeValue(forKey: tabID) {
             for event in bufferedEvents {
@@ -524,8 +499,6 @@ public final class FyreEngine {
             }
             #endif
 
-            await self.host.setCapabilityInvokeHook(nil)
-            await self.host.setNativeFunctionInvokeHook(nil)
             await self.host.shutdown()
             self.isStarted = false
         }
@@ -593,24 +566,6 @@ public final class FyreEngine {
 
     // MARK: - Environment & Memory Pressure
 
-    /// Synchronizes user appearance and accessibility preferences with the host in strict FIFO order.
-    public func setPreferences(_ preferences: FyreUserPreferences) {
-        if currentPreferences == preferences {
-            return
-        }
-        currentPreferences = preferences
-        sendPreferences()
-    }
-
-    /// Does nothing until the host runs. ``start()`` sends what was set before.
-    private func sendPreferences() {
-        guard isStarted, let preferences = currentPreferences else { return }
-        let host = self.host
-        enqueueHostMaintenance {
-            await host.setPreferences(preferences)
-        }
-    }
-
     /// Synchronizes the live client platform/environment profile (`Accept: text/swiftui+vml; ...`)
     /// with the host in strict FIFO order whenever runtime values (orientation, color scheme,
     /// size classes, Dynamic Type, locale, or visionOS spatial mode) change.
@@ -623,13 +578,18 @@ public final class FyreEngine {
         sendClientProfile()
     }
 
+    /// All windows still share one profile, so it goes to every open tab and to those that open later (tab `0`).
+    ///
     /// Does nothing until the host runs. ``start()`` sends what was set before.
     private func sendClientProfile() {
         guard isStarted, hasSyncedClientProfile else { return }
         let profile = currentClientProfile
+        let tabIDs = [0] + sessions.keys.sorted()
         let host = self.host
         enqueueHostMaintenance {
-            await host.setClientProfile(profile)
+            for tabID in tabIDs {
+                await host.setClientProfile(profile, tabID: tabID)
+            }
         }
     }
 
@@ -782,13 +742,23 @@ public final class FyreEngine {
         case .connectionState(let tabID, _):
             routeTabEvent(event, tabID: tabID)
 
-        case .console(let level, let message):
-            logConsoleMessage(level: level, message: message)
+        case .console(let tabID, let level, let message):
+            if tabID == 0 {
+                logConsoleMessage(level: level, message: message)
+            } else {
+                routeTabEvent(event, tabID: tabID)
+            }
 
         case .fontFace(let payload):
             handleHostFontFace(payload)
 
-        case .documentEnvelope(let tabID, _, _):
+        case .openURL(let request):
+            routeTabEvent(event, tabID: request.tabID)
+
+        case .call(let call):
+            routeTabEvent(event, tabID: call.tabID)
+
+        case .measurement(let tabID, _):
             routeTabEvent(event, tabID: tabID)
         }
     }
@@ -805,7 +775,7 @@ public final class FyreEngine {
             do {
                 let registered = try await registry.registerFontFace(payload)
                 guard !Task.isCancelled, targetNodeID != 0, let self else { return }
-                if let session = self.sessionOwningNode(targetNodeID) {
+                if let session = self.session(for: payload.tabID) {
                     let psName = registered.postScriptNames.first ?? ""
                     if let jsonData = try? JSONSerialization.data(withJSONObject: [
                         "family": payload.descriptor.family,
@@ -818,7 +788,7 @@ public final class FyreEngine {
                 return
             } catch {
                 guard targetNodeID != 0, let self else { return }
-                if let session = self.sessionOwningNode(targetNodeID) {
+                if let session = self.session(for: payload.tabID) {
                     if let jsonData = try? JSONSerialization.data(withJSONObject: [
                         "family": payload.descriptor.family,
                         "message": error.localizedDescription,
@@ -829,15 +799,6 @@ public final class FyreEngine {
             }
         }
         fontLoadTasks[taskID] = task
-    }
-
-    private func sessionOwningNode(_ nodeID: FyreNodeID) -> FyreTabSession? {
-        for box in sessions.values {
-            if let session = box.value, session.store.node(for: nodeID) != nil {
-                return session
-            }
-        }
-        return nil
     }
 
     func loadDeclarativeFontFace(
@@ -915,34 +876,42 @@ public final class FyreEngine {
             session.receiveNavigationFailure(failure)
         case .connectionState(_, let state):
             session.receiveConnectionState(state)
-        case .documentEnvelope(_, let url, let envelope):
-            session.receiveDocumentEnvelope(url: url, envelope: envelope)
-        case .console, .fontFace:
+        case .openURL(let request):
+            session.receiveOpenURL(request)
+        case .call(let call):
+            session.receiveCall(call)
+        case .measurement(_, let mode):
+            session.receiveMeasurementRequest(mode)
+        case .console(_, let level, let message):
+            logConsoleMessage(level: level, message: message, session: session)
+        case .fontFace:
             break
         }
     }
 
-    private func logConsoleMessage(level: FyreConsoleLevel, message: String) {
+    /// Shows warnings and errors at the tab that has caused them, or else at every tab.
+    private func logConsoleMessage(level: FyreConsoleLevel, message: String, session: FyreTabSession? = nil) {
         switch level {
         case .debug:
             FyreLoggers.console.debug("\(message, privacy: .private)")
         case .log, .info:
             FyreLoggers.console.info("\(message, privacy: .private)")
-        case .warning:
-            FyreLoggers.console.warning("\(message, privacy: .private)")
-        case .error:
+        case .warning, .error:
+            let severity: FyreDiagnosticSeverity = level == .warning ? .warning : .error
             FyreDiagnostics.emit(
-                severity: .error,
+                severity: severity,
                 category: .console,
                 code: "FYRE-CONSOLE-001",
                 message: message,
-                hint: "Inspect the JS/VML console or attach Chrome DevTools for the full stack trace."
+                hint: "Inspect the JS/VML console or attach Chrome DevTools for the full stack trace.",
+                session: session
             )
             #if DEBUG
+            guard session == nil else { return }
             consoleDiagnosticsRevision &+= 1
             consoleDiagnostics.append(
                 FyreDebugDiagnostic(
-                    severity: .error,
+                    severity: severity,
                     code: "FYRE-CONSOLE-001",
                     category: FyreDiagnosticCategory.console.rawValue,
                     message: message,
@@ -956,68 +925,65 @@ public final class FyreEngine {
         }
     }
 
-    // MARK: - JS->Native Capability & Native Function Bridge Dispatch
+    // MARK: - Own Sites
 
-    private func capabilityProvider(for id: String) -> (any FyreCapabilityProvider)? {
-        registry.capability(for: id)
+    /// Whether a page of this site belongs to the app. Every site does, because an app cannot name its own yet.
+    func isOwnSite(_ origin: String) -> Bool {
+        true
     }
 
-    private func handleNativeFunctionInvocation(
-        tabID: FyreTabID,
-        nodeID: FyreNodeID,
-        name: String,
-        argumentJSON: Data
-    ) async -> Data {
-        guard let session = session(for: tabID) else {
-            return Data()
+    // MARK: - Calls From a Page to the App
+
+    /// Says why a page may not make this call, or returns `nil` if it may.
+    private func refusal(of call: FyreCall) -> FyreCallError? {
+        isOwnSite(call.origin) ? nil : FyreCallError(.notAllowed, "This site does not belong to the app.")
+    }
+
+    /// Runs the native function or the capability that a page has called.
+    func response(to call: FyreCall) async -> FyreCallResponse {
+        if let refusal = refusal(of: call) {
+            return .error(refusal)
         }
-        let targetNode: FyreNode?
-        if nodeID != 0 {
-            targetNode = session.store.node(for: nodeID)
-        } else {
-            targetNode = session.store.root
+        do {
+            guard !call.method.isEmpty else {
+                return try await callFunction(call)
+            }
+            guard let provider = registry.capability(for: call.target) else {
+                throw FyreCallError(.notFound, "The app has no capability '\(call.target)'.")
+            }
+            return try await Self.dispatchCapability(provider, method: call.method, argumentJSON: call.argumentJSON)
+        } catch let error as FyreCallError {
+            return .error(error)
+        } catch {
+            return .error(FyreCallError(.operation, error.localizedDescription))
         }
-        guard let node = targetNode else {
-            return Data()
+    }
+
+    private func callFunction(_ call: FyreCall) async throws -> FyreCallResponse {
+        guard let session = session(for: call.tabID),
+              let node = call.nodeID == 0 ? session.store.root : session.store.node(for: call.nodeID)
+        else {
+            throw FyreCallError(.operation, "The element is not on the page any more.")
         }
-        let argString: String? = argumentJSON.isEmpty
-            ? nil
-            : String(data: argumentJSON, encoding: .utf8)
-        guard let result = await registry.invokeFunction(
-            name,
+        return try await registry.invokeFunction(
+            call.target,
             session: session,
             node: node,
-            argumentJSON: argString
-        ) else {
-            return Data()
-        }
-        return Data(result.utf8)
+            argumentJSON: call.argumentJSON == "null" ? nil : call.argumentJSON
+        )
     }
 
-    private nonisolated static func parseJSONPayload(_ data: Data) -> [String: Any] {
-        guard !data.isEmpty,
-              let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [String: Any]
-        else {
-            return [:]
-        }
-        return parsed
+    private nonisolated static func parseJSONPayload(_ json: String) -> [String: Any] {
+        parseJSON(json) as? [String: Any] ?? [:]
     }
 
-    private nonisolated static func parseJSONStringFragment(_ data: Data) -> String? {
-        guard !data.isEmpty,
-              let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? String
-        else {
-            return nil
-        }
-        return parsed
+    private nonisolated static func parseJSON(_ json: String) -> Any? {
+        try? JSONSerialization.jsonObject(with: Data(json.utf8), options: [.fragmentsAllowed])
     }
 
-    private nonisolated static func encodeJSON(_ object: [String: Any]) -> Data {
-        (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
-    }
-
-    private nonisolated static func encodeJSONError(_ message: String) -> Data {
-        encodeJSON(["error": message])
+    private nonisolated static func encodeJSON(_ object: [String: Any]) throws -> FyreCallResponse {
+        let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        return .value(json: String(decoding: data, as: UTF8.self))
     }
 
     private nonisolated static let allowedHapticStyles: Set<String> = [
@@ -1031,25 +997,27 @@ public final class FyreEngine {
     internal nonisolated static func dispatchCapability(
         _ provider: any FyreCapabilityProvider,
         method: String,
-        payloadJSON: Data
-    ) async -> Data {
+        argumentJSON: String
+    ) async throws -> FyreCallResponse {
         if let clipboard = provider as? any FyreClipboardCapability {
             switch method {
             case "read", "readText", "readString":
                 let text = await clipboard.readString()
-                return encodeJSON(["text": text ?? NSNull()])
+                return try encodeJSON(["text": text ?? NSNull()])
             case "write", "writeText", "writeString":
-                let text: String = {
-                    let payload = parseJSONPayload(payloadJSON)
+                let text: String? = {
+                    let payload = parseJSONPayload(argumentJSON)
                     return (payload["text"] as? String)
                         ?? (payload["value"] as? String)
-                        ?? parseJSONStringFragment(payloadJSON)
-                        ?? ""
+                        ?? (parseJSON(argumentJSON) as? String)
                 }()
+                guard let text else {
+                    throw FyreCallError(.data, "Missing required clipboard text")
+                }
                 let ok = await clipboard.writeString(text)
-                return encodeJSON(["ok": ok])
+                return try encodeJSON(["ok": ok])
             default:
-                return encodeJSONError("Unsupported clipboard method '\(method)'")
+                throw FyreCallError(.notFound, "Unsupported clipboard method '\(method)'")
             }
         }
 
@@ -1057,22 +1025,22 @@ public final class FyreEngine {
             switch method {
             case "trigger", "impact", "notification", "selection":
                 let style: String? = {
-                    let payload = parseJSONPayload(payloadJSON)
+                    let payload = parseJSONPayload(argumentJSON)
                     return (payload["style"] as? String)
                         ?? (payload["kind"] as? String)
                         ?? (method == "trigger" ? nil : method)
                 }()
                 guard let style else {
-                    return encodeJSONError("Missing required haptics style")
+                    throw FyreCallError(.data, "Missing required haptics style")
                 }
                 let normalized = style.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 guard allowedHapticStyles.contains(normalized) else {
-                    return encodeJSONError("Unsupported haptics style '\(style)'")
+                    throw FyreCallError(.data, "Unsupported haptics style '\(style)'")
                 }
                 await haptics.trigger(kind: normalized)
-                return encodeJSON(["ok": true])
+                return try encodeJSON(["ok": true])
             default:
-                return encodeJSONError("Unsupported haptics method '\(method)'")
+                throw FyreCallError(.notFound, "Unsupported haptics method '\(method)'")
             }
         }
 
@@ -1080,7 +1048,7 @@ public final class FyreEngine {
             switch method {
             case "share":
                 let parsed: (title: String?, text: String?, rawURL: String?) = {
-                    let payload = parseJSONPayload(payloadJSON)
+                    let payload = parseJSONPayload(argumentJSON)
                     return (
                         payload["title"] as? String,
                         payload["text"] as? String,
@@ -1090,14 +1058,14 @@ public final class FyreEngine {
                 var validatedURL: URL?
                 if let rawURL = parsed.rawURL, !rawURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     guard let safeURL = FyreNode.sanitizedURL(from: rawURL, context: .share) else {
-                        return encodeJSONError("Disallowed or malformed URL in fyre.share (only http/https URLs are permitted)")
+                        throw FyreCallError(.data, "Disallowed or malformed URL in fyre.share (only http/https URLs are permitted)")
                     }
                     validatedURL = safeURL
                 }
                 let shared = await share.share(title: parsed.title, text: parsed.text, url: validatedURL)
-                return encodeJSON(["shared": shared, "cancelled": !shared])
+                return try encodeJSON(["shared": shared, "cancelled": !shared])
             default:
-                return encodeJSONError("Unsupported share method '\(method)'")
+                throw FyreCallError(.notFound, "Unsupported share method '\(method)'")
             }
         }
 
@@ -1105,7 +1073,7 @@ public final class FyreEngine {
             switch method {
             case "pick", "pickFiles":
                 let args: (accept: [String], multiple: Bool) = {
-                    let payload = parseJSONPayload(payloadJSON)
+                    let payload = parseJSONPayload(argumentJSON)
                     let accept = payload["accept"] as? [String] ?? []
                     let multiple = payload["multiple"] as? Bool ?? false
                     return (accept, multiple)
@@ -1128,9 +1096,9 @@ public final class FyreEngine {
                     }
                     return entry
                 }
-                return encodeJSON(["files": files, "cancelled": files.isEmpty])
+                return try encodeJSON(["files": files, "cancelled": files.isEmpty])
             default:
-                return encodeJSONError("Unsupported filePicker method '\(method)'")
+                throw FyreCallError(.notFound, "Unsupported filePicker method '\(method)'")
             }
         }
 
@@ -1145,7 +1113,7 @@ public final class FyreEngine {
                           (-180.0...180.0).contains(coords.longitude),
                           coords.accuracy >= 0.0
                     else {
-                        return encodeJSON(["error": "unavailable"])
+                        throw FyreCallError(.notReadable, "There is no value right now.")
                     }
                     var result: [String: Any] = [
                         "latitude": coords.latitude,
@@ -1165,11 +1133,11 @@ public final class FyreEngine {
                     if let speed = coords.speed, speed.isFinite, speed >= 0 {
                         result["speed"] = speed
                     }
-                    return encodeJSON(result)
+                    return try encodeJSON(result)
                 }
-                return encodeJSON(["error": "unavailable"])
+                throw FyreCallError(.notReadable, "There is no value right now.")
             default:
-                return encodeJSONError("Unsupported geolocation method '\(method)'")
+                throw FyreCallError(.notFound, "Unsupported geolocation method '\(method)'")
             }
         }
 
@@ -1188,9 +1156,9 @@ public final class FyreEngine {
                         && snap.attitudeYaw.isFinite
                         && snap.timestamp.isFinite
                     guard allFinite else {
-                        return encodeJSON(["error": "unavailable"])
+                        throw FyreCallError(.notReadable, "There is no value right now.")
                     }
-                    return encodeJSON([
+                    return try encodeJSON([
                         "acceleration": [
                             "x": snap.accelerationX,
                             "y": snap.accelerationY,
@@ -1209,9 +1177,9 @@ public final class FyreEngine {
                         "timestamp": snap.timestamp,
                     ])
                 }
-                return encodeJSON(["error": "unavailable"])
+                throw FyreCallError(.notReadable, "There is no value right now.")
             default:
-                return encodeJSONError("Unsupported motion method '\(method)'")
+                throw FyreCallError(.notFound, "Unsupported motion method '\(method)'")
             }
         }
 
@@ -1219,10 +1187,10 @@ public final class FyreEngine {
             switch method {
             case "requestPermission":
                 let granted = await notifications.requestPermission()
-                return encodeJSON(["status": granted ? "granted" : "denied"])
+                return try encodeJSON(["status": granted ? "granted" : "denied"])
             case "post", "show":
                 let args: (id: String, title: String, body: String) = {
-                    let payload = parseJSONPayload(payloadJSON)
+                    let payload = parseJSONPayload(argumentJSON)
                     let id = (payload["id"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? UUID().uuidString
                     let title = payload["title"] as? String ?? ""
                     let body = payload["body"] as? String ?? ""
@@ -1230,16 +1198,16 @@ public final class FyreEngine {
                 }()
                 let trimmedTitle = args.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmedTitle.isEmpty else {
-                    return encodeJSONError("Missing required notification title")
+                    throw FyreCallError(.data, "Missing required notification title")
                 }
                 await notifications.post(title: trimmedTitle, body: args.body)
-                return encodeJSON(["delivered": true, "id": args.id])
+                return try encodeJSON(["delivered": true, "id": args.id])
             default:
-                return encodeJSONError("Unsupported notifications method '\(method)'")
+                throw FyreCallError(.notFound, "Unsupported notifications method '\(method)'")
             }
         }
 
-        return encodeJSONError("Unsupported capability provider '\(provider.capabilityID)'")
+        throw FyreCallError(.notFound, "Unsupported capability provider '\(provider.capabilityID)'")
     }
 }
 
@@ -1249,11 +1217,13 @@ private enum FyreHostQueuedEvent: Sendable {
     case commit(RenderCommit)
     case navigation(FyreNavigationEvent)
     case dialog(FyreDialogRequest)
-    case console(level: FyreConsoleLevel, message: String)
+    case console(tabID: FyreTabID, level: FyreConsoleLevel, message: String)
     case navigationFailureRich(tabID: FyreTabID, failure: FyreNavigationFailure)
     case connectionState(tabID: FyreTabID, state: FyreConnectionState)
     case fontFace(FyreFontFacePayload)
-    case documentEnvelope(tabID: FyreTabID, url: URL, envelope: FyreVMLEnvelope)
+    case openURL(FyreOpenURLRequest)
+    case call(FyreCall)
+    case measurement(tabID: FyreTabID, mode: FyreMeasurementMode)
 }
 
 private struct WeakFyreEngineBox: @unchecked Sendable {
@@ -1286,8 +1256,8 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
         enqueue(.dialog(request))
     }
 
-    func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {
-        enqueue(.console(level: level, message: message))
+    func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
+        enqueue(.console(tabID: tabID, level: level, message: message))
     }
 
     func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String) {
@@ -1307,8 +1277,16 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
         enqueue(.fontFace(payload))
     }
 
-    func hostDidReceiveDocumentEnvelope(tabID: FyreTabID, url: URL, envelope: FyreVMLEnvelope) {
-        enqueue(.documentEnvelope(tabID: tabID, url: url, envelope: envelope))
+    func hostDidRequestOpenURL(_ request: FyreOpenURLRequest) {
+        enqueue(.openURL(request))
+    }
+
+    func hostDidRequestCall(_ call: FyreCall) {
+        enqueue(.call(call))
+    }
+
+    func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {
+        enqueue(.measurement(tabID: tabID, mode: mode))
     }
 
     func takePendingBatch() -> [FyreHostQueuedEvent] {

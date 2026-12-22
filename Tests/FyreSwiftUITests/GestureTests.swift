@@ -149,12 +149,12 @@ struct GestureTests {
         #expect(await waitUntilStill { session.geometry.layoutBox(for: 2) } != nil)
         await mouse(Mouse(window: window.window) {
             host.recordedInputs.contains {
-                if case .customEvent(_, "pressed", _) = $0.event { true } else { false }
+                if case .customEvent(_, "pressed", _, _) = $0.event { true } else { false }
             }
         })
         #expect(await waitUntilStill { host.recordedInputs.isEmpty ? nil : host.recordedInputs.count } != nil)
         let events = try host.recordedInputs.compactMap { input -> (name: String, detail: [String: Any])? in
-            guard case let .customEvent(2, name, detail?) = input.event else { return nil }
+            guard case let .customEvent(2, name, detail?, _) = input.event else { return nil }
             let object = try JSONSerialization.jsonObject(with: Data(detail.utf8))
             return (name, object as? [String: Any] ?? [:])
         }

@@ -20,6 +20,7 @@ public enum FileImporterModifier: @unchecked Sendable {
 
 extension FileImporterModifier: RuntimeViewModifier {
     public static var baseName: String { "fileImporter" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)

@@ -682,7 +682,7 @@ struct ModifiersAndViewsTests {
 
         func recordedEvents() -> [String] {
             host.recordedInputs.map { recorded in
-                if case .customEvent(_, let name, _) = recorded.event { name } else { "\(recorded.event)" }
+                if case .customEvent(_, let name, _, _) = recorded.event { name } else { "\(recorded.event)" }
             }
         }
 

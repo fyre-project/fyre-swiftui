@@ -12,10 +12,10 @@ import FyreTestSupport
 private final class ForgetfulHost: FyreEngineHost {
     struct State {
         var isRunning = false
+        /// What it was told about open tabs.
         var profiles: [FyreClientProfile] = []
-        var preferences: [FyreUserPreferences] = []
-        /// What was known each time a tab opened.
-        var requests: [(profile: FyreClientProfile?, preferences: FyreUserPreferences?)] = []
+        /// What it was told together with the address, each time a tab opened.
+        var requests: [FyreClientProfile?] = []
     }
 
     private let state = Mutex(State())
@@ -24,23 +24,22 @@ private final class ForgetfulHost: FyreEngineHost {
     nonisolated(unsafe) weak var delegate: (any FyreHostDelegate)?
 
     var profiles: [FyreClientProfile] { state.withLock { $0.profiles } }
-    var preferences: [FyreUserPreferences] { state.withLock { $0.preferences } }
-    var requests: [(profile: FyreClientProfile?, preferences: FyreUserPreferences?)] { state.withLock { $0.requests } }
+    var requests: [FyreClientProfile?] { state.withLock { $0.requests } }
 
     func start() async throws { state.withLock { $0.isRunning = true } }
     func shutdown() async { state.withLock { $0 = State() } }
 
-    func setClientProfile(_ profile: FyreClientProfile) async {
-        state.withLock { if $0.isRunning { $0.profiles.append(profile) } }
+    func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async {
+        state.withLock { if $0.isRunning, tabID != 0 { $0.profiles.append(profile) } }
     }
 
-    func setPreferences(_ preferences: FyreUserPreferences) async {
-        state.withLock { if $0.isRunning { $0.preferences.append(preferences) } }
-    }
-
-    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
+    func createTab(
+        initialURL: URL?,
+        profile: FyreClientProfile?,
+        geometry: GeometrySnapshot
+    ) async throws -> FyreTabID {
         state.withLock {
-            $0.requests.append(($0.profiles.last, $0.preferences.last))
+            $0.requests.append(profile)
             return FyreTabID($0.requests.count)
         }
     }
@@ -53,6 +52,7 @@ private final class ForgetfulHost: FyreEngineHost {
     func requestResync(tabID: FyreTabID) async {}
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {}
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {}
+    func respondToCall(id: UInt64, response: FyreCallResponse) async {}
     func notifyLayoutUpdated(tabID: FyreTabID) async {}
     func setVisibility(tabID: FyreTabID, visible: Bool) async {}
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
@@ -111,9 +111,7 @@ struct FirstRequestTests {
 
         _ = try await engine.openTab(url: url)
 
-        let request = try #require(host.requests.first)
-        #expect(request.profile?.colorScheme == colorScheme)
-        #expect(request.preferences?.colorScheme == colorScheme)
+        #expect(host.requests.map(\.?.colorScheme) == [colorScheme])
         await engine.shutdown()
     }
 
@@ -144,7 +142,7 @@ struct FirstRequestTests {
         defer { window.close() }
 
         #expect(await waitUntil { !host.requests.isEmpty })
-        let profile = try #require(host.requests.first?.profile)
+        let profile = try #require(host.requests.first ?? nil)
         #expect(profile.dynamicType == "accessibility2")
         #expect(profile.layoutDirection == .rtl)
         #expect(profile.locale == "ar-EG")
@@ -164,7 +162,7 @@ struct FirstRequestTests {
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         #expect(await waitUntil { !host.requests.isEmpty })
-        #expect(host.requests.first?.profile?.displayGamut == .srgb)
+        #expect(host.requests.first??.displayGamut == .srgb)
 
         window.showsP3 = true
         NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: window)
@@ -181,14 +179,10 @@ struct FirstRequestTests {
         profile.colorScheme = .dark
         profile.dynamicType = "accessibility2"
         engine.setClientProfile(profile)
-        let preferences = FyreUserPreferences(colorScheme: .dark, reducedMotion: true, highContrast: true)
-        engine.setPreferences(preferences)
 
         for _ in 1...2 {
             _ = try await engine.openTab(url: url)
-            let request = try #require(host.requests.first)
-            #expect(request.profile == profile)
-            #expect(request.preferences == preferences)
+            #expect(host.requests == [profile])
             await engine.shutdown()
         }
     }
@@ -196,16 +190,14 @@ struct FirstRequestTests {
     /// Checks the first request, and that the page view did not correct it later.
     private func expectDarkPortraitRequest(textSize: TextSize) async throws {
         #expect(await waitUntil { !host.requests.isEmpty })
-        let request = try #require(host.requests.first)
-        #expect(request.profile?.colorScheme == .dark)
-        #expect(request.profile?.orientation == .portrait)
-        #expect(request.preferences?.colorScheme == .dark)
+        let profile = try #require(host.requests.first ?? nil)
+        #expect(profile.colorScheme == .dark)
+        #expect(profile.orientation == .portrait)
 
         let toldBefore = host.profiles.count
         textSize.value = .xSmall
         #expect(await waitUntil { host.profiles.last?.dynamicType == "xSmall" })
         #expect(host.profiles.count == toldBefore + 1)
-        #expect(host.preferences.last == request.preferences)
         await engine.shutdown()
     }
 }

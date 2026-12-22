@@ -140,7 +140,11 @@ private final class SlowCreateTabHost: FyreEngineHost, Sendable {
     func start() async throws { try await inner.start() }
     func shutdown() async { await inner.shutdown() }
 
-    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
+    func createTab(
+        initialURL: URL?,
+        profile: FyreClientProfile?,
+        geometry: GeometrySnapshot
+    ) async throws -> FyreTabID {
         let shouldHold = state.withLock { $0.isHolding }
         if shouldHold {
             await withTaskCancellationHandler {
@@ -158,7 +162,7 @@ private final class SlowCreateTabHost: FyreEngineHost, Sendable {
                 state.withLock { $0.wasCancelled = true }
             }
         }
-        return try await inner.createTab(initialURL: initialURL, geometry: geometry)
+        return try await inner.createTab(initialURL: initialURL, profile: profile, geometry: geometry)
     }
 
     func closeTab(_ tabID: FyreTabID) async {
@@ -174,11 +178,11 @@ private final class SlowCreateTabHost: FyreEngineHost, Sendable {
     func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
+    func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
     func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
     func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async { await inner.setCSSEnv(tabID: tabID, env: env) }
-    func setPreferences(_ preferences: FyreUserPreferences) async { await inner.setPreferences(preferences) }
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
     func flushStorage() async { await inner.flushStorage() }
     func registerCapability(_ provider: any FyreCapabilityProvider) async { await inner.registerCapability(provider) }
@@ -1158,15 +1162,15 @@ struct FyreDiagnosticsTests {
         await engine.shutdown()
     }
 
-    @Test("Distinguishes unknown modifiers (FYRE-MOD-001), bad arguments (FYRE-MOD-002), and ordering mismatches (FYRE-MOD-003)")
-    func modifierResolutionDiagnosticsCoverUnknownBadArgsAndOrdering() async throws {
+    @Test("Distinguishes unknown modifiers (FYRE-MOD-001), bad arguments (FYRE-MOD-002), and modifiers of other elements (FYRE-MOD-003)")
+    func modifierResolutionDiagnosticsCoverUnknownBadArgsAndOtherElements() async throws {
         var events: [FyreDiagnosticEvent] = []
         let token = FyreDiagnostics.addObserver { event in
             let isOwned = event.nodeSummary?.contains("t1") == true
                 || event.nodeSummary?.contains("img1") == true
                 || event.message.contains("madeUpModifier")
                 || event.message.contains("notAnArg")
-                || event.message.contains("resizable")
+                || event.message.contains("trim")
             if isOwned {
                 events.append(event)
             }
@@ -1179,7 +1183,7 @@ struct FyreDiagnosticsTests {
         host.registerRoute("/diag-mods", vml: """
         <VStack>
             <Text id="t1" style="madeUpModifier(42).opacity(notAnArg: true).bold()">Hello</Text>
-            <Image id="img1" systemName="star" style="padding(8).resizable()" />
+            <Image id="img1" systemName="star" style="padding(8).trim(from: 0, to: 0.5)" />
         </VStack>
         """)
         let engine = FyreEngine(host: host, registry: .standard())
@@ -1198,7 +1202,7 @@ struct FyreDiagnosticsTests {
         #expect(await waitUntil {
             events.contains { $0.code == "FYRE-MOD-001" && $0.message.contains("madeUpModifier") }
                 && events.contains { $0.code == "FYRE-MOD-002" && $0.message.contains("opacity") }
-                && events.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("resizable") }
+                && events.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("trim") }
         } == true)
 
         await engine.shutdown()

@@ -194,9 +194,9 @@ private struct VSSSpyViewTagModifier: RuntimeViewModifier {
     }
 }
 
-// MARK: - VSS 1.0 SwiftUI Conformance & End-to-End Test Suite
+// MARK: - VSS SwiftUI Conformance & End-to-End Test Suite
 
-@Suite("VSS 1.0 SwiftUI Conformance, §11 Partitioning & End-to-End Rendering Tests", .oneAtATime)
+@Suite("VSS SwiftUI Conformance, §11 Partitioning & End-to-End Rendering Tests", .oneAtATime)
 struct VSSConformanceTests {
     /// Valid 1x1 solid red PNG (67 bytes) for deterministic zero-network `<AsyncImage>` tests.
     private static let oneByOnePNGData: Data = Data(
@@ -581,7 +581,7 @@ struct VSSConformanceTests {
         #expect(parser.cacheCount == 4)
     }
 
-    // MARK: - 4. VSS 1.0 §11 SwiftUI Cross-Statement Context-Specific Modifier Partitioning
+    // MARK: - 4. VSS §11 SwiftUI Cross-Statement Context-Specific Modifier Partitioning
 
     /// The dashboard page of the end-to-end test, written in SwiftUI.
     @MainActor
@@ -909,7 +909,7 @@ struct VSSConformanceTests {
 
     // MARK: - 5. End-to-End Live Rendering via FyreEngine + LocalVMLMockHost + FyreView
 
-    @Test("End-to-end VSS 1.0 rendering with @import, inline <style>, @media dark, @supports, @font-face, var(), attr(), reset;, and live mutations renders with zero diagnostics")
+    @Test("End-to-end VSS rendering with @import, inline <style>, @media dark, @supports, @font-face, var(), attr(), reset;, and live mutations renders with zero diagnostics")
     @MainActor
     func endToEndLiveRenderingAndReactiveMutations() async throws {
         var observedDiagnostics: [FyreDiagnosticEvent] = []

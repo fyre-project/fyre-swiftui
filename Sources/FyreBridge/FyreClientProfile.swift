@@ -85,10 +85,11 @@ public enum FyreSizeClass: String, Sendable, Equatable, Hashable, CaseIterable {
     case regular
 }
 
-/// Display color gamut (`gamut=srgb|p3`).
+/// Display color gamut (`gamut=srgb|p3|rec2020`).
 public enum FyreDisplayGamut: String, Sendable, Equatable, Hashable, CaseIterable {
     case srgb
     case p3
+    case rec2020
 }
 
 /// Text/interface contrast level (`contrast=standard|increased`).

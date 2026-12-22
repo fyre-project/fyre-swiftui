@@ -18,6 +18,7 @@ public enum SearchableModifier: @unchecked Sendable {
 
 extension SearchableModifier: RuntimeViewModifier {
     public static var baseName: String { "searchable" }
+    public static var attributeReferences: [String] { ["text", "tokens", "suggestedTokens"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(

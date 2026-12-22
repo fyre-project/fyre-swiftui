@@ -1108,7 +1108,7 @@ struct FyreNodeStoreTests {
         #expect(store.root?.id == 1)
     }
 
-    @Test("The value of a control never comes from an attribute, but its limits do")
+    @Test("An attribute never changes a control, neither its value nor its limits")
     func attributesLeaveValuesAlone() throws {
         let store = FyreNodeStore()
         let controlsRoot = FyreSubtreeNode(
@@ -1174,7 +1174,7 @@ struct FyreNodeStoreTests {
 
         #expect(store.node(for: 10)?.controlState == .text(value: "Ada", selectionStart: 3, selectionEnd: 3))
         #expect(store.node(for: 11)?.controlState == .checked(true))
-        #expect(store.node(for: 12)?.controlState == .numeric(value: 50, min: 0, max: 200, step: 5))
+        #expect(store.node(for: 12)?.controlState == .numeric(value: 50, min: 0, max: 100, step: 5))
         #expect(store.node(for: 13)?.controlState == .selection(values: ["a"]))
         #expect(store.node(for: 14)?.controlState == .checked(false))
 
@@ -1192,7 +1192,7 @@ struct FyreNodeStoreTests {
             ) == .applied
         )
         #expect(store.node(for: 10)?.controlState == .text(value: "Ada", selectionStart: 3, selectionEnd: 3))
-        #expect(store.node(for: 12)?.controlState == .numeric(value: 50, min: 0, max: nil, step: 5))
+        #expect(store.node(for: 12)?.controlState == .numeric(value: 50, min: 0, max: 100, step: 5))
         #expect(store.node(for: 13)?.controlState == .selection(values: ["a"]))
     }
 

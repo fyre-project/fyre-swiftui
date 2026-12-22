@@ -17,6 +17,7 @@ public enum ConfirmationDialogModifier: @unchecked Sendable {
 
 extension ConfirmationDialogModifier: RuntimeViewModifier {
     public static var baseName: String { "confirmationDialog" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         var errors: [Error] = []

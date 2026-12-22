@@ -1,7 +1,7 @@
 import Foundation
 
 extension ShowcaseFixtures {
-    // MARK: - VSS 1.0 Core Stylesheets (/styles/tokens.vss & /styles/showcase.vss)
+    // MARK: - VSS Core Stylesheets (/styles/tokens.vss & /styles/showcase.vss)
 
     public static let vssTokensStylesheetPath = "/styles/tokens.vss"
     public static let vssShowcaseStylesheetPath = "/styles/showcase.vss"
@@ -61,7 +61,7 @@ extension ShowcaseFixtures {
     }
     """
 
-    /// SwiftUI-dialect VSS 1.0 Core stylesheet (`Content-Type: text/swiftui+vss`) exercising
+    /// SwiftUI-dialect VSS Core stylesheet (`Content-Type: text/swiftui+vss`) exercising
     /// `@import`, `@layer`, CSS Nesting (`&`), `var()`, `attr()`, `@supports (glassEffect())`,
     /// `reset;`, and §11 cross-rule Text+View modifier merging.
     public static let vssShowcaseStylesheet: String = """
@@ -216,7 +216,7 @@ extension ShowcaseFixtures {
                             <Image systemName="paintbrush.pointed.fill" style="font(.title2).foregroundStyle(.indigo)" />
                             <Text style="font(.title).bold()">View Style Sheets (VSS)</Text>
                             <Spacer />
-                            <Text class="vss-pill">VSS 1.0 Core</Text>
+                            <Text class="vss-pill">VSS Core</Text>
                         </HStack>
                         <Text class="vss-caption">External /styles/showcase.vss + @import /styles/tokens.vss + inline &lt;style&gt; compiled by crane-mock with incremental interned commits.</Text>
                     </VStack>
@@ -354,7 +354,7 @@ extension ShowcaseFixtures {
                             <Image systemName="paintbrush.pointed.fill" style="font(.title2).foregroundStyle(.indigo)" />
                             <Text style="font(.title2).bold()">View Style Sheets (VSS)</Text>
                             <Spacer />
-                            <Text class="vss-pill">VSS 1.0 Core · @media (target: tvos)</Text>
+                            <Text class="vss-pill">VSS Core · @media (target: tvos)</Text>
                         </HStack>
                         <Text style="font(.callout).foregroundStyle(.secondary)">Shared /styles/showcase.vss &amp; /styles/tokens.vss adapted for 10-foot Apple TV canvases with live incremental interned style commits.</Text>
                     </VStack>

@@ -169,19 +169,19 @@ struct StylesheetTests {
         ("<number>", "many", nil),
         ("<integer>", "42", "42"),
         ("<integer>", "-12.5", nil),
-        ("<length>", "16px", "16px"),
+        ("<length>", "16px", "16"),
         ("<length>", "12bogus", nil),
         ("<angle>", "45deg", "45deg"),
         ("<angle>", "45px", nil),
         ("<color>", "#2563eb", "#2563eb"),
         ("<color>", ".blue.opacity(0.5)", ".blue.opacity(0.5)"),
         ("<color>", "notacolor", nil),
-        ("<boolean>", "TRUE", "true"),
+        ("<boolean>", "true", "true"),
+        ("<boolean>", "0", "false"),
+        ("<boolean>", "TRUE", nil),
         ("<boolean>", "maybe", nil),
         ("<ident>", "headline", "headline"),
         ("<ident>", "two words", nil),
-        ("<url>", "https://example.com/a.png", #"url("https://example.com/a.png")"#),
-        ("<url>", "javascript:alert(1)", nil),
         ("*", "custom(1, [2])", "custom(1, [2])"),
         ("*", "a(); b()", nil),
     ] as [(String, String, String?)])
@@ -192,12 +192,21 @@ struct StylesheetTests {
         #expect(page.styles["text"] == (result.map { ["m(\($0))", "m(\($0))"] } ?? ["m(fallback)"]))
     }
 
+    @Test("A type that does not exist leaves the modifier out, also with a fallback")
+    func attributeOfUnknownType() async throws {
+        let page = try await StyledPage(#"<Text id="text" data-value="https://example.com/a.png">Text</Text>"#, vss: """
+        Text { m(attr(data-value type(<url>), fallback)); bold(); }
+        """)
+        #expect(page.styles["text"] == ["bold()"])
+        #expect(!page.warnings.isEmpty)
+    }
+
     @Test func attributeWithoutType() async throws {
         let page = try await StyledPage(#"<Text id="text" dataValue="8">Text</Text>"#, vss: """
         :root { --none: 4; }
         Text { m(attr(dataValue)); m(attr(datavalue, 2)); m(attr(missing, var(--none))); m(attr(missing)); }
         """)
-        #expect(page.styles["text"] == [#"m("8")"#, "m(2)", "m(4)"])
+        #expect(page.styles["text"] == ["m(8)", "m(2)", "m(4)"])
     }
 
     // MARK: - @media
@@ -272,7 +281,7 @@ struct StylesheetTests {
         let page = try await StyledPage(
             #"<Text id="text">Text</Text>"#,
             vss: "@media \(query) { Text { bold(); } }",
-            profile: FyreClientProfile(target: target, osVersion: "26.0", colorScheme: .system)
+            profile: FyreClientProfile(target: target, osVersion: "26.0")
         )
         #expect(page.styles["text"] == ["bold()"])
     }
@@ -309,7 +318,7 @@ struct StylesheetTests {
         let field = try #require(page.nodeID(of: "field"))
 
         let dark = FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .dark)
-        #expect(await page.newStyles { await $0.setClientProfile(dark) } == ["theme": ["background(black)"]])
+        #expect(await page.newStyles { await $0.setClientProfile(dark, tabID: page.tabID) } == ["theme": ["background(black)"]])
 
         let wide = FyreViewportMetrics(width: 1024, height: 768)
         #expect(await page.newStyles { await $0.setViewport(tabID: page.tabID, metrics: wide) }
@@ -364,7 +373,7 @@ struct StylesheetTests {
         #expect(page.styles["box"] == ["element()", "name()", "sidebar()", "and()", "or()", "not()"])
         #expect(questions.withLock { $0 } == ["tabStyle(.sidebar)", "tabStyle(.page)"])
 
-        await page.host.setClientProfile(FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .dark))
+        await page.host.setClientProfile(FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .dark), tabID: page.tabID)
         #expect(questions.withLock { $0.count } == 2)
 
         await page.host.setDialectCapabilities(capabilities("tabStyle(.page)"))
@@ -418,7 +427,7 @@ struct StylesheetTests {
         #expect(page.fontFaces.map(\.descriptor) == [display, mono])
         #expect(page.fontFaces.map(\.fileExtension) == ["ttf", "otf"])
 
-        await page.host.setClientProfile(FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .dark))
+        await page.host.setClientProfile(FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .dark), tabID: page.tabID)
         #expect(page.fontFaces.map(\.descriptor) == [display, mono, dark])
     }
 
@@ -442,7 +451,7 @@ struct StylesheetTests {
         #expect(page.styles["text"] == ["base()", "theme()"])
         #expect(page.warnings.contains { $0.contains("@import must precede") })
 
-        await page.host.setClientProfile(FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .dark))
+        await page.host.setClientProfile(FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .dark), tabID: page.tabID)
         #expect(page.styles["text"] == ["base()", "tint(red)", "theme()"])
     }
 
@@ -590,9 +599,8 @@ private final class StyledPage: FyreHostDelegate, Sendable {
         viewport: FyreViewportMetrics? = nil,
         capabilities: FyreDialectCapabilities? = nil
     ) async throws {
-        tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
+        tabID = try await host.createTab(initialURL: nil, profile: profile, geometry: GeometrySnapshot())
         host.delegate = self
-        await host.setClientProfile(profile)
         if let viewport { await host.setViewport(tabID: tabID, metrics: viewport) }
         if let capabilities { await host.setDialectCapabilities(capabilities) }
         for (path, sheet) in otherSheets { host.registerStylesheet(path, vss: sheet) }
@@ -624,10 +632,10 @@ private final class StyledPage: FyreHostDelegate, Sendable {
         received.withLock { received in
             for op in commit.ops {
                 switch op {
-                case .resetDocument(let root):
+                case .resetDocument(let document):
                     received.nodeIDs = [:]
                     received.styles = [:]
-                    var nodes = [root]
+                    var nodes = [document.root]
                     while let node = nodes.popLast() {
                         nodes += node.children
                         guard let id = node.attributes["id"] else { continue }
@@ -649,7 +657,7 @@ private final class StyledPage: FyreHostDelegate, Sendable {
         received.withLock { $0.fontFaces.append(payload) }
     }
 
-    func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {
+    func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
         guard level == .warning else { return }
         received.withLock { $0.warnings.append(message) }
     }

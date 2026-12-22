@@ -421,9 +421,8 @@ public struct FyreView: View {
 
 /// Synchronizes live SwiftUI environment traits (orientation, size classes, color scheme,
 /// contrast, reduced motion/transparency, Dynamic Type, bold text, locale, RTL direction,
-/// timezone, calendar, and visionOS spatial mode) into `engine.setClientProfile(_:)` and
-/// `engine.setPreferences(_:)`, so the RFC 9110 `Accept: text/swiftui+vml; ...` header updates
-/// in real time.
+/// timezone, calendar, and visionOS spatial mode) into `engine.setClientProfile(_:)`, so the
+/// RFC 9110 `Accept: text/swiftui+vml; ...` header updates in real time.
 @MainActor
 private struct FyreClientProfileSyncModifier: ViewModifier {
     let engine: FyreEngine
@@ -507,7 +506,6 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
 
     private func sync(_ profile: FyreClientProfile) {
         engine.setClientProfile(profile)
-        engine.setPreferences(FyreUserPreferences(profile))
     }
 }
 
