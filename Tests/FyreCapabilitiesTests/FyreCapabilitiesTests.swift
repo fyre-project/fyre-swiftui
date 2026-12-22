@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import Foundation
 import Synchronization
 import Testing
@@ -11,27 +14,28 @@ import FyreTestSupport
 
 private final class MockNotificationCenterClient: FyreNotificationCenterClient, Sendable {
     private struct State: Sendable {
-        var grantPermission: Bool
-        var authRequests: Int = 0
+        /// What the user will say.
+        var answer: FyreNotificationPermission
+        var permission = FyreNotificationPermission.undetermined
         var posted: [(identifier: String, title: String, body: String)] = []
     }
 
     private let state: Mutex<State>
 
-    init(grantPermission: Bool) {
-        self.state = Mutex(State(grantPermission: grantPermission))
+    init(answer: FyreNotificationPermission) {
+        self.state = Mutex(State(answer: answer))
     }
 
-    var authRequestCount: Int { state.withLock { $0.authRequests } }
     var postedNotifications: [(identifier: String, title: String, body: String)] {
         state.withLock { $0.posted }
     }
 
-    func requestAuthorization() async throws -> Bool {
-        state.withLock {
-            $0.authRequests += 1
-            return $0.grantPermission
-        }
+    func permission() async -> FyreNotificationPermission {
+        state.withLock { $0.permission }
+    }
+
+    func requestAuthorization() async throws {
+        state.withLock { $0.permission = $0.answer }
     }
 
     func scheduleNotification(identifier: String, title: String, body: String) async throws {
@@ -91,18 +95,16 @@ struct FyreCapabilitiesTests {
 
         let coordinator = FyreFilePickerCoordinator()
         coordinator.promotionDelay = .milliseconds(25)
-        let provider = FyreFilePickerProvider(coordinator: coordinator)
-        #expect(provider.capabilityID == FyreCapabilityID.filePicker)
 
         let fileA = URL(fileURLWithPath: "/tmp/fyre-a.pdf")
         let fileB = URL(fileURLWithPath: "/tmp/fyre-b.png")
         let fileC = URL(fileURLWithPath: "/tmp/fyre-c.txt")
 
-        let firstTask = Task { await provider.pickFiles(accept: [".pdf"], multiple: false) }
+        let firstTask = Task { await coordinator.pickFiles(accept: [".pdf"], multiple: false, tabID: 1) }
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
 
         // Request 1 is active; request 2 waits in FIFO queue.
-        let secondTask = Task { await provider.pickFiles(accept: ["image/*"], multiple: true) }
+        let secondTask = Task { await coordinator.pickFiles(accept: ["image/*"], multiple: true, tabID: 1) }
         #expect(await waitUntil { coordinator.queuedRequestCount == 1 } == true)
         let req1 = try #require(coordinator.activeRequest)
         #expect(req1.allowsMultipleSelection == false)
@@ -115,7 +117,7 @@ struct FyreCapabilitiesTests {
         #expect(await firstTask.value == [fileA])
 
         // Enqueue a 3rd request during the settle window — it MUST queue behind request 2 (strict FIFO).
-        let thirdTask = Task { await provider.pickFiles(accept: ["text/plain"], multiple: false) }
+        let thirdTask = Task { await coordinator.pickFiles(accept: ["text/plain"], multiple: false, tabID: 1) }
 
         // Request 2 promotes automatically on a subsequent MainActor turn.
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
@@ -138,7 +140,7 @@ struct FyreCapabilitiesTests {
         #expect(coordinator.activeRequest == nil)
 
         // Task cancellation unblocks caller with [].
-        let cancelledTask = Task { await provider.pickFiles(accept: [], multiple: false) }
+        let cancelledTask = Task { await coordinator.pickFiles(accept: [], multiple: false, tabID: 1) }
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
         cancelledTask.cancel()
         #expect(await cancelledTask.value == [])
@@ -146,7 +148,7 @@ struct FyreCapabilitiesTests {
     }
 
     @Test("FyreShareProvider assembles normalized share payloads and handles empty inputs")
-    func shareProviderPayloadConstruction() async {
+    func shareProviderPayloadConstruction() async throws {
         let items = FyreShareProvider.buildShareItems(
             title: "Fyre",
             text: "Native SwiftUI via Crane",
@@ -164,80 +166,93 @@ struct FyreCapabilitiesTests {
             return true
         }
         #expect(provider.capabilityID == FyreCapabilityID.share)
-        #expect(await provider.share(title: "T", text: "B", url: URL(string: "https://fyre.dev")) == true)
+        #expect(try await provider.share(title: "T", text: "B", url: URL(string: "https://fyre.dev")) == true)
         #expect(captured.withLock { $0 } == "T|B|https://fyre.dev")
     }
 
-    @Test("Opt-in FyreLocation, FyreMotion, and FyreNotifications register cleanly alongside standard capabilities")
+    @Test("An engine turns on what needs no permission, and the app can leave some of it out")
     @MainActor
-    func optInCapabilitiesAndEngineRegistration() async throws {
-        let location = FyreLocationProvider {
-            FyreGeolocationCoordinates(latitude: 42.3601, longitude: -71.0589, accuracy: 5.0)
-        }
-        let motion = FyreMotionProvider {
-            FyreDeviceMotionSnapshot(
-                accelerationX: 0.1, accelerationY: 0.2, accelerationZ: -0.98,
-                attitudeRoll: 0.05, attitudePitch: 0.1, attitudeYaw: 0.2,
-                timestamp: 123.45
-            )
-        }
-        let notifClient = MockNotificationCenterClient(grantPermission: true)
-        let notifications = FyreNotificationProvider(client: notifClient)
-
-        let registry = FyreElementRegistry.standard()
-        let filePickerCoordinator = FyreFilePickerCoordinator()
-        registry.registerStandardCapabilities(filePickerCoordinator: filePickerCoordinator)
-        registry.registerCapability(location)
-        registry.registerCapability(motion)
-        registry.registerCapability(notifications)
-
+    func standardCapabilities() async throws {
         let host = ProgrammaticMockHost()
-        let engine = FyreEngine(
-            host: host,
-            registry: registry,
-            filePickerCoordinator: filePickerCoordinator
-        )
+        let engine = FyreEngine(host: host)
+        engine.registry.unregisterCapability(id: FyreCapabilityID.clipboard)
         try await engine.start()
-
-        let expectedIDs: Set<String> = [
-            FyreCapabilityID.clipboard,
-            FyreCapabilityID.haptics,
-            FyreCapabilityID.share,
-            FyreCapabilityID.filePicker,
-            FyreCapabilityID.geolocation,
-            FyreCapabilityID.motion,
-            FyreCapabilityID.notifications,
-        ]
-        #expect(Set(host.registeredCapabilities.keys) == expectedIDs)
-
-        let coords = await location.requestCurrentPosition()
-        #expect(coords?.latitude == 42.3601)
-        #expect(coords?.longitude == -71.0589)
-
-        let sample = await motion.requestCurrentMotion()
-        #expect(sample?.accelerationZ == -0.98)
-        #expect(sample?.timestamp == 123.45)
-
-        #expect(await notifications.requestPermission() == true)
-        await notifications.post(title: "Build Done", body: "All tests green")
-        #expect(notifClient.authRequestCount == 1)
-        #expect(notifClient.postedNotifications.count == 1)
-        #expect(notifClient.postedNotifications.first?.title == "Build Done")
-
-        // Unbundled default notification provider fails safely without crashing in CLI test hosts.
-        let unbundledNotifications = FyreNotificationProvider()
-        #expect(await unbundledNotifications.requestPermission() == false)
-        await unbundledNotifications.post(title: "Noop", body: "Unbundled test host")
-
-        // Default FyreMotionProvider on macOS degrades cleanly to nil without crashing.
-        #if os(macOS)
-        let defaultMotion = FyreMotionProvider()
-        #expect(defaultMotion.isAvailable == false)
-        #expect(await defaultMotion.requestCurrentMotion() == nil)
-        #endif
-
+        #expect(Set(host.registeredCapabilities.keys) == [
+            FyreCapabilityID.filePicker, FyreCapabilityID.haptics, FyreCapabilityID.share,
+        ])
         await engine.shutdown()
     }
+
+    @Test("A capability that does not work here is not registered")
+    @MainActor
+    func unavailableCapabilities() {
+        // This test runs outside of an app, and a Mac does not know how it moves.
+        let registry = FyreElementRegistry()
+        registry.registerCapability(FyreLocationProvider())
+        registry.registerCapability(FyreMotionProvider())
+        registry.registerCapability(FyreNotificationProvider())
+        #expect(registry.registeredCapabilityIDs == [])
+
+        registry.registerCapability(FyreLocationProvider(requestPosition: { throw FyreCallError.noPosition }))
+        #expect(registry.registeredCapabilityIDs == [FyreCapabilityID.geolocation])
+    }
+
+    @Test("A notification is only posted if the user has allowed it", arguments: [
+        FyreNotificationPermission.granted, .denied, .undetermined,
+    ])
+    func notifications(answer: FyreNotificationPermission) async throws {
+        let client = MockNotificationCenterClient(answer: answer)
+        let provider = FyreNotificationProvider(client: client)
+        let tooEarly = await #expect(throws: FyreCallError.self) { try await provider.post(id: "1", title: "Early", body: "") }
+        #expect(tooEarly?.name == .notAllowed)
+
+        #expect(try await provider.requestPermission() == answer)
+        do {
+            try await provider.post(id: "1", title: "Done", body: "Now")
+        } catch {
+            #expect((error as? FyreCallError)?.name == .notAllowed)
+        }
+        #expect(client.postedNotifications.map(\.title) == (answer == .granted ? ["Done"] : []))
+    }
+
+    #if os(macOS)
+    @Test("Sharing on a Mac says what the user did in the menu")
+    @MainActor
+    func shareMenu() async throws {
+        struct Failure: Error {}
+        let picker = NSSharingServicePicker(items: ["Hello"])
+        let service = NSSharingService(title: "Test", image: NSImage(), alternateImage: nil) {}
+        func outcome(_ user: @escaping (FyreShareOutcome) -> Void) async throws -> Bool {
+            let outcome = FyreShareOutcome()
+            return try await outcome.value { user(outcome) } close: {}
+        }
+
+        #expect(try await !outcome { $0.sharingServicePicker(picker, didChoose: nil) })
+        #expect(try await outcome {
+            $0.sharingServicePicker(picker, didChoose: service)
+            $0.sharingService(service, didShareItems: [])
+        })
+        #expect(try await !outcome {
+            $0.sharingServicePicker(picker, didChoose: service)
+            $0.sharingService(service, didFailToShareItems: [], error: CocoaError(.userCancelled))
+        })
+        await #expect(throws: Failure.self) {
+            try await outcome { $0.sharingService(service, didFailToShareItems: [], error: Failure()) }
+        }
+    }
+
+    @Test("The share menu closes when the tab closes")
+    @MainActor
+    func abandonedShareMenu() async throws {
+        let outcome = FyreShareOutcome()
+        var isOpen = false
+        let share = Task { try await outcome.value { isOpen = true } close: { isOpen = false } }
+        #expect(await waitUntil { isOpen })
+        share.cancel()
+        #expect(try await !share.value)
+        #expect(!isOpen)
+    }
+    #endif
 
     @Test("FyreMotionOneShotGate resumes immediately without hanging when cancellation/timeout completes before continuation registration")
     func motionOneShotGateCancellationAndTimeoutRaces() async {
@@ -300,37 +315,37 @@ struct FyreCapabilitiesTests {
         }
     }
 
-    @Test("FyreLocationOneShotGate and FyreLocationProvider cancellation/timeout races never hang")
+    @Test("FyreLocationOneShotGate never hangs in cancellation/timeout races, nor does FyreLocationProvider outside of an app")
     func locationOneShotGateAndProviderCancellationRaces() async {
         // 1. Pre-registration completion (cancel/timeout fires BEFORE install()).
         let preCompletedGate = FyreLocationOneShotGate()
         let sample = FyreGeolocationCoordinates(latitude: 37.7749, longitude: -122.4194, accuracy: 8.0)
-        #expect(preCompletedGate.complete(with: sample) == true)
-        #expect(preCompletedGate.complete(with: nil) == false)
+        #expect(preCompletedGate.complete(with: .success(sample)) == true)
+        #expect(preCompletedGate.complete(with: .failure(.noPosition)) == false)
 
         let startedFlag = Mutex<Bool>(false)
-        let preCompletedResult: FyreGeolocationCoordinates? = await withCheckedContinuation { continuation in
+        let preCompletedResult: FyreLocationOutcome = await withCheckedContinuation { continuation in
             if preCompletedGate.install(continuation) {
                 startedFlag.withLock { $0 = true }
             }
         }
-        #expect(preCompletedResult == sample)
+        #expect(preCompletedResult == .success(sample))
         #expect(startedFlag.withLock { $0 } == false)
 
         // 2. Concurrent install vs cancel/complete stress test across detached threads (zero hangs).
         for iteration in 0..<200 {
             let gate = FyreLocationOneShotGate()
-            let task = Task.detached { () -> FyreGeolocationCoordinates? in
+            let task = Task.detached { () -> FyreLocationOutcome in
                 await withTaskCancellationHandler {
                     await withCheckedContinuation { continuation in
                         if gate.install(continuation) {
                             Task.detached {
-                                gate.complete(with: sample)
+                                gate.complete(with: .success(sample))
                             }
                         }
                     }
                 } onCancel: {
-                    gate.complete(with: nil)
+                    gate.complete(with: .failure(.noPosition))
                 }
             }
             if iteration.isMultiple(of: 2) {
@@ -338,17 +353,11 @@ struct FyreCapabilitiesTests {
             }
             let result = await task.value
             #expect(gate.isFinished == true)
-            #expect(result == nil || result == sample)
+            #expect(result == .failure(.noPosition) || result == .success(sample))
         }
 
-        // 3. Real CoreLocation-backed FyreLocationProvider task cancellation returns promptly without hanging.
-        let provider = FyreLocationProvider(timeout: .seconds(5))
-        let liveTask = Task {
-            await provider.requestCurrentPosition()
-        }
-        liveTask.cancel()
-        let cancelledCoords = await liveTask.value
-        #expect(cancelledCoords == nil)
+        // 3. Outside of an app, the system cannot ask the user. So nobody waits for that.
+        await #expect(throws: FyreCallError.noPosition) { try await FyreLocationProvider().requestCurrentPosition() }
     }
 
     @Test("Core FyreBridge and FyreSwiftUI sources import zero privacy-sensitive frameworks")

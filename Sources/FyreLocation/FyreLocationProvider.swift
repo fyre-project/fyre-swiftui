@@ -9,17 +9,28 @@ import CoreLocation
 ///
 /// Packaged as a separate SwiftPM library (`FyreLocation`) so apps that do not use geolocation
 /// never link `CoreLocation` or trigger App Store privacy audit findings.
+///
+/// It only works in an app whose `Info.plist` says why it wants to know the location, in
+/// `NSLocationWhenInUseUsageDescription`.
 public final class FyreLocationProvider: FyreGeolocationCapability, Sendable {
     public let capabilityID: String
+    public let isAvailable: Bool
+    /// How long to wait for a position, once the user has allowed it.
     public let timeout: Duration
 
-    private let customRequestHandler: (@Sendable () async -> FyreGeolocationCoordinates?)?
+    private let customRequestHandler: (@Sendable () async throws -> FyreGeolocationCoordinates)?
 
     public init(
         capabilityID: String = FyreCapabilityID.geolocation,
         timeout: Duration = .seconds(15)
     ) {
         self.capabilityID = capabilityID
+        #if canImport(CoreLocation)
+        // Without this text, the system never asks the user.
+        self.isAvailable = Bundle.main.object(forInfoDictionaryKey: "NSLocationWhenInUseUsageDescription") != nil
+        #else
+        self.isAvailable = false
+        #endif
         self.timeout = timeout
         self.customRequestHandler = nil
     }
@@ -28,24 +39,33 @@ public final class FyreLocationProvider: FyreGeolocationCapability, Sendable {
     public init(
         capabilityID: String = FyreCapabilityID.geolocation,
         timeout: Duration = .seconds(15),
-        requestPosition: @escaping @Sendable () async -> FyreGeolocationCoordinates?
+        requestPosition: @escaping @Sendable () async throws -> FyreGeolocationCoordinates
     ) {
         self.capabilityID = capabilityID
+        self.isAvailable = true
         self.timeout = timeout
         self.customRequestHandler = requestPosition
     }
 
-    public func requestCurrentPosition() async -> FyreGeolocationCoordinates? {
+    public func requestCurrentPosition() async throws -> FyreGeolocationCoordinates {
         if let customRequestHandler {
-            return await customRequestHandler()
+            return try await customRequestHandler()
         }
         #if canImport(CoreLocation)
-        return await CoreLocationOneShotRequest.execute(timeout: timeout)
-        #else
-        return nil
+        if isAvailable {
+            return try await CoreLocationOneShotRequest.execute(timeout: timeout).get()
+        }
         #endif
+        throw FyreCallError.noPosition
     }
 }
+
+extension FyreCallError {
+    static let noPosition = FyreCallError(.notReadable, "The device does not know where it is.")
+    static let locationRefused = FyreCallError(.notAllowed, "The user or the system does not allow the app to know the location.")
+}
+
+typealias FyreLocationOutcome = Result<FyreGeolocationCoordinates, FyreCallError>
 
 /// Race-free single-shot continuation gate guaranteeing that cancellation or timeout
 /// completing before `withCheckedContinuation` registers never hangs, and at most one
@@ -53,8 +73,8 @@ public final class FyreLocationProvider: FyreGeolocationCapability, Sendable {
 internal final class FyreLocationOneShotGate: Sendable {
     private enum State: Sendable {
         case pending
-        case waiting(CheckedContinuation<FyreGeolocationCoordinates?, Never>)
-        case finished(FyreGeolocationCoordinates?)
+        case waiting(CheckedContinuation<FyreLocationOutcome, Never>)
+        case finished(FyreLocationOutcome)
     }
 
     private let state = Mutex<State>(.pending)
@@ -68,33 +88,33 @@ internal final class FyreLocationOneShotGate: Sendable {
 
     /// Registers `continuation` or resumes immediately if already completed or cancelled.
     /// Returns `true` iff the gate transitioned to `.waiting` and the caller should start location updates.
-    func install(_ continuation: CheckedContinuation<FyreGeolocationCoordinates?, Never>) -> Bool {
+    func install(_ continuation: CheckedContinuation<FyreLocationOutcome, Never>) -> Bool {
         enum Action {
             case start
-            case resumeImmediately(FyreGeolocationCoordinates?)
+            case resumeImmediately(FyreLocationOutcome)
         }
 
         let action: Action = state.withLock { state in
             switch state {
-            case .finished(let coords):
-                return .resumeImmediately(coords)
+            case .finished(let outcome):
+                return .resumeImmediately(outcome)
             case .pending:
                 if Task.isCancelled {
-                    state = .finished(nil)
-                    return .resumeImmediately(nil)
+                    state = .finished(.failure(.noPosition))
+                    return .resumeImmediately(.failure(.noPosition))
                 }
                 state = .waiting(continuation)
                 return .start
             case .waiting:
-                return .resumeImmediately(nil)
+                return .resumeImmediately(.failure(.noPosition))
             }
         }
 
         switch action {
         case .start:
             return true
-        case .resumeImmediately(let coords):
-            continuation.resume(returning: coords)
+        case .resumeImmediately(let outcome):
+            continuation.resume(returning: outcome)
             return false
         }
     }
@@ -102,21 +122,21 @@ internal final class FyreLocationOneShotGate: Sendable {
     /// Transitions the gate to `.finished` once, returning `true` for the winning caller
     /// and resuming any waiting continuation.
     @discardableResult
-    func complete(with coordinates: FyreGeolocationCoordinates?) -> Bool {
-        let outcome: (won: Bool, continuation: CheckedContinuation<FyreGeolocationCoordinates?, Never>?) = state.withLock { state in
+    func complete(with outcome: FyreLocationOutcome) -> Bool {
+        let result: (won: Bool, continuation: CheckedContinuation<FyreLocationOutcome, Never>?) = state.withLock { state in
             switch state {
             case .finished:
                 return (false, nil)
             case .pending:
-                state = .finished(coordinates)
+                state = .finished(outcome)
                 return (true, nil)
             case .waiting(let continuation):
-                state = .finished(coordinates)
+                state = .finished(outcome)
                 return (true, continuation)
             }
         }
-        outcome.continuation?.resume(returning: coordinates)
-        return outcome.won
+        result.continuation?.resume(returning: outcome)
+        return result.won
     }
 }
 
@@ -125,19 +145,24 @@ internal final class FyreLocationOneShotGate: Sendable {
 private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private let gate = FyreLocationOneShotGate()
+    private let timeout: Duration
     private var timeoutTask: Task<Void, Never>?
 
-    static func execute(timeout: Duration) async -> FyreGeolocationCoordinates? {
-        guard !Task.isCancelled else { return nil }
-        let request = CoreLocationOneShotRequest()
+    private init(timeout: Duration) {
+        self.timeout = timeout
+    }
+
+    static func execute(timeout: Duration) async -> FyreLocationOutcome {
+        guard !Task.isCancelled else { return .failure(.noPosition) }
+        let request = CoreLocationOneShotRequest(timeout: timeout)
         return await withTaskCancellationHandler {
-            await request.run(timeout: timeout)
+            await request.run()
         } onCancel: {
             request.cancelFromAnyThread()
         }
     }
 
-    private func run(timeout: Duration) async -> FyreGeolocationCoordinates? {
+    private func run() async -> FyreLocationOutcome {
         await withCheckedContinuation { continuation in
             guard gate.install(continuation) else {
                 return
@@ -146,18 +171,10 @@ private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDeleg
             manager.delegate = self
             manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
 
-            timeoutTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: timeout)
-                self?.finish(with: nil)
-            }
-
-            let status = manager.authorizationStatus
-            if Self.isAuthorized(status) {
-                manager.requestLocation()
-            } else if status == .notDetermined {
+            if manager.authorizationStatus == .notDetermined {
                 manager.requestWhenInUseAuthorization()
             } else {
-                finish(with: nil)
+                requestLocationIfAllowed()
             }
 
             // Guard against off-main cancellation winning immediately after install().
@@ -177,15 +194,29 @@ private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDeleg
         #endif
     }
 
+    /// The time that the user takes to decide does not count.
+    private func requestLocationIfAllowed() {
+        guard Self.isAuthorized(manager.authorizationStatus) else {
+            finish(with: .failure(.locationRefused))
+            return
+        }
+        guard timeoutTask == nil else { return }
+        timeoutTask = Task { [weak self, timeout] in
+            try? await Task.sleep(for: timeout)
+            self?.finish(with: .failure(.noPosition))
+        }
+        manager.requestLocation()
+    }
+
     private nonisolated func cancelFromAnyThread() {
-        guard gate.complete(with: nil) else { return }
+        guard gate.complete(with: .failure(.noPosition)) else { return }
         Task { @MainActor in
             self.teardownManager()
         }
     }
 
-    private func finish(with coordinates: FyreGeolocationCoordinates?) {
-        guard gate.complete(with: coordinates) else { return }
+    private func finish(with outcome: FyreLocationOutcome) {
+        guard gate.complete(with: outcome) else { return }
         teardownManager()
     }
 
@@ -197,36 +228,33 @@ private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDeleg
     }
 
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
         Task { @MainActor [weak self] in
-            guard let self, !self.gate.isFinished else { return }
-            if Self.isAuthorized(status) {
-                self.manager.requestLocation()
-            } else if status != .notDetermined {
-                self.finish(with: nil)
-            }
+            guard let self, !self.gate.isFinished, self.manager.authorizationStatus != .notDetermined else { return }
+            self.requestLocationIfAllowed()
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.last else { return }
+        // A negative accuracy means that the position is not known.
+        guard let location = locations.last, location.horizontalAccuracy >= 0 else { return }
         let coords = FyreGeolocationCoordinates(
             latitude: location.coordinate.latitude,
             longitude: location.coordinate.longitude,
-            accuracy: max(0, location.horizontalAccuracy),
+            accuracy: location.horizontalAccuracy,
             altitude: location.verticalAccuracy >= 0 ? location.altitude : nil,
             altitudeAccuracy: location.verticalAccuracy >= 0 ? location.verticalAccuracy : nil,
             heading: location.course >= 0 ? location.course : nil,
             speed: location.speed >= 0 ? location.speed : nil
         )
         Task { @MainActor [weak self] in
-            self?.finish(with: coords)
+            self?.finish(with: .success(coords))
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
+        let isRefused = (error as? CLError)?.code == .denied
         Task { @MainActor [weak self] in
-            self?.finish(with: nil)
+            self?.finish(with: .failure(isRefused ? .locationRefused : .noPosition))
         }
     }
 }

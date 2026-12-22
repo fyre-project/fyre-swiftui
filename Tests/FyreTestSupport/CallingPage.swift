@@ -8,7 +8,8 @@ public final class CallingPage {
     private let host: LocalVMLMockHost
     private let tabID: FyreTabID
     private let answers = Answers()
-    private var lastCallID: UInt64 = 0
+    /// The pages of all tabs count together, as in the engine.
+    private static var lastCallID: UInt64 = 0
 
     private final class Answers: Sendable {
         let byCall = Mutex<[UInt64: FyreCallResponse]>([:])
@@ -31,9 +32,10 @@ public final class CallingPage {
         origin: String = "https://app.example",
         hasUserActivation: Bool = true
     ) -> UInt64 {
-        lastCallID += 1
+        Self.lastCallID += 1
+        let callID = Self.lastCallID
         host.emitCall(FyreCall(
-            id: lastCallID,
+            id: callID,
             tabID: tabID,
             nodeID: nodeID,
             origin: origin,
@@ -43,7 +45,7 @@ public final class CallingPage {
             method: method,
             argumentJSON: argumentJSON
         ))
-        return lastCallID
+        return callID
     }
 
     /// What the page has heard so far.
