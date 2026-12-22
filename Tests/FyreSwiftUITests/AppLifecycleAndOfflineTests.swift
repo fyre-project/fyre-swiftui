@@ -257,6 +257,28 @@ struct AppLifecycleAndOfflineTests {
         await engine.shutdown()
     }
 
+    @Test("A refused deep link reports FYRE-NAV-003 without its path and query")
+    @MainActor
+    func refusedDeepLinkIsReported() async throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let session = try await engine.openTab()
+        let rules = FyreDeepLinkConfiguration(allowedHosts: ["app.example"])
+        let refused = try #require(URL(string: "https://other.example/reset?token=abc#access_token=def"))
+
+        let events = await captureDiagnostics {
+            FyreDeepLinkModifier(session: session, configuration: rules).handleIncomingURL(refused)
+            FyreDeepLinkRouter(configuration: rules).handle(refused, session: session)
+        }
+        #expect(events.map(\.code) == ["FYRE-NAV-003", "FYRE-NAV-003"])
+        for event in events {
+            #expect(event.message.contains("other.example"))
+            #expect(!event.message.contains("reset"))
+            #expect(!event.message.contains("abc"))
+        }
+
+        await engine.shutdown()
+    }
+
     // MARK: - 2. Multi-Window `window.open` Scene Support
 
     @Test("FyreWindowCoordinator binds to session.navigation.onWindowOpen and dispatches FyreWindowOpenRequest")
@@ -518,6 +540,130 @@ struct AppLifecycleAndOfflineTests {
                 defaultURL: homeURL,
                 activityType: "dev.fyre.test.browse"
             )
+
+        await engine.shutdown()
+    }
+
+    /// A saved session that shows `address`, as it is stored or handed over.
+    private func savedSession(at address: String) -> Data {
+        Data(#"{"schemaVersion":1,"currentURL":"\#(address)","timestamp":0}"#.utf8)
+    }
+
+    @Test(
+        "A saved session and Handoff open no address that the deep-link rules of the app refuse",
+        arguments: [
+            "https://other.example/login",
+            "intent://app.example/scan",
+            "blob:https://app.example/1",
+            // Only http and https can be restored, whatever the app allows for deep links.
+            "ftp://app.example/file",
+        ]
+    )
+    @MainActor
+    func refusedAddressIsNotRestored(address: String) async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        let restorer = FyreSessionStateRestorer()
+        let rules = FyreDeepLinkConfiguration(allowedHosts: ["app.example"], allowedSchemes: ["https", "ftp"])
+        let saved = savedSession(at: address)
+        let activity = NSUserActivity(activityType: "dev.fyre.test.browse")
+        activity.addUserInfoEntries(from: [FyreRestorableSessionState.userActivityStateKey: saved])
+
+        let restoring = await captureDiagnostics {
+            restorer.restoreIfNeeded(into: session, from: saved, deepLinkConfiguration: rules)
+        }
+        #expect(restoring.map(\.code) == ["FYRE-NAV-003"])
+
+        let continuing = await captureDiagnostics {
+            restorer.continueUserActivity(activity, into: session, deepLinkConfiguration: rules)
+        }
+        #expect(continuing.map(\.code) == ["FYRE-NAV-003"])
+
+        // The next request is the first one the host sees.
+        session.reload()
+        #expect(await waitUntil { !host.recordedNavigations.isEmpty })
+        #expect(host.recordedNavigations == [.init(tabID: session.id, action: .reload)])
+
+        await engine.shutdown()
+    }
+
+    @Test("A saved session and Handoff open the address that the deep-link rules of the app return")
+    @MainActor
+    func restoredAddressIsResolved() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        let restorer = FyreSessionStateRestorer()
+        let old = try #require(URL(string: "https://app.example/old"))
+        let new = try #require(URL(string: "https://app.example/new"))
+        let rules = FyreDeepLinkConfiguration(transform: { $0 == old ? new : nil })
+        let saved = savedSession(at: old.absoluteString)
+        let withState = NSUserActivity(activityType: "dev.fyre.test.browse")
+        withState.addUserInfoEntries(from: [FyreRestorableSessionState.userActivityStateKey: saved])
+        let withAddress = NSUserActivity(activityType: "dev.fyre.test.browse")
+        withAddress.webpageURL = old
+
+        let restored = restorer.restoreIfNeeded(into: session, from: saved, deepLinkConfiguration: rules)
+        #expect(restored?.currentURL == new)
+        #expect(restorer.continueUserActivity(withState, into: session, deepLinkConfiguration: rules) == new)
+        #expect(restorer.continueUserActivity(withAddress, into: session, deepLinkConfiguration: rules) == new)
+
+        #expect(await waitUntil { host.recordedNavigations.count == 3 })
+        #expect(host.recordedNavigations.allSatisfy { $0.action == .navigate(url: new) })
+
+        // The rules also refuse an address that comes without a saved session.
+        withAddress.webpageURL = new
+        let events = await captureDiagnostics {
+            restorer.continueUserActivity(withAddress, into: session, deepLinkConfiguration: rules)
+        }
+        #expect(events.map(\.code) == ["FYRE-NAV-003"])
+
+        await engine.shutdown()
+    }
+
+    @Test("A saved session that cannot be read is reported, and a first launch is not")
+    @MainActor
+    func unreadableSessionIsReported() async throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let session = try await engine.openTab()
+
+        let unreadable = await captureDiagnostics {
+            FyreSessionStateRestorer().restoreIfNeeded(into: session, from: Data("{not valid json".utf8))
+        }
+        #expect(unreadable.map(\.code) == ["FYRE-NAV-003"])
+
+        let firstLaunch = await captureDiagnostics {
+            FyreSessionStateRestorer().restoreIfNeeded(into: session, from: nil)
+        }
+        #expect(firstLaunch.isEmpty)
+
+        await engine.shutdown()
+    }
+
+    @Test("An address leaves the app without its query, unless the app opts in to system search", arguments: [false, true])
+    @MainActor
+    func advertisedAddress(isEligibleForSearch: Bool) async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        let page = try #require(URL(string: "https://app.example/reset?token=abc#access_token=def"))
+        let advertised = isEligibleForSearch ? page : try #require(URL(string: "https://app.example/reset"))
+        host.emitNavigation(
+            FyreNavigationEvent(tabID: session.id, kind: .committed, url: page, entryIndex: 0, entryKey: "reset")
+        )
+        #expect(await waitUntil { session.navigation.rootEntry?.url == page })
+
+        let activity = NSUserActivity(activityType: "dev.fyre.test.browse")
+        FyreSessionStateRestorer().advertise(session, in: activity, isEligibleForSearch: isEligibleForSearch)
+
+        #expect(activity.isEligibleForHandoff)
+        #expect(activity.isEligibleForSearch == isEligibleForSearch)
+        #expect(activity.title == "app.example")
+        #expect(activity.webpageURL == advertised)
+        #expect(activity.targetContentIdentifier == advertised.absoluteString)
+        let saved = try #require(activity.userInfo?[FyreRestorableSessionState.userActivityStateKey] as? Data)
+        #expect(FyreRestorableSessionState.decode(from: saved)?.currentURL == advertised)
 
         await engine.shutdown()
     }
