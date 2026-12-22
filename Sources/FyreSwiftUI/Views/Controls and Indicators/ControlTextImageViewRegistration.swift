@@ -13,7 +13,7 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["click", "press"]
             )
         ) { Button(node: $0) }
-        #if os(iOS)
+        #if os(iOS) || os(visionOS)
         registerView(
             "EditButton",
             descriptor: FyreElementDescriptor(
@@ -30,6 +30,19 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["paste"]
             )
         ) { PasteButton(node: $0) }
+        // Has no attributes. It does what `renameAction` says, on the button or a view around it.
+        registerView(
+            "RenameButton",
+            descriptor: FyreElementDescriptor(defaultAriaRole: "button")
+        ) { _ in SwiftUI.RenameButton() }
+        registerView(
+            "SignInWithAppleButton",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["type", "requestedScopes", "nonce", "state", "disabled"],
+                defaultAriaRole: "button",
+                dispatchedEvents: ["success", "failure"]
+            )
+        ) { SignInWithAppleButtonView(node: $0) }
         registerView(
             "ContentUnavailableView",
             descriptor: FyreElementDescriptor(

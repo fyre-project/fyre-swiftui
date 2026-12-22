@@ -327,6 +327,41 @@ extension FyreElementRegistry {
                 defaultAriaRole: "img"
             )
         ) { ShapeView(node: $0) }
+        registerView(
+            "ContainerRelativeShape",
+            contextSpecificModifiers: true,
+            descriptor: FyreElementDescriptor(defaultAriaRole: "img")
+        ) { ShapeView(node: $0) }
+        registerView(
+            "LinearGradient",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["gradient", "colors", "stops", "startPoint", "endPoint"]
+            )
+        ) { GradientView(node: $0) }
+        registerView(
+            "RadialGradient",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["gradient", "colors", "stops", "center", "startRadius", "endRadius"]
+            )
+        ) { GradientView(node: $0) }
+        registerView(
+            "AngularGradient",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["gradient", "colors", "stops", "center", "angle", "startAngle", "endAngle"]
+            )
+        ) { GradientView(node: $0) }
+        registerView(
+            "EllipticalGradient",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["gradient", "colors", "stops", "center", "startRadiusFraction", "endRadiusFraction"]
+            )
+        ) { GradientView(node: $0) }
+        registerView(
+            "MeshGradient",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["width", "height", "points", "bezierPoints", "colors", "background", "smoothsColors", "colorSpace"]
+            )
+        ) { MeshGradientView(node: $0) }
         #if os(visionOS)
         registerView(
             "RealityView",

@@ -2017,6 +2017,13 @@ public final class ShowcaseController {
         session: FyreTabSession
     ) async {
         switch (elementID, name) {
+        case ("btn-system-rename", "rename"):
+            await updateText(elementID: "buttons-system-status", text: "Rename", tabID: tabID, session: session)
+        case ("btn-system-apple", "success"):
+            await updateText(elementID: "buttons-system-status", text: "Signed in with Apple", tabID: tabID, session: session)
+        case ("btn-system-apple", "failure"):
+            await updateText(elementID: "buttons-system-status", text: "Not signed in with Apple", tabID: tabID, session: session)
+
         case ("dn-mac-paste", "paste"):
             var pastedSummary = "Pasted empty clipboard"
             if let detailJSON,

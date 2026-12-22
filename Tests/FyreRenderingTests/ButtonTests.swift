@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import Testing
 #if canImport(FyreTestSupport)
@@ -64,10 +65,37 @@ struct ButtonTests {
     }
 
     @Test func renameButton() async throws {
-        await withKnownIssue("<RenameButton> does not exist (#71)") {
-            try await expectMatch("<RenameButton />") {
-                RenameButton()
-            }
+        try await expectMatch("<RenameButton />") {
+            RenameButton()
+        }
+        try await expectMatch(#"<RenameButton style="renameAction(action: rename)" />"#) {
+            RenameButton().renameAction {}
+        }
+    }
+
+    #if os(iOS) || os(visionOS)
+    @Test func editButton() async throws {
+        try await expectMatch("<EditButton />") {
+            EditButton()
+        }
+    }
+    #endif
+
+    @Test func signInWithAppleButton() async throws {
+        let size = CGSize(width: 200, height: 44)
+        try await expectMatch("<SignInWithAppleButton />", size: size) {
+            SignInWithAppleButton { _ in } onCompletion: { _ in }
+        }
+        try await expectMatch(#"<SignInWithAppleButton type="signUp" />"#, size: size) {
+            SignInWithAppleButton(.signUp) { _ in } onCompletion: { _ in }
+        }
+        try await expectMatch(#"<SignInWithAppleButton type="continue" />"#, size: size) {
+            SignInWithAppleButton(.continue) { _ in } onCompletion: { _ in }
+        }
+        try await expectMatch("""
+        <SignInWithAppleButton style="signInWithAppleButtonStyle(.whiteOutline)" />
+        """, size: size) {
+            SignInWithAppleButton { _ in } onCompletion: { _ in }.signInWithAppleButtonStyle(.whiteOutline)
         }
     }
 

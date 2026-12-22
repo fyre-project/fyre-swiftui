@@ -17,6 +17,7 @@ import UniformTypeIdentifiers
 private enum SimulatorTestSupport {
     static let shapeTags: Set<String> = [
         "Rectangle", "RoundedRectangle", "Circle", "Ellipse", "Capsule", "UnevenRoundedRectangle",
+        "ContainerRelativeShape",
     ]
 
     static let containerChildTags: Set<String> = [

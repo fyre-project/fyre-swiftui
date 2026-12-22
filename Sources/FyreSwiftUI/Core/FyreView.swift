@@ -219,7 +219,7 @@ public struct FyreView: View {
         }
         .fyreSessionEnvironment(session, namespace: fyreNamespace)
         .environment(\.navigationTransitionNamespace, fyreNamespace)
-        #if os(iOS)
+        #if os(iOS) || os(visionOS)
         .modifier(FyreFallbackEditModeModifier())
         #endif
         .modifier(FyreVoiceOverFocusSyncModifier(session: session, isContentVisible: isContentVisible))
@@ -1466,8 +1466,8 @@ private struct FyreSessionModalHost<Content: View>: View {
     }
 }
 
-#if os(iOS)
-/// Supplies a live mutable `Binding<EditMode>` on iOS/iPadOS whenever `FyreView` is hosted
+#if os(iOS) || os(visionOS)
+/// Supplies a live mutable `Binding<EditMode>` on iOS, iPadOS and visionOS whenever `FyreView` is hosted
 /// outside a `NavigationStack` so `<EditButton>` and editable `<List>` sections work out of the box.
 @MainActor
 private struct FyreFallbackEditModeModifier: ViewModifier {

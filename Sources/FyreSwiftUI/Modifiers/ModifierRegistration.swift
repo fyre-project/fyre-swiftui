@@ -215,6 +215,7 @@ extension FyreElementRegistry {
         registerViewModifier(SelectionDisabledModifier.self)
         registerViewModifier(ShadowModifier.self)
         registerViewModifier(SheetModifier.self)
+        registerViewModifier(SignInWithAppleButtonStyleModifier.self)
         registerViewModifier(SimultaneousGestureModifier.self)
         registerViewModifier(SpeechAdjustedPitchModifier.self)
         registerViewModifier(SpeechAlwaysIncludesPunctuationModifier.self)
