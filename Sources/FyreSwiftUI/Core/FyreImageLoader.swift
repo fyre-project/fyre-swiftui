@@ -13,6 +13,26 @@ extension URL {
     }
 }
 
+extension Task where Failure == any Error {
+    /// Like `value`, but a caller that is cancelled does not wait for the end of this task.
+    var valueUnlessCancelled: Success {
+        get async throws {
+            let values = AsyncThrowingStream<Success, any Error> { continuation in
+                Task<Void, Never>.detached {
+                    do {
+                        continuation.yield(try await value)
+                        continuation.finish()
+                    } catch {
+                        continuation.finish(throwing: error)
+                    }
+                }
+            }
+            for try await value in values { return value }
+            throw _Concurrency.CancellationError()
+        }
+    }
+}
+
 /// Errors raised while fetching or decoding remote images through ``FyreImageLoader``.
 public enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
     case unsupportedScheme(String)
@@ -561,9 +581,7 @@ public final class FyreImageLoader: Sendable {
 
         return try await withTaskCancellationHandler {
             defer { releaseWaiter() }
-            let image = try await sharedTask.value
-            try Task.checkCancellation()
-            return image
+            return try await sharedTask.valueUnlessCancelled
         } onCancel: {
             releaseWaiter()
         }

@@ -224,10 +224,11 @@ struct Phase2ImageLoaderTests {
         let survivingWaiter = Task { try await loader.loadImage(from: sharedURL) }
         #expect(await waitUntil { loader.waiterCount(for: sharedURL) == 2 })
         cancelledWaiter.cancel()
-        #expect(await waitUntil { loader.waiterCount(for: sharedURL) == 1 })
+        await #expect(throws: CancellationError.self) { try await cancelledWaiter.value }
+        // It did not wait for the download, which goes on for the other one.
+        #expect(loader.waiterCount(for: sharedURL) == 1)
 
         fetcher.release()
-        await #expect(throws: CancellationError.self) { try await cancelledWaiter.value }
         let survivingImage = try await survivingWaiter.value
         #expect(survivingImage.pixelWidth == 10)
         #expect(fetcher.fetchCount(for: sharedURL) == 1)
@@ -724,6 +725,38 @@ struct Phase2FontRegistryTests {
             observed.filter { $0.code == "FYRE-FONT-002" }.count >= 2
         }
         #expect(gotDiagnostics == true)
+    }
+
+    @Test("A cancelled font load ends at once, and the download goes on for the other one")
+    @MainActor
+    func cancelledFontLoadEndsAtOnce() async throws {
+        let url = URL(string: "https://cdn.fyre.local/shared.ttf")!
+        let font = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial"]))
+        let fetcher = MockFontFetcher(
+            responses: [url: .success(FyreFontFetchResponse(data: font, mimeType: "font/ttf", statusCode: 200))],
+            gated: true
+        )
+        let registry = FyreFontRegistry(fetcher: fetcher, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+        defer { registry.unregisterAll() }
+        func load(_ family: String) async -> Task<FyreRegisteredFont, any Error> {
+            let task = Task { try await registry.loadFont(FyreFontFaceDescriptor(family: family, sourceURL: url)) }
+            #expect(await waitUntil { registry.loadState(for: family) == .loading(display: .swap) })
+            return task
+        }
+        let staying = await load("Staying")
+        let cancelled = await load("Cancelled")
+
+        cancelled.cancel()
+        let hasEnded = Mutex(false)
+        Task {
+            _ = await cancelled.result
+            hasEnded.withLock { $0 = true }
+        }
+        #expect(await waitUntil { hasEnded.withLock(\.self) })
+
+        fetcher.releaseGate()
+        #expect(try await staying.value.fileURL.pathExtension == "ttf")
+        #expect(fetcher.fetchCount(for: url) == 1)
     }
 
     @Test("Remote font downloads coalesce concurrent loads, persist to disk cache, and hit disk with zero network fetches on restart")
