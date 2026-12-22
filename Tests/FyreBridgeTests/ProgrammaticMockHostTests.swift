@@ -570,6 +570,8 @@ struct ProgrammaticMockHostTests {
             func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
             func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
             func goBack(tabID: FyreTabID) async {
+                // On a busy machine the test hands over the task late.
+                while state.withLock({ $0.taskToCancel == nil }) { await Task.yield() }
                 let taskToCancel = state.withLock { s -> Task<Void, Never>? in
                     s.goBackCount += 1
                     return s.goBackCount >= 3 ? s.taskToCancel : nil
