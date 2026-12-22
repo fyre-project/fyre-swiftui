@@ -4,8 +4,9 @@ import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
 @testable import FyreShowcaseKit
+import FyreTestSupport
 
-@Suite("Device Native Accept Negotiation & Showcase Tests")
+@Suite("Device Native Accept Negotiation & Showcase Tests", .oneAtATime)
 @MainActor
 struct DeviceNativeShowcaseTests {
     @Test("Negotiates tailored VML for all 6 Apple device families and parses every XML document cleanly")
@@ -91,12 +92,7 @@ struct DeviceNativeShowcaseTests {
         controller.engine.setClientProfile(updated)
 
         // Wait for async FIFO profile sync and renegotiated reload commit.
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while session.store.lastSequence <= initialSeq && ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-
-        #expect(session.store.lastSequence > initialSeq)
+        #expect(await waitUntil { session.store.lastSequence > initialSeq } == true)
         let refreshedSource = controller.vmlSource(for: .deviceNative)
         #expect(refreshedSource.contains("color-scheme=\(updated.colorScheme.rawValue)"))
         #expect(refreshedSource.contains("orientation=\(updated.orientation.rawValue)"))
@@ -135,10 +131,7 @@ struct DeviceNativeShowcaseTests {
         let seqBefore = session.store.lastSequence
         session.activate(inspectorBtn.id)
 
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while session.store.lastSequence <= seqBefore && ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(15))
-        }
+        #expect(await waitUntil { session.store.lastSequence > seqBefore } == true)
         #expect(controller.vmlSource(for: .deviceNative).contains("Mode: Inspector"))
 
         // Trigger PasteButton custom event
@@ -147,10 +140,7 @@ struct DeviceNativeShowcaseTests {
         let seqBeforePaste = session.store.lastSequence
         session.dispatchCustomEvent(pasteNode.id, name: "paste", detail: ["strings": ["Hello from Fyre Clipboard"]])
 
-        let pasteDeadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while session.store.lastSequence <= seqBeforePaste && ContinuousClock.now < pasteDeadline {
-            try await Task.sleep(for: .milliseconds(15))
-        }
+        #expect(await waitUntil { session.store.lastSequence > seqBeforePaste } == true)
         let postPasteRoot = try #require(session.store.root)
         let updatedStatus = try #require(findNode(elementID: "dn-mac-paste-status", in: postPasteRoot))
         let statusText = updatedStatus.children.filter { $0.kind == .text }.map(\.textValue).joined()
@@ -185,10 +175,7 @@ struct DeviceNativeShowcaseTests {
         }
 
         // Wait until the iOS negotiated document is mounted.
-        let mountDeadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while findNode(elementID: "dn-ios-colorpicker", in: session.store.root) == nil && ContinuousClock.now < mountDeadline {
-            try await Task.sleep(for: .milliseconds(15))
-        }
+        #expect(await waitUntil { findNode(elementID: "dn-ios-colorpicker", in: session.store.root) != nil } == true)
 
         let initialRoot = try #require(session.store.root)
         let initialRootInstanceID = initialRoot.instanceID
@@ -200,12 +187,10 @@ struct DeviceNativeShowcaseTests {
         // 1. ColorPicker drag updates card tint & label incrementally WITHOUT replacing the root (no .resetDocument).
         session.editControl(pickerNode.id, state: .color(cssValue: "#FF2D55"))
 
-        let colorDeadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while findNode(elementID: "dn-ios-card", in: session.store.root)?.style?.contains("tint(#FF2D55)") != true
-                && ContinuousClock.now < colorDeadline
-        {
-            try await Task.sleep(for: .milliseconds(15))
+        let tinted = await waitUntil {
+            findNode(elementID: "dn-ios-card", in: session.store.root)?.style?.contains("tint(#FF2D55)") == true
         }
+        #expect(tinted == true)
 
         let postColorRoot = try #require(session.store.root)
         #expect(postColorRoot.instanceID == initialRootInstanceID, "ColorPicker tick must NOT emit .resetDocument")
@@ -218,24 +203,14 @@ struct DeviceNativeShowcaseTests {
 
         // 2. Editable List section handles `move` and `delete` custom events cleanly.
         session.dispatchCustomEvent(editableSection.id, name: "move", detail: ["fromOffsets": [0], "toOffset": 3])
-        let moveDeadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while findNode(elementID: "dn-ios-row-0", in: session.store.root)?.textContent.contains("ProMotion 120Hz Diffs") != true
-                && ContinuousClock.now < moveDeadline
-        {
-            try await Task.sleep(for: .milliseconds(15))
+        let moved = await waitUntil {
+            findNode(elementID: "dn-ios-row-0", in: session.store.root)?.textContent.contains("ProMotion 120Hz Diffs") == true
         }
-        let movedRow0 = try #require(findNode(elementID: "dn-ios-row-0", in: session.store.root))
-        #expect(movedRow0.textContent.contains("ProMotion 120Hz Diffs"))
+        #expect(moved == true)
 
         let refreshedSection = try #require(findNode(elementID: "dn-ios-editable-section", in: session.store.root))
         session.dispatchCustomEvent(refreshedSection.id, name: "delete", detail: ["indices": [0]])
-        let deleteDeadline = ContinuousClock.now.advanced(by: .seconds(3))
-        while !controller.vmlSource(for: .deviceNative).contains("Capabilities (3)")
-                && ContinuousClock.now < deleteDeadline
-        {
-            try await Task.sleep(for: .milliseconds(15))
-        }
-        #expect(controller.vmlSource(for: .deviceNative).contains("Capabilities (3)"))
+        #expect(await waitUntil { controller.vmlSource(for: .deviceNative).contains("Capabilities (3)") } == true)
         #expect(session.debugDiagnostics.isEmpty)
 
         await controller.shutdown()

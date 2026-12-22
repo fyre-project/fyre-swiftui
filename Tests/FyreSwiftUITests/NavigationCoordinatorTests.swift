@@ -4,6 +4,7 @@ import Synchronization
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 private final class NavigationObservationSpy: Sendable {
     private struct State: Sendable {
@@ -25,7 +26,7 @@ private final class NavigationObservationSpy: Sendable {
     }
 }
 
-@Suite("NavigationCoordinator Tests")
+@Suite("NavigationCoordinator Tests", .oneAtATime)
 @MainActor
 struct NavigationCoordinatorTests {
     // MARK: - Helpers

@@ -1,13 +1,11 @@
 import Foundation
 import SwiftUI
 import Testing
-#if os(macOS)
-import AppKit
-#endif
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
-@Suite("Modern SwiftUI 26 APIs Tests", .serialized)
+@Suite("Modern SwiftUI 26 APIs Tests", .oneAtATime)
 @MainActor
 struct ModernSwiftUI26Tests {
 
@@ -19,20 +17,6 @@ struct ModernSwiftUI26Tests {
             return nil
         }
         return parsed.modifiers[0].viewModifier?.modifier
-    }
-
-    private func waitForCondition(
-        timeoutAttempts: Int = 200,
-        _ condition: @MainActor () -> Bool
-    ) async -> Bool {
-        for attempt in 0..<timeoutAttempts {
-            if condition() { return true }
-            await Task.yield()
-            if attempt >= 20 {
-                try? await Task.sleep(nanoseconds: 1_000_000)
-            }
-        }
-        return condition()
     }
 
     private func findNode(in root: FyreNode?, explicitID: String) -> FyreNode? {
@@ -53,24 +37,14 @@ struct ModernSwiftUI26Tests {
     /// (avoiding `ImageRenderer`'s AppKit `NSTabView` update-cycle bug) and verifies layout succeeds.
     private func hostAndLayout<V: View>(_ view: V, width: CGFloat = 480, height: CGFloat = 320) async {
         #if os(macOS)
-        _ = NSApplication.shared
-        let hosting = NSHostingView(rootView: view.frame(width: width, height: height))
-        let window = NSWindow(
-            contentRect: NSRect(x: -4000, y: -4000, width: width, height: height),
-            styleMask: [.titled, .resizable],
-            backing: .buffered,
-            defer: false
+        let window = HostedWindow(
+            view.frame(width: width, height: height),
+            size: CGSize(width: width, height: height)
         )
-        window.isReleasedWhenClosed = false
-        window.contentView = hosting
-        window.orderFront(nil)
-        window.displayIfNeeded()
-        hosting.layoutSubtreeIfNeeded()
         await Task.yield()
-        #expect(hosting.fittingSize.width >= 0)
-        #expect(hosting.fittingSize.height >= 0)
-        window.contentView = nil
-        window.orderOut(nil)
+        #expect(window.hosting.fittingSize.width >= 0)
+        #expect(window.hosting.fittingSize.height >= 0)
+        window.close()
         #else
         let renderer = ImageRenderer(content: view.frame(width: width, height: height))
         #expect(renderer.cgImage != nil)
@@ -284,7 +258,7 @@ struct ModernSwiftUI26Tests {
         let engine = FyreEngine(host: host, registry: .standard())
         let url = try #require(URL(string: "https://fyre.local/glass"))
         let session = try await engine.openTab(url: url)
-        #expect(await waitForCondition { session.store.root != nil } == true)
+        #expect(await waitUntil { session.store.root != nil } == true)
 
         let renderer = ImageRenderer(content: FyreView(session: session).frame(width: 320, height: 120))
         #expect(renderer.cgImage != nil)
@@ -381,7 +355,7 @@ struct ModernSwiftUI26Tests {
         let engine = FyreEngine(host: host, registry: .standard())
         let url = try #require(URL(string: "https://fyre.local/tabs"))
         let session = try await engine.openTab(url: url)
-        #expect(await waitForCondition { session.store.root != nil } == true)
+        #expect(await waitUntil { session.store.root != nil } == true)
 
         let mountedTabView = try #require(findNode(in: session.store.root, explicitID: "main-tabs"))
         #expect(TabView.authoritativeSelection(for: mountedTabView) == "albums")
@@ -407,7 +381,7 @@ struct ModernSwiftUI26Tests {
         host.registerRoute("/legacy-tabs", vml: legacyVML)
         let legacyURL = try #require(URL(string: "https://fyre.local/legacy-tabs"))
         let legacySession = try await engine.openTab(url: legacyURL)
-        #expect(await waitForCondition { legacySession.store.root != nil } == true)
+        #expect(await waitUntil { legacySession.store.root != nil } == true)
 
         let legacyNode = try #require(findNode(in: legacySession.store.root, explicitID: "legacy-tabs"))
         #expect(TabView.resolveTabEntries(in: legacyNode).isEmpty)
@@ -560,7 +534,7 @@ struct ModernSwiftUI26Tests {
         let engine = FyreEngine(host: host, registry: .standard())
         let url = try #require(URL(string: "https://fyre.local/editor"))
         let session = try await engine.openTab(url: url)
-        #expect(await waitForCondition { session.store.root != nil } == true)
+        #expect(await waitUntil { session.store.root != nil } == true)
 
         let richNode = try #require(findNode(in: session.store.root, explicitID: "rich-editor"))
         let mdNode = try #require(findNode(in: session.store.root, explicitID: "md-editor"))

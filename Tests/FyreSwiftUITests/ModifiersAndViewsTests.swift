@@ -1,6 +1,3 @@
-#if os(macOS)
-import AppKit
-#endif
 import CoreGraphics
 import Foundation
 import SwiftUI
@@ -8,6 +5,7 @@ import Testing
 import UniformTypeIdentifiers
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 // MARK: - Isolated Environment Probes
 
@@ -57,7 +55,7 @@ private struct NamespaceProbeView: View {
 
 // MARK: - Modifiers & Views Conformance Suite
 
-@Suite("Modifiers, Parser, Registry & Views")
+@Suite("Modifiers, Parser, Registry & Views", .oneAtATime)
 @MainActor
 struct ModifiersAndViewsTests {
 
@@ -65,57 +63,15 @@ struct ModifiersAndViewsTests {
         ModifierParser(registry: .standard(), maxCacheEntries: maxCacheEntries)
     }
 
-    private func renderHostedView<V: View>(_ view: V, size: CGSize) async {
-        #if os(macOS)
-        await TestGlobalStateGate.withMainHostWindowIsolation {
-            let app = NSApplication.shared
-            app.setActivationPolicy(.accessory)
-            app.finishLaunching()
-            let hosting = NSHostingView(rootView: view)
-            hosting.frame = NSRect(origin: .zero, size: size)
-            let window = NSWindow(
-                contentRect: NSRect(x: -2000, y: -2000, width: size.width, height: size.height),
-                styleMask: [.titled],
-                backing: .buffered,
-                defer: false
-            )
-            window.contentView = hosting
-            window.makeKeyAndOrderFront(nil)
-            window.displayIfNeeded()
-            hosting.layoutSubtreeIfNeeded()
-            func spinOnce() {
-                RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
-            }
-            for _ in 0..<3 {
-                spinOnce()
-                await Task.yield()
-            }
-            window.contentView = nil
-            window.orderOut(nil)
-        }
-        #else
-        let renderer = ImageRenderer(content: view)
-        #expect(renderer.cgImage != nil)
-        #endif
-    }
-
-    private func captureDiagnostics(
-        during body: @MainActor () throws -> Void
-    ) async rethrows -> [FyreDiagnosticEvent] {
-        try await TestGlobalStateGate.withDiagnosticsIsolation(
-            minimumSeverity: .warning,
-            resetDeduplication: true
-        ) {
-            var captured: [FyreDiagnosticEvent] = []
-            let token = FyreDiagnostics.addObserver { event in
-                captured.append(event)
-            }
-            defer { FyreDiagnostics.removeObserver(token) }
-            try body()
-            await Task.yield()
-            await Task.yield()
-            return captured
-        }
+    private func renderHostedView<V: View>(
+        _ view: V,
+        size: CGSize,
+        whileMounted body: @MainActor () async -> Void = {}
+    ) async {
+        let window = HostedWindow(view, size: size)
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared })
+        await body()
     }
 
     /// Dynamically extracts every registered modifier base name (view, text, image, shape)
@@ -152,14 +108,12 @@ struct ModifiersAndViewsTests {
             "padding(0o1\u{0301})",
         ]
 
-        let clock = ContinuousClock()
         for input in adversarialInputs {
-            let start = clock.now
+            let time = processorTime { _ = parser.parse(input) }
+            #expect(time < .milliseconds(500), "Lexer stalled on '\(input)' (\(time))")
+
             let result = ModifierSyntaxParser.parseChains(from: input)
             let parsed = parser.parse(input)
-            let elapsed = start.duration(to: clock.now)
-
-            #expect(elapsed < .milliseconds(500), "Lexer stalled on '\(input)' (\(elapsed))")
             #expect(result.calls.isEmpty, "Combining-mark numeric argument must not succeed for '\(input)'")
             #expect(result.issues.contains { $0.code == "FYRE-MOD-004" }, "Expected FYRE-MOD-004 for '\(input)'")
             #expect(parsed.hasIssues, "Expected parse issues for '\(input)'")
@@ -174,13 +128,11 @@ struct ModifiersAndViewsTests {
         let parser = makeStandardParser()
         let input = String(repeating: "#", count: 32_768)
 
-        let clock = ContinuousClock()
-        let start = clock.now
+        let time = processorTime { _ = parser.parse(input) }
+        #expect(time < .milliseconds(500), "Repeated '#' lexing regressed to quadratic time (\(time))")
+
         let chains = ModifierSyntaxParser.parseChains(from: input)
         let parsed = parser.parse(input)
-        let elapsed = start.duration(to: clock.now)
-
-        #expect(elapsed < .milliseconds(500), "Repeated '#' lexing regressed to quadratic time (\(elapsed))")
         #expect(chains.calls.isEmpty)
         #expect(chains.issues.contains { $0.code == "FYRE-MOD-004" })
         #expect(parsed.modifiers.isEmpty)
@@ -820,61 +772,47 @@ struct ModifiersAndViewsTests {
         FyreControlHelpers.activate(node, session: session, fyreContext: frozenContext, isFrozenSnapshot: false)
         FyreControlHelpers.dispatchCustomEvent(node, name: "tap", detail: [:], session: session, fyreContext: frozenContext, isFrozenSnapshot: false)
 
-        for _ in 0..<10 {
-            await Task.yield()
+        func recordedEvents() -> [String] {
+            host.recordedInputs.map { recorded in
+                if case .customEvent(_, let name, _) = recorded.event { name } else { "\(recorded.event)" }
+            }
         }
-        #expect(host.recordedInputs.isEmpty)
+
+        // Events arrive in the order they were sent, so this one would come after anything that got through.
+        session.dispatchCustomEvent(node.id, name: "after-helpers", detail: [:])
+        #expect(await waitUntil { !host.recordedInputs.isEmpty } == true)
+        #expect(recordedEvents() == ["after-helpers"])
         #expect(host.recordedNavigations.isEmpty)
 
-        // 2. Live macOS NSHostingView mount proves onAppear & task fire when live and are suppressed when frozen.
-        #if os(macOS)
-        await TestGlobalStateGate.withMainHostWindowIsolation {
-            @MainActor
-            func mountAndPump(isFrozen: Bool) async {
-                let hosting = NSHostingView(
-                    rootView: NodeView(node: node)
-                        .environment(engine)
-                        .environment(engine.modifierParser)
-                        .environment(session)
-                        .environment(\.fyreContext, isFrozen ? frozenContext : liveContext)
-                        .environment(\.fyreIsFrozenSnapshot, isFrozen)
-                        .frame(width: 200, height: 120)
-                )
-                let window = NSWindow(
-                    contentRect: NSRect(x: -2000, y: -2000, width: 200, height: 120),
-                    styleMask: [.titled],
-                    backing: .buffered,
-                    defer: false
-                )
-                window.contentView = hosting
-                window.makeKeyAndOrderFront(nil)
-                window.displayIfNeeded()
-                hosting.layoutSubtreeIfNeeded()
-                func spinOnce() {
-                    RunLoop.main.run(until: Date().addingTimeInterval(0.01))
-                }
-                for _ in 0..<15 {
-                    spinOnce()
-                    await Task.yield()
-                }
-                window.orderOut(nil)
-                window.contentView = nil
-            }
+        // 2. A live mount proves onAppear & task fire when live and are suppressed when frozen.
+        let size = CGSize(width: 200, height: 120)
+        let page = NodeView(node: node)
+            .environment(engine)
+            .environment(engine.modifierParser)
+            .environment(session)
+            .frame(width: size.width, height: size.height)
 
-            await mountAndPump(isFrozen: true)
-            #expect(host.recordedInputs.isEmpty, "Frozen snapshot must suppress onAppear/task dispatches")
-
-            await mountAndPump(isFrozen: false)
-            let customEventNames = host.recordedInputs.compactMap { recorded -> String? in
-                if case .customEvent(_, let name, _) = recorded.event {
-                    return name
-                }
-                return nil
-            }
-            #expect(customEventNames.contains("appeared"))
-            #expect(customEventNames.contains("loadTask"))
+        let frozenPage = page
+            .environment(\.fyreContext, frozenContext)
+            .environment(\.fyreIsFrozenSnapshot, true)
+        await renderHostedView(frozenPage, size: size) {
+            // A `.task` starts one turn after its view has appeared.
+            await Task.yield()
+            session.dispatchCustomEvent(node.id, name: "after-frozen", detail: [:])
+            #expect(await waitUntil { recordedEvents().last == "after-frozen" } == true)
+            #expect(
+                recordedEvents() == ["after-helpers", "after-frozen"],
+                "Frozen snapshot must suppress onAppear/task dispatches"
+            )
         }
-        #endif
+
+        let livePage = page
+            .environment(\.fyreContext, liveContext)
+            .environment(\.fyreIsFrozenSnapshot, false)
+        await renderHostedView(livePage, size: size) {
+            #expect(await waitUntil { recordedEvents().count == 4 } == true)
+            #expect(Set(recordedEvents().suffix(2)) == ["appeared", "loadTask"])
+        }
 
         await engine.shutdown()
     }
@@ -1421,8 +1359,6 @@ struct ModifiersAndViewsTests {
         #expect(emptyParsed.modifiers.isEmpty)
         #expect(!emptyParsed.hasIssues)
 
-        let clock = ContinuousClock()
-        let start = clock.now
         var totalEvaluations = 0
 
         for name in modifierNames {
@@ -1442,6 +1378,9 @@ struct ModifiersAndViewsTests {
             ]
 
             for payload in payloads {
+                let time = processorTime { _ = parser.parse(payload) }
+                #expect(time < .milliseconds(500), "Parser stalled on '\(payload)' (\(time))")
+
                 let parsed = parser.parse(payload)
                 totalEvaluations += 1
 
@@ -1456,9 +1395,7 @@ struct ModifiersAndViewsTests {
             }
         }
 
-        let elapsed = start.duration(to: clock.now)
         #expect(totalEvaluations == modifierNames.count * 10)
-        #expect(elapsed < .seconds(30), "All-modifier fuzz sweep took too long (\(elapsed))")
     }
 
     // MARK: - Multi-Arg foregroundStyle on <Text> & Modern Modifier Floor

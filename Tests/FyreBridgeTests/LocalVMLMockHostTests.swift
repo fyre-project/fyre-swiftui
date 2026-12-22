@@ -655,7 +655,7 @@ struct LocalVMLMockHostTests {
         // Arm the slow reload barrier and start reload concurrently.
         shouldBlockSlow.withLock { $0 = true }
         let reloadTask = Task.detached {
-            await raceHost.reload(tabID: tabID)
+            await onOwnThread { await raceHost.reload(tabID: tabID) }
         }
 
         // Wait until reload is inside the slow dynamic route handler, then goBack to /home.
@@ -1321,7 +1321,7 @@ struct LocalVMLMockHostTests {
 
         let tabID = try await host.createTab(initialURL: homeURL, geometry: GeometrySnapshot())
         let slowOKTask = Task.detached {
-            await host.navigate(tabID: tabID, url: slowOKURL)
+            await onOwnThread { await host.navigate(tabID: tabID, url: slowOKURL) }
         }
         var okIter = enteredOKStream.makeAsyncIterator()
         _ = await okIter.next()
@@ -1350,7 +1350,7 @@ struct LocalVMLMockHostTests {
         }
 
         let slowBadTask = Task.detached {
-            await host.navigate(tabID: tabID, url: slowBadURL)
+            await onOwnThread { await host.navigate(tabID: tabID, url: slowBadURL) }
         }
         var badIter = enteredBadStream.makeAsyncIterator()
         _ = await badIter.next()
@@ -1466,7 +1466,7 @@ struct LocalVMLMockHostTests {
         let purgeDelegate = LocalQueuePurgeDelegate(host: purgeHost, tabA: tabA, tabB: tabB)
         purgeHost.delegate = purgeDelegate
 
-        purgeHost.emitOps(tabID: tabA, ops: [.setFocus(nodeID: 1)])
+        await onOwnThread { purgeHost.emitOps(tabID: tabA, ops: [.setFocus(nodeID: 1)]) }
         let delivered = purgeDelegate.delivered
         #expect(delivered.count == 2)
         #expect(delivered[0].0 == tabA && delivered[0].1 == 1)
@@ -1490,7 +1490,7 @@ struct LocalVMLMockHostTests {
         host.onInput { _, _, _ in
             secondInputCalled.withLock { $0 = true }
         }
-        await host.dispatchInput(tabID: tabID, event: .activate(nodeID: 1))
+        await onOwnThread { await host.dispatchInput(tabID: tabID, event: .activate(nodeID: 1)) }
         #expect(secondInputCalled.withLock { $0 } == false)
 
         // emitDialog on closed tab is ignored.
@@ -1509,7 +1509,7 @@ struct LocalVMLMockHostTests {
         host.onDialogResponse { _, _, _ in
             secondDialogCalled.withLock { $0 = true }
         }
-        await host.respondToDialog(requestID: 91, response: .accepted(text: nil))
+        await onOwnThread { await host.respondToDialog(requestID: 91, response: .accepted(text: nil)) }
         #expect(secondDialogCalled.withLock { $0 } == false)
         #expect(host.isShutdown == true)
 
@@ -1683,6 +1683,7 @@ struct LocalVMLMockHostTests {
     }
 
     @Test("FyreClientProfile.detectedTargetPlatform never blocks on DispatchQueue.main.sync from off-main threads")
+    @MainActor
     func detectedTargetPlatformIsDeadlockFreeOffMainThread() {
         let sem = DispatchSemaphore(value: 0)
         final class PlatformBox: @unchecked Sendable {
@@ -1693,7 +1694,7 @@ struct LocalVMLMockHostTests {
             box.value = FyreClientProfile.detectedTargetPlatform()
             sem.signal()
         }
-        let waitResult = sem.wait(timeout: .now() + .seconds(2))
+        let waitResult = sem.wait(timeout: .now() + .seconds(30))
         #expect(waitResult == .success)
         #expect(box.value != nil)
     }

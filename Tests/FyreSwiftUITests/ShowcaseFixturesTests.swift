@@ -1,16 +1,12 @@
 import Foundation
 import SwiftUI
-#if os(macOS)
-import AppKit
-#elseif canImport(UIKit)
-import UIKit
-#endif
 import Testing
 import FyreBridge
 import FyreShowcaseKit
 @testable import FyreSwiftUI
+import FyreTestSupport
 
-@Suite("Fyre Showcase Fixtures & Controller")
+@Suite("Fyre Showcase Fixtures & Controller", .oneAtATime)
 @MainActor
 struct ShowcaseFixturesTests {
 
@@ -49,213 +45,175 @@ struct ShowcaseFixturesTests {
 
     @Test("All clean showcase VML documents (iOS/macOS, watchOS, tvOS) parse strictly with registered tags, zero unresolved modifiers, and zero FYRE-MOD-003 ordering violations")
     func allCleanShowcaseDocumentsParseWithZeroModifierIssues() async throws {
-        try await TestGlobalStateGate.withDiagnosticsIsolation {
-            let registry = FyreElementRegistry.standard()
-            let parser = ModifierParser(registry: registry)
+        let registry = FyreElementRegistry.standard()
+        let parser = ModifierParser(registry: registry)
 
-            var mod003Events: [FyreDiagnosticEvent] = []
-            let token = FyreDiagnostics.addObserver { event in
-                if event.code == "FYRE-MOD-003" {
-                    mod003Events.append(event)
-                }
+        var mod003Events: [FyreDiagnosticEvent] = []
+        let token = FyreDiagnostics.addObserver { event in
+            if event.code == "FYRE-MOD-003" {
+                mod003Events.append(event)
             }
-            defer {
-                FyreDiagnostics.removeObserver(token)
-            }
+        }
+        defer {
+            FyreDiagnostics.removeObserver(token)
+        }
 
-            #if os(iOS) || os(macOS) || os(visionOS)
-            let validateDefaultDocs = true
-            let validateWatchDocs = true
-            let validateTVDocs = true
-            #elseif os(tvOS)
-            // Default iOS/macOS fixtures use `badge(...)` (unavailable on tvOS); watchOS fixtures target watchOS controls.
-            let validateDefaultDocs = false
-            let validateWatchDocs = false
-            let validateTVDocs = true
-            #elseif os(watchOS)
-            // Default and tvOS fixtures use `badge(...)` / `pickerStyle(.menu)` / `pickerStyle(.segmented)` (unavailable on watchOS).
-            let validateDefaultDocs = false
-            let validateWatchDocs = true
-            let validateTVDocs = false
-            #else
-            let validateDefaultDocs = true
-            let validateWatchDocs = true
-            let validateTVDocs = true
-            #endif
+        #if os(iOS) || os(macOS) || os(visionOS)
+        let validateDefaultDocs = true
+        let validateWatchDocs = true
+        let validateTVDocs = true
+        #elseif os(tvOS)
+        // Default iOS/macOS fixtures use `badge(...)` (unavailable on tvOS); watchOS fixtures target watchOS controls.
+        let validateDefaultDocs = false
+        let validateWatchDocs = false
+        let validateTVDocs = true
+        #elseif os(watchOS)
+        // Default and tvOS fixtures use `badge(...)` / `pickerStyle(.menu)` / `pickerStyle(.segmented)` (unavailable on watchOS).
+        let validateDefaultDocs = false
+        let validateWatchDocs = true
+        let validateTVDocs = false
+        #else
+        let validateDefaultDocs = true
+        let validateWatchDocs = true
+        let validateTVDocs = true
+        #endif
 
-            var documents: [ShowcaseDocumentSpec] = []
-            for (name, vml) in ShowcaseFixtures.allCleanDocuments {
-                documents.append(ShowcaseDocumentSpec(name: name, vml: vml, validateOnCurrentPlatform: validateDefaultDocs))
-            }
-            documents.append(ShowcaseDocumentSpec(
-                name: "collections-shipped",
-                vml: ShowcaseFixtures.collectionsVML(filter: "shipped", selectedRow: "row-table"),
-                validateOnCurrentPlatform: validateDefaultDocs
-            ))
-            documents.append(ShowcaseDocumentSpec(
-                name: "collections-next",
-                vml: ShowcaseFixtures.collectionsVML(filter: "next", selectedRow: nil),
-                validateOnCurrentPlatform: validateDefaultDocs
-            ))
+        var documents: [ShowcaseDocumentSpec] = []
+        for (name, vml) in ShowcaseFixtures.allCleanDocuments {
+            documents.append(ShowcaseDocumentSpec(name: name, vml: vml, validateOnCurrentPlatform: validateDefaultDocs))
+        }
+        documents.append(ShowcaseDocumentSpec(
+            name: "collections-shipped",
+            vml: ShowcaseFixtures.collectionsVML(filter: "shipped", selectedRow: "row-table"),
+            validateOnCurrentPlatform: validateDefaultDocs
+        ))
+        documents.append(ShowcaseDocumentSpec(
+            name: "collections-next",
+            vml: ShowcaseFixtures.collectionsVML(filter: "next", selectedRow: nil),
+            validateOnCurrentPlatform: validateDefaultDocs
+        ))
 
-            for (name, vml) in ShowcaseFixtures.allCleanWatchDocuments {
-                documents.append(ShowcaseDocumentSpec(name: "watch:\(name)", vml: vml, validateOnCurrentPlatform: validateWatchDocs))
-            }
-            documents.append(ShowcaseDocumentSpec(
-                name: "watch:collections-shipped",
-                vml: ShowcaseFixtures.watchCollectionsVML(filter: "shipped", selectedRow: nil),
-                validateOnCurrentPlatform: validateWatchDocs
-            ))
-            documents.append(ShowcaseDocumentSpec(
-                name: "watch:collections-next",
-                vml: ShowcaseFixtures.watchCollectionsVML(filter: "next", selectedRow: nil),
-                validateOnCurrentPlatform: validateWatchDocs
-            ))
+        for (name, vml) in ShowcaseFixtures.allCleanWatchDocuments {
+            documents.append(ShowcaseDocumentSpec(name: "watch:\(name)", vml: vml, validateOnCurrentPlatform: validateWatchDocs))
+        }
+        documents.append(ShowcaseDocumentSpec(
+            name: "watch:collections-shipped",
+            vml: ShowcaseFixtures.watchCollectionsVML(filter: "shipped", selectedRow: nil),
+            validateOnCurrentPlatform: validateWatchDocs
+        ))
+        documents.append(ShowcaseDocumentSpec(
+            name: "watch:collections-next",
+            vml: ShowcaseFixtures.watchCollectionsVML(filter: "next", selectedRow: nil),
+            validateOnCurrentPlatform: validateWatchDocs
+        ))
 
-            for (name, vml) in ShowcaseFixtures.allCleanTVDocuments {
-                documents.append(ShowcaseDocumentSpec(name: "tv:\(name)", vml: vml, validateOnCurrentPlatform: validateTVDocs))
-            }
-            documents.append(ShowcaseDocumentSpec(
-                name: "tv:collections-shipped",
-                vml: ShowcaseFixtures.tvCollectionsVML(filter: "shipped", selectedRow: "row-table"),
-                validateOnCurrentPlatform: validateTVDocs
-            ))
-            documents.append(ShowcaseDocumentSpec(
-                name: "tv:collections-next",
-                vml: ShowcaseFixtures.tvCollectionsVML(filter: "next", selectedRow: nil),
-                validateOnCurrentPlatform: validateTVDocs
-            ))
+        for (name, vml) in ShowcaseFixtures.allCleanTVDocuments {
+            documents.append(ShowcaseDocumentSpec(name: "tv:\(name)", vml: vml, validateOnCurrentPlatform: validateTVDocs))
+        }
+        documents.append(ShowcaseDocumentSpec(
+            name: "tv:collections-shipped",
+            vml: ShowcaseFixtures.tvCollectionsVML(filter: "shipped", selectedRow: "row-table"),
+            validateOnCurrentPlatform: validateTVDocs
+        ))
+        documents.append(ShowcaseDocumentSpec(
+            name: "tv:collections-next",
+            vml: ShowcaseFixtures.tvCollectionsVML(filter: "next", selectedRow: nil),
+            validateOnCurrentPlatform: validateTVDocs
+        ))
 
-            var exercisedTextCount = 0
-            var exercisedImageCount = 0
-            var exercisedShapeCount = 0
+        var exercisedTextCount = 0
+        var exercisedImageCount = 0
+        var exercisedShapeCount = 0
 
-            for doc in documents {
-                var nextID: FyreNodeID = 1
-                let root = try LocalVMLParser.parse(doc.vml, startingNodeID: &nextID)
-                var visitedElements = 0
-                var visitedStyles = 0
+        for doc in documents {
+            var nextID: FyreNodeID = 1
+            let root = try LocalVMLParser.parse(doc.vml, startingNodeID: &nextID)
+            var visitedElements = 0
+            var visitedStyles = 0
 
-                @MainActor
-                func walk(_ node: FyreSubtreeNode) {
-                    if node.kind == .element {
-                        visitedElements += 1
-                        if doc.validateOnCurrentPlatform && !Self.containerChildTags.contains(node.tagName) {
+            @MainActor
+            func walk(_ node: FyreSubtreeNode) {
+                if node.kind == .element {
+                    visitedElements += 1
+                    if doc.validateOnCurrentPlatform && !Self.containerChildTags.contains(node.tagName) {
+                        #expect(
+                            registry.hasView(for: node.tagName),
+                            "Document '\(doc.name)' uses unregistered tag <\(node.tagName)>"
+                        )
+                    }
+                    if let style = node.attributes["style"], !style.isEmpty {
+                        visitedStyles += 1
+                        if doc.validateOnCurrentPlatform {
+                            let parsed = parser.parse(style)
                             #expect(
-                                registry.hasView(for: node.tagName),
-                                "Document '\(doc.name)' uses unregistered tag <\(node.tagName)>"
+                                parsed.issues.isEmpty,
+                                "Document '\(doc.name)' <\(node.tagName)> has modifier issues for style \"\(style)\": \(parsed.issues)"
                             )
-                        }
-                        if let style = node.attributes["style"], !style.isEmpty {
-                            visitedStyles += 1
-                            if doc.validateOnCurrentPlatform {
-                                let parsed = parser.parse(style)
-                                #expect(
-                                    parsed.issues.isEmpty,
-                                    "Document '\(doc.name)' <\(node.tagName)> has modifier issues for style \"\(style)\": \(parsed.issues)"
-                                )
 
-                                // Exercise context-specific modifier application to catch FYRE-MOD-003 ordering violations.
-                                switch node.tagName {
-                                case "Text":
-                                    exercisedTextCount += 1
-                                    _ = parsed.applyToText(SwiftUI.Text(""))
-                                case "Image", "AsyncImage":
-                                    exercisedImageCount += 1
-                                    _ = parsed.applyToImage(SwiftUI.Image(systemName: "star"))
-                                case let tag where Self.shapeTags.contains(tag):
-                                    exercisedShapeCount += 1
-                                    _ = parsed.applyToShape(SwiftUI.Rectangle())
-                                default:
-                                    #expect(
-                                        parsed.viewContextDropIssues.isEmpty,
-                                        "Document '\(doc.name)' <\(node.tagName)> dropped context-only modifiers for style \"\(style)\": \(parsed.viewContextDropIssues)"
-                                    )
-                                    _ = parsed.allAsViewModifiers
-                                }
+                            // Exercise context-specific modifier application to catch FYRE-MOD-003 ordering violations.
+                            switch node.tagName {
+                            case "Text":
+                                exercisedTextCount += 1
+                                _ = parsed.applyToText(SwiftUI.Text(""))
+                            case "Image", "AsyncImage":
+                                exercisedImageCount += 1
+                                _ = parsed.applyToImage(SwiftUI.Image(systemName: "star"))
+                            case let tag where Self.shapeTags.contains(tag):
+                                exercisedShapeCount += 1
+                                _ = parsed.applyToShape(SwiftUI.Rectangle())
+                            default:
+                                #expect(
+                                    parsed.viewContextDropIssues.isEmpty,
+                                    "Document '\(doc.name)' <\(node.tagName)> dropped context-only modifiers for style \"\(style)\": \(parsed.viewContextDropIssues)"
+                                )
+                                _ = parsed.allAsViewModifiers
                             }
                         }
                     }
-                    for child in node.children {
-                        walk(child)
-                    }
                 }
-
-                walk(root)
-                #expect(visitedElements > 0, "Document '\(doc.name)' had no element nodes")
-                #expect(visitedStyles > 0, "Document '\(doc.name)' had no style attributes")
+                for child in node.children {
+                    walk(child)
+                }
             }
 
-            // Flush deferred MainActor FYRE-MOD-003 observer notifications.
-            await Task.yield()
-            await Task.yield()
-
-            #expect(exercisedTextCount > 0)
-            #expect(exercisedImageCount > 0)
-            #expect(exercisedShapeCount > 0)
-            #expect(
-                mod003Events.isEmpty,
-                "Clean showcase fixtures emitted FYRE-MOD-003 ordering/compatibility diagnostics: \(mod003Events.map(\.compactDescription))"
-            )
+            walk(root)
+            #expect(visitedElements > 0, "Document '\(doc.name)' had no element nodes")
+            #expect(visitedStyles > 0, "Document '\(doc.name)' had no style attributes")
         }
+
+        // Flush deferred MainActor FYRE-MOD-003 observer notifications.
+        await Task.yield()
+        await Task.yield()
+
+        #expect(exercisedTextCount > 0)
+        #expect(exercisedImageCount > 0)
+        #expect(exercisedShapeCount > 0)
+        #expect(
+            mod003Events.isEmpty,
+            "Clean showcase fixtures emitted FYRE-MOD-003 ordering/compatibility diagnostics: \(mod003Events.map(\.compactDescription))"
+        )
     }
 
     @Test("All showcase screens open, render in live hosting container, and emit zero diagnostics")
     func allShowcaseScreensRenderCleanly() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            try await TestGlobalStateGate.withDiagnosticsIsolation {
-                let controller = ShowcaseController()
-                await controller.ensureStartedAndOpenAll()
+        let controller = ShowcaseController()
+        await controller.ensureStartedAndOpenAll()
 
-                #expect(controller.startupError == nil)
-                #expect(controller.sessionsByRoute.count == ShowcaseRoute.allCases.count)
+        #expect(controller.startupError == nil)
+        #expect(controller.sessionsByRoute.count == ShowcaseRoute.allCases.count)
 
-                #if os(macOS)
-                _ = NSApplication.shared
-                let window = NSWindow(
-                    contentRect: NSRect(x: 0, y: 0, width: 640, height: 820),
-                    styleMask: [.titled, .closable, .resizable],
-                    backing: .buffered,
-                    defer: false
-                )
-                defer { window.orderOut(nil) }
-                #endif
+        for route in ShowcaseRoute.allCases {
+            let session = try #require(controller.sessionsByRoute[route], "Missing session for \(route.rawValue)")
+            #expect(session.store.root != nil, "Missing root node for \(route.rawValue)")
 
-                for route in ShowcaseRoute.allCases {
-                    let session = try #require(controller.sessionsByRoute[route], "Missing session for \(route.rawValue)")
-                    #expect(session.store.root != nil, "Missing root node for \(route.rawValue)")
-
-                    let view = FyreView(session: session)
-                        .environment(controller.engine)
-                        .environment(controller.engine.modifierParser)
-                        .environment(\.fyreContext, FyreRenderContext(session: session, engine: controller.engine))
-                        .frame(width: 600, height: 780)
-
-                    #if os(macOS)
-                    let hosting = NSHostingView(rootView: view)
-                    hosting.frame = NSRect(x: 0, y: 0, width: 600, height: 780)
-                    window.contentView = hosting
-                    window.layoutIfNeeded()
-                    hosting.layoutSubtreeIfNeeded()
-                    try await Task.sleep(for: .milliseconds(30))
-                    #elseif canImport(UIKit)
-                    let host = UIHostingController(rootView: view)
-                    host.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
-                    host.view.setNeedsLayout()
-                    host.view.layoutIfNeeded()
-                    try await Task.sleep(for: .milliseconds(30))
-                    #endif
-
-                    await Task.yield()
-                    #expect(
-                        session.debugDiagnostics.isEmpty,
-                        "Clean showcase route \(route.rawValue) emitted unexpected diagnostics: \(session.debugDiagnostics.map { "[\($0.code ?? $0.category)] \($0.message)" })"
-                    )
-                }
-
-                await controller.shutdown()
-            }
+            await renderSession(session, controller: controller)
+            #expect(
+                session.debugDiagnostics.isEmpty,
+                "Clean showcase route \(route.rawValue) emitted unexpected diagnostics: \(session.debugDiagnostics.map { "[\($0.code ?? $0.category)] \($0.message)" })"
+            )
         }
+
+        await controller.shutdown()
     }
 
     @Test("Interactive showcase inputs update counter, indicators, graphics, media, resiliency lab, and benchmark")
@@ -312,42 +270,38 @@ struct ShowcaseFixturesTests {
 
     @Test("Resiliency Lab btn-lab-nan emits FYRE-ATTR-001 and Retry reload clears stale VML override")
     func resiliencyLabNaNEmitsAttr001Diagnostic() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            try await TestGlobalStateGate.withDiagnosticsIsolation {
-                let controller = ShowcaseController()
-                await controller.ensureStartedAndOpen(.resiliencyLab)
+        let controller = ShowcaseController()
+        await controller.ensureStartedAndOpen(.resiliencyLab)
 
-                let labSession = try #require(controller.sessionsByRoute[.resiliencyLab])
-                let labRoot = try #require(controller.host.currentRoot(for: labSession.id))
-                let nanBtn = try #require(ShowcaseFixtures.findElement(withElementID: "btn-lab-nan", in: labRoot))
-                labSession.activate(nanBtn.id)
+        let labSession = try #require(controller.sessionsByRoute[.resiliencyLab])
+        let labRoot = try #require(controller.host.currentRoot(for: labSession.id))
+        let nanBtn = try #require(ShowcaseFixtures.findElement(withElementID: "btn-lab-nan", in: labRoot))
+        labSession.activate(nanBtn.id)
 
-                try await waitUntil {
-                    labSession.store.root.flatMap { Self.findText(elementID: "lab-sandbox-scenario", in: $0) } == "scenario: nan"
-                }
-                #expect(controller.vmlSource(for: .resiliencyLab).contains("NaN"))
-
-                try await renderSession(labSession, controller: controller)
-                try await waitUntil {
-                    labSession.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" }
-                }
-                #expect(
-                    labSession.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" },
-                    "Expected FYRE-ATTR-001 from btn-lab-nan, got: \(labSession.debugDiagnostics.map { "[\($0.code ?? $0.category)] \($0.message)" })"
-                )
-
-                // Simulating the 404 banner Retry button reloads the static clean route directly on the session;
-                // vmlSource(for:) must drop the stale adversarial override once rootNodeID changes.
-                labSession.reload()
-                try await waitUntil {
-                    labSession.store.root.flatMap { Self.findText(elementID: "lab-sandbox-scenario", in: $0) } == "scenario: clean"
-                }
-                #expect(!controller.vmlSource(for: .resiliencyLab).contains("lab-nan-slider"))
-                #expect(controller.vmlSource(for: .resiliencyLab).contains("Clean Baseline"))
-
-                await controller.shutdown()
-            }
+        try await waitUntil {
+            labSession.store.root.flatMap { Self.findText(elementID: "lab-sandbox-scenario", in: $0) } == "scenario: nan"
         }
+        #expect(controller.vmlSource(for: .resiliencyLab).contains("NaN"))
+
+        await renderSession(labSession, controller: controller)
+        try await waitUntil {
+            labSession.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" }
+        }
+        #expect(
+            labSession.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" },
+            "Expected FYRE-ATTR-001 from btn-lab-nan, got: \(labSession.debugDiagnostics.map { "[\($0.code ?? $0.category)] \($0.message)" })"
+        )
+
+        // Simulating the 404 banner Retry button reloads the static clean route directly on the session;
+        // vmlSource(for:) must drop the stale adversarial override once rootNodeID changes.
+        labSession.reload()
+        try await waitUntil {
+            labSession.store.root.flatMap { Self.findText(elementID: "lab-sandbox-scenario", in: $0) } == "scenario: clean"
+        }
+        #expect(!controller.vmlSource(for: .resiliencyLab).contains("lab-nan-slider"))
+        #expect(controller.vmlSource(for: .resiliencyLab).contains("Clean Baseline"))
+
+        await controller.shutdown()
     }
 
     @Test("Forms, Buttons/Menus, and Indicators controls synchronize state end-to-end")
@@ -738,84 +692,44 @@ struct ShowcaseFixturesTests {
 
     @Test("ShowcaseRootView mounts, renders active route cleanly, and switches routes without diagnostics")
     func showcaseRootViewSmokeRendering() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            try await TestGlobalStateGate.withDiagnosticsIsolation {
-                let controller = ShowcaseController()
-                controller.selectedRoute = .counter
-                await controller.ensureStartedAndOpenActive()
+        let controller = ShowcaseController()
+        controller.selectedRoute = .counter
+        await controller.ensureStartedAndOpenActive()
 
-                let rootView = ShowcaseRootView(controller: controller)
-                    .frame(width: 960, height: 700)
+        let window = HostedWindow(
+            ShowcaseRootView(controller: controller)
+                .frame(width: 960, height: 700),
+            size: CGSize(width: 960, height: 700)
+        )
+        defer { window.close() }
+        try await waitUntil { window.hasAppeared }
 
-                #if os(macOS)
-                let app = NSApplication.shared
-                app.setActivationPolicy(.accessory)
-                app.finishLaunching()
-                let window = NSWindow(
-                    contentRect: NSRect(x: -2000, y: -2000, width: 960, height: 700),
-                    styleMask: [.titled, .closable, .resizable],
-                    backing: .buffered,
-                    defer: false
-                )
-                let hosting = NSHostingView(rootView: rootView)
-                hosting.frame = NSRect(x: 0, y: 0, width: 960, height: 700)
-                window.contentView = hosting
-                window.makeKeyAndOrderFront(nil)
-                window.displayIfNeeded()
-                hosting.layoutSubtreeIfNeeded()
-                for _ in 0..<10 {
-                    pumpMainRunLoop(seconds: 0.015)
-                    try? await Task.sleep(for: .milliseconds(15))
-                }
-                #elseif canImport(UIKit)
-                let host = UIHostingController(rootView: rootView)
-                host.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
-                host.view.setNeedsLayout()
-                host.view.layoutIfNeeded()
-                try await Task.sleep(for: .milliseconds(50))
-                #else
-                let renderer = ImageRenderer(content: rootView)
-                #expect(renderer.cgImage != nil)
-                #endif
+        let activeSession = try #require(controller.activeSession)
+        #expect(controller.startupError == nil)
+        #expect(activeSession.store.root != nil)
+        // Only the active route opens at startup — never eagerly pre-open unvisited routes.
+        #expect(controller.sessionsByRoute.count == 1)
+        #expect(controller.displayedRoute == .counter)
+        #expect(controller.displayedSession === activeSession)
+        #expect(
+            activeSession.debugDiagnostics.isEmpty,
+            "ShowcaseRootView emitted diagnostics: \(activeSession.debugDiagnostics.map(\.message))"
+        )
 
-                let activeSession = try #require(controller.activeSession)
-                #expect(controller.startupError == nil)
-                #expect(activeSession.store.root != nil)
-                // Only the active route opens at startup — never eagerly pre-open unvisited routes.
-                #expect(controller.sessionsByRoute.count == 1)
-                #expect(controller.displayedRoute == .counter)
-                #expect(controller.displayedSession === activeSession)
-                #expect(
-                    activeSession.debugDiagnostics.isEmpty,
-                    "ShowcaseRootView emitted diagnostics: \(activeSession.debugDiagnostics.map(\.message))"
-                )
-
-                // Switch active route on demand: displayedSession retains the previous session
-                // synchronously (zero blank/spinner frame) until the new route commits.
-                controller.selectRoute(.typography)
-                #expect(controller.selectedRoute == .typography)
-                #expect(controller.displayedSession === activeSession)
-                #if os(macOS)
-                for _ in 0..<12 {
-                    pumpMainRunLoop(seconds: 0.015)
-                    try? await Task.sleep(for: .milliseconds(15))
-                }
-                #endif
-                try await waitUntil {
-                    controller.sessionsByRoute[.typography]?.store.root != nil
-                }
-                #expect(controller.sessionsByRoute.count == 2)
-                #expect(controller.displayedRoute == .typography)
-                #expect(controller.displayedSession === controller.sessionsByRoute[.typography])
-                #expect(controller.sessionsByRoute[.typography]?.debugDiagnostics.isEmpty == true)
-
-                #if os(macOS)
-                window.contentView = nil
-                window.orderOut(nil)
-                #endif
-                await controller.shutdown()
-            }
+        // Switch active route on demand: displayedSession retains the previous session
+        // synchronously (zero blank/spinner frame) until the new route commits.
+        controller.selectRoute(.typography)
+        #expect(controller.selectedRoute == .typography)
+        #expect(controller.displayedSession === activeSession)
+        try await waitUntil {
+            (controller.sessionsByRoute[.typography]?.geometry.trackedNodeCount ?? 0) > 0
         }
+        #expect(controller.sessionsByRoute.count == 2)
+        #expect(controller.displayedRoute == .typography)
+        #expect(controller.displayedSession === controller.sessionsByRoute[.typography])
+        #expect(controller.sessionsByRoute[.typography]?.debugDiagnostics.isEmpty == true)
+
+        await controller.shutdown()
     }
 
     @Test("Lifecycle & PWA showcase exercises Tier 1 remote <head>, offline PWA cache, HTTP 503, Tier 3 cold offline install, and auto-online restore")
@@ -929,201 +843,176 @@ struct ShowcaseFixturesTests {
 
     @Test("View Style Sheets (VSS) showcase resolves real .vss stylesheets and applies incremental interned updates with zero diagnostics")
     func vssStylesheetsShowcaseWorksEndToEnd() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            try await TestGlobalStateGate.withDiagnosticsIsolation {
-                let controller = ShowcaseController()
-                controller.selectRoute(.vssStylesheets)
-                await controller.ensureStartedAndOpen(.vssStylesheets)
+        let controller = ShowcaseController()
+        controller.selectRoute(.vssStylesheets)
+        await controller.ensureStartedAndOpen(.vssStylesheets)
 
-                let session = try #require(controller.sessionsByRoute[.vssStylesheets])
-                let initialRoot = try #require(session.store.root)
-                let initialRootID = initialRoot.id
+        let session = try #require(controller.sessionsByRoute[.vssStylesheets])
+        let initialRoot = try #require(session.store.root)
+        let initialRootID = initialRoot.id
 
-                // Initial VSS resolution populates non-nil resolvedStyleStatements across styled nodes.
-                let liveCard = try #require(Self.findNode(elementID: "vss-live-card", in: initialRoot))
-                let initialCardStyles = try #require(liveCard.resolvedStyleStatements)
-                #expect(initialCardStyles.contains("padding(16)"))
-                #expect(initialCardStyles.contains { $0.contains("cornerRadius: 16") })
-                #expect(initialCardStyles.contains { $0.contains("#4f46e5") })
+        // Initial VSS resolution populates non-nil resolvedStyleStatements across styled nodes.
+        let liveCard = try #require(Self.findNode(elementID: "vss-live-card", in: initialRoot))
+        let initialCardStyles = try #require(liveCard.resolvedStyleStatements)
+        #expect(initialCardStyles.contains("padding(16)"))
+        #expect(initialCardStyles.contains { $0.contains("cornerRadius: 16") })
+        #expect(initialCardStyles.contains { $0.contains("#4f46e5") })
 
-                let headingNode = try #require(Self.findNode(elementID: "vss-live-heading", in: initialRoot))
-                let headingStyles = try #require(headingNode.resolvedStyleStatements)
-                #expect(headingStyles.contains { $0.contains("VSSEditorial") })
-                #expect(headingStyles.contains { $0.contains("#4f46e5") })
+        let headingNode = try #require(Self.findNode(elementID: "vss-live-heading", in: initialRoot))
+        let headingStyles = try #require(headingNode.resolvedStyleStatements)
+        #expect(headingStyles.contains { $0.contains("VSSEditorial") })
+        #expect(headingStyles.contains { $0.contains("#4f46e5") })
 
-                let inlineBadge = try #require(Self.findNode(elementID: "vss-inline-badge", in: initialRoot))
-                let inlineBadgeStyles = try #require(inlineBadge.resolvedStyleStatements)
-                #expect(inlineBadgeStyles.contains { $0.contains("#4f46e5") && $0.contains(".capsule") })
+        let inlineBadge = try #require(Self.findNode(elementID: "vss-inline-badge", in: initialRoot))
+        let inlineBadgeStyles = try #require(inlineBadge.resolvedStyleStatements)
+        #expect(inlineBadgeStyles.contains { $0.contains("#4f46e5") && $0.contains(".capsule") })
 
-                let mergedDemo = try #require(Self.findNode(elementID: "vss-merged-demo", in: initialRoot))
-                let mergedStyles = try #require(mergedDemo.resolvedStyleStatements)
-                #expect(mergedStyles.contains("padding(10)"))
-                #expect(mergedStyles.contains("bold()"))
-                #expect(mergedStyles.contains("italic()"))
+        let mergedDemo = try #require(Self.findNode(elementID: "vss-merged-demo", in: initialRoot))
+        let mergedStyles = try #require(mergedDemo.resolvedStyleStatements)
+        #expect(mergedStyles.contains("padding(10)"))
+        #expect(mergedStyles.contains("bold()"))
+        #expect(mergedStyles.contains("italic()"))
 
-                let glassCard = try #require(Self.findNode(elementID: "vss-glass-card", in: initialRoot))
-                let glassStyles = try #require(glassCard.resolvedStyleStatements)
-                #expect(glassStyles.contains { $0.contains("glassEffect(") || $0.contains(".regularMaterial") })
+        let glassCard = try #require(Self.findNode(elementID: "vss-glass-card", in: initialRoot))
+        let glassStyles = try #require(glassCard.resolvedStyleStatements)
+        #expect(glassStyles.contains { $0.contains("glassEffect(") || $0.contains(".regularMaterial") })
 
-                // Initial render emits zero warning/error diagnostics.
-                try await renderSession(session, controller: controller)
-                #expect(
-                    session.debugDiagnostics.isEmpty,
-                    "VSS showcase initial render emitted diagnostics: \(session.debugDiagnostics.map { "[\($0.code ?? $0.category)] \($0.message)" })"
-                )
+        // Initial render emits zero warning/error diagnostics.
+        await renderSession(session, controller: controller)
+        #expect(
+            session.debugDiagnostics.isEmpty,
+            "VSS showcase initial render emitted diagnostics: \(session.debugDiagnostics.map { "[\($0.code ?? $0.category)] \($0.message)" })"
+        )
 
-                let hostRoot = try #require(controller.host.currentRoot(for: session.id))
-                let compactBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-toggle-compact", in: hostRoot))
-                let highlightBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-toggle-highlight", in: hostRoot))
-                let resetBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-toggle-reset", in: hostRoot))
-                let themeBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-cycle-theme", in: hostRoot))
-                let padBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-cycle-pad", in: hostRoot))
+        let hostRoot = try #require(controller.host.currentRoot(for: session.id))
+        let compactBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-toggle-compact", in: hostRoot))
+        let highlightBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-toggle-highlight", in: hostRoot))
+        let resetBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-toggle-reset", in: hostRoot))
+        let themeBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-cycle-theme", in: hostRoot))
+        let padBtn = try #require(ShowcaseFixtures.findElement(withElementID: "vss-cycle-pad", in: hostRoot))
 
-                // 1. Toggle .compact -> padding(8) and cornerRadius: 10
-                session.activate(compactBtn.id)
-                try await waitUntil {
-                    guard let styles = Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements else {
-                        return false
-                    }
-                    return styles.contains("padding(8)") && styles.contains { $0.contains("cornerRadius: 10") }
-                }
-                #expect(session.store.root?.id == initialRootID)
-
-                // 2. Toggle .highlighted -> adds overlay(...)
-                session.activate(highlightBtn.id)
-                try await waitUntil {
-                    Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements?
-                        .contains { $0.hasPrefix("overlay(") } == true
-                }
-                #expect(session.store.root?.id == initialRootID)
-
-                // 3. Toggle .vss-unstyled -> @layer utilities reset; clears lower layers down to ["padding(10)"]
-                session.activate(resetBtn.id)
-                try await waitUntil {
-                    Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements == ["padding(10)"]
-                }
-                #expect(session.store.root?.id == initialRootID)
-
-                // 4. Cycle theme -> .ocean (#0ea5e9) updates card and inherited inline badge token
-                session.activate(themeBtn.id)
-                try await waitUntil {
-                    let cardHasOcean = Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements?
-                        .contains { $0.contains("#0ea5e9") } == true
-                    let badgeHasOcean = Self.findNode(elementID: "vss-inline-badge", in: initialRoot)?.resolvedStyleStatements?
-                        .contains { $0.contains("#0ea5e9") } == true
-                    return cardHasOcean && badgeHasOcean
-                }
-                #expect(session.store.root?.id == initialRootID)
-
-                // 5. Cycle data-pad -> 16 -> 24 -> 10 via live attr() reactivity
-                session.activate(padBtn.id)
-                try await waitUntil {
-                    Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements?
-                        .contains("padding(24)") == true
-                }
-                session.activate(padBtn.id)
-                try await waitUntil {
-                    Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements?
-                        .contains("padding(10)") == true
-                        && Self.findAttribute(elementID: "vss-live-card", attr: "data-pad", in: initialRoot) == "10"
-                }
-                #expect(session.store.root?.id == initialRootID)
-
-                // Post-interaction render also emits zero diagnostics.
-                try await renderSession(session, controller: controller)
-                #expect(
-                    session.debugDiagnostics.isEmpty,
-                    "VSS showcase emitted diagnostics after interactive mutations: \(session.debugDiagnostics.map { "[\($0.code ?? $0.category)] \($0.message)" })"
-                )
-
-                // Verify shared stylesheet compiles with zero VSS diagnostics and adapts tokens for dark, watchOS, and tvOS.
-                let compiled = LocalVSSEngine.compile(
-                    sources: [
-                        VSSStylesheetSource(
-                            vss: ShowcaseFixtures.vssShowcaseStylesheet,
-                            url: URL(string: ShowcaseFixtures.vssShowcaseStylesheetPath),
-                            contentType: "text/swiftui+vss"
-                        ),
-                    ],
-                    activeDialect: "swiftui",
-                    importLoader: { url in
-                        if url.path == ShowcaseFixtures.vssTokensStylesheetPath {
-                            return .loaded(vss: ShowcaseFixtures.vssTokensStylesheet, contentType: "text/vss")
-                        }
-                        return .failed(message: "Unexpected import \(url.absoluteString)")
-                    }
-                )
-                #expect(compiled.diagnostics.isEmpty, "Unexpected VSS compile diagnostics: \(compiled.diagnostics)")
-                #expect(compiled.fontFaces.contains { $0.payload.descriptor.family == "VSSEditorial" })
-
-                var tvNextID: FyreNodeID = 1
-                let tvRoot = try LocalVMLParser.parse(ShowcaseFixtures.tvVSSStylesheetsVML, startingNodeID: &tvNextID)
-                let tvResolution = LocalVSSEngine.resolve(
-                    root: tvRoot,
-                    compiled: compiled,
-                    profile: FyreClientProfile(target: .tvos, osVersion: "18.0", colorScheme: .dark),
-                    capabilities: controller.engine.registry.makeDialectCapabilities()
-                )
-                #expect(tvResolution.diagnostics.isEmpty, "Unexpected tvOS VSS resolution diagnostics: \(tvResolution.diagnostics)")
-                let tvHeading = try #require(ShowcaseFixtures.findElement(withElementID: "vss-live-heading", in: tvRoot))
-                let tvHeadingStyles = try #require(tvResolution.statementsByNodeID[tvHeading.id] ?? nil)
-                #expect(tvHeadingStyles.contains { $0.contains("size: 34") && $0.contains("VSSEditorial") })
-                #expect(tvHeadingStyles.contains { $0.contains("#818cf8") })
-
-                var watchNextID: FyreNodeID = 1
-                let watchRoot = try LocalVMLParser.parse(ShowcaseFixtures.watchVSSStylesheetsVML, startingNodeID: &watchNextID)
-                let watchResolution = LocalVSSEngine.resolve(
-                    root: watchRoot,
-                    compiled: compiled,
-                    profile: FyreClientProfile(target: .watchos, osVersion: "11.0", colorScheme: .dark),
-                    capabilities: controller.engine.registry.makeDialectCapabilities()
-                )
-                #expect(watchResolution.diagnostics.isEmpty, "Unexpected watchOS VSS resolution diagnostics: \(watchResolution.diagnostics)")
-                let watchHeading = try #require(ShowcaseFixtures.findElement(withElementID: "vss-live-heading", in: watchRoot))
-                let watchHeadingStyles = try #require(watchResolution.statementsByNodeID[watchHeading.id] ?? nil)
-                #expect(watchHeadingStyles.contains { $0.contains("size: 17") && $0.contains("VSSEditorial") })
-
-                await controller.shutdown()
+        // 1. Toggle .compact -> padding(8) and cornerRadius: 10
+        session.activate(compactBtn.id)
+        try await waitUntil {
+            guard let styles = Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements else {
+                return false
             }
+            return styles.contains("padding(8)") && styles.contains { $0.contains("cornerRadius: 10") }
         }
+        #expect(session.store.root?.id == initialRootID)
+
+        // 2. Toggle .highlighted -> adds overlay(...)
+        session.activate(highlightBtn.id)
+        try await waitUntil {
+            Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements?
+                .contains { $0.hasPrefix("overlay(") } == true
+        }
+        #expect(session.store.root?.id == initialRootID)
+
+        // 3. Toggle .vss-unstyled -> @layer utilities reset; clears lower layers down to ["padding(10)"]
+        session.activate(resetBtn.id)
+        try await waitUntil {
+            Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements == ["padding(10)"]
+        }
+        #expect(session.store.root?.id == initialRootID)
+
+        // 4. Cycle theme -> .ocean (#0ea5e9) updates card and inherited inline badge token
+        session.activate(themeBtn.id)
+        try await waitUntil {
+            let cardHasOcean = Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements?
+                .contains { $0.contains("#0ea5e9") } == true
+            let badgeHasOcean = Self.findNode(elementID: "vss-inline-badge", in: initialRoot)?.resolvedStyleStatements?
+                .contains { $0.contains("#0ea5e9") } == true
+            return cardHasOcean && badgeHasOcean
+        }
+        #expect(session.store.root?.id == initialRootID)
+
+        // 5. Cycle data-pad -> 16 -> 24 -> 10 via live attr() reactivity
+        session.activate(padBtn.id)
+        try await waitUntil {
+            Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements?
+                .contains("padding(24)") == true
+        }
+        session.activate(padBtn.id)
+        try await waitUntil {
+            Self.findNode(elementID: "vss-live-card", in: initialRoot)?.resolvedStyleStatements?
+                .contains("padding(10)") == true
+                && Self.findAttribute(elementID: "vss-live-card", attr: "data-pad", in: initialRoot) == "10"
+        }
+        #expect(session.store.root?.id == initialRootID)
+
+        // Post-interaction render also emits zero diagnostics.
+        await renderSession(session, controller: controller)
+        #expect(
+            session.debugDiagnostics.isEmpty,
+            "VSS showcase emitted diagnostics after interactive mutations: \(session.debugDiagnostics.map { "[\($0.code ?? $0.category)] \($0.message)" })"
+        )
+
+        // Verify shared stylesheet compiles with zero VSS diagnostics and adapts tokens for dark, watchOS, and tvOS.
+        let compiled = LocalVSSEngine.compile(
+            sources: [
+                VSSStylesheetSource(
+                    vss: ShowcaseFixtures.vssShowcaseStylesheet,
+                    url: URL(string: ShowcaseFixtures.vssShowcaseStylesheetPath),
+                    contentType: "text/swiftui+vss"
+                ),
+            ],
+            activeDialect: "swiftui",
+            importLoader: { url in
+                if url.path == ShowcaseFixtures.vssTokensStylesheetPath {
+                    return .loaded(vss: ShowcaseFixtures.vssTokensStylesheet, contentType: "text/vss")
+                }
+                return .failed(message: "Unexpected import \(url.absoluteString)")
+            }
+        )
+        #expect(compiled.diagnostics.isEmpty, "Unexpected VSS compile diagnostics: \(compiled.diagnostics)")
+        #expect(compiled.fontFaces.contains { $0.payload.descriptor.family == "VSSEditorial" })
+
+        var tvNextID: FyreNodeID = 1
+        let tvRoot = try LocalVMLParser.parse(ShowcaseFixtures.tvVSSStylesheetsVML, startingNodeID: &tvNextID)
+        let tvResolution = LocalVSSEngine.resolve(
+            root: tvRoot,
+            compiled: compiled,
+            profile: FyreClientProfile(target: .tvos, osVersion: "18.0", colorScheme: .dark),
+            capabilities: controller.engine.registry.makeDialectCapabilities()
+        )
+        #expect(tvResolution.diagnostics.isEmpty, "Unexpected tvOS VSS resolution diagnostics: \(tvResolution.diagnostics)")
+        let tvHeading = try #require(ShowcaseFixtures.findElement(withElementID: "vss-live-heading", in: tvRoot))
+        let tvHeadingStyles = try #require(tvResolution.statementsByNodeID[tvHeading.id] ?? nil)
+        #expect(tvHeadingStyles.contains { $0.contains("size: 34") && $0.contains("VSSEditorial") })
+        #expect(tvHeadingStyles.contains { $0.contains("#818cf8") })
+
+        var watchNextID: FyreNodeID = 1
+        let watchRoot = try LocalVMLParser.parse(ShowcaseFixtures.watchVSSStylesheetsVML, startingNodeID: &watchNextID)
+        let watchResolution = LocalVSSEngine.resolve(
+            root: watchRoot,
+            compiled: compiled,
+            profile: FyreClientProfile(target: .watchos, osVersion: "11.0", colorScheme: .dark),
+            capabilities: controller.engine.registry.makeDialectCapabilities()
+        )
+        #expect(watchResolution.diagnostics.isEmpty, "Unexpected watchOS VSS resolution diagnostics: \(watchResolution.diagnostics)")
+        let watchHeading = try #require(ShowcaseFixtures.findElement(withElementID: "vss-live-heading", in: watchRoot))
+        let watchHeadingStyles = try #require(watchResolution.statementsByNodeID[watchHeading.id] ?? nil)
+        #expect(watchHeadingStyles.contains { $0.contains("size: 17") && $0.contains("VSSEditorial") })
+
+        await controller.shutdown()
     }
 
     // MARK: - Helpers
 
-    private func pumpMainRunLoop(seconds: TimeInterval = 0.015) {
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(seconds))
-    }
-
-    private func renderSession(_ session: FyreTabSession, controller: ShowcaseController) async throws {
-        let view = FyreView(session: session)
-            .environment(controller.engine)
-            .environment(controller.engine.modifierParser)
-            .environment(\.fyreContext, FyreRenderContext(session: session, engine: controller.engine))
-            .frame(width: 600, height: 780)
-
-        #if os(macOS)
-        _ = NSApplication.shared
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 820),
-            styleMask: [.titled, .closable, .resizable],
-            backing: .buffered,
-            defer: false
+    /// Shows `session` in a window until it has settled, and everything it reported is recorded.
+    private func renderSession(_ session: FyreTabSession, controller: ShowcaseController) async {
+        let window = HostedWindow(
+            FyreView(session: session)
+                .environment(controller.engine)
+                .environment(controller.engine.modifierParser)
+                .environment(\.fyreContext, FyreRenderContext(session: session, engine: controller.engine))
+                .frame(width: 600, height: 780),
+            size: CGSize(width: 600, height: 780)
         )
-        defer { window.orderOut(nil) }
-        let hosting = NSHostingView(rootView: view)
-        hosting.frame = NSRect(x: 0, y: 0, width: 600, height: 780)
-        window.contentView = hosting
-        window.layoutIfNeeded()
-        hosting.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(40))
-        #elseif canImport(UIKit)
-        let host = UIHostingController(rootView: view)
-        host.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(40))
-        #endif
-
+        defer { window.close() }
+        let nodesOnScreen = await waitUntilStill { window.hasAppeared ? session.geometry.trackedNodeCount : nil }
+        #expect((nodesOnScreen ?? 0) > 0)
         await Task.yield()
     }
 
@@ -1148,16 +1037,10 @@ struct ShowcaseFixturesTests {
     }
 
     private func waitUntil(
-        timeout: Duration = .seconds(3),
-        condition: @escaping @MainActor () -> Bool
+        sourceLocation: SourceLocation = #_sourceLocation,
+        condition: @MainActor () -> Bool
     ) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while !condition() {
-            if ContinuousClock.now >= deadline {
-                Issue.record("Timed out waiting for condition")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(15))
-        }
+        let isMet = await FyreTestSupport.waitUntil(condition: condition)
+        try #require(isMet, "Timed out waiting for condition", sourceLocation: sourceLocation)
     }
 }

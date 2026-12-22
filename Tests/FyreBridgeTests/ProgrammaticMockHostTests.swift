@@ -660,7 +660,7 @@ struct ProgrammaticMockHostTests {
         let delegate = QueuePurgeDelegate(host: host, tabA: tabA, tabB: tabB)
         host.delegate = delegate
 
-        host.emitOps(tabID: tabA, ops: [.setFocus(nodeID: 1)])
+        await onOwnThread { host.emitOps(tabID: tabA, ops: [.setFocus(nodeID: 1)]) }
 
         let delivered = delegate.delivered
         #expect(delivered.count == 2)

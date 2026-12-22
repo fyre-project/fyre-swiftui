@@ -1,0 +1,52 @@
+/// Waits until `condition` holds, and says whether it did.
+///
+/// Tests wait for something to happen, never for some time to pass: how long the work takes depends
+/// on the machine and on whatever else it is doing. The wait ends as soon as the condition holds. It
+/// gives up only when `timeout` has passed *and* the condition has been checked `minimumChecks` times,
+/// because on a busy machine the time can run out before the awaited work has had a turn.
+///
+/// To show that something does *not* happen, send something else after it through the same queue,
+/// wait for that, and check that nothing came before it.
+@MainActor
+public func waitUntil(
+    timeout: Duration = .seconds(30),
+    minimumChecks: Int = 200,
+    condition: @MainActor () -> Bool
+) async -> Bool {
+    let deadline = ContinuousClock.now.advanced(by: timeout)
+    var checks = 0
+    while !condition() {
+        checks += 1
+        if Task.isCancelled || (checks >= minimumChecks && ContinuousClock.now >= deadline) {
+            return false
+        }
+        // Work that is already queued only needs its turn. Anything slower needs time as well.
+        if checks <= 10 {
+            await Task.yield()
+        } else {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+    return true
+}
+
+/// Waits until `value` has stopped changing, and returns it.
+///
+/// Use it before clicking on something that may still be moving, such as a page that slides in.
+@MainActor
+public func waitUntilStill<Value: Equatable>(
+    timeout: Duration = .seconds(30),
+    _ value: @MainActor () -> Value?
+) async -> Value? {
+    var last: Value?
+    var unchanged = 0
+    let stoppedChanging = await waitUntil(timeout: timeout) {
+        let current = value()
+        unchanged = current != nil && current == last ? unchanged + 1 : 0
+        last = current
+        // The first ten checks come one right after the other. The rest are 5 ms apart, which
+        // leaves time for several frames.
+        return unchanged >= 20
+    }
+    return stoppedChanging ? last : nil
+}
