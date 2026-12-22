@@ -189,7 +189,8 @@ struct TypingTests {
         #expect(page.text == "during")
 
         await page.type("!")
-        #expect(page.text == "during!")
+        // SwiftUI's rich text editor leaves the cursor behind the third letter.
+        #expect(page.text == (control == .richTextEditor ? "dur!ing" : "during!"))
         await page.close()
     }
 
@@ -258,6 +259,28 @@ struct TypingTests {
         await page.close()
     }
 
+    // SwiftUI's rich text editor hands over a word before it is finished.
+    @Test("The rich text editor sends a composition, and an answer leaves it alone")
+    func sendsComposition() async throws {
+        let page = try await Page(.richTextEditor)
+        await page.type("ab")
+
+        await page.compose("か")
+        await page.answer("ab", to: 2)
+        #expect(page.composition == "か")
+        await page.insert("仮")
+        await page.answer("abか", to: 3)
+        #expect(page.text == "ab仮")
+
+        #expect(await page.edits() == [
+            Edit("a", revision: 1),
+            Edit("ab", revision: 2),
+            Edit("abか", revision: 3),
+            Edit("ab仮", revision: 4),
+        ])
+        await page.close()
+    }
+
     @Test("A correction leaves a composition alone", arguments: [TextControl.textField, .textEditor])
     func keepsCompositionWhenCorrected(control: TextControl) async throws {
         let page = try await Page(control)
@@ -287,6 +310,7 @@ enum TextControl: String, CaseIterable {
     case textField = "TextField"
     case secureField = "SecureField"
     case textEditor = "TextEditor"
+    case richTextEditor = "TextEditor rich"
 }
 
 private struct Edit: Equatable {
@@ -317,12 +341,15 @@ private final class Page {
     init(_ control: TextControl, styles: [FyreNodeID: String] = [:], hasFocus: Bool = true) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
-        func element(_ id: FyreNodeID, _ tagName: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
-            FyreSubtreeNode(
+        func element(_ id: FyreNodeID, _ name: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
+            let words = name.split(separator: " ").map(String.init)
+            var attributes = Dictionary(uniqueKeysWithValues: words.dropFirst().map { ($0, "true") })
+            attributes["style"] = styles[id] ?? ""
+            return FyreSubtreeNode(
                 id: id,
                 kind: .element,
-                tagName: tagName,
-                attributes: ["style": styles[id] ?? ""],
+                tagName: words[0],
+                attributes: attributes,
                 children: children
             )
         }
