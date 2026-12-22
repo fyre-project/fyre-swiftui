@@ -67,6 +67,14 @@ struct DrawingTests {
         #expect(try drawing(black: .zero).difference(from: drawing(black: .zero, width: 10)) == .max)
     }
 
+    /// On a slow machine, a window stays empty for a while.
+    @Test func waitsForTheFirstDrawing() async throws {
+        let empty = try drawing(black: .zero)
+        let finished = try drawing(black: CGRect(x: 5, y: 3, width: 4, height: 4))
+        let start = ContinuousClock.now
+        #expect(await settledDrawing { start.duration(to: .now) < .seconds(1) ? empty : finished } == finished)
+    }
+
     @Test func aDifferenceFailsTheTest() async {
         let issues = Mutex<[String]>([])
         await withKnownIssue {
