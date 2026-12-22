@@ -48,7 +48,7 @@ struct LazyHGrid: View {
             spacing: spacing,
             pinnedViews: pinnedViews
         ) {
-            node.childrenViews()
+            FyreRows(parent: node, container: FyreRowContainer(axis: .horizontal))
         }
     }
 }

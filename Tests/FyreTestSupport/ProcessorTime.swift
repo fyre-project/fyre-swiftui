@@ -9,3 +9,11 @@ public func processorTime(of work: () throws -> Void) rethrows -> Duration {
     try work()
     return .nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
 }
+
+/// The processor time `work` uses on the main thread, without the time it waits.
+@MainActor
+public func processorTime(of work: @MainActor () async throws -> Void) async rethrows -> Duration {
+    let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+    try await work()
+    return .nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
+}

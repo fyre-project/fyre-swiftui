@@ -6,23 +6,14 @@
 import Foundation
 import FyreBridge
 import SwiftUI
-import UniformTypeIdentifiers
-
-extension EnvironmentValues {
-    /// Signals `Section` and `Group` inside a selectable `List` to attach string `.tag(...)`
-    /// values to their direct row children so SwiftUI list selection matches VML `tag`/`value`/`id`.
-    @Entry var fyreListTagDirectRows: Bool = false
-}
 
 /// Presents rows of elements, with optional single- or multi-selection synchronized via `FyreTabSession`.
 struct List: View {
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @Environment(\.fyreDynamicListActions) private var dynamicListActions
 
     @State private var localSingleSelection: String?
     @State private var localMultiSelection: Set<String>
@@ -39,10 +30,6 @@ struct List: View {
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
-    }
-
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? activeSession?.engine.modifierParser
     }
 
     private var usesSelection: Bool {
@@ -138,17 +125,7 @@ struct List: View {
                 }
             } else {
                 SwiftUI.List {
-                    FyreDynamicListRows(
-                        ownerNode: node,
-                        items: node.disambiguatedRenderableNonTemplateChildren(),
-                        session: session,
-                        fyreContext: fyreContext,
-                        isFrozenSnapshot: isFrozenSnapshot,
-                        dynamicListActions: dynamicListActions
-                    ) { child in
-                        NodeView(node: child)
-                            .environment(\.fyreListTagDirectRows, false)
-                    }
+                    FyreRows(parent: node, container: FyreRowContainer())
                 }
             }
         }
@@ -189,28 +166,8 @@ struct List: View {
         }
     }
 
-    @ViewBuilder
     private var selectableListRows: some View {
-        FyreDynamicListRows(
-            ownerNode: node,
-            items: node.disambiguatedRenderableNonTemplateChildren(),
-            session: session,
-            fyreContext: fyreContext,
-            isFrozenSnapshot: isFrozenSnapshot,
-            dynamicListActions: dynamicListActions
-        ) { child in
-            if child.kind == .element && (child.tagName == "Section" || child.tagName == "Group") {
-                NodeView(node: child)
-                    .environment(\.fyreListTagDirectRows, true)
-            } else if child.attributeValue(for: "tag") == nil && child.hasExplicitStyleTag(using: activeModifierParser) {
-                NodeView(node: child)
-                    .environment(\.fyreListTagDirectRows, false)
-            } else {
-                NodeView(node: child)
-                    .environment(\.fyreListTagDirectRows, false)
-                    .tag(Self.rowTag(for: child))
-            }
-        }
+        FyreRows(parent: node, container: FyreRowContainer(isSelectable: true))
     }
 
     // MARK: - Selection & Tag Helpers (Shared with Table / Section / Group)
@@ -352,105 +309,5 @@ struct List: View {
             return []
         }
         return [trimmed]
-    }
-}
-
-/// Shared `DynamicViewContent` row builder for `List`, `Section`, and `Group` that applies
-/// `FyreDynamicListActions` (`onDelete`, `onMove`, `onInsert`) targeting `ownerNode.id`
-/// while resetting `\.fyreDynamicListActions` on every rendered child row so actions never
-/// leak into nested lists or sections.
-@MainActor
-struct FyreDynamicListRows<RowContent: View>: View {
-    let ownerNode: FyreNode
-    let items: [FyreNode.DisambiguatedChildNode]
-    let session: FyreTabSession?
-    let fyreContext: FyreRenderContext
-    let isFrozenSnapshot: Bool
-    let dynamicListActions: FyreDynamicListActions
-    @ViewBuilder let rowContent: (FyreNode) -> RowContent
-
-    private var deleteAction: FyreDynamicListActions.DeleteAction? {
-        guard let action = dynamicListActions.onDelete, action.ownerNodeID == ownerNode.id else {
-            return nil
-        }
-        return action
-    }
-
-    private var moveAction: FyreDynamicListActions.MoveAction? {
-        guard let action = dynamicListActions.onMove, action.ownerNodeID == ownerNode.id else {
-            return nil
-        }
-        return action
-    }
-
-    private var insertAction: FyreDynamicListActions.InsertAction? {
-        guard let action = dynamicListActions.onInsert,
-              action.ownerNodeID == ownerNode.id,
-              !action.contentTypes.isEmpty
-        else {
-            return nil
-        }
-        return action
-    }
-
-    private var deleteHandler: ((IndexSet) -> Void)? {
-        guard let deleteAction, !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return nil }
-        return { indexSet in
-            guard !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-            FyreControlHelpers.dispatchCustomEvent(
-                ownerNode,
-                name: deleteAction.eventName,
-                detail: ["indices": Array(indexSet)],
-                session: session,
-                fyreContext: fyreContext,
-                isFrozenSnapshot: isFrozenSnapshot
-            )
-        }
-    }
-
-    private var moveHandler: ((IndexSet, Int) -> Void)? {
-        guard let moveAction, !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return nil }
-        return { source, destination in
-            guard !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-            FyreControlHelpers.dispatchCustomEvent(
-                ownerNode,
-                name: moveAction.eventName,
-                detail: [
-                    "fromOffsets": Array(source),
-                    "toOffset": destination,
-                ],
-                session: session,
-                fyreContext: fyreContext,
-                isFrozenSnapshot: isFrozenSnapshot
-            )
-        }
-    }
-
-    var body: some View {
-        let baseForEach = ForEach(items) { item in
-            rowContent(item.node)
-                .environment(\.fyreDynamicListActions, FyreDynamicListActions())
-        }
-        .onDelete(perform: deleteHandler)
-        .onMove(perform: moveHandler)
-
-        if let insertAction, !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot {
-            baseForEach.onInsert(of: insertAction.contentTypes) { index, providers in
-                guard !ownerNode.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-                FyreControlHelpers.dispatchCustomEvent(
-                    ownerNode,
-                    name: insertAction.eventName,
-                    detail: [
-                        "index": index,
-                        "providerCount": providers.count,
-                    ],
-                    session: session,
-                    fyreContext: fyreContext,
-                    isFrozenSnapshot: isFrozenSnapshot
-                )
-            }
-        } else {
-            baseForEach
-        }
     }
 }

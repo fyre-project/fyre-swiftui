@@ -11,11 +11,9 @@ struct Section: View {
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @Environment(\.fyreListTagDirectRows) private var tagDirectListRows
-    @Environment(\.fyreDynamicListActions) private var dynamicListActions
+    @Environment(\.fyreRowContainer) private var rowContainer
 
     @State private var localExpanded: Bool
     @State private var detachedOverride: DetachedExpandedOverride?
@@ -33,10 +31,6 @@ struct Section: View {
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
-    }
-
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? activeSession?.engine.modifierParser
     }
 
     private var isCollapsible: Bool {
@@ -110,12 +104,12 @@ struct Section: View {
                 sectionContent
                 if hasFooter {
                     node.childrenViews(in: "footer")
-                        .environment(\.fyreListTagDirectRows, false)
+                        .environment(\.fyreRowContainer, nil)
                 }
             } header: {
                 if hasHeader {
                     node.childrenViews(in: "header")
-                        .environment(\.fyreListTagDirectRows, false)
+                        .environment(\.fyreRowContainer, nil)
                 }
             }
         } else if hasHeader && hasFooter {
@@ -123,24 +117,24 @@ struct Section: View {
                 sectionContent
             } header: {
                 node.childrenViews(in: "header")
-                    .environment(\.fyreListTagDirectRows, false)
+                    .environment(\.fyreRowContainer, nil)
             } footer: {
                 node.childrenViews(in: "footer")
-                    .environment(\.fyreListTagDirectRows, false)
+                    .environment(\.fyreRowContainer, nil)
             }
         } else if hasHeader {
             SwiftUI.Section {
                 sectionContent
             } header: {
                 node.childrenViews(in: "header")
-                    .environment(\.fyreListTagDirectRows, false)
+                    .environment(\.fyreRowContainer, nil)
             }
         } else if hasFooter {
             SwiftUI.Section {
                 sectionContent
             } footer: {
                 node.childrenViews(in: "footer")
-                    .environment(\.fyreListTagDirectRows, false)
+                    .environment(\.fyreRowContainer, nil)
             }
         } else {
             SwiftUI.Section {
@@ -149,33 +143,9 @@ struct Section: View {
         }
     }
 
-    @ViewBuilder
     private var sectionContent: some View {
         let children = node.childNodes(in: "content", default: true).filter(\.isRenderableInContainer)
-        FyreDynamicListRows(
-            ownerNode: node,
-            items: FyreNode.disambiguatedChildren(children),
-            session: session,
-            fyreContext: fyreContext,
-            isFrozenSnapshot: isFrozenSnapshot,
-            dynamicListActions: dynamicListActions
-        ) { child in
-            if tagDirectListRows {
-                if child.kind == .element && (child.tagName == "Section" || child.tagName == "Group") {
-                    NodeView(node: child)
-                        .environment(\.fyreListTagDirectRows, true)
-                } else if child.attributeValue(for: "tag") == nil && child.hasExplicitStyleTag(using: activeModifierParser) {
-                    NodeView(node: child)
-                        .environment(\.fyreListTagDirectRows, false)
-                } else {
-                    NodeView(node: child)
-                        .environment(\.fyreListTagDirectRows, false)
-                        .tag(List.rowTag(for: child))
-                }
-            } else {
-                NodeView(node: child)
-            }
-        }
+        return FyreRows(parent: node, items: FyreNode.disambiguatedChildren(children), container: rowContainer)
     }
 
     @MainActor
