@@ -9,11 +9,19 @@ public struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
 
     enum Style: Sendable, Equatable {
         case automatic
+        #if !os(macOS)
         case page(indexDisplayMode: PageIndexDisplayMode?)
+        #endif
+        #if os(watchOS)
+        case carousel
         case verticalPage
+        #else
         case sidebarAdaptable
         case tabBarOnly
+        #endif
+        #if os(macOS)
         case grouped
+        #endif
     }
 
     let style: Style
@@ -41,21 +49,31 @@ public struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
         if syntax.memberName(allowingBases: ["TabViewStyle", "DefaultTabViewStyle", "AutomaticTabViewStyle"]) == "automatic" {
             return .automatic
         }
+        #if !os(macOS)
         if syntax.memberName(allowingBases: ["TabViewStyle", "PageTabViewStyle"]) == "page" {
             return .page(indexDisplayMode: nil)
+        }
+        #endif
+        #if os(watchOS)
+        if syntax.memberName(allowingBases: ["TabViewStyle", "CarouselTabViewStyle"]) == "carousel" {
+            return .carousel
         }
         if syntax.memberName(allowingBases: ["TabViewStyle", "VerticalPageTabViewStyle"]) == "verticalPage" {
             return .verticalPage
         }
+        #else
         if syntax.memberName(allowingBases: ["TabViewStyle", "SidebarAdaptableTabViewStyle"]) == "sidebarAdaptable" {
             return .sidebarAdaptable
         }
         if syntax.memberName(allowingBases: ["TabViewStyle", "TabBarOnlyTabViewStyle"]) == "tabBarOnly" {
             return .tabBarOnly
         }
+        #endif
+        #if os(macOS)
         if syntax.memberName(allowingBases: ["TabViewStyle", "GroupedTabViewStyle"]) == "grouped" {
             return .grouped
         }
+        #endif
         return nil
     }
 
@@ -63,27 +81,37 @@ public struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
         if call.isInitializerCall(for: ["DefaultTabViewStyle", "AutomaticTabViewStyle"], allowImplicitInit: false) {
             return call.arguments.isEmpty ? .automatic : nil
         }
+        #if os(watchOS)
+        if call.isInitializerCall(for: "CarouselTabViewStyle", allowImplicitInit: false) {
+            return call.arguments.isEmpty ? .carousel : nil
+        }
+        if call.isInitializerCall(for: "VerticalPageTabViewStyle", allowImplicitInit: false) {
+            return call.arguments.isEmpty ? .verticalPage : nil
+        }
+        #else
         if call.isInitializerCall(for: "SidebarAdaptableTabViewStyle", allowImplicitInit: false) {
             return call.arguments.isEmpty ? .sidebarAdaptable : nil
         }
         if call.isInitializerCall(for: "TabBarOnlyTabViewStyle", allowImplicitInit: false) {
             return call.arguments.isEmpty ? .tabBarOnly : nil
         }
-        if call.isInitializerCall(for: "VerticalPageTabViewStyle", allowImplicitInit: false) {
-            return call.arguments.isEmpty ? .verticalPage : nil
-        }
+        #endif
+        #if os(macOS)
         if call.isInitializerCall(for: "GroupedTabViewStyle", allowImplicitInit: false) {
             return call.arguments.isEmpty ? .grouped : nil
         }
+        #else
         if call.isInitializerCall(for: "PageTabViewStyle", allowImplicitInit: false) {
             return parsePageCallArguments(call)
         }
         if call.callee.memberName(allowingBases: ["TabViewStyle", "PageTabViewStyle"]) == "page" {
             return parsePageCallArguments(call)
         }
+        #endif
         return nil
     }
 
+    #if !os(macOS)
     private static func parsePageCallArguments(_ call: ModifierCall) -> Style? {
         if call.arguments.isEmpty {
             return .page(indexDisplayMode: nil)
@@ -99,6 +127,7 @@ public struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
         }
         return .page(indexDisplayMode: mode)
     }
+    #endif
 }
 
 @MainActor
@@ -112,8 +141,8 @@ extension View {
         switch style.style {
         case .automatic:
             return _unbox(style: .automatic, on: self)
+        #if !os(macOS)
         case .page(let indexDisplayMode):
-            #if !os(macOS)
             switch indexDisplayMode {
             case .none:
                 return _unbox(style: .page, on: self)
@@ -124,34 +153,22 @@ extension View {
             case .never:
                 return _unbox(style: .page(indexDisplayMode: .never), on: self)
             }
-            #else
-            _ = indexDisplayMode
-            return _unbox(style: .automatic, on: self)
-            #endif
+        #endif
+        #if os(watchOS)
+        case .carousel:
+            return _unbox(style: .carousel, on: self)
         case .verticalPage:
-            #if os(watchOS)
             return _unbox(style: .verticalPage, on: self)
-            #else
-            return _unbox(style: .automatic, on: self)
-            #endif
+        #else
         case .sidebarAdaptable:
-            #if !os(watchOS)
             return _unbox(style: .sidebarAdaptable, on: self)
-            #else
-            return _unbox(style: .automatic, on: self)
-            #endif
         case .tabBarOnly:
-            #if !os(watchOS)
             return _unbox(style: .tabBarOnly, on: self)
-            #else
-            return _unbox(style: .automatic, on: self)
-            #endif
+        #endif
+        #if os(macOS)
         case .grouped:
-            #if os(macOS)
             return _unbox(style: .grouped, on: self)
-            #else
-            return _unbox(style: .automatic, on: self)
-            #endif
+        #endif
         }
     }
 }

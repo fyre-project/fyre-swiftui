@@ -4,8 +4,9 @@ public struct AnyMenuStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         case button
-        #if os(macOS)
         case borderlessButton
+        #if os(macOS)
+        case borderedButton
         #endif
     }
 
@@ -20,9 +21,11 @@ public struct AnyMenuStyle: SyntaxConvertible, Sendable {
             self.style = .automatic
         case "button":
             self.style = .button
-        #if os(macOS)
         case "borderlessButton":
             self.style = .borderlessButton
+        #if os(macOS)
+        case "borderedButton":
+            self.style = .borderedButton
         #endif
         default:
             return nil
@@ -46,9 +49,11 @@ extension View {
             return _unboxMenuStyle(style: DefaultMenuStyle(), on: self)
         case .button:
             return _unboxMenuStyle(style: ButtonMenuStyle(), on: self)
-        #if os(macOS)
         case .borderlessButton:
             return _unboxMenuStyle(style: BorderlessButtonMenuStyle(), on: self)
+        #if os(macOS)
+        case .borderedButton:
+            return _unboxMenuStyle(style: BorderedButtonMenuStyle(), on: self)
         #endif
         }
         #else

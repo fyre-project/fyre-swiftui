@@ -6,6 +6,11 @@ public struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, 
         case bordered
         case borderedProminent
         case borderless
+        #if os(macOS)
+        case accessoryBar
+        case accessoryBarAction
+        case link
+        #endif
         #if os(tvOS)
         case card
         #endif
@@ -31,6 +36,14 @@ public struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, 
             self.kind = .borderedProminent
         case "borderless":
             self.kind = .borderless
+        #if os(macOS)
+        case "accessoryBar":
+            self.kind = .accessoryBar
+        case "accessoryBarAction":
+            self.kind = .accessoryBarAction
+        case "link":
+            self.kind = .link
+        #endif
         #if os(tvOS)
         case "card":
             self.kind = .card
@@ -61,6 +74,14 @@ public struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, 
             button.buttonStyle(.borderedProminent)
         case .borderless:
             button.buttonStyle(.borderless)
+        #if os(macOS)
+        case .accessoryBar:
+            button.buttonStyle(.accessoryBar)
+        case .accessoryBarAction:
+            button.buttonStyle(.accessoryBarAction)
+        case .link:
+            button.buttonStyle(.link)
+        #endif
         #if os(tvOS)
         case .card:
             button.buttonStyle(.card)
