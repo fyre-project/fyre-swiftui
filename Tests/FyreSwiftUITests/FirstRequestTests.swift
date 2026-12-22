@@ -151,6 +151,27 @@ struct FirstRequestTests {
         try await expectDarkPortraitRequest(textSize: textSize)
     }
 
+    @Test("The profile says which colors the screen shows, also when the window moves to another one")
+    func colorsOfTheScreen() async throws {
+        let window = WindowOnAnyScreen(
+            contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: FyreView(url: url, engine: engine))
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        #expect(await waitUntil { !host.requests.isEmpty })
+        #expect(host.requests.first?.profile?.displayGamut == .srgb)
+
+        window.showsP3 = true
+        NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: window)
+        #expect(await waitUntil { host.profiles.last?.displayGamut == .p3 })
+        await engine.shutdown()
+    }
+
     @Test("What the app said while the engine was not running reaches the first request")
     func restartedEngine() async throws {
         _ = try await engine.openTab(url: url)
@@ -187,6 +208,11 @@ struct FirstRequestTests {
         #expect(host.preferences.last == request.preferences)
         await engine.shutdown()
     }
+}
+
+private final class WindowOnAnyScreen: NSWindow {
+    var showsP3 = false
+    override func canRepresent(_ gamut: NSDisplayGamut) -> Bool { gamut == .sRGB || showsP3 }
 }
 
 private struct DarkApp: ViewModifier {
