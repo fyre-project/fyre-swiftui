@@ -93,19 +93,27 @@ public struct FyreImageLoaderConfiguration: Sendable, Equatable {
     }
 }
 
+extension URLSessionConfiguration {
+    /// For the images and fonts of a page. The page chooses the address, so the request carries nothing that would
+    /// make it a request of the user.
+    static var fyreDownloads: URLSessionConfiguration {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 60
+        config.waitsForConnectivity = false
+        config.httpMaximumConnectionsPerHost = 6
+        return config
+    }
+}
+
 /// Default `URLSession`-backed ``FyreImageResourceFetcher`` enforcing `http`/`https` allowlisting,
 /// HTTP 2xx status validation, streaming byte caps, and prompt task cancellation.
 public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
     private static let allowedSchemes: Set<String> = ["http", "https"]
 
-    private static let sharedClient: StreamingClient = {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        config.waitsForConnectivity = false
-        config.httpMaximumConnectionsPerHost = 6
-        return StreamingClient(configuration: config, ownsSession: false)
-    }()
+    private static let sharedClient = StreamingClient(configuration: .fyreDownloads, ownsSession: false)
 
     private let client: StreamingClient
     private let ownsClient: Bool

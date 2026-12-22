@@ -142,14 +142,7 @@ public struct FyreFontCacheConfiguration: Sendable, Equatable {
 public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
     private static let allowedSchemes: Set<String> = ["http", "https"]
 
-    private static let sharedClient: StreamingClient = {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        config.waitsForConnectivity = false
-        config.httpMaximumConnectionsPerHost = 6
-        return StreamingClient(configuration: config, ownsSession: false)
-    }()
+    private static let sharedClient = StreamingClient(configuration: .fyreDownloads, ownsSession: false)
 
     private let client: StreamingClient
     private let ownsClient: Bool
