@@ -10,6 +10,30 @@ import FyreTestSupport
 private struct RegistryTestError: Error {}
 private struct RegistryOverrideError: Error {}
 
+private struct OneText: View {
+    var body: some View { SwiftUI.Text("One").padding().onAppear {} }
+}
+
+private struct SeveralTexts: View {
+    var body: some View {
+        SwiftUI.Text("One")
+        SwiftUI.Text("Two")
+    }
+}
+
+private struct MaybeText: View {
+    var body: some View { if Bool.random() { SwiftUI.Text("One") } }
+}
+
+private struct OneOfTwo: View {
+    var body: some View { if Bool.random() { OneText() } else { SwiftUI.VStack { SeveralTexts() } } }
+}
+
+private struct Tree: View {
+    var depth = 0
+    var body: some View { if depth > 3 { SwiftUI.Text("Leaf") } else { Tree(depth: depth + 1) } }
+}
+
 @MainActor
 private struct ThrowingBaseViewModifier: RuntimeViewModifier {
     static var baseName: String { "dualThrowMod" }
@@ -140,6 +164,23 @@ private struct RegistryMockCapability: FyreCapabilityProvider {
 @MainActor
 struct FyreElementRegistryTests {
     // MARK: - Standard Built-In VML View Registration
+
+    @Test("The type of an element tells whether it is one view")
+    func oneView() {
+        let registry = FyreElementRegistry()
+        registry.registerView("OneText") { _ in OneText() }
+        registry.registerView("OneOfTwo") { _ in OneOfTwo() }
+        registry.registerView("SeveralTexts") { _ in SeveralTexts() }
+        registry.registerView("MaybeText") { _ in MaybeText() }
+        registry.registerView("Erased") { _ in AnyView(OneText()) }
+        // Its type has no end.
+        registry.registerView("Tree") { _ in Tree() }
+        let tags = ["OneText", "OneOfTwo", "SeveralTexts", "MaybeText", "Erased", "Tree"]
+        #expect(tags.filter(registry.isOneView) == ["OneText", "OneOfTwo"])
+
+        registry.registerView("OneText") { _ in SeveralTexts() }
+        #expect(!registry.isOneView("OneText"))
+    }
 
     @Test("standard() registers built-in layout, container, navigation, and color VML views")
     func standardRegistryRegistersBuiltInLayoutAndNavViews() {

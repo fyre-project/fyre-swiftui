@@ -788,7 +788,7 @@ public final class ModifierParser {
 /// so adding, updating, or removing common visual/animation modifiers (`opacity`, `scaleEffect`,
 /// `rotationEffect`, `offset`, `blur`, `zIndex`) preserves SwiftUI structural view identity
 /// (`@State`, `@FocusState`, scroll position, and animations) without flipping `_ConditionalContent`.
-private struct FyreFastStyleLayer: ViewModifier, Sendable, Equatable {
+private struct FyreFastStyleLayer: ViewModifier {
     var opacity: Double = 1.0
     var scaleX: CGFloat = 1.0
     var scaleY: CGFloat = 1.0
@@ -799,7 +799,9 @@ private struct FyreFastStyleLayer: ViewModifier, Sendable, Equatable {
     var offsetY: CGFloat = 0.0
     var blurRadius: CGFloat = 0.0
     var blurOpaque: Bool = false
-    var zIndex: Double = 0.0
+    var zIndex: Double?
+
+    @Environment(\.fyreGroupZIndex) private var groupZIndex
 
     func body(content: Content) -> some View {
         content
@@ -808,7 +810,7 @@ private struct FyreFastStyleLayer: ViewModifier, Sendable, Equatable {
             .rotationEffect(.degrees(rotationDegrees), anchor: rotationAnchor)
             .offset(x: offsetX, y: offsetY)
             .blur(radius: blurRadius, opaque: blurOpaque)
-            .zIndex(zIndex)
+            .zIndex(zIndex ?? groupZIndex)
     }
 }
 

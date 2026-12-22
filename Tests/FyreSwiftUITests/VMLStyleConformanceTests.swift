@@ -506,13 +506,13 @@ struct VMLStyleConformanceTests {
         #expect(plainVSSNode.hasExplicitStyleTag() == false)
         #expect(plainVSSNode.explicitStyleStringTag() == nil)
 
-        // When multiple VSS statements set tag(...), the last winning statement takes precedence.
+        // As in SwiftUI, the innermost tag counts, which comes from the first statement.
         let overrideVSSNode = FyreNode(
             id: 77_003,
             kind: .element,
             tagName: "Text",
             attributes: [:],
-            resolvedStyleStatements: [#"tag("first")"#, #"tag("winning-vss-tag")"#]
+            resolvedStyleStatements: [#"tag("winning-vss-tag")"#, #"tag("second")"#]
         )
         #expect(overrideVSSNode.hasExplicitStyleTag() == true)
         #expect(overrideVSSNode.explicitStyleStringTag() == "winning-vss-tag")

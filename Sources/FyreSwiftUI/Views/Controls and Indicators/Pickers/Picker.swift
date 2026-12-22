@@ -173,23 +173,15 @@ struct Picker: View {
     }
 
     private func optionTag(for child: FyreNode) -> String {
-        child.attributeValue(for: "tag")
+        child.explicitStyleStringTag(using: activeModifierParser)
+            ?? child.attributeValue(for: "tag")
             ?? child.attributeValue(for: "value")
-            ?? child.explicitStyleStringTag(using: activeModifierParser)
             ?? String(describing: child.id)
     }
 
-    @ViewBuilder
     private func optionView(for option: FyreNode) -> some View {
-        if option.attributeValue(for: "tag") == nil
-            && option.attributeValue(for: "value") == nil
-            && option.hasExplicitStyleTag(using: activeModifierParser)
-        {
-            NodeView(node: option)
-        } else {
-            NodeView(node: option)
-                .tag(optionTag(for: option))
-        }
+        NodeView(node: option)
+            .tag(optionTag(for: option))
     }
 
     var body: some View {
