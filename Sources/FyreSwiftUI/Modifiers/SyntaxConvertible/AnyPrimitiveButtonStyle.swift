@@ -48,36 +48,38 @@ public struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, 
         }
     }
 
+    /// Each style is set on a button of its own. `makeBody` of `.borderedProminent` has other colors on visionOS.
     public func makeBody(configuration: Configuration) -> some View {
+        let button = SwiftUI.Button(configuration)
         switch kind {
         case .automatic:
-            AnyView(DefaultButtonStyle.automatic.makeBody(configuration: configuration))
+            button.buttonStyle(.automatic)
         case .bordered:
-            AnyView(BorderedButtonStyle.bordered.makeBody(configuration: configuration))
+            button.buttonStyle(.bordered)
         case .borderedProminent:
-            AnyView(BorderedProminentButtonStyle.borderedProminent.makeBody(configuration: configuration))
+            button.buttonStyle(.borderedProminent)
         case .borderless:
-            AnyView(BorderlessButtonStyle.borderless.makeBody(configuration: configuration))
+            button.buttonStyle(.borderless)
         #if os(tvOS)
         case .card:
-            AnyView(CardButtonStyle.card.makeBody(configuration: configuration))
+            button.buttonStyle(.card)
         #endif
         #if !os(visionOS)
         case .glass:
             if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-                AnyView(GlassButtonStyle.glass.makeBody(configuration: configuration))
+                button.buttonStyle(.glass)
             } else {
-                AnyView(BorderedButtonStyle.bordered.makeBody(configuration: configuration))
+                button.buttonStyle(.bordered)
             }
         case .glassProminent:
             if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-                AnyView(GlassProminentButtonStyle.glassProminent.makeBody(configuration: configuration))
+                button.buttonStyle(.glassProminent)
             } else {
-                AnyView(BorderedProminentButtonStyle.borderedProminent.makeBody(configuration: configuration))
+                button.buttonStyle(.borderedProminent)
             }
         #endif
         case .plain:
-            AnyView(PlainButtonStyle.plain.makeBody(configuration: configuration))
+            button.buttonStyle(.plain)
         }
     }
 }

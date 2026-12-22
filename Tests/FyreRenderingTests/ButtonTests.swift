@@ -38,12 +38,28 @@ struct ButtonTests {
     }
 
     @Test func destructiveButton() async throws {
-        try await withKnownIssue("visionOS draws .borderedProminent in the wrong colors (#84)") {
-            try await expectMatch(#"<Button role="destructive" style="buttonStyle(.borderedProminent)">Delete</Button>"#) {
-                Button("Delete", role: .destructive) {}.buttonStyle(.borderedProminent)
+        try await expectMatch(#"<Button role="destructive" style="buttonStyle(.borderedProminent)">Delete</Button>"#) {
+            Button("Delete", role: .destructive) {}.buttonStyle(.borderedProminent)
+        }
+    }
+
+    @Test func buttonStyles() async throws {
+        try await expectMatch("""
+        <VStack>
+            <Button style="buttonStyle(.automatic)">Automatic</Button>
+            <Button style="buttonStyle(.bordered)">Bordered</Button>
+            <Button style="buttonStyle(.borderedProminent)">Prominent</Button>
+            <Button style="buttonStyle(.borderless)">Borderless</Button>
+            <Button style="buttonStyle(.plain)">Plain</Button>
+        </VStack>
+        """, size: CGSize(width: 500, height: 600)) {
+            VStack {
+                Button("Automatic") {}.buttonStyle(.automatic)
+                Button("Bordered") {}.buttonStyle(.bordered)
+                Button("Prominent") {}.buttonStyle(.borderedProminent)
+                Button("Borderless") {}.buttonStyle(.borderless)
+                Button("Plain") {}.buttonStyle(.plain)
             }
-        } when: {
-            isVisionOS
         }
     }
 
