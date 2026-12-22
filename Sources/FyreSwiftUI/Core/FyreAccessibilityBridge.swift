@@ -84,11 +84,13 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
     }
 
     /// Parses WAI-ARIA and semantic accessibility attributes from a node's attribute map.
-    public static func parse(from attributes: [String: String]) -> FyreAccessibilitySpec {
+    public static func parse(from attributes: [String: String], tagName: String = "") -> FyreAccessibilitySpec {
         guard !attributes.isEmpty else { return .empty }
 
-        let role = normalizedNonEmpty(attributes["role"])?.lowercased()
         let label = normalizedNonEmpty(attributes["aria-label"])
+        // SwiftUI would give the label of a toolbar group to every item in it.
+        let role = normalizedNonEmpty(attributes["role"])?.lowercased()
+            ?? (tagName == "ToolbarItemGroup" && label != nil ? "group" : nil)
         let hint = normalizedNonEmpty(attributes["aria-hint"])
             ?? normalizedNonEmpty(attributes["aria-description"])
         let hidden = parseAriaBool(attributes["aria-hidden"])
@@ -164,6 +166,11 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
             valueText: valueText,
             livePoliteness: livePoliteness
         )
+    }
+
+    /// What the other views of an element have to know when its first one has the rest, such as the cells of a row.
+    var forOtherParts: FyreAccessibilitySpec {
+        FyreAccessibilitySpec(hidden: hidden, disabled: disabled)
     }
 
     /// Whether any ARIA or semantic accessibility attribute is specified.
@@ -380,6 +387,8 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     let node: FyreNode
     let isFrozenSnapshot: Bool
     let isStructuralContainer: Bool
+    /// Whether this is the first of the views that an element consists of. Only that one has its label.
+    var isFirstPart = true
 
     @Environment(\.fyreAccessibilityFocus) private var accessibilityFocus
 
@@ -391,7 +400,7 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let spec = node.accessibilitySpec
+        let spec = isFirstPart ? node.accessibilitySpec : node.accessibilitySpec.forOtherParts
         let base = applySemantics(to: content, spec: spec)
         let focused = applyVoiceOverFocus(to: base)
         applyLiveRegion(to: focused, spec: spec)

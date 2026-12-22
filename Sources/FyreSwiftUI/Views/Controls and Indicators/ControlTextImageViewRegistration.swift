@@ -431,12 +431,14 @@ struct FyreTextDraftState: Equatable {
     }
 }
 
-/// Applies `node.style`, `.disabled(node.isDisabled)`, and node/context environment
+/// Applies `node.style` and node/context environment
 /// on structural elements rendered directly without an enclosing `NodeView`
 /// (such as `<ToolbarItem>`, `<ToolbarItemGroup>`, `<ToolbarTitleMenu>`, `<Tab>`, and `<Picker>` sections).
 @MainActor
 struct FyreUnwrappedElementModifier: ViewModifier {
     let node: FyreNode
+    /// Whether what the element shows also gets its ARIA attributes, and is disabled with it.
+    var appliesAttributes = true
 
     @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
@@ -476,11 +478,21 @@ struct FyreUnwrappedElementModifier: ViewModifier {
             )
         }
 
-        content
+        let styled = content
             .modifier(modifierCollection.keeping(frozen ? [] : node.stateToKeep))
-            .disabled(node.isDisabled)
             .environment(node)
             .environment(\.fyreContext, boundContext)
+        if appliesAttributes {
+            styled
+                .modifier(FyreAccessibilityBridgeModifier(
+                    node: node,
+                    isFrozenSnapshot: frozen,
+                    isStructuralContainer: true
+                ))
+                .disabled(node.isDisabled)
+        } else {
+            styled
+        }
     }
 }
 
