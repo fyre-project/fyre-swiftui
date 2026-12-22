@@ -227,6 +227,36 @@ struct AppLifecycleAndOfflineTests {
         await engine.shutdown()
     }
 
+    @Test("A page can't ask for the addresses that the system gives the app, and learns why", arguments: [
+        #"onOpenURL(perform: "leak")"#,
+        #"onContinueUserActivity("NSUserActivityTypeBrowsingWeb", perform: "leak")"#,
+        #"handlesExternalEvents(preferring: ["*"], allowing: ["*"])"#,
+    ])
+    @MainActor
+    func pagesNeverReceiveIncomingAddresses(style: String) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/leak", vml: "<Text style='\(style).bold()'>Hello</Text>")
+        let engine = FyreEngine(host: host, registry: .standard())
+        let url = try #require(URL(string: "https://fyre.local/leak"))
+        let session = try await engine.openTab(url: url)
+        #expect(await waitUntil { session.store.root != nil })
+        let root = try #require(session.store.root)
+
+        var events: [FyreDiagnosticEvent] = []
+        let token = FyreDiagnostics.addObserver { events.append($0) }
+        defer { FyreDiagnostics.removeObserver(token) }
+        await expectMatch(NodeView(node: root).fyreSessionEnvironment(session), size: CGSize(width: 200, height: 100)) {
+            SwiftUI.Text("Hello").bold()
+        }
+
+        #expect(await waitUntil { !events.isEmpty })
+        #expect(events.map(\.code) == ["FYRE-MOD-001"])
+        #expect(events.first?.message.contains("only the app handles addresses from the system") == true)
+        #expect(events.first?.hint?.contains("FyreDeepLinkConfiguration") == true)
+
+        await engine.shutdown()
+    }
+
     // MARK: - 2. Multi-Window `window.open` Scene Support
 
     @Test("FyreWindowCoordinator binds to session.navigation.onWindowOpen and dispatches FyreWindowOpenRequest")
