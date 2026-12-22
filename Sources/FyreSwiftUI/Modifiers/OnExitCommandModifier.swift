@@ -16,20 +16,9 @@ extension OnExitCommandModifier: RuntimeViewModifier {
             maxUnlabeled: 0,
             modifier: "OnExitCommandModifier"
         )
-        let perform: String
-        if let arg = syntax.argument(named: "perform") {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnExitCommandModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            perform = name
-        } else {
-            perform = "exitCommand"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnExitCommandModifier").rawValue
+        } ?? "exitCommand"
         self = .onExitCommand(perform: perform)
     }
 

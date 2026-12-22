@@ -12,20 +12,9 @@ extension OnPencilSqueezeModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["perform"], maxUnlabeled: 0, modifier: "OnPencilSqueezeModifier")
-        let perform: String
-        if let arg = syntax.argument(named: "perform") {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnPencilSqueezeModifier",
-                    argument: "perform",
-                    reason: "could not parse '\(arg.expression.trimmedDescription)' as event handler name"
-                )
-            }
-            perform = name
-        } else {
-            perform = "pencilSqueeze"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnPencilSqueezeModifier").rawValue
+        } ?? "pencilSqueeze"
         self = .onPencilSqueeze(perform: perform)
     }
 

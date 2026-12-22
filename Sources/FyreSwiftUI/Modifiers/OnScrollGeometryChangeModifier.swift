@@ -17,20 +17,9 @@ extension OnScrollGeometryChangeModifier: RuntimeViewModifier {
             maxUnlabeled: 0,
             modifier: "OnScrollGeometryChangeModifier"
         )
-        let action: String
-        if let actionArg = syntax.argument(named: "action") {
-            guard let name = actionArg.expression.identifierName ?? String(syntax: actionArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnScrollGeometryChangeModifier",
-                    argument: "action",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            action = name
-        } else {
-            action = "scrollGeometryChange"
-        }
+        let action = try syntax.argument(named: "action").map {
+            try FyreEventName($0, modifier: "OnScrollGeometryChangeModifier").rawValue
+        } ?? "scrollGeometryChange"
         self = .onScrollGeometryChange(action: action)
     }
 

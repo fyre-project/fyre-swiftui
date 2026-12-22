@@ -17,20 +17,9 @@ extension RenameActionModifier: RuntimeViewModifier {
             maxUnlabeled: 0,
             modifier: "RenameActionModifier"
         )
-        let action: String
-        if let actionArg = syntax.argument(named: "action") {
-            guard let name = actionArg.expression.identifierName ?? String(syntax: actionArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "RenameActionModifier",
-                    argument: "action",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            action = name
-        } else {
-            action = "rename"
-        }
+        let action = try syntax.argument(named: "action").map {
+            try FyreEventName($0, modifier: "RenameActionModifier").rawValue
+        } ?? "rename"
         self = .renameAction(action: action)
     }
 

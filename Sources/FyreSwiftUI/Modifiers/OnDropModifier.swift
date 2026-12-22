@@ -27,37 +27,19 @@ extension OnDropModifier: RuntimeViewModifier {
         if let targetArg = syntax.argument(named: "isTargeted") {
             if targetArg.expression.isNil {
                 isTargeted = nil
-            } else if case .attr(let attrName, _, _) = targetArg.expression, !attrName.isEmpty {
-                isTargeted = attrName
-            } else if let rawName = targetArg.expression.identifierName ?? String(syntax: targetArg.expression),
-                      !rawName.hasPrefix("$"),
-                      !rawName.isEmpty {
-                isTargeted = rawName
+            } else if case .attr(let attrName, _, _) = targetArg.expression {
+                let name = ModifierArgument(label: "isTargeted", expression: .identifier(attrName))
+                isTargeted = try FyreEventName(name, modifier: "OnDropModifier").rawValue
             } else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnDropModifier",
-                    argument: "isTargeted",
-                    reason: "expected an event identifier, attr(name), string literal, or nil"
-                )
+                isTargeted = try FyreEventName(targetArg, modifier: "OnDropModifier").rawValue
             }
         } else {
             isTargeted = nil
         }
 
-        let perform: String
-        if let performArg = syntax.argument(named: "perform") {
-            guard let name = performArg.expression.identifierName ?? String(syntax: performArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnDropModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            perform = name
-        } else {
-            perform = "drop"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnDropModifier").rawValue
+        } ?? "itemDrop"
 
         self = .onDrop(of: supportedTypes, isTargeted: isTargeted, perform: perform)
     }

@@ -20,20 +20,9 @@ extension OnSubmitModifier: RuntimeViewModifier {
             default: .text,
             modifier: "OnSubmitModifier"
         )
-        let action: String
-        if let arg = syntax.argument(named: "action") {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnSubmitModifier",
-                    argument: "action",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            action = name
-        } else {
-            action = "submit"
-        }
+        let action = try syntax.argument(named: "action").map {
+            try FyreEventName($0, modifier: "OnSubmitModifier").rawValue
+        } ?? "submit"
         self = .onSubmit(of: of, action: action)
     }
 

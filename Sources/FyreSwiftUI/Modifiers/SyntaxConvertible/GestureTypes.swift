@@ -130,15 +130,18 @@ public struct ParsedGesture: Sendable {
 }
 
 extension ParsedGesture: SyntaxConvertible {
-    private static func parseCallbackEventName(_ expr: ModifierExpr) -> String? {
-        if case .identifier(let name) = expr {
-            guard !name.isEmpty, !name.hasPrefix("$") else { return nil }
-            return name
+    /// Throws for the first `onChanged` or `onEnded` in a gesture that has a name the page
+    /// cannot use, so that the warning can say why.
+    static func checkCallbackNames(in expr: ModifierExpr, modifier: String) throws {
+        guard case .call(let call) = expr else { return }
+        if case .member(let base, let method) = call.callee {
+            if method == "onChanged" || method == "onEnded", let argument = call.unlabeledArgument(at: 0) {
+                _ = try FyreEventName(argument, modifier: modifier)
+            }
+            if let base {
+                try checkCallbackNames(in: base, modifier: modifier)
+            }
         }
-        guard let stringValue = String(syntax: expr), !stringValue.isEmpty else {
-            return nil
-        }
-        return stringValue
     }
 
     public init?(syntax: ModifierExpr) {
@@ -156,7 +159,7 @@ extension ParsedGesture: SyntaxConvertible {
             if methodName == "onChanged" {
                 guard currentCall.arguments.count == 1,
                       let arg = currentCall.unlabeledArgument(at: 0),
-                      let eventName = Self.parseCallbackEventName(arg.expression) else {
+                      let eventName = FyreEventName(syntax: arg.expression)?.rawValue else {
                     return nil
                 }
                 onChanged = eventName
@@ -164,7 +167,7 @@ extension ParsedGesture: SyntaxConvertible {
             } else if methodName == "onEnded" {
                 guard currentCall.arguments.count == 1,
                       let arg = currentCall.unlabeledArgument(at: 0),
-                      let eventName = Self.parseCallbackEventName(arg.expression) else {
+                      let eventName = FyreEventName(syntax: arg.expression)?.rawValue else {
                     return nil
                 }
                 onEnded = eventName
@@ -495,10 +498,10 @@ extension ParsedGesture {
             return AnyGesture(
                 DragGesture(minimumDistance: minimumDistance, coordinateSpace: coordinateSpace.coordinateSpace)
                     .onChanged { value in
-                        dispatchEvent(onChanged ?? "drag", node: node, session: session, detail: Self.dragDetail(from: value))
+                        dispatchEvent(onChanged ?? "pan", node: node, session: session, detail: Self.dragDetail(from: value))
                     }
                     .onEnded { value in
-                        dispatchEvent(onEnded ?? "dragEnd", node: node, session: session, detail: Self.dragDetail(from: value))
+                        dispatchEvent(onEnded ?? "panEnd", node: node, session: session, detail: Self.dragDetail(from: value))
                     }
                     .map { _ in () }
             )

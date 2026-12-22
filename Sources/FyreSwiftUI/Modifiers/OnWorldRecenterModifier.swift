@@ -18,20 +18,9 @@ extension OnWorldRecenterModifier: RuntimeViewModifier {
             maxUnlabeled: 0,
             modifier: "OnWorldRecenterModifier"
         )
-        let action: String
-        if let arg = syntax.argument(named: "action") {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnWorldRecenterModifier",
-                    argument: "action",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            action = name
-        } else {
-            action = "worldRecenter"
-        }
+        let action = try syntax.argument(named: "action").map {
+            try FyreEventName($0, modifier: "OnWorldRecenterModifier").rawValue
+        } ?? "worldRecenter"
         self = .onWorldRecenter(action: action)
     }
 

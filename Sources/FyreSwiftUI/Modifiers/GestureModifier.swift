@@ -7,14 +7,14 @@ import FyreBridge
 /// Usage:
 /// ```html
 /// <!-- Simple gestures with callbacks -->
-/// <vstack modifiers="gesture(DragGesture().onChanged(dragging).onEnded(dragEnd))">
+/// <vstack modifiers="gesture(DragGesture().onChanged(panning).onEnded(panned))">
 /// <vstack modifiers="gesture(TapGesture(count: 2).onEnded(doubleTapped))">
 ///
 /// <!-- Gestures without explicit callbacks use default event names -->
-/// <vstack modifiers="gesture(DragGesture())">  <!-- dispatches "drag" and "dragEnd" -->
+/// <vstack modifiers="gesture(DragGesture())">  <!-- dispatches "pan" and "panEnd" -->
 ///
 /// <!-- Composed gestures -->
-/// <vstack modifiers="gesture(LongPressGesture().sequenced(before: DragGesture()).onEnded(dragAfterPress))">
+/// <vstack modifiers="gesture(LongPressGesture().sequenced(before: DragGesture()).onEnded(movedAfterPress))">
 /// <vstack modifiers="gesture(MagnificationGesture().simultaneously(with: RotationGesture()).onChanged(transform))">
 /// <vstack modifiers="gesture(TapGesture().exclusively(before: LongPressGesture()).onEnded(tapOrPress))">
 ///
@@ -27,7 +27,7 @@ import FyreBridge
 ///
 /// JavaScript:
 /// ```javascript
-/// element.addEventListener("dragging", (e) => {
+/// element.addEventListener("panning", (e) => {
 ///     console.log("Drag location:", e.detail.location);
 /// });
 /// ```
@@ -40,6 +40,9 @@ extension GestureModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["including", "isEnabled"], maxUnlabeled: 1, modifier: "GestureModifier")
+        if let argument = syntax.unlabeledArgument(at: 0) {
+            try ParsedGesture.checkCallbackNames(in: argument.expression, modifier: "GestureModifier")
+        }
         guard let gesture = syntax.unlabeledArgument(at: 0).flatMap({ ParsedGesture(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "GestureModifier", argument: "gesture")
         }

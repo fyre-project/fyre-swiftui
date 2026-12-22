@@ -18,19 +18,9 @@ extension AccessibilityActionModifier: RuntimeViewModifier {
             guard let named = syntax.argument(named: "named").flatMap({ String(syntax: $0.expression) }) else {
                 throw ModifierParseError.missingRequiredArgument(modifier: "AccessibilityActionModifier", argument: "named")
             }
-            let perform: String
-            if let performArg = syntax.argument(named: "perform") {
-                guard let name = performArg.expression.identifierName else {
-                    throw ModifierParseError.invalidArgumentValue(
-                        modifier: "AccessibilityActionModifier",
-                        argument: "perform",
-                        reason: "could not parse '\(performArg.expression.trimmedDescription)' as event handler name"
-                    )
-                }
-                perform = name
-            } else {
-                perform = "accessibilityAction"
-            }
+            let perform = try syntax.argument(named: "perform").map {
+                try FyreEventName($0, modifier: "AccessibilityActionModifier").rawValue
+            } ?? "accessibilityAction"
             self = .accessibilityActionNamed(named, perform)
             return
         } catch {
@@ -40,19 +30,9 @@ extension AccessibilityActionModifier: RuntimeViewModifier {
         do {
             try syntax.validateArguments(allowedLabels: ["perform"], maxUnlabeled: 1, modifier: "AccessibilityActionModifier")
             let kind: SwiftUI.AccessibilityActionKind = try syntax.parseDefaultUnlabeledArgument(at: 0, name: "actionKind", default: .default, modifier: "AccessibilityActionModifier")
-            let perform: String
-            if let performArg = syntax.argument(named: "perform") {
-                guard let name = performArg.expression.identifierName else {
-                    throw ModifierParseError.invalidArgumentValue(
-                        modifier: "AccessibilityActionModifier",
-                        argument: "perform",
-                        reason: "could not parse '\(performArg.expression.trimmedDescription)' as event handler name"
-                    )
-                }
-                perform = name
-            } else {
-                perform = "accessibilityAction"
-            }
+            let perform = try syntax.argument(named: "perform").map {
+                try FyreEventName($0, modifier: "AccessibilityActionModifier").rawValue
+            } ?? "accessibilityAction"
             self = .accessibilityActionKind(kind, perform)
             return
         } catch {

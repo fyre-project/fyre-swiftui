@@ -11,19 +11,9 @@ extension AccessibilityZoomActionModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "AccessibilityZoomActionModifier")
-        let handler: String
-        if let arg = syntax.unlabeledArgument(at: 0) {
-            guard let name = arg.expression.identifierName else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "AccessibilityZoomActionModifier",
-                    argument: "handler",
-                    reason: "could not parse '\(arg.expression.trimmedDescription)' as event handler name"
-                )
-            }
-            handler = name
-        } else {
-            handler = "accessibilityZoom"
-        }
+        let handler = try syntax.unlabeledArgument(at: 0).map {
+            try FyreEventName($0, modifier: "AccessibilityZoomActionModifier").rawValue
+        } ?? "accessibilityZoom"
         self = .accessibilityZoomAction(handler)
     }
 

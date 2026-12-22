@@ -29,20 +29,9 @@ extension TaskModifier: RuntimeViewModifier {
             modifier: "TaskModifier"
         )
 
-        let action: String
-        if let actionArg = syntax.argument(named: "action") {
-            guard let name = actionArg.expression.identifierName ?? String(syntax: actionArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "TaskModifier",
-                    argument: "action",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            action = name
-        } else {
-            action = "task"
-        }
+        let action = try syntax.argument(named: "action").map {
+            try FyreEventName($0, modifier: "TaskModifier").rawValue
+        } ?? "task"
 
         if let idArg = syntax.argument(named: "id") {
             let source = try Self.parseIDSource(idArg.expression)

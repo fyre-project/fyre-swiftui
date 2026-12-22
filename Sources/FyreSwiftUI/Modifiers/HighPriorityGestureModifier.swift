@@ -8,7 +8,7 @@ import FyreBridge
 /// Usage:
 /// ```html
 /// <!-- High-priority drag gesture -->
-/// <vstack modifiers="highPriorityGesture(DragGesture().onChanged(dragging).onEnded(dragEnd))">
+/// <vstack modifiers="highPriorityGesture(DragGesture().onChanged(panning).onEnded(panned))">
 ///
 /// <!-- High-priority tap gesture -->
 /// <vstack modifiers="highPriorityGesture(TapGesture().onEnded(tapped))">
@@ -22,7 +22,7 @@ import FyreBridge
 ///
 /// JavaScript:
 /// ```javascript
-/// element.addEventListener("dragging", (e) => {
+/// element.addEventListener("panning", (e) => {
 ///     console.log("Drag location:", e.detail.location);
 /// });
 /// ```
@@ -35,6 +35,9 @@ extension HighPriorityGestureModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["including", "isEnabled"], maxUnlabeled: 1, modifier: "HighPriorityGestureModifier")
+        if let argument = syntax.unlabeledArgument(at: 0) {
+            try ParsedGesture.checkCallbackNames(in: argument.expression, modifier: "HighPriorityGestureModifier")
+        }
         guard let gesture = syntax.unlabeledArgument(at: 0).flatMap({ ParsedGesture(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "HighPriorityGestureModifier", argument: "gesture")
         }

@@ -39,20 +39,9 @@ extension OnGeometryChangeModifier: RuntimeViewModifier {
             )
         }
 
-        let action: String
-        if let actionArg = syntax.argument(named: "action") {
-            guard let name = actionArg.expression.identifierName ?? String(syntax: actionArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnGeometryChangeModifier",
-                    argument: "action",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            action = name
-        } else {
-            action = "geometryChange"
-        }
+        let action = try syntax.argument(named: "action").map {
+            try FyreEventName($0, modifier: "OnGeometryChangeModifier").rawValue
+        } ?? "geometryChange"
 
         self = .onGeometryChange(for: property, action: action)
     }
