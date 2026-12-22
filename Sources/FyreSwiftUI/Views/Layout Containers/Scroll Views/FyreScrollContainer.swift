@@ -185,7 +185,7 @@ extension FyreNode {
             if isOnScreen(node) || (node.tagName == "TableRow" && node.children.contains(where: isOnScreen)) {
                 return node
             }
-            if !NodeView.isOneView(node) {
+            if !NodeView.isMeasured(node) {
                 stack.append(contentsOf: node.children.reversed())
             }
         }

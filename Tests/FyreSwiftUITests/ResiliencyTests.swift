@@ -438,14 +438,11 @@ struct ResiliencyTests {
                     }
                     SwiftUI.ProgressView()
                     SwiftUI.ProgressView(value: 0, total: 1)
-                    // The tables draw nothing here, because a table has no height in a scroll view. The empty one
-                    // also takes away the space between the elements next to it (#90).
-                    SwiftUI.VStack(spacing: 0) {
-                        SwiftUI.DatePicker(selection: .constant(startOfRange), in: endOfRange...startOfRange) {
-                            SwiftUI.Text("Inverted Dates")
-                        }
-                        Self.wideTable
+                    SwiftUI.DatePicker(selection: .constant(startOfRange), in: endOfRange...startOfRange) {
+                        SwiftUI.Text("Inverted Dates")
                     }
+                    // It draws nothing here, because a table has no height in a scroll view.
+                    Self.wideTable
                     SwiftUI.Text("Still Visible Inside Unknown Tag").bold()
                 }
                 .padding(-24)

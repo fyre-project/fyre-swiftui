@@ -32,6 +32,36 @@ struct PickerTests {
     }
 
     #if !os(tvOS)
+    @Test(arguments: [("'two'", "two"), ("2", "2")])
+    func optionsWithTagsInTheirStyle(tag: String, selection: String) async throws {
+        try await expectMatch("""
+        <VStack>
+            <Picker selection="\(selection)" style="pickerStyle(.segmented)">
+                <Text style="tag(1)">One</Text>
+                <Text style="tag(\(tag)).padding(1)">Two</Text>
+            </Picker>
+            <TabView selection="\(selection)">
+                <Text style="tag(1).tabItem(:label)">One<Text template="label">First</Text></Text>
+                <Text style="tag(\(tag)).tabItem(:label)">Two<Text template="label">Second</Text></Text>
+            </TabView>
+        </VStack>
+        """) {
+            VStack {
+                Picker(selection: .constant(2)) {
+                    Text("One").tag(1)
+                    Text("Two").tag(2).padding(1)
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.segmented)
+                TabView(selection: .constant(2)) {
+                    Text("One").tabItem { Text("First") }.tag(1)
+                    Text("Two").tabItem { Text("Second") }.tag(2)
+                }
+            }
+        }
+    }
+
     @Test func colorPicker() async throws {
         try await expectMatch(##"<ColorPicker selection="#3366FF">Foreground</ColorPicker>"##) {
             ColorPicker(
