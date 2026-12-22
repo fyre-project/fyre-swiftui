@@ -129,8 +129,9 @@ public final class FyreElementRegistry {
 
     /// Registers a throwing view builder closure for an exact case-sensitive tag name.
     ///
-    /// Rejects the 9 exact lowercase reserved VML envelope tags (`reservedEnvelopeTags`) with
-    /// diagnostic `FYRE-TAG-004` while allowing PascalCase component tags (`<Link>`, `<Title>`).
+    /// Rejects names that no page can write, and the 9 exact lowercase reserved VML envelope tags
+    /// (`reservedEnvelopeTags`), with diagnostic `FYRE-TAG-004`. PascalCase tags such as `<Link>` and `<Title>`
+    /// are fine.
     /// Any error thrown during view construction is caught centrally by ``renderView(for:onError:)``
     /// so malformed markup or add-on errors degrade gracefully without crashing the app.
     public func registerThrowingView(
@@ -146,6 +147,17 @@ public final class FyreElementRegistry {
                 code: "FYRE-TAG-004",
                 message: "Rejected registration of reserved lowercase VML envelope tag '<\(tagName)>'.",
                 hint: "Use a PascalCase component tag name (such as '<Link>' or '<Title>') instead of shadowing reserved lowercase VML envelope tags."
+            )
+            return
+        }
+        // The engine refuses to start with such a name.
+        guard tagName.wholeMatch(of: /[A-Za-z_:][A-Za-z0-9_:.-]*/) != nil else {
+            FyreDiagnostics.emit(
+                severity: .error,
+                category: .tag,
+                code: "FYRE-TAG-004",
+                message: "Did not register the element '<\(tagName)>', because no page can write this name.",
+                hint: "Begin with a letter, and use only letters, digits, '-', '_', '.' and ':', as in 'Map3D'."
             )
             return
         }
