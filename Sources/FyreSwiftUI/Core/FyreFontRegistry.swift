@@ -631,7 +631,8 @@ public final class FyreFontRegistry: Sendable {
             reportFailure(
                 code: "FYRE-FONT-001",
                 message: "Cannot register non-file font URL '\(url.absoluteString)'.",
-                hint: "Pass a local bundle/cache file URL to registerFont(at:), or call loadFont(_:) for remote http/https fonts."
+                hint: "Pass a local bundle/cache file URL to registerFont(at:), or call loadFont(_:) for remote http/https fonts.",
+                address: url
             )
             throw FyreFontRegistrationError.invalidFileURL(url)
         }
@@ -788,7 +789,8 @@ public final class FyreFontRegistry: Sendable {
             reportFailure(
                 code: "FYRE-FONT-001",
                 message: "Rejected font URL '\(url.absoluteString)' with unsupported or unsafe scheme '\(scheme)'.",
-                hint: "Use an http:// or https:// URL for remote fonts, or registerFont(at:) for trusted bundled fonts."
+                hint: "Use an http:// or https:// URL for remote fonts, or registerFont(at:) for trusted bundled fonts.",
+                address: url
             )
             throw FyreFontRegistrationError.unsupportedScheme(scheme)
         }
@@ -821,7 +823,8 @@ public final class FyreFontRegistry: Sendable {
             reportFailure(
                 code: "FYRE-FONT-001",
                 message: "Rejected remote font URL '\(url.absoluteString)' with unsupported scheme '\(scheme)'.",
-                hint: "Use an http:// or https:// URL for remote fonts."
+                hint: "Use an http:// or https:// URL for remote fonts.",
+                address: url
             )
             throw FyreFontRegistrationError.unsupportedScheme(scheme)
         }
@@ -1091,7 +1094,8 @@ public final class FyreFontRegistry: Sendable {
                         self.reportFailure(
                             code: "FYRE-FONT-001",
                             message: "Remote font '\(url.lastPathComponent)' did not contain valid CoreText font descriptors.",
-                            hint: "Verify the URL returns raw .ttf, .otf, or .ttc font bytes."
+                            hint: "Verify the URL returns raw .ttf, .otf, or .ttc font bytes.",
+                            address: url
                         )
                         throw FyreFontRegistrationError.invalidFontData
                     }
@@ -1432,7 +1436,7 @@ public final class FyreFontRegistry: Sendable {
             // treating the duplicate as an idempotent success.
             if Self.allPostScriptNamesResolvableInCoreText(metadata.postScriptNames) {
                 FyreLoggers.media.debug(
-                    "Font '\(fileURL.lastPathComponent, privacy: .public)' already available in CoreText (\(metadata.postScriptNames.joined(separator: ", "), privacy: .public))."
+                    "Font '\(fileURL.lastPathComponent, privacy: .public)' already available in CoreText (\(metadata.postScriptNames.joined(separator: ", "), privacy: .private))."
                 )
                 return false
             }
@@ -1507,15 +1511,15 @@ public final class FyreFontRegistry: Sendable {
         }
     }
 
-    private func reportFailure(code: String, message: String, hint: String) {
-        FyreLoggers.media.warning("[\(code, privacy: .public)] \(message, privacy: .public)")
+    private func reportFailure(code: String, message: String, hint: String, address: URL? = nil) {
         Task { @MainActor in
             FyreDiagnostics.emit(
                 severity: .warning,
                 category: .media,
                 code: code,
                 message: message,
-                hint: hint
+                hint: hint,
+                address: address
             )
         }
     }

@@ -566,15 +566,15 @@ public final class FyreEngine {
 
     private static func logDevToolsEndpoints(_ info: FyreDevToolsInfo) {
         if let inspectorURL = info.inspectorURL {
-            FyreLoggers.devtools.info("Fyre DevTools inspector listening at \(inspectorURL.absoluteString, privacy: .public)")
+            FyreLoggers.devtools.info("Fyre DevTools inspector listening on port \(info.port, privacy: .public): \(inspectorURL.absoluteString, privacy: .private)")
         } else if info.port > 0 {
             FyreLoggers.devtools.info("Fyre DevTools server listening on port \(info.port, privacy: .public)")
         }
         if let frontendURL = info.frontendURL {
-            FyreLoggers.devtools.info("Fyre DevTools targets endpoint: \(frontendURL.absoluteString, privacy: .public)")
+            FyreLoggers.devtools.info("Fyre DevTools targets endpoint: \(frontendURL.absoluteString, privacy: .private)")
         }
         if let mcpURL = info.mcpURL {
-            FyreLoggers.devtools.info("Fyre MCP server listening at \(mcpURL.absoluteString, privacy: .public)")
+            FyreLoggers.devtools.info("Fyre MCP server listening at \(mcpURL.absoluteString, privacy: .private)")
         }
     }
     #endif
@@ -783,7 +783,7 @@ public final class FyreEngine {
                 return
             } catch {
                 FyreLoggers.media.warning(
-                    "Host @font-face '\(payload.descriptor.family, privacy: .public)' failed: \(error.localizedDescription, privacy: .public)"
+                    "Host @font-face '\(payload.descriptor.family, privacy: .private)' from \(payload.descriptor.sourceURL?.schemeAndHost ?? "<none>", privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
                 )
                 guard targetNodeID != 0, let self else { return }
                 if let session = self.sessionOwningNode(targetNodeID) {
@@ -893,11 +893,11 @@ public final class FyreEngine {
     private func logConsoleMessage(level: FyreConsoleLevel, message: String) {
         switch level {
         case .debug:
-            FyreLoggers.console.debug("\(message, privacy: .public)")
+            FyreLoggers.console.debug("\(message, privacy: .private)")
         case .log, .info:
-            FyreLoggers.console.info("\(message, privacy: .public)")
+            FyreLoggers.console.info("\(message, privacy: .private)")
         case .warning:
-            FyreLoggers.console.warning("\(message, privacy: .public)")
+            FyreLoggers.console.warning("\(message, privacy: .private)")
         case .error:
             FyreDiagnostics.emit(
                 severity: .error,

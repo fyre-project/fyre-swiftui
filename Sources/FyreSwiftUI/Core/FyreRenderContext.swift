@@ -198,6 +198,7 @@ public struct FyreRenderContext: @unchecked Sendable {
                 code: "FYRE-ENV-001",
                 message: "Ignored navigate(to: \"\(url.absoluteString)\") in detached FyreRenderContext (no active FyreTabSession).",
                 hint: "Host this view inside FyreView or attach .fyreSessionEnvironment(session).",
+                address: url,
                 node: node,
                 dedupeKey: "detached-navigate:\(url.absoluteString)"
             )
@@ -211,7 +212,7 @@ public struct FyreRenderContext: @unchecked Sendable {
         if let session {
             session.recordDiagnostic(message, category: category)
         } else {
-            Self.logger.warning("[\(category, privacy: .public)] \(message, privacy: .public)")
+            Self.logger.warning("[\(category, privacy: .public)] \(message, privacy: .private)")
         }
     }
 }

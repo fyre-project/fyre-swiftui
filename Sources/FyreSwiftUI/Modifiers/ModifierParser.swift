@@ -1,9 +1,6 @@
 import Foundation
 import Observation
-import os
 import SwiftUI
-
-private let modifierLogger = Logger(subsystem: "dev.fyre.swiftui", category: "modifiers")
 
 /// Parses SwiftUI modifier syntax strings into typed modifier collections using
 /// O(1) lookups against a ``FyreElementRegistry``, backed by a bounded LRU cache.
@@ -233,7 +230,6 @@ public final class ModifierParser {
                 message: "Resolved style statements exceeded maximum of \(Self.maxModifiersPerStyle) modifiers — truncated.",
                 hint: "Limit total resolved modifiers on a single element to at most \(Self.maxModifiersPerStyle)."
             )
-            modifierLogger.warning("\(issue.message, privacy: .public)")
             if combinedParseIssues.count < ModifierSyntaxParser.maxParseIssues {
                 combinedParseIssues.append(issue)
             } else if !combinedParseIssues.isEmpty {
@@ -268,7 +264,6 @@ public final class ModifierParser {
             message: "Modifier style string exceeds maximum length of \(maxInputBytes) bytes (\(byteCount) bytes) — rejected.",
             hint: "Reduce the style attribute size below \(maxInputBytes) bytes."
         )
-        modifierLogger.warning("\(issue.message, privacy: .public)")
         return ParsedModifierCollection(modifiers: [], parseIssues: [issue])
     }
 
@@ -300,10 +295,6 @@ public final class ModifierParser {
             } else if !parseIssues.isEmpty {
                 parseIssues[parseIssues.count - 1] = issue
             }
-        }
-
-        for issue in parseIssues {
-            modifierLogger.warning("\(issue.message, privacy: .public)")
         }
 
         let modifiers = parsed.calls.map {
@@ -356,10 +347,6 @@ public final class ModifierParser {
             )
         }
 
-        for issue in parseIssues {
-            modifierLogger.warning("\(issue.message, privacy: .public)")
-        }
-
         return ParsedModifierCollection(modifiers: modifiers, parseIssues: parseIssues)
     }
 
@@ -376,7 +363,7 @@ public final class ModifierParser {
             on: node,
             issues: &pass1Issues
         )
-        let pass1Modifier = ParsedModifier(pass1Call, registry: registry, logIssues: false)
+        let pass1Modifier = ParsedModifier(pass1Call, registry: registry)
         if pass1Modifier.didResolve {
             appendBoundedIssues(pass1Issues, into: &issues)
             return pass1Modifier
@@ -405,7 +392,7 @@ public final class ModifierParser {
                         on: node,
                         issues: &attemptIssues
                     )
-                    let candidateModifier = ParsedModifier(candidateCall, registry: registry, logIssues: false)
+                    let candidateModifier = ParsedModifier(candidateCall, registry: registry)
                     if candidateModifier.didResolve {
                         appendBoundedIssues(attemptIssues, into: &issues)
                         return candidateModifier
@@ -415,9 +402,6 @@ public final class ModifierParser {
         }
 
         appendBoundedIssues(pass1Issues, into: &issues)
-        if let issue = pass1Modifier.issue {
-            modifierLogger.warning("\(issue.message, privacy: .public)")
-        }
         return pass1Modifier
     }
 
@@ -1095,16 +1079,6 @@ public struct ParsedModifier: @unchecked Sendable {
 
     @MainActor
     public init(_ node: ModifierCall, registry: FyreElementRegistry, statementIndex: Int = 0) {
-        self.init(node, registry: registry, logIssues: true, statementIndex: statementIndex)
-    }
-
-    @MainActor
-    internal init(
-        _ node: ModifierCall,
-        registry: FyreElementRegistry,
-        logIssues: Bool,
-        statementIndex: Int = 0
-    ) {
         let modifierName = node.name
         self.name = modifierName
         self.statementIndex = statementIndex
@@ -1165,9 +1139,6 @@ public struct ParsedModifier: @unchecked Sendable {
                 )
             }
             self.issue = resolvedIssue
-            if logIssues {
-                modifierLogger.warning("\(resolvedIssue.message, privacy: .public)")
-            }
         } else {
             self.issue = nil
         }

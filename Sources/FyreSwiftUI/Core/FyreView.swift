@@ -361,7 +361,7 @@ public struct FyreView: View {
         } catch {
             guard openGeneration == generation else { return }
             let description = error.localizedDescription
-            FyreLoggers.navigation.error("Failed to open tab: \(description, privacy: .public)")
+            FyreLoggers.navigation.error("Failed to open tab at \(url?.schemeAndHost ?? "<none>", privacy: .public): \(description, privacy: .private)")
             startupError = description
         }
     }

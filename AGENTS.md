@@ -281,3 +281,5 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 - `FYRE-VIEW-001`: Throwing view builder isolated with children fallback.
 - `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization / input from a stale node, or from an offline, loading or error screen.
 - `FYRE-NAV-003`: Navigation route failure surfaced via a non-blocking banner with Retry/Dismiss. Also a deep link or saved session that was refused, without a banner.
+
+Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.

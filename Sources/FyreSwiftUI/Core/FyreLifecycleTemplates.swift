@@ -853,6 +853,7 @@ public final class FyreLifecycleTemplateStore {
         origin: String,
         in directory: URL
     ) -> FyreLifecycleTemplateSet {
+        let address = URL(string: origin)?.schemeAndHost ?? "<none>"
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else {
@@ -869,7 +870,7 @@ public final class FyreLifecycleTemplateStore {
             }
             if let fileSize = values.fileSize, fileSize > maxOriginCacheBytes {
                 FyreLoggers.engine.warning(
-                    "Ignoring oversized lifecycle cache file (\(fileSize, privacy: .public) bytes > \(maxOriginCacheBytes, privacy: .public)) for origin \(origin, privacy: .public)"
+                    "Ignoring oversized lifecycle cache file (\(fileSize, privacy: .public) bytes > \(maxOriginCacheBytes, privacy: .public)) for origin \(address, privacy: .public)"
                 )
                 return FyreLifecycleTemplateSet()
             }
@@ -877,7 +878,7 @@ public final class FyreLifecycleTemplateStore {
             let data = try Data(contentsOf: fileURL)
             guard data.count <= maxOriginCacheBytes else {
                 FyreLoggers.engine.warning(
-                    "Ignoring oversized lifecycle cache payload (\(data.count, privacy: .public) bytes) for origin \(origin, privacy: .public)"
+                    "Ignoring oversized lifecycle cache payload (\(data.count, privacy: .public) bytes) for origin \(address, privacy: .public)"
                 )
                 return FyreLifecycleTemplateSet()
             }
@@ -885,13 +886,13 @@ public final class FyreLifecycleTemplateStore {
             let decoded = try JSONDecoder().decode(PersistedOriginTemplates.self, from: data)
             guard decoded.schemaVersion == cacheSchemaVersion else {
                 FyreLoggers.engine.warning(
-                    "Ignoring lifecycle cache file with unsupported schemaVersion \(decoded.schemaVersion, privacy: .public) for origin \(origin, privacy: .public)"
+                    "Ignoring lifecycle cache file with unsupported schemaVersion \(decoded.schemaVersion, privacy: .public) for origin \(address, privacy: .public)"
                 )
                 return FyreLifecycleTemplateSet()
             }
             guard decoded.origin == origin else {
                 FyreLoggers.engine.warning(
-                    "Ignoring lifecycle cache file with mismatched origin for \(origin, privacy: .public)"
+                    "Ignoring lifecycle cache file with mismatched origin for \(address, privacy: .public)"
                 )
                 return FyreLifecycleTemplateSet()
             }
@@ -900,7 +901,7 @@ public final class FyreLifecycleTemplateStore {
             for (kindRaw, vml) in decoded.templates {
                 guard let kind = FyreLifecycleTemplateKind(rawValue: kindRaw) else {
                     FyreLoggers.engine.warning(
-                        "Ignoring unknown cached lifecycle template kind '\(kindRaw, privacy: .public)' for origin \(origin, privacy: .public)"
+                        "Ignoring unknown cached lifecycle template kind '\(kindRaw, privacy: .private)' for origin \(address, privacy: .public)"
                     )
                     continue
                 }
@@ -910,12 +911,12 @@ public final class FyreLifecycleTemplateStore {
                         parsedTemplates[kind] = matched
                     } else {
                         FyreLoggers.engine.warning(
-                            "Cached lifecycle template VML did not declare expected kind '\(kindRaw, privacy: .public)' for origin \(origin, privacy: .public)"
+                            "Cached lifecycle template VML did not declare expected kind '\(kindRaw, privacy: .public)' for origin \(address, privacy: .public)"
                         )
                     }
                 } catch {
                     FyreLoggers.engine.warning(
-                        "Ignoring corrupt cached lifecycle VML for '\(kindRaw, privacy: .public)' (\(origin, privacy: .public)): \(error.localizedDescription, privacy: .public)"
+                        "Ignoring corrupt cached lifecycle VML for '\(kindRaw, privacy: .public)' (\(address, privacy: .public)): \(error.localizedDescription, privacy: .private)"
                     )
                 }
             }
@@ -923,7 +924,7 @@ public final class FyreLifecycleTemplateStore {
             return FyreLifecycleTemplateSet(templates: parsedTemplates)
         } catch {
             FyreLoggers.engine.warning(
-                "Ignoring unreadable lifecycle cache file for origin \(origin, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                "Ignoring unreadable lifecycle cache file for origin \(address, privacy: .public): \(error.localizedDescription, privacy: .private)"
             )
             return FyreLifecycleTemplateSet()
         }
@@ -934,6 +935,7 @@ public final class FyreLifecycleTemplateStore {
         incomingVMLByKind: [String: String],
         in directory: URL
     ) {
+        let address = URL(string: origin)?.schemeAndHost ?? "<none>"
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -971,7 +973,7 @@ public final class FyreLifecycleTemplateStore {
             encodedData = incomingOnly
         } else {
             FyreLoggers.engine.warning(
-                "Skipped persisting lifecycle templates for origin \(origin, privacy: .public): payload exceeds \(maxOriginCacheBytes, privacy: .public) byte limit"
+                "Skipped persisting lifecycle templates for origin \(address, privacy: .public): payload exceeds \(maxOriginCacheBytes, privacy: .public) byte limit"
             )
             return
         }
@@ -982,7 +984,7 @@ public final class FyreLifecycleTemplateStore {
             try dataToWrite.write(to: fileURL, options: [.atomic])
         } catch {
             FyreLoggers.engine.warning(
-                "Failed to persist lifecycle template cache for origin \(origin, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                "Failed to persist lifecycle template cache for origin \(address, privacy: .public): \(error.localizedDescription, privacy: .public)"
             )
             return
         }

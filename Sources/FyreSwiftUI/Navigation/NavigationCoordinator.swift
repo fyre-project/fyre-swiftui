@@ -338,7 +338,7 @@ public final class NavigationCoordinator {
         currentEntryIndex = event.entryIndex
         activeCommittedEntryKey = resolvedEntryKey
         Self.logger.debug(
-            "Navigation \(event.kind.rawValue, privacy: .public) -> index \(event.entryIndex) (\(event.url.absoluteString, privacy: .public))"
+            "Navigation \(event.kind.rawValue, privacy: .public) -> index \(event.entryIndex) (\(event.url.schemeAndHost, privacy: .public))"
         )
     }
 

@@ -732,7 +732,7 @@ public final class FyreImageLoader: Sendable {
         }
         if !(error is CancellationError) {
             FyreLoggers.network.debug(
-                "Image load failed for \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                "Image load failed for \(url.schemeAndHost, privacy: .public): \(error.localizedDescription, privacy: .private)"
             )
         }
     }

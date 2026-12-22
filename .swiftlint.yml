@@ -35,7 +35,7 @@ opening_brace:
   # After a condition with several lines, the brace on a line of its own shows where the body starts.
   ignore_multiline_statement_conditions: true
 
-# The rules for tests in AGENTS.md that a pattern can check.
+# The rules in AGENTS.md that a pattern can check.
 custom_rules:
   fixed_wait:
     included: (Tests|Example)/.*\.swift
@@ -47,4 +47,9 @@ custom_rules:
     included: Tests/(FyreSwiftUITests|FyreCapabilitiesTests|FyreTCKTests|FyreRenderingTests)/.*\.swift
     regex: '@Suite(?![^\n]*\.oneAtATime)'
     message: "A suite that tests FyreSwiftUI needs the .oneAtATime trait."
+    severity: error
+  address_in_log:
+    included: Sources/.*\.swift
+    regex: '\.(absoluteString|relativeString|path|query|fragment)(\(.*?\))?, privacy: \.public'
+    message: "Log only the scheme and host of an address, with schemeAndHost. The rest can hold a login token."
     severity: error
