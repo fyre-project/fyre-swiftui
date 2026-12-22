@@ -250,6 +250,11 @@ public final class FyreFilePickerCoordinator {
     @ObservationIgnored
     private var isInvalidated: Bool = false
 
+    /// The picked files that the app has access to. The page can read them at any time, so they
+    /// stay accessible until the engine stops.
+    @ObservationIgnored
+    private var accessibleFiles: [URL] = []
+
     public init() {}
 
     /// Parses HTML `accept` tokens (`"image/*"`, `".pdf"`, `"text/plain"`, comma-separated)
@@ -340,6 +345,7 @@ public final class FyreFilePickerCoordinator {
         let continuation = activeContinuation
         activeRequest = nil
         activeContinuation = nil
+        accessibleFiles += urls.filter { $0.startAccessingSecurityScopedResource() }
         continuation?.resume(returning: urls)
         schedulePromotionIfNeeded()
     }
@@ -360,7 +366,8 @@ public final class FyreFilePickerCoordinator {
         }
     }
 
-    /// Cancels all active and pending requests (called on engine shutdown).
+    /// Cancels all active and pending requests and gives up access to the picked files
+    /// (called on engine shutdown).
     public func cancelAll() {
         isInvalidated = true
         promotionTask?.cancel()
@@ -375,6 +382,11 @@ public final class FyreFilePickerCoordinator {
         for item in queued {
             item.continuation.resume(returning: [])
         }
+
+        for file in accessibleFiles {
+            file.stopAccessingSecurityScopedResource()
+        }
+        accessibleFiles.removeAll()
     }
 
     /// Re-enables the coordinator after a prior shutdown/restart cycle.
@@ -431,30 +443,31 @@ public final class FyreFilePickerProvider: FyreFilePickerCapability, Sendable {
 struct FyreFilePickerPresenter: ViewModifier {
     let coordinator: FyreFilePickerCoordinator
 
+    /// SwiftUI sets this to `false` before it says what the user did, so it must not end the request.
+    @State private var isPresented = false
+
     func body(content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
-        let activeRequest = coordinator.activeRequest
-        let isPresentedBinding = Binding<Bool>(
-            get: { coordinator.activeRequest != nil },
-            set: { newValue in
-                if !newValue, let requestID = coordinator.activeRequest?.id ?? activeRequest?.id {
-                    coordinator.cancelRequest(id: requestID)
-                }
-            }
-        )
+        let request = coordinator.activeRequest
         content.fileImporter(
-            isPresented: isPresentedBinding,
-            allowedContentTypes: activeRequest?.allowedContentTypes ?? [.item],
-            allowsMultipleSelection: activeRequest?.allowsMultipleSelection ?? false
+            isPresented: $isPresented,
+            allowedContentTypes: request?.allowedContentTypes ?? [.item],
+            allowsMultipleSelection: request?.allowsMultipleSelection ?? false
         ) { result in
-            guard let requestID = coordinator.activeRequest?.id ?? activeRequest?.id else { return }
+            guard let request else { return }
             switch result {
             case .success(let urls):
-                coordinator.completeRequest(id: requestID, urls: urls)
+                coordinator.completeRequest(id: request.id, urls: urls)
             case .failure(let error):
                 FyreLoggers.engine.warning("File picker failed: \(error.localizedDescription, privacy: .public)")
-                coordinator.completeRequest(id: requestID, urls: [])
+                coordinator.cancelRequest(id: request.id)
             }
+        } onCancellation: {
+            guard let request else { return }
+            coordinator.cancelRequest(id: request.id)
+        }
+        .onChange(of: request?.id, initial: true) { _, requestID in
+            isPresented = requestID != nil
         }
         #else
         content
