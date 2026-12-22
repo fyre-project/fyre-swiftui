@@ -858,8 +858,7 @@ struct ResiliencyTests {
 
         // Real mouse click on Pop to Root!
         let popID = try #require(findLiveElementID("btn-nav-pop-root"))
-        let popBox = try #require(await waitUntilStill { session.geometry.layoutBox(for: popID) })
-        window.click(global: CGRect(x: popBox.x, y: popBox.y, width: popBox.width, height: popBox.height))
+        #expect(await window.click(popID, in: session))
 
         #expect(await waitUntil { liveRenderedTexts().contains("ROOT_MARKER") })
         #expect(activatedIDs.withLock { $0 } == ["btn-nav-detail-1", "btn-nav-detail-2", "btn-nav-pop-root"])
@@ -1022,8 +1021,7 @@ struct ResiliencyTests {
         #expect(session.navigation.path.count == 1)
 
         let d1SheetBtn = try #require(findLiveElementID("btn-nav-sheet"))
-        let d1SheetBox = try #require(await waitUntilStill { session.geometry.layoutBox(for: d1SheetBtn) })
-        window.click(global: CGRect(x: d1SheetBox.x, y: d1SheetBox.y, width: d1SheetBox.width, height: d1SheetBox.height))
+        #expect(await window.click(d1SheetBtn, in: session))
 
         #expect(await waitUntil { window.window.sheets.count == 1 && liveRenderedTexts().contains("SHEET_MARKER") })
         #expect(session.navigation.activeSheet != nil)

@@ -241,6 +241,11 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var mountedModalCounts: [String: Int] = [:]
 
+    /// Where the page starts in its window. Elements report where they are in the window, because a named coordinate
+    /// space of SwiftUI does not reach into every container, for example not into a `List` on macOS.
+    @ObservationIgnored
+    var originInWindow = CGPoint.zero
+
     /// Whether this session belongs to an offline, loading or error screen instead of a tab.
     @ObservationIgnored
     private var isLifecycleScreen: Bool = false
@@ -1520,7 +1525,7 @@ public final class FyreTabSession: Identifiable {
             )
             batch.append((
                 nodeID: update.nodeID,
-                frame: update.frame,
+                frame: frameInPage(update.frame),
                 isRendered: update.isRendered,
                 zOrder: zOrder,
                 renderedText: update.renderedText
@@ -1540,7 +1545,7 @@ public final class FyreTabSession: Identifiable {
             )
             batch.append((
                 nodeID: shifted.id,
-                frame: frame,
+                frame: frameInPage(frame),
                 isRendered: true,
                 zOrder: zOrder,
                 renderedText: shifted.lastReportedRenderedText
@@ -1556,6 +1561,15 @@ public final class FyreTabSession: Identifiable {
         }
         #endif
         notifyLayoutUpdated()
+    }
+
+    private func frameInPage(_ frame: FyreRect) -> FyreRect {
+        FyreRect(
+            x: frame.x - originInWindow.x,
+            y: frame.y - originInWindow.y,
+            width: frame.width,
+            height: frame.height
+        )
     }
 
     private func syncTrackedGeometryCount() {

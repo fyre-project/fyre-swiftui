@@ -7,6 +7,50 @@ import FyreTestSupport
 
 @Suite("Scroll Backchannel & Programmatic Scroll", .oneAtATime)
 struct ScrollBackchannelTests {
+    @Test("Positions count from the top left corner of FyreView, not of the window")
+    @MainActor
+    func positionsStartAtTheView() async throws {
+        let box = #"<Rectangle style="frame(width: 100, height: 60)" />"#
+        #expect(try await position(of: box, distanceFromWindow: 40) == FyreRect(x: 50, y: 70, width: 100, height: 60))
+    }
+
+    @Test("Moving FyreView in its window moves nothing on the page", arguments: ["ScrollView", "List", "NavigationSplitView"])
+    @MainActor
+    func positionsStayWhenTheViewMoves(container: String) async throws {
+        let page = "<\(container)><Text>Hello</Text></\(container)>"
+        let position = try await position(of: page, distanceFromWindow: 0)
+        #expect(position != nil)
+        #expect(try await self.position(of: page, distanceFromWindow: 40) == position)
+    }
+
+    /// Where the innermost element of a page is, in a `FyreView` of 200 by 200 points.
+    @MainActor
+    private func position(of page: String, distanceFromWindow distance: CGFloat) async throws -> FyreRect? {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: page)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let window = HostedWindow(
+            FyreView(session: session)
+                .frame(width: 200, height: 200)
+                .padding(.leading, distance)
+                .padding(.top, distance),
+            size: CGSize(width: 200 + distance, height: 200 + distance)
+        )
+        defer { window.close() }
+
+        var element = try #require(session.store.root)
+        while let child = element.children.first(where: { $0.kind == .element }) { element = child }
+        let position = await waitUntilStill { session.geometry.layoutBox(for: element.id) }
+        if let position {
+            let middle = (x: position.x + position.width / 2, y: position.y + position.height / 2)
+            #expect(session.geometry.hitTest(x: middle.x, y: middle.y) == element.id)
+        }
+        await engine.shutdown()
+        return position
+    }
+
     @Test("RenderOp.scrollTo and scrollIntoView clamp negatives, ignore non-finite values, and clear on resetDocument")
     @MainActor
     func scrollCommandsValidateAndReset() async throws {

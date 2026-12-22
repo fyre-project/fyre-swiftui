@@ -1321,8 +1321,7 @@ struct LifecycleTemplatesTests {
             )
             defer { bodyWindow.close() }
 
-            let box = try #require(await waitUntilStill { session.geometry.layoutBox(for: buttonNode.id) })
-            bodyWindow.click(global: CGRect(x: box.x, y: box.y, width: box.width, height: box.height))
+            #expect(await bodyWindow.click(buttonNode.id, in: session))
 
             let activated = await waitUntil {
                 recordedActivations.withLock { $0.contains(buttonNode.id) }
