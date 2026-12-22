@@ -781,6 +781,11 @@ public final class FyreFontRegistry: Sendable {
         fileExtension: String? = nil
     ) async throws -> FyreRegisteredFont {
         guard let url = descriptor.sourceURL else {
+            reportFailure(
+                code: "FYRE-FONT-001",
+                message: "The font '\(descriptor.family)' has no address.",
+                hint: "Give it a src with an http:// or https:// address."
+            )
             throw FyreFontRegistrationError.missingSourceURL
         }
 
@@ -796,21 +801,13 @@ public final class FyreFontRegistry: Sendable {
         }
 
         if scheme == "data" {
-            let rawString = url.absoluteString
-            guard let commaIndex = rawString.firstIndex(of: ",") else {
-                throw FyreFontRegistrationError.invalidFontData
-            }
-            let header = rawString[..<commaIndex].lowercased()
-            let payloadString = String(rawString[rawString.index(after: commaIndex)...])
-            let decodedData: Data?
-            if header.contains(";base64") {
-                decodedData = payloadString.removingPercentEncoding.flatMap {
-                    Data(base64Encoded: $0, options: .ignoreUnknownCharacters)
-                }
-            } else {
-                decodedData = payloadString.removingPercentEncoding.map { Data($0.utf8) }
-            }
-            guard let data = decodedData, !data.isEmpty else {
+            guard let data = Self.data(in: url), !data.isEmpty else {
+                reportFailure(
+                    code: "FYRE-FONT-001",
+                    message: "The data: address of the font '\(descriptor.family)' holds no font.",
+                    hint: "Write the font file in Base64: data:font/ttf;base64,…",
+                    address: url
+                )
                 throw FyreFontRegistrationError.invalidFontData
             }
             let safeExt = fileExtension.flatMap(FyreNode.sanitizedFontExtension) ?? "ttf"
@@ -1078,13 +1075,12 @@ public final class FyreFontRegistry: Sendable {
             }
 
             let entryID = UUID()
-            let fetcher = self.fetcher
             let maxBytes = self.cacheConfiguration.maxDownloadBytes
 
             let task = Task.detached(priority: .userInitiated) { [weak self] () throws -> FyreRegisteredFont in
                 guard let self else { throw CancellationError() }
                 do {
-                    let response = try await fetcher.fetchFontData(from: url, maxBytes: maxBytes)
+                    let response = try await self.fetchFontData(from: url, maxBytes: maxBytes)
                     try Task.checkCancellation()
                     try self.validateFontData(response.data)
 
@@ -1121,6 +1117,31 @@ public final class FyreFontRegistry: Sendable {
             state.inFlightByURL[url] = InFlightLoad(id: entryID, task: task, activeWaiters: 1)
             return .inFlight(entryID, task)
         }
+    }
+
+    private func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+        do {
+            return try await fetcher.fetchFontData(from: url, maxBytes: maxBytes)
+        } catch {
+            if !Task.isCancelled {
+                reportFailure(
+                    code: "FYRE-FONT-001",
+                    message: "Could not download the font '\(url.lastPathComponent)': \(error.localizedDescription)",
+                    hint: "Check that the address leads to a .ttf, .otf or .ttc file.",
+                    address: url
+                )
+            }
+            throw error
+        }
+    }
+
+    /// The content of a `data:` address.
+    private static func data(in url: URL) -> Data? {
+        let parts = url.absoluteString.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2, let content = parts[1].removingPercentEncoding else { return nil }
+        return parts[0].lowercased().contains(";base64")
+            ? Data(base64Encoded: content, options: .ignoreUnknownCharacters)
+            : Data(content.utf8)
     }
 
     private func releaseInFlightWaiter(for url: URL, entryID: UUID) {

@@ -42,7 +42,6 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
 @MainActor
 public final class FyreElementRegistry {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "Registry")
-    private static let maxLoggedViewErrors = 256
 
     /// The 9 exact lowercase VML 2.1.0 reserved document envelope tags (`vml`, `head`, `body`,
     /// `title`, `meta`, `link`, `script`, `style`, `template`) that dialect registries MUST NOT
@@ -87,9 +86,6 @@ public final class FyreElementRegistry {
     private var syntaxValidators: [String: [RegisteredFactory<OffMainSyntaxValidator>]] = [:]
     private var nativeFunctions: [String: NativeFunctionHandler] = [:]
     private var capabilities: [String: any FyreCapabilityProvider] = [:]
-    private var loggedViewErrorKeys: Set<String> = []
-    private var loggedViewErrorRing: [String] = []
-    private var loggedViewErrorCursor: Int = 0
 
     /// Monotonically incremented whenever any modifier is registered on this registry.
     public private(set) var modifierGeneration: UInt64 = 0
@@ -200,12 +196,6 @@ public final class FyreElementRegistry {
         do {
             return .rendered(try builder(node))
         } catch {
-            let errorKey = "\(node.instanceID):\(node.tagName):\(error.localizedDescription)"
-            if recordLoggedViewErrorKey(errorKey) {
-                Self.logger.error(
-                    "View builder for '<\(node.tagName, privacy: .public)>' threw: \(error.localizedDescription, privacy: .private); falling back to children"
-                )
-            }
             onError?(error)
             return .failedFallback(
                 AnyView(
@@ -215,21 +205,6 @@ public final class FyreElementRegistry {
                 )
             )
         }
-    }
-
-    private func recordLoggedViewErrorKey(_ key: String) -> Bool {
-        guard loggedViewErrorKeys.insert(key).inserted else {
-            return false
-        }
-        if loggedViewErrorRing.count < Self.maxLoggedViewErrors {
-            loggedViewErrorRing.append(key)
-        } else {
-            let evicted = loggedViewErrorRing[loggedViewErrorCursor]
-            loggedViewErrorKeys.remove(evicted)
-            loggedViewErrorRing[loggedViewErrorCursor] = key
-            loggedViewErrorCursor = (loggedViewErrorCursor + 1) % Self.maxLoggedViewErrors
-        }
-        return true
     }
 
     /// Renders a registered view for `node` using exact case-sensitive tag lookup
