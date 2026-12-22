@@ -619,6 +619,27 @@ struct FyreElementRegistryTests {
         #expect(registry.modifierGeneration == 6)
     }
 
+    // MARK: - Names
+
+    @Test("A name that no page can write is refused, and the engine still starts")
+    func invalidElementNames() async throws {
+        let registry = FyreElementRegistry()
+        let names = ["", "Not a name", "3DMap", "Map\n", "<Map>", "head"]
+        let events = await captureDiagnostics {
+            for name in names { registry.registerView(name) { _ in SwiftUI.Text("Map") } }
+            registry.registerView("ui:Map-3.D_") { _ in SwiftUI.Text("Map") }
+        }
+        #expect(registry.makeDialectManifest().elements.map(\.tagName) == ["ui:Map-3.D_"])
+        #expect(events.map(\.code) == names.map { _ in "FYRE-TAG-004" })
+        for (event, name) in zip(events, names) {
+            #expect(event.message.contains("'<\(name)>'"))
+        }
+
+        let engine = FyreEngine(host: LocalVMLMockHost(), registry: registry)
+        try await engine.start()
+        await engine.shutdown()
+    }
+
     // MARK: - After start()
 
     @Test("After start(), views, modifiers and functions change nothing and report one error each")
