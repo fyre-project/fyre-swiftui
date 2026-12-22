@@ -414,6 +414,24 @@ extension FyreElementRegistry {
         registerViewModifier(SearchScopesModifier.self)
         #endif
 
+        #if os(iOS) || os(macOS) || os(visionOS)
+        if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
+            registerViewModifier(DragConfigurationModifier.self)
+            registerViewModifier(DragContainerModifier.self)
+            registerViewModifier(DragContainerSelectionModifier.self)
+            registerViewModifier(DropConfigurationModifier.self)
+            registerViewModifier(OnDragSessionUpdatedModifier.self)
+            registerViewModifier(OnDropSessionUpdatedModifier.self)
+        }
+        #endif
+
+        #if os(macOS)
+        if #available(macOS 26.0, *) {
+            registerViewModifier(DragPreviewsFormationModifier.self)
+            registerViewModifier(DropPreviewsFormationModifier.self)
+        }
+        #endif
+
         #if os(iOS) || os(macOS)
         registerViewModifier(InspectorColumnWidthModifier.self)
         if #available(iOS 17.0, macOS 14.0, *) {

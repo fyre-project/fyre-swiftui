@@ -10,6 +10,9 @@ import UniformTypeIdentifiers
 /// <!-- Simple draggable with string payload -->
 /// <text modifiers="draggable(\"item-1\")">Drag me</text>
 ///
+/// <!-- One item of a dragContainer(), dragged by its id -->
+/// <text style="draggable(containerItemID: \"a\")">Drag me</text>
+///
 /// <!-- Draggable with preview -->
 /// <text modifiers="draggable(\"item-1\", preview: dragPreview)">
 ///   Drag me
@@ -25,18 +28,38 @@ import UniformTypeIdentifiers
 #if os(iOS) || os(macOS) || os(visionOS)
 public enum DraggableModifier: @unchecked Sendable {
     case draggable(payload: String, preview: ViewReference?)
+    /// One item of a `dragContainer`, from OS 27.
+    case containerItem(id: String, namespace: String?)
 }
 
 extension DraggableModifier: RuntimeViewModifier {
     public static var baseName: String { "draggable" }
 
     public init(syntax: ModifierCall) throws {
+        if syntax.argument(named: "containerItemID") != nil {
+            self = try Self.containerItem(syntax)
+            return
+        }
         try syntax.validateArguments(allowedLabels: ["preview"], maxUnlabeled: 1, modifier: "DraggableModifier")
         guard let payload = syntax.unlabeledArgument(at: 0).flatMap({ String(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "DraggableModifier", argument: "payload")
         }
         let preview: ViewReference? = try syntax.parseOptionalArgument(named: "preview", modifier: "DraggableModifier")
         self = .draggable(payload: payload, preview: preview)
+    }
+
+    private static func containerItem(_ syntax: ModifierCall) throws -> Self {
+        let modifier = "DraggableModifier"
+        try syntax.validateArguments(allowedLabels: ["containerItemID", "containerNamespace"], modifier: modifier)
+        guard #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) else {
+            throw ModifierParseError.invalidArgumentValue(
+                modifier: modifier, argument: "containerItemID", reason: "needs iOS 27, macOS 26 or visionOS 27"
+            )
+        }
+        guard let id: String = try syntax.parseOptionalArgument(named: "containerItemID", modifier: modifier) else {
+            throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "containerItemID")
+        }
+        return .containerItem(id: id, namespace: try syntax.namespaceName("containerNamespace", modifier: modifier))
     }
 
     @ViewBuilder
@@ -49,6 +72,7 @@ private struct DraggableModifierBody<Content: View>: View {
     let modifier: DraggableModifier
     let content: Content
 
+    @Environment(\.namespaces) private var namespaces
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreNamespace) private var fyreNamespace
@@ -99,6 +123,12 @@ private struct DraggableModifierBody<Content: View>: View {
                     }
                 } else {
                     content.draggable(payload)
+                }
+            case .containerItem(let id, let namespace):
+                if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
+                    content.draggable(containerItemID: id, containerNamespace: namespace.flatMap { namespaces[$0] })
+                } else {
+                    content
                 }
             }
         }

@@ -134,15 +134,15 @@ distortionEffect                              ios macos tvos visionos
 documentBrowserContextMenu                    ios:18.1 visionos:2.1
 documentLaunchSubtitle                        ios:27                                          | not done yet (#74)
 documentLaunchTitle                           ios:27                                          | not done yet (#74)
-dragConfiguration                             ios:27 macos:26 visionos:27                     | not done yet (#74)
-dragContainer                                 ios:27 macos:26 visionos:27                     | not done yet (#74)
-dragContainerSelection                        ios:27 macos:26 visionos:27                     | not done yet (#74)
+dragConfiguration                             ios:27 macos:26 visionos:27
+dragContainer                                 ios:27 macos:26 visionos:27
+dragContainerSelection                        ios:27 macos:26 visionos:27
 draggable                                     ios macos visionos
-dragPreviewsFormation                         macos:26                                        | not done yet (#74)
+dragPreviewsFormation                         macos:26
 drawingGroup                                  ios macos tvos watchos visionos
-dropConfiguration                             ios:27 macos:26 visionos:27                     | not done yet (#74)
+dropConfiguration                             ios:27 macos:26 visionos:27
 dropDestination                               ios macos visionos
-dropPreviewsFormation                         macos:26                                        | not done yet (#74)
+dropPreviewsFormation                         macos:26
 dynamicTypeSize                               ios macos tvos watchos visionos
 edgesIgnoringSafeArea                         ios macos tvos watchos visionos                 | old name
 environment                                   ios macos tvos watchos visionos
@@ -306,9 +306,9 @@ onDelete                                      ios macos tvos watchos visionos
 onDeleteCommand                               macos
 onDisappear                                   ios macos tvos watchos visionos
 onDrag                                        ios macos visionos                              | not done yet (#73)
-onDragSessionUpdated                          ios:27 macos:26 visionos:27                     | not done yet (#74)
+onDragSessionUpdated                          ios:27 macos:26 visionos:27
 onDrop                                        ios macos visionos
-onDropSessionUpdated                          ios:27 macos:26 visionos:27                     | not done yet (#74)
+onDropSessionUpdated                          ios:27 macos:26 visionos:27
 onExitCommand                                 macos tvos
 onGeometryChange                              ios macos tvos watchos visionos
 onGeometryChange3D                            visionos                                        | not done yet (#135)

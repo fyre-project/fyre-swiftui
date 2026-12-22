@@ -30,6 +30,42 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Dragging several items", arguments: [
+        "dragContainer()", "dragContainer(in: cards)", #"draggable(containerItemID: "a")"#,
+        #"draggable(containerItemID: "a", containerNamespace: cards)"#, #"dragContainerSelection(["a", "b"])"#,
+        #"dragContainerSelection([], containerNamespace: cards)"#, "dragConfiguration(allowMove: true)",
+        "dragConfiguration(allowMove: true, allowDelete: true)", "dropConfiguration(operation: .move)",
+        "onDragSessionUpdated(sessionChanged)", "onDropSessionUpdated(sessionChanged)",
+    ])
+    func draggingSeveral(style: String) {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        guard #available(iOS 27, macOS 26, visionOS 27, *) else { return }
+        expectParses(style)
+        #endif
+    }
+
+    @Test("Dragging several items, wrong", arguments: [
+        ("dragContainer(in: 3)", "in"), ("draggable(containerItemID: 3)", "containerItemID"),
+        (#"dragContainerSelection("a")"#, "selection"), ("dragConfiguration(allowMove: 1)", "allowMove"),
+        ("dropConfiguration(operation: .swap)", "operation"), ("onDragSessionUpdated(3)", "event name"),
+        ("onDropSessionUpdated(drop)", "event name"),
+    ])
+    func wrongDraggingSeveral(style: String, argument: String) {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        guard #available(iOS 27, macOS 26, visionOS 27, *) else { return }
+        expectIssue(style, naming: argument)
+        #endif
+    }
+
+    @Test("Previews of a drag", arguments: ["dragPreviewsFormation(.pile)", "dropPreviewsFormation(.none)"])
+    func previews(style: String) {
+        #if os(macOS)
+        guard #available(macOS 26, *) else { return }
+        expectParses(style)
+        expectIssue(style.replacing(/\(.*\)/, with: "(.fan)"), naming: "formation")
+        #endif
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)
