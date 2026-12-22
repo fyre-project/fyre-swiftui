@@ -80,6 +80,8 @@ public final class FyreElementRegistry {
     private var viewBuilders: [String: ThrowingViewBuilderClosure] = [:]
     private var lowercasedViewTags: [String: String] = [:]
     private var contextSpecificModifierTags: Set<String> = []
+    /// The elements that are always exactly one view.
+    private var oneViewTags: Set<String> = []
     private var elementDescriptors: [String: FyreElementDescriptor] = [:]
     private var viewModifiers: [String: [RegisteredFactory<ViewModifierFactory>]] = [:]
     private var textModifiers: [String: [RegisteredFactory<TextModifierFactory>]] = [:]
@@ -163,6 +165,7 @@ public final class FyreElementRegistry {
         }
         guard canRegister("element '<\(tagName)>'") else { return }
         viewBuilders[tagName] = builder
+        oneViewTags.remove(tagName)
         lowercasedViewTags[tagName.lowercased()] = tagName
         if contextSpecificModifiers {
             contextSpecificModifierTags.insert(tagName)
@@ -190,9 +193,13 @@ public final class FyreElementRegistry {
         ) { node in
             AnyView(try make(node))
         }
+        noteOneView(V.self, for: tagName)
     }
 
     /// Registers a view builder closure for an exact case-sensitive tag name.
+    ///
+    /// Prefer ``registerView(_:contextSpecificModifiers:descriptor:_:)``. An `AnyView` can hold any number of views, so
+    /// a `<List>` has to build every row with such an element at once to count its rows.
     public func registerView(
         _ tagName: String,
         contextSpecificModifiers: Bool = false,
@@ -222,6 +229,17 @@ public final class FyreElementRegistry {
         ) { node in
             AnyView(make(node))
         }
+        noteOneView(V.self, for: tagName)
+    }
+
+    private func noteOneView<V: View>(_ type: V.Type, for tagName: String) {
+        // A reserved tag, or one that came too late, has no builder.
+        if viewBuilders[tagName] != nil, type.isOneView { oneViewTags.insert(tagName) }
+    }
+
+    /// Whether the element `tagName` is always exactly one view. A list builds its rows only near the screen if so.
+    func isOneView(_ tagName: String) -> Bool {
+        oneViewTags.contains(tagName)
     }
 
     /// Returns the ``FyreElementDescriptor`` metadata registered for `tagName`, if any.

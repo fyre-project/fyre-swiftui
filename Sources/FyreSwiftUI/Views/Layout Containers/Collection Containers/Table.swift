@@ -25,8 +25,11 @@ struct Table: View {
 
     var body: some View {
         let rows = Self.buildRows(from: node, session: activeSession)
-        TableContent(node: node, rows: rows, columns: buildColumns(rowCount: rows.count))
-            .modifier(FyreScrollContainer(node: node))
+        let columns = buildColumns(rowCount: rows.count)
+        if !columns.isEmpty {
+            TableContent(node: node, rows: rows, columns: columns)
+                .modifier(FyreScrollContainer(node: node))
+        }
     }
 }
 
@@ -193,8 +196,6 @@ private struct SelectableTable: View {
     @ViewBuilder
     private var plainTable: some View {
         switch columns.count {
-        case 0:
-            EmptyView()
         case 1:
             SwiftUI.Table(of: FyreTableRowItem.self) { columns[0] } rows: { tableRows }
         case 2:
@@ -223,8 +224,6 @@ private struct SelectableTable: View {
     @ViewBuilder
     private var singleSelectTable: some View {
         switch columns.count {
-        case 0:
-            EmptyView()
         case 1:
             SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0] } rows: { tableRows }
         case 2:
@@ -253,8 +252,6 @@ private struct SelectableTable: View {
     @ViewBuilder
     private var multiSelectTable: some View {
         switch columns.count {
-        case 0:
-            EmptyView()
         case 1:
             SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0] } rows: { tableRows }
         case 2:

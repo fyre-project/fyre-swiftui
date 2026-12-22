@@ -9,6 +9,13 @@ struct FyreRowContainer: Equatable {
     var isSelectable = false
     /// Whether this is a `<Form>`. It gives a control its place only if the control is not inside a stack.
     var isForm = false
+    /// The `<Group>` and `<Section>` elements around the rows. What their style says about rows is for each row.
+    var groups: [FyreNode] = []
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.axis == b.axis && a.isSelectable == b.isSelectable && a.isForm == b.isForm
+            && a.groups.elementsEqual(b.groups, by: ===)
+    }
 }
 
 extension EnvironmentValues {
@@ -27,7 +34,6 @@ struct FyreRows: View {
     private let isEditable: Bool
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreDynamicListActions) private var actions
@@ -45,8 +51,10 @@ struct FyreRows: View {
         self.isEditable = isEditable
     }
 
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? (session ?? fyreContext.session)?.engine.modifierParser
+    private func isOneView(_ child: FyreNode) -> Bool {
+        guard child.kind == .element else { return NodeView.isMeasured(child) }
+        let registry = (session ?? fyreContext.session)?.engine.registry ?? fyreContext.engine?.registry
+        return NodeView.isMeasured(child) && registry?.isOneView(child.tagName) == true
     }
 
     var body: some View {
@@ -67,7 +75,11 @@ struct FyreRows: View {
     /// A child that is one row.
     @ViewBuilder
     private func row(_ child: FyreNode.DisambiguatedChildNode, in container: FyreRowContainer) -> some View {
-        let row = tagged(child.node, FyreRow(node: child.node, axis: container.axis))
+        let row = tagged(
+            child.node,
+            FyreRow(node: child.node, axis: container.axis)
+                .modifier(FyreRowStyle(row: child.node, groups: container.groups))
+        )
         // `NodeView` sets the id too, but there a `ScrollViewReader` only finds it once the row has been built.
         if case .element(_, let explicitID, _) = child.id {
             row.id(explicitID)
@@ -80,24 +92,24 @@ struct FyreRows: View {
     @ViewBuilder
     private func openRow(_ child: FyreNode) -> some View {
         let holdsRows = child.kind == .element && (child.tagName == "Section" || child.tagName == "Group")
+        var childContainer = holdsRows ? container : nil
+        let _ = childContainer?.groups.append(child)
         let row = NodeView(node: child)
-            .environment(\.fyreRowContainer, holdsRows ? container : nil)
+            .environment(\.fyreRowContainer, childContainer)
             .environment(\.fyreDynamicListActions, FyreDynamicListActions())
         if holdsRows {
             row
-        } else if container?.isForm == true, NodeView.isOneView(child) {
+        } else if container?.isForm == true, NodeView.isMeasured(child) {
             row.background { Color.clear.id(FyreFormRowID(nodeID: child.id)) }
         } else {
             tagged(child, row)
         }
     }
 
-    /// A row with the tag that the selection of a `<List>` finds it by, unless its style already sets one.
+    /// A row with the tag that the selection of a `<List>` finds it by.
     @ViewBuilder
     private func tagged(_ child: FyreNode, _ row: some View) -> some View {
-        if container?.isSelectable == true,
-           child.attributeValue(for: "tag") != nil || !child.hasExplicitStyleTag(using: activeModifierParser)
-        {
+        if container?.isSelectable == true {
             row.tag(List.rowTag(for: child))
         } else {
             row
@@ -126,7 +138,7 @@ struct FyreRows: View {
         var rowRuns = 0
         var start = 0
         while start < items.count {
-            let end = items[start...].firstIndex { !NodeView.isOneView($0.node) } ?? items.count
+            let end = items[start...].firstIndex { !isOneView($0.node) } ?? items.count
             if start < end {
                 runs.append(Run(id: .rows(rowRuns), range: start..<end))
                 rowRuns += 1
