@@ -1403,7 +1403,8 @@ struct FyreEngineAndSessionTests {
 
         let allResponded = await waitUntil { host.recordedDialogResponses.count == 3 }
         #expect(allResponded == true)
-        #expect(host.recordedDialogResponses == [
+        // Each answer goes to the engine on its own, so they can arrive in any order.
+        #expect(host.recordedDialogResponses.sorted { $0.requestID < $1.requestID } == [
             .init(requestID: 101, response: .accepted(text: nil)),
             .init(requestID: 102, response: .dismissed),
             .init(requestID: 103, response: .dismissed),

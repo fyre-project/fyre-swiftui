@@ -76,26 +76,30 @@ private struct AlertModifierBody: View {
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
             case .titleIsPresentedActions(let title, let isPresented, let actions):
-                content.alert(title, isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
-                    actions
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
+                FyreStylePresentation(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession), isAlert: true) { isPresented in
+                    content.alert(title, isPresented: isPresented) {
+                        actions
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, false)
+                    }
                 }
             case .titleIsPresentedActionsMessage(let title, let isPresented, let actions, let message):
-                content.alert(title, isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
-                    actions
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
-                } message: {
-                    message
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
+                FyreStylePresentation(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession), isAlert: true) { isPresented in
+                    content.alert(title, isPresented: isPresented) {
+                        actions
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, false)
+                    } message: {
+                        message
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, false)
+                    }
                 }
             }
         } else {

@@ -79,21 +79,25 @@ private struct PopoverModifierBody: View {
             switch modifier {
             case .isPresented(let isPresented, let popoverContent):
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
-                #if os(tvOS) || os(watchOS)
-                content.sheet(isPresented: binding) {
-                    popoverContent
-                        .environment(\.fyreContext, boundContext)
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                FyreStylePresentation(isPresented: binding) { binding in
+                    #if os(tvOS) || os(watchOS)
+                    content.sheet(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
+                        popoverContent
+                            .environment(\.fyreContext, boundContext)
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                    }
+                    #else
+                    content.popover(isPresented: binding) {
+                        popoverContent
+                            .environment(\.fyreContext, boundContext)
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                    }
+                    #endif
                 }
-                #else
-                content.popover(isPresented: binding) {
-                    popoverContent
-                        .environment(\.fyreContext, boundContext)
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                }
-                #endif
             }
         } else {
             content

@@ -96,34 +96,38 @@ private struct ConfirmationDialogModifierBody: View {
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
             case .titleIsPresentedActions(let title, let isPresented, let titleVisibility, let actions):
-                content.confirmationDialog(
-                    title,
-                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
-                    titleVisibility: titleVisibility
-                ) {
-                    actions
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
+                FyreStylePresentation(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession), isAlert: true) { isPresented in
+                    content.confirmationDialog(
+                        title,
+                        isPresented: isPresented,
+                        titleVisibility: titleVisibility
+                    ) {
+                        actions
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, false)
+                    }
                 }
             case .titleIsPresentedActionsMessage(let title, let isPresented, let titleVisibility, let actions, let message):
-                content.confirmationDialog(
-                    title,
-                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
-                    titleVisibility: titleVisibility
-                ) {
-                    actions
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
-                } message: {
-                    message
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
+                FyreStylePresentation(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession), isAlert: true) { isPresented in
+                    content.confirmationDialog(
+                        title,
+                        isPresented: isPresented,
+                        titleVisibility: titleVisibility
+                    ) {
+                        actions
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, false)
+                    } message: {
+                        message
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, false)
+                    }
                 }
             }
         } else {

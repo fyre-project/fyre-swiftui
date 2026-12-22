@@ -1,0 +1,482 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Synchronization
+import Testing
+import FyreBridge
+import FyreSwiftUI
+import FyreTestSupport
+
+/// Shows `alert`, `confirm` and `prompt` of a script above whatever a page has open.
+@MainActor
+@Suite("Dialogs of scripts", .oneAtATime)
+struct DialogTests {
+    @Test("A dialog appears in what is open", arguments: Layer.withContent)
+    func appearsInOpenContent(layer: Layer) async throws {
+        let page = try await Page([layer])
+        await page.open(0)
+
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog?.sheetParent === page.topWindow })
+        #expect(page.topWindow !== page.window.window)
+        page.press("OK")
+        #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
+
+        // It does not take the content with it.
+        #expect(await waitUntil { page.dialog == nil })
+        #expect(page.topWindow !== page.window.window)
+        await page.close()
+    }
+
+    @Test("A dialog appears above an inspector")
+    func appearsAboveInspector() async throws {
+        let page = try await Page([.inspector])
+        page.set(open: true, 0)
+
+        for id in 1...2 as ClosedRange<UInt64> {
+            page.ask(.confirm(message: "Sure?"), id: id)
+            #expect(await waitUntil { page.dialog?.sheetParent === page.window.window })
+            page.press("Cancel")
+            #expect(await page.answers(Int(id)).last == .init(requestID: id, response: .dismissed))
+            #expect(await waitUntil { page.dialog == nil })
+            page.set(open: false, 0)
+        }
+        await page.close()
+    }
+
+    @Test("A dialog appears in the topmost of two", arguments: Layer.withContent, Layer.withContent)
+    func appearsInTopmost(outer: Layer, inner: Layer) async throws {
+        let page = try await Page([outer, inner])
+        await page.open(0)
+        let outerWindow = page.topWindow
+        await page.open(1)
+
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog?.sheetParent === page.topWindow })
+        #expect(page.topWindow !== outerWindow)
+
+        // The topmost one closes, and the dialog moves to the one below without an answer.
+        page.set(open: false, 1)
+        #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === outerWindow })
+        page.set(open: false, 0)
+        #expect(await waitUntil { page.dialog?.sheetParent === page.window.window })
+        #expect(page.host.recordedDialogResponses.isEmpty)
+
+        page.press("OK")
+        #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
+        await page.close()
+    }
+
+    @Test("A dialog that is open moves to what opens after it", arguments: Layer.withContent)
+    func movesUp(layer: Layer) async throws {
+        let page = try await Page([layer])
+        page.ask(.prompt(message: "Name?", defaultText: "Ada"))
+        #expect(await waitUntil { page.dialog?.sheetParent === page.window.window })
+
+        await page.open(0)
+        #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === page.topWindow })
+        #expect(page.host.recordedDialogResponses.isEmpty)
+        page.press("OK")
+        #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: "Ada"))])
+        await page.close()
+    }
+
+    @Test("A page can open something and ask at once", arguments: Layer.withContent)
+    func asksWhileOpening(layer: Layer) async throws {
+        let page = try await Page([layer])
+        page.set(open: true, 0)
+        page.ask(.alert(message: "Hello"))
+        #expect(await waitUntil { page.topWindow !== page.window.window })
+        #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === page.topWindow })
+        #expect(page.host.recordedDialogResponses.isEmpty)
+
+        page.press("OK")
+        #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
+        await page.close()
+    }
+
+    @Test("A dialog appears in a sheet that a link has opened, and in what its page opens", arguments: Layer.withContent)
+    func appearsInNavigationSheet(layer: Layer) async throws {
+        // Without a stack of its own, the page would also be drawn behind the sheet (#48).
+        let page = try await Page([layer], rootTag: "NavigationStack")
+        try await page.navigate(to: "sheet", presentationHint: .sheet)
+        #expect(await waitUntil { page.window.window.attachedSheet != nil })
+        let sheet = page.topWindow
+
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === sheet })
+        page.press("OK")
+        #expect(await page.answers(1).count == 1)
+        #expect(await waitUntil { page.dialog == nil })
+
+        await page.open(0, above: sheet)
+        page.ask(.confirm(message: "Sure?"), id: 2)
+        #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === page.topWindow })
+        #expect(page.topWindow !== sheet)
+        page.press("OK")
+        #expect(await page.answers(2).count == 2)
+        await page.close()
+    }
+
+    @Test("A script that hears that the user has closed something can ask", arguments: Layer.withContent)
+    func asksAfterClosing(layer: Layer) async throws {
+        let page = try await Page([layer])
+        await page.open(0)
+        page.closeTop()
+        #expect(await waitUntil { page.hasHeardDismiss })
+
+        // The page waits for the answer, so it cannot take back the attribute yet.
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog?.sheetParent === page.window.window })
+        page.press("OK")
+        #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
+        #expect(await waitUntil { page.dialog == nil })
+        #expect(page.topWindow === page.window.window)
+
+        page.set(open: false, 0)
+        await page.open(0)
+        page.ask(.confirm(message: "Sure?"), id: 2)
+        #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === page.topWindow })
+        #expect(page.topWindow !== page.window.window)
+        await page.close()
+    }
+
+    @Test("A dialog moves down when the page removes what has opened a layer", arguments: Layer.withContent)
+    func movesDownAfterRemoval(layer: Layer) async throws {
+        let page = try await Page([layer, .sheet])
+        await page.open(0)
+        let outerWindow = page.topWindow
+        await page.open(1)
+        page.set(open: false, 1)
+        #expect(await waitUntil { page.topWindow === outerWindow })
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === outerWindow })
+
+        page.remove(0)
+        #expect(await waitUntil { page.dialog?.sheetParent === page.window.window })
+        #expect(page.host.recordedDialogResponses.isEmpty)
+        await page.close()
+    }
+
+    /// The system shows no second alert above an alert.
+    @Test("A dialog waits until an alert of a style closes", arguments: [Layer.alert, .confirmationDialog])
+    func waitsForAlert(layer: Layer) async throws {
+        let page = try await Page([layer])
+        page.set(open: true, 0)
+        #expect(await waitUntil { page.hasButton("Of the page") })
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.session.activeDialog != nil })
+
+        // The page waits for the answer, so it cannot take back the attribute yet.
+        page.press("Of the page")
+        #expect(await waitUntil { page.dialog != nil })
+        page.press("OK")
+        #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
+        page.set(open: false, 0)
+
+        // The page closes the alert itself.
+        #expect(await waitUntil { page.dialog == nil })
+        page.set(open: true, 0)
+        #expect(await waitUntil { page.hasButton("Of the page") })
+        page.ask(.confirm(message: "Sure?"), id: 2)
+        page.set(open: false, 0)
+        #expect(await waitUntil { page.dialog != nil })
+        page.press("Cancel")
+        #expect(await page.answers(2).last == .init(requestID: 2, response: .dismissed))
+        await page.close()
+    }
+
+    @Test("A script that a button of an alert has started can ask", arguments: [Layer.alert, .confirmationDialog])
+    func asksAfterAlert(layer: Layer) async throws {
+        let page = try await Page([layer])
+        page.set(open: true, 0)
+        #expect(await waitUntil { page.hasButton("Of the page") })
+        page.press("Of the page")
+        #expect(await waitUntil { !page.hasButton("Of the page") })
+
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog != nil })
+        page.press("OK")
+        #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
+        await page.close()
+    }
+
+    @Test("An alert in the page below holds nothing back that appears in a sheet")
+    func ignoresAlertBelow() async throws {
+        let page = try await Page([.alert, .sheet], isNested: false)
+        await page.open(1)
+        page.set(open: true, 0)
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === page.window.window.attachedSheet })
+        page.press("OK")
+        #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
+        await page.close()
+    }
+
+    @Test("The answer overtakes the tap whose script waits for it")
+    func answersAtOnce() async throws {
+        let host = WaitingHost(neededAnswers: 1)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        host.delegate?.hostDidRequestDialog(FyreDialogRequest(id: 1, tabID: session.id, kind: .confirm(message: "Sure?")))
+        #expect(await waitUntil { session.activeDialog != nil })
+
+        session.dispatchCustomEvent(2, name: "ask", detailJSON: "{}")
+        #expect(await waitUntil { host.isWaiting })
+        session.respondToDialog(.accepted(text: nil))
+        #expect(await waitUntil { host.answers == [1: .accepted(text: nil)] && !host.isWaiting })
+    }
+
+    @Test("Closing a tab answers the dialogs that a tap waits for, before the tab goes")
+    func answersWhenClosing() async throws {
+        let host = WaitingHost(neededAnswers: 2)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        for id in 1...2 as ClosedRange<UInt64> {
+            host.delegate?.hostDidRequestDialog(FyreDialogRequest(id: id, tabID: session.id, kind: .alert(message: "Hello")))
+        }
+        #expect(await waitUntil { session.pendingDialogCount == 1 })
+
+        session.dispatchCustomEvent(2, name: "ask", detailJSON: "{}")
+        #expect(await waitUntil { host.isWaiting })
+        let closing = Task { await engine.closeTab(session) }
+        #expect(await waitUntil { host.answersBeforeClosing == [1: .dismissed, 2: .dismissed] })
+        closing.cancel()
+    }
+}
+
+/// What a style can open.
+enum Layer: String, CaseIterable {
+    case sheet, fullScreenCover, popover, inspector, alert, confirmationDialog
+
+    /// Those with a window of their own that other things can open in.
+    static let withContent: [Layer] = [.sheet, .fullScreenCover, .popover]
+
+    var style: String {
+        switch self {
+        case .alert, .confirmationDialog:
+            "\(rawValue)(\"Page\", isPresented: attr(open), actions: :content)"
+        default:
+            "\(rawValue)(isPresented: attr(open), content: :content)"
+        }
+    }
+}
+
+/// A page in a window. Each layer opens from the one before it, or all of them open from the page. The test plays the engine.
+@MainActor
+private final class Page {
+    let host = ProgrammaticMockHost()
+    let session: FyreTabSession
+    let window: HostedWindow<FyreView>
+    private let engine: FyreEngine
+    private let root: FyreSubtreeNode
+
+    init(_ layers: [Layer], isNested: Bool = true, rootTag: String = "VStack") async throws {
+        engine = FyreEngine(host: host)
+        session = try await engine.openTab()
+
+        var content: [FyreSubtreeNode] = []
+        for (index, layer) in layers.enumerated().reversed() {
+            let id = Self.layerID(index)
+            let isAlert = layer == .alert || layer == .confirmationDialog
+            let label = FyreSubtreeNode(id: id + 3, kind: .element, tagName: "Text", children: [
+                FyreSubtreeNode(id: id + 4, kind: .text, textValue: isAlert ? "Of the page" : "Layer")
+            ])
+            let opened = FyreSubtreeNode(
+                id: id + 1,
+                kind: .element,
+                tagName: isAlert ? "Button" : "VStack",
+                attributes: ["template": "content", "style": isAlert ? "" : "padding(80)"],
+                children: [label] + (isNested ? content : [])
+            )
+            let anchor = FyreSubtreeNode(id: id + 2, kind: .element, tagName: "Divider")
+            let element = FyreSubtreeNode(
+                id: id,
+                kind: .element,
+                tagName: "VStack",
+                attributes: ["style": layer.style],
+                children: [anchor, opened]
+            )
+            content = isNested ? [element] : [element] + content
+        }
+        root = FyreSubtreeNode(id: 1, kind: .document, children: [
+            FyreSubtreeNode(id: 2, kind: .element, tagName: rootTag, children: content)
+        ])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: root)])
+        let session = session
+        #expect(await waitUntil { session.store.root != nil })
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 500, height: 400))
+        let window = window
+        #expect(await waitUntil { window.hasAppeared })
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
+    }
+
+    private static func layerID(_ index: Int) -> FyreNodeID { FyreNodeID(10 * (index + 1)) }
+
+    // MARK: What the page does
+
+    func set(open: Bool, _ index: Int) {
+        host.emitOps(tabID: session.id, ops: [
+            .setAttribute(nodeID: Self.layerID(index), name: "open", value: "\(open)")
+        ])
+    }
+
+    /// Removes the element that has opened a layer.
+    func remove(_ index: Int) {
+        host.emitOps(tabID: session.id, ops: [.removeNode(nodeID: Self.layerID(index))])
+    }
+
+    /// Opens a layer that has a window of its own, and waits for that window.
+    func open(_ index: Int, above lower: NSWindow? = nil) async {
+        let lower = lower ?? topWindow
+        set(open: true, index)
+        let isOpen = await waitUntil { self.topWindow !== lower }
+        #expect(isOpen)
+    }
+
+    func ask(_ kind: FyreDialogKind, id: UInt64 = 1) {
+        host.emitDialog(FyreDialogRequest(id: id, tabID: session.id, kind: kind))
+    }
+
+    /// Shows the same page again at another address.
+    func navigate(to path: String, presentationHint: FyrePresentationHint) async throws {
+        for (index, path, hint) in [(0, "", nil), (1, path, presentationHint)] {
+            let url = try #require(URL(string: "https://fyre.local/\(path)"))
+            host.emitNavigation(FyreNavigationEvent(
+                tabID: session.id,
+                kind: .committed,
+                url: url,
+                entryIndex: index,
+                entryKey: "entry-\(index)",
+                presentationHint: hint
+            ))
+            host.emitOps(tabID: session.id, ops: [.resetDocument(root: root)])
+        }
+    }
+
+    var hasHeardDismiss: Bool {
+        host.recordedInputs.contains {
+            if case .customEvent(_, name: "dismiss", _) = $0.event { true } else { false }
+        }
+    }
+
+    /// The first `count` answers.
+    func answers(_ count: Int) async -> [ProgrammaticMockHost.RecordedDialogResponse] {
+        #expect(await waitUntil { self.host.recordedDialogResponses.count >= count })
+        return host.recordedDialogResponses
+    }
+
+    // MARK: What is on the screen
+
+    /// The window that shows the script's dialog.
+    var dialog: NSWindow? {
+        NSApp.windows.first { $0.isVisible && $0.sheetParent != nil && button("OK", in: $0) != nil }
+    }
+
+    /// The topmost sheet or popover, without alerts, or else the window of the page.
+    var topWindow: NSWindow {
+        var top = window.window
+        while let next = NSApp.windows.first(where: { candidate in
+            guard candidate.isVisible else { return false }
+            return Self.isPopover(candidate) ? candidate.parent === top : candidate.sheetParent === top && !(candidate is NSPanel)
+        }) {
+            top = next
+        }
+        return top
+    }
+
+    private static func isPopover(_ window: NSWindow) -> Bool {
+        window.className.contains("Popover")
+    }
+
+    /// Closes the topmost sheet or popover as the user does.
+    func closeTop() {
+        topWindow.cancelOperation(nil)
+    }
+
+    func hasButton(_ title: String) -> Bool {
+        NSApp.windows.contains { $0.isVisible && button(title, in: $0) != nil }
+    }
+
+    func press(_ title: String) {
+        let button = NSApp.windows.lazy.filter(\.isVisible).compactMap { self.button(title, in: $0) }.first
+        #expect(button != nil)
+        button?.performClick(nil)
+    }
+
+    private func button(_ title: String, in window: NSWindow) -> NSButton? {
+        var views = [window.contentView].compactMap(\.self)
+        while let view = views.popLast() {
+            if let button = view as? NSButton, button.title == title { return button }
+            views += view.subviews
+        }
+        return nil
+    }
+}
+
+/// An engine that returns from `dispatchInput` only when it has the answers that the script waits for.
+private final class WaitingHost: FyreEngineHost {
+    private struct State {
+        var answers: [UInt64: FyreDialogResponse] = [:]
+        var answersBeforeClosing: [UInt64: FyreDialogResponse]?
+        var waiting: CheckedContinuation<Void, Never>?
+    }
+
+    private let neededAnswers: Int
+    private let state = Mutex(State())
+
+    /// Only the engine and the test use it, on the main actor.
+    nonisolated(unsafe) weak var delegate: (any FyreHostDelegate)?
+
+    var answers: [UInt64: FyreDialogResponse] { state.withLock { $0.answers } }
+    var answersBeforeClosing: [UInt64: FyreDialogResponse]? { state.withLock { $0.answersBeforeClosing } }
+    var isWaiting: Bool { state.withLock { $0.waiting != nil } }
+
+    init(neededAnswers: Int) {
+        self.neededAnswers = neededAnswers
+    }
+
+    func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {
+        await withCheckedContinuation { continuation in
+            state.withLock { $0.waiting = continuation }
+        }
+    }
+
+    func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {
+        let waiting = state.withLock { state -> CheckedContinuation<Void, Never>? in
+            state.answers[requestID] = response
+            guard state.answers.count == neededAnswers else { return nil }
+            defer { state.waiting = nil }
+            return state.waiting
+        }
+        waiting?.resume()
+    }
+
+    func closeTab(_ tabID: FyreTabID) async {
+        state.withLock { $0.answersBeforeClosing = $0.answers }
+    }
+
+    func start() async throws {}
+    func shutdown() async {}
+    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID { 1 }
+    func navigate(tabID: FyreTabID, url: URL) async {}
+    func reload(tabID: FyreTabID) async {}
+    func goBack(tabID: FyreTabID) async {}
+    func goForward(tabID: FyreTabID) async {}
+    func requestResync(tabID: FyreTabID) async {}
+    func notifyLayoutUpdated(tabID: FyreTabID) async {}
+    func setVisibility(tabID: FyreTabID, visible: Bool) async {}
+    func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
+    func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
+    func setClientProfile(_ profile: FyreClientProfile) async {}
+    func setPreferences(_ preferences: FyreUserPreferences) async {}
+    func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {}
+    func flushStorage() async {}
+    func registerCapability(_ provider: any FyreCapabilityProvider) async {}
+    func unregisterCapability(id: String) async {}
+}
+#endif
