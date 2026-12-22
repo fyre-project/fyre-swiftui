@@ -17,14 +17,7 @@ struct ShapeSyntaxTests {
         (".rect(topLeadingRadius: 20, bottomTrailingRadius: 30)", AnyShape(.rect(topLeadingRadius: 20, bottomTrailingRadius: 30))),
         (".capsule", AnyShape(.capsule)),
         (".capsule(style: .circular)", AnyShape(.capsule(style: .circular))),
-    ])
-    func style(syntax: String, expected: AnyShape) throws {
-        let expression = try #require(ModifierSyntaxParser.parseExpression(syntax))
-        #expect(AnyShape(syntax: expression)?.path(in: frame) == expected.path(in: frame))
-        #expect(AnyInsettableShape(syntax: expression)?.path(in: frame) == expected.path(in: frame))
-    }
-
-    @Test("Written with the name of the type", arguments: [
+        (".buttonBorder", AnyShape(.buttonBorder)),
         ("RoundedRectangle(cornerRadius: 20)", AnyShape(RoundedRectangle(cornerRadius: 20))),
         ("RoundedRectangle(cornerRadius: 20, style: .circular)", AnyShape(RoundedRectangle(cornerRadius: 20, style: .circular))),
         ("UnevenRoundedRectangle(topLeadingRadius: 20)", AnyShape(UnevenRoundedRectangle(topLeadingRadius: 20))),
@@ -33,9 +26,11 @@ struct ShapeSyntaxTests {
         ("Circle()", AnyShape(Circle())),
         ("Ellipse()", AnyShape(Ellipse())),
         ("Rectangle()", AnyShape(Rectangle())),
+        ("ContainerRelativeShape()", AnyShape(ContainerRelativeShape())),
     ])
-    func typeName(syntax: String, expected: AnyShape) throws {
+    func style(syntax: String, expected: AnyShape) throws {
         let expression = try #require(ModifierSyntaxParser.parseExpression(syntax))
+        #expect(AnyShape(syntax: expression)?.path(in: frame) == expected.path(in: frame))
         #expect(AnyInsettableShape(syntax: expression)?.path(in: frame) == expected.path(in: frame))
     }
 
