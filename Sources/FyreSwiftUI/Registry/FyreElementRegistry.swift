@@ -39,6 +39,9 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
 
 /// Runtime registry mapping exact case-sensitive element tag names, SwiftUI
 /// modifiers, native functions, and host capabilities.
+///
+/// Register views, modifiers and functions before ``FyreEngine/start()``. Later calls change nothing and
+/// report `FYRE-REG-001`. Capabilities can come and go at any time.
 @MainActor
 public final class FyreElementRegistry {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "Registry")
@@ -86,11 +89,41 @@ public final class FyreElementRegistry {
     private var syntaxValidators: [String: [RegisteredFactory<OffMainSyntaxValidator>]] = [:]
     private var nativeFunctions: [String: NativeFunctionHandler] = [:]
     private var capabilities: [String: any FyreCapabilityProvider] = [:]
+    /// The engines to tell about capabilities that come or go.
+    private let engines = NSHashTable<FyreEngine>.weakObjects()
+    /// How many starts of an engine are running or have succeeded.
+    private var startCount = 0
 
     /// Monotonically incremented whenever any modifier is registered on this registry.
     public private(set) var modifierGeneration: UInt64 = 0
 
     public init() {}
+
+    // MARK: - Engine Start
+
+    /// From now on, only capabilities can change.
+    func freeze(for engine: FyreEngine) {
+        engines.add(engine)
+        startCount += 1
+    }
+
+    /// Takes back ``freeze(for:)`` when the start has failed.
+    func unfreeze() {
+        startCount -= 1
+    }
+
+    /// Once an engine has started, reports an error and returns `false`.
+    private func canRegister(_ item: String) -> Bool {
+        guard startCount > 0 else { return true }
+        FyreDiagnostics.emit(
+            severity: .error,
+            category: .general,
+            code: "FYRE-REG-001",
+            message: "Did not register the \(item), because an engine has already started with this registry.",
+            hint: "Register it before FyreEngine.start(). The first openTab(url:) also starts the engine."
+        )
+        return false
+    }
 
     // MARK: - View Registration & Lookup
 
@@ -116,6 +149,7 @@ public final class FyreElementRegistry {
             )
             return
         }
+        guard canRegister("element '<\(tagName)>'") else { return }
         viewBuilders[tagName] = builder
         lowercasedViewTags[tagName.lowercased()] = tagName
         if contextSpecificModifiers {
@@ -267,6 +301,7 @@ public final class FyreElementRegistry {
 
     /// Registers a generic ``RuntimeViewModifier`` indexed by its `baseName`.
     public func registerViewModifier<M: RuntimeViewModifier>(_ type: M.Type) {
+        guard canRegister("modifier '\(M.baseName)'") else { return }
         let typeID = ObjectIdentifier(type)
         var list = viewModifiers[M.baseName] ?? []
         list.removeAll { $0.typeID == typeID }
@@ -282,6 +317,7 @@ public final class FyreElementRegistry {
 
     /// Registers a ``RuntimeTextModifier`` indexed by its `baseName`.
     public func registerTextModifier<M: RuntimeTextModifier>(_ type: M.Type) {
+        guard canRegister("modifier '\(M.baseName)'") else { return }
         let typeID = ObjectIdentifier(type)
         var list = textModifiers[M.baseName] ?? []
         list.removeAll { $0.typeID == typeID }
@@ -297,6 +333,7 @@ public final class FyreElementRegistry {
 
     /// Registers a ``RuntimeImageModifier`` indexed by its `baseName`.
     public func registerImageModifier<M: RuntimeImageModifier>(_ type: M.Type) {
+        guard canRegister("modifier '\(M.baseName)'") else { return }
         let typeID = ObjectIdentifier(type)
         var list = imageModifiers[M.baseName] ?? []
         list.removeAll { $0.typeID == typeID }
@@ -312,6 +349,7 @@ public final class FyreElementRegistry {
 
     /// Registers a ``RuntimeShapeModifier`` indexed by its `baseName`.
     public func registerShapeModifier<M: RuntimeShapeModifier>(_ type: M.Type) {
+        guard canRegister("modifier '\(M.baseName)'") else { return }
         let typeID = ObjectIdentifier(type)
         var list = shapeModifiers[M.baseName] ?? []
         list.removeAll { $0.typeID == typeID }
@@ -449,6 +487,7 @@ public final class FyreElementRegistry {
 
     /// Registers a native function callable from the runtime for a given name.
     public func registerFunction(_ name: String, handler: @escaping NativeFunctionHandler) {
+        guard canRegister("function '\(name)'") else { return }
         nativeFunctions[name] = handler
     }
 
@@ -468,14 +507,17 @@ public final class FyreElementRegistry {
 
     // MARK: - Capabilities
 
-    /// Registers a host capability provider keyed by its capability identifier.
+    /// Registers a host capability provider keyed by its capability identifier. Pages can use it at once.
     public func registerCapability(_ provider: any FyreCapabilityProvider) {
-        capabilities[provider.capabilityID] = provider
+        let id = provider.capabilityID
+        capabilities[id] = provider
+        for engine in engines.allObjects { engine.capabilityChanged(id: id) }
     }
 
-    /// Unregisters a previously registered capability provider.
+    /// Unregisters a previously registered capability provider. Pages can no longer use it.
     public func unregisterCapability(id: String) {
         capabilities.removeValue(forKey: id)
+        for engine in engines.allObjects { engine.capabilityChanged(id: id) }
     }
 
     /// Returns the capability provider registered for `id`, if any.
