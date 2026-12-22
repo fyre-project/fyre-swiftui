@@ -358,29 +358,46 @@ struct PerformanceAndFrameworkConformanceTests {
 
     // MARK: - PrivacyInfo.xcprivacy Verification
 
-    @Test("FyreBridge and FyreSwiftUI ship valid PrivacyInfo.xcprivacy manifests with zero tracking")
-    func privacyManifestsValidAndNonTracking() throws {
-        let packageRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
+    /// The APIs for which an app has to give a reason.
+    /// https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+    private static let restrictedAPIs = [
+        "NSPrivacyAccessedAPICategoryFileTimestamp": [
+            "contentModificationDate", "fileModificationDate", "creationDate", "fstat", "lstat", "getattrlist",
+        ],
+        "NSPrivacyAccessedAPICategorySystemBootTime": ["systemUptime", "mach_absolute_time"],
+        "NSPrivacyAccessedAPICategoryDiskSpace": [
+            "volumeAvailableCapacity", "volumeTotalCapacity", "systemFreeSize", "systemSize", "statfs", "statvfs",
+        ],
+        "NSPrivacyAccessedAPICategoryActiveKeyboards": ["activeInputModes"],
+        "NSPrivacyAccessedAPICategoryUserDefaults": ["UserDefaults"],
+    ]
 
-        let manifests = [
-            packageRoot.appendingPathComponent("Sources/FyreBridge/PrivacyInfo.xcprivacy"),
-            packageRoot.appendingPathComponent("Sources/FyreSwiftUI/PrivacyInfo.xcprivacy"),
-        ]
-
-        for manifestURL in manifests {
-            let data = try Data(contentsOf: manifestURL)
-            let plist = try #require(
-                try PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
-                "Invalid plist at \(manifestURL.path)"
-            )
-            #expect((plist["NSPrivacyTracking"] as? Bool) == false)
-            #expect((plist["NSPrivacyTrackingDomains"] as? [Any])?.isEmpty == true)
-            #expect((plist["NSPrivacyCollectedDataTypes"] as? [Any])?.isEmpty == true)
-            #expect((plist["NSPrivacyAccessedAPITypes"] as? [Any])?.isEmpty == true)
+    @Test("The privacy manifests name every restricted API that the code calls, and no tracking", arguments: [
+        ["Sources/FyreBridge", "Vendor/CraneMock.xcframework/macos-arm64_x86_64"], ["Sources/FyreSwiftUI"],
+    ])
+    func privacyManifestsMatchTheCode(folders: [String]) throws {
+        let package = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let code = try folders.flatMap { folder in
+            let files = FileManager.default.enumerator(at: package.appending(path: folder), includingPropertiesForKeys: nil)
+            return try #require(files).compactMap { $0 as? URL }.filter { ["swift", "a"].contains($0.pathExtension) }
+        }.map { try Data(contentsOf: $0) }
+        let called = Self.restrictedAPIs.filter { _, names in
+            names.contains { name in code.contains { $0.range(of: Data(name.utf8)) != nil } }
         }
+
+        let manifest = try Data(contentsOf: package.appending(path: "\(folders[0])/PrivacyInfo.xcprivacy"))
+        let plist = try #require(
+            try PropertyListSerialization.propertyList(from: manifest, format: nil) as? [String: Any]
+        )
+        let declared = try #require(plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        #expect(Set(declared.compactMap { $0["NSPrivacyAccessedAPIType"] as? String }) == Set(called.keys))
+        // The reason that allows it for files in the app's own container, such as our caches.
+        #expect(declared.compactMap { $0["NSPrivacyAccessedAPITypeReasons"] as? [String] } == [["C617.1"]])
+
+        #expect(plist["NSPrivacyTracking"] as? Bool == false)
+        #expect((plist["NSPrivacyTrackingDomains"] as? [Any])?.isEmpty == true)
+        #expect((plist["NSPrivacyCollectedDataTypes"] as? [Any])?.isEmpty == true)
     }
 
     @MainActor
