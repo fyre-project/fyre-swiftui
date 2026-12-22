@@ -149,7 +149,8 @@ struct FyreRows: View {
             start = end + 1
         }
         // People can only move rows inside a `ForEach`, and only drop something on an empty list if it has one.
-        if runs.isEmpty || (runs.count > 1 && actions.onMove?.ownerNodeID == parent.id) {
+        let canMove = actions.onMove?.ownerNodeID == parent.id || reorderable != nil
+        if runs.isEmpty || (runs.count > 1 && canMove) {
             return [Run(id: .all, range: items.indices)]
         }
         return runs
@@ -169,6 +170,10 @@ struct FyreRows: View {
         actions.onMove.flatMap { $0.ownerNodeID == parent.id && canEdit ? $0 : nil }
     }
 
+    private var reorderable: FyreDynamicListActions.ReorderableCollection? {
+        actions.reorderable.flatMap { $0.ownerNodeID == parent.id && canEdit ? $0 : nil }
+    }
+
     private var insertAction: FyreDynamicListActions.InsertAction? {
         actions.onInsert.flatMap { $0.ownerNodeID == parent.id && canEdit && !$0.contentTypes.isEmpty ? $0 : nil }
     }
@@ -176,6 +181,19 @@ struct FyreRows: View {
     /// Lets people delete, move and insert `rows`, which are the children in `range`.
     @ViewBuilder
     private func editable(_ rows: some DynamicViewContent, range: Range<Int>) -> some View {
+        #if !os(tvOS)
+        if isEditable, let reorderable, #available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            listActions(rows.reorderable(collectionID: reorderable.collectionID ?? ""), range: range)
+        } else {
+            listActions(rows, range: range)
+        }
+        #else
+        listActions(rows, range: range)
+        #endif
+    }
+
+    @ViewBuilder
+    private func listActions(_ rows: some DynamicViewContent, range: Range<Int>) -> some View {
         let editableRows = rows
             .onDelete(perform: deleteAction.map { action in
                 { offsets in
@@ -209,6 +227,7 @@ struct FyreRows: View {
             parent,
             name: eventName,
             detail: detail,
+            isFromUser: true,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot

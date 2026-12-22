@@ -57,7 +57,7 @@ struct FyreViewState: OptionSet {
         "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient", "Divider", "Spacer", "Gauge",
         "ProgressView", "ContentUnavailableView", "FontFace", "Button", "RenameButton", "SignInWithAppleButton",
         "Link", "Toggle", "Tab", "TabSection", "TableColumn", "TableRow",
-        "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu",
+        "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu",
         "vml", "body", "head", "link", "meta", "title", "script", "style",
     ]
 
@@ -156,6 +156,7 @@ public final class FyreNode: Identifiable {
             let nextAccessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
             if accessibilitySpec != nextAccessibilitySpec {
                 accessibilitySpec = nextAccessibilitySpec
+                hasBeenDescribed = hasBeenDescribed || nextAccessibilitySpec.describesElement
             }
         }
     }
@@ -200,6 +201,13 @@ public final class FyreNode: Identifiable {
     /// do not re-invalidate on unrelated attribute mutations.
     public private(set) var accessibilitySpec: FyreAccessibilitySpec
 
+    /// Whether an ARIA attribute describes the element, or has done so before.
+    @ObservationIgnored
+    private(set) var hasBeenDescribed: Bool
+
+    /// Whether the element has, or once had, the focus of the page. The ``FyreNodeStore`` sets it.
+    var hasHadFocus = false
+
     public var controlState: FyreControlState
     public var interactionStates: FyreInteractionStates
 
@@ -221,6 +229,18 @@ public final class FyreNode: Identifiable {
     /// Monotonically incremented on each local ``FyreTabSession/editControl(_:state:)``
     /// call targeting this node (wrapping `UInt64.max -> 1`).
     public var outboundEditRevision: UInt64 = 0
+
+    /// The text of a text control before the user has changed it, until the edit ends.
+    @ObservationIgnored
+    var textBeforeEdit: String?
+
+    /// The text that a text control holds.
+    var typedText: String {
+        if case let .text(value, _, _) = controlState {
+            return value
+        }
+        return attributeValue(for: "value") ?? attributeValue(for: "text") ?? ""
+    }
 
     /// Highest outbound edit revision acknowledged by the engine via `.setControlState`.
     public var acknowledgedEditRevision: UInt64 = 0
@@ -352,7 +372,9 @@ public final class FyreNode: Identifiable {
         self.style = attributes["style"]
         self.resolvedStyleStatements = resolvedStyleStatements
         self.isDisabledAttribute = attributes["disabled"].map { $0 != "false" } ?? false
-        self.accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
+        let accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
+        self.accessibilitySpec = accessibilitySpec
+        self.hasBeenDescribed = accessibilitySpec.describesElement
         self.controlState = controlState
         self.interactionStates = interactionStates
         self.rawChildren = children

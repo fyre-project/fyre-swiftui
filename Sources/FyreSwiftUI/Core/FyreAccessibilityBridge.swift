@@ -181,6 +181,11 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
         self != .empty
     }
 
+    /// Whether there is anything for VoiceOver to know. `aria-disabled` and `aria-live` work without it.
+    var describesElement: Bool {
+        self != FyreAccessibilitySpec(disabled: disabled, livePoliteness: livePoliteness)
+    }
+
     /// SwiftUI accessibility traits derived from `role` and `aria-selected`.
     public var resolvedTraits: AccessibilityTraits {
         var traits: AccessibilityTraits = []
@@ -365,6 +370,76 @@ public enum FyreDisplayMetrics {
 
 // MARK: - SwiftUI ARIA & VoiceOver Focus Bridge Modifier
 
+/// Applies the ARIA attributes of an element as modifiers of SwiftUI.
+///
+/// Even without an attribute it is not nothing. For VoiceOver, a control inside is then as large as everything in the
+/// modifier, with every background and border. So an element gets it with its first attribute, and keeps it from then on.
+private struct FyreAccessibilityAttributes: ViewModifier {
+    let node: FyreNode
+    let spec: FyreAccessibilitySpec
+
+    func body(content: Content) -> some View {
+        applyChildBehavior(to: content).modifier(attributes)
+    }
+
+    @ViewBuilder
+    private func applyChildBehavior(to view: Content) -> some View {
+        switch spec.childBehavior {
+        case .inherit:
+            view
+        case .contain:
+            view.accessibilityElement(children: .contain)
+        case .combine:
+            view
+                .overlay { NativeState(spec: spec) }
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// All attributes in one modifier. So its type stays the same when one of them comes or goes.
+    private var attributes: AccessibilityAttachmentModifier {
+        var view = SwiftUI.EmptyView().accessibilityAddTraits(spec.resolvedTraits)
+        if let label = spec.label { view = view.accessibilityLabel(SwiftUI.Text(verbatim: label)) }
+        if let hint = spec.hint { view = view.accessibilityHint(SwiftUI.Text(verbatim: hint)) }
+        if let value = spec.resolvedValue, spec.expanded == nil || !node.showsValueOfControl {
+            view = view.accessibilityValue(SwiftUI.Text(value))
+        }
+        if let level = spec.resolvedHeadingLevel { view = view.accessibilityHeading(level) }
+        if let hidden = spec.hidden { view = view.accessibilityHidden(hidden) }
+        return view.modifier
+    }
+}
+
+/// Applies the ARIA attributes of a control or a scroll view directly to it, inside its style.
+///
+/// The modifier is always there, because an attribute may come while somebody types. Here it does no harm: nothing but
+/// the control is in it.
+struct FyreControlAttributes: ViewModifier {
+    /// Where somebody types or scrolls.
+    private static let fieldsAndScrollViews: Set<String> = [
+        "SecureField", "TextEditor", "TextField",
+        "HSplitView", "List", "ScrollView", "TabView", "Table", "VSplitView",
+    ]
+    private static let otherControls: Set<String> = [
+        "ColorPicker", "DatePicker", "Menu", "MultiDatePicker", "Picker", "Slider", "Stepper",
+    ]
+
+    let node: FyreNode
+
+    static func isFieldOrScrollView(_ node: FyreNode) -> Bool { fieldsAndScrollViews.contains(node.tagName) }
+    static func areOnControl(_ node: FyreNode) -> Bool {
+        isFieldOrScrollView(node) || otherControls.contains(node.tagName)
+    }
+
+    func body(content: Content) -> some View {
+        if Self.areOnControl(node) {
+            content.modifier(FyreAccessibilityAttributes(node: node, spec: node.accessibilitySpec))
+        } else {
+            content
+        }
+    }
+}
+
 /// Bridges ``FyreNode/accessibilitySpec``, `aria-live` updates, and `@AccessibilityFocusState`
 /// onto rendered `NodeView` elements without flipping SwiftUI structural identity.
 @MainActor
@@ -379,7 +454,7 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     @State private var lastAnnouncedLiveText: String?
 
-    /// Whether the modifiers are there without an attribute too, so that the view stays the same when one comes.
+    /// Whether the live region is there without an attribute too, so that the view stays the same when one comes.
     private var keepsState: Bool {
         !isFrozenSnapshot && !node.stateToKeep.isEmpty
     }
@@ -399,52 +474,23 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     @ViewBuilder
     private func applySemantics(to content: Content, spec: FyreAccessibilitySpec) -> some View {
-        if spec.hasExplicitSemantics || keepsState {
-            applyChildBehavior(to: content, spec: spec)
-                .modifier(attributes(for: spec))
+        if node.hasBeenDescribed, !FyreControlAttributes.areOnControl(node) {
+            content.modifier(FyreAccessibilityAttributes(node: node, spec: spec))
         } else {
             content
         }
     }
 
-    @ViewBuilder
-    private func applyChildBehavior<V: View>(to view: V, spec: FyreAccessibilitySpec) -> some View {
-        switch spec.childBehavior {
-        case .inherit:
-            view
-        case .contain:
-            view.accessibilityElement(children: .contain)
-        case .combine:
-            view
-                .overlay { NativeState(spec: spec) }
-                .accessibilityElement(children: .combine)
-        }
-    }
-
-    /// All attributes in one modifier. So its type stays the same when one of them comes or goes.
-    private func attributes(for spec: FyreAccessibilitySpec) -> AccessibilityAttachmentModifier {
-        var view = SwiftUI.EmptyView().accessibilityAddTraits(spec.resolvedTraits)
-        if let label = spec.label { view = view.accessibilityLabel(SwiftUI.Text(verbatim: label)) }
-        if let hint = spec.hint { view = view.accessibilityHint(SwiftUI.Text(verbatim: hint)) }
-        if let value = spec.resolvedValue, spec.expanded == nil || !node.showsValueOfControl {
-            view = view.accessibilityValue(SwiftUI.Text(value))
-        }
-        if let level = spec.resolvedHeadingLevel { view = view.accessibilityHeading(level) }
-        if let hidden = spec.hidden { view = view.accessibilityHidden(hidden) }
-        return view.modifier
-    }
-
+    /// Lets a script move VoiceOver to the element.
+    ///
+    /// In a menu or a control group, SwiftUI on iOS leaves out a button that has this modifier. So an element only gets it
+    /// with its first focus. A field or a scroll view always has it, because its view must stay the same.
     @ViewBuilder
     private func applyVoiceOverFocus<V: View>(to view: V) -> some View {
-        if !isFrozenSnapshot, !isStructuralContainer, let binding = accessibilityFocus {
-            // Attach `.accessibilityFocused` via a zero-hit-test overlay anchor so
-            // offscreen `ImageRenderer` snapshots still render `view` without skipping
-            // its subtree, while live VoiceOver scenes focus the exact node frame from frame 1.
-            view.overlay {
-                SwiftUI.Color.clear
-                    .allowsHitTesting(false)
-                    .accessibilityFocused(binding, equals: node.id)
-            }
+        if !isFrozenSnapshot, !isStructuralContainer, let binding = accessibilityFocus,
+           node.hasHadFocus || FyreControlAttributes.isFieldOrScrollView(node)
+        {
+            view.accessibilityFocused(binding, equals: node.id)
         } else {
             view
         }

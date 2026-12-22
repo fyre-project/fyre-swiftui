@@ -1,3 +1,4 @@
+import FyreSwiftUI
 import ImageIO
 import SwiftUI
 import Testing
@@ -27,6 +28,45 @@ struct IndicatorTests {
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         try await expectMatch(#"<AsyncImage src="data:image/png;base64,\#(base64)" />"#) {
             Image(decorative: image, scale: 1)
+        }
+    }
+
+    /// A PNG of 4 by 4 squares of one pixel, red, blue and clear.
+    private nonisolated static let squares = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAG0lEQVR4nGO4Iyf3X07uzn8QzQACyBwwTVAFAG4jGRWIUB7TAAAAAElFTkSuQmCC"
+
+    @Test func templateImage() async throws {
+        let data = try #require(Data(base64Encoded: Self.squares))
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let style = "renderingMode(.template).resizable().frame(width: 90, height: 90).foregroundStyle(.blue)"
+        try await expectMatch(#"<AsyncImage src="data:image/png;base64,\#(Self.squares)" style="\#(style)" />"#) {
+            Image(decorative: image, scale: 1).renderingMode(.template).resizable()
+                .frame(width: 90, height: 90)
+                .foregroundStyle(.blue)
+        }
+    }
+
+    /// A drawing on a Mac does not show how an image is scaled. So this compares the images themselves.
+    @Test(arguments: [
+        ("renderingMode(.template)", Image(systemName: "star").renderingMode(.template)),
+        ("renderingMode(.original)", Image(systemName: "star").renderingMode(.original)),
+        ("renderingMode(nil)", Image(systemName: "star").renderingMode(nil)),
+        ("interpolation(.none)", Image(systemName: "star").interpolation(.none)),
+        ("interpolation(.low)", Image(systemName: "star").interpolation(.low)),
+        ("interpolation(.medium)", Image(systemName: "star").interpolation(.medium)),
+        ("interpolation(.high)", Image(systemName: "star").interpolation(.high)),
+        ("antialiased(false)", Image(systemName: "star").antialiased(false)),
+        ("antialiased(true).resizable()", Image(systemName: "star").antialiased(true).resizable()),
+    ])
+    func imageModifiers(style: String, expected: Image) {
+        let styled = ModifierParser.parseStatic(style).applyToImage(Image(systemName: "star")).image
+        #expect(styled == expected)
+        #expect(expected != Image(systemName: "star"), "Comparing the images says nothing")
+    }
+
+    @Test func originalColorsOfASymbol() async throws {
+        try await expectMatch(#"<Image systemName="externaldrive.badge.plus" style="renderingMode(.original).font(.largeTitle)" />"#) {
+            Image(systemName: "externaldrive.badge.plus").renderingMode(.original).font(.largeTitle)
         }
     }
 

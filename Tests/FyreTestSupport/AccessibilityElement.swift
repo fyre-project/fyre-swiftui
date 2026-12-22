@@ -10,6 +10,8 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
     public var help: String?
     public var isEnabled: Bool
     public var isSelected: Bool
+    /// Where the element is on the screen. VoiceOver draws its box there, and clicks its middle.
+    public var frame: CGRect
     public var children: [AccessibilityElement]
 
     private let object: NSObject
@@ -26,6 +28,7 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
         help = object.text("accessibilityHelp", "AXHelp")
         isEnabled = object.attribute("isAccessibilityEnabled", "AXEnabled") as? Bool ?? true
         isSelected = object.attribute("isAccessibilitySelected", "AXSelected") as? Bool ?? false
+        frame = (object.attribute("accessibilityFrame", "AXFrame") as? NSValue)?.rectValue ?? .zero
         children = object.accessibilityElements
     }
 
@@ -36,14 +39,31 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
     @MainActor
     public func press() -> Bool { (object as AnyObject).accessibilityPerformPress?() ?? false }
 
-    public static func == (left: Self, right: Self) -> Bool { left.description == right.description }
+    /// Whether both say the same, wherever they are.
+    public static func == (left: Self, right: Self) -> Bool {
+        left.words == right.words && left.children == right.children
+    }
+
+    /// Whether both are at the same place. A page puts its elements on whole pixels at every level, so they can be a bit
+    /// off (#87).
+    public func isAtPlace(of other: Self) -> Bool {
+        let differences = [
+            frame.minX - other.frame.minX, frame.minY - other.frame.minY,
+            frame.width - other.frame.width, frame.height - other.frame.height,
+        ]
+        return differences.allSatisfy { abs($0) <= 1 }
+    }
+
+    private var words: [String] {
+        let texts = [("label", label), ("value", value), ("description", valueDescription), ("help", help)]
+        return [role] + texts.compactMap { name, text in text.map { "\(name)=\($0)" } }
+            + (isEnabled ? [] : ["disabled"]) + (isSelected ? ["selected"] : [])
+    }
 
     public var description: String {
-        let texts = [("label", label), ("value", value), ("description", valueDescription), ("help", help)]
-        let words = [role] + texts.compactMap { name, text in text.map { "\(name)=\($0)" } }
-            + (isEnabled ? [] : ["disabled"]) + (isSelected ? ["selected"] : [])
+        let line = (words + ["\(frame)"]).joined(separator: " ")
         let lines = children.flatMap { $0.description.split(separator: "\n") }.map { "  \($0)" }
-        return ([words.joined(separator: " ")] + lines).joined(separator: "\n")
+        return ([line] + lines).joined(separator: "\n")
     }
 }
 

@@ -68,6 +68,7 @@ struct NavigationSplitView: View {
                         "attribute": "columnVisibility",
                         "value": serialized
                     ],
+                    isFromUser: false,
                     session: session,
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot

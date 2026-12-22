@@ -72,6 +72,7 @@ struct NavigationLink: View {
                             node,
                             name: "navigate",
                             detail: ["value": value],
+                            isFromUser: true,
                             session: session,
                             fyreContext: fyreContext,
                             isFrozenSnapshot: isFrozenSnapshot

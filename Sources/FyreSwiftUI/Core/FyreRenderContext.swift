@@ -123,7 +123,7 @@ public struct FyreRenderContext: @unchecked Sendable {
     }
 
     @MainActor
-    public func editControl(_ nodeID: FyreNodeID, state: FyreControlState) {
+    public func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false) {
         guard !isFrozenSnapshot else { return }
         guard let session else {
             FyreDiagnostics.emit(
@@ -137,7 +137,7 @@ public struct FyreRenderContext: @unchecked Sendable {
             )
             return
         }
-        session.editControl(nodeID, state: state)
+        session.editControl(nodeID, state: state, isFinal: isFinal)
     }
 
     @MainActor
@@ -153,7 +153,12 @@ public struct FyreRenderContext: @unchecked Sendable {
     }
 
     @MainActor
-    public func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detailJSON: String? = nil) {
+    public func dispatchCustomEvent(
+        _ nodeID: FyreNodeID,
+        name: String,
+        detailJSON: String? = nil,
+        isFromUser: Bool = false
+    ) {
         guard !isFrozenSnapshot else { return }
         guard let session else {
             FyreDiagnostics.emit(
@@ -167,11 +172,16 @@ public struct FyreRenderContext: @unchecked Sendable {
             )
             return
         }
-        session.dispatchCustomEvent(nodeID, name: name, detailJSON: detailJSON)
+        session.dispatchCustomEvent(nodeID, name: name, detailJSON: detailJSON, isFromUser: isFromUser)
     }
 
     @MainActor
-    public func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detail: [String: Any]) {
+    public func dispatchCustomEvent(
+        _ nodeID: FyreNodeID,
+        name: String,
+        detail: [String: Any],
+        isFromUser: Bool = false
+    ) {
         guard !isFrozenSnapshot else { return }
         guard let session else {
             FyreDiagnostics.emit(
@@ -185,7 +195,7 @@ public struct FyreRenderContext: @unchecked Sendable {
             )
             return
         }
-        session.dispatchCustomEvent(nodeID, name: name, detail: detail)
+        session.dispatchCustomEvent(nodeID, name: name, detail: detail, isFromUser: isFromUser)
     }
 
     @MainActor

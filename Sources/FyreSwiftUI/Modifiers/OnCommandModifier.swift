@@ -57,7 +57,8 @@ private struct OnCommandModifierBody<Content: View>: View {
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: eventName,
-                detail: ["selector": String(describing: selector)]
+                detail: ["selector": String(describing: selector)],
+                isFromUser: true
             )
         }
     }

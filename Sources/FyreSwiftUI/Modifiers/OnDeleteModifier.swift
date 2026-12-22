@@ -2,7 +2,7 @@ import SwiftUI
 import FyreBridge
 import UniformTypeIdentifiers
 
-/// Shared environment contract carrying dynamic list actions (`onDelete`, `onMove`, `onInsert`)
+/// Shared environment contract carrying dynamic list actions (`onDelete`, `onMove`, `onInsert`, `reorderable`)
 /// from view modifiers to enclosing `List`, `Section`, and `Group` `ForEach` builders.
 public struct FyreDynamicListActions: Sendable, Equatable {
     public struct DeleteAction: Sendable, Equatable {
@@ -34,18 +34,30 @@ public struct FyreDynamicListActions: Sendable, Equatable {
         }
     }
 
+    public struct ReorderableCollection: Sendable, Equatable {
+        public let ownerNodeID: FyreNodeID
+        public let collectionID: String?
+        public init(ownerNodeID: FyreNodeID, collectionID: String?) {
+            self.ownerNodeID = ownerNodeID
+            self.collectionID = collectionID
+        }
+    }
+
     public var onDelete: DeleteAction?
     public var onMove: MoveAction?
     public var onInsert: InsertAction?
+    public var reorderable: ReorderableCollection?
 
     public init(
         onDelete: DeleteAction? = nil,
         onMove: MoveAction? = nil,
-        onInsert: InsertAction? = nil
+        onInsert: InsertAction? = nil,
+        reorderable: ReorderableCollection? = nil
     ) {
         self.onDelete = onDelete
         self.onMove = onMove
         self.onInsert = onInsert
+        self.reorderable = reorderable
     }
 }
 

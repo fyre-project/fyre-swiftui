@@ -221,19 +221,13 @@ struct ResiliencyTests {
         let id: String
     }
 
-    /// The first ten of twelve columns, which is as many as the client shows.
     private static var wideTable: some View {
         SwiftUI.Table([Row(id: "Row")]) {
-            SwiftUI.TableColumn("C1") { SwiftUI.Text($0.id) }
-            SwiftUI.TableColumn("C2") { _ in SwiftUI.EmptyView() }
-            SwiftUI.TableColumn("C3") { _ in SwiftUI.EmptyView() }
-            SwiftUI.TableColumn("C4") { _ in SwiftUI.EmptyView() }
-            SwiftUI.TableColumn("C5") { _ in SwiftUI.EmptyView() }
-            SwiftUI.TableColumn("C6") { _ in SwiftUI.EmptyView() }
-            SwiftUI.TableColumn("C7") { _ in SwiftUI.EmptyView() }
-            SwiftUI.TableColumn("C8") { _ in SwiftUI.EmptyView() }
-            SwiftUI.TableColumn("C9") { _ in SwiftUI.EmptyView() }
-            SwiftUI.TableColumn("C10") { _ in SwiftUI.EmptyView() }
+            SwiftUI.TableColumnForEach(1...12, id: \.self) { column in
+                SwiftUI.TableColumn("C\(column)") { row in
+                    if column == 1 { SwiftUI.Text(row.id) }
+                }
+            }
         }
     }
 

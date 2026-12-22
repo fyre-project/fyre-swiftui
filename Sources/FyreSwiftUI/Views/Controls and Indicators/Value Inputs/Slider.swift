@@ -32,6 +32,10 @@ struct Slider: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
+    /// Whether the user holds the thumb, and has moved it since.
+    @State private var isHeld = false
+    @State private var hasMoved = false
+
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
     }
@@ -233,9 +237,11 @@ struct Slider: View {
                 let clamped = min(max(newValue, bounds.lowerBound), bounds.upperBound)
                 let freshCurrent = Self.resolveCurrentValue(for: node, in: bounds, session: activeSession)
                 guard clamped != freshCurrent else { return }
+                if isHeld { hasMoved = true }
                 FyreControlHelpers.editControl(
                     node,
                     state: Self.updatedControlState(for: node, value: clamped),
+                    isFinal: !isHeld,
                     session: session,
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot
@@ -246,10 +252,22 @@ struct Slider: View {
 
     private func handleEditingChanged(_ isEditing: Bool) {
         guard !isDisabled else { return }
+        isHeld = isEditing
+        if !isEditing && hasMoved {
+            hasMoved = false
+            FyreControlHelpers.editControl(
+                node,
+                state: node.controlState,
+                session: session,
+                fyreContext: fyreContext,
+                isFrozenSnapshot: isFrozenSnapshot
+            )
+        }
         FyreControlHelpers.dispatchCustomEvent(
             node,
             name: "editingChanged",
             detail: ["editing": isEditing],
+            isFromUser: true,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot

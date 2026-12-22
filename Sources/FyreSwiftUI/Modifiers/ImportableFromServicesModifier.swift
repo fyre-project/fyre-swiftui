@@ -52,7 +52,8 @@ private struct ImportableFromServicesModifierBody<Content: View>: View {
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: actionEvent,
-                detail: ["items": items]
+                detail: ["items": items],
+                isFromUser: true
             )
             return true
         }

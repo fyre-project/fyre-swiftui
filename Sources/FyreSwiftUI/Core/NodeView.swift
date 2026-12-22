@@ -43,7 +43,7 @@ public struct NodeView: View {
     /// inside them still report geometry.
     private static let structuralContainerTags: Set<String> = [
         "Section", "Group", "GridRow",
-        "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu",
+        "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu",
         "TableRow", "TableColumn", "NamespaceContext", "FontFace",
         "vml", "body", "head", "link", "meta", "title",
     ]
@@ -301,6 +301,7 @@ public struct NodeView: View {
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
             rendered
+                .modifier(FyreControlAttributes(node: node))
                 .environment(\.fyreGroupZIndex, childGroupZIndex(registry: registry, modifiers: modifierCollection))
                 .modifier(modifierCollection.keeping(isFrozenSnapshot ? [] : node.stateToKeep))
                 .environment(node)

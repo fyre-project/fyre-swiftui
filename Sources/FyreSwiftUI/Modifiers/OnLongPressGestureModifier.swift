@@ -91,7 +91,8 @@ private struct OnLongPressGestureModifierBody<Content: View>: View {
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: eventName,
-                detail: ["minimumDuration": minimumDuration]
+                detail: ["minimumDuration": minimumDuration],
+                isFromUser: true
             )
         }
 

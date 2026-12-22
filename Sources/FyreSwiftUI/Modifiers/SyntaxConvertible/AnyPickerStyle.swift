@@ -7,6 +7,10 @@ public struct AnyPickerStyle: SyntaxConvertible, Sendable {
         #if !os(watchOS)
         case menu
         case segmented
+        case tabs
+        #endif
+        #if os(macOS)
+        case radioGroup
         #endif
         #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case navigationLink
@@ -35,6 +39,13 @@ public struct AnyPickerStyle: SyntaxConvertible, Sendable {
             self.style = .menu
         case "segmented":
             self.style = .segmented
+        case "tabs":
+            guard #available(iOS 27.0, macOS 27.0, tvOS 27.0, visionOS 27.0, *) else { return nil }
+            self.style = .tabs
+        #endif
+        #if os(macOS)
+        case "radioGroup":
+            self.style = .radioGroup
         #endif
         #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case "navigationLink":
@@ -72,6 +83,15 @@ extension View {
             return _unboxPickerStyle(style: MenuPickerStyle(), on: self)
         case .segmented:
             return _unboxPickerStyle(style: SegmentedPickerStyle(), on: self)
+        case .tabs:
+            if #available(iOS 27.0, macOS 27.0, tvOS 27.0, visionOS 27.0, *) {
+                return _unboxPickerStyle(style: TabsPickerStyle(), on: self)
+            }
+            return AnyView(self)
+        #endif
+        #if os(macOS)
+        case .radioGroup:
+            return _unboxPickerStyle(style: RadioGroupPickerStyle(), on: self)
         #endif
         #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
         case .navigationLink:

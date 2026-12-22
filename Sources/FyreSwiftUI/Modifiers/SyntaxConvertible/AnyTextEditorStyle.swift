@@ -5,6 +5,9 @@ public struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
     private enum Kind: Sendable {
         case automatic
         case plain
+        #if os(visionOS)
+        case roundedBorder
+        #endif
     }
 
     private let kind: Kind
@@ -16,6 +19,10 @@ public struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
                 self.kind = .automatic
             case "plain":
                 self.kind = .plain
+            #if os(visionOS)
+            case "roundedBorder":
+                self.kind = .roundedBorder
+            #endif
             default:
                 return nil
             }
@@ -32,7 +39,20 @@ public struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
             return
         }
 
+        #if os(visionOS)
+        if syntax.memberName(allowingBase: "RoundedBorderTextEditorStyle") == "roundedBorder" {
+            self.kind = .roundedBorder
+            return
+        }
+        #endif
+
         if case .call(let call) = syntax, call.arguments.isEmpty {
+            #if os(visionOS)
+            if call.isInitializerCall(for: "RoundedBorderTextEditorStyle", allowImplicitInit: false) {
+                self.kind = .roundedBorder
+                return
+            }
+            #endif
             if call.isInitializerCall(for: "AutomaticTextEditorStyle", allowImplicitInit: false) {
                 self.kind = .automatic
                 return
@@ -52,6 +72,10 @@ public struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
             AutomaticTextEditorStyle().makeBody(configuration: configuration)
         case .plain:
             PlainTextEditorStyle().makeBody(configuration: configuration)
+        #if os(visionOS)
+        case .roundedBorder:
+            RoundedBorderTextEditorStyle().makeBody(configuration: configuration)
+        #endif
         }
     }
 }

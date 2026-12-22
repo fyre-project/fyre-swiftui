@@ -529,12 +529,13 @@ public final class FyreNodeStore {
 
         case .setFocus(let nodeID):
             if let targetID = nodeID {
-                guard nodesByID[targetID] != nil else {
+                guard let node = nodesByID[targetID] else {
                     Self.logger.debug("setFocus ignored: missing node \(targetID)")
                     return
                 }
                 if focusedNodeID != targetID {
                     focusedNodeID = targetID
+                    node.hasHadFocus = true
                 }
             } else if focusedNodeID != nil {
                 focusedNodeID = nil
@@ -652,6 +653,8 @@ public final class FyreNodeStore {
             next = node.controlState
         }
         if node.controlState != next {
+            // A text that the page sets by itself is not one that the user has changed.
+            if revision == 0 { node.textBeforeEdit = nil }
             node.controlState = next
         }
         node.bumpServerControlSyncRevision()

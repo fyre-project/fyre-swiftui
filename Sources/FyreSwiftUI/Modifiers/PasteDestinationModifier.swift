@@ -2,13 +2,13 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling pasted string content.
-#if os(macOS)
-@available(macOS 13.0, *)
+#if os(iOS) || os(macOS)
+@available(iOS 27.0, macOS 13.0, *)
 public enum PasteDestinationModifier: @unchecked Sendable {
     case pasteDestination(action: String)
 }
 
-@available(macOS 13.0, *)
+@available(iOS 27.0, macOS 13.0, *)
 extension PasteDestinationModifier: RuntimeViewModifier {
     public static var baseName: String { "pasteDestination" }
 
@@ -36,7 +36,7 @@ extension PasteDestinationModifier: RuntimeViewModifier {
     }
 }
 
-@available(macOS 13.0, *)
+@available(iOS 27.0, macOS 13.0, *)
 private struct PasteDestinationModifierBody<Content: View>: View {
     let actionEvent: String
     let content: Content
@@ -56,7 +56,8 @@ private struct PasteDestinationModifierBody<Content: View>: View {
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: actionEvent,
-                detail: ["items": items]
+                detail: ["items": items],
+                isFromUser: true
             )
         }
     }

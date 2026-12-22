@@ -15,15 +15,13 @@ import SwiftUI
 /// Note: This simplified implementation uses String as the Transferable type.
 /// The original SwiftUI modifier supports any Transferable type, but at runtime
 /// we can only support String payloads.
-///
-/// Note: This modifier is only available on macOS 13.0+.
-#if os(macOS)
-@available(macOS 13.0, *)
+#if os(iOS) || os(macOS)
+@available(iOS 27.0, macOS 13.0, *)
 public enum CuttableModifier: @unchecked Sendable {
     case cuttable(payload: [String])
 }
 
-@available(macOS 13.0, *)
+@available(iOS 27.0, macOS 13.0, *)
 extension CuttableModifier: RuntimeViewModifier {
     public static var baseName: String { "cuttable" }
 

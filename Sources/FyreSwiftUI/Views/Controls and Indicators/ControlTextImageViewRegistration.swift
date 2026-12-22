@@ -323,15 +323,16 @@ enum FyreControlHelpers {
     static func editControl(
         _ node: FyreNode,
         state: FyreControlState,
+        isFinal: Bool = true,
         session: FyreTabSession?,
         fyreContext: FyreRenderContext,
         isFrozenSnapshot: Bool
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
         if let activeSession = session ?? fyreContext.session {
-            activeSession.editControl(node.id, state: state)
+            activeSession.editControl(node.id, state: state, isFinal: isFinal)
         } else {
-            fyreContext.withNode(node).editControl(node.id, state: state)
+            fyreContext.withNode(node).editControl(node.id, state: state, isFinal: isFinal)
         }
     }
 
@@ -356,6 +357,7 @@ enum FyreControlHelpers {
         editControl(
             node,
             state: .text(value: text),
+            isFinal: false,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot
@@ -367,15 +369,16 @@ enum FyreControlHelpers {
         _ node: FyreNode,
         name: String,
         detail: [String: Any],
+        isFromUser: Bool,
         session: FyreTabSession?,
         fyreContext: FyreRenderContext,
         isFrozenSnapshot: Bool
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
         if let activeSession = session ?? fyreContext.session {
-            activeSession.dispatchCustomEvent(node.id, name: name, detail: detail)
+            activeSession.dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser)
         } else {
-            fyreContext.withNode(node).dispatchCustomEvent(node.id, name: name, detail: detail)
+            fyreContext.withNode(node).dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser)
         }
     }
 
@@ -470,7 +473,12 @@ struct FyreUnwrappedElementModifier: ViewModifier {
         if parsed.hasIssues {
             FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: activeSession)
         }
-        return parsed.allAsViewModifiers
+        let ofElement = parsed.allAsViewModifiers.modifiers.filter {
+            !(($0.modifier as? any FyreElementModifier).map { type(of: $0).tagNames.contains(node.tagName) } ?? false)
+        }
+        return ofElement.count == parsed.allAsViewModifiers.modifiers.count
+            ? parsed.allAsViewModifiers
+            : ModifierCollection(modifiers: ofElement)
     }
 
     func body(content: Content) -> some View {

@@ -164,6 +164,7 @@ struct Stepper: View {
             node,
             name: "increment",
             detail: ["value": next, "step": step],
+            isFromUser: true,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot
@@ -191,6 +192,7 @@ struct Stepper: View {
             node,
             name: "decrement",
             detail: ["value": next, "step": step],
+            isFromUser: true,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot
@@ -203,6 +205,7 @@ struct Stepper: View {
             node,
             name: "editingChanged",
             detail: ["editing": isEditing],
+            isFromUser: true,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot

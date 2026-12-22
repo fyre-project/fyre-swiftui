@@ -11,7 +11,18 @@ import FyreTestSupport
 struct EventNameTests {
 
     /// Every modifier of the Mac that takes the name of an event. `§` stands for the name.
-    private static let styles = [
+    private static var styles: [String] {
+        var styles = everySystem
+        if #available(macOS 26, *) {
+            styles += ["onDragSessionUpdated(§)", "onDropSessionUpdated(§)"]
+        }
+        if #available(macOS 27, *) {
+            styles.append("reorderContainer(move: §)")
+        }
+        return styles
+    }
+
+    private static let everySystem = [
         "accessibilityAction(perform: §)",
         #"accessibilityAction(named: "Mark", perform: §)"#,
         "accessibilityAdjustableAction(§)",
@@ -137,6 +148,8 @@ struct EventNameTests {
             "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier",
             "SearchableModifier", "TabViewCustomizationModifier"
         ]
+        // `reorderable` only says what `reorderContainer` can move.
+        let namelessNames = ["ReorderableModifier"]
         let table = Set(Self.styles.map { String($0.prefix { $0 != "(" }) })
         let defaults = /(?:perform|action|update|onCompletion|handler) = "(\w+)"/
         // The user has just done these, and the client sends the same events anyway.
@@ -151,8 +164,8 @@ struct EventNameTests {
                 #expect(FyreEventName(syntax: .identifier(String(match.1))) != nil, "\(file.lastPathComponent): \(match.1)")
             }
             let type = file.deletingPathExtension().lastPathComponent
-            let sends = source.contains("dispatchCustomEvent") || source.contains("FyreDynamicListActions.")
-            guard type.hasSuffix("Modifier"), sends, !fixedNames.contains(type) else { continue }
+            let sends = ["dispatchCustomEvent", "FyreDynamicListActions.", "FyreEventSender()"].contains(where: source.contains)
+            guard type.hasSuffix("Modifier"), sends, !(fixedNames + namelessNames).contains(type) else { continue }
             let name = type.dropLast("Modifier".count)
             let baseName = name.prefix(1).lowercased() + name.dropFirst()
             // A modifier that only another system has is not in this system's table.
