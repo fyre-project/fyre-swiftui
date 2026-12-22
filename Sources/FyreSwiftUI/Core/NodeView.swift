@@ -218,7 +218,7 @@ public struct NodeView: View {
                         NodeGeometryTrackingModifier(
                             node: node,
                             session: activeSession,
-                            tracksText: false,
+                            renderedText: nil,
                             zOrderBase: styleAndZOrder.zOrderBase
                         )
                     )
@@ -240,7 +240,7 @@ public struct NodeView: View {
                         NodeGeometryTrackingModifier(
                             node: node,
                             session: activeSession,
-                            tracksText: false,
+                            renderedText: nil,
                             zOrderBase: parentZOrder
                         )
                     )
@@ -362,19 +362,20 @@ public struct NodeView: View {
     @ViewBuilder
     private var textBody: some View {
         if !node.textValue.allSatisfy({ $0.isWhitespace || $0.isNewline }) {
+            let text = TextView.normalizeTextSegment(node.textValue)
             if isFrozenSnapshot {
-                SwiftUI.Text(node.textValue)
+                SwiftUI.Text(text)
                     .environment(node)
                     .environment(\.fyreContext, nodeContext)
             } else {
-                SwiftUI.Text(node.textValue)
+                SwiftUI.Text(text)
                     .environment(node)
                     .environment(\.fyreContext, nodeContext)
                     .modifier(
                         NodeGeometryTrackingModifier(
                             node: node,
                             session: activeSession,
-                            tracksText: true,
+                            renderedText: text,
                             zOrderBase: parentZOrder
                         )
                     )
@@ -389,7 +390,8 @@ public struct NodeView: View {
 private struct NodeGeometryTrackingModifier: ViewModifier {
     let node: FyreNode
     let session: FyreTabSession?
-    let tracksText: Bool
+    /// Only a text node has one.
+    let renderedText: String?
     let zOrderBase: Int
 
     /// Non-observable box holding the last reported frame, node identity, and unique
@@ -431,9 +433,9 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if tracksText {
+        if let renderedText {
             trackedBase(content)
-                .onChange(of: node.textValue) { _, newText in
+                .onChange(of: renderedText) { _, newText in
                     let box = resolvedStateBox()
                     guard let session,
                           session.store.node(for: node.id) === node,
@@ -488,7 +490,7 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
             frame: rect,
             isRendered: true,
             zOrderBase: zOrderBase,
-            renderedText: tracksText ? node.textValue : nil
+            renderedText: renderedText
         )
     }
 

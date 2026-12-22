@@ -104,5 +104,21 @@ struct CollectionTests {
             }
         }
     }
+
+    @Test func tableColumnOnTwoLines() async throws {
+        try await expectMatch("""
+        <Table>
+            <TableColumn>
+                Last
+                name
+            </TableColumn>
+            <TableRow id="1"><Text>A1</Text></TableRow>
+        </Table>
+        """, size: CGSize(width: 600, height: 300)) {
+            Table([Item(id: 1)]) {
+                TableColumn("Last name", value: \.a)
+            }
+        }
+    }
     #endif
 }

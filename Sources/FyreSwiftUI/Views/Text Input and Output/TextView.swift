@@ -513,11 +513,12 @@ struct TextView: View {
 
     /// Collapses template whitespace runs into single spaces while preserving meaningful spaces
     /// between inline spans and trimming leading/trailing template indentation on block edges.
+    /// Only the white space of XML counts: a non-breaking space stays as it is.
     static func normalizeTextSegment(
         _ raw: String,
-        isFirst: Bool,
-        isLast: Bool,
-        isNested: Bool
+        isFirst: Bool = true,
+        isLast: Bool = true,
+        isNested: Bool = false
     ) -> String {
         guard !raw.isEmpty else { return "" }
 
@@ -526,7 +527,7 @@ struct TextView: View {
         var previousWasWhitespace = false
 
         for character in raw {
-            if character.isWhitespace {
+            if character.isXMLWhitespace {
                 if !previousWasWhitespace {
                     collapsed.append(" ")
                     previousWasWhitespace = true
@@ -537,8 +538,8 @@ struct TextView: View {
             }
         }
 
-        let startsWithNewline = raw.prefix(while: { $0.isWhitespace }).contains(where: \.isNewline)
-        let endsWithNewline = raw.reversed().prefix(while: { $0.isWhitespace }).contains(where: \.isNewline)
+        let startsWithNewline = raw.prefix(while: \.isXMLWhitespace).contains(where: \.isNewline)
+        let endsWithNewline = raw.reversed().prefix(while: \.isXMLWhitespace).contains(where: \.isNewline)
 
         if isFirst && (!isNested || startsWithNewline) && collapsed.first == " " {
             collapsed.removeFirst()
@@ -549,6 +550,10 @@ struct TextView: View {
 
         return collapsed
     }
+}
+
+extension Character {
+    fileprivate var isXMLWhitespace: Bool { isASCII && isWhitespace }
 }
 
 /// A style for formatting a date.
