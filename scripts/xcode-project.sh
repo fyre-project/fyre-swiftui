@@ -22,7 +22,9 @@ if [[ ! -d "$xcodegen" ]]; then
 fi
 
 [[ ! -d "$PROJECT" ]] || cp -R "$PROJECT" "$work_dir/before"
-"$xcodegen/bin/xcodegen" generate --quiet --spec "$(dirname "$PROJECT")/project.yml"
+# XcodeGen writes the name of the folder that it is in into the project.
+ln -s "$PWD" "$work_dir/fyre-swiftui"
+"$xcodegen/bin/xcodegen" generate --quiet --spec "$work_dir/fyre-swiftui/$(dirname "$PROJECT")/project.yml"
 
 if [[ "${1:-}" == "--check" ]]; then
   if ! diff -r "$work_dir/before" "$PROJECT" >&2; then
