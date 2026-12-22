@@ -335,7 +335,7 @@ enum FyreControlHelpers {
 
     @MainActor
     static func activeURL(for session: FyreTabSession?) -> URL? {
-        guard let navigation = session?.navigation else { return nil }
+        guard let navigation = (session?.tabShowingScreen ?? session)?.navigation else { return nil }
         return navigation.activeFullScreenCover?.url
             ?? navigation.activeSheet?.url
             ?? navigation.path.last?.url
