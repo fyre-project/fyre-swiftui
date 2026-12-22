@@ -594,7 +594,7 @@ struct AnimationModifiersTests {
         try await activateAndWait("btn-anim-odo-add")
         #expect(findNode("anim-odometer")?.attributes["odometerTick"] == "1")
         let odoText = findNode("anim-odometer")?.children.filter { $0.kind == .text }.map(\.textValue).joined()
-        #expect(odoText == "1,161")
+        #expect(odoText == 1161.formatted())
 
         // 6. 3D card flip + symbol effects pulse
         try await activateAndWait("btn-anim-flip-card")

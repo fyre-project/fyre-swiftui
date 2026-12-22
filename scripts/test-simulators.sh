@@ -10,13 +10,14 @@ usage() {
   cat <<'EOF'
 Fyre SwiftUI Multiplatform Test Runner
 Runs native macOS Swift Testing plus Xcode simulator unit/hosting tests across
-iOS, tvOS, watchOS, and visionOS simulators.
+iOS, tvOS, watchOS, and visionOS simulators. On an iPhone it also runs the UI
+tests, which tap and type in the showcase app.
 
 Usage:
   ./scripts/test-simulators.sh all                Run macOS + iOS + tvOS + watchOS + visionOS tests
   ./scripts/test-simulators.sh simulators         Run iOS + tvOS + watchOS + visionOS simulator tests
   ./scripts/test-simulators.sh macos              Run SwiftPM `swift test` + macOS `FyreShowcaseTests`
-  ./scripts/test-simulators.sh ios [device]       Run `FyreShowcaseTests` on an iOS 18+ Simulator
+  ./scripts/test-simulators.sh ios [device]       Run unit and, on an iPhone, UI tests on an iOS 18+ Simulator
   ./scripts/test-simulators.sh tvos [device]      Run `FyreShowcaseTests` on a tvOS 18+ Simulator
   ./scripts/test-simulators.sh watchos [device]   Run `FyreShowcaseWatchTests` on a watchOS 11+ Simulator
   ./scripts/test-simulators.sh visionos [device]  Run `FyreShowcaseTests` on a visionOS 2+ Simulator
@@ -129,7 +130,7 @@ from collections import deque
 import re, sys
 
 path = sys.argv[1]
-pattern = re.compile(r"error:|fatal error:|✘|recorded an issue|TEST FAILED|Testing failed")
+pattern = re.compile(r"(^|: )error: |[Ff]atal error: |✘|encountered an error|exceeded execution time|TEST FAILED|Testing failed")
 matched = deque(maxlen=40)
 tail = deque(maxlen=40)
 
@@ -149,7 +150,10 @@ run_macos_tests() {
   mkdir -p "$LOG_DIR"
   echo "=== [macOS] Running SwiftPM test suite (swift test) ==="
   local spm_log="$LOG_DIR/macos-swiftpm.log"
-  if (cd "$ROOT_DIR" && swift test) >"$spm_log" 2>&1; then
+  local pictures="$LOG_DIR/macos-swiftpm-pictures"
+  rm -rf "$pictures"
+  mkdir "$pictures"
+  if (cd "$ROOT_DIR" && swift test --attachments-path "$pictures") >"$spm_log" 2>&1; then
     local summary
     summary="$(grep -E "Test run with" "$spm_log" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
     echo "PASS [macOS SwiftPM]: $summary"
@@ -162,29 +166,9 @@ run_macos_tests() {
   fi
 
   ensure_project
-  echo "=== [macOS] Running Xcode FyreShowcaseTests ==="
-  local xc_log="$LOG_DIR/macos-showcase.log"
-  if xcodebuild -project "$PROJECT_PATH" \
-      -scheme FyreShowcase \
-      -configuration Debug \
-      -destination "platform=macOS" \
-      -derivedDataPath "$DERIVED_DATA" \
-      -test-timeouts-enabled YES \
-      -default-test-execution-time-allowance 120 \
-      -collect-test-diagnostics never \
-      ONLY_ACTIVE_ARCH=YES \
-      CODE_SIGNING_ALLOWED=NO \
-      test >"$xc_log" 2>&1; then
-    local summary
-    summary="$(grep -E "Test run with" "$xc_log" | tail -n 1 || echo "TEST SUCCEEDED")"
-    echo "PASS [macOS FyreShowcaseTests]: $summary"
-    RESULTS+=("PASS | macOS FyreShowcaseTests | $summary")
-  else
-    echo "FAIL [macOS FyreShowcaseTests] (log: $xc_log)" >&2
-    print_failure_summary "$xc_log"
-    RESULTS+=("FAIL | macOS FyreShowcaseTests | see $xc_log")
-    return 1
-  fi
+  run_scheme "macOS FyreShowcaseTests" FyreShowcase "platform=macOS" macos-showcase "Test run with [1-9]" \
+    -default-test-execution-time-allowance 120 \
+    ONLY_ACTIVE_ARCH=YES
 }
 
 run_simulator_tests() {
@@ -204,30 +188,79 @@ run_simulator_tests() {
     scheme="FyreShowcaseWatch"
   fi
 
-  local log_file="$LOG_DIR/${platform_key}-simulator.log"
-  echo "=== [$os_name] Running $scheme tests on $name ($os_name $os_ver, $udid) ==="
+  local device="$name $os_ver"
+  local destination="platform=${os_name} Simulator,id=${udid}"
+  local status=0
+
+  # xcodebuild starts it too, but then sometimes opens the app before the simulator is ready for that.
+  echo "=== [$os_name ($device)] Starting the simulator ==="
+  xcrun simctl bootstatus "$udid" -b >/dev/null || true
+
   # The engine has simulator libraries for Apple silicon only (issue #66).
-  if xcodebuild -project "$PROJECT_PATH" \
-      -scheme "$scheme" \
-      -configuration Debug \
-      -destination "platform=${os_name} Simulator,id=${udid}" \
-      -derivedDataPath "$DERIVED_DATA" \
-      -test-timeouts-enabled YES \
-      -default-test-execution-time-allowance 120 \
-      -collect-test-diagnostics never \
-      ARCHS=arm64 \
-      CODE_SIGNING_ALLOWED=NO \
-      test >"$log_file" 2>&1; then
-    local summary
-    summary="$(grep -E "Test run with" "$log_file" | tail -n 1 || echo "TEST SUCCEEDED")"
+  run_scheme "$os_name ($device)" "$scheme" "$destination" "${platform_key}-simulator" "Test run with [1-9]" \
+    -default-test-execution-time-allowance 120 \
+    ARCHS=arm64 || status=1
+
+  # The UI tests only run on an iPhone. On macOS they would take over the keyboard and mouse, and on an iPad the
+  # showcase has a sidebar, which they do not know.
+  if [[ "$name" == iPhone* ]]; then
+    run_scheme "$os_name UI tests ($device)" FyreShowcaseUITests "$destination" "${platform_key}-ui" "Executed [1-9]" \
+      -default-test-execution-time-allowance 1200 \
+      -parallel-testing-enabled NO \
+      ARCHS=arm64 || status=1
+  fi
+
+  return "$status"
+}
+
+# run_scheme LABEL SCHEME DESTINATION LOG_NAME SUMMARY_PATTERN [more for xcodebuild...]
+# It fails if the log has no line for the pattern, because then no test ran.
+run_scheme() {
+  local label="$1" scheme="$2" destination="$3" log_name="$4" pattern="$5"
+  shift 5
+  local log_file="$LOG_DIR/$log_name.log"
+  # Xcode opens this. It holds the pictures of the comparisons that failed.
+  local results="$LOG_DIR/$log_name.xcresult"
+
+  echo "=== [$label] Running $scheme ==="
+  local attempt passed=false
+  for attempt in 1 2; do
+    rm -rf "$results"
+    if xcodebuild -project "$PROJECT_PATH" \
+        -scheme "$scheme" \
+        -configuration Debug \
+        -destination "$destination" \
+        -derivedDataPath "$DERIVED_DATA" \
+        -resultBundlePath "$results" \
+        -test-timeouts-enabled YES \
+        -collect-test-diagnostics never \
+        CODE_SIGNING_ALLOWED=NO \
+        "$@" \
+        test >"$log_file" 2>&1; then
+      passed=true
+      break
+    fi
+    # On GitHub, a simulator is sometimes too busy to start the app. An app that crashes gets no second try.
+    if [[ "$attempt" == 2 ]] ||
+        ! grep -qE "Failed to install or launch the test runner|hung before establishing connection" "$log_file"; then
+      break
+    fi
+    mv "$log_file" "$LOG_DIR/$log_name-first-try.log"
+    label+=", second try"
+    echo "=== [$label] The simulator did not start the app ==="
+  done
+
+  local summary
+  if [[ "$passed" == true ]] &&
+      summary="$(grep -E "$pattern" "$log_file" | tail -n 1 | sed 's/^[[:space:]]*//')"; then
     local warnings
     warnings="$(grep -E ": warning:" "$log_file" | grep -vc "appintentsmetadataprocessor" || true)"
-    echo "PASS [$os_name Simulator — $name]: $summary (warnings: $warnings)"
-    RESULTS+=("PASS | $os_name ($name $os_ver) | $summary | warnings: $warnings")
+    echo "PASS [$label]: $summary (warnings: $warnings)"
+    RESULTS+=("PASS | $label | $summary | warnings: $warnings")
   else
-    echo "FAIL [$os_name Simulator — $name] (log: $log_file)" >&2
+    echo "FAIL [$label] (log: $log_file)" >&2
     print_failure_summary "$log_file"
-    RESULTS+=("FAIL | $os_name ($name $os_ver) | see $log_file")
+    RESULTS+=("FAIL | $label | see $log_file and $results")
     return 1
   fi
 }

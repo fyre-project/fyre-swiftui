@@ -14,7 +14,7 @@ public final class HostedWindow<Content: View> {
     /// Whether SwiftUI has shown the view.
     public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
-    public init(_ rootView: Content, size: CGSize) {
+    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -22,13 +22,14 @@ public final class HostedWindow<Content: View> {
 
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
         hosting.frame = NSRect(origin: .zero, size: size)
-        window = NSWindow(
+        window = RetinaWindow(
             contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         window.contentView = hosting
         window.makeKeyAndOrderFront(nil)
         layout()
@@ -40,6 +41,14 @@ public final class HostedWindow<Content: View> {
         window.displayIfNeeded()
     }
 
+    /// What the window shows now, without its title bar.
+    public func draw() -> Drawing? {
+        layout()
+        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return nil }
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        return bitmap.cgImage.flatMap(Drawing.init)
+    }
+
     /// Clicks the middle of `frame`, measured from the top left corner of the window's content.
     public func click(content frame: CGRect) {
         click(NSPoint(x: frame.midX, y: contentHeight - frame.midY))
@@ -49,6 +58,26 @@ public final class HostedWindow<Content: View> {
     public func click(global frame: CGRect) {
         let titleBarHeight = window.frame.height - window.contentLayoutRect.height
         click(NSPoint(x: frame.midX, y: contentHeight - frame.midY + titleBarHeight))
+    }
+
+    /// Presses a key and lets it go. The view with the keyboard focus gets it.
+    public func press(_ key: KeyEquivalent) {
+        let characters = String(key.character)
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            let event = NSEvent.keyEvent(
+                with: type,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: characters,
+                charactersIgnoringModifiers: characters,
+                isARepeat: false,
+                keyCode: 0
+            )
+            if let event { window.sendEvent(event) }
+        }
     }
 
     public func close() {
@@ -77,6 +106,11 @@ public final class HostedWindow<Content: View> {
         }
     }
 }
+
+/// A window that has two pixels per point on every display. So the drawings are the same on every Mac.
+private final class RetinaWindow: NSWindow {
+    override var backingScaleFactor: CGFloat { 2 }
+}
 #elseif canImport(UIKit) && !os(watchOS)
 import SwiftUI
 import UIKit
@@ -93,12 +127,17 @@ public final class HostedWindow<Content: View> {
     /// Whether SwiftUI has shown the view.
     public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
-    public init(_ rootView: Content, size: CGSize) {
+    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
         hosting = UIHostingController(rootView: HostedRoot(content: rootView))
         let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
         window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
         window.frame = CGRect(origin: .zero, size: size)
+        window.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+        #if os(tvOS)
+        // A page has no background there, and a button takes on the color of what is behind it.
+        window.backgroundColor = colorScheme == .dark ? .black : .white
+        #endif
         window.rootViewController = hosting
         window.makeKeyAndVisible()
         layout()
@@ -109,6 +148,16 @@ public final class HostedWindow<Content: View> {
         hosting.view.frame = window.bounds
         hosting.view.setNeedsLayout()
         hosting.view.layoutIfNeeded()
+    }
+
+    /// What the window shows now.
+    public func draw() -> Drawing? {
+        layout()
+        var isDrawn = false
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            isDrawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        return isDrawn ? image.cgImage.flatMap(Drawing.init) : nil
     }
 
     public func close() {

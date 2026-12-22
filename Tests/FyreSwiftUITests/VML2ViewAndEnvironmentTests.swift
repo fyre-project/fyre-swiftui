@@ -226,7 +226,7 @@ struct VML2ViewAndEnvironmentTests {
         }
         #expect(events.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("Normalized inverted Gauge range") })
 
-        // Render Slider & Gauge with in= via ImageRenderer.
+        // Slider and Gauge draw the ranges that in= names.
         let vml = """
         <VStack spacing="12">
             <Slider value="40" in="0...100"><Text>Progress</Text></Slider>
@@ -237,19 +237,23 @@ struct VML2ViewAndEnvironmentTests {
         """
         let root = try parseSingleRootElement(vml)
         let engine = FyreEngine(host: LocalVMLMockHost(), registry: .standard())
-        let renderer = ImageRenderer(
-            content: NodeView(node: root)
-                .environment(engine)
-                .environment(engine.modifierParser)
-                .frame(width: 320, height: 240)
-        )
-        #expect(renderer.cgImage != nil)
+        let page = NodeView(node: root)
+            .environment(engine)
+            .environment(engine.modifierParser)
+        await expectMatch(page, size: CGSize(width: 320, height: 240)) {
+            SwiftUI.VStack(spacing: 12) {
+                SwiftUI.Slider(value: .constant(40), in: 0...100) { SwiftUI.Text("Progress") }
+                SwiftUI.Slider(value: .constant(4), in: 0...(10.0).nextDown, step: 1) { SwiftUI.Text("Discrete") }
+                SwiftUI.Gauge(value: 0.75, in: 0...1) { SwiftUI.Text("Unit Gauge") }
+                SwiftUI.Gauge(value: 25, in: 10...(50.0).nextDown) { SwiftUI.Text("Half-Open Gauge") }
+            }
+        }
     }
 
     // MARK: - 4. ScrollView `axis=` Alias & Precedence (VML 2.0 §13.1)
 
     @Test("ScrollView supports axis= alias alongside axes= with axes taking precedence")
-    func scrollViewAxisAliasAndAxesPrecedence() throws {
+    func scrollViewAxisAliasAndAxesPrecedence() async throws {
         let axisHorizontal = try parseSingleRootElement(#"<ScrollView axis="horizontal"><HStack><Text>A</Text></HStack></ScrollView>"#)
         #expect(ScrollView.resolveAxes(for: axisHorizontal) == .horizontal)
 
@@ -272,13 +276,16 @@ struct VML2ViewAndEnvironmentTests {
         #expect(ScrollView.resolveAxes(for: defaultVertical) == .vertical)
 
         let engine = FyreEngine(host: LocalVMLMockHost(), registry: .standard())
-        let renderer = ImageRenderer(
-            content: NodeView(node: axisHorizontal)
-                .environment(engine)
-                .environment(engine.modifierParser)
-                .frame(width: 240, height: 120)
-        )
-        #expect(renderer.cgImage != nil)
+        let page = NodeView(node: axisHorizontal)
+            .environment(engine)
+            .environment(engine.modifierParser)
+        await expectMatch(page, size: CGSize(width: 240, height: 120)) {
+            SwiftUI.ScrollView(.horizontal) {
+                SwiftUI.HStack {
+                    SwiftUI.Text("A")
+                }
+            }
+        }
     }
 
     // MARK: - 5. EnvironmentModifier `\.locale` (VML 2.0 §13.2)
@@ -356,7 +363,7 @@ struct VML2ViewAndEnvironmentTests {
     }
 
     @Test("EnvironmentModifier propagates \\.locale into SwiftUI descendant views")
-    func environmentModifierPropagatesLocaleToDescendants() throws {
+    func environmentModifierPropagatesLocaleToDescendants() async throws {
         let recorder = LocaleRecorder()
         let registry = FyreElementRegistry.standard()
         registry.registerView("LocaleProbe") { node in
@@ -376,13 +383,15 @@ struct VML2ViewAndEnvironmentTests {
         """
         let root = try parseSingleRootElement(vml)
         let engine = FyreEngine(host: LocalVMLMockHost(), registry: registry)
-        let renderer = ImageRenderer(
-            content: NodeView(node: root)
+        let window = HostedWindow(
+            NodeView(node: root)
                 .environment(engine)
-                .environment(engine.modifierParser)
-                .frame(width: 200, height: 200)
+                .environment(engine.modifierParser),
+            size: CGSize(width: 200, height: 200)
         )
-        #expect(renderer.cgImage != nil)
+        defer { window.close() }
+        let haveRead = await waitUntil { recorder.values.count == 2 }
+        #expect(haveRead)
         #expect(recorder.values["fr-probe"]?.identifier == "fr")
         #expect(recorder.values["ja-probe"]?.identifier == "ja-JP")
     }

@@ -101,6 +101,14 @@ let package = Package(
             ]
         ),
         .testTarget(
+            name: "FyreRenderingTests",
+            dependencies: [
+                "FyreBridge",
+                "FyreSwiftUI",
+                "FyreTestSupport",
+            ]
+        ),
+        .testTarget(
             name: "FyreCapabilitiesTests",
             dependencies: [
                 "FyreBridge",

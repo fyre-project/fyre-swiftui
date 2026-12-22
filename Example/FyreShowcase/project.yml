@@ -123,6 +123,9 @@ targets:
     sources:
       - path: Tests
       - path: ../../Tests/FyreTestSupport
+      # On macOS `swift test` runs these.
+      - path: ../../Tests/FyreRenderingTests
+        destinationFilters: [iOS, tvOS, visionOS]
     dependencies:
       - target: FyreShowcase
       - package: FyreSwiftUI
@@ -167,6 +170,23 @@ targets:
         CODE_SIGN_STYLE: Automatic
         "CODE_SIGNING_ALLOWED[sdk=watchsimulator*]": false
 
+  FyreShowcaseUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: UITests
+    dependencies:
+      - target: FyreShowcase
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.fyre.showcase.uitests
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: FyreShowcase
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": false
+
 schemes:
   FyreShowcase:
     build:
@@ -185,6 +205,17 @@ schemes:
       config: Debug
     archive:
       config: Release
+
+  # A scheme of its own, so that only the iOS run taps and types.
+  FyreShowcaseUITests:
+    build:
+      targets:
+        FyreShowcase: [test]
+        FyreShowcaseUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - FyreShowcaseUITests
 
   FyreShowcaseWatch:
     build:

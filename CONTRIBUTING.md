@@ -30,6 +30,7 @@ CI runs these on every push. You can run each one yourself.
 | The scripts | `shellcheck scripts/*.sh` |
 
 - **While you work,** `swift test` and `./scripts/lint.sh` tell you most of it. `./scripts/lint.sh --fix` repairs most of what SwiftLint reports.
+- **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`. CI attaches that folder to the run. Xcode opens the `.xcresult` files in it.
 - **When GitHub has no free Mac,** it cancels a check after about 20 minutes. Choose "Re-run failed jobs".
 - **Speed is not checked in CI,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
 
