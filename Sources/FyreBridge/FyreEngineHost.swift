@@ -75,7 +75,8 @@ public struct FyreGeolocationCoordinates: Sendable, Equatable {
 
 /// Device geolocation capability.
 public protocol FyreGeolocationCapability: FyreCapabilityProvider {
-    func requestCurrentPosition() async throws -> FyreGeolocationCoordinates
+    /// `timeout` is how long to wait for a position once the user has allowed it, or `nil` if the page does not say.
+    func requestCurrentPosition(highAccuracy: Bool, timeout: Duration?) async throws -> FyreGeolocationCoordinates
 }
 
 /// Whether the user lets the app post notifications.
@@ -89,8 +90,9 @@ public enum FyreNotificationPermission: String, Sendable, Equatable {
 /// Local notification capability.
 public protocol FyreNotificationCapability: FyreCapabilityProvider {
     func requestPermission() async throws -> FyreNotificationPermission
-    /// Replaces an earlier notification with the same `id`.
-    func post(id: String, title: String, body: String) async throws
+    /// Replaces an earlier notification with the same `id`. Returns `false` if nobody gets to see it, because the app
+    /// is in front and shows no notifications then.
+    func post(id: String, title: String, body: String) async throws -> Bool
 }
 
 /// Tactile haptics feedback capability.

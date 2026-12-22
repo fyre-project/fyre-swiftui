@@ -1060,7 +1060,16 @@ public final class FyreEngine {
             return try FyrePageJSON.response(FyrePickedFiles(files))
 
         case (let geolocation as any FyreGeolocationCapability, "getCurrentPosition"):
-            let position = try await geolocation.requestCurrentPosition()
+            struct Argument: Decodable {
+                let enableHighAccuracy: Bool?
+                let timeoutMs: Double?
+            }
+            let argument = try FyrePageJSON.decode(Argument.self, from: argumentJSON)
+            let position = try await geolocation.requestCurrentPosition(
+                highAccuracy: argument.enableHighAccuracy ?? false,
+                // A browser keeps this number between the same limits.
+                timeout: argument.timeoutMs.map { .milliseconds(min(max($0, 0), Double(UInt32.max))) }
+            )
             guard (-90...90).contains(position.latitude),
                   (-180...180).contains(position.longitude),
                   position.accuracy.isFinite, position.accuracy >= 0
@@ -1108,15 +1117,15 @@ public final class FyreEngine {
                 let id, body: String?
             }
             struct Answer: Encodable {
-                let delivered = true
+                let delivered: Bool
                 let id: String
             }
             let argument = try FyrePageJSON.decode(Argument.self, from: argumentJSON)
             let title = argument.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { throw FyreCallError(.data, "A notification needs a title.") }
             let id = argument.id.flatMap { $0.isEmpty ? nil : $0 } ?? UUID().uuidString
-            try await notifications.post(id: id, title: title, body: argument.body ?? "")
-            return try FyrePageJSON.response(Answer(id: id))
+            let delivered = try await notifications.post(id: id, title: title, body: argument.body ?? "")
+            return try FyrePageJSON.response(Answer(delivered: delivered, id: id))
 
         default:
             throw FyreCallError(.notFound, "'\(provider.capabilityID)' has no method '\(method)'.")

@@ -59,6 +59,21 @@ struct FilePickerTests {
         await engine.shutdown()
     }
 
+    @Test("A picker that fails is not one that the user has cancelled")
+    func failure() async throws {
+        struct Failure: Error {}
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let page = CallingPage(host: host, tabID: session.id)
+        let pick = page.startCall("fyre.filePicker", "pick")
+        #expect(await waitUntil { engine.filePickerCoordinator.activeRequest != nil })
+        let request = try #require(engine.filePickerCoordinator.activeRequest)
+        engine.filePickerCoordinator.completeRequest(id: request.id, with: .failure(Failure()))
+
+        #expect(await waitUntil { page.answer(to: pick) != nil })
+        #expect(page.answer(to: pick) == .error(FyreCallError(.operation, "The file picker failed.")))
+        await engine.shutdown()
+    }
+
     @Test("While the picker is open, the page can type and make other calls, until its tab closes")
     func openPicker() async throws {
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))

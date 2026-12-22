@@ -188,7 +188,7 @@ private struct NotificationCenterDouble: FyreNotificationCenterClient {
     var onRequest: @Sendable () -> Void = {}
     func permission() async -> FyreNotificationPermission { .granted }
     func requestAuthorization() async throws { onRequest() }
-    func scheduleNotification(identifier: String, title: String, body: String) async throws { onRequest() }
+    func scheduleNotification(identifier: String, title: String, body: String) async throws -> Bool { onRequest(); return true }
 }
 
 /// The native functions and capabilities of the app in the kit. They do what a case says, and note that they have run.

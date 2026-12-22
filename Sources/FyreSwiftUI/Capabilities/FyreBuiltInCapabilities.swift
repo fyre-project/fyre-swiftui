@@ -30,14 +30,14 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
     public let capabilityID: String
     public let isAvailable: Bool
 
-    private let readHandler: @Sendable () async -> String?
+    private let readHandler: @Sendable () async throws -> String?
     private let writeHandler: @Sendable (String) async -> Bool
 
     public init(capabilityID: String = FyreCapabilityID.clipboard) {
         self.capabilityID = capabilityID
         self.isAvailable = hasClipboardAndSheets
         self.readHandler = {
-            await Self.systemReadString()
+            try await Self.systemReadString()
         }
         self.writeHandler = { value in
             await Self.systemWriteString(value)
@@ -48,7 +48,7 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
     /// that must not overwrite the developer's system clipboard).
     public init(
         capabilityID: String = FyreCapabilityID.clipboard,
-        read: @escaping @Sendable () async -> String?,
+        read: @escaping @Sendable () async throws -> String?,
         write: @escaping @Sendable (String) async -> Bool
     ) {
         self.capabilityID = capabilityID
@@ -57,8 +57,8 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
         self.writeHandler = write
     }
 
-    public func readString() async -> String? {
-        await readHandler()
+    public func readString() async throws -> String? {
+        try await readHandler()
     }
 
     public func writeString(_ value: String) async -> Bool {
@@ -66,15 +66,30 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
     }
 
     @MainActor
-    private static func systemReadString() -> String? {
+    private static func systemReadString() throws -> String? {
         #if os(macOS)
-        return NSPasteboard.general.string(forType: .string)
+        return try text(on: .general)
         #elseif os(iOS) || os(visionOS)
-        return UIPasteboard.general.string
+        let pasteboard = UIPasteboard.general
+        if let text = pasteboard.string { return text }
+        if pasteboard.hasStrings { throw refusedPaste }
+        return nil
         #else
         return nil
         #endif
     }
+
+    #if os(macOS)
+    static func text(on pasteboard: NSPasteboard) throws -> String? {
+        if let text = pasteboard.string(forType: .string) { return text }
+        if pasteboard.availableType(from: [.string]) != nil { throw refusedPaste }
+        if #available(macOS 15.4, *), pasteboard.accessBehavior == .alwaysDeny { throw refusedPaste }
+        return nil
+    }
+    #endif
+
+    /// The system gives no reason. It only hands over nothing, although it says that there is a text.
+    private static let refusedPaste = FyreCallError(.notAllowed, "The user or the system does not allow to read the clipboard.")
 
     @MainActor
     private static func systemWriteString(_ value: String) -> Bool {
@@ -251,7 +266,7 @@ public struct FyreFilePickerRequest: Identifiable, Sendable {
 public final class FyreFilePickerCoordinator {
     private struct QueuedEntry {
         let request: FyreFilePickerRequest
-        let continuation: CheckedContinuation<[URL], Never>
+        let continuation: CheckedContinuation<[URL], any Error>
     }
 
     public private(set) var activeRequest: FyreFilePickerRequest?
@@ -262,7 +277,7 @@ public final class FyreFilePickerCoordinator {
     public var promotionDelay: Duration = .milliseconds(50)
 
     @ObservationIgnored
-    private var activeContinuation: CheckedContinuation<[URL], Never>?
+    private var activeContinuation: CheckedContinuation<[URL], any Error>?
 
     @ObservationIgnored
     private var pendingQueue: [QueuedEntry] = []
@@ -329,7 +344,7 @@ public final class FyreFilePickerCoordinator {
     }
 
     /// Enqueues a file-picker request and awaits user selection or cancellation.
-    public func pickFiles(accept: [String], multiple: Bool, tabID: FyreTabID) async -> [URL] {
+    public func pickFiles(accept: [String], multiple: Bool, tabID: FyreTabID) async throws -> [URL] {
         #if os(tvOS) || os(watchOS)
         return []
         #else
@@ -340,8 +355,8 @@ public final class FyreFilePickerCoordinator {
             allowsMultipleSelection: multiple
         )
 
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
                 if isInvalidated || Task.isCancelled {
                     continuation.resume(returning: [])
                     return
@@ -367,20 +382,27 @@ public final class FyreFilePickerCoordinator {
     /// Completes the active file-picker request matching `requestID` and schedules promotion
     /// of the next queued request on a subsequent MainActor turn so SwiftUI observes `isPresented`
     /// transition `true -> false -> true`.
-    public func completeRequest(id requestID: UUID, urls: [URL]) {
+    public func completeRequest(id requestID: UUID, with result: Result<[URL], any Error>) {
         guard activeRequest?.id == requestID else { return }
         let continuation = activeContinuation
         activeRequest = nil
         activeContinuation = nil
-        accessibleFiles += urls.filter { $0.startAccessingSecurityScopedResource() }
-        continuation?.resume(returning: urls)
+        switch result {
+        case .success(let urls):
+            accessibleFiles += urls.filter { $0.startAccessingSecurityScopedResource() }
+            continuation?.resume(returning: urls)
+        case .failure(let error):
+            // The page does not get the error itself, which can name the file.
+            FyreLoggers.engine.warning("File picker failed: \(error.localizedDescription, privacy: .private)")
+            continuation?.resume(throwing: FyreCallError(.operation, "The file picker failed."))
+        }
         schedulePromotionIfNeeded()
     }
 
     /// Cancels a specific active or queued request cleanly with `[]`.
     public func cancelRequest(id requestID: UUID) {
         if activeRequest?.id == requestID {
-            completeRequest(id: requestID, urls: [])
+            completeRequest(id: requestID, with: .success([]))
             return
         }
         if let idx = pendingQueue.firstIndex(where: { $0.request.id == requestID }) {
@@ -490,7 +512,7 @@ public struct FyreFilePickerProvider: FyreCustomCapability {
             throw FyreCallError(.notFound, "'\(capabilityID)' has no method '\(call.method)'.")
         }
         let argument = try call.argument(as: FyrePickArgument.self)
-        return await FyrePickedFiles(call.session.engine.filePickerCoordinator.pickFiles(
+        return try await FyrePickedFiles(call.session.engine.filePickerCoordinator.pickFiles(
             accept: argument.accept ?? [],
             multiple: argument.multiple ?? false,
             tabID: call.session.id
@@ -516,13 +538,7 @@ struct FyreFilePickerPresenter: ViewModifier {
             allowsMultipleSelection: request?.allowsMultipleSelection ?? false
         ) { result in
             guard let request else { return }
-            switch result {
-            case .success(let urls):
-                coordinator.completeRequest(id: request.id, urls: urls)
-            case .failure(let error):
-                FyreLoggers.engine.warning("File picker failed: \(error.localizedDescription, privacy: .private)")
-                coordinator.cancelRequest(id: request.id)
-            }
+            coordinator.completeRequest(id: request.id, with: result)
         } onCancellation: {
             guard let request else { return }
             coordinator.cancelRequest(id: request.id)

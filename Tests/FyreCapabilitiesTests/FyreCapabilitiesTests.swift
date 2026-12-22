@@ -5,6 +5,7 @@ import Foundation
 import Synchronization
 import Testing
 import UniformTypeIdentifiers
+import UserNotifications
 @testable import FyreBridge
 @testable import FyreSwiftUI
 @testable import FyreLocation
@@ -38,17 +39,16 @@ private final class MockNotificationCenterClient: FyreNotificationCenterClient, 
         state.withLock { $0.permission = $0.answer }
     }
 
-    func scheduleNotification(identifier: String, title: String, body: String) async throws {
-        state.withLock {
-            $0.posted.append((identifier, title, body))
-        }
+    func scheduleNotification(identifier: String, title: String, body: String) async throws -> Bool {
+        state.withLock { $0.posted.append((identifier, title, body)) }
+        return true
     }
 }
 
 @Suite("Platform Services & Opt-In Capability Packages", .oneAtATime)
 struct FyreCapabilitiesTests {
     @Test("FyreClipboardProvider reads and writes strings via custom adapter cleanly")
-    func clipboardProviderRoundTrip() async {
+    func clipboardProviderRoundTrip() async throws {
         let storage = Mutex<String?>(nil)
         let provider = FyreClipboardProvider(
             read: { storage.withLock { $0 } },
@@ -58,10 +58,28 @@ struct FyreCapabilitiesTests {
             }
         )
         #expect(provider.capabilityID == FyreCapabilityID.clipboard)
-        #expect(await provider.readString() == nil)
+        #expect(try await provider.readString() == nil)
         #expect(await provider.writeString("hello fyre") == true)
-        #expect(await provider.readString() == "hello fyre")
+        #expect(try await provider.readString() == "hello fyre")
     }
+
+    #if os(macOS)
+    @Test("A text that the system does not hand over is a refusal, and not an empty clipboard")
+    func refusedPaste() throws {
+        // Not the clipboard of the user: nobody else knows this one.
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        #expect(try FyreClipboardProvider.text(on: pasteboard) == nil)
+
+        pasteboard.setString("Hello", forType: .string)
+        #expect(try FyreClipboardProvider.text(on: pasteboard) == "Hello")
+
+        pasteboard.declareTypes([.string], owner: nil)
+        let refusal = #expect(throws: FyreCallError.self) { try FyreClipboardProvider.text(on: pasteboard) }
+        #expect(refusal?.name == .notAllowed)
+    }
+    #endif
 
     @Test("FyreHapticsProvider normalizes haptic tokens and invokes performer")
     func hapticsProviderParsesTokens() async {
@@ -100,24 +118,24 @@ struct FyreCapabilitiesTests {
         let fileB = URL(fileURLWithPath: "/tmp/fyre-b.png")
         let fileC = URL(fileURLWithPath: "/tmp/fyre-c.txt")
 
-        let firstTask = Task { await coordinator.pickFiles(accept: [".pdf"], multiple: false, tabID: 1) }
+        let firstTask = Task { try await coordinator.pickFiles(accept: [".pdf"], multiple: false, tabID: 1) }
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
 
         // Request 1 is active; request 2 waits in FIFO queue.
-        let secondTask = Task { await coordinator.pickFiles(accept: ["image/*"], multiple: true, tabID: 1) }
+        let secondTask = Task { try await coordinator.pickFiles(accept: ["image/*"], multiple: true, tabID: 1) }
         #expect(await waitUntil { coordinator.queuedRequestCount == 1 } == true)
         let req1 = try #require(coordinator.activeRequest)
         #expect(req1.allowsMultipleSelection == false)
         #expect(req1.allowedContentTypes == [.pdf])
 
-        coordinator.completeRequest(id: req1.id, urls: [fileA])
+        coordinator.completeRequest(id: req1.id, with: .success([fileA]))
         // Immediately after completion, activeRequest MUST clear to `nil` so SwiftUI's
         // `.fileImporter` observes `isPresented: true -> false -> true` before promoting request 2.
         #expect(coordinator.activeRequest == nil)
-        #expect(await firstTask.value == [fileA])
+        #expect(try await firstTask.value == [fileA])
 
         // Enqueue a 3rd request during the settle window — it MUST queue behind request 2 (strict FIFO).
-        let thirdTask = Task { await coordinator.pickFiles(accept: ["text/plain"], multiple: false, tabID: 1) }
+        let thirdTask = Task { try await coordinator.pickFiles(accept: ["text/plain"], multiple: false, tabID: 1) }
 
         // Request 2 promotes automatically on a subsequent MainActor turn.
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
@@ -125,9 +143,9 @@ struct FyreCapabilitiesTests {
         #expect(req2.allowsMultipleSelection == true)
         #expect(req2.allowedContentTypes == [.image])
 
-        coordinator.completeRequest(id: req2.id, urls: [fileB])
+        coordinator.completeRequest(id: req2.id, with: .success([fileB]))
         #expect(coordinator.activeRequest == nil)
-        #expect(await secondTask.value == [fileB])
+        #expect(try await secondTask.value == [fileB])
 
         // Request 3 promotes cleanly after request 2.
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
@@ -135,15 +153,15 @@ struct FyreCapabilitiesTests {
         #expect(req3.allowsMultipleSelection == false)
         #expect(req3.allowedContentTypes == [.plainText])
 
-        coordinator.completeRequest(id: req3.id, urls: [fileC])
-        #expect(await thirdTask.value == [fileC])
+        coordinator.completeRequest(id: req3.id, with: .success([fileC]))
+        #expect(try await thirdTask.value == [fileC])
         #expect(coordinator.activeRequest == nil)
 
         // Task cancellation unblocks caller with [].
-        let cancelledTask = Task { await coordinator.pickFiles(accept: [], multiple: false, tabID: 1) }
+        let cancelledTask = Task { try await coordinator.pickFiles(accept: [], multiple: false, tabID: 1) }
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
         cancelledTask.cancel()
-        #expect(await cancelledTask.value == [])
+        #expect(try await cancelledTask.value == [])
         #expect(await waitUntil { coordinator.activeRequest == nil } == true)
     }
 
@@ -203,16 +221,51 @@ struct FyreCapabilitiesTests {
     func notifications(answer: FyreNotificationPermission) async throws {
         let client = MockNotificationCenterClient(answer: answer)
         let provider = FyreNotificationProvider(client: client)
-        let tooEarly = await #expect(throws: FyreCallError.self) { try await provider.post(id: "1", title: "Early", body: "") }
+        let tooEarly = await #expect(throws: FyreCallError.self) { _ = try await provider.post(id: "1", title: "Early", body: "") }
         #expect(tooEarly?.name == .notAllowed)
 
         #expect(try await provider.requestPermission() == answer)
         do {
-            try await provider.post(id: "1", title: "Done", body: "Now")
+            #expect(try await provider.post(id: "1", title: "Done", body: "Now"))
         } catch {
             #expect((error as? FyreCallError)?.name == .notAllowed)
         }
         #expect(client.postedNotifications.map(\.title) == (answer == .granted ? ["Done"] : []))
+    }
+
+    @Test("What a page posts while the app is in front is shown, unless the app has a delegate that does not show it")
+    @MainActor
+    func notificationsInFront() {
+        final class Center: FyreNotificationDelegateHolder {
+            var delegate: (any UNUserNotificationCenterDelegate)?
+        }
+        final class Silent: NSObject, UNUserNotificationCenterDelegate {}
+        final class Showing: NSObject, UNUserNotificationCenterDelegate {
+            func userNotificationCenter(
+                _ center: UNUserNotificationCenter,
+                willPresent notification: UNNotification
+            ) async -> UNNotificationPresentationOptions { [.banner] }
+        }
+
+        let center = Center()
+        #expect(FyreNotificationPresenter.canShow(in: center) { true })
+        #expect(center.delegate === FyreNotificationPresenter.shared)
+        #expect(FyreNotificationPresenter.canShow(in: center) { true })
+
+        // A notification of the app itself stays as hidden as without a delegate.
+        #expect(FyreNotificationPresenter.options(for: "dev.fyre.notification.1") == [.banner, .list, .sound])
+        #expect(FyreNotificationPresenter.options(for: "reminder") == [])
+
+        let silent = Silent()
+        center.delegate = silent
+        #expect(!FyreNotificationPresenter.canShow(in: center) { true })
+        #expect(FyreNotificationPresenter.canShow(in: center) { false })
+        #expect(center.delegate === silent)
+
+        let showing = Showing()
+        center.delegate = showing
+        #expect(FyreNotificationPresenter.canShow(in: center) { true })
+        #expect(center.delegate === showing)
     }
 
     #if os(macOS)

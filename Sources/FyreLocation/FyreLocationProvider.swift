@@ -15,7 +15,7 @@ import CoreLocation
 public final class FyreLocationProvider: FyreGeolocationCapability, Sendable {
     public let capabilityID: String
     public let isAvailable: Bool
-    /// How long to wait for a position, once the user has allowed it.
+    /// How long to wait for a position once the user has allowed it, if the page does not say.
     public let timeout: Duration
 
     private let customRequestHandler: (@Sendable () async throws -> FyreGeolocationCoordinates)?
@@ -47,13 +47,19 @@ public final class FyreLocationProvider: FyreGeolocationCapability, Sendable {
         self.customRequestHandler = requestPosition
     }
 
-    public func requestCurrentPosition() async throws -> FyreGeolocationCoordinates {
+    public func requestCurrentPosition(
+        highAccuracy: Bool = false,
+        timeout: Duration? = nil
+    ) async throws -> FyreGeolocationCoordinates {
         if let customRequestHandler {
             return try await customRequestHandler()
         }
         #if canImport(CoreLocation)
         if isAvailable {
-            return try await CoreLocationOneShotRequest.execute(timeout: timeout).get()
+            return try await CoreLocationOneShotRequest.execute(
+                highAccuracy: highAccuracy,
+                timeout: timeout ?? self.timeout
+            ).get()
         }
         #endif
         throw FyreCallError.noPosition
@@ -148,13 +154,16 @@ private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDeleg
     private let timeout: Duration
     private var timeoutTask: Task<Void, Never>?
 
-    private init(timeout: Duration) {
+    private init(highAccuracy: Bool, timeout: Duration) {
         self.timeout = timeout
+        super.init()
+        // The same as in Safari.
+        manager.desiredAccuracy = highAccuracy ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
     }
 
-    static func execute(timeout: Duration) async -> FyreLocationOutcome {
+    static func execute(highAccuracy: Bool, timeout: Duration) async -> FyreLocationOutcome {
         guard !Task.isCancelled else { return .failure(.noPosition) }
-        let request = CoreLocationOneShotRequest(timeout: timeout)
+        let request = CoreLocationOneShotRequest(highAccuracy: highAccuracy, timeout: timeout)
         return await withTaskCancellationHandler {
             await request.run()
         } onCancel: {
@@ -169,7 +178,6 @@ private final class CoreLocationOneShotRequest: NSObject, CLLocationManagerDeleg
             }
 
             manager.delegate = self
-            manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
 
             if manager.authorizationStatus == .notDetermined {
                 manager.requestWhenInUseAuthorization()
