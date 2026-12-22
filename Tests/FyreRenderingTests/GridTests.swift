@@ -90,19 +90,37 @@ struct GridTests {
     }
 
     @Test func columnsWithoutSpace() async throws {
-        await withKnownIssue("Every 0 and 1 in a column is taken for false or true, and ignored (#86)") {
-            try await expectMatch("""
-            <LazyVGrid columns='[{"size":{"fixed":20},"spacing":0},{"size":{"fixed":20},"spacing":1},{"size":"flexible"}]'>
-                <Rectangle /><Rectangle /><Rectangle />
-            </LazyVGrid>
-            """) {
-                LazyVGrid(columns: [
-                    GridItem(.fixed(20), spacing: 0), GridItem(.fixed(20), spacing: 1), GridItem(.flexible()),
-                ]) {
-                    Rectangle()
-                    Rectangle()
-                    Rectangle()
-                }
+        try await expectMatch("""
+        <LazyVGrid columns='[{"size":{"fixed":20},"spacing":0},{"size":{"fixed":20},"spacing":1},{"size":"flexible"}]'>
+            <Rectangle /><Rectangle /><Rectangle />
+        </LazyVGrid>
+        """) {
+            LazyVGrid(columns: [
+                GridItem(.fixed(20), spacing: 0), GridItem(.fixed(20), spacing: 1), GridItem(.flexible()),
+            ]) {
+                Rectangle()
+                Rectangle()
+                Rectangle()
+            }
+        }
+    }
+
+    @Test(arguments: [
+        #"[{"size":{"flexible":{"minimum":0,"maximum":1}}},{"size":{"fixed":1}},{"size":{"flexible":{"minimum":0}}}]"#,
+        "flexible(minimum: 0, maximum: 1), fixed(1), flexible(minimum: 0)",
+    ])
+    func narrowColumns(columns: String) async throws {
+        try await expectMatch("""
+        <LazyVGrid columns='\(columns)'>
+            <Rectangle /><Rectangle /><Rectangle />
+        </LazyVGrid>
+        """) {
+            LazyVGrid(columns: [
+                GridItem(.flexible(minimum: 0, maximum: 1)), GridItem(.fixed(1)), GridItem(.flexible(minimum: 0)),
+            ]) {
+                Rectangle()
+                Rectangle()
+                Rectangle()
             }
         }
     }

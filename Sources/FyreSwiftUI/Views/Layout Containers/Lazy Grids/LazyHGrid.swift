@@ -57,8 +57,8 @@ struct GridItemParseStrategy: ParseStrategy, Sendable {
     /// Minimum safe floor for `.adaptive(minimum:)` to prevent SwiftUI division/OOM hangs.
     static let adaptiveMinimumFloor: CGFloat = 1.0
 
-    /// Minimum positive floor for `.fixed(...)` and `.flexible(minimum:)` so tiny positive
-    /// `Double` values (e.g. `1e-300`) never underflow to `0` on 32-bit `CGFloat` (watchOS).
+    /// Minimum positive floor for `.fixed(...)` so tiny positive `Double` values (e.g. `1e-300`)
+    /// never underflow to `0` on 32-bit `CGFloat` (watchOS).
     static let minimumPositiveDimension: CGFloat = 0.000_001
 
     /// Upper bound for finite grid dimensions to avoid overflow or layout hangs.
@@ -219,7 +219,7 @@ struct GridItemParseStrategy: ParseStrategy, Sendable {
             } else if let flexibleDict = sizeDict["flexible"] as? [String: Any] {
                 let minimum: CGFloat
                 if let rawMin = flexibleDict["minimum"] {
-                    guard let parsedMin = Self.positiveDimensionValue(rawMin) else { return nil }
+                    guard let parsedMin = Self.nonNegativeCGFloatValue(rawMin) else { return nil }
                     minimum = parsedMin
                 } else {
                     minimum = 10
@@ -280,7 +280,7 @@ struct GridItemParseStrategy: ParseStrategy, Sendable {
                 if let bounds = Self.parseMinMaxParameters(
                     params,
                     defaultMin: 10,
-                    minFloor: Self.minimumPositiveDimension,
+                    minFloor: 0,
                     allowEmpty: true
                 ) {
                     items.append(GridItem(.flexible(minimum: bounds.minimum, maximum: bounds.maximum)))
@@ -385,7 +385,7 @@ struct GridItemParseStrategy: ParseStrategy, Sendable {
 
         let minimum: CGFloat
         if let minToken {
-            guard let parsed = FyreNumberParsing.parseDouble(minToken), parsed > 0 else {
+            guard let parsed = FyreNumberParsing.parseDouble(minToken), parsed > 0 || (parsed == 0 && minFloor == 0) else {
                 return nil
             }
             minimum = clampedPositiveDimension(parsed, floor: minFloor)
@@ -410,9 +410,7 @@ struct GridItemParseStrategy: ParseStrategy, Sendable {
 
     private static func isBoolean(_ raw: Any?) -> Bool {
         guard let raw else { return false }
-        if raw is Bool {
-            return true
-        }
+        // `raw is Bool` would also be true for the numbers 0 and 1.
         if let number = raw as? NSNumber {
             #if canImport(CoreFoundation)
             if CFGetTypeID(number as CFTypeRef) == CFBooleanGetTypeID() {
