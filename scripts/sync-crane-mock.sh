@@ -6,16 +6,15 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENDOR_DIR="$ROOT_DIR/Vendor"
 LOCK_FILE="$VENDOR_DIR/CraneMock.lock"
 FRAMEWORK="CraneMock.xcframework"
-ARCHIVE="$FRAMEWORK.zip"
-REPOSITORY="https://github.com/fyre-project/crane-mock"
+REPOSITORY="https://github.com/fyre-project/crane-mock.git"
 
 usage() {
   cat <<'EOF'
 Usage:
-  ./scripts/sync-crane-mock.sh                  Install the release named in Vendor/CraneMock.lock
-  ./scripts/sync-crane-mock.sh --check          Check that Vendor holds exactly that release
-  ./scripts/sync-crane-mock.sh --update v0.4.0  Install another release and name it in the lock file
-  ./scripts/sync-crane-mock.sh --local [dir]    Install your own build from a crane-mock checkout
+  ./scripts/sync-crane-mock.sh                    Install the engine that Vendor/CraneMock.lock names
+  ./scripts/sync-crane-mock.sh --check            Check that Vendor holds exactly that engine
+  ./scripts/sync-crane-mock.sh --update [commit]  Install the newest engine, or that of a commit, and name it in the lock file
+  ./scripts/sync-crane-mock.sh --local [dir]      Install your own build from a crane-mock checkout
 EOF
 }
 
@@ -47,15 +46,21 @@ check() {
     fail "$1/$FRAMEWORK is not the engine that $LOCK_FILE names"
 }
 
-# The commit of release $1. An annotated tag is an object of its own: the line that ends in ^{} is its commit.
-commit_of() {
-  git ls-remote "$REPOSITORY.git" "refs/tags/$1" "refs/tags/$1^{}" | tail -n 1 | cut -f 1
-}
-
-# Downloads the archive of release $1 into directory $2.
+# Puts the framework of commit or branch $1 into directory $2, and prints its commit.
 download() {
-  curl -fsSL "$REPOSITORY/releases/download/$1/$ARCHIVE" -o "$2/$ARCHIVE" ||
-    fail "$REPOSITORY has no $ARCHIVE in release $1"
+  local repository="$2/repository"
+  # Git tells a hook which repository it runs in. The commands below must not touch that one.
+  # shellcheck disable=SC2046
+  unset $(git rev-parse --local-env-vars)
+  git init --quiet "$repository"
+  git -C "$repository" remote add origin "$REPOSITORY"
+  # Without the filter, this would download the libraries for all other platforms, too.
+  git -C "$repository" fetch --quiet --depth 1 --filter=blob:none origin "$1" >&2 ||
+    fail "$REPOSITORY has no commit or branch $1"
+  git -C "$repository" checkout --quiet FETCH_HEAD -- "dist/apple/$FRAMEWORK" >&2 ||
+    fail "$1 has no dist/apple/$FRAMEWORK"
+  mv "$repository/dist/apple/$FRAMEWORK" "$2/$FRAMEWORK"
+  git -C "$repository" rev-parse FETCH_HEAD
 }
 
 install_from() {
@@ -67,40 +72,30 @@ case "${1:-}" in
   "")
     work_dir="$(mktemp -d)"
     trap 'rm -rf "$work_dir"' EXIT
-    version="$(locked version)"
-    commit="$(commit_of "$version")"
-    [[ "$commit" == "$(locked commit)" ]] ||
-      fail "release $version is commit $commit, and $LOCK_FILE names $(locked commit)"
-    download "$version" "$work_dir"
-    (cd "$work_dir" && locked_checksums | grep "  $ARCHIVE$" | shasum -a 256 --check --quiet -) >&2 ||
-      fail "$ARCHIVE in release $version is not the file that $LOCK_FILE names"
-    unzip -q "$work_dir/$ARCHIVE" -d "$work_dir"
+    commit="$(locked commit)"
+    download "$commit" "$work_dir" > /dev/null
     check "$work_dir"
     install_from "$work_dir"
-    echo "Installed crane-mock $version."
+    echo "Installed crane-mock ${commit:0:7}."
     ;;
 
   --check)
     check "$VENDOR_DIR"
-    echo "Vendor holds crane-mock $(locked version)."
+    commit="$(locked commit)"
+    echo "Vendor holds crane-mock ${commit:0:7}."
     ;;
 
   --update)
-    version="${2:?"Name a release, for example v0.4.0"}"
     work_dir="$(mktemp -d)"
     trap 'rm -rf "$work_dir"' EXIT
-    commit="$(commit_of "$version")"
-    [[ -n "$commit" ]] || fail "$REPOSITORY has no tag $version"
-    download "$version" "$work_dir"
-    unzip -q "$work_dir/$ARCHIVE" -d "$work_dir"
+    commit="$(download "${2:-main}" "$work_dir")"
     {
       echo "# The engine in $FRAMEWORK. scripts/sync-crane-mock.sh installs it, checks it and writes this file."
-      echo "version $version"
       echo "commit $commit"
-      (cd "$work_dir" && shasum -a 256 "$ARCHIVE" && framework_files . | tr '\n' '\0' | xargs -0 shasum -a 256)
+      (cd "$work_dir" && framework_files . | tr '\n' '\0' | xargs -0 shasum -a 256)
     } > "$LOCK_FILE"
     install_from "$work_dir"
-    echo "Installed crane-mock $version and named it in $LOCK_FILE."
+    echo "Installed crane-mock ${commit:0:7} and named it in $LOCK_FILE."
     ;;
 
   --local)

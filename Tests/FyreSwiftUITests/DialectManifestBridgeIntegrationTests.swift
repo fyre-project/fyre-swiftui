@@ -109,7 +109,10 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(byTag["AsyncImage"]?.contextSpecificModifiers == true)
         #expect(byTag["Text"]?.contextSpecificModifiers == true)
         #expect(byTag["Image"]?.contextSpecificModifiers == true)
-        #expect(byTag["ScrollView"]?.jsMethods.contains("scrollTo") == true)
+        for tag in ["ScrollView", "List", "Table", "Form"] {
+            #expect(byTag[tag]?.jsMethods == ["scrollTo", "scrollIntoView"])
+            #expect(byTag[tag]?.jsProperties.contains("scrollTop") == true)
+        }
 
         // Custom registered view carries full descriptor.
         let star = try #require(byTag["StarRating"])

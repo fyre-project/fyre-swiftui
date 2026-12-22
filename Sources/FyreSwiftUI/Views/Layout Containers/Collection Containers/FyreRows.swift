@@ -1,12 +1,14 @@
 import FyreBridge
 import SwiftUI
 
-/// A `<List>`, a lazy stack or a lazy grid, for the views that are its direct children.
+/// A `<List>`, a `<Form>`, a lazy stack or a lazy grid, for the views that are its direct children.
 struct FyreRowContainer: Equatable {
     /// The direction in which a lazy stack or grid grows.
     var axis = Axis.vertical
     /// Whether this is a `<List>` with a selection. Each of its rows needs a tag.
     var isSelectable = false
+    /// Whether this is a `<Form>`. It gives a control its place only if the control is not inside a stack.
+    var isForm = false
 }
 
 extension EnvironmentValues {
@@ -14,7 +16,7 @@ extension EnvironmentValues {
     @Entry var fyreRowContainer: FyreRowContainer?
 }
 
-/// The children of a `<List>`, `<Section>`, `<Group>`, lazy stack or lazy grid.
+/// The children of a `<List>`, `<Form>`, `<Section>`, `<Group>`, lazy stack or lazy grid.
 ///
 /// A container builds only the rows near the screen if the type of a row says that it is one view. So neighbours that
 /// are one view each share a `ForEach`, and a child that can be more, such as a `<Section>`, gets its own.
@@ -48,7 +50,7 @@ struct FyreRows: View {
     }
 
     var body: some View {
-        if let container {
+        if let container, !container.isForm {
             ForEach(runs) { run in
                 let children = Array(items[run.range])
                 if case .rows = run.id {
@@ -83,6 +85,8 @@ struct FyreRows: View {
             .environment(\.fyreDynamicListActions, FyreDynamicListActions())
         if holdsRows {
             row
+        } else if container?.isForm == true, NodeView.isOneView(child) {
+            row.background { Color.clear.id(FyreFormRowID(nodeID: child.id)) }
         } else {
             tagged(child, row)
         }

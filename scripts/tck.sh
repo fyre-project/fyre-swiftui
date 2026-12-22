@@ -5,16 +5,15 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 FIXTURES_DIR="$ROOT_DIR/Tests/FyreTCKTests/fyre-tck"
 REPOSITORY="https://github.com/fyre-project/fyre-tck"
-# To use another release, change these two lines and run `./scripts/tck.sh sync`.
-VERSION="v0.1.0"
+# To use another commit, change this line and run `./scripts/tck.sh sync`.
 COMMIT="6bde95dcf31e23f795c7b0e422878a5bf8c512cc"
 
 usage() {
   cat <<'EOF'
 Usage:
-  ./scripts/tck.sh sync   Copy the fixtures of the release this script names into Tests/FyreTCKTests
-  ./scripts/tck.sh check  Check that the copy is that release
-  ./scripts/tck.sh run    Let that release check this client: first its files, then its tests
+  ./scripts/tck.sh sync   Copy the fixtures of the commit this script names into Tests/FyreTCKTests
+  ./scripts/tck.sh check  Check that the copy is that commit
+  ./scripts/tck.sh run    Let that commit check this client: first its files, then its tests
 EOF
 }
 
@@ -44,23 +43,21 @@ kit="$work_dir/fyre-tck"
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 git init --quiet "$kit"
-git -C "$kit" fetch --quiet --depth 1 "$REPOSITORY.git" "refs/tags/$VERSION"
+git -C "$kit" fetch --quiet --depth 1 "$REPOSITORY.git" "$COMMIT"
 git -C "$kit" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
-commit="$(git -C "$kit" rev-parse HEAD)"
-[[ "$commit" == "$COMMIT" ]] || fail "$REPOSITORY $VERSION is commit $commit, and this script names $COMMIT"
 
 case "$command" in
   sync)
     rm -rf "$FIXTURES_DIR"
     mkdir "$FIXTURES_DIR"
     cp -R "$kit/fixtures" "$kit/LICENSE" "$FIXTURES_DIR/"
-    echo "Copied the fixtures of fyre-tck $VERSION."
+    echo "Copied the fixtures of fyre-tck ${COMMIT:0:7}."
     ;;
   check)
     for item in fixtures LICENSE; do
-      diff -r "$kit/$item" "$FIXTURES_DIR/$item" >&2 || fail "$FIXTURES_DIR/$item is not that of fyre-tck $VERSION"
+      diff -r "$kit/$item" "$FIXTURES_DIR/$item" >&2 || fail "$FIXTURES_DIR/$item is not that of fyre-tck ${COMMIT:0:7}"
     done
-    echo "The fixtures are those of fyre-tck $VERSION."
+    echo "The fixtures are those of fyre-tck ${COMMIT:0:7}."
     ;;
   run)
     # The kit stops the tests after five minutes, so they are built first. Only its JSON report says why one failed.

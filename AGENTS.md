@@ -15,10 +15,10 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
 | `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`, and the iOS UI tests `FyreShowcaseUITests`) generated from `project.yml` via XcodeGen. |
 | `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
-| `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its release, commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
+| `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
 | `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Uses only public API. |
-| `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one release. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
+| `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one commit. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
 | `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets. |
 
 ## Build, Test & Showcase Commands
@@ -35,9 +35,9 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/benchmark.sh                           # Time limits, on a Mac that has nothing else to do
 ./scripts/xcode-project.sh                       # Write FyreShowcase.xcodeproj again, after a change to project.yml or a new file
 ./scripts/sync-crane-mock.sh --check             # Check that Vendor holds the engine that its lock file names
-./scripts/sync-crane-mock.sh --update v0.4.0     # Move to another release of the engine
+./scripts/sync-crane-mock.sh --update            # Move to the newest commit of the engine
 ./scripts/tck.sh run                             # Let the conformance kit check this client
-./scripts/tck.sh sync                            # Copy in the fixtures of the release that the script names
+./scripts/tck.sh sync                            # Copy in the fixtures of the commit that the script names
 
 # Run automated simulator unit/hosting tests across all 5 Apple platforms
 ./scripts/test-simulators.sh all                 # macOS + iOS + tvOS + watchOS + visionOS

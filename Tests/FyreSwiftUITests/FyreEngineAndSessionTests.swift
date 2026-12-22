@@ -41,6 +41,9 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
         var createTabEntered: CheckedContinuation<Void, Never>?
         var holdCreateTab: Bool = false
         var closedTabIDs: [FyreTabID] = []
+
+        var failsStart: Bool = false
+        var onRegisterCapability: (@MainActor @Sendable () -> Void)?
     }
 
     private let inner = ProgrammaticMockHost()
@@ -53,7 +56,17 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
 
     var startCallCount: Int { gate.withLock { $0.startCalls } }
     var openTabs: [FyreTabID] { inner.openTabs }
+    var capabilityIDs: Set<String> { Set(inner.registeredCapabilities.keys) }
     var closedTabIDs: [FyreTabID] { gate.withLock { $0.closedTabIDs } }
+
+    func failStart() {
+        gate.withLock { $0.failsStart = true }
+    }
+
+    /// Runs `body` while the host hears of the first capability.
+    func onRegisterCapability(_ body: @escaping @MainActor @Sendable () -> Void) {
+        gate.withLock { $0.onRegisterCapability = body }
+    }
 
     func blockStart() {
         gate.withLock { $0.releaseStartImmediately = false }
@@ -144,6 +157,7 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
                 }
             }
         }
+        if gate.withLock({ $0.failsStart }) { throw FyreHostBridgeError.hostShutDown }
         try await inner.start()
     }
 
@@ -194,7 +208,10 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
     func setPreferences(_ preferences: FyreUserPreferences) async { await inner.setPreferences(preferences) }
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
     func flushStorage() async { await inner.flushStorage() }
-    func registerCapability(_ provider: any FyreCapabilityProvider) async { await inner.registerCapability(provider) }
+    func registerCapability(_ provider: any FyreCapabilityProvider) async {
+        await gate.withLock { $0.onRegisterCapability.take() }?()
+        await inner.registerCapability(provider)
+    }
     func unregisterCapability(id: String) async { await inner.unregisterCapability(id: id) }
 }
 
@@ -236,7 +253,7 @@ private func findSubtreeElement(withElementID elementID: String, in node: FyreSu
 struct FyreEngineAndSessionTests {
     // MARK: - FyreEngine Lifecycle
 
-    @Test("FyreEngine.start() is idempotent and forwards all registry capabilities to ProgrammaticMockHost")
+    @Test("FyreEngine.start() is idempotent, and the host hears of every capability that comes or goes")
     func engineStartIsIdempotentAndForwardsRegistryCapabilities() async throws {
         let host = ProgrammaticMockHost()
         let registry = FyreElementRegistry()
@@ -252,13 +269,76 @@ struct FyreEngineAndSessionTests {
         #expect(host.isStarted == true)
         #expect(Set(host.registeredCapabilities.keys) == ["clipboard", "haptics"])
 
-        // Register a new capability after start; second start() is an idempotent no-op.
-        registry.registerCapability(EngineMockCapability(capabilityID: "lateCapability"))
+        registry.registerCapability(EngineMockCapability(capabilityID: "camera"))
+        registry.unregisterCapability(id: "haptics")
+        #expect(await waitUntil { Set(host.registeredCapabilities.keys) == ["clipboard", "camera"] })
+
+        // The last change wins.
+        registry.registerCapability(EngineMockCapability(capabilityID: "haptics"))
+        registry.unregisterCapability(id: "haptics")
+        registry.registerCapability(EngineMockCapability(capabilityID: "share"))
+        #expect(await waitUntil { host.registeredCapabilities["share"] != nil })
+        #expect(host.registeredCapabilities["haptics"] == nil)
+
         try await engine.start()
         #expect(engine.isStarted == true)
-        #expect(host.registeredCapabilities["lateCapability"] == nil)
 
         await engine.shutdown()
+    }
+
+    @Test("The host also hears of a capability that comes or goes while the engine starts")
+    func capabilitiesThatChangeDuringStart() async throws {
+        let host = SlowAsyncMockHost()
+        let registry = FyreElementRegistry()
+        registry.registerCapability(EngineMockCapability(capabilityID: "clipboard"))
+        host.onRegisterCapability {
+            registry.unregisterCapability(id: "clipboard")
+            registry.registerCapability(EngineMockCapability(capabilityID: "camera"))
+        }
+
+        let engine = FyreEngine(host: host, registry: registry)
+        try await engine.start()
+        #expect(await waitUntil { host.capabilityIDs == ["camera"] })
+
+        await engine.shutdown()
+    }
+
+    @Test("Engines that share a registry hear of the same capabilities, until they shut down")
+    func enginesThatShareARegistry() async throws {
+        let registry = FyreElementRegistry()
+        let hosts = [ProgrammaticMockHost(), ProgrammaticMockHost()]
+        let engines = hosts.map { FyreEngine(host: $0, registry: registry) }
+        for engine in engines { try await engine.start() }
+
+        registry.registerCapability(EngineMockCapability(capabilityID: "camera"))
+        #expect(await waitUntil { hosts.allSatisfy { $0.registeredCapabilities["camera"] != nil } })
+
+        await engines[0].shutdown()
+        registry.registerCapability(EngineMockCapability(capabilityID: "haptics"))
+        #expect(await waitUntil { hosts[1].registeredCapabilities["haptics"] != nil })
+        #expect(hosts[0].registeredCapabilities.isEmpty)
+
+        await engines[1].shutdown()
+    }
+
+    @Test("Views can be registered after a start() that failed, unless another engine uses the registry")
+    func registeringViewsAfterAFailedStart() async throws {
+        let registry = FyreElementRegistry()
+        let failingHost = SlowAsyncMockHost()
+        failingHost.failStart()
+        let failing = FyreEngine(host: failingHost, registry: registry)
+
+        await #expect(throws: FyreHostBridgeError.self) { try await failing.start() }
+        registry.registerView("Early") { _ in SwiftUI.Text("") }
+        #expect(registry.hasView(for: "Early"))
+
+        let running = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
+        try await running.start()
+        await #expect(throws: FyreHostBridgeError.self) { try await failing.start() }
+        registry.registerView("Late") { _ in SwiftUI.Text("") }
+        #expect(!registry.hasView(for: "Late"))
+
+        await running.shutdown()
     }
 
     @Test("FyreEngine.openTab(url:) auto-starts engine and creates 1 FyreTabSession per open tab")
