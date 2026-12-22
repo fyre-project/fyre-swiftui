@@ -489,7 +489,6 @@ struct FyreUnwrappedElementModifier: ViewModifier {
                     isFrozenSnapshot: frozen,
                     isStructuralContainer: true
                 ))
-                .disabled(node.isDisabled)
         } else {
             styled
         }

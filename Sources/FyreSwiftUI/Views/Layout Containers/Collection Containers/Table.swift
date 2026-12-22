@@ -480,7 +480,6 @@ private struct FyreTableCellView: View {
                     isStructuralContainer: true,
                     isFirstPart: columnIndex == 0
                 ))
-                .disabled(row.isDisabled)
                 #if os(macOS)
                 .background {
                     if columnIndex == 0, let tableScroll {

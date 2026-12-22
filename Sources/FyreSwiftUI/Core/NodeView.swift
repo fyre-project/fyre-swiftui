@@ -290,7 +290,6 @@ public struct NodeView: View {
             // so node-aware modifiers always resolve this node rather than its parent.
             rendered
                 .modifier(modifierCollection.keeping(isFrozenSnapshot ? [] : node.stateToKeep))
-                .disabled(node.isDisabled)
                 .environment(node)
                 .environment(\.fyreContext, boundContext)
                 .environment(\.fyreZOrder, zOrderBase)
@@ -298,7 +297,6 @@ public struct NodeView: View {
         case .failedFallback(let fallbackView):
             // Do not distribute `node.style` across every child inside the fallback Group.
             fallbackView
-                .disabled(node.isDisabled)
                 .environment(node)
                 .environment(\.fyreContext, boundContext)
                 .environment(\.fyreZOrder, zOrderBase)
@@ -321,7 +319,6 @@ public struct NodeView: View {
         SwiftUI.Group {
             node.childrenViews()
         }
-        .disabled(node.isDisabled)
         .environment(node)
         .environment(\.fyreContext, boundContext)
     }

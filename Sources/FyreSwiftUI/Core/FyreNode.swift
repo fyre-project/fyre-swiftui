@@ -532,9 +532,25 @@ public final class FyreNode: Identifiable {
         return true
     }
 
-    /// Whether this node is disabled via engine interaction state or the `disabled` attribute.
+    /// Whether this node is disabled via engine interaction state, `disabled` or `aria-disabled`.
     public var isDisabled: Bool {
-        interactionStates.contains(.disabled) || isDisabledAttribute
+        interactionStates.contains(.disabled) || isDisabledAttribute || accessibilitySpec.disabled == true
+    }
+
+    private static let controlsWithValue: Set<String> = [
+        "TextField", "SecureField", "TextEditor", "Toggle", "Slider", "Stepper", "Picker", "DatePicker",
+        "MultiDatePicker", "ColorPicker",
+    ]
+
+    /// Whether VoiceOver reads the value of a control here, such as the text in a field, or the state of a checkbox.
+    var showsValueOfControl: Bool {
+        guard accessibilitySpec.toggleState == nil else { return true }
+        var stack = [self]
+        while let node = stack.popLast() {
+            if Self.controlsWithValue.contains(node.tagName) { return true }
+            stack += node.children
+        }
+        return false
     }
 
     /// Returns the exact case-sensitive attribute value for `name`.

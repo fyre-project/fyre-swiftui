@@ -41,12 +41,22 @@ private struct FyreSpatialEntitySpec: Equatable, Sendable {
         return accessibility.label
     }
 
+    /// UIKit has no value for a state between on and off.
+    var value: LocalizedStringResource? {
+        switch accessibility.toggleState {
+        case "true": "1"
+        case "false": "0"
+        default: accessibility.resolvedValue
+        }
+    }
+
     var traits: UIAccessibilityTraits {
         var traits: UIAccessibilityTraits = switch accessibility.role {
         case "button", "menuitem", "tab": .button
         case "link": .link
         case "heading": .header
         case "img", "image": .image
+        case "checkbox", "switch", "radio": .toggleButton
         default: []
         }
         if accessibility.selected == true { traits.insert(.selected) }
@@ -332,7 +342,7 @@ struct RealityView: View {
         var component = AccessibilityComponent()
         component.isAccessibilityElement = spec.label != nil && spec.accessibility.hidden != true
         component.label = spec.label.map { "\($0)" }
-        component.value = spec.accessibility.resolvedValue.map { "\($0)" }
+        component.value = spec.value
         component.traits = spec.traits
         component.systemActions = spec.interactive ? .activate : []
         return component

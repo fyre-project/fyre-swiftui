@@ -199,7 +199,7 @@ struct TabView: View {
         let tab = badgedTab(for: tabNode)
             .accessibilityLabel(SwiftUI.Text(verbatim: spec.label ?? ""), isEnabled: spec.label != nil)
             .accessibilityHint(SwiftUI.Text(verbatim: spec.hint ?? ""), isEnabled: spec.hint != nil)
-            .accessibilityValue(SwiftUI.Text(verbatim: spec.resolvedValue ?? ""), isEnabled: spec.resolvedValue != nil)
+            .accessibilityValue(SwiftUI.Text(spec.resolvedValue ?? ""), isEnabled: spec.resolvedValue != nil)
         #if os(watchOS)
         tab
         #else
