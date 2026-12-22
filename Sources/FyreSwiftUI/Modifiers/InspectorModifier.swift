@@ -48,6 +48,7 @@ private struct InspectorModifierBody: View {
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var activeNode: FyreNode? { node ?? fyreContext.node }
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
@@ -61,12 +62,19 @@ private struct InspectorModifierBody: View {
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
             case .isPresented(let isPresented, let inspectorContent):
-                content.inspector(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
-                    inspectorContent
+                let binding = isPresented.presentationBinding(node: activeNode, session: activeSession)
+                content.inspector(isPresented: binding) {
+                    let opened = inspectorContent
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                         .environment(\.fyreContext, resolvedContext)
                         .environment(\.fyreIsFrozenSnapshot, false)
+                    // A narrow window shows the inspector as a sheet. A wide one shows it as a part of the page.
+                    if horizontalSizeClass == .compact {
+                        opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                    } else {
+                        opened
+                    }
                 }
             }
         } else {

@@ -88,6 +88,9 @@ public final class FyreTabSession: Identifiable {
     /// Currently active modal dialog requested by the engine, if any.
     public var activeDialog: FyreDialogRequest?
 
+    /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
+    var dialogHosts: [FyreDialogHost] = []
+
     /// Observable count of dialogs currently queued behind ``activeDialog``.
     public private(set) var pendingDialogCount: Int = 0
 
@@ -182,6 +185,10 @@ public final class FyreTabSession: Identifiable {
 
     @ObservationIgnored
     private var dialogPromotionTask: Task<Void, Never>?
+
+    /// The answers that the engine has not taken yet, by the identifier of their request.
+    @ObservationIgnored
+    private var dialogAnswers: [UInt64: Task<Void, Never>] = [:]
 
     @ObservationIgnored
     private var layoutUpdatePending: Bool = false
@@ -422,21 +429,18 @@ public final class FyreTabSession: Identifiable {
         }
         syncPendingDialogCount()
 
-        if !dialogsToDismiss.isEmpty {
-            let host = engine.host
-            for request in dialogsToDismiss {
-                let requestID = request.id
-                outboundContinuation.yield {
-                    await host.respondToDialog(requestID: requestID, response: .dismissed)
-                }
-            }
+        for request in dialogsToDismiss {
+            sendDialogAnswer(.dismissed, to: request.id)
         }
 
         outboundContinuation.finish()
     }
 
-    /// Awaits completion of all enqueued outbound operations after ``invalidate()`` finishes the pump.
+    /// Awaits all dialog answers and all enqueued outbound operations after ``invalidate()`` finishes the pump.
     func awaitOutboundPumpDrained() async {
+        for answer in dialogAnswers.values {
+            await answer.value
+        }
         await outboundPumpTask.value
     }
 
@@ -1317,13 +1321,23 @@ public final class FyreTabSession: Identifiable {
     public func respondToDialog(requestID: UInt64, response: FyreDialogResponse) {
         guard let request = activeDialog, request.id == requestID else { return }
         activeDialog = nil
-
-        let host = engine.host
-        enqueueOutbound {
-            await host.respondToDialog(requestID: requestID, response: response)
-        }
-
+        sendDialogAnswer(response, to: requestID)
         promoteNextPendingDialogIfNeeded()
+    }
+
+    /// Forgets what the page has closed. On macOS, a sheet does not disappear for SwiftUI if another one was open above
+    /// it before, so everything that opens content calls this once the content has gone.
+    func removeClosedDialogHosts() {
+        dialogHosts.removeAll { !$0.isOpen() }
+    }
+
+    /// Does not use the queue. The call at its front may be the tap whose script waits for this answer.
+    private func sendDialogAnswer(_ response: FyreDialogResponse, to requestID: UInt64) {
+        let host = engine.host
+        dialogAnswers[requestID] = Task { [weak self] in
+            await host.respondToDialog(requestID: requestID, response: response)
+            self?.dialogAnswers[requestID] = nil
+        }
     }
 
     /// Delivers the user's response to ``activeDialog``, clears the active prompt,
