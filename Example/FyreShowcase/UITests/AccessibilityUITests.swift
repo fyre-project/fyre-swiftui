@@ -72,6 +72,8 @@ final class AccessibilityUITests: ShowcaseUITestCase {
         try audit(app, ignoring: [
             // The status bar of the showcase app is small grey text. It is not part of a page.
             (.contrast, ["/forms", "nodes", "commit"]),
+            // SwiftUI's own grey. XCTest often leaves out the names of these four, as in `withoutElement`.
+            (.contrast, ["Text Inputs", "Notes", "Preferences & Controls", "Host State Mirror"]),
             // The title in the showcase app's header is limited to one line.
             (.textClipped, ["Form Controls"]),
             // A plain SwiftUI text field in a form gets the same finding.
