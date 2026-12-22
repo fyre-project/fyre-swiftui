@@ -6,11 +6,12 @@ import Testing
 @testable import FyreLocation
 @testable import FyreMotion
 @testable import FyreNotifications
+import FyreTestSupport
 
 /// Technology Compatibility Kit (TCK) conformance suite verifying `fyre-swiftui`
 /// against every ground-truth fixture in `${FYRE_TCK_DIR}/fixtures/` (`client-spec v1.2.0`
 /// + `crane-mock v0.3.0` + `VML 2.1.0` + `VSS 1.1.0` + strict unidirectional data flow).
-@Suite("Fyre TCK Conformance Suite (v1.2.0 / crane-mock v0.3.0)", .serialized)
+@Suite("Fyre TCK Conformance Suite (v1.2.0 / crane-mock v0.3.0)", .oneAtATime)
 struct FyreTCKTests {
     // MARK: - Fixture Discovery
 
@@ -465,12 +466,7 @@ struct FyreTCKTests {
                 #expect(node.attributes == initialAttrs)
 
                 // Wait for outbound events to reach host and confirm tags [1, 1] and edit_revisions [1, 2].
-                for _ in 0..<50 {
-                    if host.recordedInputs.count == 2 { break }
-                    await Task.yield()
-                    try? await Task.sleep(for: .milliseconds(2))
-                }
-                #expect(host.recordedInputs.count == 2)
+                #expect(await waitUntil { host.recordedInputs.count == 2 })
                 for (idx, recorded) in host.recordedInputs.enumerated() {
                     let encoded = FyreWireCodec.encodeInputEvent(recorded.event)
                     #expect(encoded.first == 1, "Expected InputEvent tag 1 (edit_control)")
@@ -824,11 +820,7 @@ struct FyreTCKTests {
         }
 
         _ = host.loadVML(fullVML, into: session.id, url: URL(string: "https://tck.fyre.local/vss")!)
-        for _ in 0..<80 {
-            if session.store.root != nil { break }
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(2))
-        }
+        #expect(await waitUntil { session.store.root != nil })
 
         var result: [String: [String]] = [:]
         if let root = session.store.root {

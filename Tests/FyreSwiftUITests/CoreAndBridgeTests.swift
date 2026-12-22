@@ -8,6 +8,7 @@ import AppKit
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 // MARK: - Local Test Doubles & Helpers
 
@@ -276,6 +277,7 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
         var openTabIDs: [FyreTabID] = []
         var closedTabIDs: [FyreTabID] = []
         var visibilityByTab: [FyreTabID: Bool] = [:]
+        var visibilityReportCount = 0
     }
 
     let inner = LocalVMLMockHost()
@@ -291,6 +293,8 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
     var openTabs: [FyreTabID] { gate.withLock { $0.openTabIDs } }
     var closedTabIDs: [FyreTabID] { gate.withLock { $0.closedTabIDs } }
     var isCreateTabBlocked: Bool { gate.withLock { $0.holdEnteredFlag } }
+    /// How often a view said whether its tab is visible.
+    var visibilityReportCount: Int { gate.withLock { $0.visibilityReportCount } }
     func visibility(for tabID: FyreTabID) -> Bool? { gate.withLock { $0.visibilityByTab[tabID] } }
 
     func blockCreateTab(forPath path: String) {
@@ -388,7 +392,10 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
     func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
     func setVisibility(tabID: FyreTabID, visible: Bool) async {
-        gate.withLock { $0.visibilityByTab[tabID] = visible }
+        gate.withLock {
+            $0.visibilityByTab[tabID] = visible
+            $0.visibilityReportCount += 1
+        }
         await inner.setVisibility(tabID: tabID, visible: visible)
     }
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
@@ -428,85 +435,9 @@ private struct FyreViewHarness: View {
     }
 }
 
-@MainActor
-private func waitUntil(
-    maxAttempts: Int = 300,
-    condition: @MainActor () -> Bool
-) async -> Bool {
-    if condition() {
-        return true
-    }
-    for attempt in 0..<maxAttempts {
-        await Task.yield()
-        if condition() {
-            return true
-        }
-        if attempt >= 20 {
-            try? await Task.sleep(nanoseconds: 2_000_000)
-            if condition() {
-                return true
-            }
-        }
-    }
-    return condition()
-}
-
-#if os(macOS)
-@MainActor
-private func spinMacOSRunLoopOnce(_ seconds: TimeInterval = 0.015) {
-    RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(seconds))
-}
-
-@MainActor
-private func pumpMacOSRunLoop(_ ticks: Int = 20) async {
-    for _ in 0..<ticks {
-        spinMacOSRunLoopOnce(0.015)
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-}
-
-@MainActor
-private func clickViewPoint(in window: NSWindow, globalFrame: CGRect) -> Bool {
-    guard globalFrame.width > 0, globalFrame.height > 0 else { return false }
-    let winH = window.contentView?.bounds.height ?? window.contentLayoutRect.height
-    let titlebarH = window.frame.height - window.contentLayoutRect.height
-    let clickPt = NSPoint(
-        x: globalFrame.midX,
-        y: winH - globalFrame.midY + titlebarH
-    )
-    guard let down = NSEvent.mouseEvent(
-        with: .leftMouseDown,
-        location: clickPt,
-        modifierFlags: [],
-        timestamp: ProcessInfo.processInfo.systemUptime,
-        windowNumber: window.windowNumber,
-        context: nil,
-        eventNumber: 1,
-        clickCount: 1,
-        pressure: 1.0
-    ),
-    let up = NSEvent.mouseEvent(
-        with: .leftMouseUp,
-        location: clickPt,
-        modifierFlags: [],
-        timestamp: ProcessInfo.processInfo.systemUptime + 0.01,
-        windowNumber: window.windowNumber,
-        context: nil,
-        eventNumber: 2,
-        clickCount: 1,
-        pressure: 0.0
-    ) else {
-        return false
-    }
-    window.sendEvent(down)
-    window.sendEvent(up)
-    return true
-}
-#endif
-
 // MARK: - Core, Navigation, Session & View-Lifecycle Suite
 
-@Suite("Core, Navigation, Session & Bridge")
+@Suite("Core, Navigation, Session & Bridge", .oneAtATime)
 @MainActor
 struct CoreAndBridgeTests {
 
@@ -688,76 +619,58 @@ struct CoreAndBridgeTests {
     #if os(macOS)
     @Test("FyreView(url:engine:) transient .onDisappear preserves ownedSession and sets visibility false; permanent teardown closes tab")
     func fyreViewOnDisappearPreservesOwnedSessionAndPermanentTeardownClosesTab() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            let wrapper = RecordingLocalVMLHostWrapper()
-            wrapper.inner.registerRoute("/page", vml: "<VStack><Text>Stateful Page</Text></VStack>")
-            let engine = FyreEngine(host: wrapper, registry: .standard())
-            let pageURL = try #require(URL(string: "https://fyre.local/page"))
+        let wrapper = RecordingLocalVMLHostWrapper()
+        wrapper.inner.registerRoute("/page", vml: "<VStack><Text>Stateful Page</Text></VStack>")
+        let engine = FyreEngine(host: wrapper, registry: .standard())
+        let pageURL = try #require(URL(string: "https://fyre.local/page"))
 
-            let app = NSApplication.shared
-            app.setActivationPolicy(.accessory)
-            app.finishLaunching()
+        let harnessState = FyreViewHarnessState(url: pageURL)
+        let window = HostedWindow(
+            FyreViewHarness(state: harnessState, engine: engine)
+                .frame(width: 420, height: 320),
+            size: CGSize(width: 420, height: 320)
+        )
+        defer { window.close() }
 
-            let harnessState = FyreViewHarnessState(url: pageURL)
-            let hosting = NSHostingView(
-                rootView: FyreViewHarness(state: harnessState, engine: engine)
-                    .frame(width: 420, height: 320)
-            )
-            let window = NSWindow(
-                contentRect: NSRect(x: -2000, y: -2000, width: 420, height: 320),
-                styleMask: [.titled, .resizable],
-                backing: .buffered,
-                defer: false
-            )
-            defer {
-                window.contentView = nil
-                window.orderOut(nil)
-            }
+        #expect(await waitUntil { wrapper.openTabs.count == 1 } == true)
+        let tabID = try #require(wrapper.openTabs.first)
+        // The host has the tab a moment before the engine has its session.
+        #expect(await waitUntil { engine.session(for: tabID) != nil } == true)
+        let originalSession = try #require(engine.session(for: tabID))
+        #expect(await waitUntil { originalSession.store.root?.textContent.contains("Stateful Page") == true } == true)
+        #expect(await waitUntil { wrapper.visibilityReportCount == 1 } == true)
 
-            window.contentView = hosting
-            window.makeKeyAndOrderFront(nil)
-            hosting.layoutSubtreeIfNeeded()
-            await pumpMacOSRunLoop(20)
+        // Mark visible explicitly so we can prove `.onDisappear` actively sends `setVisibility(false)`.
+        await wrapper.setVisibility(tabID: tabID, visible: true)
+        #expect(wrapper.visibility(for: tabID) == true)
 
-            let opened = await waitUntil { wrapper.openTabs.count == 1 }
-            #expect(opened == true)
-            let tabID = try #require(wrapper.openTabs.first)
-            let originalSession = try #require(engine.session(for: tabID))
-            #expect(await waitUntil { originalSession.store.root?.textContent.contains("Stateful Page") == true } == true)
+        // 1. Transient disappearance: detach hosting view from window while keeping hosting alive.
+        window.window.contentView = NSView()
 
-            // Mark visible explicitly so we can prove `.onDisappear` actively sends `setVisibility(false)`.
-            await wrapper.setVisibility(tabID: tabID, visible: true)
-            #expect(wrapper.visibility(for: tabID) == true)
+        let becameInvisible = await waitUntil { wrapper.visibility(for: tabID) == false }
+        #expect(becameInvisible == true)
+        // Session and host tab MUST remain alive (NOT destroyed on transient .onDisappear).
+        #expect(wrapper.openTabs == [tabID])
+        #expect(engine.session(for: tabID) === originalSession)
+        #expect(wrapper.createTabAttempts == 1)
 
-            // 1. Transient disappearance: detach hosting view from window while keeping hosting alive.
-            window.contentView = NSView()
-            await pumpMacOSRunLoop(20)
+        // 2. Re-attach hosting view -> same tab & session remain intact with zero reopen.
+        let reportsBefore = wrapper.visibilityReportCount
+        window.window.contentView = window.hosting
+        window.layout()
+        #expect(await waitUntil { wrapper.visibilityReportCount > reportsBefore } == true)
+        #expect(wrapper.openTabs == [tabID])
+        #expect(engine.session(for: tabID) === originalSession)
+        #expect(wrapper.createTabAttempts == 1)
 
-            let becameInvisible = await waitUntil { wrapper.visibility(for: tabID) == false }
-            #expect(becameInvisible == true)
-            // Session and host tab MUST remain alive (NOT destroyed on transient .onDisappear).
-            #expect(wrapper.openTabs == [tabID])
-            #expect(engine.session(for: tabID) === originalSession)
-            #expect(wrapper.createTabAttempts == 1)
-
-            // 2. Re-attach hosting view -> same tab & session remain intact with zero reopen.
-            window.contentView = hosting
-            hosting.layoutSubtreeIfNeeded()
-            await pumpMacOSRunLoop(15)
-            #expect(wrapper.openTabs == [tabID])
-            #expect(engine.session(for: tabID) === originalSession)
-            #expect(wrapper.createTabAttempts == 1)
-
-            // 3. Permanent view-identity teardown closes the owned tab via OwnedSessionBox.deinit.
-            harnessState.isMounted = false
-            await pumpMacOSRunLoop(20)
-            let closedOnTeardown = await waitUntil {
-                wrapper.openTabs.isEmpty && engine.session(for: tabID) == nil
-            }
-            #expect(closedOnTeardown == true)
-
-            await engine.shutdown()
+        // 3. Permanent view-identity teardown closes the owned tab via OwnedSessionBox.deinit.
+        harnessState.isMounted = false
+        let closedOnTeardown = await waitUntil {
+            wrapper.openTabs.isEmpty && engine.session(for: tabID) == nil
         }
+        #expect(closedOnTeardown == true)
+
+        await engine.shutdown()
     }
     #endif
 
@@ -897,274 +810,256 @@ struct CoreAndBridgeTests {
     #if os(macOS)
     @Test("FyreView(url:engine:) handles mid-open URL switch, post-open URL switch, and Retry recovery without permanent spinner")
     func fyreViewDynamicURLSwitchMidOpenCancellationAndRetryRecovery() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            let app = NSApplication.shared
-            app.setActivationPolicy(.accessory)
-            app.finishLaunching()
+        // Part 1: Mid-open URL switch (urlA blocked -> switch to urlB -> urlA cancels & closes, urlB loads)
+        // plus post-open URL switch (urlB -> urlC navigates in place on same tab).
+        let wrapper1 = RecordingLocalVMLHostWrapper()
+        wrapper1.inner.registerRoute("/page-a", vml: "<VStack><Text>Page A</Text></VStack>")
+        wrapper1.inner.registerRoute("/page-b", vml: "<VStack><Text>Page B</Text></VStack>")
+        wrapper1.inner.registerRoute("/page-c", vml: "<VStack><Text>Page C</Text></VStack>")
+        wrapper1.blockCreateTab(forPath: "/page-a")
 
-            // Part 1: Mid-open URL switch (urlA blocked -> switch to urlB -> urlA cancels & closes, urlB loads)
-            // plus post-open URL switch (urlB -> urlC navigates in place on same tab).
-            let wrapper1 = RecordingLocalVMLHostWrapper()
-            wrapper1.inner.registerRoute("/page-a", vml: "<VStack><Text>Page A</Text></VStack>")
-            wrapper1.inner.registerRoute("/page-b", vml: "<VStack><Text>Page B</Text></VStack>")
-            wrapper1.inner.registerRoute("/page-c", vml: "<VStack><Text>Page C</Text></VStack>")
-            wrapper1.blockCreateTab(forPath: "/page-a")
+        let engine1 = FyreEngine(host: wrapper1, registry: .standard())
+        let urlA = try #require(URL(string: "https://fyre.local/page-a"))
+        let urlB = try #require(URL(string: "https://fyre.local/page-b"))
+        let urlC = try #require(URL(string: "https://fyre.local/page-c"))
 
-            let engine1 = FyreEngine(host: wrapper1, registry: .standard())
-            let urlA = try #require(URL(string: "https://fyre.local/page-a"))
-            let urlB = try #require(URL(string: "https://fyre.local/page-b"))
-            let urlC = try #require(URL(string: "https://fyre.local/page-c"))
-
-            let state1 = FyreViewHarnessState(url: urlA)
-            let hosting1 = NSHostingView(
-                rootView: FyreViewHarness(state: state1, engine: engine1)
-                    .frame(width: 420, height: 320)
-            )
-            let window1 = NSWindow(
-                contentRect: NSRect(x: -2000, y: -2000, width: 420, height: 320),
-                styleMask: [.titled, .resizable],
-                backing: .buffered,
-                defer: false
-            )
-            defer {
-                wrapper1.releaseBlockedCreateTab()
-                window1.contentView = nil
-                window1.orderOut(nil)
-            }
-            window1.contentView = hosting1
-            window1.makeKeyAndOrderFront(nil)
-            hosting1.layoutSubtreeIfNeeded()
-
-            let blockedTask = Task { await wrapper1.waitUntilCreateTabBlocked() }
-            var pumpTicks = 0
-            while !wrapper1.isCreateTabBlocked && pumpTicks < 80 {
-                await pumpMacOSRunLoop(1)
-                pumpTicks += 1
-            }
-            #expect(wrapper1.isCreateTabBlocked == true)
-            await blockedTask.value
-
-            // Switch URL while urlA's openTab is still suspended.
-            state1.url = urlB
-            await pumpMacOSRunLoop(10)
+        let state1 = FyreViewHarnessState(url: urlA)
+        let window1 = HostedWindow(
+            FyreViewHarness(state: state1, engine: engine1)
+                .frame(width: 420, height: 320),
+            size: CGSize(width: 420, height: 320)
+        )
+        defer {
             wrapper1.releaseBlockedCreateTab()
-            await pumpMacOSRunLoop(25)
-
-            let switchedToB = await waitUntil {
-                guard wrapper1.openTabs.count == 1,
-                      let liveTabID = wrapper1.openTabs.first,
-                      let session = engine1.session(for: liveTabID)
-                else {
-                    return false
-                }
-                return wrapper1.inner.currentURL(for: liveTabID) == urlB
-                    && session.store.root?.textContent.contains("Page B") == true
-            }
-            #expect(switchedToB == true)
-            let tabB = try #require(wrapper1.openTabs.first)
-
-            // Post-open URL switch navigates in place without opening a second tab.
-            state1.url = urlC
-            await pumpMacOSRunLoop(20)
-            let navigatedToC = await waitUntil {
-                wrapper1.openTabs == [tabB]
-                    && wrapper1.inner.currentURL(for: tabB) == urlC
-                    && engine1.session(for: tabB)?.store.root?.textContent.contains("Page C") == true
-            }
-            #expect(navigatedToC == true)
-
-            state1.isMounted = false
-            await pumpMacOSRunLoop(10)
-            await engine1.shutdown()
-
-            // Part 2: Initial createTab failure -> Retry button recovers without permanent spinner.
-            let wrapper2 = RecordingLocalVMLHostWrapper()
-            wrapper2.inner.registerRoute("/retry-page", vml: "<VStack><Text>Recovered After Retry</Text></VStack>")
-            wrapper2.failFirstCreateTabs(1)
-
-            let engine2 = FyreEngine(host: wrapper2, registry: .standard())
-            let retryURL = try #require(URL(string: "https://fyre.local/retry-page"))
-            let state2 = FyreViewHarnessState(url: retryURL)
-            let hosting2 = NSHostingView(
-                rootView: FyreViewHarness(state: state2, engine: engine2)
-                    .frame(width: 420, height: 320)
-            )
-            let window2 = NSWindow(
-                contentRect: NSRect(x: -2000, y: -2000, width: 420, height: 320),
-                styleMask: [.titled, .resizable],
-                backing: .buffered,
-                defer: false
-            )
-            defer {
-                window2.contentView = nil
-                window2.orderOut(nil)
-            }
-            window2.contentView = hosting2
-            window2.makeKeyAndOrderFront(nil)
-            window2.display()
-            hosting2.layoutSubtreeIfNeeded()
-            await pumpMacOSRunLoop(20)
-
-            let failedInitial = await waitUntil {
-                wrapper2.createTabAttempts == 1
-                    && wrapper2.openTabs.isEmpty
-                    && (state2.retryButtonFrame?.width ?? 0) > 0
-            }
-            #expect(failedInitial == true)
-            let retryFrame = try #require(state2.retryButtonFrame)
-            let pressedRetry = clickViewPoint(in: window2, globalFrame: retryFrame)
-            #expect(pressedRetry == true)
-            await pumpMacOSRunLoop(25)
-
-            let recoveredAfterRetry = await waitUntil {
-                guard wrapper2.openTabs.count == 1,
-                      let liveTab = wrapper2.openTabs.first,
-                      let session = engine2.session(for: liveTab)
-                else {
-                    return false
-                }
-                return session.store.root?.textContent.contains("Recovered After Retry") == true
-            }
-            #expect(recoveredAfterRetry == true)
-
-            state2.isMounted = false
-            await pumpMacOSRunLoop(10)
-            await engine2.shutdown()
+            window1.close()
         }
+        #expect(await waitUntil { wrapper1.isCreateTabBlocked } == true)
+
+        // Switch URL while urlA's openTab is still suspended.
+        state1.url = urlB
+        #expect(await waitUntil { wrapper1.createTabAttempts == 2 } == true)
+        wrapper1.releaseBlockedCreateTab()
+
+        // The tab for urlA opens too late, and is closed again.
+        let switchedToB = await waitUntil {
+            guard wrapper1.closedTabIDs.count == 1,
+                  wrapper1.openTabs.count == 1,
+                  let liveTabID = wrapper1.openTabs.first,
+                  let session = engine1.session(for: liveTabID)
+            else {
+                return false
+            }
+            return wrapper1.inner.currentURL(for: liveTabID) == urlB
+                && session.store.root?.textContent.contains("Page B") == true
+        }
+        #expect(switchedToB == true)
+        let tabB = try #require(wrapper1.openTabs.first)
+
+        // Post-open URL switch navigates in place without opening a second tab.
+        state1.url = urlC
+        let navigatedToC = await waitUntil {
+            wrapper1.openTabs == [tabB]
+                && wrapper1.inner.currentURL(for: tabB) == urlC
+                && engine1.session(for: tabB)?.store.root?.textContent.contains("Page C") == true
+        }
+        #expect(navigatedToC == true)
+
+        state1.isMounted = false
+        #expect(await waitUntil { wrapper1.openTabs.isEmpty } == true)
+        await engine1.shutdown()
+
+        // Part 2: Initial createTab failure -> Retry button recovers without permanent spinner.
+        let wrapper2 = RecordingLocalVMLHostWrapper()
+        wrapper2.inner.registerRoute("/retry-page", vml: "<VStack><Text>Recovered After Retry</Text></VStack>")
+        wrapper2.failFirstCreateTabs(1)
+
+        let engine2 = FyreEngine(host: wrapper2, registry: .standard())
+        let retryURL = try #require(URL(string: "https://fyre.local/retry-page"))
+        let state2 = FyreViewHarnessState(url: retryURL)
+        let window2 = HostedWindow(
+            FyreViewHarness(state: state2, engine: engine2)
+                .frame(width: 420, height: 320),
+            size: CGSize(width: 420, height: 320)
+        )
+        defer { window2.close() }
+
+        let retryFrame = try #require(await waitUntilStill { state2.retryButtonFrame })
+        #expect(wrapper2.createTabAttempts == 1)
+        #expect(wrapper2.openTabs.isEmpty)
+        window2.click(global: retryFrame)
+
+        let recoveredAfterRetry = await waitUntil {
+            guard wrapper2.openTabs.count == 1,
+                  let liveTab = wrapper2.openTabs.first,
+                  let session = engine2.session(for: liveTab)
+            else {
+                return false
+            }
+            return session.store.root?.textContent.contains("Recovered After Retry") == true
+        }
+        #expect(recoveredAfterRetry == true)
+
+        state2.isMounted = false
+        #expect(await waitUntil { wrapper2.openTabs.isEmpty } == true)
+        await engine2.shutdown()
     }
     #endif
 
-    // MARK: - Same-ID Resync Geometry, No Offscreen Resurrection, zOrder HitTest & RenderedText
+    // MARK: - Same-ID Resync Geometry, zOrder HitTest, RenderedText & Hidden Tabs
 
     #if os(macOS)
-    @Test("Same-ID resetDocument re-reports geometry via instanceID, disappeared node does not resurrect, zIndex controls hitTest, and <Text> reports renderedText")
-    func sameIDResetGeometryResyncNoResurrectionZOrderAndRenderedText() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            let host = ProgrammaticMockHost()
-            let engine = FyreEngine(host: host, registry: .standard())
-            let session = try await engine.openTab()
+    @Test("Same-ID resetDocument re-reports geometry via instanceID, zIndex controls hitTest, and <Text> reports renderedText")
+    func sameIDResetGeometryResyncZOrderAndRenderedText() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
 
-            func makeSameIDDoc(textA: String, textB: String) -> FyreSubtreeNode {
-                FyreSubtreeNode(
-                    id: 1,
-                    kind: .document,
-                    children: [
-                        FyreSubtreeNode(
-                            id: 2,
-                            kind: .element,
-                            tagName: "VStack",
-                            attributes: ["spacing": "12"],
-                            children: [
-                                FyreSubtreeNode(
-                                    id: 10,
-                                    kind: .element,
-                                    tagName: "Text",
-                                    attributes: ["id": "label-a"],
-                                    children: [FyreSubtreeNode(id: 11, kind: .text, textValue: textA)]
-                                ),
-                                FyreSubtreeNode(
-                                    id: 20,
-                                    kind: .element,
-                                    tagName: "ZStack",
-                                    children: [
-                                        FyreSubtreeNode(
-                                            id: 30,
-                                            kind: .element,
-                                            tagName: "VStack",
-                                            attributes: ["style": "frame(width: 120, height: 120).background(.red).zIndex(10)"]
-                                        ),
-                                        FyreSubtreeNode(
-                                            id: 40,
-                                            kind: .element,
-                                            tagName: "VStack",
-                                            attributes: ["style": "frame(width: 120, height: 120).background(.blue).zIndex(1)"]
-                                        ),
-                                    ]
-                                ),
-                                FyreSubtreeNode(
-                                    id: 50,
-                                    kind: .element,
-                                    tagName: "Text",
-                                    attributes: ["id": "label-b"],
-                                    children: [FyreSubtreeNode(id: 51, kind: .text, textValue: textB)]
-                                ),
-                            ]
-                        )
-                    ]
-                )
-            }
-
-            host.emitOps(tabID: session.id, ops: [.resetDocument(root: makeSameIDDoc(textA: "Alpha", textB: "Beta"))])
-            #expect(await waitUntil { session.store.node(for: 10) != nil } == true)
-            let initialInstanceID = try #require(session.store.node(for: 10)?.instanceID)
-
-            let app = NSApplication.shared
-            app.setActivationPolicy(.accessory)
-            app.finishLaunching()
-
-            let hosting = NSHostingView(
-                rootView: FyreView(session: session)
-                    .frame(width: 420, height: 340)
+        func makeSameIDDoc(textA: String, textB: String) -> FyreSubtreeNode {
+            FyreSubtreeNode(
+                id: 1,
+                kind: .document,
+                children: [
+                    FyreSubtreeNode(
+                        id: 2,
+                        kind: .element,
+                        tagName: "VStack",
+                        attributes: ["spacing": "12"],
+                        children: [
+                            FyreSubtreeNode(
+                                id: 10,
+                                kind: .element,
+                                tagName: "Text",
+                                attributes: ["id": "label-a"],
+                                children: [FyreSubtreeNode(id: 11, kind: .text, textValue: textA)]
+                            ),
+                            FyreSubtreeNode(
+                                id: 20,
+                                kind: .element,
+                                tagName: "ZStack",
+                                children: [
+                                    FyreSubtreeNode(
+                                        id: 30,
+                                        kind: .element,
+                                        tagName: "VStack",
+                                        attributes: ["style": "frame(width: 120, height: 120).background(.red).zIndex(10)"]
+                                    ),
+                                    FyreSubtreeNode(
+                                        id: 40,
+                                        kind: .element,
+                                        tagName: "VStack",
+                                        attributes: ["style": "frame(width: 120, height: 120).background(.blue).zIndex(1)"]
+                                    ),
+                                ]
+                            ),
+                            FyreSubtreeNode(
+                                id: 50,
+                                kind: .element,
+                                tagName: "Text",
+                                attributes: ["id": "label-b"],
+                                children: [FyreSubtreeNode(id: 51, kind: .text, textValue: textB)]
+                            ),
+                        ]
+                    )
+                ]
             )
-            let window = NSWindow(
-                contentRect: NSRect(x: -2000, y: -2000, width: 420, height: 340),
-                styleMask: [.titled, .resizable],
-                backing: .buffered,
-                defer: false
-            )
-            defer {
-                window.contentView = nil
-                window.orderOut(nil)
-            }
-            window.contentView = hosting
-            window.makeKeyAndOrderFront(nil)
-            hosting.layoutSubtreeIfNeeded()
-            await pumpMacOSRunLoop(25)
-
-            // 1. Verify initial geometry, <Text> renderedText, and zIndex-aware hitTest.
-            let initialReady = await waitUntil {
-                session.geometry.isRendered(10)
-                    && session.geometry.renderedText(for: 10) == "Alpha"
-                    && session.geometry.renderedText(for: 50) == "Beta"
-                    && session.geometry.layoutBox(for: 30) != nil
-                    && session.geometry.layoutBox(for: 40) != nil
-            }
-            #expect(initialReady == true)
-
-            let topRect = try #require(session.geometry.layoutBox(for: 30))
-            let hitCenterX = topRect.x + topRect.width / 2.0
-            let hitCenterY = topRect.y + topRect.height / 2.0
-            // Node 30 (zIndex 10) must win hitTest over overlapping later sibling Node 40 (zIndex 1).
-            #expect(session.geometry.hitTest(x: hitCenterX, y: hitCenterY) == 30)
-
-            // 2. Emit a SAME-ID .resetDocument (resync) -> geometry resets then MUST re-report via new instanceID!
-            host.emitOps(tabID: session.id, ops: [.resetDocument(root: makeSameIDDoc(textA: "Alpha Resynced", textB: "Beta Resynced"))])
-            await pumpMacOSRunLoop(25)
-
-            let newInstanceID = try #require(session.store.node(for: 10)?.instanceID)
-            #expect(newInstanceID != initialInstanceID)
-
-            let resyncedGeometry = await waitUntil {
-                session.geometry.isRendered(10)
-                    && session.geometry.layoutBox(for: 10) != nil
-                    && session.geometry.renderedText(for: 10) == "Alpha Resynced"
-                    && session.geometry.renderedText(for: 50) == "Beta Resynced"
-            }
-            #expect(resyncedGeometry == true)
-
-            // 3. Disappeared node must NOT resurrect as isRendered: true on subsequent geometry changes.
-            window.contentView = NSView()
-            await pumpMacOSRunLoop(20)
-            let disappeared = await waitUntil { session.geometry.isRendered(10) == false }
-            #expect(disappeared == true)
-
-            hosting.frame = NSRect(x: 0, y: 0, width: 520, height: 420)
-            hosting.layoutSubtreeIfNeeded()
-            await pumpMacOSRunLoop(15)
-            #expect(session.geometry.isRendered(10) == false)
-
-            await engine.shutdown()
         }
+
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: makeSameIDDoc(textA: "Alpha", textB: "Beta"))])
+        #expect(await waitUntil { session.store.node(for: 10) != nil } == true)
+        let initialInstanceID = try #require(session.store.node(for: 10)?.instanceID)
+
+        let window = HostedWindow(
+            FyreView(session: session).frame(width: 420, height: 340),
+            size: CGSize(width: 420, height: 340)
+        )
+        defer { window.close() }
+
+        // 1. Verify initial geometry, <Text> renderedText, and zIndex-aware hitTest.
+        let initialReady = await waitUntil {
+            session.geometry.isRendered(10)
+                && session.geometry.renderedText(for: 10) == "Alpha"
+                && session.geometry.renderedText(for: 50) == "Beta"
+                && session.geometry.layoutBox(for: 30) != nil
+                && session.geometry.layoutBox(for: 40) != nil
+        }
+        #expect(initialReady == true)
+
+        let topRect = try #require(session.geometry.layoutBox(for: 30))
+        let hitCenterX = topRect.x + topRect.width / 2.0
+        let hitCenterY = topRect.y + topRect.height / 2.0
+        // Node 30 (zIndex 10) must win hitTest over overlapping later sibling Node 40 (zIndex 1).
+        #expect(session.geometry.hitTest(x: hitCenterX, y: hitCenterY) == 30)
+
+        // 2. Emit a SAME-ID .resetDocument (resync) -> geometry resets then MUST re-report via new instanceID!
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: makeSameIDDoc(textA: "Alpha Resynced", textB: "Beta Resynced"))])
+        let replacedNode = await waitUntil {
+            guard let node = session.store.node(for: 10) else { return false }
+            return node.instanceID != initialInstanceID
+        }
+        #expect(replacedNode == true)
+
+        let resyncedGeometry = await waitUntil {
+            session.geometry.isRendered(10)
+                && session.geometry.layoutBox(for: 10) != nil
+                && session.geometry.renderedText(for: 10) == "Alpha Resynced"
+                && session.geometry.renderedText(for: 50) == "Beta Resynced"
+        }
+        #expect(resyncedGeometry == true)
+
+        await engine.shutdown()
+    }
+
+    /// SwiftUI still measures the tabs that are not showing, so a new window size reaches them too.
+    @Test("A node in a hidden tab stays off screen when the window changes size")
+    func hiddenTabStaysOffScreenWhenResized() async throws {
+        var measuredWidth: CGFloat = 0
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Measured") { _ in
+            SwiftUI.Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measuredWidth = $0 }
+        }
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab()
+        let tabs = FyreSubtreeNode(
+            id: 2,
+            kind: .element,
+            tagName: "TabView",
+            attributes: ["selection": "first"],
+            children: [
+                FyreSubtreeNode(
+                    id: 3,
+                    kind: .element,
+                    tagName: "Tab",
+                    attributes: ["value": "first", "title": "First"],
+                    children: [FyreSubtreeNode(id: 10, kind: .element, tagName: "Measured")]
+                ),
+                FyreSubtreeNode(
+                    id: 4,
+                    kind: .element,
+                    tagName: "Tab",
+                    attributes: ["value": "second", "title": "Second"],
+                    children: [FyreSubtreeNode(id: 20, kind: .element, tagName: "Divider")]
+                ),
+            ]
+        )
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [tabs])),
+        ])
+
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 420, height: 340))
+        defer { window.close() }
+        #expect(await waitUntil { session.geometry.isRendered(10) })
+
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 2, name: "selection", value: "second")])
+        #expect(await waitUntil { session.geometry.isRendered(20) && !session.geometry.isRendered(10) })
+
+        let widthBefore = measuredWidth
+        window.window.setContentSize(NSSize(width: 620, height: 440))
+        #expect(await waitUntil { measuredWidth > widthBefore })
+        #expect(session.store.node(for: 10)?.lastReportedIsRendered == false)
+        #expect(session.geometry.isRendered(10) == false)
+
+        await engine.shutdown()
     }
     #endif
 
@@ -1481,51 +1376,49 @@ struct CoreAndBridgeTests {
 
     @Test("pendingOutgoingSnapshot is skipped on resync reset and cleared on navigation failure")
     func pendingOutgoingSnapshotSkippedOnResyncAndClearedOnFailure() async throws {
-        try await TestGlobalStateGate.withDiagnosticsIsolation {
-            let host = ProgrammaticMockHost()
-            let engine = FyreEngine(host: host, registry: .standard())
-            let session = try await engine.openTab()
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
 
-            let url0 = try #require(URL(string: "https://fyre.local/p0"))
-            let url1 = try #require(URL(string: "https://fyre.local/p1"))
-            let url2 = try #require(URL(string: "https://fyre.local/p2"))
-            let badURL = try #require(URL(string: "https://fyre.local/broken"))
+        let url0 = try #require(URL(string: "https://fyre.local/p0"))
+        let url1 = try #require(URL(string: "https://fyre.local/p1"))
+        let url2 = try #require(URL(string: "https://fyre.local/p2"))
+        let badURL = try #require(URL(string: "https://fyre.local/broken"))
 
-            // 1. Load initial page 0 ("Pre-Gap").
-            let preGapRoot = FyreSubtreeNode(id: 1, kind: .document, children: [FyreSubtreeNode(id: 2, kind: .text, textValue: "Pre-Gap")])
-            host.emitOps(tabID: session.id, ops: [.resetDocument(root: preGapRoot)], sequence: 1)
-            host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .committed, url: url0, entryIndex: 0, entryKey: "k0"))
-            #expect(await waitUntil { session.navigation.rootEntry?.id == "k0" } == true)
+        // 1. Load initial page 0 ("Pre-Gap").
+        let preGapRoot = FyreSubtreeNode(id: 1, kind: .document, children: [FyreSubtreeNode(id: 2, kind: .text, textValue: "Pre-Gap")])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: preGapRoot)], sequence: 1)
+        host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .committed, url: url0, entryIndex: 0, entryKey: "k0"))
+        #expect(await waitUntil { session.navigation.rootEntry?.id == "k0" } == true)
 
-            // Trigger sequence gap -> sets awaitingResyncReset = true.
-            host.emitOps(tabID: session.id, ops: [.setText(nodeID: 2, text: "Skipped")], sequence: 5)
-            #expect(await waitUntil { host.resyncRequestCount == 1 } == true)
+        // Trigger sequence gap -> sets awaitingResyncReset = true.
+        host.emitOps(tabID: session.id, ops: [.setText(nodeID: 2, text: "Skipped")], sequence: 5)
+        #expect(await waitUntil { host.resyncRequestCount == 1 } == true)
 
-            // Resync resetDocument arrives (seq 6) with "Post-Resync" — must NOT stash "Pre-Gap" in pendingOutgoingSnapshot!
-            let resyncRoot = FyreSubtreeNode(id: 10, kind: .document, children: [FyreSubtreeNode(id: 11, kind: .text, textValue: "Post-Resync")])
-            host.emitOps(tabID: session.id, ops: [.resetDocument(root: resyncRoot)], sequence: 6)
-            #expect(await waitUntil { session.store.lastSequence == 6 } == true)
+        // Resync resetDocument arrives (seq 6) with "Post-Resync" — must NOT stash "Pre-Gap" in pendingOutgoingSnapshot!
+        let resyncRoot = FyreSubtreeNode(id: 10, kind: .document, children: [FyreSubtreeNode(id: 11, kind: .text, textValue: "Post-Resync")])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: resyncRoot)], sequence: 6)
+        #expect(await waitUntil { session.store.lastSequence == 6 } == true)
 
-            // Subsequent push to k1 captures live "Post-Resync" root rather than stale "Pre-Gap".
-            host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url1, entryIndex: 1, entryKey: "k1"))
-            #expect(await waitUntil { session.navigation.path.last?.id == "k1" } == true)
-            #expect(session.navigation.snapshot(for: "k0")?.toFyreNode().textContent == "Post-Resync")
+        // Subsequent push to k1 captures live "Post-Resync" root rather than stale "Pre-Gap".
+        host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url1, entryIndex: 1, entryKey: "k1"))
+        #expect(await waitUntil { session.navigation.path.last?.id == "k1" } == true)
+        #expect(session.navigation.snapshot(for: "k0")?.toFyreNode().textContent == "Post-Resync")
 
-            // 2. Capture pendingOutgoingSnapshot via resetDocument, then emit navigationFailure -> must clear it!
-            let page1Root = FyreSubtreeNode(id: 20, kind: .document, children: [FyreSubtreeNode(id: 21, kind: .text, textValue: "Before-Failure")])
-            host.emitOps(tabID: session.id, ops: [.resetDocument(root: page1Root)], sequence: 7)
-            #expect(await waitUntil { session.store.lastSequence == 7 } == true)
-            host.emitNavigationFailure(tabID: session.id, url: badURL, errorDescription: "500 Server Error")
-            #expect(await waitUntil { session.lastNavigationError == "500 Server Error" } == true)
+        // 2. Capture pendingOutgoingSnapshot via resetDocument, then emit navigationFailure -> must clear it!
+        let page1Root = FyreSubtreeNode(id: 20, kind: .document, children: [FyreSubtreeNode(id: 21, kind: .text, textValue: "Before-Failure")])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: page1Root)], sequence: 7)
+        #expect(await waitUntil { session.store.lastSequence == 7 } == true)
+        host.emitNavigationFailure(tabID: session.id, url: badURL, errorDescription: "500 Server Error")
+        #expect(await waitUntil { session.lastNavigationError == "500 Server Error" } == true)
 
-            // Mutate live DOM to "After-Failure", then push k2 -> snapshot for k1 must reflect "After-Failure"!
-            host.emitOps(tabID: session.id, ops: [.setText(nodeID: 21, text: "After-Failure")], sequence: 8)
-            host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url2, entryIndex: 2, entryKey: "k2"))
-            #expect(await waitUntil { session.navigation.path.last?.id == "k2" } == true)
-            #expect(session.navigation.snapshot(for: "k1")?.toFyreNode().textContent == "After-Failure")
+        // Mutate live DOM to "After-Failure", then push k2 -> snapshot for k1 must reflect "After-Failure"!
+        host.emitOps(tabID: session.id, ops: [.setText(nodeID: 21, text: "After-Failure")], sequence: 8)
+        host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url2, entryIndex: 2, entryKey: "k2"))
+        #expect(await waitUntil { session.navigation.path.last?.id == "k2" } == true)
+        #expect(session.navigation.snapshot(for: "k1")?.toFyreNode().textContent == "After-Failure")
 
-            await engine.shutdown()
-        }
+        await engine.shutdown()
     }
 
     // MARK: - Ordered Preferences & Memory Pressure Maintenance Queue
@@ -1561,73 +1454,55 @@ struct CoreAndBridgeTests {
     #if os(macOS)
     @Test("Live ScrollView reports content/viewport scroll geometry into GeometrySnapshot")
     func liveScrollViewReportsGeometryMetrics() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            let host = LocalVMLMockHost()
-            var rows = ""
-            for i in 1...20 {
-                rows += #"<Text style="frame(maxWidth: .infinity, height: 50)">Row \#(i)</Text>"#
-            }
-            host.registerRoute(
-                "/scroll",
-                vml: #"<ScrollView id="live-scroll"><VStack spacing="8">\#(rows)</VStack></ScrollView>"#
-            )
-
-            let engine = FyreEngine(host: host, registry: .standard())
-            let url = try #require(URL(string: "https://fyre.local/scroll"))
-            let session = try await engine.openTab(url: url)
-            #expect(await waitUntil { session.store.root != nil } == true)
-
-            @MainActor
-            func findElement(id explicitID: String, in node: FyreNode) -> FyreNode? {
-                if node.explicitID == explicitID { return node }
-                for child in node.children {
-                    if let found = findElement(id: explicitID, in: child) { return found }
-                }
-                return nil
-            }
-            let root = try #require(session.store.root)
-            let scrollNode = try #require(findElement(id: "live-scroll", in: root))
-
-            let app = NSApplication.shared
-            app.setActivationPolicy(.accessory)
-            app.finishLaunching()
-
-            let hosting = NSHostingView(
-                rootView: FyreView(session: session)
-                    .frame(width: 320, height: 200)
-            )
-            let window = NSWindow(
-                contentRect: NSRect(x: -2000, y: -2000, width: 320, height: 200),
-                styleMask: [.titled, .resizable],
-                backing: .buffered,
-                defer: false
-            )
-            defer {
-                window.contentView = nil
-                window.orderOut(nil)
-            }
-            window.contentView = hosting
-            window.makeKeyAndOrderFront(nil)
-            hosting.layoutSubtreeIfNeeded()
-            await pumpMacOSRunLoop(25)
-
-            let gotScrollMetrics = await waitUntil {
-                guard let metrics = session.geometry.scrollPosition(for: scrollNode.id) else {
-                    return false
-                }
-                return metrics.viewportHeight > 0 && metrics.contentHeight > metrics.viewportHeight
-            }
-            #expect(gotScrollMetrics == true)
-
-            let metrics = try #require(session.geometry.scrollPosition(for: scrollNode.id))
-            #expect(metrics.viewportWidth > 0)
-            #expect(metrics.viewportHeight > 0)
-            #expect(metrics.contentHeight > metrics.viewportHeight)
-            #expect(metrics.offsetX.isFinite)
-            #expect(metrics.offsetY.isFinite)
-
-            await engine.shutdown()
+        let host = LocalVMLMockHost()
+        var rows = ""
+        for i in 1...20 {
+            rows += #"<Text style="frame(maxWidth: .infinity, height: 50)">Row \#(i)</Text>"#
         }
+        host.registerRoute(
+            "/scroll",
+            vml: #"<ScrollView id="live-scroll"><VStack spacing="8">\#(rows)</VStack></ScrollView>"#
+        )
+
+        let engine = FyreEngine(host: host, registry: .standard())
+        let url = try #require(URL(string: "https://fyre.local/scroll"))
+        let session = try await engine.openTab(url: url)
+        #expect(await waitUntil { session.store.root != nil } == true)
+
+        @MainActor
+        func findElement(id explicitID: String, in node: FyreNode) -> FyreNode? {
+            if node.explicitID == explicitID { return node }
+            for child in node.children {
+                if let found = findElement(id: explicitID, in: child) { return found }
+            }
+            return nil
+        }
+        let root = try #require(session.store.root)
+        let scrollNode = try #require(findElement(id: "live-scroll", in: root))
+
+        let window = HostedWindow(
+            FyreView(session: session)
+                .frame(width: 320, height: 200),
+            size: CGSize(width: 320, height: 200)
+        )
+        defer { window.close() }
+
+        let gotScrollMetrics = await waitUntil {
+            guard let metrics = session.geometry.scrollPosition(for: scrollNode.id) else {
+                return false
+            }
+            return metrics.viewportHeight > 0 && metrics.contentHeight > metrics.viewportHeight
+        }
+        #expect(gotScrollMetrics == true)
+
+        let metrics = try #require(session.geometry.scrollPosition(for: scrollNode.id))
+        #expect(metrics.viewportWidth > 0)
+        #expect(metrics.viewportHeight > 0)
+        #expect(metrics.contentHeight > metrics.viewportHeight)
+        #expect(metrics.offsetX.isFinite)
+        #expect(metrics.offsetY.isFinite)
+
+        await engine.shutdown()
     }
     #endif
 }

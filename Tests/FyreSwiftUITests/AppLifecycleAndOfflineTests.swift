@@ -2,16 +2,15 @@ import Foundation
 import SwiftUI
 import Synchronization
 import Testing
-#if os(macOS)
-import AppKit
-#endif
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 /// Deterministic test double for ``FyreReachabilityProviding`` so tests never depend on live network changes.
 private final class MockReachabilityProvider: FyreReachabilityProviding, Sendable {
     private struct State: Sendable {
         var onUpdate: (@Sendable (FyreReachabilitySnapshot) -> Void)?
+        var stoppedOnUpdate: (@Sendable (FyreReachabilitySnapshot) -> Void)?
         var startCount: Int = 0
         var stopCount: Int = 0
         var isRunning: Bool = false
@@ -43,6 +42,7 @@ private final class MockReachabilityProvider: FyreReachabilityProviding, Sendabl
         state.withLock { state in
             state.stopCount += 1
             state.isRunning = false
+            state.stoppedOnUpdate = state.onUpdate
             state.onUpdate = nil
         }
     }
@@ -51,33 +51,16 @@ private final class MockReachabilityProvider: FyreReachabilityProviding, Sendabl
         let callback = state.withLock { $0.onUpdate }
         callback?(snapshot)
     }
+
+    /// Delivers an update that was already on its way when the provider was stopped.
+    func emitAfterStop(_ snapshot: FyreReachabilitySnapshot) {
+        let callback = state.withLock { $0.stoppedOnUpdate }
+        callback?(snapshot)
+    }
 }
 
-@Suite("App Lifecycle, Deep Links, Multi-Window, State Restoration & Offline UX", .serialized)
+@Suite("App Lifecycle, Deep Links, Multi-Window, State Restoration & Offline UX", .oneAtATime)
 struct AppLifecycleAndOfflineTests {
-    @MainActor
-    private static func spinMainRunLoop(_ seconds: TimeInterval = 0.015) {
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(seconds))
-    }
-
-    @MainActor
-    private static func waitUntil(
-        maxAttempts: Int = 200,
-        condition: @MainActor () -> Bool
-    ) async -> Bool {
-        if condition() { return true }
-        for attempt in 0..<maxAttempts {
-            await Task.yield()
-            if condition() { return true }
-            if attempt >= 10 {
-                spinMainRunLoop(0.01)
-                try? await Task.sleep(for: .milliseconds(10))
-                if condition() { return true }
-            }
-        }
-        return condition()
-    }
-
     // MARK: - 1. Deep Links & Universal Links
 
     @Test("FyreDeepLinkConfiguration.resolve validates schemes, host allowlists, custom scheme rewriting, path traversal, and transforms")
@@ -230,7 +213,7 @@ struct AppLifecycleAndOfflineTests {
         let universalLink = try #require(URL(string: "https://shop.example.com/checkout"))
         #expect(router.handle(universalLink, session: session) == universalLink)
 
-        let navigated = await Self.waitUntil {
+        let navigated = await waitUntil {
             host.recordedNavigations.count == 2
         }
         #expect(navigated == true)
@@ -406,7 +389,7 @@ struct AppLifecycleAndOfflineTests {
                 entryKey: "orders-42"
             )
         )
-        #expect(await Self.waitUntil { session1.navigation.rootEntry?.url == ordersURL && session1.store.node(for: 2) != nil } == true)
+        #expect(await waitUntil { session1.navigation.rootEntry?.url == ordersURL && session1.store.node(for: 2) != nil } == true)
 
         session1.geometry.updateScroll(
             2,
@@ -439,7 +422,7 @@ struct AppLifecycleAndOfflineTests {
                 entryKey: "home"
             )
         )
-        #expect(await Self.waitUntil { session2.navigation.rootEntry?.url == homeURL } == true)
+        #expect(await waitUntil { session2.navigation.rootEntry?.url == homeURL } == true)
 
         host.resetRecordings()
         let restorer2 = FyreSessionStateRestorer()
@@ -451,7 +434,7 @@ struct AppLifecycleAndOfflineTests {
         )
         #expect(restored?.currentURL == ordersURL)
         #expect(
-            await Self.waitUntil {
+            await waitUntil {
                 host.recordedNavigations.contains(
                     ProgrammaticMockHost.RecordedNavigation(tabID: session2.id, action: .navigate(url: ordersURL))
                 )
@@ -460,7 +443,7 @@ struct AppLifecycleAndOfflineTests {
 
         // When target document mounts, pending scroll offsets replay via session.scrollTo.
         host.emitOps(tabID: session2.id, ops: [.resetDocument(root: doc)])
-        #expect(await Self.waitUntil { session2.store.node(for: 2) != nil } == true)
+        #expect(await waitUntil { session2.store.node(for: 2) != nil } == true)
         restorer2.applyPendingScrollOffsetsIfPossible(to: session2)
         #expect(session2.latestScrollCommand?.target == .offset(containerNodeID: 2, x: 0, y: 315))
 
@@ -475,8 +458,14 @@ struct AppLifecycleAndOfflineTests {
             explicitOverrideURL: overrideURL
         )
         #expect(skippedRestore == nil)
-        try? await Task.sleep(for: .milliseconds(15))
-        #expect(host.recordedNavigations.isEmpty)
+        // The next request is the first one the host sees.
+        session3.reload()
+        #expect(await waitUntil { !host.recordedNavigations.isEmpty })
+        #expect(
+            host.recordedNavigations == [
+                ProgrammaticMockHost.RecordedNavigation(tabID: session3.id, action: .reload),
+            ]
+        )
 
         // NSUserActivity continuation restores valid URLs and rejects unsafe ones.
         let activity = NSUserActivity(activityType: "dev.fyre.test.browse")
@@ -484,7 +473,7 @@ struct AppLifecycleAndOfflineTests {
         let continuedURL = restorer3.continueUserActivity(activity, into: session3)
         #expect(continuedURL == ordersURL)
         #expect(
-            await Self.waitUntil {
+            await waitUntil {
                 host.recordedNavigations.contains(
                     ProgrammaticMockHost.RecordedNavigation(tabID: session3.id, action: .navigate(url: ordersURL))
                 )
@@ -531,7 +520,7 @@ struct AppLifecycleAndOfflineTests {
 
             // Online -> online interface switch must NOT fire onReconnect.
             provider.emit(.connected(interfaceKind: .cellular, isExpensive: true, isConstrained: true))
-            #expect(await Self.waitUntil { monitor.interfaceKind == .cellular } == true)
+            #expect(await waitUntil { monitor.interfaceKind == .cellular } == true)
             #expect(monitor.isConnected == true)
             #expect(monitor.isExpensive == true)
             #expect(monitor.isConstrained == true)
@@ -540,20 +529,18 @@ struct AppLifecycleAndOfflineTests {
 
             // Online -> offline must NOT fire onReconnect.
             provider.emit(.offline)
-            #expect(await Self.waitUntil { monitor.isConnected == false } == true)
+            #expect(await waitUntil { monitor.isConnected == false } == true)
             #expect(monitor.interfaceKind == .none)
             #expect(monitor.isExpensive == false)
             #expect(monitor.isConstrained == false)
             #expect(reconnectCount == 0)
 
-            // Offline -> offline duplicate must NOT fire onReconnect.
+            // Offline -> offline duplicate must NOT fire onReconnect, and offline -> online MUST:
+            // both updates arrive in order, and together they fire it once.
             provider.emit(.offline)
-            try? await Task.sleep(for: .milliseconds(15))
-            #expect(reconnectCount == 0)
-
-            // Offline -> online MUST fire onReconnect and increment reconnectRevision.
             provider.emit(.connected(interfaceKind: .wiredEthernet))
-            #expect(await Self.waitUntil { monitor.isConnected == true && reconnectCount == 1 } == true)
+            #expect(await waitUntil { monitor.isConnected == true } == true)
+            #expect(reconnectCount == 1)
             #expect(monitor.interfaceKind == .wiredEthernet)
             #expect(monitor.reconnectRevision == 1)
 
@@ -567,18 +554,22 @@ struct AppLifecycleAndOfflineTests {
             #expect(reconnectCount == 2)
             monitor.statusOverride = nil
 
-            // Explicit stop stops provider and ignores subsequent updates.
+            // Explicit stop stops provider and ignores an update that was already on its way.
             monitor.stop()
             #expect(monitor.isMonitoring == false)
             #expect(provider.stopCount == 1)
-            provider.emit(.offline)
-            try? await Task.sleep(for: .milliseconds(15))
-            #expect(monitor.isConnected == true)
+            provider.emitAfterStop(.offline)
 
-            // Restart and let deinit stop deterministically.
+            // Had the late update counted, the first update after a restart would be a reconnect.
             monitor.start()
             #expect(provider.startCount == 2)
             #expect(provider.isRunning == true)
+            provider.emit(.connected(interfaceKind: .cellular))
+            #expect(await waitUntil { monitor.interfaceKind == .cellular } == true)
+            #expect(monitor.isConnected == true)
+            #expect(reconnectCount == 2)
+
+            // Let deinit stop deterministically.
         }
 
         // deinit stopped the provider deterministically.
@@ -601,13 +592,13 @@ struct AppLifecycleAndOfflineTests {
             url: failedURL,
             errorDescription: "The Internet connection appears to be offline."
         )
-        #expect(await Self.waitUntil { session.lastFailedNavigationURL == failedURL } == true)
+        #expect(await waitUntil { session.lastFailedNavigationURL == failedURL } == true)
 
         // Manual retry button retries `lastFailedNavigationURL`.
         let banner = FyreOfflineBannerView(session: session, reachability: monitor)
         banner.triggerManualRetry()
         #expect(
-            await Self.waitUntil {
+            await waitUntil {
                 host.recordedNavigations == [
                     ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .navigate(url: failedURL)),
                 ]
@@ -619,7 +610,7 @@ struct AppLifecycleAndOfflineTests {
         host.resetRecordings()
         banner.triggerManualRetry()
         #expect(
-            await Self.waitUntil {
+            await waitUntil {
                 host.recordedNavigations == [
                     ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .reload),
                 ]
@@ -633,19 +624,27 @@ struct AppLifecycleAndOfflineTests {
             autoReloadOnReconnect: false
         )
         #expect(didReloadHealthy == false)
-        try? await Task.sleep(for: .milliseconds(15))
-        #expect(host.recordedNavigations.isEmpty)
+        // The next request is the first one the host sees.
+        let nextURL = try #require(URL(string: "https://app.example.com/next"))
+        session.navigate(to: nextURL)
+        #expect(await waitUntil { !host.recordedNavigations.isEmpty })
+        #expect(
+            host.recordedNavigations == [
+                ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .navigate(url: nextURL)),
+            ]
+        )
+        host.resetRecordings()
 
         // With `autoReloadOnReconnect == false` AND an active failed navigation, reconnect STILL retries.
         host.emitNavigationFailure(tabID: session.id, url: failedURL, errorDescription: "Network lost")
-        #expect(await Self.waitUntil { session.lastFailedNavigationURL == failedURL } == true)
+        #expect(await waitUntil { session.lastFailedNavigationURL == failedURL } == true)
         let didRetryFailed = FyreReconnectPolicy.handleReconnect(
             session: session,
             autoReloadOnReconnect: false
         )
         #expect(didRetryFailed == true)
         #expect(
-            await Self.waitUntil {
+            await waitUntil {
                 host.recordedNavigations == [
                     ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .navigate(url: failedURL)),
                 ]
@@ -659,85 +658,64 @@ struct AppLifecycleAndOfflineTests {
     @Test("Mounted FyreView with FyreReachabilityMonitor auto-retries lastFailedNavigationURL on offline -> online transition")
     @MainActor
     func mountedFyreViewAutoRetriesOnReconnect() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            let host = ProgrammaticMockHost()
-            let engine = FyreEngine(host: host)
-            let session = try await engine.openTab()
-            let provider = MockReachabilityProvider()
-            let monitor = FyreReachabilityMonitor(provider: provider)
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        let provider = MockReachabilityProvider()
+        let monitor = FyreReachabilityMonitor(provider: provider)
 
-            let doc = FyreSubtreeNode(
-                id: 1,
-                kind: .document,
-                children: [
-                    FyreSubtreeNode(
-                        id: 2,
-                        kind: .element,
-                        tagName: "Text",
-                        children: [FyreSubtreeNode(id: 3, kind: .text, textValue: "Dashboard")]
-                    ),
-                ]
-            )
-            host.emitOps(tabID: session.id, ops: [.resetDocument(root: doc)])
-            #expect(await Self.waitUntil { session.store.root != nil } == true)
+        let doc = FyreSubtreeNode(
+            id: 1,
+            kind: .document,
+            children: [
+                FyreSubtreeNode(
+                    id: 2,
+                    kind: .element,
+                    tagName: "Text",
+                    children: [FyreSubtreeNode(id: 3, kind: .text, textValue: "Dashboard")]
+                ),
+            ]
+        )
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: doc)])
+        #expect(await waitUntil { session.store.root != nil } == true)
 
-            let app = NSApplication.shared
-            app.setActivationPolicy(.accessory)
-            app.finishLaunching()
-
-            // Inject reachability via environment modifier to verify environment wiring too.
-            let rootView = FyreView(session: session)
+        // Inject reachability via environment modifier to verify environment wiring too.
+        let window = HostedWindow(
+            FyreView(session: session)
                 .fyreReachabilityMonitor(monitor)
-                .frame(width: 420, height: 280)
+                .frame(width: 420, height: 280),
+            size: CGSize(width: 420, height: 280)
+        )
+        defer { window.close() }
 
-            let hosting = NSHostingView(rootView: rootView)
-            hosting.frame = NSRect(x: 0, y: 0, width: 420, height: 280)
-            let window = NSWindow(
-                contentRect: NSRect(x: -2000, y: -2000, width: 420, height: 280),
-                styleMask: [.titled, .closable],
-                backing: .buffered,
-                defer: false
+        // Mounting FyreView starts the reachability monitor lazily.
+        #expect(await waitUntil { monitor.isMonitoring && provider.startCount == 1 } == true)
+
+        // Transition offline and simulate a failed navigation.
+        provider.emit(.offline)
+        #expect(await waitUntil { monitor.isConnected == false } == true)
+
+        let failedURL = try #require(URL(string: "https://app.example.com/reports/q4"))
+        host.emitNavigationFailure(
+            tabID: session.id,
+            url: failedURL,
+            errorDescription: "Offline"
+        )
+        #expect(await waitUntil { session.lastFailedNavigationURL == failedURL } == true)
+        host.resetRecordings()
+
+        // Transition offline -> online: mounted FyreView automatically retries `failedURL`!
+        provider.emit(.connected(interfaceKind: .wifi))
+        let autoRetried = await waitUntil {
+            host.recordedNavigations.contains(
+                ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .navigate(url: failedURL))
             )
-            window.contentView = hosting
-            window.makeKeyAndOrderFront(nil)
-            window.displayIfNeeded()
-            hosting.layoutSubtreeIfNeeded()
-            defer {
-                window.contentView = nil
-                window.orderOut(nil)
-            }
-
-            // Mounting FyreView starts the reachability monitor lazily.
-            #expect(await Self.waitUntil { monitor.isMonitoring && provider.startCount == 1 } == true)
-
-            // Transition offline and simulate a failed navigation.
-            provider.emit(.offline)
-            #expect(await Self.waitUntil { monitor.isConnected == false } == true)
-            Self.spinMainRunLoop(0.02)
-            hosting.layoutSubtreeIfNeeded()
-
-            let failedURL = try #require(URL(string: "https://app.example.com/reports/q4"))
-            host.emitNavigationFailure(
-                tabID: session.id,
-                url: failedURL,
-                errorDescription: "Offline"
-            )
-            #expect(await Self.waitUntil { session.lastFailedNavigationURL == failedURL } == true)
-            host.resetRecordings()
-
-            // Transition offline -> online: mounted FyreView automatically retries `failedURL`!
-            provider.emit(.connected(interfaceKind: .wifi))
-            let autoRetried = await Self.waitUntil {
-                host.recordedNavigations.contains(
-                    ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .navigate(url: failedURL))
-                )
-            }
-            #expect(autoRetried == true)
-            #expect(monitor.isConnected == true)
-            #expect(monitor.reconnectRevision == 1)
-
-            await engine.shutdown()
         }
+        #expect(autoRetried == true)
+        #expect(monitor.isConnected == true)
+        #expect(monitor.reconnectRevision == 1)
+
+        await engine.shutdown()
     }
     #endif
 }

@@ -4,35 +4,51 @@ import Synchronization
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
-@Suite("Performance Budgets, Leak Checks, PrivacyInfo & 6-Framework VML Conformance", .serialized)
-struct PerformanceAndFrameworkConformanceTests {
-    @MainActor
-    private static func waitUntil(
-        maxAttempts: Int = 200,
-        condition: @MainActor () -> Bool
-    ) async -> Bool {
-        if condition() { return true }
-        for attempt in 0..<maxAttempts {
-            await Task.yield()
-            if condition() { return true }
-            if attempt >= 10 {
-                try? await Task.sleep(for: .milliseconds(5))
-                if condition() { return true }
-            }
-        }
-        return condition()
+private extension Trait where Self == ConditionTrait {
+    /// For time limits, which only mean something in a release build on a quiet machine.
+    static var benchmark: Self {
+        .enabled(
+            if: ProcessInfo.processInfo.environment["FYRE_BENCHMARK"] != nil,
+            "Time limits are checked by scripts/benchmark.sh"
+        )
     }
+}
 
+@Suite("Performance Budgets, Leak Checks, PrivacyInfo & 6-Framework VML Conformance", .oneAtATime)
+struct PerformanceAndFrameworkConformanceTests {
     private static func percentile(_ sortedValues: [Double], p: Double) -> Double {
         guard !sortedValues.isEmpty else { return 0 }
         let idx = min(sortedValues.count - 1, max(0, Int((Double(sortedValues.count - 1) * p).rounded())))
         return sortedValues[idx]
     }
 
+    /// A store holding 100 rows with a text each: row `n` has ID `10 + n`, and its text `1_000 + n`.
+    @MainActor
+    private static func makeHundredRowStore() -> FyreNodeStore {
+        let rows = (1...100).map { index in
+            FyreSubtreeNode(
+                id: FyreNodeID(10 + index),
+                kind: .element,
+                tagName: "HStack",
+                attributes: ["id": "row-\(index)", "style": "padding(8)"],
+                children: [FyreSubtreeNode(id: FyreNodeID(1_000 + index), kind: .text, textValue: "Item \(index)")]
+            )
+        }
+        let root = FyreSubtreeNode(
+            id: 1,
+            kind: .document,
+            children: [FyreSubtreeNode(id: 2, kind: .element, tagName: "VStack", children: rows)]
+        )
+        let store = FyreNodeStore()
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: root)])) == .applied)
+        return store
+    }
+
     // MARK: - Performance & Memory Budgets
 
-    @Test("Modifier cold parse stays under budget (<50µs median in Release)")
+    @Test("Modifier cold parse stays under budget (<50µs median)", .benchmark)
     @MainActor
     func modifierColdParseBudget() {
         let registry = FyreElementRegistry.standard()
@@ -62,50 +78,13 @@ struct PerformanceAndFrameworkConformanceTests {
         durationsMicros.sort()
         let p50 = Self.percentile(durationsMicros, p: 0.50)
 
-        #if DEBUG
-        // Unoptimized debug builds allow generous headroom while still catching algorithmic regressions.
-        #expect(p50 < 2_500.0, "Debug cold modifier parse p50 regression: \(p50) µs")
-        #else
-        // Strict Release budget: < 50 µs median cold parse.
-        #expect(p50 < 50.0, "Release cold modifier parse p50 exceeded 50 µs budget: \(p50) µs")
-        #endif
+        #expect(p50 < 50.0, "Cold modifier parse p50 exceeded 50 µs budget: \(p50) µs")
     }
 
-    @Test("Incremental DOM diff mutation-to-store latency meets p50 < 4ms / p95 < 8ms budget")
+    @Test("Incremental DOM diff mutation-to-store latency meets p50 < 4ms / p95 < 8ms budget", .benchmark)
     @MainActor
     func mutationBurstLatencyBudget() {
-        let store = FyreNodeStore()
-        var children: [FyreSubtreeNode] = []
-        for idx in 1...100 {
-            let rowID = FyreNodeID(10 + idx)
-            let textID = FyreNodeID(1_000 + idx)
-            children.append(
-                FyreSubtreeNode(
-                    id: rowID,
-                    kind: .element,
-                    tagName: "HStack",
-                    attributes: ["id": "row-\(idx)", "style": "padding(8)"],
-                    children: [
-                        FyreSubtreeNode(id: textID, kind: .text, textValue: "Item \(idx)")
-                    ]
-                )
-            )
-        }
-
-        let initial = RenderCommit(
-            tabID: 1,
-            sequence: 1,
-            ops: [
-                .resetDocument(
-                    root: FyreSubtreeNode(
-                        id: 1,
-                        kind: .document,
-                        children: [FyreSubtreeNode(id: 2, kind: .element, tagName: "VStack", children: children)]
-                    )
-                )
-            ]
-        )
-        #expect(store.apply(initial) == .applied)
+        let store = Self.makeHundredRowStore()
 
         let clock = ContinuousClock()
         var latenciesMs: [Double] = []
@@ -139,6 +118,25 @@ struct PerformanceAndFrameworkConformanceTests {
         #expect(p95 < 8.0, "Mutation p95 exceeded 8 ms budget: \(p95) ms")
     }
 
+    @Test("A 200-op commit applies in under 4ms", .benchmark)
+    @MainActor
+    func largeCommitBudget() {
+        let store = Self.makeHundredRowStore()
+        let clock = ContinuousClock()
+        let durations = (2...51).map { sequence in
+            let ops = (1...100).flatMap { index -> [RenderOp] in
+                [
+                    .setText(nodeID: FyreNodeID(1_000 + index), text: "Burst \(sequence)"),
+                    .setAttribute(nodeID: FyreNodeID(10 + index), name: "dataRevision", value: "\(sequence)"),
+                ]
+            }
+            let commit = RenderCommit(tabID: 1, sequence: UInt64(sequence), ops: ops)
+            return clock.measure { #expect(store.apply(commit) == .applied) }
+        }
+        let median = durations.sorted()[durations.count / 2]
+        #expect(median < .milliseconds(4), "A 200-op commit took \(median)")
+    }
+
     @Test("Multi-tab creation, navigation bursts, live diffs, and teardown leave zero retained objects")
     @MainActor
     func zeroLeaksAcrossTabNavigationAndTeardown() async throws {
@@ -169,7 +167,7 @@ struct PerformanceAndFrameworkConformanceTests {
             for idx in 1...6 {
                 let url = URL(string: "https://fyre.local/page/\(((idx - 1) % 5) + 1)")!
                 let session = try await engine.openTab(url: url)
-                #expect(await Self.waitUntil { session.store.root != nil } == true)
+                #expect(await waitUntil { session.store.root != nil } == true)
                 sessions.append(session)
             }
 
@@ -181,7 +179,7 @@ struct PerformanceAndFrameworkConformanceTests {
             // Navigation bursts + live diffs on probe tab.
             for page in 2...5 {
                 probeSession.navigate(to: URL(string: "https://fyre.local/page/\(page)")!)
-                #expect(await Self.waitUntil {
+                #expect(await waitUntil {
                     FyreControlHelpers.activeURL(for: probeSession)?.path == "/page/\(page)"
                 } == true)
             }
@@ -214,150 +212,148 @@ struct PerformanceAndFrameworkConformanceTests {
     @Test("Conforms across Phoenix LiveView, htmx, Livewire, Rails/Hotwire, React (fyre-react-dom), and Svelte VML patterns")
     @MainActor
     func sixFrameworkVMLConformanceSuite() async throws {
-        try await TestGlobalStateGate.withDiagnosticsIsolation(minimumSeverity: .warning) {
-            let host = LocalVMLMockHost()
+        let host = LocalVMLMockHost()
 
-            // 1. Phoenix LiveView (text/swiftui+vml): live_patch + live diffs + Unicode/IME
-            let liveViewURL = URL(string: "https://fyre.local/liveview")!
-            host.registerRoute(
-                liveViewURL.absoluteString,
-                vml: """
-                <VStack id="lv-root" spacing="12" style="padding(16)">
-                  <Text id="lv-title" style="font(.title).bold()">Phoenix LiveView</Text>
-                  <TextField id="lv-input" value="José — &quot;Hello&quot;" style="textFieldStyle(.roundedBorder)" />
-                  <Button id="lv-inc" phx-click="increment" style="buttonStyle(.borderedProminent)">Count: 0</Button>
-                </VStack>
-                """
-            )
+        // 1. Phoenix LiveView (text/swiftui+vml): live_patch + live diffs + Unicode/IME
+        let liveViewURL = URL(string: "https://fyre.local/liveview")!
+        host.registerRoute(
+            liveViewURL.absoluteString,
+            vml: """
+            <VStack id="lv-root" spacing="12" style="padding(16)">
+              <Text id="lv-title" style="font(.title).bold()">Phoenix LiveView</Text>
+              <TextField id="lv-input" value="José — &quot;Hello&quot;" style="textFieldStyle(.roundedBorder)" />
+              <Button id="lv-inc" phx-click="increment" style="buttonStyle(.borderedProminent)">Count: 0</Button>
+            </VStack>
+            """
+        )
 
-            // 2. htmx: hx-get / hx-swap subtree replacement + aria-live
-            let htmxURL = URL(string: "https://fyre.local/htmx")!
-            host.registerRoute(
-                htmxURL.absoluteString,
-                vml: """
-                <VStack id="htmx-root" spacing="10" style="padding(16)">
-                  <Text id="htmx-status" aria-live="polite" style="font(.caption)">Idle</Text>
-                  <Button id="htmx-swap" hx-get="/fragment" style="buttonStyle(.bordered)">Swap Fragment</Button>
-                </VStack>
-                """
-            )
+        // 2. htmx: hx-get / hx-swap subtree replacement + aria-live
+        let htmxURL = URL(string: "https://fyre.local/htmx")!
+        host.registerRoute(
+            htmxURL.absoluteString,
+            vml: """
+            <VStack id="htmx-root" spacing="10" style="padding(16)">
+              <Text id="htmx-status" aria-live="polite" style="font(.caption)">Idle</Text>
+              <Button id="htmx-swap" hx-get="/fragment" style="buttonStyle(.bordered)">Swap Fragment</Button>
+            </VStack>
+            """
+        )
 
-            // 3. Livewire: wire:model controlled toggle + text field
-            let livewireURL = URL(string: "https://fyre.local/livewire")!
-            host.registerRoute(
-                livewireURL.absoluteString,
-                vml: """
-                <Form id="lw-form">
-                  <Section>
-                    <TextField id="lw-email" wire:model="email" value="dev@fyre.dev" />
-                    <Toggle id="lw-optin" wire:model="optIn" isOn="false">Subscribe</Toggle>
-                  </Section>
-                </Form>
-                """
-            )
+        // 3. Livewire: wire:model controlled toggle + text field
+        let livewireURL = URL(string: "https://fyre.local/livewire")!
+        host.registerRoute(
+            livewireURL.absoluteString,
+            vml: """
+            <Form id="lw-form">
+              <Section>
+                <TextField id="lw-email" wire:model="email" value="dev@fyre.dev" />
+                <Toggle id="lw-optin" wire:model="optIn" isOn="false">Subscribe</Toggle>
+              </Section>
+            </Form>
+            """
+        )
 
-            // 4. Rails / Hotwire Turbo: NavigationStack + dialog round-trip
-            let railsURL = URL(string: "https://fyre.local/rails")!
-            let railsDetailURL = URL(string: "https://fyre.local/rails/posts/1")!
-            host.registerRoute(
-                railsURL.absoluteString,
-                vml: """
-                <NavigationStack>
-                  <VStack id="rails-index" spacing="8" style="navigationTitle(&quot;Posts&quot;)">
-                    <Button id="rails-open">Open Post #1</Button>
-                  </VStack>
-                </NavigationStack>
-                """
-            )
-            host.registerRoute(
-                railsDetailURL.absoluteString,
-                vml: """
-                <VStack id="rails-detail" spacing="8" style="padding(16)">
-                  <Text style="font(.headline)">Turbo Frame Post #1</Text>
-                </VStack>
-                """
-            )
+        // 4. Rails / Hotwire Turbo: NavigationStack + dialog round-trip
+        let railsURL = URL(string: "https://fyre.local/rails")!
+        let railsDetailURL = URL(string: "https://fyre.local/rails/posts/1")!
+        host.registerRoute(
+            railsURL.absoluteString,
+            vml: """
+            <NavigationStack>
+              <VStack id="rails-index" spacing="8" style="navigationTitle(&quot;Posts&quot;)">
+                <Button id="rails-open">Open Post #1</Button>
+              </VStack>
+            </NavigationStack>
+            """
+        )
+        host.registerRoute(
+            railsDetailURL.absoluteString,
+            vml: """
+            <VStack id="rails-detail" spacing="8" style="padding(16)">
+              <Text style="font(.headline)">Turbo Frame Post #1</Text>
+            </VStack>
+            """
+        )
 
-            // 5. React (exact VML serialized by js/fyre-react-dom)
-            let reactURL = URL(string: "https://fyre.local/react")!
-            host.registerRoute(
-                reactURL.absoluteString,
-                vml: """
-                <VStack class="container" for="counter" style="padding(16)"><Text style="font(.title).bold()">Server-Pushed Counter</Text><Text id="counter-display">42</Text><Text id="status" aria-live="polite">Connected</Text></VStack>
-                """
-            )
+        // 5. React (exact VML serialized by js/fyre-react-dom)
+        let reactURL = URL(string: "https://fyre.local/react")!
+        host.registerRoute(
+            reactURL.absoluteString,
+            vml: """
+            <VStack class="container" for="counter" style="padding(16)"><Text style="font(.title).bold()">Server-Pushed Counter</Text><Text id="counter-display">42</Text><Text id="status" aria-live="polite">Connected</Text></VStack>
+            """
+        )
 
-            // 6. Svelte: fine-grained reactive text & style toggles
-            let svelteURL = URL(string: "https://fyre.local/svelte")!
-            host.registerRoute(
-                svelteURL.absoluteString,
-                vml: """
-                <HStack id="svelte-root" spacing="12" style="padding(12)">
-                  <Text id="svelte-count" style="font(.title2).monospacedDigit()">0</Text>
-                  <Button id="svelte-plus" style="buttonStyle(.borderedProminent)">+</Button>
-                </HStack>
-                """
-            )
+        // 6. Svelte: fine-grained reactive text & style toggles
+        let svelteURL = URL(string: "https://fyre.local/svelte")!
+        host.registerRoute(
+            svelteURL.absoluteString,
+            vml: """
+            <HStack id="svelte-root" spacing="12" style="padding(12)">
+              <Text id="svelte-count" style="font(.title2).monospacedDigit()">0</Text>
+              <Button id="svelte-plus" style="buttonStyle(.borderedProminent)">+</Button>
+            </HStack>
+            """
+        )
 
-            let engine = FyreEngine(host: host)
-            let session = try await engine.openTab(url: liveViewURL)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: liveViewURL)
 
-            // Verify all 6 routes load cleanly with zero diagnostics & valid modifiers.
-            let routes: [(URL, String)] = [
-                (liveViewURL, "lv-root"),
-                (htmxURL, "htmx-root"),
-                (livewireURL, "lw-form"),
-                (railsURL, "rails-index"),
-                (reactURL, "counter-display"),
-                (svelteURL, "svelte-root"),
-            ]
+        // Verify all 6 routes load cleanly with zero diagnostics & valid modifiers.
+        let routes: [(URL, String)] = [
+            (liveViewURL, "lv-root"),
+            (htmxURL, "htmx-root"),
+            (livewireURL, "lw-form"),
+            (railsURL, "rails-index"),
+            (reactURL, "counter-display"),
+            (svelteURL, "svelte-root"),
+        ]
 
-            for (url, expectedID) in routes {
-                session.navigate(to: url)
-                let loaded = await Self.waitUntil {
-                    FyreControlHelpers.activeURL(for: session) == url && Self.findNode(id: expectedID, in: session.store.root) != nil
-                }
-                #expect(loaded == true, "Framework route \(url.path) failed to load expected node '\(expectedID)'")
+        for (url, expectedID) in routes {
+            session.navigate(to: url)
+            let loaded = await waitUntil {
+                FyreControlHelpers.activeURL(for: session) == url && Self.findNode(id: expectedID, in: session.store.root) != nil
+            }
+            #expect(loaded == true, "Framework route \(url.path) failed to load expected node '\(expectedID)'")
 
-                // Validate every style attribute parses cleanly with zero issues.
-                Self.walk(session.store.root) { node in
-                    if let style = node.style, !style.isEmpty {
-                        let parsed = engine.modifierParser.parse(style)
-                        #expect(!parsed.hasIssues, "Unexpected modifier issue on \(url.path) <\(node.tagName)>: \(parsed.issues)")
-                    }
+            // Validate every style attribute parses cleanly with zero issues.
+            Self.walk(session.store.root) { node in
+                if let style = node.style, !style.isEmpty {
+                    let parsed = engine.modifierParser.parse(style)
+                    #expect(!parsed.hasIssues, "Unexpected modifier issue on \(url.path) <\(node.tagName)>: \(parsed.issues)")
                 }
             }
-
-            // Exercise LiveView Unicode & IME input round-trip.
-            session.navigate(to: liveViewURL)
-            #expect(await Self.waitUntil { Self.findNode(id: "lv-input", in: session.store.root) != nil } == true)
-            let lvInput = try #require(Self.findNode(id: "lv-input", in: session.store.root))
-            session.dispatchIME(lvInput.id, phase: .start, text: "にほん")
-            session.dispatchIME(lvInput.id, phase: .end, text: "日本語")
-            session.editControl(lvInput.id, state: .text(value: "日本語\n\"quoted\""))
-            #expect(lvInput.controlState == .text(value: "日本語\n\"quoted\""))
-
-            // Exercise Rails push navigation + dialog confirmation round-trip.
-            session.navigate(to: railsURL)
-            #expect(await Self.waitUntil { Self.findNode(id: "rails-index", in: session.store.root) != nil } == true)
-            session.navigate(to: railsDetailURL)
-            #expect(await Self.waitUntil { Self.findNode(id: "rails-detail", in: session.store.root) != nil } == true)
-
-            let dialogConfirmed = Mutex<Bool>(false)
-            host.onDialogResponse { _, _, response in
-                if case .accepted = response {
-                    dialogConfirmed.withLock { $0 = true }
-                }
-            }
-            let dialogReq = FyreDialogRequest(id: 77, tabID: session.id, kind: .confirm(message: "Delete post?"))
-            host.emitDialog(dialogReq)
-            #expect(await Self.waitUntil { session.activeDialog?.id == 77 } == true)
-            session.respondToDialog(requestID: 77, response: .accepted(text: nil))
-            #expect(await Self.waitUntil { dialogConfirmed.withLock { $0 } } == true)
-            #expect(session.debugDiagnostics.isEmpty)
-
-            await engine.shutdown()
         }
+
+        // Exercise LiveView Unicode & IME input round-trip.
+        session.navigate(to: liveViewURL)
+        #expect(await waitUntil { Self.findNode(id: "lv-input", in: session.store.root) != nil } == true)
+        let lvInput = try #require(Self.findNode(id: "lv-input", in: session.store.root))
+        session.dispatchIME(lvInput.id, phase: .start, text: "にほん")
+        session.dispatchIME(lvInput.id, phase: .end, text: "日本語")
+        session.editControl(lvInput.id, state: .text(value: "日本語\n\"quoted\""))
+        #expect(lvInput.controlState == .text(value: "日本語\n\"quoted\""))
+
+        // Exercise Rails push navigation + dialog confirmation round-trip.
+        session.navigate(to: railsURL)
+        #expect(await waitUntil { Self.findNode(id: "rails-index", in: session.store.root) != nil } == true)
+        session.navigate(to: railsDetailURL)
+        #expect(await waitUntil { Self.findNode(id: "rails-detail", in: session.store.root) != nil } == true)
+
+        let dialogConfirmed = Mutex<Bool>(false)
+        host.onDialogResponse { _, _, response in
+            if case .accepted = response {
+                dialogConfirmed.withLock { $0 = true }
+            }
+        }
+        let dialogReq = FyreDialogRequest(id: 77, tabID: session.id, kind: .confirm(message: "Delete post?"))
+        host.emitDialog(dialogReq)
+        #expect(await waitUntil { session.activeDialog?.id == 77 } == true)
+        session.respondToDialog(requestID: 77, response: .accepted(text: nil))
+        #expect(await waitUntil { dialogConfirmed.withLock { $0 } } == true)
+        #expect(session.debugDiagnostics.isEmpty)
+
+        await engine.shutdown()
     }
 
     // MARK: - PrivacyInfo.xcprivacy Verification

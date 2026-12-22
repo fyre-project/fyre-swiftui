@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
 // MARK: - Isolated Per-Test Spy Modifiers (Zero Shared Mutable Probe Counters)
 
@@ -138,7 +139,7 @@ private struct ShapeSpyViewModifier: RuntimeViewModifier {
     }
 }
 
-@Suite("ModifierParser & SyntaxConvertible Tests")
+@Suite("ModifierParser & SyntaxConvertible Tests", .oneAtATime)
 @MainActor
 struct ModifierParserTests {
     private func makeStandardParser(maxCacheEntries: Int = ModifierParser.maxCacheEntries) -> ModifierParser {

@@ -81,6 +81,12 @@ let package = Package(
                 "FyreShowcaseKit",
             ]
         ),
+        // Shared by the test targets below. No product contains it, so apps never build it.
+        .target(
+            name: "FyreTestSupport",
+            dependencies: ["FyreSwiftUI"],
+            path: "Tests/FyreTestSupport"
+        ),
         .testTarget(
             name: "FyreBridgeTests",
             dependencies: ["FyreBridge"]
@@ -91,6 +97,7 @@ let package = Package(
                 "FyreBridge",
                 "FyreSwiftUI",
                 "FyreShowcaseKit",
+                "FyreTestSupport",
             ]
         ),
         .testTarget(
@@ -101,6 +108,7 @@ let package = Package(
                 "FyreLocation",
                 "FyreMotion",
                 "FyreNotifications",
+                "FyreTestSupport",
             ]
         ),
         .testTarget(
@@ -111,6 +119,7 @@ let package = Package(
                 "FyreLocation",
                 "FyreMotion",
                 "FyreNotifications",
+                "FyreTestSupport",
             ]
         ),
     ]

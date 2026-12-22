@@ -122,6 +122,7 @@ targets:
       visionOS: "2.0"
     sources:
       - path: Tests
+      - path: ../../Tests/FyreTestSupport
     dependencies:
       - target: FyreShowcase
       - package: FyreSwiftUI
@@ -149,6 +150,7 @@ targets:
     deploymentTarget: "11.0"
     sources:
       - path: Tests
+      - path: ../../Tests/FyreTestSupport
     dependencies:
       - target: FyreShowcaseWatch
       - package: FyreSwiftUI

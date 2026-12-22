@@ -1,37 +1,12 @@
 import Foundation
 import SwiftUI
 import Testing
-#if os(macOS)
-import AppKit
-#endif
 @testable import FyreBridge
 @testable import FyreSwiftUI
+import FyreTestSupport
 
-@Suite("Accessibility Bridge", .serialized)
+@Suite("Accessibility Bridge", .oneAtATime)
 struct AccessibilityBridgeTests {
-    @MainActor
-    private static func spinMainRunLoop(_ seconds: TimeInterval = 0.015) {
-        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(seconds))
-    }
-
-    @MainActor
-    private static func waitUntil(
-        maxAttempts: Int = 200,
-        condition: @MainActor () -> Bool
-    ) async -> Bool {
-        if condition() { return true }
-        for attempt in 0..<maxAttempts {
-            await Task.yield()
-            if condition() { return true }
-            if attempt >= 10 {
-                spinMainRunLoop(0.01)
-                try? await Task.sleep(for: .milliseconds(10))
-                if condition() { return true }
-            }
-        }
-        return condition()
-    }
-
     @Test("FyreAccessibilitySpec maps all ARIA roles, labels, hints, values, headings, hidden, and live regions")
     func parsesARIASpecAccurately() {
         #expect(FyreAccessibilitySpec.parse(from: [:]) == .empty)
@@ -154,124 +129,106 @@ struct AccessibilityBridgeTests {
     @Test("Live FyreView announces aria-live mutations, propagates Dynamic Type to CSS env, and tracks DOM focus")
     @MainActor
     func liveFyreViewAccessibilityIntegration() async throws {
-        try await TestGlobalStateGate.withMainHostWindowIsolation {
-            var announcements: [(text: String, politeness: FyreAriaLivePoliteness)] = []
-            let previousHook = FyreAccessibilityAnnouncementDispatcher.onAnnounce
-            FyreAccessibilityAnnouncementDispatcher.onAnnounce = { text, politeness in
-                announcements.append((text, politeness))
-            }
-            defer {
-                FyreAccessibilityAnnouncementDispatcher.onAnnounce = previousHook
-            }
-
-            let host = ProgrammaticMockHost()
-            let engine = FyreEngine(host: host)
-            let session = try await engine.openTab(url: URL(string: "https://fyre.local/a11y")!)
-
-            let doc = FyreSubtreeNode(
-                id: 1,
-                kind: .document,
-                children: [
-                    FyreSubtreeNode(
-                        id: 2,
-                        kind: .element,
-                        tagName: "VStack",
-                        attributes: ["role": "main", "aria-label": "Checkout"],
-                        children: [
-                            FyreSubtreeNode(
-                                id: 3,
-                                kind: .element,
-                                tagName: "Text",
-                                attributes: ["role": "heading", "aria-level": "1"],
-                                children: [FyreSubtreeNode(id: 4, kind: .text, textValue: "Order Review")]
-                            ),
-                            FyreSubtreeNode(
-                                id: 5,
-                                kind: .element,
-                                tagName: "Text",
-                                attributes: ["id": "live-status", "aria-live": "polite"],
-                                children: [FyreSubtreeNode(id: 6, kind: .text, textValue: "Cart ready")]
-                            ),
-                            FyreSubtreeNode(
-                                id: 7,
-                                kind: .element,
-                                tagName: "Button",
-                                attributes: ["aria-label": "Place Order", "aria-hint": "Charges your card"],
-                                children: [FyreSubtreeNode(id: 8, kind: .text, textValue: "Submit")]
-                            ),
-                        ]
-                    ),
-                ]
-            )
-            host.emitOps(tabID: session.id, ops: [.resetDocument(root: doc)])
-
-            let app = NSApplication.shared
-            app.setActivationPolicy(.accessory)
-            app.finishLaunching()
-
-            let view = FyreView(session: session)
-                .environment(\.dynamicTypeSize, .accessibility2)
-                .frame(width: 360, height: 280)
-            let hosting = NSHostingView(rootView: view)
-            hosting.frame = NSRect(x: 0, y: 0, width: 360, height: 280)
-            let window = NSWindow(
-                contentRect: NSRect(x: -2000, y: -2000, width: 360, height: 280),
-                styleMask: [.titled, .closable],
-                backing: .buffered,
-                defer: false
-            )
-            window.contentView = hosting
-            window.makeKeyAndOrderFront(nil)
-            window.displayIfNeeded()
-            hosting.layoutSubtreeIfNeeded()
-            defer {
-                window.contentView = nil
-                window.orderOut(nil)
-            }
-
-            // 1. Physical TRBL safe-area & keyboard CSSEnv propagates to host.cssEnv
-            let envSynced = await Self.waitUntil {
-                guard let env = host.cssEnv(for: session.id) else { return false }
-                return env.safeAreaTop >= 0
-                    && env.safeAreaRight >= 0
-                    && env.safeAreaBottom >= 0
-                    && env.safeAreaLeft >= 0
-                    && env.keyboardHeight >= 0
-            }
-            #expect(envSynced == true)
-
-            // 2. Refresh rate reported dynamically (> 0)
-            let viewportSynced = await Self.waitUntil {
-                (host.viewport(for: session.id)?.refreshRateHz ?? 0) >= 60
-            }
-            #expect(viewportSynced == true)
-
-            // 3. Initial aria-live="polite" region announces on appear
-            let initialAnnounced = await Self.waitUntil {
-                announcements.contains { $0.text == "Cart ready" && $0.politeness == .polite }
-            }
-            #expect(initialAnnounced == true)
-
-            // 4. Updating live-region text triggers a new announcement
-            host.emitOps(tabID: session.id, ops: [
-                .setAttribute(nodeID: 5, name: "aria-live", value: "assertive"),
-                .setText(nodeID: 6, text: "Payment succeeded"),
-            ])
-            let updatedAnnounced = await Self.waitUntil {
-                announcements.contains { $0.text == "Payment succeeded" && $0.politeness == .assertive }
-            }
-            #expect(updatedAnnounced == true)
-
-            // 5. Programmatic DOM focus updates store.focusedNodeID cleanly with zero diagnostics
-            host.emitOps(tabID: session.id, ops: [.setFocus(nodeID: 7)])
-            let focusSynced = await Self.waitUntil {
-                session.store.focusedNodeID == 7
-            }
-            #expect(focusSynced == true)
-            #expect(session.debugDiagnostics.isEmpty)
-
-            await engine.shutdown()
+        var announcements: [(text: String, politeness: FyreAriaLivePoliteness)] = []
+        let previousHook = FyreAccessibilityAnnouncementDispatcher.onAnnounce
+        FyreAccessibilityAnnouncementDispatcher.onAnnounce = { text, politeness in
+            announcements.append((text, politeness))
         }
+        defer {
+            FyreAccessibilityAnnouncementDispatcher.onAnnounce = previousHook
+        }
+
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/a11y")!)
+
+        let doc = FyreSubtreeNode(
+            id: 1,
+            kind: .document,
+            children: [
+                FyreSubtreeNode(
+                    id: 2,
+                    kind: .element,
+                    tagName: "VStack",
+                    attributes: ["role": "main", "aria-label": "Checkout"],
+                    children: [
+                        FyreSubtreeNode(
+                            id: 3,
+                            kind: .element,
+                            tagName: "Text",
+                            attributes: ["role": "heading", "aria-level": "1"],
+                            children: [FyreSubtreeNode(id: 4, kind: .text, textValue: "Order Review")]
+                        ),
+                        FyreSubtreeNode(
+                            id: 5,
+                            kind: .element,
+                            tagName: "Text",
+                            attributes: ["id": "live-status", "aria-live": "polite"],
+                            children: [FyreSubtreeNode(id: 6, kind: .text, textValue: "Cart ready")]
+                        ),
+                        FyreSubtreeNode(
+                            id: 7,
+                            kind: .element,
+                            tagName: "Button",
+                            attributes: ["aria-label": "Place Order", "aria-hint": "Charges your card"],
+                            children: [FyreSubtreeNode(id: 8, kind: .text, textValue: "Submit")]
+                        ),
+                    ]
+                ),
+            ]
+        )
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: doc)])
+
+        let window = HostedWindow(
+            FyreView(session: session)
+                .environment(\.dynamicTypeSize, .accessibility2)
+                .frame(width: 360, height: 280),
+            size: CGSize(width: 360, height: 280)
+        )
+        defer { window.close() }
+
+        // 1. Physical TRBL safe-area & keyboard CSSEnv propagates to host.cssEnv
+        let envSynced = await waitUntil {
+            guard let env = host.cssEnv(for: session.id) else { return false }
+            return env.safeAreaTop >= 0
+                && env.safeAreaRight >= 0
+                && env.safeAreaBottom >= 0
+                && env.safeAreaLeft >= 0
+                && env.keyboardHeight >= 0
+        }
+        #expect(envSynced == true)
+
+        // 2. Refresh rate reported dynamically (> 0)
+        let viewportSynced = await waitUntil {
+            (host.viewport(for: session.id)?.refreshRateHz ?? 0) >= 60
+        }
+        #expect(viewportSynced == true)
+
+        // 3. Initial aria-live="polite" region announces on appear
+        let initialAnnounced = await waitUntil {
+            announcements.contains { $0.text == "Cart ready" && $0.politeness == .polite }
+        }
+        #expect(initialAnnounced == true)
+
+        // 4. Updating live-region text triggers a new announcement
+        host.emitOps(tabID: session.id, ops: [
+            .setAttribute(nodeID: 5, name: "aria-live", value: "assertive"),
+            .setText(nodeID: 6, text: "Payment succeeded"),
+        ])
+        let updatedAnnounced = await waitUntil {
+            announcements.contains { $0.text == "Payment succeeded" && $0.politeness == .assertive }
+        }
+        #expect(updatedAnnounced == true)
+
+        // 5. Programmatic DOM focus updates store.focusedNodeID cleanly with zero diagnostics
+        host.emitOps(tabID: session.id, ops: [.setFocus(nodeID: 7)])
+        let focusSynced = await waitUntil {
+            session.store.focusedNodeID == 7
+        }
+        #expect(focusSynced == true)
+        #expect(session.debugDiagnostics.isEmpty)
+
+        await engine.shutdown()
     }
     #endif
 }

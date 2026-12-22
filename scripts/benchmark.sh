@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 echo "=== 1. Release performance, leak & 6-framework conformance tests ==="
-swift test -c release --filter PerformanceAndFrameworkConformanceTests
+FYRE_BENCHMARK=1 swift test -c release --filter PerformanceAndFrameworkConformanceTests
 
 echo ""
 echo "=== 2. Privacy & opt-in framework linkage audit (FyrePreviewApp Release) ==="
