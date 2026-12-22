@@ -18,12 +18,12 @@ accessibilityAdjustableAction                 ios macos tvos watchos visionos
 accessibilityChartDescriptor                  ios macos tvos watchos visionos                 | takes code
 accessibilityChildren                         ios macos tvos watchos visionos
 accessibilityCustomContent                    ios macos tvos watchos visionos
-accessibilityDefaultFocus                     ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#74)
+accessibilityDefaultFocus                     ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#131)
 accessibilityDirectTouch                      ios macos tvos watchos visionos
 accessibilityDragPoint                        ios macos visionos
 accessibilityDropPoint                        ios macos visionos
 accessibilityElement                          ios macos tvos watchos visionos
-accessibilityFocused                          ios macos tvos watchos visionos                 | not done yet (no issue)
+accessibilityFocused                          ios macos tvos watchos visionos                 | not done yet (#131)
 accessibilityHeading                          ios macos tvos watchos visionos
 accessibilityHidden                           ios macos tvos watchos visionos
 accessibilityHint                             ios macos tvos watchos visionos
@@ -56,7 +56,7 @@ allowsWindowActivationEvents                  ios macos visionos
 alternatingRowBackgrounds                     macos
 anchorPreference                              ios macos tvos watchos visionos                 | takes code
 animation                                     ios macos tvos watchos visionos
-antialiased                                   ios macos tvos watchos visionos                 | not done yet (no issue)
+antialiased                                   ios macos tvos watchos visionos                 | not done yet (#132)
 aspectRatio                                   ios macos tvos watchos visionos
 aspectRatio3D                                 visionos:26                                     | not done yet (#74)
 assistiveAccessNavigationIcon                 ios:26 macos:26 tvos:26 watchos:26 visionos:26
@@ -81,7 +81,7 @@ buttonBorderShape                             ios macos tvos watchos visionos
 buttonRepeatBehavior                          ios macos tvos watchos visionos
 buttonSizing                                  ios:26 macos:26 tvos:26 watchos:26 visionos:26
 buttonStyle                                   ios macos tvos watchos visionos
-cameraAnchor                                  visionos                                        | not done yet (no issue)
+cameraAnchor                                  visionos                                        | not done yet (#135)
 clipped                                       ios macos tvos watchos visionos
 clipShape                                     ios macos tvos watchos visionos
 colorEffect                                   ios macos tvos visionos
@@ -101,7 +101,7 @@ contentShape                                  ios macos tvos watchos visionos
 contentToolbar                                ios:18.4 macos:15.4 tvos:18.4 watchos:11.4 visionos:2.4
 contentTransition                             ios macos tvos watchos visionos
 contextMenu                                   ios macos tvos watchos visionos                 | watchos: old name
-continuityDevicePicker                        tvos                                            | not done yet (no issue)
+continuityDevicePicker                        tvos                                            | not done yet (#134)
 contrast                                      ios macos tvos watchos visionos
 controlGroupStyle                             ios macos tvos visionos
 controlSize                                   ios macos tvos watchos visionos
@@ -200,7 +200,7 @@ gridColumnAlignment                           ios macos tvos watchos visionos
 groupBoxStyle                                 ios macos visionos
 handGestureShortcut                           ios macos tvos watchos
 handlesExternalEvents                         ios macos visionos                              | takes code: the app handles its links (#8)
-handPointerBehavior                           visionos                                        | not done yet (no issue)
+handPointerBehavior                           visionos                                        | not done yet (#135)
 headerProminence                              ios macos tvos watchos visionos
 help                                          ios macos tvos watchos visionos
 hidden                                        ios macos tvos watchos visionos
@@ -208,7 +208,7 @@ highPriorityGesture                           ios macos tvos watchos visionos
 horizontalRadioGroupLayout                    macos
 hoverEffect                                   ios tvos visionos
 hoverEffectDisabled                           ios tvos visionos
-hoverEffectGroup                              visionos                                        | not done yet (no issue)
+hoverEffectGroup                              visionos                                        | not done yet (#135)
 hueRotation                                   ios macos tvos watchos visionos
 id                                            ios macos tvos watchos visionos
 ignoresSafeArea                               ios macos tvos watchos visionos
@@ -221,7 +221,7 @@ inspector                                     ios macos
 inspectorColumnWidth                          ios macos
 interactionActivityTrackingTag                ios macos tvos watchos visionos
 interactiveDismissDisabled                    ios macos tvos watchos visionos
-interpolation                                 ios macos tvos watchos visionos                 | not done yet (no issue)
+interpolation                                 ios macos tvos watchos visionos                 | not done yet (#132)
 intersection                                  ios macos tvos watchos visionos
 invalidatableContent                          ios macos tvos watchos visionos
 italic                                        ios macos tvos watchos visionos
@@ -295,7 +295,7 @@ navigationTransition                          ios macos tvos watchos visionos
 navigationViewStyle                           ios macos tvos watchos visionos                 | old name
 offset                                        ios macos tvos watchos visionos
 onAppear                                      ios macos tvos watchos visionos
-onCameraCaptureEvent                          ios                                             | not done yet (no issue)
+onCameraCaptureEvent                          ios                                             | not done yet (#134)
 onChange                                      ios macos tvos watchos visionos
 onCommand                                     macos
 onContinueUserActivity                        ios macos tvos watchos visionos                 | takes code: the app handles its links (#8)
@@ -311,17 +311,17 @@ onDrop                                        ios macos visionos
 onDropSessionUpdated                          ios:27 macos:26 visionos:27                     | not done yet (#74)
 onExitCommand                                 macos tvos
 onGeometryChange                              ios macos tvos watchos visionos
-onGeometryChange3D                            visionos                                        | not done yet (no issue)
+onGeometryChange3D                            visionos                                        | not done yet (#135)
 onHover                                       ios macos visionos
-onImmersionChange                             visionos                                        | not done yet (no issue)
+onImmersionChange                             visionos                                        | not done yet (#135)
 onInsert                                      ios macos tvos watchos visionos
 onInteractiveResizeChange                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
 onKeyPress                                    ios macos tvos visionos
 onLongPressGesture                            ios macos tvos watchos visionos
-onLongTouchGesture                            tvos                                            | not done yet (no issue)
-onModifierKeysChanged                         macos                                           | not done yet (no issue)
+onLongTouchGesture                            tvos                                            | not done yet (#134)
+onModifierKeysChanged                         macos                                           | not done yet (#134)
 onMove                                        ios macos tvos watchos visionos
-onMoveCommand                                 macos tvos                                      | not done yet (no issue)
+onMoveCommand                                 macos tvos                                      | not done yet (#134)
 onOpenURL                                     ios macos tvos watchos visionos                 | takes code: the app handles its links (#8)
 onPasteCommand                                macos                                           | not done yet (#73)
 onPencilDoubleTap                             ios macos visionos:26.2
@@ -332,7 +332,7 @@ onReceive                                     ios macos tvos watchos visionos   
 onScrollGeometryChange                        ios macos tvos watchos visionos
 onScrollPhaseChange                           ios macos tvos watchos visionos
 onScrollTargetVisibilityChange                ios macos tvos watchos visionos
-onScrollVisibilityChange                      ios macos tvos watchos visionos                 | not done yet (no issue)
+onScrollVisibilityChange                      ios macos tvos watchos visionos                 | not done yet (#134)
 onSubmit                                      ios macos tvos watchos visionos
 onTapGesture                                  ios macos tvos watchos visionos
 onVolumeViewpointChange                       visionos
@@ -342,21 +342,21 @@ ornament                                      visionos
 overlay                                       ios macos tvos watchos visionos
 overlayPreferenceValue                        ios macos tvos watchos visionos                 | takes code
 padding                                       ios macos tvos watchos visionos
-padding3D                                     visionos                                        | not done yet (no issue)
-pageCommand                                   tvos                                            | not done yet (no issue)
+padding3D                                     visionos                                        | not done yet (#135)
+pageCommand                                   tvos                                            | not done yet (#134)
 paletteSelectionEffect                        ios macos visionos
 pasteDestination                              ios:27 macos                                    | ios: not done yet (#74)
 persistentSystemOverlays                      ios macos tvos watchos visionos
-perspectiveRotationEffect                     visionos                                        | not done yet (no issue)
+perspectiveRotationEffect                     visionos                                        | not done yet (#135)
 phaseAnimator                                 ios macos tvos watchos visionos
 pickerStyle                                   ios macos tvos watchos visionos
-pointerStyle                                  macos visionos                                  | not done yet (no issue)
+pointerStyle                                  macos visionos                                  | not done yet (#134)
 pointerVisibility                             macos
 popover                                       ios macos visionos
 position                                      ios macos tvos watchos visionos
 preference                                    ios macos tvos watchos visionos                 | takes code
 preferredColorScheme                          ios macos tvos watchos visionos
-preferredSurroundingsEffect                   visionos                                        | not done yet (no issue)
+preferredSurroundingsEffect                   visionos                                        | not done yet (#135)
 preferredWindowClippingMargins                visionos:26                                     | not done yet (#74)
 prefersDefaultFocus                           macos tvos watchos
 presentationBackground                        ios macos tvos watchos visionos
@@ -380,12 +380,12 @@ previewLayout                                 ios macos tvos watchos visionos   
 privacySensitive                              ios macos tvos watchos visionos
 progressViewStyle                             ios macos tvos watchos visionos
 projectionEffect                              ios macos tvos watchos visionos
-realityViewCameraControls                     ios macos                                       | not done yet (no issue)
+realityViewCameraControls                     ios macos                                       | not done yet (#136)
 realityViewLayoutBehavior                     ios:26 macos:26 tvos:26 visionos:26             | not done yet (#74)
 redacted                                      ios macos tvos watchos visionos
 refreshable                                   ios macos tvos watchos visionos
 renameAction                                  ios macos tvos watchos visionos
-renderingMode                                 ios macos tvos watchos visionos                 | not done yet (no issue)
+renderingMode                                 ios macos tvos watchos visionos                 | not done yet (#132)
 reorderable                                   ios:27 macos:27 watchos:27 visionos:27          | not done yet (#74)
 reorderContainer                              ios:27 macos:27 watchos:27 visionos:27          | not done yet (#74)
 replaceDisabled                               ios macos:26 visionos
@@ -423,7 +423,7 @@ scrollTransition                              ios macos tvos watchos visionos
 search                                        ios macos tvos watchos visionos                 | own name of the client
 searchable                                    ios macos tvos watchos visionos
 searchCompletion                              ios macos tvos watchos visionos
-searchDictationBehavior                       ios visionos                                    | not done yet (no issue)
+searchDictationBehavior                       ios visionos                                    | not done yet (#133)
 searchFocused                                 ios macos visionos
 searchPresentationToolbarBehavior             ios macos tvos watchos visionos
 searchScopes                                  ios macos tvos visionos
@@ -480,7 +480,7 @@ tabViewStyle                                  ios macos tvos watchos visionos
 tag                                           ios macos tvos watchos visionos
 task                                          ios macos tvos watchos visionos
 textCase                                      ios macos tvos watchos visionos
-textContentType                               ios macos tvos watchos visionos                 | macos watchos: not done yet (no issue)
+textContentType                               ios macos tvos watchos visionos                 | macos watchos: not done yet (#133)
 textEditorStyle                               ios macos visionos
 textFieldStyle                                ios macos tvos watchos visionos
 textInputAutocapitalization                   ios tvos watchos visionos
@@ -492,7 +492,7 @@ textRenderer                                  ios macos tvos watchos visionos   
 textScale                                     ios macos tvos watchos visionos
 textSelection                                 ios macos visionos
 textSelectionAffinity                         ios macos tvos watchos visionos
-textVariant                                   ios macos tvos watchos visionos                 | not done yet (no issue)
+textVariant                                   ios macos tvos watchos visionos                 | not done yet (#132)
 tint                                          ios macos tvos watchos visionos
 toggleStyle                                   ios macos tvos watchos visionos
 toolbar                                       ios macos tvos watchos visionos
@@ -509,14 +509,14 @@ toolbarRole                                   ios macos tvos watchos visionos
 toolbarTitleDisplayMode                       ios macos tvos watchos visionos
 toolbarTitleMenu                              ios macos tvos watchos visionos
 toolbarVisibility                             ios macos tvos watchos visionos
-touchBar                                      macos                                           | not done yet (no issue)
+touchBar                                      macos                                           | not done yet (#134)
 touchBarCustomizationLabel                    macos
 touchBarItemPresence                          macos
 touchBarItemPrincipal                         macos
 tracking                                      ios macos tvos watchos visionos
 transaction                                   ios macos tvos watchos visionos                 | takes code
 transform                                     ios macos tvos watchos visionos
-transform3DEffect                             visionos                                        | not done yet (no issue)
+transform3DEffect                             visionos                                        | not done yet (#135)
 transformAnchorPreference                     ios macos tvos watchos visionos                 | takes code
 transformEffect                               ios macos tvos watchos visionos
 transformEnvironment                          ios macos tvos watchos visionos                 | takes code
@@ -529,11 +529,11 @@ typesettingLanguage                           ios macos tvos watchos visionos
 underline                                     ios macos tvos watchos visionos
 union                                         ios macos tvos watchos visionos
 unredacted                                    ios macos tvos watchos visionos
-upperLimbVisibility                           visionos                                        | not done yet (no issue)
+upperLimbVisibility                           visionos                                        | not done yet (#135)
 userActivity                                  ios macos tvos watchos visionos
 visualEffect                                  ios macos tvos watchos visionos                 | takes code
 visualEffect3D                                visionos                                        | takes code
-volumeBaseplateVisibility                     visionos                                        | not done yet (no issue)
+volumeBaseplateVisibility                     visionos                                        | not done yet (#135)
 windowDismissBehavior                         macos
 windowFullScreenBehavior                      macos
 windowMinimizeBehavior                        macos
@@ -597,7 +597,7 @@ PasteButton                                   ios macos visionos
 Picker                                        ios macos tvos watchos visionos
 ProgressView                                  ios macos tvos watchos visionos
 RadialGradient                                ios macos tvos watchos visionos
-RealityView                                   ios macos tvos:26 visionos                      | ios macos tvos: not done yet (no issue)
+RealityView                                   ios macos tvos:26 visionos                      | ios macos tvos: not done yet (#136)
 Rectangle                                     ios macos tvos watchos visionos
 RenameButton                                  ios macos tvos watchos visionos
 RoundedRectangle                              ios macos tvos watchos visionos
