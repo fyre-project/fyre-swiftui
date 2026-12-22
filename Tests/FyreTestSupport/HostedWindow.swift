@@ -60,6 +60,26 @@ public final class HostedWindow<Content: View> {
         click(NSPoint(x: frame.midX, y: contentHeight - frame.midY + titleBarHeight))
     }
 
+    /// Presses a key and lets it go. The view with the keyboard focus gets it.
+    public func press(_ key: KeyEquivalent) {
+        let characters = String(key.character)
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            let event = NSEvent.keyEvent(
+                with: type,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: characters,
+                charactersIgnoringModifiers: characters,
+                isARepeat: false,
+                keyCode: 0
+            )
+            if let event { window.sendEvent(event) }
+        }
+    }
+
     public func close() {
         window.contentView = nil
         window.orderOut(nil)
