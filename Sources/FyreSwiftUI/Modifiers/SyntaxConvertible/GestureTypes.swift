@@ -102,10 +102,10 @@ public struct ParsedGesture: Sendable {
     /// The base gesture type with its parameters.
     public let base: BaseGesture
 
-    /// Event name to dispatch on gesture change (for continuous gestures).
+    /// Event name to dispatch on gesture change (for continuous gestures). Without a name, it sends nothing.
     public let onChanged: String?
 
-    /// Event name to dispatch on gesture end.
+    /// Event name to dispatch on gesture end. Without a name, it sends nothing.
     public let onEnded: String?
 
     /// Base gesture types.
@@ -117,9 +117,9 @@ public struct ParsedGesture: Sendable {
         case tap(count: Int)
 
         // Composed gestures
-        case sequenced(first: BaseGesture, second: BaseGesture)
-        case simultaneous(first: BaseGesture, second: BaseGesture)
-        case exclusive(first: BaseGesture, second: BaseGesture)
+        case sequenced(first: ParsedGesture, second: ParsedGesture)
+        case simultaneous(first: ParsedGesture, second: ParsedGesture)
+        case exclusive(first: ParsedGesture, second: ParsedGesture)
     }
 
     public init(base: BaseGesture, onChanged: String? = nil, onEnded: String? = nil) {
@@ -138,56 +138,15 @@ extension ParsedGesture: SyntaxConvertible {
             if method == "onChanged" || method == "onEnded", let argument = call.unlabeledArgument(at: 0) {
                 _ = try FyreEventName(argument, modifier: modifier)
             }
+            for argument in call.arguments {
+                try checkCallbackNames(in: argument.expression, modifier: modifier)
+            }
             if let base {
                 try checkCallbackNames(in: base, modifier: modifier)
             }
         }
     }
 
-    public init?(syntax: ModifierExpr) {
-        guard case .call(let functionCall) = syntax else {
-            return nil
-        }
-
-        // Walk up the chain iteratively to collect onChanged/onEnded calls
-        var onChanged: String? = nil
-        var onEnded: String? = nil
-        var currentCall: ModifierCall = functionCall
-
-        while case .member(let base?, let methodName) = currentCall.callee,
-              case .call(let baseCall) = base {
-            if methodName == "onChanged" {
-                guard currentCall.arguments.count == 1,
-                      let arg = currentCall.unlabeledArgument(at: 0),
-                      let eventName = FyreEventName(syntax: arg.expression)?.rawValue else {
-                    return nil
-                }
-                onChanged = eventName
-                currentCall = baseCall
-            } else if methodName == "onEnded" {
-                guard currentCall.arguments.count == 1,
-                      let arg = currentCall.unlabeledArgument(at: 0),
-                      let eventName = FyreEventName(syntax: arg.expression)?.rawValue else {
-                    return nil
-                }
-                onEnded = eventName
-                currentCall = baseCall
-            } else {
-                break
-            }
-        }
-
-        guard let baseGesture = BaseGesture(syntax: .call(currentCall)) else {
-            return nil
-        }
-
-        self.base = baseGesture
-        self.onChanged = onChanged
-        self.onEnded = onEnded
-    }
-}
-
-extension ParsedGesture.BaseGesture: SyntaxConvertible {
     private enum CompositionKind {
         case sequenced
         case simultaneous
@@ -197,6 +156,7 @@ extension ParsedGesture.BaseGesture: SyntaxConvertible {
     private enum ParseStep {
         case parse(ModifierExpr)
         case compose(CompositionKind)
+        case callBack(onChanged: String?, onEnded: String?)
     }
 
     public init?(syntax: ModifierExpr) {
@@ -204,7 +164,7 @@ extension ParsedGesture.BaseGesture: SyntaxConvertible {
         let maxNodes = 64
         var processedNodes = 0
         var workStack: [ParseStep] = [.parse(syntax)]
-        var valueStack: [ParsedGesture.BaseGesture] = []
+        var valueStack: [ParsedGesture] = []
 
         while let step = workStack.popLast() {
             switch step {
@@ -214,12 +174,20 @@ extension ParsedGesture.BaseGesture: SyntaxConvertible {
                 let first = valueStack.removeLast()
                 switch kind {
                 case .sequenced:
-                    valueStack.append(.sequenced(first: first, second: second))
+                    valueStack.append(ParsedGesture(base: .sequenced(first: first, second: second)))
                 case .simultaneous:
-                    valueStack.append(.simultaneous(first: first, second: second))
+                    valueStack.append(ParsedGesture(base: .simultaneous(first: first, second: second)))
                 case .exclusive:
-                    valueStack.append(.exclusive(first: first, second: second))
+                    valueStack.append(ParsedGesture(base: .exclusive(first: first, second: second)))
                 }
+
+            case let .callBack(onChanged, onEnded):
+                guard let gesture = valueStack.popLast() else { return nil }
+                valueStack.append(ParsedGesture(
+                    base: gesture.base,
+                    onChanged: gesture.onChanged ?? onChanged,
+                    onEnded: gesture.onEnded ?? onEnded
+                ))
 
             case .parse(let expr):
                 processedNodes += 1
@@ -230,6 +198,18 @@ extension ParsedGesture.BaseGesture: SyntaxConvertible {
 
                 // Check if this is a composed gesture (method call on another gesture)
                 if case .member(let baseExpr?, let methodName) = call.callee {
+                    if methodName == "onChanged" || methodName == "onEnded" {
+                        guard call.arguments.count == 1,
+                              let argument = call.unlabeledArgument(at: 0),
+                              let name = FyreEventName(syntax: argument.expression)?.rawValue else {
+                            return nil
+                        }
+                        let isEnd = methodName == "onEnded"
+                        workStack.append(.callBack(onChanged: isEnd ? nil : name, onEnded: isEnd ? name : nil))
+                        workStack.append(.parse(baseExpr))
+                        continue
+                    }
+
                     let kind: CompositionKind
                     let secondExpr: ModifierExpr
 
@@ -263,7 +243,7 @@ extension ParsedGesture.BaseGesture: SyntaxConvertible {
                 guard let simple = Self.parseSimpleGesture(call) else {
                     return nil
                 }
-                valueStack.append(simple)
+                valueStack.append(ParsedGesture(base: simple))
             }
         }
 
@@ -273,7 +253,7 @@ extension ParsedGesture.BaseGesture: SyntaxConvertible {
         self = result
     }
 
-    private static func parseSimpleGesture(_ call: ModifierCall) -> ParsedGesture.BaseGesture? {
+    private static func parseSimpleGesture(_ call: ModifierCall) -> BaseGesture? {
         if call.isInitializerCall(for: "DragGesture", allowImplicitInit: false) {
             var minimumDistance: CGFloat?
             var coordinateSpace: ParsedCoordinateSpace?
@@ -484,200 +464,155 @@ extension ParsedGesture {
     #endif
 
     /// Creates an `AnyGesture<Void>` from this parsed gesture.
-    /// The gesture has callbacks attached that dispatch custom events via `FyreTabSession`.
+    /// It dispatches the events that the page names via `FyreTabSession`, and no others.
     @MainActor
     public func makeGesture(node: FyreNode, session: FyreTabSession) -> AnyGesture<Void> {
-        makeGestureFromBase(base, node: node, session: session)
+        let pair: AnyGesture<Void>? = switch base {
+        case .sequenced(let first, let second):
+            makeSequencedGesture(first: first, second: second, node: node, session: session)
+        case .simultaneous(let first, let second):
+            makeSimultaneousGesture(first: first, second: second, node: node, session: session)
+        case .exclusive(let first, let second):
+            makeExclusiveGesture(first: first, second: second, node: node, session: session)
+        case .drag, .magnification, .rotation, .longPress, .tap:
+            nil
+        }
+        return pair ?? AnyGesture(valueGesture(node: node, session: session).map { _ in () })
+    }
+
+    // MARK: - Single Gestures
+
+    /// Sends the events that this gesture names.
+    @MainActor
+    private func withOwnEvents<G: Gesture>(
+        _ gesture: G,
+        node: FyreNode,
+        session: FyreTabSession,
+        changed: @escaping (G.Value) -> [String: Any],
+        ended: @escaping (G.Value) -> [String: Any]
+    ) -> AnyGesture<G.Value> where G.Value: Equatable {
+        var result = AnyGesture(gesture)
+        if let onChanged {
+            result = AnyGesture(result.onChanged { dispatchEvent(onChanged, node: node, session: session, detail: changed($0)) })
+        }
+        if let onEnded {
+            result = AnyGesture(result.onEnded { dispatchEvent(onEnded, node: node, session: session, detail: ended($0)) })
+        }
+        return result
+    }
+
+    #if !os(tvOS)
+    @MainActor
+    private func dragGesture(node: FyreNode, session: FyreTabSession) -> AnyGesture<DragGesture.Value>? {
+        guard case .drag(let minimumDistance, let coordinateSpace) = base else { return nil }
+        let gesture = DragGesture(minimumDistance: minimumDistance, coordinateSpace: coordinateSpace.coordinateSpace)
+        return withOwnEvents(gesture, node: node, session: session, changed: Self.dragDetail, ended: Self.dragDetail)
+    }
+    #endif
+
+    #if !os(tvOS) && !os(watchOS)
+    @MainActor
+    private func magnificationGesture(node: FyreNode, session: FyreTabSession) -> AnyGesture<CGFloat>? {
+        guard case .magnification(let minimumScaleDelta) = base else { return nil }
+        let detail = { (scale: CGFloat) in ["magnification": Self.finiteDouble(scale)] }
+        let gesture = MagnificationGesture(minimumScaleDelta: minimumScaleDelta)
+        return withOwnEvents(gesture, node: node, session: session, changed: detail, ended: detail)
     }
 
     @MainActor
-    private func makeGestureFromBase(_ base: BaseGesture, node: FyreNode, session: FyreTabSession) -> AnyGesture<Void> {
-        switch base {
-        #if !os(tvOS)
-        case .drag(let minimumDistance, let coordinateSpace):
-            return AnyGesture(
-                DragGesture(minimumDistance: minimumDistance, coordinateSpace: coordinateSpace.coordinateSpace)
-                    .onChanged { value in
-                        dispatchEvent(onChanged ?? "pan", node: node, session: session, detail: Self.dragDetail(from: value))
-                    }
-                    .onEnded { value in
-                        dispatchEvent(onEnded ?? "panEnd", node: node, session: session, detail: Self.dragDetail(from: value))
-                    }
-                    .map { _ in () }
-            )
-        #else
-        case .drag:
-            return makeUnsupportedGesture()
-        #endif
+    private func rotationGesture(node: FyreNode, session: FyreTabSession) -> AnyGesture<Angle>? {
+        guard case .rotation(let minimumAngleDelta) = base else { return nil }
+        let detail = { (angle: Angle) in ["rotation": Self.finiteDouble(angle.degrees)] }
+        let gesture = RotationGesture(minimumAngleDelta: minimumAngleDelta)
+        return withOwnEvents(gesture, node: node, session: session, changed: detail, ended: detail)
+    }
+    #endif
 
-        #if !os(tvOS) && !os(watchOS)
-        case .magnification(let minimumScaleDelta):
-            return AnyGesture(
-                MagnificationGesture(minimumScaleDelta: minimumScaleDelta)
-                    .onChanged { value in
-                        dispatchEvent(
-                            onChanged ?? "magnify",
-                            node: node,
-                            session: session,
-                            detail: ["magnification": Self.finiteDouble(value)]
-                        )
-                    }
-                    .onEnded { value in
-                        dispatchEvent(
-                            onEnded ?? "magnifyEnd",
-                            node: node,
-                            session: session,
-                            detail: ["magnification": Self.finiteDouble(value)]
-                        )
-                    }
-                    .map { _ in () }
-            )
+    @MainActor
+    private func longPressGesture(node: FyreNode, session: FyreTabSession) -> (gesture: AnyGesture<Bool>, duration: Double)? {
+        guard case .longPress(let minimumDuration, let maximumDistance) = base else { return nil }
+        let duration = Self.finiteDouble(minimumDuration)
+        let gesture = withOwnEvents(
+            makeLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance),
+            node: node,
+            session: session,
+            changed: { ["isPressing": $0, "minimumDuration": duration] },
+            ended: { _ in ["minimumDuration": duration] }
+        )
+        return (gesture, duration)
+    }
 
-        case .rotation(let minimumAngleDelta):
-            return AnyGesture(
-                RotationGesture(minimumAngleDelta: minimumAngleDelta)
-                    .onChanged { value in
-                        dispatchEvent(
-                            onChanged ?? "rotate",
-                            node: node,
-                            session: session,
-                            detail: ["rotation": Self.finiteDouble(value.degrees)]
-                        )
-                    }
-                    .onEnded { value in
-                        dispatchEvent(
-                            onEnded ?? "rotateEnd",
-                            node: node,
-                            session: session,
-                            detail: ["rotation": Self.finiteDouble(value.degrees)]
-                        )
-                    }
-                    .map { _ in () }
-            )
-        #else
-        case .magnification, .rotation:
-            return makeUnsupportedGesture()
-        #endif
-
-        case .longPress(let minimumDuration, let maximumDistance):
-            let duration = Self.finiteDouble(minimumDuration)
-            let gesture = makeLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance)
-            if let onChanged {
-                return AnyGesture(
-                    gesture
-                        .onChanged { isPressing in
-                            dispatchEvent(onChanged, node: node, session: session, detail: [
-                                "isPressing": isPressing,
-                                "minimumDuration": duration,
-                            ])
-                        }
-                        .onEnded { _ in
-                            dispatchEvent(onEnded ?? "longPress", node: node, session: session, detail: [
-                                "minimumDuration": duration,
-                            ])
-                        }
-                        .map { _ in () }
-                )
-            }
-            return AnyGesture(
-                gesture
-                    .onEnded { _ in
-                        dispatchEvent(onEnded ?? "longPress", node: node, session: session, detail: [
-                            "minimumDuration": duration,
-                        ])
-                    }
-                    .map { _ in () }
-            )
-
-        case .tap(let count):
-            return AnyGesture(
-                TapGesture(count: count)
-                    .onEnded {
-                        dispatchEvent(onEnded ?? "tap", node: node, session: session, detail: ["count": count])
-                    }
-                    .map { _ in () }
-            )
-
-        case .sequenced(let first, let second):
-            return makeSequencedGesture(first: first, second: second, node: node, session: session)
-
-        case .simultaneous(let first, let second):
-            return makeSimultaneousGesture(first: first, second: second, node: node, session: session)
-
-        case .exclusive(let first, let second):
-            return makeExclusiveGesture(first: first, second: second, node: node, session: session)
-        }
+    /// The value is always `true`. A tap ends, but never changes.
+    @MainActor
+    private func tapGesture(node: FyreNode, session: FyreTabSession) -> (gesture: AnyGesture<Bool>, count: Int)? {
+        guard case .tap(let count) = base else { return nil }
+        let gesture = ParsedGesture(base: base, onEnded: onEnded).withOwnEvents(
+            TapGesture(count: count).map { true },
+            node: node,
+            session: session,
+            changed: { _ in [:] },
+            ended: { _ in ["count": count] }
+        )
+        return (gesture, count)
     }
 
     // MARK: - Dynamic Composed Value Gesture Builder
 
     @MainActor
-    private func buildValueGesture(_ base: BaseGesture) -> AnyGesture<GesturePayload> {
-        switch base {
+    private func valueGesture(node: FyreNode, session: FyreTabSession) -> AnyGesture<GesturePayload> {
         #if !os(tvOS)
-        case .drag(let minimumDistance, let coordinateSpace):
-            return AnyGesture(
-                DragGesture(minimumDistance: minimumDistance, coordinateSpace: coordinateSpace.coordinateSpace)
-                    .map { value in
-                        GesturePayload.drag(
-                            locationX: Self.finiteDouble(value.location.x),
-                            locationY: Self.finiteDouble(value.location.y),
-                            startX: Self.finiteDouble(value.startLocation.x),
-                            startY: Self.finiteDouble(value.startLocation.y),
-                            translationWidth: Self.finiteDouble(value.translation.width),
-                            translationHeight: Self.finiteDouble(value.translation.height),
-                            velocityWidth: Self.finiteDouble(value.velocity.width),
-                            velocityHeight: Self.finiteDouble(value.velocity.height)
-                        )
-                    }
-            )
-        #else
-        case .drag:
-            return AnyGesture(
-                LongPressGesture(minimumDuration: .greatestFiniteMagnitude)
-                    .map { _ in GesturePayload.unsupported }
-            )
+        if let drag = dragGesture(node: node, session: session) {
+            return AnyGesture(drag.map { value in
+                GesturePayload.drag(
+                    locationX: Self.finiteDouble(value.location.x),
+                    locationY: Self.finiteDouble(value.location.y),
+                    startX: Self.finiteDouble(value.startLocation.x),
+                    startY: Self.finiteDouble(value.startLocation.y),
+                    translationWidth: Self.finiteDouble(value.translation.width),
+                    translationHeight: Self.finiteDouble(value.translation.height),
+                    velocityWidth: Self.finiteDouble(value.velocity.width),
+                    velocityHeight: Self.finiteDouble(value.velocity.height)
+                )
+            })
+        }
         #endif
-
         #if !os(tvOS) && !os(watchOS)
-        case .magnification(let minimumScaleDelta):
-            return AnyGesture(
-                MagnificationGesture(minimumScaleDelta: minimumScaleDelta)
-                    .map { GesturePayload.magnification(Self.finiteDouble($0)) }
-            )
-
-        case .rotation(let minimumAngleDelta):
-            return AnyGesture(
-                RotationGesture(minimumAngleDelta: minimumAngleDelta)
-                    .map { GesturePayload.rotation(Self.finiteDouble($0.degrees)) }
-            )
-        #else
-        case .magnification, .rotation:
-            return AnyGesture(
-                LongPressGesture(minimumDuration: .greatestFiniteMagnitude)
-                    .map { _ in GesturePayload.unsupported }
-            )
+        if let magnification = magnificationGesture(node: node, session: session) {
+            return AnyGesture(magnification.map { GesturePayload.magnification(Self.finiteDouble($0)) })
+        }
+        if let rotation = rotationGesture(node: node, session: session) {
+            return AnyGesture(rotation.map { GesturePayload.rotation(Self.finiteDouble($0.degrees)) })
+        }
         #endif
-
-        case .longPress(let minimumDuration, let maximumDistance):
-            let duration = Self.finiteDouble(minimumDuration)
-            return AnyGesture(
-                makeLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance)
-                    .map { GesturePayload.longPress(isPressing: $0, minimumDuration: duration) }
+        if let press = longPressGesture(node: node, session: session) {
+            return AnyGesture(press.gesture.map { GesturePayload.longPress(isPressing: $0, minimumDuration: press.duration) })
+        }
+        if let tap = tapGesture(node: node, session: session) {
+            return AnyGesture(tap.gesture.map { _ in GesturePayload.tap(count: tap.count) })
+        }
+        if let composed = composedValueGesture(node: node, session: session) {
+            return withOwnEvents(
+                composed,
+                node: node,
+                session: session,
+                changed: { $0.toDetailDictionary() },
+                ended: { $0.toDetailDictionary() }
             )
+        }
+        return AnyGesture(
+            LongPressGesture(minimumDuration: .greatestFiniteMagnitude)
+                .map { _ in GesturePayload.unsupported }
+        )
+    }
 
-        case .tap(let count):
-            return AnyGesture(
-                TapGesture(count: count)
-                    .map { GesturePayload.tap(count: count) }
-            )
-
+    /// The gestures inside this one send their own events, this one does not.
+    @MainActor
+    private func composedValueGesture(node: FyreNode, session: FyreTabSession) -> AnyGesture<GesturePayload>? {
+        switch base {
         case .sequenced(let first, let second):
-            let firstGesture = buildValueGesture(first)
-            let secondGesture = buildValueGesture(second)
             return AnyGesture(
-                firstGesture
-                    .sequenced(before: secondGesture)
+                first.valueGesture(node: node, session: session)
+                    .sequenced(before: second.valueGesture(node: node, session: session))
                     .map { value in
                         switch value {
                         case .first(let firstPayload):
@@ -689,22 +624,18 @@ extension ParsedGesture {
             )
 
         case .simultaneous(let first, let second):
-            let firstGesture = buildValueGesture(first)
-            let secondGesture = buildValueGesture(second)
             return AnyGesture(
-                firstGesture
-                    .simultaneously(with: secondGesture)
+                first.valueGesture(node: node, session: session)
+                    .simultaneously(with: second.valueGesture(node: node, session: session))
                     .map { value in
                         GesturePayload.simultaneous(first: value.first, second: value.second)
                     }
             )
 
         case .exclusive(let first, let second):
-            let firstGesture = buildValueGesture(first)
-            let secondGesture = buildValueGesture(second)
             return AnyGesture(
-                firstGesture
-                    .exclusively(before: secondGesture)
+                first.valueGesture(node: node, session: session)
+                    .exclusively(before: second.valueGesture(node: node, session: session))
                     .map { value in
                         switch value {
                         case .first(let firstPayload):
@@ -714,29 +645,31 @@ extension ParsedGesture {
                         }
                     }
             )
+
+        case .drag, .magnification, .rotation, .longPress, .tap:
+            return nil
         }
     }
 
-    // MARK: - Composed Gestures
+    // MARK: - Pairs That Have a Detail of Their Own
 
     @MainActor
-    private func makeSequencedGesture(first: BaseGesture, second: BaseGesture, node: FyreNode, session: FyreTabSession) -> AnyGesture<Void> {
+    private func makeSequencedGesture(first: ParsedGesture, second: ParsedGesture, node: FyreNode, session: FyreTabSession) -> AnyGesture<Void>? {
         #if !os(tvOS)
-        if case .longPress(let duration, let maxDistance) = first,
-           case .drag(let minDistance, let coordinateSpace) = second {
+        if let press = first.longPressGesture(node: node, session: session), let drag = second.dragGesture(node: node, session: session) {
             return AnyGesture(
-                LongPressGesture(minimumDuration: duration, maximumDistance: maxDistance)
-                    .sequenced(before: DragGesture(minimumDistance: minDistance, coordinateSpace: coordinateSpace.coordinateSpace))
+                press.gesture
+                    .sequenced(before: drag)
                     .onChanged { value in
                         switch value {
                         case .first(true):
-                            dispatchEvent(onChanged ?? "sequencedGesture", node: node, session: session, detail: [
+                            dispatchEvent(onChanged, node: node, session: session, detail: [
                                 "phase": "longPress",
                                 "completed": true,
                             ])
                         case .second(true, let drag):
                             if let drag {
-                                dispatchEvent(onChanged ?? "sequencedGesture", node: node, session: session, detail: [
+                                dispatchEvent(onChanged, node: node, session: session, detail: [
                                     "phase": "drag",
                                     "location": ["x": Self.finiteDouble(drag.location.x), "y": Self.finiteDouble(drag.location.y)],
                                     "translation": ["width": Self.finiteDouble(drag.translation.width), "height": Self.finiteDouble(drag.translation.height)],
@@ -749,7 +682,7 @@ extension ParsedGesture {
                     }
                     .onEnded { value in
                         if case .second(true, let drag) = value, let drag {
-                            dispatchEvent(onEnded ?? "sequencedGestureEnd", node: node, session: session, detail: [
+                            dispatchEvent(onEnded, node: node, session: session, detail: [
                                 "first": ["type": "longPress", "completed": true],
                                 "second": [
                                     "type": "drag",
@@ -764,22 +697,20 @@ extension ParsedGesture {
             )
         }
 
-        if case .tap(let count) = first,
-           case .drag(let minDistance, let coordinateSpace) = second {
+        if let (tap, count) = first.tapGesture(node: node, session: session), let drag = second.dragGesture(node: node, session: session) {
             return AnyGesture(
-                TapGesture(count: count)
-                    .map { true }
-                    .sequenced(before: DragGesture(minimumDistance: minDistance, coordinateSpace: coordinateSpace.coordinateSpace))
+                tap
+                    .sequenced(before: drag)
                     .onChanged { value in
                         switch value {
                         case .first:
-                            dispatchEvent(onChanged ?? "sequencedGesture", node: node, session: session, detail: [
+                            dispatchEvent(onChanged, node: node, session: session, detail: [
                                 "phase": "tap",
                                 "count": count,
                             ])
                         case .second(_, let drag):
                             if let drag {
-                                dispatchEvent(onChanged ?? "sequencedGesture", node: node, session: session, detail: [
+                                dispatchEvent(onChanged, node: node, session: session, detail: [
                                     "phase": "drag",
                                     "location": ["x": Self.finiteDouble(drag.location.x), "y": Self.finiteDouble(drag.location.y)],
                                     "translation": ["width": Self.finiteDouble(drag.translation.width), "height": Self.finiteDouble(drag.translation.height)],
@@ -790,7 +721,7 @@ extension ParsedGesture {
                     }
                     .onEnded { value in
                         if case .second(_, let drag) = value, let drag {
-                            dispatchEvent(onEnded ?? "sequencedGestureEnd", node: node, session: session, detail: [
+                            dispatchEvent(onEnded, node: node, session: session, detail: [
                                 "first": ["type": "tap", "count": count],
                                 "second": [
                                     "type": "drag",
@@ -806,70 +737,56 @@ extension ParsedGesture {
         }
         #endif
 
-        // General dynamic composition so any sequenced gesture pair or nested chain preserves `second`.
-        let composed = buildValueGesture(.sequenced(first: first, second: second))
-        return AnyGesture(
-            composed
-                .onChanged { payload in
-                    dispatchEvent(onChanged ?? "sequencedGesture", node: node, session: session, detail: payload.toDetailDictionary())
-                }
-                .onEnded { payload in
-                    dispatchEvent(onEnded ?? "sequencedGestureEnd", node: node, session: session, detail: payload.toDetailDictionary())
-                }
-                .map { _ in () }
-        )
+        return nil
     }
 
     @MainActor
-    private func makeSimultaneousGesture(first: BaseGesture, second: BaseGesture, node: FyreNode, session: FyreTabSession) -> AnyGesture<Void> {
+    private func makeSimultaneousGesture(first: ParsedGesture, second: ParsedGesture, node: FyreNode, session: FyreTabSession) -> AnyGesture<Void>? {
         #if !os(tvOS) && !os(watchOS)
-        if case .magnification(let scaleDelta) = first,
-           case .rotation(let angleDelta) = second {
+        if let first = first.magnificationGesture(node: node, session: session), let second = second.rotationGesture(node: node, session: session) {
             return AnyGesture(
-                MagnificationGesture(minimumScaleDelta: scaleDelta)
-                    .simultaneously(with: RotationGesture(minimumAngleDelta: angleDelta))
+                first
+                    .simultaneously(with: second)
                     .onChanged { value in
                         var detail: [String: Any] = [:]
                         if let mag = value.first { detail["magnification"] = Self.finiteDouble(mag) }
                         if let rot = value.second { detail["rotation"] = Self.finiteDouble(rot.degrees) }
-                        dispatchEvent(onChanged ?? "simultaneousGesture", node: node, session: session, detail: detail)
+                        dispatchEvent(onChanged, node: node, session: session, detail: detail)
                     }
                     .onEnded { value in
                         var detail: [String: Any] = [:]
                         if let mag = value.first { detail["magnification"] = Self.finiteDouble(mag) }
                         if let rot = value.second { detail["rotation"] = Self.finiteDouble(rot.degrees) }
-                        dispatchEvent(onEnded ?? "simultaneousGestureEnd", node: node, session: session, detail: detail)
+                        dispatchEvent(onEnded, node: node, session: session, detail: detail)
                     }
                     .map { _ in () }
             )
         }
 
-        if case .rotation(let angleDelta) = first,
-           case .magnification(let scaleDelta) = second {
+        if let first = first.rotationGesture(node: node, session: session), let second = second.magnificationGesture(node: node, session: session) {
             return AnyGesture(
-                RotationGesture(minimumAngleDelta: angleDelta)
-                    .simultaneously(with: MagnificationGesture(minimumScaleDelta: scaleDelta))
+                first
+                    .simultaneously(with: second)
                     .onChanged { value in
                         var detail: [String: Any] = [:]
                         if let rot = value.first { detail["rotation"] = Self.finiteDouble(rot.degrees) }
                         if let mag = value.second { detail["magnification"] = Self.finiteDouble(mag) }
-                        dispatchEvent(onChanged ?? "simultaneousGesture", node: node, session: session, detail: detail)
+                        dispatchEvent(onChanged, node: node, session: session, detail: detail)
                     }
                     .onEnded { value in
                         var detail: [String: Any] = [:]
                         if let rot = value.first { detail["rotation"] = Self.finiteDouble(rot.degrees) }
                         if let mag = value.second { detail["magnification"] = Self.finiteDouble(mag) }
-                        dispatchEvent(onEnded ?? "simultaneousGestureEnd", node: node, session: session, detail: detail)
+                        dispatchEvent(onEnded, node: node, session: session, detail: detail)
                     }
                     .map { _ in () }
             )
         }
 
-        if case .drag(let minDistance, let coordinateSpace) = first,
-           case .rotation(let angleDelta) = second {
+        if let first = first.dragGesture(node: node, session: session), let second = second.rotationGesture(node: node, session: session) {
             return AnyGesture(
-                DragGesture(minimumDistance: minDistance, coordinateSpace: coordinateSpace.coordinateSpace)
-                    .simultaneously(with: RotationGesture(minimumAngleDelta: angleDelta))
+                first
+                    .simultaneously(with: second)
                     .onChanged { value in
                         var detail: [String: Any] = [:]
                         if let drag = value.first {
@@ -878,7 +795,7 @@ extension ParsedGesture {
                             detail["velocity"] = ["width": Self.finiteDouble(drag.velocity.width), "height": Self.finiteDouble(drag.velocity.height)]
                         }
                         if let rot = value.second { detail["rotation"] = Self.finiteDouble(rot.degrees) }
-                        dispatchEvent(onChanged ?? "simultaneousGesture", node: node, session: session, detail: detail)
+                        dispatchEvent(onChanged, node: node, session: session, detail: detail)
                     }
                     .onEnded { value in
                         var detail: [String: Any] = [:]
@@ -888,17 +805,16 @@ extension ParsedGesture {
                             detail["velocity"] = ["width": Self.finiteDouble(drag.velocity.width), "height": Self.finiteDouble(drag.velocity.height)]
                         }
                         if let rot = value.second { detail["rotation"] = Self.finiteDouble(rot.degrees) }
-                        dispatchEvent(onEnded ?? "simultaneousGestureEnd", node: node, session: session, detail: detail)
+                        dispatchEvent(onEnded, node: node, session: session, detail: detail)
                     }
                     .map { _ in () }
             )
         }
 
-        if case .drag(let minDistance, let coordinateSpace) = first,
-           case .magnification(let scaleDelta) = second {
+        if let first = first.dragGesture(node: node, session: session), let second = second.magnificationGesture(node: node, session: session) {
             return AnyGesture(
-                DragGesture(minimumDistance: minDistance, coordinateSpace: coordinateSpace.coordinateSpace)
-                    .simultaneously(with: MagnificationGesture(minimumScaleDelta: scaleDelta))
+                first
+                    .simultaneously(with: second)
                     .onChanged { value in
                         var detail: [String: Any] = [:]
                         if let drag = value.first {
@@ -907,7 +823,7 @@ extension ParsedGesture {
                             detail["velocity"] = ["width": Self.finiteDouble(drag.velocity.width), "height": Self.finiteDouble(drag.velocity.height)]
                         }
                         if let mag = value.second { detail["magnification"] = Self.finiteDouble(mag) }
-                        dispatchEvent(onChanged ?? "simultaneousGesture", node: node, session: session, detail: detail)
+                        dispatchEvent(onChanged, node: node, session: session, detail: detail)
                     }
                     .onEnded { value in
                         var detail: [String: Any] = [:]
@@ -917,88 +833,51 @@ extension ParsedGesture {
                             detail["velocity"] = ["width": Self.finiteDouble(drag.velocity.width), "height": Self.finiteDouble(drag.velocity.height)]
                         }
                         if let mag = value.second { detail["magnification"] = Self.finiteDouble(mag) }
-                        dispatchEvent(onEnded ?? "simultaneousGestureEnd", node: node, session: session, detail: detail)
+                        dispatchEvent(onEnded, node: node, session: session, detail: detail)
                     }
                     .map { _ in () }
             )
         }
         #endif
 
-        // General dynamic composition so any simultaneous gesture pair or nested chain preserves `second`.
-        let composed = buildValueGesture(.simultaneous(first: first, second: second))
-        return AnyGesture(
-            composed
-                .onChanged { payload in
-                    dispatchEvent(onChanged ?? "simultaneousGesture", node: node, session: session, detail: payload.toDetailDictionary())
-                }
-                .onEnded { payload in
-                    dispatchEvent(onEnded ?? "simultaneousGestureEnd", node: node, session: session, detail: payload.toDetailDictionary())
-                }
-                .map { _ in () }
-        )
+        return nil
     }
 
     @MainActor
-    private func makeExclusiveGesture(first: BaseGesture, second: BaseGesture, node: FyreNode, session: FyreTabSession) -> AnyGesture<Void> {
-        if case .tap(let count) = first,
-           case .longPress(let duration, let maxDistance) = second {
-            let safeDuration = Self.finiteDouble(duration)
-            let gesture = TapGesture(count: count)
-                .exclusively(before: makeLongPressGesture(minimumDuration: duration, maximumDistance: maxDistance))
+    private func makeExclusiveGesture(first: ParsedGesture, second: ParsedGesture, node: FyreNode, session: FyreTabSession) -> AnyGesture<Void>? {
+        if let (tap, count) = first.tapGesture(node: node, session: session), let (press, duration) = second.longPressGesture(node: node, session: session) {
             return AnyGesture(
-                gesture
+                tap
+                    .exclusively(before: press)
                     .onEnded { value in
                         switch value {
                         case .first:
-                            dispatchEvent(onEnded ?? "exclusiveGesture", node: node, session: session, detail: ["gesture": "tap", "count": count])
+                            dispatchEvent(onEnded, node: node, session: session, detail: ["gesture": "tap", "count": count])
                         case .second:
-                            dispatchEvent(onEnded ?? "exclusiveGesture", node: node, session: session, detail: ["gesture": "longPress", "duration": safeDuration])
+                            dispatchEvent(onEnded, node: node, session: session, detail: ["gesture": "longPress", "duration": duration])
                         }
                     }
                     .map { _ in () }
             )
         }
 
-        if case .longPress(let duration, let maxDistance) = first,
-           case .tap(let count) = second {
-            let safeDuration = Self.finiteDouble(duration)
-            let gesture = makeLongPressGesture(minimumDuration: duration, maximumDistance: maxDistance)
-                .exclusively(before: TapGesture(count: count))
+        if let (press, duration) = first.longPressGesture(node: node, session: session), let (tap, count) = second.tapGesture(node: node, session: session) {
             return AnyGesture(
-                gesture
+                press
+                    .exclusively(before: tap)
                     .onEnded { value in
                         switch value {
                         case .first:
-                            dispatchEvent(onEnded ?? "exclusiveGesture", node: node, session: session, detail: ["gesture": "longPress", "duration": safeDuration])
+                            dispatchEvent(onEnded, node: node, session: session, detail: ["gesture": "longPress", "duration": duration])
                         case .second:
-                            dispatchEvent(onEnded ?? "exclusiveGesture", node: node, session: session, detail: ["gesture": "tap", "count": count])
+                            dispatchEvent(onEnded, node: node, session: session, detail: ["gesture": "tap", "count": count])
                         }
                     }
                     .map { _ in () }
             )
         }
 
-        // General dynamic composition so any exclusive gesture pair or nested chain preserves `second`.
-        let composed = buildValueGesture(.exclusive(first: first, second: second))
-        if let onChanged {
-            return AnyGesture(
-                composed
-                    .onChanged { payload in
-                        dispatchEvent(onChanged, node: node, session: session, detail: payload.toDetailDictionary())
-                    }
-                    .onEnded { payload in
-                        dispatchEvent(onEnded ?? "exclusiveGesture", node: node, session: session, detail: payload.toDetailDictionary())
-                    }
-                    .map { _ in () }
-            )
-        }
-        return AnyGesture(
-            composed
-                .onEnded { payload in
-                    dispatchEvent(onEnded ?? "exclusiveGesture", node: node, session: session, detail: payload.toDetailDictionary())
-                }
-                .map { _ in () }
-        )
+        return nil
     }
 
     private func makeLongPressGesture(minimumDuration: Double, maximumDistance: CGFloat) -> LongPressGesture {
@@ -1009,20 +888,11 @@ extension ParsedGesture {
         #endif
     }
 
-    #if os(tvOS) || os(watchOS)
-    @MainActor
-    private func makeUnsupportedGesture() -> AnyGesture<Void> {
-        AnyGesture(
-            LongPressGesture(minimumDuration: .greatestFiniteMagnitude)
-                .map { _ in () }
-        )
-    }
-    #endif
-
     // MARK: - Event Dispatch
 
     @MainActor
-    private func dispatchEvent(_ eventName: String, node: FyreNode, session: FyreTabSession, detail: [String: Any]) {
+    private func dispatchEvent(_ eventName: String?, node: FyreNode, session: FyreTabSession, detail: [String: Any]) {
+        guard let eventName else { return }
         session.dispatchCustomEvent(node.id, name: eventName, detail: detail)
     }
 }

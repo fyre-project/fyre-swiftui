@@ -10,13 +10,16 @@ import FyreBridge
 /// <vstack modifiers="gesture(DragGesture().onChanged(panning).onEnded(panned))">
 /// <vstack modifiers="gesture(TapGesture(count: 2).onEnded(doubleTapped))">
 ///
-/// <!-- Gestures without explicit callbacks use default event names -->
-/// <vstack modifiers="gesture(DragGesture())">  <!-- dispatches "pan" and "panEnd" -->
+/// <!-- Without onChanged or onEnded, a gesture sends nothing -->
+/// <vstack modifiers="gesture(DragGesture())">
 ///
 /// <!-- Composed gestures -->
 /// <vstack modifiers="gesture(LongPressGesture().sequenced(before: DragGesture()).onEnded(movedAfterPress))">
 /// <vstack modifiers="gesture(MagnificationGesture().simultaneously(with: RotationGesture()).onChanged(transform))">
 /// <vstack modifiers="gesture(TapGesture().exclusively(before: LongPressGesture()).onEnded(tapOrPress))">
+///
+/// <!-- A gesture inside a composed one can have callbacks, too -->
+/// <vstack modifiers="gesture(LongPressGesture().sequenced(before: DragGesture().onEnded(rowMoved)))">
 ///
 /// <!-- With gesture mask -->
 /// <vstack modifiers="gesture(TapGesture().onEnded(tapped), including: .gesture)">
