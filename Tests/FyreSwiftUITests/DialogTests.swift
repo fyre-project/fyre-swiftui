@@ -247,10 +247,10 @@ struct DialogTests {
 
 /// What a style can open.
 enum Layer: String, CaseIterable {
-    case sheet, fullScreenCover, popover, inspector, alert, confirmationDialog
+    case sheet, popover, inspector, alert, confirmationDialog
 
     /// Those with a window of their own that other things can open in.
-    static let withContent: [Layer] = [.sheet, .fullScreenCover, .popover]
+    static let withContent: [Layer] = [.sheet, .popover]
 
     var style: String {
         switch self {

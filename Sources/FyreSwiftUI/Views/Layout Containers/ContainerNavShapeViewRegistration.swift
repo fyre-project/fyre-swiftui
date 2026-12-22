@@ -225,12 +225,14 @@ extension FyreElementRegistry {
             )
         ) { _ in EmptyView() }
         #if !os(visionOS)
-        registerView(
-            "GlassEffectContainer",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["spacing"]
-            )
-        ) { GlassEffectContainer(node: $0) }
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+            registerView(
+                "GlassEffectContainer",
+                descriptor: FyreElementDescriptor(
+                    observedAttributes: ["spacing"]
+                )
+            ) { GlassEffectContainer(node: $0) }
+        }
         #endif
         registerView(
             "ToolbarItem",

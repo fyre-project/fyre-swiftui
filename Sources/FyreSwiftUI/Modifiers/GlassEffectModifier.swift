@@ -2,9 +2,7 @@ import SwiftUI
 
 #if !os(visionOS)
 
-/// Applies a Liquid Glass effect on iOS/macOS/tvOS/watchOS 26+, degrading gracefully
-/// to a translucent material background (or passthrough for `.identity`) on earlier OS
-/// versions. Not on visionOS.
+/// Applies a Liquid Glass effect. Only on iOS/macOS/tvOS/watchOS 26+.
 public enum GlassEffectModifier: @unchecked Sendable {
     public enum BaseStyle: String, Sendable, Equatable {
         case regular
@@ -174,20 +172,10 @@ extension GlassEffectModifier: RuntimeViewModifier {
                     _content.glassEffect(glass)
                 }
             } else {
-                fallbackBody(content: _content, spec: spec, shape: shape)
+                _content
             }
         }
     }
 
-    @ViewBuilder
-    internal func fallbackBody<V: View>(content: V, spec: Spec, shape: AnyShape?) -> some View {
-        switch spec.base {
-        case .identity:
-            content
-        case .regular, .clear:
-            let fallbackShape = shape ?? AnyShape(Capsule())
-            content.background(.regularMaterial, in: fallbackShape)
-        }
-    }
 }
 #endif

@@ -360,9 +360,8 @@ extension FyreElementRegistry {
 
         #if !os(visionOS)
         registerViewModifier(DialogIconModifier.self)
-        // Draws a material before OS 26.
-        registerViewModifier(GlassEffectModifier.self)
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+            registerViewModifier(GlassEffectModifier.self)
             registerViewModifier(GlassEffectIDModifier.self)
             registerViewModifier(GlassEffectTransitionModifier.self)
             registerViewModifier(GlassEffectUnionModifier.self)
