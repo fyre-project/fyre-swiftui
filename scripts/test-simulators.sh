@@ -10,13 +10,14 @@ usage() {
   cat <<'EOF'
 Fyre SwiftUI Multiplatform Test Runner
 Runs native macOS Swift Testing plus Xcode simulator unit/hosting tests across
-iOS, tvOS, watchOS, and visionOS simulators.
+iOS, tvOS, watchOS, and visionOS simulators. On iOS it also runs the UI tests,
+which tap and type in the showcase app.
 
 Usage:
   ./scripts/test-simulators.sh all                Run macOS + iOS + tvOS + watchOS + visionOS tests
   ./scripts/test-simulators.sh simulators         Run iOS + tvOS + watchOS + visionOS simulator tests
   ./scripts/test-simulators.sh macos              Run SwiftPM `swift test` + macOS `FyreShowcaseTests`
-  ./scripts/test-simulators.sh ios [device]       Run `FyreShowcaseTests` on an iOS 18+ Simulator
+  ./scripts/test-simulators.sh ios [device]       Run unit and UI tests on an iOS 18+ Simulator
   ./scripts/test-simulators.sh tvos [device]      Run `FyreShowcaseTests` on a tvOS 18+ Simulator
   ./scripts/test-simulators.sh watchos [device]   Run `FyreShowcaseWatchTests` on a watchOS 11+ Simulator
   ./scripts/test-simulators.sh visionos [device]  Run `FyreShowcaseTests` on a visionOS 2+ Simulator
@@ -149,7 +150,10 @@ run_macos_tests() {
   mkdir -p "$LOG_DIR"
   echo "=== [macOS] Running SwiftPM test suite (swift test) ==="
   local spm_log="$LOG_DIR/macos-swiftpm.log"
-  if (cd "$ROOT_DIR" && swift test) >"$spm_log" 2>&1; then
+  local pictures="$LOG_DIR/macos-swiftpm-pictures"
+  rm -rf "$pictures"
+  mkdir "$pictures"
+  if (cd "$ROOT_DIR" && swift test --attachments-path "$pictures") >"$spm_log" 2>&1; then
     local summary
     summary="$(grep -E "Test run with" "$spm_log" | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
     echo "PASS [macOS SwiftPM]: $summary"
@@ -162,29 +166,9 @@ run_macos_tests() {
   fi
 
   ensure_project
-  echo "=== [macOS] Running Xcode FyreShowcaseTests ==="
-  local xc_log="$LOG_DIR/macos-showcase.log"
-  if xcodebuild -project "$PROJECT_PATH" \
-      -scheme FyreShowcase \
-      -configuration Debug \
-      -destination "platform=macOS" \
-      -derivedDataPath "$DERIVED_DATA" \
-      -test-timeouts-enabled YES \
-      -default-test-execution-time-allowance 120 \
-      -collect-test-diagnostics never \
-      ONLY_ACTIVE_ARCH=YES \
-      CODE_SIGNING_ALLOWED=NO \
-      test >"$xc_log" 2>&1; then
-    local summary
-    summary="$(grep -E "Test run with" "$xc_log" | tail -n 1 || echo "TEST SUCCEEDED")"
-    echo "PASS [macOS FyreShowcaseTests]: $summary"
-    RESULTS+=("PASS | macOS FyreShowcaseTests | $summary")
-  else
-    echo "FAIL [macOS FyreShowcaseTests] (log: $xc_log)" >&2
-    print_failure_summary "$xc_log"
-    RESULTS+=("FAIL | macOS FyreShowcaseTests | see $xc_log")
-    return 1
-  fi
+  run_scheme "macOS FyreShowcaseTests" FyreShowcase "platform=macOS" macos-showcase "Test run with [1-9]" \
+    -default-test-execution-time-allowance 120 \
+    ONLY_ACTIVE_ARCH=YES
 }
 
 run_simulator_tests() {
@@ -204,30 +188,58 @@ run_simulator_tests() {
     scheme="FyreShowcaseWatch"
   fi
 
-  local log_file="$LOG_DIR/${platform_key}-simulator.log"
-  echo "=== [$os_name] Running $scheme tests on $name ($os_name $os_ver, $udid) ==="
+  local device="$name $os_ver"
+  local destination="platform=${os_name} Simulator,id=${udid}"
+  local status=0
+
   # The engine has simulator libraries for Apple silicon only (issue #66).
+  run_scheme "$os_name ($device)" "$scheme" "$destination" "${platform_key}-simulator" "Test run with [1-9]" \
+    -default-test-execution-time-allowance 120 \
+    ARCHS=arm64 || status=1
+
+  # The UI tests only run on iOS. On macOS they would take over the keyboard and mouse.
+  if [[ "$platform_key" == "ios" ]]; then
+    run_scheme "$os_name UI tests ($device)" FyreShowcaseUITests "$destination" "${platform_key}-ui" "Executed [1-9]" \
+      -default-test-execution-time-allowance 600 \
+      -parallel-testing-enabled NO \
+      ARCHS=arm64 || status=1
+  fi
+
+  return "$status"
+}
+
+# run_scheme LABEL SCHEME DESTINATION LOG_NAME SUMMARY_PATTERN [more for xcodebuild...]
+# It fails if the log has no line for the pattern, because then no test ran.
+run_scheme() {
+  local label="$1" scheme="$2" destination="$3" log_name="$4" pattern="$5"
+  shift 5
+  local log_file="$LOG_DIR/$log_name.log"
+  # Xcode opens this. It holds the pictures of the comparisons that failed.
+  local results="$LOG_DIR/$log_name.xcresult"
+  rm -rf "$results"
+
+  echo "=== [$label] Running $scheme ==="
+  local summary=""
   if xcodebuild -project "$PROJECT_PATH" \
       -scheme "$scheme" \
       -configuration Debug \
-      -destination "platform=${os_name} Simulator,id=${udid}" \
+      -destination "$destination" \
       -derivedDataPath "$DERIVED_DATA" \
+      -resultBundlePath "$results" \
       -test-timeouts-enabled YES \
-      -default-test-execution-time-allowance 120 \
       -collect-test-diagnostics never \
-      ARCHS=arm64 \
       CODE_SIGNING_ALLOWED=NO \
-      test >"$log_file" 2>&1; then
-    local summary
-    summary="$(grep -E "Test run with" "$log_file" | tail -n 1 || echo "TEST SUCCEEDED")"
+      "$@" \
+      test >"$log_file" 2>&1 &&
+    summary="$(grep -E "$pattern" "$log_file" | tail -n 1 | sed 's/^[[:space:]]*//')"; then
     local warnings
     warnings="$(grep -E ": warning:" "$log_file" | grep -vc "appintentsmetadataprocessor" || true)"
-    echo "PASS [$os_name Simulator — $name]: $summary (warnings: $warnings)"
-    RESULTS+=("PASS | $os_name ($name $os_ver) | $summary | warnings: $warnings")
+    echo "PASS [$label]: $summary (warnings: $warnings)"
+    RESULTS+=("PASS | $label | $summary | warnings: $warnings")
   else
-    echo "FAIL [$os_name Simulator — $name] (log: $log_file)" >&2
+    echo "FAIL [$label] (log: $log_file)" >&2
     print_failure_summary "$log_file"
-    RESULTS+=("FAIL | $os_name ($name $os_ver) | see $log_file")
+    RESULTS+=("FAIL | $label | see $log_file and $results")
     return 1
   fi
 }

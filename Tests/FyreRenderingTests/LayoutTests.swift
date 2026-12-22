@@ -76,7 +76,7 @@ struct LayoutTests {
     }
 
     @Test func spacer() async throws {
-        try await withKnownIssue("<Spacer> does not grow in an <HStack> (#SPACER)") {
+        await withKnownIssue("<Spacer> does not grow in an <HStack> (#SPACER)") {
             try await expectMatch("""
             <HStack>
                 <Text>A</Text>

@@ -84,7 +84,7 @@ struct GridTests {
     }
 
     @Test func columnsWithoutSpace() async throws {
-        try await withKnownIssue("Every 0 and 1 in a column is taken for false or true, and ignored (#GRID)") {
+        await withKnownIssue("Every 0 and 1 in a column is taken for false or true, and ignored (#GRID)") {
             try await expectMatch("""
             <LazyVGrid columns='[{"size":{"fixed":20},"spacing":0},{"size":{"fixed":20},"spacing":1},{"size":"flexible"}]'>
                 <Rectangle /><Rectangle /><Rectangle />

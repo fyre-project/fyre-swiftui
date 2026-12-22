@@ -48,7 +48,7 @@ struct ButtonTests {
     }
 
     @Test func renameButton() async throws {
-        try await withKnownIssue("<RenameButton> does not exist (#71)") {
+        await withKnownIssue("<RenameButton> does not exist (#71)") {
             try await expectMatch("<RenameButton />") {
                 RenameButton()
             }
@@ -56,7 +56,7 @@ struct ButtonTests {
     }
 
     @Test func link() async throws {
-        try await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
+        await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
             try await expectMatch(#"<Link destination="https://apple.com">Hello, world!</Link>"#) {
                 Link("Hello, world!", destination: URL(string: "https://apple.com")!)
             }
@@ -64,7 +64,7 @@ struct ButtonTests {
     }
 
     @Test func linkWithSeveralViews() async throws {
-        try await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
+        await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
             try await expectMatch("""
             <Link destination="https://apple.com">
                 <HStack>

@@ -22,7 +22,7 @@ struct TextTests {
         """) {
             Text("Hello, world!")
         }
-        try await withKnownIssue("Text outside <Text> keeps the line breaks and spaces around it (#TEXT)") {
+        await withKnownIssue("Text outside <Text> keeps the line breaks and spaces around it (#TEXT)") {
             try await expectMatch("""
             <Button>
                 Save
