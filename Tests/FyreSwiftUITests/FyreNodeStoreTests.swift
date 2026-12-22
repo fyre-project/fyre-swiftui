@@ -468,6 +468,18 @@ struct FyreNodeStoreTests {
         #expect(geometry.trackedNodeCount == 2)
     }
 
+    @Test("An element is connected with VoiceOver from its first focus on")
+    func rememberFocus() throws {
+        let store = FyreNodeStore()
+        let page = FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: [
+            FyreSubtreeNode(id: 2, kind: .element, tagName: "Button"),
+            FyreSubtreeNode(id: 3, kind: .element, tagName: "Button"),
+        ])
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: page), .setFocus(nodeID: 2)])) == .applied)
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: [.setFocus(nodeID: nil)])) == .applied)
+        #expect([2, 3].map { store.node(for: $0)?.hasHadFocus } == [true, false])
+    }
+
     @Test("removeNode clears focusedNodeID when focused node or ancestor is removed, keeps unrelated focus")
     func removeNodeClearsFocusedNodeIDWhenFocusedDescendantRemoved() {
         let store = FyreNodeStore()

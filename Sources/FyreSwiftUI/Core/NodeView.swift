@@ -301,6 +301,7 @@ public struct NodeView: View {
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
             rendered
+                .modifier(FyreControlAttributes(node: node))
                 .environment(\.fyreGroupZIndex, childGroupZIndex(registry: registry, modifiers: modifierCollection))
                 .modifier(modifierCollection.keeping(isFrozenSnapshot ? [] : node.stateToKeep))
                 .environment(node)

@@ -77,7 +77,27 @@ struct ViewIdentityTests {
         await page.close()
     }
 
-    @Test("An ARIA attribute comes, changes and goes", arguments: [
+    @Test("An ARIA attribute of the field and its scroll view comes, changes and goes", arguments: attributes)
+    func keepsFieldWhenAttributeChanges(name: String, first: String, second: String) async throws {
+        let page = try await Page()
+        for value in [first, second, nil] {
+            await page.set(name, to: value, of: [Page.scrollViewID, Page.fieldID])
+            #expect(page.losses.isEmpty, "After \(value ?? "no value")")
+        }
+        await page.close()
+    }
+
+    @Test("An ARIA attribute of a stack around the field changes, goes and comes back", arguments: attributes)
+    func keepsFieldWhenAttributeOfStackChanges(name: String, first: String, second: String) async throws {
+        let page = try await Page(attributes: [name: first])
+        for value in [second, nil, first] {
+            await page.set(name, to: value, of: [Page.outerID, Page.innerID])
+            #expect(page.losses.isEmpty, "After \(value ?? "no value")")
+        }
+        await page.close()
+    }
+
+    private nonisolated static let attributes = [
         ("aria-label", "Name", "Full name"),
         ("aria-description", "As in your passport", "As on your card"),
         ("aria-hidden", "true", "false"),
@@ -89,15 +109,7 @@ struct ViewIdentityTests {
         ("aria-level", "1", "2"),
         ("aria-live", "polite", "assertive"),
         ("role", "alert", "heading"),
-    ])
-    func keepsFieldWhenAttributeChanges(name: String, first: String, second: String) async throws {
-        let page = try await Page()
-        for value in [first, second, nil] {
-            await page.set(name, to: value)
-            #expect(page.losses.isEmpty, "After \(value ?? "no value")")
-        }
-        await page.close()
-    }
+    ]
 
     @Test("aria-disabled only takes away the keyboard, as in an app")
     func keepsFieldWhenDisabled() async throws {
@@ -210,7 +222,8 @@ private final class Page {
     private let field: NSTextField?
     private var changes = 0
 
-    init(style: String = "") async throws {
+    /// The attributes are those of the two stacks.
+    init(style: String = "", attributes: [String: String] = [:]) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
         func element(
@@ -223,7 +236,7 @@ private final class Page {
                 id: id,
                 kind: .element,
                 tagName: tagName,
-                attributes: ["style": style],
+                attributes: (tagName == "VStack" ? attributes : [:]).merging(["style": style]) { $1 },
                 controlState: state,
                 children: children
             )

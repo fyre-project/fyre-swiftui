@@ -156,6 +156,7 @@ public final class FyreNode: Identifiable {
             let nextAccessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
             if accessibilitySpec != nextAccessibilitySpec {
                 accessibilitySpec = nextAccessibilitySpec
+                hasBeenDescribed = hasBeenDescribed || nextAccessibilitySpec.describesElement
             }
         }
     }
@@ -199,6 +200,13 @@ public final class FyreNode: Identifiable {
     /// Separately tracked DOM/ARIA accessibility semantics so nodes without ARIA changes
     /// do not re-invalidate on unrelated attribute mutations.
     public private(set) var accessibilitySpec: FyreAccessibilitySpec
+
+    /// Whether an ARIA attribute describes the element, or has done so before.
+    @ObservationIgnored
+    private(set) var hasBeenDescribed: Bool
+
+    /// Whether the element has, or once had, the focus of the page. The ``FyreNodeStore`` sets it.
+    var hasHadFocus = false
 
     public var controlState: FyreControlState
     public var interactionStates: FyreInteractionStates
@@ -352,7 +360,9 @@ public final class FyreNode: Identifiable {
         self.style = attributes["style"]
         self.resolvedStyleStatements = resolvedStyleStatements
         self.isDisabledAttribute = attributes["disabled"].map { $0 != "false" } ?? false
-        self.accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
+        let accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
+        self.accessibilitySpec = accessibilitySpec
+        self.hasBeenDescribed = accessibilitySpec.describesElement
         self.controlState = controlState
         self.interactionStates = interactionStates
         self.rawChildren = children
