@@ -1,0 +1,209 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+import FyreBridge
+import FyreSwiftUI
+import FyreTestSupport
+
+/// Types into the search field of a page, while an engine answers with new values of its attribute.
+@MainActor
+@Suite("Search", .oneAtATime)
+struct SearchTests {
+    @Test("Every key shows up at once and is sent, without an answer", arguments: SearchModifiers.allCases)
+    func sendsEveryKey(modifier: SearchModifiers) async throws {
+        let page = try await SearchPage(modifier)
+        await page.press("a", "b", .delete, .delete)
+        #expect(page.text == "")
+        #expect(await page.sentTexts() == ["a", "ab", "a", ""])
+        await page.close()
+    }
+
+    @Test("An answer to an older key leaves newer typing alone", arguments: SearchModifiers.allCases)
+    func ignoresOlderAnswers(modifier: SearchModifiers) async throws {
+        let page = try await SearchPage(modifier)
+        await page.press("a", "b")
+        await page.answer("a")
+        #expect(page.text == "ab")
+
+        await page.press("c")
+        #expect(page.text == "abc")
+        await page.answer("ab")
+        await page.answer("abc")
+        #expect(page.text == "abc")
+        #expect(await page.sentTexts() == ["a", "ab", "abc"])
+        await page.close()
+    }
+
+    @Test("A text that the user has not typed shows at once", arguments: SearchModifiers.allCases)
+    func showsOtherTexts(modifier: SearchModifiers) async throws {
+        let page = try await SearchPage(modifier)
+        await page.answer("before")
+        #expect(page.text == "before")
+
+        await page.press("a", "b")
+        await page.answer("AB")
+        #expect(page.text == "AB")
+        await page.answer("")
+        #expect(page.text == "")
+        await page.close()
+    }
+
+    @Test("After the user has left the field, it shows the attribute", arguments: SearchModifiers.allCases)
+    func showsAttributeAfterLeaving(modifier: SearchModifiers) async throws {
+        let page = try await SearchPage(modifier)
+        await page.press("a", "b")
+        await page.answer("a")
+        #expect(page.text == "ab")
+
+        page.leave()
+        #expect(await waitUntil { page.text == "a" })
+        await page.answer("ab")
+        #expect(page.text == "ab")
+        await page.close()
+    }
+
+    @Test("An answer to an older key leaves a composition alone", arguments: SearchModifiers.allCases)
+    func keepsComposition(modifier: SearchModifiers) async throws {
+        let page = try await SearchPage(modifier)
+        await page.press("a", "b")
+        await page.compose("か")
+        await page.answer("a")
+        #expect(page.text == "abか")
+        #expect(page.isComposing)
+        await page.close()
+    }
+
+    @Test("Return keeps what the user has typed", arguments: SearchModifiers.allCases)
+    func staysAfterReturn(modifier: SearchModifiers) async throws {
+        let page = try await SearchPage(modifier)
+        await page.press("a", "b", .return)
+        await page.answer("a")
+        #expect(page.text == "ab")
+        await page.answer("AB")
+        #expect(page.text == "AB")
+        await page.close()
+    }
+
+    @Test("A page can still listen for the focus of its search field")
+    func leavesFocusToThePage() async throws {
+        let page = try await SearchPage(.searchable, style: "searchFocused(attr(focused))")
+        #expect(await page.sentTexts(event: "change") == ["true"])
+        await page.press("a")
+        await page.answer("")
+        #expect(await page.sentTexts() == ["a"])
+
+        page.leave()
+        #expect(await waitUntil { page.text == "" })
+        await page.close()
+    }
+}
+
+enum SearchModifiers: String, CaseIterable {
+    case searchable = "searchable(text: attr(query))"
+    case searchableWithTokens = "searchable(text: attr(query), tokens: attr(tokens), token: :token)"
+    case search = "search(text: attr(query))"
+}
+
+/// A page with a search field, in a window. The test plays the engine.
+@MainActor
+private final class SearchPage {
+    private static let listID: FyreNodeID = 2
+    private static let textID: FyreNodeID = 3
+
+    private let host = ProgrammaticMockHost()
+    private let engine: FyreEngine
+    private let session: FyreTabSession
+    private let window: HostedWindow<NavigationStack<NavigationPath, FyreView>>
+    private var changes = 0
+
+    init(_ modifier: SearchModifiers, style: String? = nil) async throws {
+        engine = FyreEngine(host: host)
+        session = try await engine.openTab()
+        let text = FyreSubtreeNode(id: Self.textID, kind: .element, tagName: "Text", children: [
+            FyreSubtreeNode(id: Self.textID + 1, kind: .text, textValue: "0")
+        ])
+        let list = FyreSubtreeNode(
+            id: Self.listID,
+            kind: .element,
+            tagName: "VStack",
+            attributes: ["query": "", "tokens": "[]"],
+            resolvedStyleStatements: [modifier.rawValue] + (style.map { [$0] } ?? []),
+            children: [text]
+        )
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [list]))
+        ])
+        let view = FyreView(session: session)
+        window = HostedWindow(NavigationStack { view }, size: CGSize(width: 500, height: 200))
+        #expect(await waitUntil { self.field != nil })
+        window.window.makeFirstResponder(field)
+        await settle()
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
+    }
+
+    /// The field in the toolbar.
+    private var field: NSSearchField? {
+        var views = [window.window.contentView?.superview].compactMap(\.self)
+        while let view = views.popLast() {
+            if let field = view as? NSSearchField { return field }
+            views += view.subviews
+        }
+        return nil
+    }
+
+    var text: String? { field?.currentEditor()?.string ?? field?.stringValue }
+
+    /// Presses keys, one right after the other.
+    func press(_ keys: KeyEquivalent...) async {
+        for key in keys { window.press(key) }
+        await settle()
+    }
+
+    /// An input method shows what it is composing.
+    func compose(_ text: String) async {
+        let end = NSRange(location: text.utf16.count, length: 0)
+        let atTheCursor = NSRange(location: NSNotFound, length: 0)
+        (field?.currentEditor() as? NSTextView)?.setMarkedText(text, selectedRange: end, replacementRange: atTheCursor)
+        await settle()
+    }
+
+    var isComposing: Bool { (field?.currentEditor() as? NSTextView)?.hasMarkedText() == true }
+
+    func leave() {
+        window.window.makeFirstResponder(nil)
+    }
+
+    /// The page changes its attribute.
+    func answer(_ text: String) async {
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: Self.listID, name: "query", value: text)])
+        await settle()
+    }
+
+    /// Waits until everything that has happened so far shows.
+    private func settle() async {
+        for _ in 0..<2 {
+            changes += 1
+            let text = "\(changes)"
+            host.emitOps(tabID: session.id, ops: [.setText(nodeID: Self.textID + 1, text: text)])
+            #expect(await waitUntil { self.session.geometry.renderedText(for: Self.textID) == text })
+        }
+    }
+
+    /// The values of the events that the client has sent.
+    func sentTexts(event name: String = "input") async -> [String] {
+        session.dispatchCustomEvent(Self.listID, name: "last")
+        let last = FyreInputEvent.customEvent(nodeID: Self.listID, name: "last", detailJSON: nil)
+        #expect(await waitUntil { self.host.recordedInputs.last?.event == last })
+        return host.recordedInputs.compactMap { input in
+            guard case .customEvent(Self.listID, name, let detail?) = input.event else { return nil }
+            let object = try? JSONSerialization.jsonObject(with: Data(detail.utf8)) as? [String: Any]
+            return (object?["value"]).map { $0 as? String ?? ($0 as? Bool == true ? "true" : "false") }
+        }
+    }
+}
+#endif

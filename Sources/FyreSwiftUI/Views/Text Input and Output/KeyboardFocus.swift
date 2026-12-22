@@ -23,6 +23,26 @@ enum KeyboardFocus {
         #endif
     }
 
+    #if !os(tvOS) && !os(watchOS)
+    /// Whether the user is in a search field.
+    static var isInSearchField: Bool {
+        #if os(macOS)
+        editors.contains { $0.delegate is NSSearchField }
+        #else
+        UIResponder.current is UISearchTextField
+        #endif
+    }
+
+    /// Comes when the user leaves a text field. On a Mac, Return sends it too, and the user stays.
+    static var didLeaveField: Notification.Name {
+        #if os(macOS)
+        NSControl.textDidEndEditingNotification
+        #else
+        UITextField.textDidEndEditingNotification
+        #endif
+    }
+    #endif
+
     #if os(macOS)
     /// The text that has the focus in each window.
     private static var editors: [NSTextView] {
