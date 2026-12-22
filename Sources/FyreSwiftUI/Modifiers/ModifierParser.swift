@@ -372,11 +372,11 @@ public final class ModifierParser {
         // One-way `attr(...)` reference support for presentation/search modifiers
         // (e.g. `sheet(isPresented: attr(showSheet), content: :sheet)`,
         // `alert(attr(alertTitle), isPresented: attr(showAlert), actions: :actions)`):
-        // retry keeping top-level untyped `.attr(...)` arguments intact so `NodeAttributeReference(syntax:)`
+        // retry keeping top-level `.attr(...)` arguments intact so `NodeAttributeReference(syntax:)`
         // binds downward reads cleanly while still substituting all other value `.attr(...)` arguments.
         if registry.hasAnyModifier(named: call.name) {
             let attrRefCandidateIndices = call.arguments.indices.filter { idx in
-                if case .attr(_, typeHint: nil, _) = call.arguments[idx].expression {
+                if case .attr = call.arguments[idx].expression {
                     return true
                 }
                 return false
@@ -569,7 +569,7 @@ public final class ModifierParser {
         typeHint: ModifierAttrType?
     ) -> ModifierExpr? {
         switch typeHint {
-        case .string, .url:
+        case .string:
             return .string(rawValue)
 
         case .boolean:

@@ -134,8 +134,10 @@ struct VML2StyleConformanceTests {
 
         // Every ModifierAttrType parses cleanly.
         for attrType in ModifierAttrType.allCases {
-            let expr = try #require(ModifierSyntaxParser.parseExpression("attr(val type(<\(attrType.rawValue)>))"))
-            #expect(expr == .attr(name: "val", typeHint: attrType, fallback: nil))
+            for type in [attrType.rawValue, "<\(attrType.rawValue)>"] {
+                let expr = try #require(ModifierSyntaxParser.parseExpression("attr(val type(\(type)))"))
+                #expect(expr == .attr(name: "val", typeHint: attrType, fallback: nil))
+            }
         }
 
         // Invalid type hint emits FYRE-MOD-004 and skips the bad call while allowing following modifiers to recover.
@@ -149,12 +151,14 @@ struct VML2StyleConformanceTests {
         #expect(emptyAttr.calls.isEmpty)
         #expect(emptyAttr.issues.contains { $0.code == "FYRE-MOD-004" })
 
-        let missingAngle = ModifierSyntaxParser.parseChains(from: "padding(attr(x type(length)))")
-        #expect(missingAngle.calls.isEmpty)
-        #expect(missingAngle.issues.contains { $0.code == "FYRE-MOD-004" })
+        for type in ["<length", "length>", "", "url"] {
+            let malformed = ModifierSyntaxParser.parseChains(from: "padding(attr(x type(\(type))))")
+            #expect(malformed.calls.isEmpty, "\(type)")
+            #expect(malformed.issues.contains { $0.code == "FYRE-MOD-004" }, "\(type)")
+        }
     }
 
-    @Test("attr() resolves every ModifierAttrType (<string>, <number>, <integer>, <length>, <angle>, <color>, <url>, <boolean>)")
+    @Test("attr() resolves every ModifierAttrType (<string>, <number>, <integer>, <length>, <angle>, <color>, <boolean>)")
     func attrResolvesAllTypeHints() throws {
         let parser = makeParser()
         let node = makeNode(attributes: [
@@ -170,7 +174,6 @@ struct VML2StyleConformanceTests {
             "rgbColor": "rgb(0, 128, 255)",
             "hslColor": "hsl(120, 100%, 50%)",
             "namedColor": "blue",
-            "docURL": "https://example.com/guide",
             "isOffTrue": "true",
             "isOffOne": "1",
             "isOffZero": "0",
@@ -247,16 +250,6 @@ struct VML2StyleConformanceTests {
             #expect(!colorParsed.hasIssues, "Unexpected issues for \(attrName): \(colorParsed.issues)")
             #expect(colorParsed.modifiers.first?.viewModifier?.modifier is ForegroundStyleModifier)
         }
-
-        // <url>
-        let urlParsed = parser.parse("navigationDocument(attr(docURL type(<url>)))", resolvingAttributesOf: node)
-        #expect(!urlParsed.hasIssues, "Unexpected issues: \(urlParsed.issues)")
-        let docMod = try #require(urlParsed.modifiers.first?.viewModifier?.modifier as? NavigationDocumentModifier)
-        guard case .navigationDocument(let resolvedURL) = docMod else {
-            Issue.record("Expected navigationDocument(URL), got \(docMod)")
-            return
-        }
-        #expect(resolvedURL.absoluteString == "https://example.com/guide")
 
         // <boolean> ("true", "1", "0")
         for (attrName, expected) in [("isOffTrue", true), ("isOffOne", true), ("isOffZero", false)] {
