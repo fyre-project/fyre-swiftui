@@ -486,9 +486,16 @@ public final class FyreTabSession: Identifiable {
             candidateOutgoing = (key: outgoingKey, snapshot: previousRoot.frozenSnapshot())
         }
 
+        let shrunkElements: [FyreNode] = commit.ops.compactMap { op in
+            guard case let .removeNode(nodeID) = op else { return nil }
+            return store.node(for: nodeID)?.enclosingElementWithoutView
+        }
         let result = store.apply(commit)
         switch result {
         case .applied:
+            for node in shrunkElements where store.node(for: node.id) === node {
+                measureElementWithoutView(node, zOrderBase: node.lastReportedZOrderBase)
+            }
             if isFreshReset {
                 triggeredFontFaceDescriptors.removeAll(keepingCapacity: true)
                 lastHoverStateByNode.removeAll(keepingCapacity: true)
@@ -1363,7 +1370,32 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
+    /// Measures the elements without a view of their own around those that have moved.
+    private func measureElementsWithoutView() {
+        var elements: [FyreNodeID: (node: FyreNode, zOrderBase: Int)] = [:]
+        for update in pendingGeometryUpdates.values {
+            guard let element = store.node(for: update.nodeID)?.enclosingElementWithoutView else { continue }
+            elements[element.id] = (element, update.zOrderBase)
+        }
+        for (node, zOrderBase) in elements.values {
+            measureElementWithoutView(node, zOrderBase: zOrderBase)
+        }
+    }
+
+    private func measureElementWithoutView(_ node: FyreNode, zOrderBase: Int) {
+        let frame = node.frameAroundChildren
+        guard let latest = frame ?? node.lastReportedFrame else { return }
+        enqueueGeometryUpdate(
+            node: node,
+            frame: latest,
+            isRendered: frame != nil,
+            zOrderBase: zOrderBase,
+            renderedText: nil
+        )
+    }
+
     private func flushPendingGeometryUpdates() {
+        if !isInvalidated { measureElementsWithoutView() }
         geometryFlushPending = false
         guard !isInvalidated else {
             pendingGeometryUpdates.removeAll(keepingCapacity: false)

@@ -81,7 +81,6 @@ struct ViewIdentityTests {
         ("aria-label", "Name", "Full name"),
         ("aria-description", "As in your passport", "As on your card"),
         ("aria-hidden", "true", "false"),
-        ("aria-disabled", "true", "false"),
         ("aria-selected", "true", "false"),
         ("aria-expanded", "true", "false"),
         ("aria-checked", "true", "mixed"),
@@ -96,6 +95,16 @@ struct ViewIdentityTests {
         for value in [first, second, nil] {
             await page.set(name, to: value)
             #expect(page.losses.isEmpty, "After \(value ?? "no value")")
+        }
+        await page.close()
+    }
+
+    @Test("aria-disabled only takes away the keyboard, as in an app")
+    func keepsFieldWhenDisabled() async throws {
+        let page = try await Page()
+        for value in ["true", "false", nil] {
+            await page.set("aria-disabled", to: value)
+            #expect(page.losses == ["cursor", "keyboard"], "After \(value ?? "no value")")
         }
         await page.close()
     }

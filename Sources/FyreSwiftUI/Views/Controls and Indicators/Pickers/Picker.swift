@@ -205,6 +205,12 @@ struct Picker: View {
                     let disambiguatedOptions = FyreNode.disambiguatedChildren(options)
                     let disambiguatedHeader = FyreNode.disambiguatedChildren(header)
                     let disambiguatedFooter = FyreNode.disambiguatedChildren(footer)
+                    // On the section itself, SwiftUI would give its label to every option.
+                    let headerAttributes = FyreAccessibilityBridgeModifier(
+                        node: sectionNode,
+                        isFrozenSnapshot: isFrozenSnapshot,
+                        isStructuralContainer: true
+                    )
 
                     SwiftUI.Group {
                         if !disambiguatedHeader.isEmpty && !disambiguatedFooter.isEmpty {
@@ -215,6 +221,7 @@ struct Picker: View {
                             } header: {
                                 ForEach(disambiguatedHeader) { childItem in
                                     NodeView(node: childItem.node)
+                                        .modifier(headerAttributes)
                                 }
                             } footer: {
                                 ForEach(disambiguatedFooter) { childItem in
@@ -229,6 +236,7 @@ struct Picker: View {
                             } header: {
                                 ForEach(disambiguatedHeader) { childItem in
                                     NodeView(node: childItem.node)
+                                        .modifier(headerAttributes)
                                 }
                             }
                         } else if !disambiguatedFooter.isEmpty {
@@ -249,7 +257,8 @@ struct Picker: View {
                             }
                         }
                     }
-                    .modifier(FyreUnwrappedElementModifier(node: sectionNode))
+                    .modifier(FyreUnwrappedElementModifier(node: sectionNode, appliesAttributes: false))
+                    .disabled(sectionNode.isDisabled)
                 }
             }
         } label: {

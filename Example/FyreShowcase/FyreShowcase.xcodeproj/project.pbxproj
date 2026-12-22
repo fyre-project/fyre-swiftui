@@ -27,6 +27,7 @@
 		4313B8A2DCBBFFC4A2BA5263 /* SheetsAndDialogsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9058091ED80D434FF048FD15 /* SheetsAndDialogsUITests.swift */; };
 		4672AFF43484B6C91CA9581F /* OneAtATimeTrait.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A61A938FDC65E4008386D67 /* OneAtATimeTrait.swift */; };
 		5114CE747939ED414162043C /* FyreSwiftUI in Frameworks */ = {isa = PBXBuildFile; productRef = C20845219DDD97494A638AF0 /* FyreSwiftUI */; };
+		597AA22709439B1A92C12994 /* AccessibilityElement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064186184A01A66208E245BB /* AccessibilityElement.swift */; };
 		5CFF3326ED642D1EFF05E07F /* NavigationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AF3E4C04EBA13422FDCFD4A /* NavigationUITests.swift */; };
 		63454C49F17D1406F7689981 /* TextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53CC7589A8432D14A0BA4EE6 /* TextTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		68F480D10178AAA5F5A81AAE /* FormsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3614F0B6D7388E00096E4FFE /* FormsUITests.swift */; };
@@ -56,6 +57,7 @@
 		BFF0A06AF5B9B209E054112C /* ButtonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1095A4132985D6DB2BCD81E /* ButtonTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		C3574458DE513481CFF267B4 /* MenuUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EC1CAE380312EF6E12F083 /* MenuUITests.swift */; };
 		C693C61AFBF80CED26A5A1AD /* FyreBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 1DCFE9415EF7B5D16D04BEA7 /* FyreBridge */; };
+		C7E41BFE4512762CB0E2FBB6 /* AccessibilityElement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064186184A01A66208E245BB /* AccessibilityElement.swift */; };
 		CAD6B2FBBE423492CA2F9B74 /* FyreSwiftUI in Frameworks */ = {isa = PBXBuildFile; productRef = 6AD3B5BC796F9D66941E93C7 /* FyreSwiftUI */; };
 		DA7B9A765D60422A7A217DBE /* ShowcaseUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = D020E09FAB782FC73318D730 /* ShowcaseUITestCase.swift */; };
 		DBF46D4B87F2AB654FCE19B1 /* WaitUntil.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD91647E27679B51DE836D26 /* WaitUntil.swift */; };
@@ -98,6 +100,7 @@
 
 /* Begin PBXFileReference section */
 		046A859B11B2F227B0596B1A /* Drawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drawing.swift; sourceTree = "<group>"; };
+		064186184A01A66208E245BB /* AccessibilityElement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityElement.swift; sourceTree = "<group>"; };
 		0DF1D7308FD23EB6D74C9CEE /* FyreShowcaseWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FyreShowcaseWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0E61753959883089B3A1EEB8 /* BackgroundApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundApp.swift; sourceTree = "<group>"; };
 		11AF5924D118F186B622AD05 /* DrawingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawingTests.swift; sourceTree = "<group>"; };
@@ -279,6 +282,7 @@
 		B7BDFD979E2BA77357F837AF /* FyreTestSupport */ = {
 			isa = PBXGroup;
 			children = (
+				064186184A01A66208E245BB /* AccessibilityElement.swift */,
 				0E61753959883089B3A1EEB8 /* BackgroundApp.swift */,
 				7E5A14F33CBA8D1DA9F96D3F /* CallingPage.swift */,
 				204146568CB0FCFEB7F04EFE /* CaptureDiagnostics.swift */,
@@ -502,6 +506,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				597AA22709439B1A92C12994 /* AccessibilityElement.swift in Sources */,
 				0AD952323F6CD1207C373DFD /* BackgroundApp.swift in Sources */,
 				BFF0A06AF5B9B209E054112C /* ButtonTests.swift in Sources */,
 				42C984DCA7AF53D46AD1412B /* CallingPage.swift in Sources */,
@@ -567,6 +572,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C7E41BFE4512762CB0E2FBB6 /* AccessibilityElement.swift in Sources */,
 				A3243748ED88C1AC1862B20A /* BackgroundApp.swift in Sources */,
 				E08165C06818C7A364A75EC2 /* CallingPage.swift in Sources */,
 				9CFE560ADECAF6585F134F89 /* CaptureDiagnostics.swift in Sources */,

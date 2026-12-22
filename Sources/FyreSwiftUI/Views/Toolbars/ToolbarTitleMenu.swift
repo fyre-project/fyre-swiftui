@@ -12,7 +12,8 @@ struct ToolbarTitleMenu: CustomizableToolbarContent {
     var body: some CustomizableToolbarContent {
         SwiftUI.ToolbarTitleMenu {
             node.childrenViews()
-                .modifier(FyreUnwrappedElementModifier(node: node))
+                .modifier(FyreUnwrappedElementModifier(node: node, appliesAttributes: false))
+                .disabled(node.isDisabled)
         }
     }
 }

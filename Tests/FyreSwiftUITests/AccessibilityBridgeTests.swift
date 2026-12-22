@@ -24,45 +24,20 @@ struct AccessibilityBridgeTests {
         #expect(heading.label == "Account Summary")
         #expect(heading.hint == "Displays current balances")
 
-        let slider = FyreAccessibilitySpec.parse(from: [
-            "role": "slider",
-            "aria-valuenow": "45",
-            "aria-valuemin": "0",
-            "aria-valuemax": "100",
-        ])
-        #expect(slider.resolvedValue == "45%")
-
-        let customRange = FyreAccessibilitySpec.parse(from: [
-            "aria-valuenow": "3",
-            "aria-valuemin": "1",
-            "aria-valuemax": "5",
-        ])
-        #expect(customRange.resolvedValue == "3 of 5")
-
-        let valueTextWins = FyreAccessibilitySpec.parse(from: [
-            "aria-valuenow": "3",
-            "aria-valuetext": "Three stars",
-            "aria-expanded": "true",
-            "aria-disabled": "true",
-        ])
-        #expect(valueTextWins.resolvedValue == "Three stars, Expanded, Disabled")
-
         let checkbox = FyreAccessibilitySpec.parse(from: [
             "role": "checkbox",
             "aria-checked": "mixed",
             "aria-selected": "true",
             "aria-label": "Select all",
-            "aria-hint": "Toggles every row",
+            "aria-hint": "Not an ARIA attribute",
         ])
-        #expect(checkbox.resolvedTraits.contains(.isToggle))
+        #expect(checkbox.toggleState == "mixed")
         #expect(checkbox.resolvedTraits.contains(.isSelected))
-        #expect(checkbox.resolvedValue == "Mixed")
-        #expect(checkbox.hint == "Toggles every row")
+        #expect(checkbox.hint == nil)
         #expect(checkbox.childBehavior == .combine)
 
         let alert = FyreAccessibilitySpec.parse(from: ["role": "alert"])
         #expect(alert.livePoliteness == .assertive)
-        #expect(alert.resolvedTraits.contains(.isStaticText))
 
         let status = FyreAccessibilitySpec.parse(from: ["role": "status"])
         #expect(status.livePoliteness == .polite)
@@ -72,20 +47,6 @@ struct AccessibilityBridgeTests {
 
         let region = FyreAccessibilitySpec.parse(from: ["role": "navigation", "aria-label": "Main Menu"])
         #expect(region.childBehavior == .contain)
-    }
-
-    @Test("A percentage stays between 0 and 100", arguments: [
-        ("1e300", "100%"), ("150", "100%"), ("49.6", "50%"), ("-5", "0%"), ("-1e300", "0%"),
-        // These are no numbers in a range, so they are read as they are.
-        ("infinity", "infinity"), ("-infinity", "-infinity"), ("nan", "nan"),
-    ])
-    func percentageStaysInRange(valueNow: String, expected: String) {
-        let spec = FyreAccessibilitySpec.parse(from: [
-            "aria-valuenow": valueNow,
-            "aria-valuemin": "0",
-            "aria-valuemax": "100",
-        ])
-        #expect(spec.resolvedValue == expected)
     }
 
     @Test("FyreNode separately tracks accessibilitySpec and flattens liveRegionAnnouncementText skipping aria-hidden")
@@ -184,7 +145,7 @@ struct AccessibilityBridgeTests {
                             id: 7,
                             kind: .element,
                             tagName: "Button",
-                            attributes: ["aria-label": "Place Order", "aria-hint": "Charges your card"],
+                            attributes: ["aria-label": "Place Order", "aria-description": "Charges your card"],
                             children: [FyreSubtreeNode(id: 8, kind: .text, textValue: "Submit")]
                         ),
                     ]

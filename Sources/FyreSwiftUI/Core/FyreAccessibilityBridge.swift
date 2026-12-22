@@ -36,6 +36,9 @@ public enum FyreAccessibilityChildBehavior: Sendable, Equatable {
 public struct FyreAccessibilitySpec: Sendable, Equatable {
     public static let empty = FyreAccessibilitySpec()
 
+    /// `role` is no ARIA attribute on a button or a tab, and tells nothing new about the others.
+    private static let elementsWithOwnRole: Set<String> = ["Button", "Tab", "Toggle", "Slider"]
+
     public let role: String?
     public let label: String?
     public let hint: String?
@@ -84,14 +87,16 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
     }
 
     /// Parses WAI-ARIA and semantic accessibility attributes from a node's attribute map.
-    public static func parse(from attributes: [String: String]) -> FyreAccessibilitySpec {
+    public static func parse(from attributes: [String: String], tagName: String = "") -> FyreAccessibilitySpec {
         guard !attributes.isEmpty else { return .empty }
 
-        let role = normalizedNonEmpty(attributes["role"])?.lowercased()
         let label = normalizedNonEmpty(attributes["aria-label"])
-        let hint = normalizedNonEmpty(attributes["aria-hint"])
-            ?? normalizedNonEmpty(attributes["aria-description"])
-        let hidden = parseAriaBool(attributes["aria-hidden"])
+        // SwiftUI would give the label of a toolbar group to every item in it.
+        let role = elementsWithOwnRole.contains(tagName) ? nil : normalizedNonEmpty(attributes["role"])?.lowercased()
+            ?? (tagName == "ToolbarItemGroup" && label != nil ? "group" : nil)
+        let hint = normalizedNonEmpty(attributes["aria-description"])
+        let isDecoration = ["none", "presentation"].contains(role) && ["Image", "AsyncImage"].contains(tagName)
+        let hidden = parseAriaBool(attributes["aria-hidden"]) ?? (isDecoration ? true : nil)
         let checked = normalizedNonEmpty(attributes["aria-checked"])?.lowercased()
         let selected = parseAriaBool(attributes["aria-selected"])
         let expanded = parseAriaBool(attributes["aria-expanded"])
@@ -166,6 +171,11 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
         )
     }
 
+    /// What the other views of an element have to know when its first one has the rest, such as the cells of a row.
+    var forOtherParts: FyreAccessibilitySpec {
+        FyreAccessibilitySpec(hidden: hidden, disabled: disabled)
+    }
+
     /// Whether any ARIA or semantic accessibility attribute is specified.
     public var hasExplicitSemantics: Bool {
         self != .empty
@@ -187,14 +197,8 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
             traits.formUnion(.isSearchField)
         case "tablist":
             traits.formUnion(.isTabBar)
-        case "summary":
-            traits.formUnion(.isSummaryElement)
-        case "text", "status", "note", "alert", "log":
-            traits.formUnion(.isStaticText)
-        case "dialog", "alertdialog", "modal":
+        case "dialog", "alertdialog":
             traits.formUnion(.isModal)
-        case "switch", "checkbox", "radio", "toggle":
-            traits.formUnion(.isToggle)
         case "progressbar", "timer", "marquee":
             traits.formUnion(.updatesFrequently)
         default:
@@ -226,58 +230,46 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
         switch role {
         case "group", "region", "form", "navigation", "main", "banner",
              "contentinfo", "complementary", "list", "listitem", "toolbar",
-             "tablist", "dialog", "alertdialog", "menu":
+             "tablist", "tabpanel", "search", "dialog", "alertdialog", "menu":
             return .contain
-        case "button", "link", "tab", "checkbox", "switch", "radio", "menuitem", "img", "image":
-            return label != nil ? .combine : .inherit
+        case "button", "link", "tab", "checkbox", "switch", "radio", "menuitem", "img", "image",
+             "slider", "progressbar":
+            return .combine
         default:
             return .inherit
         }
     }
 
-    /// Human-readable accessibility value synthesized from `aria-valuetext`, `aria-valuenow/min/max`,
-    /// `aria-checked`, `aria-expanded`, and `aria-disabled`.
-    public var resolvedValue: String? {
-        var components: [String] = []
+    /// The state of a checkbox, a switch or a radio button: `true`, `false` or `mixed`.
+    var toggleState: String? {
+        guard ["checkbox", "switch", "radio"].contains(role) else { return nil }
+        return ["true", "mixed"].contains(checked) ? checked : "false"
+    }
 
-        if let valueText {
-            components.append(valueText)
-        } else if let valueNow {
-            if let now = Double(valueNow), now.isFinite,
-               let minRaw = valueMin, let minVal = Double(minRaw), minVal.isFinite,
-               let maxRaw = valueMax, let maxVal = Double(maxRaw), maxVal.isFinite,
-               maxVal > minVal
-            {
-                if minVal == 0 && maxVal == 100 {
-                    let percent = min(max(now, minVal), maxVal).rounded()
-                    components.append("\(Int(percent))%")
-                } else {
-                    components.append("\(valueNow) of \(maxRaw)")
-                }
-            } else {
-                components.append(valueNow)
-            }
+    /// Where `aria-valuenow` lies between `aria-valuemin` and `aria-valuemax`, from 0 to 1.
+    var valueFraction: Double? {
+        let numbers = [valueNow, valueMin, valueMax].compactMap { $0.flatMap(Double.init) }.filter(\.isFinite)
+        guard numbers.count == 3, numbers[1] < numbers[2] else { return nil }
+        let now = min(max(numbers[0], numbers[1]), numbers[2])
+        let fraction = (now - numbers[1]) / (numbers[2] - numbers[1])
+        return fraction.isFinite ? fraction : nil
+    }
+
+    /// What VoiceOver says for `aria-valuetext`, `aria-valuenow` and `aria-expanded`, in the language of the user.
+    var resolvedValue: LocalizedStringResource? {
+        let range: LocalizedStringResource? = if let valueText {
+            "\(valueText)"
+        } else if let valueFraction {
+            "\(valueFraction, format: .percent.precision(.fractionLength(0)))"
+        } else {
+            valueNow.map { "\($0)" }
         }
-
-        if let checked {
-            switch checked {
-            case "true": components.append("Checked")
-            case "false": components.append("Unchecked")
-            case "mixed": components.append("Mixed")
-            default: break
-            }
-        }
-
-        if let expanded {
-            components.append(expanded ? "Expanded" : "Collapsed")
-        }
-
-        if disabled == true {
-            components.append("Disabled")
-        }
-
-        guard !components.isEmpty else { return nil }
-        return components.joined(separator: ", ")
+        guard let expanded else { return range }
+        let bundle = LocalizedStringResource.BundleDescription.atURL(Bundle.module.bundleURL)
+        let state = expanded
+            ? LocalizedStringResource("Expanded", bundle: bundle)
+            : LocalizedStringResource("Collapsed", bundle: bundle)
+        return range.map { "\($0), \(state)" } ?? state
     }
 
     private static func normalizedNonEmpty(_ raw: String?) -> String? {
@@ -380,6 +372,8 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     let node: FyreNode
     let isFrozenSnapshot: Bool
     let isStructuralContainer: Bool
+    /// Whether this is the first of the views that an element consists of. Only that one has its label.
+    var isFirstPart = true
 
     @Environment(\.fyreAccessibilityFocus) private var accessibilityFocus
 
@@ -391,7 +385,13 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let spec = node.accessibilitySpec
+        let spec = isFirstPart ? node.accessibilitySpec : node.accessibilitySpec.forOtherParts
+        // An element that joins its children does not know that they are disabled.
+        semantics(of: content, spec: spec).disabled(node.isDisabled)
+    }
+
+    @ViewBuilder
+    private func semantics(of content: Content, spec: FyreAccessibilitySpec) -> some View {
         let base = applySemantics(to: content, spec: spec)
         let focused = applyVoiceOverFocus(to: base)
         applyLiveRegion(to: focused, spec: spec)
@@ -400,31 +400,35 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     @ViewBuilder
     private func applySemantics(to content: Content, spec: FyreAccessibilitySpec) -> some View {
         if spec.hasExplicitSemantics || keepsState {
-            applyChildBehavior(to: content, behavior: spec.childBehavior)
-                .modifier(Self.attributes(for: spec))
+            applyChildBehavior(to: content, spec: spec)
+                .modifier(attributes(for: spec))
         } else {
             content
         }
     }
 
     @ViewBuilder
-    private func applyChildBehavior<V: View>(to view: V, behavior: FyreAccessibilityChildBehavior) -> some View {
-        switch behavior {
+    private func applyChildBehavior<V: View>(to view: V, spec: FyreAccessibilitySpec) -> some View {
+        switch spec.childBehavior {
         case .inherit:
             view
         case .contain:
             view.accessibilityElement(children: .contain)
         case .combine:
-            view.accessibilityElement(children: .combine)
+            view
+                .overlay { NativeState(spec: spec) }
+                .accessibilityElement(children: .combine)
         }
     }
 
     /// All attributes in one modifier. So its type stays the same when one of them comes or goes.
-    private static func attributes(for spec: FyreAccessibilitySpec) -> AccessibilityAttachmentModifier {
+    private func attributes(for spec: FyreAccessibilitySpec) -> AccessibilityAttachmentModifier {
         var view = SwiftUI.EmptyView().accessibilityAddTraits(spec.resolvedTraits)
         if let label = spec.label { view = view.accessibilityLabel(SwiftUI.Text(verbatim: label)) }
         if let hint = spec.hint { view = view.accessibilityHint(SwiftUI.Text(verbatim: hint)) }
-        if let value = spec.resolvedValue { view = view.accessibilityValue(SwiftUI.Text(verbatim: value)) }
+        if let value = spec.resolvedValue, spec.expanded == nil || !node.showsValueOfControl {
+            view = view.accessibilityValue(SwiftUI.Text(value))
+        }
         if let level = spec.resolvedHeadingLevel { view = view.accessibilityHeading(level) }
         if let hidden = spec.hidden { view = view.accessibilityHidden(hidden) }
         return view.modifier
@@ -470,6 +474,36 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
                 }
         } else {
             view
+        }
+    }
+}
+
+/// Tells VoiceOver the state of an element as a control of SwiftUI does. Nobody can see or use it: the element that
+/// joins it with its other children is the one that people use.
+private struct NativeState: View {
+    let spec: FyreAccessibilitySpec
+
+    var body: some View {
+        if let state = spec.toggleState {
+            SwiftUI.Color.clear
+                .allowsHitTesting(false)
+                .accessibilityRepresentation {
+                    let sources = Binding.constant([state != "false", state == "true"])
+                    let toggle = SwiftUI.Toggle("", sources: sources, isOn: \.self).labelsHidden().disabled(true)
+                    #if os(macOS)
+                    if spec.role == "switch" {
+                        toggle.toggleStyle(.button)
+                    } else {
+                        toggle.toggleStyle(.checkbox)
+                    }
+                    #else
+                    toggle.toggleStyle(.switch)
+                    #endif
+                }
+        } else if spec.role == "progressbar", let fraction = spec.valueFraction {
+            SwiftUI.Color.clear
+                .allowsHitTesting(false)
+                .accessibilityRepresentation { SwiftUI.ProgressView(value: fraction) }
         }
     }
 }
