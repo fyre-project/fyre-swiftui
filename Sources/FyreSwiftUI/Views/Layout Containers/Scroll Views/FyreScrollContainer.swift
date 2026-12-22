@@ -8,6 +8,7 @@ struct FyreScrollContainer: ViewModifier {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreFormScrolls) private var formScrolls
 
     @State private var position = ScrollPosition()
     /// Repeats the last scroll. The next command stops it.
@@ -39,6 +40,10 @@ struct FyreScrollContainer: ViewModifier {
 
     private func report(_ metrics: FyreScrollMetrics) {
         guard let liveSession, liveSession.store.node(for: node.id) === node else { return }
+        // For a form that does not scroll, SwiftUI reports the position of a scroll view inside it.
+        if node.tagName == "Form", !formScrolls, node.children.contains(where: { !$0.outermostScrollContainers.isEmpty }) {
+            return
+        }
         liveSession.geometry.updateScroll(node.id, metrics: metrics)
         liveSession.notifyLayoutUpdated()
     }
