@@ -1,0 +1,118 @@
+import SwiftUI
+import Testing
+import FyreTestSupport
+
+@MainActor
+@Suite("Grids", .oneAtATime)
+struct GridTests {
+    @Test func grid() async throws {
+        try await expectMatch("""
+        <Grid>
+            <GridRow alignment="top">
+                <Text>Row 1</Text>
+                <Rectangle />
+            </GridRow>
+            <Divider />
+            <GridRow>
+                <Text>Row 2</Text>
+                <Rectangle />
+                <Rectangle />
+            </GridRow>
+            <Divider />
+            <GridRow alignment="bottom">
+                <Text>Row 3</Text>
+                <Rectangle />
+                <Rectangle />
+                <Rectangle />
+            </GridRow>
+        </Grid>
+        """) {
+            Grid {
+                GridRow(alignment: .top) {
+                    Text("Row 1")
+                    Rectangle()
+                }
+                Divider()
+                GridRow {
+                    Text("Row 2")
+                    Rectangle()
+                    Rectangle()
+                }
+                Divider()
+                GridRow(alignment: .bottom) {
+                    Text("Row 3")
+                    Rectangle()
+                    Rectangle()
+                    Rectangle()
+                }
+            }
+        }
+    }
+
+    /// The same four tracks for a page and for SwiftUI: a fixed one, two flexible ones and an adaptive one.
+    private static let tracks = """
+    [{"size":{"fixed":30},"alignment":"topLeading","spacing":3},\
+    {"size":{"flexible":{"minimum":5,"maximum":100}},"alignment":"center","spacing":2},\
+    {"size":"flexible","alignment":"bottomTrailing"},\
+    {"size":{"adaptive":{"minimum":10}}}]
+    """
+
+    private static let gridItems = [
+        GridItem(.fixed(30), spacing: 3, alignment: .topLeading),
+        GridItem(.flexible(minimum: 5, maximum: 100), spacing: 2, alignment: .center),
+        GridItem(.flexible(), alignment: .bottomTrailing),
+        GridItem(.adaptive(minimum: 10)),
+    ]
+
+    @Test func lazyVGrid() async throws {
+        try await expectMatch("""
+        <LazyVGrid columns='\(Self.tracks)'>
+            <Rectangle /><Rectangle /><Rectangle /><Rectangle /><Rectangle /><Rectangle />
+        </LazyVGrid>
+        """) {
+            LazyVGrid(columns: Self.gridItems) {
+                Rectangle()
+                Rectangle()
+                Rectangle()
+                Rectangle()
+                Rectangle()
+                Rectangle()
+            }
+        }
+    }
+
+    @Test func columnsWithoutSpace() async throws {
+        try await withKnownIssue("Every 0 and 1 in a column is taken for false or true, and ignored (#GRID)") {
+            try await expectMatch("""
+            <LazyVGrid columns='[{"size":{"fixed":20},"spacing":0},{"size":{"fixed":20},"spacing":1},{"size":"flexible"}]'>
+                <Rectangle /><Rectangle /><Rectangle />
+            </LazyVGrid>
+            """) {
+                LazyVGrid(columns: [
+                    GridItem(.fixed(20), spacing: 0), GridItem(.fixed(20), spacing: 1), GridItem(.flexible()),
+                ]) {
+                    Rectangle()
+                    Rectangle()
+                    Rectangle()
+                }
+            }
+        }
+    }
+
+    @Test func lazyHGrid() async throws {
+        try await expectMatch("""
+        <LazyHGrid rows='\(Self.tracks)'>
+            <Rectangle /><Rectangle /><Rectangle /><Rectangle /><Rectangle /><Rectangle />
+        </LazyHGrid>
+        """) {
+            LazyHGrid(rows: Self.gridItems) {
+                Rectangle()
+                Rectangle()
+                Rectangle()
+                Rectangle()
+                Rectangle()
+                Rectangle()
+            }
+        }
+    }
+}

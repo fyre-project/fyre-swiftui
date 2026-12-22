@@ -14,7 +14,7 @@ public final class HostedWindow<Content: View> {
     /// Whether SwiftUI has shown the view.
     public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
-    public init(_ rootView: Content, size: CGSize) {
+    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -29,6 +29,7 @@ public final class HostedWindow<Content: View> {
             defer: false
         )
         window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         window.contentView = hosting
         window.makeKeyAndOrderFront(nil)
         layout()
@@ -38,6 +39,14 @@ public final class HostedWindow<Content: View> {
     public func layout() {
         hosting.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
+    }
+
+    /// What the window shows now, without its title bar.
+    public func draw() -> Drawing? {
+        layout()
+        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return nil }
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        return bitmap.cgImage.flatMap(Drawing.init)
     }
 
     /// Clicks the middle of `frame`, measured from the top left corner of the window's content.
@@ -93,12 +102,13 @@ public final class HostedWindow<Content: View> {
     /// Whether SwiftUI has shown the view.
     public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
-    public init(_ rootView: Content, size: CGSize) {
+    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
         hosting = UIHostingController(rootView: HostedRoot(content: rootView))
         let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
         window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
         window.frame = CGRect(origin: .zero, size: size)
+        window.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
         window.rootViewController = hosting
         window.makeKeyAndVisible()
         layout()
@@ -109,6 +119,15 @@ public final class HostedWindow<Content: View> {
         hosting.view.frame = window.bounds
         hosting.view.setNeedsLayout()
         hosting.view.layoutIfNeeded()
+    }
+
+    /// What the window shows now.
+    public func draw() -> Drawing? {
+        layout()
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { context in
+            window.layer.render(in: context.cgContext)
+        }
+        return image.cgImage.flatMap(Drawing.init)
     }
 
     public func close() {

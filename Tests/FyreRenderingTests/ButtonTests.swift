@@ -1,0 +1,103 @@
+import SwiftUI
+import Testing
+import FyreTestSupport
+
+@MainActor
+@Suite("Buttons, links and menus", .oneAtATime)
+struct ButtonTests {
+    @Test func button() async throws {
+        try await expectMatch("<Button>Click Me</Button>") {
+            Button("Click Me") {}
+        }
+    }
+
+    @Test func buttonWithSeveralViews() async throws {
+        try await expectMatch("""
+        <Button>
+            <HStack>
+                <Image systemName="circle.fill" />
+                <Text>Tap Here</Text>
+            </HStack>
+        </Button>
+        """) {
+            Button {} label: {
+                HStack {
+                    Image(systemName: "circle.fill")
+                    Text("Tap Here")
+                }
+            }
+        }
+    }
+
+    @Test func disabledButton() async throws {
+        try await expectMatch(#"<Button disabled="true">Click Me</Button>"#) {
+            Button("Click Me") {}.disabled(true)
+        }
+    }
+
+    @Test func destructiveButton() async throws {
+        try await expectMatch(#"<Button role="destructive" style="buttonStyle(.borderedProminent)">Delete</Button>"#) {
+            Button("Delete", role: .destructive) {}.buttonStyle(.borderedProminent)
+        }
+    }
+
+    @Test func renameButton() async throws {
+        try await withKnownIssue("<RenameButton> does not exist (#71)") {
+            try await expectMatch("<RenameButton />") {
+                RenameButton()
+            }
+        }
+    }
+
+    @Test func link() async throws {
+        try await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
+            try await expectMatch(#"<Link destination="https://apple.com">Hello, world!</Link>"#) {
+                Link("Hello, world!", destination: URL(string: "https://apple.com")!)
+            }
+        }
+    }
+
+    @Test func linkWithSeveralViews() async throws {
+        try await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
+            try await expectMatch("""
+            <Link destination="https://apple.com">
+                <HStack>
+                    <Image systemName="link" />
+                    <Text>Click the link</Text>
+                </HStack>
+            </Link>
+            """) {
+                Link(destination: URL(string: "https://apple.com")!) {
+                    HStack {
+                        Image(systemName: "link")
+                        Text("Click the link")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test(arguments: [
+        """
+        <Menu>
+            <Text template="label">Open Menu</Text>
+            <Text template="content">Menu Content</Text>
+        </Menu>
+        """,
+        """
+        <Menu>
+            <Text template="label">Open Menu</Text>
+            <Text>Menu Content</Text>
+        </Menu>
+        """,
+    ])
+    func menu(vml: String) async throws {
+        try await expectMatch(vml) {
+            Menu {
+                Text("Menu Content")
+            } label: {
+                Text("Open Menu")
+            }
+        }
+    }
+}
