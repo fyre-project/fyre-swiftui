@@ -34,6 +34,7 @@ struct TestSupportTests {
 
     @Test("Processor time leaves out the time a thread spends waiting")
     func processorTimeIgnoresWaiting() {
+        // swiftlint:disable:next fixed_wait
         let idle = processorTime { Thread.sleep(forTimeInterval: 0.2) }
         #expect(idle < .milliseconds(100))
 

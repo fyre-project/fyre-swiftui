@@ -14,9 +14,9 @@ enum ResizableModifier: RuntimeImageModifier {
     case resizable1(capInsets: EdgeInsets)
     case resizable2(resizingMode: Image.ResizingMode)
     case resizable3(capInsets: EdgeInsets, resizingMode: Image.ResizingMode)
-    
+
     static let baseName = "resizable"
-    
+
     init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["capInsets", "resizingMode"], maxUnlabeled: 0, modifier: "ResizableModifier")
         let args = syntax.arguments
@@ -70,7 +70,7 @@ enum ResizableModifier: RuntimeImageModifier {
             throw ModifierParseError.noMatchingVariant(modifier: "ResizableModifier", errors: [])
         }
     }
-    
+
     func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
         switch self {
         case .resizable0:

@@ -1054,8 +1054,8 @@ struct VSSEngineTests {
         let ok = try #require(findByID("ok", in: root))
 
         #expect(res.statementsByNodeID[ok.id] == [
-            #"label("Hi \"Bob\"")"# ,
-            #"strTyped("Hi \"Bob\"")"# ,
+            #"label("Hi \"Bob\"")"#,
+            #"strTyped("Hi \"Bob\"")"#,
             "num(-12.5)",
             "intVal(42)",
             "len(16px)",

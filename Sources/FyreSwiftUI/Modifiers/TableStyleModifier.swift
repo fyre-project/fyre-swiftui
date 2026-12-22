@@ -25,7 +25,7 @@ extension TableStyleModifier: RuntimeViewModifier {
         }
         throw ModifierParseError.noMatchingVariant(modifier: "TableStyleModifier", errors: errors)
     }
-    
+
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {

@@ -46,7 +46,7 @@ extension AlternatingRowBackgroundsModifier: RuntimeViewModifier {
         )
         self = .alternatingRowBackgrounds(value0)
     }
-    
+
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         #if os(macOS)

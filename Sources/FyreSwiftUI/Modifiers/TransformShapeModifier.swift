@@ -9,9 +9,9 @@ import SwiftUI
 /// Returns a transformed shape.
 enum TransformShapeModifier: RuntimeShapeModifier {
     case transform(CGAffineTransform)
-    
+
     static let baseName = "transform"
-    
+
     init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["transform"],
@@ -40,7 +40,7 @@ enum TransformShapeModifier: RuntimeShapeModifier {
         }
         self = .transform(transform)
     }
-    
+
     func shapeBody<S: SwiftUI.Shape>(content: S) -> ShapeModifierResult {
         switch self {
         case .transform(let transform):
