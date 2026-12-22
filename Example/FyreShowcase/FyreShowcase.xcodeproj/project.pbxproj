@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		03A32A7D350C8C70D9BF8E18 /* HostedWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B3C22B7F77F17077A195701 /* HostedWindow.swift */; };
+		0AD952323F6CD1207C373DFD /* BackgroundApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E61753959883089B3A1EEB8 /* BackgroundApp.swift */; };
 		0B63E4630904F43152E4D5CE /* Drawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 046A859B11B2F227B0596B1A /* Drawing.swift */; };
 		105720C0E7C566CDA2682AEA /* PickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E175A59217EAEB2A03577367 /* PickerTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		173F5206B81073E98C561A5C /* CollectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC921E399C43D2D93BE75229 /* CollectionTests.swift */; platformFilters = (ios, tvos, xros, ); };
@@ -43,6 +44,7 @@
 		9CFE560ADECAF6585F134F89 /* CaptureDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 204146568CB0FCFEB7F04EFE /* CaptureDiagnostics.swift */; };
 		A240C7CB147532C104504A4F /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6C08BC732018E545C49A91B /* Platform.swift */; };
 		A29C87248C20653E393FB9C5 /* HostedWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B3C22B7F77F17077A195701 /* HostedWindow.swift */; };
+		A3243748ED88C1AC1862B20A /* BackgroundApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E61753959883089B3A1EEB8 /* BackgroundApp.swift */; };
 		A6DA64321C7036CF7F7EED57 /* OneAtATimeTrait.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A61A938FDC65E4008386D67 /* OneAtATimeTrait.swift */; };
 		A7074BE1B92633883CB975A5 /* CounterUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1650F7EBA7C9CAC63C52C37E /* CounterUITests.swift */; };
 		A9E533FF7C03107DA1CCB71B /* FyreShowcaseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC95DC4EB130471E9DA4241F /* FyreShowcaseApp.swift */; };
@@ -94,6 +96,7 @@
 /* Begin PBXFileReference section */
 		046A859B11B2F227B0596B1A /* Drawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drawing.swift; sourceTree = "<group>"; };
 		0DF1D7308FD23EB6D74C9CEE /* FyreShowcaseWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FyreShowcaseWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0E61753959883089B3A1EEB8 /* BackgroundApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundApp.swift; sourceTree = "<group>"; };
 		11AF5924D118F186B622AD05 /* DrawingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawingTests.swift; sourceTree = "<group>"; };
 		13310581A4DAF9143E5C74B2 /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
 		1650F7EBA7C9CAC63C52C37E /* CounterUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CounterUITests.swift; sourceTree = "<group>"; };
@@ -270,6 +273,7 @@
 		B7BDFD979E2BA77357F837AF /* FyreTestSupport */ = {
 			isa = PBXGroup;
 			children = (
+				0E61753959883089B3A1EEB8 /* BackgroundApp.swift */,
 				204146568CB0FCFEB7F04EFE /* CaptureDiagnostics.swift */,
 				046A859B11B2F227B0596B1A /* Drawing.swift */,
 				F5BF1FDA6A21454815B7E2D9 /* ExpectMatch.swift */,
@@ -491,6 +495,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0AD952323F6CD1207C373DFD /* BackgroundApp.swift in Sources */,
 				BFF0A06AF5B9B209E054112C /* ButtonTests.swift in Sources */,
 				E6E77E5B684738A56A5F98F3 /* CaptureDiagnostics.swift in Sources */,
 				173F5206B81073E98C561A5C /* CollectionTests.swift in Sources */,
@@ -553,6 +558,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A3243748ED88C1AC1862B20A /* BackgroundApp.swift in Sources */,
 				9CFE560ADECAF6585F134F89 /* CaptureDiagnostics.swift in Sources */,
 				99C233FF22C2122E51620A5C /* Drawing.swift in Sources */,
 				3043746728BE93EAE1F521A8 /* ExpectMatch.swift in Sources */,
