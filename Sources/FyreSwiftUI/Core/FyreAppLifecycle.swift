@@ -119,6 +119,23 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
         return validateFinalURL(transformed)
     }
 
+    /// Resolves `incomingURL`, or reports `FYRE-NAV-003` with its scheme and host.
+    @MainActor
+    func resolveOrReport(_ incomingURL: URL, session: FyreTabSession? = nil) -> URL? {
+        if let resolved = resolve(incomingURL) {
+            return resolved
+        }
+        FyreDiagnostics.emit(
+            severity: .warning,
+            category: .navigation,
+            code: "FYRE-NAV-003",
+            message: "Refused an address with scheme '\(incomingURL.scheme ?? "<none>")' and host '\(incomingURL.host() ?? "<none>")'",
+            hint: "The FyreDeepLinkConfiguration of the app decides which addresses may open.",
+            session: session
+        )
+        return nil
+    }
+
     private func rewriteCustomScheme(_ incoming: URLComponents, to origin: URL) -> URL? {
         // Reject userinfo or port injection on custom scheme URLs (e.g. myapp://user:pass@host/path).
         guard incoming.user == nil, incoming.password == nil, incoming.port == nil else {
@@ -284,7 +301,7 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
 }
 
 /// Resolves incoming deep links / Universal Links against a ``FyreDeepLinkConfiguration``
-/// and navigates a ``FyreTabSession`` while logging rejected links to ``FyreLoggers/navigation``.
+/// and navigates a ``FyreTabSession``. A rejected link is reported as `FYRE-NAV-003`.
 public struct FyreDeepLinkRouter: Sendable, Equatable {
     public let configuration: FyreDeepLinkConfiguration
 
@@ -297,15 +314,11 @@ public struct FyreDeepLinkRouter: Sendable, Equatable {
         configuration.resolve(incomingURL)
     }
 
-    /// Resolves `incomingURL` and navigates `session` if accepted, or logs a warning to
-    /// ``FyreLoggers/navigation`` if rejected.
+    /// Resolves `incomingURL` and navigates `session` if accepted, or reports `FYRE-NAV-003` if rejected.
     @MainActor
     @discardableResult
     public func handle(_ incomingURL: URL, session: FyreTabSession) -> URL? {
-        guard let resolved = configuration.resolve(incomingURL) else {
-            FyreLoggers.navigation.warning(
-                "Rejected incoming deep link with scheme '\(incomingURL.scheme ?? "<none>", privacy: .public)' and host '\(incomingURL.host ?? "<none>", privacy: .public)'"
-            )
+        guard let resolved = configuration.resolveOrReport(incomingURL, session: session) else {
             return nil
         }
         FyreLoggers.navigation.debug(
@@ -342,10 +355,7 @@ struct FyreDeepLinkModifier: ViewModifier {
 
     @discardableResult
     func handleIncomingURL(_ url: URL) -> URL? {
-        guard let resolved = configuration.resolve(url) else {
-            FyreLoggers.navigation.warning(
-                "Rejected incoming deep link with scheme '\(url.scheme ?? "<none>", privacy: .public)' and host '\(url.host ?? "<none>", privacy: .public)'"
-            )
+        guard let resolved = configuration.resolveOrReport(url) else {
             return nil
         }
         onResolve(resolved)
@@ -370,7 +380,7 @@ extension View {
     }
 
     /// Wires SwiftUI's `.onOpenURL` through `configuration`, invoking `onResolve` for
-    /// accepted URLs and logging rejected deep links to ``FyreLoggers/navigation``.
+    /// accepted URLs and reporting rejected deep links as `FYRE-NAV-003`.
     public func fyreHandleDeepLinks(
         configuration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration(),
         onResolve: @escaping @MainActor (URL) -> Void
@@ -688,8 +698,8 @@ public enum FyreStateRestorationError: Error, Sendable, Equatable {
 /// Bounded, `Codable` snapshot of a tab session's restorable URL, title, and scroll offsets.
 ///
 /// Payloads larger than ``maxEncodedByteCount`` (64 KB), corrupt JSON blobs, unsupported
-/// schema versions, and unsafe URL schemes (`javascript:`, `file:`, `data:`, `vbscript:`)
-/// are cleanly rejected during both encoding and decoding.
+/// schema versions, and URL schemes other than `http` and `https` are cleanly rejected
+/// during both encoding and decoding.
 public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
     /// Current serialized schema version.
     public static let currentSchemaVersion: Int = 1
@@ -701,7 +711,7 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
     public static let userActivityStateKey: String = "dev.fyre.swiftui.restorableSessionState"
 
     private static let maxCapturedScrollContainers = 64
-    private static let forbiddenSchemes: Set<String> = ["javascript", "vbscript", "data", "file"]
+    private static let allowedSchemes: Set<String> = ["https", "http"]
 
     public let schemaVersion: Int
     public var currentURL: URL
@@ -865,15 +875,11 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
 
     static func isSafeRestorableURL(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(),
-              !scheme.isEmpty,
-              !Self.forbiddenSchemes.contains(scheme)
+              Self.allowedSchemes.contains(scheme),
+              let host = url.host,
+              !host.isEmpty
         else {
             return false
-        }
-        if scheme == "http" || scheme == "https" {
-            guard let host = url.host, !host.isEmpty else {
-                return false
-            }
         }
         return true
     }
@@ -904,12 +910,14 @@ public final class FyreSessionStateRestorer {
 
     /// Restores a previously persisted session URL into `session` on initial relaunch when
     /// `explicitOverrideURL == nil` and the current URL is unset or still equals `defaultURL`.
+    /// `deepLinkConfiguration` has to accept the URL.
     @discardableResult
     public func restoreIfNeeded(
         into session: FyreTabSession,
         from storedData: Data?,
         defaultURL: URL? = nil,
         explicitOverrideURL: URL? = nil,
+        deepLinkConfiguration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration(),
         maxAge: TimeInterval? = nil,
         now: Date = Date()
     ) -> FyreRestorableSessionState? {
@@ -919,7 +927,7 @@ public final class FyreSessionStateRestorer {
         guard explicitOverrideURL == nil else {
             return nil
         }
-        guard let storedData, let restored = FyreRestorableSessionState.decode(from: storedData) else {
+        guard let storedData, var restored = decodeOrReport(storedData, session: session) else {
             return nil
         }
         if let maxAge, maxAge >= 0, now.timeIntervalSince(restored.timestamp) > maxAge {
@@ -928,9 +936,12 @@ public final class FyreSessionStateRestorer {
 
         let currentURL = FyreRestorableSessionState.activeNavigationEntry(in: session.navigation)?.url
         let canRestoreURL = (currentURL == nil || currentURL == defaultURL)
-        guard canRestoreURL else {
+        guard canRestoreURL,
+              let restoredURL = deepLinkConfiguration.resolveOrReport(restored.currentURL, session: session)
+        else {
             return nil
         }
+        restored.currentURL = restoredURL
 
         pendingScrollOffsets = restored.scrollOffsets
         if restored.currentURL != currentURL {
@@ -971,24 +982,71 @@ public final class FyreSessionStateRestorer {
     }
 
     /// Extracts a restorable URL from an incoming `NSUserActivity` (from Handoff or Spotlight)
-    /// and navigates `session` if valid.
+    /// and navigates `session` if `deepLinkConfiguration` accepts it.
     @discardableResult
-    public func continueUserActivity(_ activity: NSUserActivity, into session: FyreTabSession) -> URL? {
-        if let stateData = activity.userInfo?[FyreRestorableSessionState.userActivityStateKey] as? Data,
-           let restored = FyreRestorableSessionState.decode(from: stateData)
-        {
-            pendingScrollOffsets = restored.scrollOffsets
-            session.navigate(to: restored.currentURL)
-            return restored.currentURL
+    public func continueUserActivity(
+        _ activity: NSUserActivity,
+        into session: FyreTabSession,
+        deepLinkConfiguration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration()
+    ) -> URL? {
+        let stateData = activity.userInfo?[FyreRestorableSessionState.userActivityStateKey] as? Data
+        let state = stateData.flatMap { decodeOrReport($0, session: session) }
+        guard let incomingURL = state?.currentURL ?? activity.webpageURL,
+              let url = deepLinkConfiguration.resolveOrReport(incomingURL, session: session)
+        else {
+            return nil
         }
-        if let webpageURL = activity.webpageURL,
-           FyreRestorableSessionState.isSafeRestorableURL(webpageURL)
-        {
-            session.navigate(to: webpageURL)
-            return webpageURL
-        }
-        return nil
+        pendingScrollOffsets = state?.scrollOffsets ?? [:]
+        session.navigate(to: url)
+        return url
     }
+
+    /// Decodes a saved session, or reports `FYRE-NAV-003` with the reason.
+    private func decodeOrReport(_ data: Data, session: FyreTabSession) -> FyreRestorableSessionState? {
+        do {
+            return try FyreRestorableSessionState.decodeStrict(from: data)
+        } catch {
+            FyreDiagnostics.emit(
+                severity: .warning,
+                category: .navigation,
+                code: "FYRE-NAV-003",
+                message: "Dropped a saved session: \(error)",
+                session: session
+            )
+            return nil
+        }
+    }
+
+    #if !os(tvOS) && !os(watchOS)
+    /// Describes the page of `session` in `activity`, for Handoff and system search.
+    ///
+    /// What follows the path of its address can hold a login token. It stays in the app, unless
+    /// `isEligibleForSearch` is `true`.
+    func advertise(_ session: FyreTabSession, in activity: NSUserActivity, isEligibleForSearch: Bool) {
+        guard var state = FyreRestorableSessionState.capture(from: session),
+              var address = URLComponents(url: state.currentURL, resolvingAgainstBaseURL: true)
+        else {
+            return
+        }
+        if !isEligibleForSearch {
+            address.query = nil
+            address.fragment = nil
+        }
+        guard let url = address.url else { return }
+        state.currentURL = url
+
+        activity.title = state.title ?? url.host
+        activity.webpageURL = url
+        activity.isEligibleForHandoff = true
+        activity.isEligibleForSearch = isEligibleForSearch
+        activity.targetContentIdentifier = url.absoluteString
+        if let encoded = state.encodedData() {
+            activity.addUserInfoEntries(from: [
+                FyreRestorableSessionState.userActivityStateKey: encoded,
+            ])
+        }
+    }
+    #endif
 }
 
 @MainActor
@@ -1003,7 +1061,9 @@ private struct FyreStateRestorationModifier: ViewModifier {
     let session: FyreTabSession
     let defaultURL: URL?
     let explicitOverrideURL: URL?
+    let deepLinkConfiguration: FyreDeepLinkConfiguration
     let activityType: String?
+    let isEligibleForSearch: Bool
     let maxAge: TimeInterval?
 
     @SceneStorage private var storedStateData: Data?
@@ -1015,13 +1075,17 @@ private struct FyreStateRestorationModifier: ViewModifier {
         storageKey: String,
         defaultURL: URL?,
         explicitOverrideURL: URL?,
+        deepLinkConfiguration: FyreDeepLinkConfiguration,
         activityType: String?,
+        isEligibleForSearch: Bool,
         maxAge: TimeInterval?
     ) {
         self.session = session
         self.defaultURL = defaultURL
         self.explicitOverrideURL = explicitOverrideURL
+        self.deepLinkConfiguration = deepLinkConfiguration
         self.activityType = activityType
+        self.isEligibleForSearch = isEligibleForSearch
         self.maxAge = maxAge
         self._storedStateData = SceneStorage(storageKey)
     }
@@ -1046,6 +1110,7 @@ private struct FyreStateRestorationModifier: ViewModifier {
                     from: storedStateData,
                     defaultURL: defaultURL,
                     explicitOverrideURL: explicitOverrideURL,
+                    deepLinkConfiguration: deepLinkConfiguration,
                     maxAge: maxAge
                 )
             }
@@ -1066,10 +1131,14 @@ private struct FyreStateRestorationModifier: ViewModifier {
         if let activityType, !activityType.isEmpty {
             baseContent
                 .userActivity(activityType, isActive: fingerprint.url != nil) { activity in
-                    configureUserActivity(activity)
+                    restorer.advertise(session, in: activity, isEligibleForSearch: isEligibleForSearch)
                 }
                 .onContinueUserActivity(activityType) { activity in
-                    _ = restorer.continueUserActivity(activity, into: session)
+                    _ = restorer.continueUserActivity(
+                        activity,
+                        into: session,
+                        deepLinkConfiguration: deepLinkConfiguration
+                    )
                 }
         } else {
             baseContent
@@ -1084,40 +1153,27 @@ private struct FyreStateRestorationModifier: ViewModifier {
             storedStateData = encoded
         }
     }
-
-    #if !os(tvOS) && !os(watchOS)
-    private func configureUserActivity(_ activity: NSUserActivity) {
-        guard let state = FyreRestorableSessionState.capture(from: session) else {
-            return
-        }
-        activity.title = state.title ?? state.currentURL.host ?? state.currentURL.absoluteString
-        let scheme = state.currentURL.scheme?.lowercased()
-        if scheme == "https" || scheme == "http" {
-            activity.webpageURL = state.currentURL
-        }
-        activity.isEligibleForHandoff = true
-        activity.isEligibleForSearch = true
-        activity.targetContentIdentifier = state.currentURL.absoluteString
-        if let encoded = state.encodedData() {
-            activity.addUserInfoEntries(from: [
-                FyreRestorableSessionState.userActivityStateKey: encoded,
-            ])
-        }
-    }
-    #endif
 }
 
 extension View {
     /// Persists `session`'s active URL, title, and scroll offsets in `@SceneStorage` whenever
     /// navigation updates or the scene backgrounds, restoring on relaunch when no explicit
-    /// override URL is supplied. Optionally advertises and continues an `NSUserActivity`
-    /// for Handoff, Spotlight, and macOS/iPadOS/visionOS scene restoration.
+    /// override URL is supplied. With an `activityType`, also advertises and continues an
+    /// `NSUserActivity` for Handoff and macOS/iPadOS/visionOS scene restoration.
+    ///
+    /// - Parameters:
+    ///   - deepLinkConfiguration: The rules that a restored or continued URL has to pass, usually the
+    ///     same as for deep links. Their `transform` runs again on a URL that it has already changed.
+    ///   - isEligibleForSearch: Whether system search may find the page. The activity then also holds the
+    ///     query and the fragment of its URL, which can contain a login token. Otherwise they stay in the app.
     public func fyreStateRestoration(
         session: FyreTabSession,
         storageKey: String = "fyre.restoredSessionState",
         defaultURL: URL? = nil,
         explicitOverrideURL: URL? = nil,
+        deepLinkConfiguration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration(),
         activityType: String? = nil,
+        isEligibleForSearch: Bool = false,
         maxAge: TimeInterval? = nil
     ) -> some View {
         modifier(
@@ -1126,7 +1182,9 @@ extension View {
                 storageKey: storageKey,
                 defaultURL: defaultURL,
                 explicitOverrideURL: explicitOverrideURL,
+                deepLinkConfiguration: deepLinkConfiguration,
                 activityType: activityType,
+                isEligibleForSearch: isEligibleForSearch,
                 maxAge: maxAge
             )
         )
