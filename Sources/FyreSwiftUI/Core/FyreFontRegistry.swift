@@ -854,8 +854,8 @@ public final class FyreFontRegistry: Sendable {
 
         switch acquireOrCreateInFlightLoad(url: url, preferredExtension: fileExtension) {
         case .alreadyRegistered(let existing):
-            endLoadingState(for: normalizedFamily, display: descriptor.display, outcome: .loaded)
             bindAlias(for: descriptor, registered: existing)
+            endLoadingState(for: normalizedFamily, display: descriptor.display)
             return existing
         case .inFlight(let entryID, let task):
             do {
@@ -864,8 +864,8 @@ public final class FyreFontRegistry: Sendable {
                 } onCancel: {
                     self.releaseInFlightWaiter(for: url, entryID: entryID)
                 }
-                endLoadingState(for: normalizedFamily, display: descriptor.display, outcome: .loaded)
                 bindAlias(for: descriptor, registered: registered)
+                endLoadingState(for: normalizedFamily, display: descriptor.display)
                 return registered
             } catch {
                 let failedState: FyreFontLoadState = (error is CancellationError)
@@ -1350,10 +1350,11 @@ public final class FyreFontRegistry: Sendable {
         }
     }
 
+    /// `outcome` is for a family that got no font. Only `bindAlias` makes a family `.loaded`, together with its name.
     private func endLoadingState(
         for normalizedFamily: String,
         display: FyreFontDisplay,
-        outcome: FyreFontLoadState
+        outcome: FyreFontLoadState = .idle
     ) {
         guard !normalizedFamily.isEmpty else { return }
         let taskToCancel: Task<Void, Never>? = state.withLock { state in
