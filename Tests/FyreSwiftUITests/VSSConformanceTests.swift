@@ -952,7 +952,6 @@ struct VSSConformanceTests {
 
         let lightProfile = FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .light)
         let darkProfile = FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .dark)
-        await host.setClientProfile(lightProfile)
 
         // Shared token sheet (`text/vss`) imported by `/styles/app.vss`
         let tokensVSS = """
@@ -1058,6 +1057,7 @@ struct VSSConformanceTests {
         host.registerRoute("/dashboard", vml: dashboardVML)
 
         let engine = FyreEngine(host: host, fontRegistry: fontRegistry)
+        engine.setClientProfile(lightProfile)
         let dashboardURL = try #require(URL(string: "https://app.example.com/dashboard"))
         let session = try await engine.openTab(url: dashboardURL)
 

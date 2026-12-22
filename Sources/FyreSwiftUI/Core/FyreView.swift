@@ -96,9 +96,6 @@ public struct FyreView: View {
 
     @Namespace private var fyreNamespace
 
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
-    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.scenePhase) private var scenePhase
@@ -169,8 +166,15 @@ public struct FyreView: View {
                         retryNonce &+= 1
                     }
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: CGSize.self) { proxy in
+                    proxy.size
+                } action: { newSize in
+                    lastViewportSize = newSize
+                }
             }
         }
+        .modifier(FyreClientProfileSyncModifier(engine: engine, viewportSize: lastViewportSize))
         .modifier(
             FyreOptionalDeepLinkModifier(
                 configuration: deepLinkConfiguration,
@@ -218,7 +222,6 @@ public struct FyreView: View {
         .modifier(FyreFallbackEditModeModifier())
         #endif
         .modifier(FyreVoiceOverFocusSyncModifier(session: session, isContentVisible: isContentVisible))
-        .modifier(FyreClientProfileSyncModifier(engine: engine, viewportSize: lastViewportSize))
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { newSize in
@@ -244,7 +247,6 @@ public struct FyreView: View {
         }
         .onAppear {
             isContentVisible = true
-            syncPreferences()
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
             session.noteFyreViewMounted(true)
             session.setVisibility(scenePhase == .active)
@@ -253,15 +255,6 @@ public struct FyreView: View {
             isContentVisible = false
             session.noteFyreViewMounted(false)
             session.setVisibility(false)
-        }
-        .onChange(of: colorScheme) { _, _ in
-            syncPreferences()
-        }
-        .onChange(of: accessibilityReduceMotion) { _, _ in
-            syncPreferences()
-        }
-        .onChange(of: colorSchemeContrast) { _, _ in
-            syncPreferences()
         }
         .onChange(of: scenePhase) { _, newPhase in
             session.setVisibility(isContentVisible && newPhase == .active)
@@ -422,26 +415,15 @@ public struct FyreView: View {
         return overlap.isFinite ? max(0, overlap) : 0
     }
     #endif
-
-    // MARK: - Preferences
-
-    private func syncPreferences() {
-        let mappedScheme: FyreColorScheme = (colorScheme == .dark) ? .dark : .light
-        let preferences = FyreUserPreferences(
-            colorScheme: mappedScheme,
-            reducedMotion: accessibilityReduceMotion,
-            highContrast: colorSchemeContrast == .increased
-        )
-        engine.setPreferences(preferences)
-    }
 }
 
 // MARK: - Isolated Child Views & Presenters
 
 /// Synchronizes live SwiftUI environment traits (orientation, size classes, color scheme,
 /// contrast, reduced motion/transparency, Dynamic Type, bold text, locale, RTL direction,
-/// timezone, calendar, and visionOS spatial mode) into `engine.setClientProfile(_:)` so the
-/// RFC 9110 `Accept: text/swiftui+vml; ...` header updates in real time.
+/// timezone, calendar, and visionOS spatial mode) into `engine.setClientProfile(_:)` and
+/// `engine.setPreferences(_:)`, so the RFC 9110 `Accept: text/swiftui+vml; ...` header updates
+/// in real time.
 @MainActor
 private struct FyreClientProfileSyncModifier: ViewModifier {
     let engine: FyreEngine
@@ -474,6 +456,8 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
         if viewportSize.width.isFinite, viewportSize.height.isFinite,
            viewportSize.width > 0, viewportSize.height > 0 {
             profile.orientation = viewportSize.width >= viewportSize.height ? .landscape : .portrait
+        } else {
+            profile.orientation = engine.currentClientProfile.orientation
         }
 
         #if !os(macOS)
@@ -494,7 +478,7 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
         profile.contrast = (colorSchemeContrast == .increased) ? .increased : .standard
         profile.reducedMotion = reduceMotion
         profile.reducedTransparency = reduceTransparency
-        profile.dynamicType = Self.dynamicTypeToken(for: dynamicTypeSize)
+        profile.dynamicType = FyreClientProfile.dynamicTypeName(for: dynamicTypeSize)
         profile.boldText = (legibilityWeight == .bold)
         profile.layoutDirection = (layoutDirection == .rightToLeft) ? .rtl : .ltr
         profile.calendar = FyreClientProfile.canonicalCalendarName(calendar.identifier)
@@ -506,29 +490,16 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
         let profile = computedProfile
         content
             .onAppear {
-                engine.setClientProfile(profile)
+                sync(profile)
             }
             .onChange(of: profile) { _, updated in
-                engine.setClientProfile(updated)
+                sync(updated)
             }
     }
 
-    private static func dynamicTypeToken(for size: DynamicTypeSize) -> String {
-        switch size {
-        case .xSmall: return "xSmall"
-        case .small: return "small"
-        case .medium: return "medium"
-        case .large: return "large"
-        case .xLarge: return "xLarge"
-        case .xxLarge: return "xxLarge"
-        case .xxxLarge: return "xxxLarge"
-        case .accessibility1: return "accessibility1"
-        case .accessibility2: return "accessibility2"
-        case .accessibility3: return "accessibility3"
-        case .accessibility4: return "accessibility4"
-        case .accessibility5: return "accessibility5"
-        @unknown default: return "large"
-        }
+    private func sync(_ profile: FyreClientProfile) {
+        engine.setClientProfile(profile)
+        engine.setPreferences(FyreUserPreferences(profile))
     }
 }
 

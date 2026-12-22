@@ -1,0 +1,201 @@
+#if os(macOS)
+import AppKit
+import Observation
+import SwiftUI
+import Synchronization
+import Testing
+import FyreBridge
+import FyreSwiftUI
+import FyreTestSupport
+
+/// An engine that knows about the device only what it was told since it started.
+private final class ForgetfulHost: FyreEngineHost {
+    struct State {
+        var isRunning = false
+        var profiles: [FyreClientProfile] = []
+        var preferences: [FyreUserPreferences] = []
+        /// What was known each time a tab opened.
+        var requests: [(profile: FyreClientProfile?, preferences: FyreUserPreferences?)] = []
+    }
+
+    private let state = Mutex(State())
+
+    /// Only the engine uses it, on the main actor.
+    nonisolated(unsafe) weak var delegate: (any FyreHostDelegate)?
+
+    var profiles: [FyreClientProfile] { state.withLock { $0.profiles } }
+    var preferences: [FyreUserPreferences] { state.withLock { $0.preferences } }
+    var requests: [(profile: FyreClientProfile?, preferences: FyreUserPreferences?)] { state.withLock { $0.requests } }
+
+    func start() async throws { state.withLock { $0.isRunning = true } }
+    func shutdown() async { state.withLock { $0 = State() } }
+
+    func setClientProfile(_ profile: FyreClientProfile) async {
+        state.withLock { if $0.isRunning { $0.profiles.append(profile) } }
+    }
+
+    func setPreferences(_ preferences: FyreUserPreferences) async {
+        state.withLock { if $0.isRunning { $0.preferences.append(preferences) } }
+    }
+
+    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
+        state.withLock {
+            $0.requests.append(($0.profiles.last, $0.preferences.last))
+            return FyreTabID($0.requests.count)
+        }
+    }
+
+    func closeTab(_ tabID: FyreTabID) async {}
+    func navigate(tabID: FyreTabID, url: URL) async {}
+    func reload(tabID: FyreTabID) async {}
+    func goBack(tabID: FyreTabID) async {}
+    func goForward(tabID: FyreTabID) async {}
+    func requestResync(tabID: FyreTabID) async {}
+    func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {}
+    func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {}
+    func notifyLayoutUpdated(tabID: FyreTabID) async {}
+    func setVisibility(tabID: FyreTabID, visible: Bool) async {}
+    func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
+    func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
+    func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {}
+    func flushStorage() async {}
+    func registerCapability(_ provider: any FyreCapabilityProvider) async {}
+    func unregisterCapability(id: String) async {}
+}
+
+@Observable
+@MainActor
+private final class TextSize {
+    var value: DynamicTypeSize
+
+    init(_ value: DynamicTypeSize) {
+        self.value = value
+    }
+}
+
+/// An app that opens its tab itself, and shows it once it is open.
+private struct AppWithOwnTab: View {
+    let engine: FyreEngine
+    let url: URL
+    @State private var session: FyreTabSession?
+
+    var body: some View {
+        SwiftUI.Group {
+            if let session {
+                FyreView(session: session)
+            } else {
+                Color.clear
+            }
+        }
+        .task { session = try? await engine.openTab(url: url) }
+    }
+}
+
+@Suite("What the first request for a page says about the device", .oneAtATime)
+@MainActor
+struct FirstRequestTests {
+    private let host = ForgetfulHost()
+    private let engine: FyreEngine
+    private let url = URL(string: "https://fyre.local/start")!
+    /// Higher than wide.
+    private let size = CGSize(width: 300, height: 500)
+
+    init() {
+        engine = FyreEngine(host: host)
+    }
+
+    @Test("A tab that opens before there is a window follows the app", arguments: [FyreColorScheme.light, .dark])
+    func appWithoutWindow(colorScheme: FyreColorScheme) async throws {
+        NSApplication.shared.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
+        defer { NSApplication.shared.appearance = nil }
+
+        _ = try await engine.openTab(url: url)
+
+        let request = try #require(host.requests.first)
+        #expect(request.profile?.colorScheme == colorScheme)
+        #expect(request.preferences?.colorScheme == colorScheme)
+        await engine.shutdown()
+    }
+
+    @Test("A tab that the app opens follows its window", arguments: [false, true])
+    func appOpensTab(engineRunsAlready: Bool) async throws {
+        if engineRunsAlready { try await engine.start() }
+        let textSize = TextSize(.large)
+        let window = HostedWindow(
+            AppWithOwnTab(engine: engine, url: url).modifier(DarkApp(textSize: textSize)),
+            size: size
+        )
+        defer { window.close() }
+
+        try await expectDarkPortraitRequest(textSize: textSize)
+    }
+
+    @Test("A tab that FyreView opens follows the view", arguments: [false, true])
+    func viewOpensTab(engineRunsAlready: Bool) async throws {
+        if engineRunsAlready { try await engine.start() }
+        let textSize = TextSize(.accessibility2)
+        let window = HostedWindow(
+            FyreView(url: url, engine: engine)
+                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.locale, Locale(identifier: "ar_EG"))
+                .modifier(DarkApp(textSize: textSize)),
+            size: size
+        )
+        defer { window.close() }
+
+        #expect(await waitUntil { !host.requests.isEmpty })
+        let profile = try #require(host.requests.first?.profile)
+        #expect(profile.dynamicType == "accessibility2")
+        #expect(profile.layoutDirection == .rtl)
+        #expect(profile.locale == "ar-EG")
+        try await expectDarkPortraitRequest(textSize: textSize)
+    }
+
+    @Test("What the app said while the engine was not running reaches the first request")
+    func restartedEngine() async throws {
+        _ = try await engine.openTab(url: url)
+        await engine.shutdown()
+
+        var profile = FyreClientProfile.currentSystemDefault()
+        profile.colorScheme = .dark
+        profile.dynamicType = "accessibility2"
+        engine.setClientProfile(profile)
+        let preferences = FyreUserPreferences(colorScheme: .dark, reducedMotion: true, highContrast: true)
+        engine.setPreferences(preferences)
+
+        for _ in 1...2 {
+            _ = try await engine.openTab(url: url)
+            let request = try #require(host.requests.first)
+            #expect(request.profile == profile)
+            #expect(request.preferences == preferences)
+            await engine.shutdown()
+        }
+    }
+
+    /// Checks the first request, and that the page view did not correct it later.
+    private func expectDarkPortraitRequest(textSize: TextSize) async throws {
+        #expect(await waitUntil { !host.requests.isEmpty })
+        let request = try #require(host.requests.first)
+        #expect(request.profile?.colorScheme == .dark)
+        #expect(request.profile?.orientation == .portrait)
+        #expect(request.preferences?.colorScheme == .dark)
+
+        let toldBefore = host.profiles.count
+        textSize.value = .xSmall
+        #expect(await waitUntil { host.profiles.last?.dynamicType == "xSmall" })
+        #expect(host.profiles.count == toldBefore + 1)
+        #expect(host.preferences.last == request.preferences)
+        await engine.shutdown()
+    }
+}
+
+private struct DarkApp: ViewModifier {
+    let textSize: TextSize
+
+    func body(content: Content) -> some View {
+        content
+            .dynamicTypeSize(textSize.value)
+            .preferredColorScheme(.dark)
+    }
+}
+#endif

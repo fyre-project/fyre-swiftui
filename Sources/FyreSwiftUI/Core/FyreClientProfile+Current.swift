@@ -1,0 +1,105 @@
+import SwiftUI
+import FyreBridge
+#if os(macOS)
+import AppKit
+#elseif os(watchOS)
+import WatchKit
+#else
+import UIKit
+#endif
+
+extension FyreClientProfile {
+    /// What the app's front window looks like, for a tab that opens before a ``FyreView`` can tell.
+    @MainActor
+    static func current() -> FyreClientProfile {
+        var profile = currentSystemDefault()
+        #if os(macOS)
+        // Without an app, as in a command line tool, there is no `NSApp`.
+        let app: NSApplication? = NSApp
+        let window = app?.keyWindow ?? app?.mainWindow ?? app?.windows.first(where: \.isVisible)
+        if let appearance = window?.effectiveAppearance ?? app?.effectiveAppearance {
+            profile.colorScheme = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+        }
+        if let app {
+            profile.layoutDirection = app.userInterfaceLayoutDirection == .rightToLeft ? .rtl : .ltr
+        }
+        if let size = window?.contentLayoutRect.size {
+            profile.orientation = size.width >= size.height ? .landscape : .portrait
+        }
+        if let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor {
+            profile.displayScale = scale
+        }
+        let workspace = NSWorkspace.shared
+        profile.contrast = workspace.accessibilityDisplayShouldIncreaseContrast ? .increased : .standard
+        profile.reducedMotion = workspace.accessibilityDisplayShouldReduceMotion
+        profile.reducedTransparency = workspace.accessibilityDisplayShouldReduceTransparency
+        #elseif os(watchOS)
+        let device = WKInterfaceDevice.current()
+        profile.colorScheme = .dark
+        profile.displayScale = device.screenScale
+        profile.reducedMotion = WKAccessibilityIsReduceMotionEnabled()
+        profile.layoutDirection = device.layoutDirection == .rightToLeft ? .rtl : .ltr
+        let sizes = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"]
+            + ["AccessibilityM", "AccessibilityL", "AccessibilityXL", "AccessibilityXXL", "AccessibilityXXXL"]
+        if let index = sizes.firstIndex(where: { device.preferredContentSizeCategory == "UICTContentSizeCategory\($0)" }) {
+            profile.dynamicType = dynamicTypeName(for: DynamicTypeSize.allCases[index])
+        }
+        #else
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        let window = scene?.keyWindow ?? scene?.windows.first
+        let traits = window?.traitCollection ?? scene?.traitCollection ?? .current
+        profile.colorScheme = traits.userInterfaceStyle == .dark ? .dark : .light
+        profile.contrast = traits.accessibilityContrast == .high ? .increased : .standard
+        profile.boldText = traits.legibilityWeight == .bold
+        profile.layoutDirection = traits.layoutDirection == .rightToLeft ? .rtl : .ltr
+        profile.reducedMotion = UIAccessibility.isReduceMotionEnabled
+        profile.reducedTransparency = UIAccessibility.isReduceTransparencyEnabled
+        if let size = DynamicTypeSize(traits.preferredContentSizeCategory) {
+            profile.dynamicType = dynamicTypeName(for: size)
+        }
+        if let size = window?.bounds.size {
+            profile.orientation = size.width >= size.height ? .landscape : .portrait
+        }
+        if traits.displayScale > 0 {
+            profile.displayScale = traits.displayScale
+        }
+        if traits.horizontalSizeClass != .unspecified {
+            profile.horizontalSizeClass = traits.horizontalSizeClass == .compact ? .compact : .regular
+        }
+        if traits.verticalSizeClass != .unspecified {
+            profile.verticalSizeClass = traits.verticalSizeClass == .compact ? .compact : .regular
+        }
+        #endif
+        return profile
+    }
+
+    static func dynamicTypeName(for size: DynamicTypeSize) -> String {
+        switch size {
+        case .xSmall: return "xSmall"
+        case .small: return "small"
+        case .medium: return "medium"
+        case .large: return "large"
+        case .xLarge: return "xLarge"
+        case .xxLarge: return "xxLarge"
+        case .xxxLarge: return "xxxLarge"
+        case .accessibility1: return "accessibility1"
+        case .accessibility2: return "accessibility2"
+        case .accessibility3: return "accessibility3"
+        case .accessibility4: return "accessibility4"
+        case .accessibility5: return "accessibility5"
+        @unknown default: return "large"
+        }
+    }
+}
+
+extension FyreUserPreferences {
+    /// The part of `profile` that a user chooses in the system's settings.
+    init(_ profile: FyreClientProfile) {
+        self.init(
+            colorScheme: profile.colorScheme,
+            reducedMotion: profile.reducedMotion,
+            highContrast: profile.contrast == .increased
+        )
+    }
+}
