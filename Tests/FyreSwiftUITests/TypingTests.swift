@@ -193,6 +193,14 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("A prompt that changes shows, although the text stays", arguments: [TextControl.textField, .secureField])
+    func showsNewPrompt(control: TextControl) async throws {
+        let page = try await Page(control)
+        page.change([.setAttribute(nodeID: Page.controlID, name: "prompt", value: "Name")])
+        #expect(await waitUntil { page.prompt == "Name" })
+        await page.close()
+    }
+
     @Test("A correction shows", arguments: TextControl.allCases)
     func showsCorrections(control: TextControl) async throws {
         let page = try await Page(control)
@@ -365,6 +373,11 @@ private final class Page {
 
     var text: String? {
         (editor ?? field as? NSTextView)?.string ?? (field as? NSTextField)?.stringValue
+    }
+
+    var prompt: String? {
+        let field = field as? NSTextField
+        return field?.placeholderAttributedString?.string ?? field?.placeholderString
     }
 
     var selection: NSRange? { editor?.selectedRange() }

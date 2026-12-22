@@ -6,25 +6,6 @@
 import SwiftUI
 import FyreBridge
 
-#if os(iOS) || os(macOS) || os(visionOS)
-/// Updates the editor only when there is something else to show.
-/// SwiftUI writes the text again on every update, which ends the composition of an input method.
-private struct SteadyEditor<Value: Equatable>: View, @MainActor Equatable {
-    let editor: SwiftUI.TextEditor
-    let text: Value
-    let instanceID: UInt64
-    let isFrozen: Bool
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.text == rhs.text && lhs.instanceID == rhs.instanceID && lhs.isFrozen == rhs.isFrozen
-    }
-
-    var body: some View {
-        editor
-    }
-}
-#endif
-
 /// A multi-line, long-form text editor with optional rich Markdown editing on OS 26+.
 ///
 /// ## Attributes
@@ -143,18 +124,18 @@ struct TextEditor: View {
     @ViewBuilder
     private var editorView: some View {
         if isRichTextMode, #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
-            steady(SwiftUI.TextEditor(text: richTextBinding), text: richTextBinding.wrappedValue)
+            steady(richTextBinding.wrappedValue) { SwiftUI.TextEditor(text: richTextBinding) }
         } else {
-            steady(SwiftUI.TextEditor(text: textBinding), text: textBinding.wrappedValue)
+            steady(textBinding.wrappedValue) { SwiftUI.TextEditor(text: textBinding) }
         }
     }
 
-    private func steady(_ editor: SwiftUI.TextEditor, text: some Equatable) -> some View {
-        SteadyEditor(
-            editor: editor,
+    private func steady(_ text: some Equatable, editor: @escaping () -> SwiftUI.TextEditor) -> some View {
+        SteadyTextControl(
             text: text,
             instanceID: node.instanceID,
-            isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
+            isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot,
+            control: editor
         )
         .equatable()
     }
