@@ -552,10 +552,6 @@ struct TextView: View {
     }
 }
 
-extension Character {
-    fileprivate var isXMLWhitespace: Bool { isASCII && isWhitespace }
-}
-
 /// A style for formatting a date.
 ///
 /// Possible values:

@@ -52,6 +52,16 @@ struct TextTests {
         }
     }
 
+    @Test func nonBreakingSpaceAlone() async throws {
+        try await expectMatch("<HStack><Text>A</Text>&#160;<Text>B</Text></HStack>") {
+            HStack {
+                Text("A")
+                Text("\u{A0}")
+                Text("B")
+            }
+        }
+    }
+
     @Test func textInsideText() async throws {
         try await expectMatch("""
         <Text>

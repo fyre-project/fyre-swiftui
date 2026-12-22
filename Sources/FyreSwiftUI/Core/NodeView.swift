@@ -361,7 +361,7 @@ public struct NodeView: View {
 
     @ViewBuilder
     private var textBody: some View {
-        if !node.textValue.allSatisfy({ $0.isWhitespace || $0.isNewline }) {
+        if !node.textValue.allSatisfy(\.isXMLWhitespace) {
             let text = TextView.normalizeTextSegment(node.textValue)
             if isFrozenSnapshot {
                 SwiftUI.Text(text)
