@@ -711,7 +711,7 @@ struct FyreEngineAndSessionTests {
         #expect(session.navigation.snapshotCount == 0)
 
         let hostUpdated = await waitUntil {
-            host.preferencesHistory == [prefs] && host.memoryPressureEvents == [.critical]
+            host.preferencesHistory.last == prefs && host.memoryPressureEvents == [.critical]
         }
         #expect(hostUpdated == true)
 

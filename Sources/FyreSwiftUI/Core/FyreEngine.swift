@@ -50,6 +50,9 @@ public final class FyreEngine {
     private var hasSyncedClientProfile: Bool = false
 
     @ObservationIgnored
+    private var currentPreferences: FyreUserPreferences?
+
+    @ObservationIgnored
     private var lastSentReachability: FyreReachabilityState?
 
     #if DEBUG
@@ -289,6 +292,8 @@ public final class FyreEngine {
                 self?.handleMemoryPressure(level)
             }
             self.isStarted = true
+            self.sendClientProfile()
+            self.sendPreferences()
         }
 
         startTask = task
@@ -303,7 +308,8 @@ public final class FyreEngine {
     /// Opens a new tab on the host and creates a corresponding ``FyreTabSession``.
     ///
     /// Waits for any active ``shutdown()`` to finish, automatically calls ``start()``
-    /// if the engine has not yet been started, buffers and drains events emitted during
+    /// if the engine has not yet been started, tells the host the client profile and the
+    /// preferences before it asks for the page, buffers and drains events emitted during
     /// `host.createTab`, and cleans up (including dismissing buffered dialogs and closing
     /// the host tab in an uncancelled task) if cancelled or racing with ``shutdown()``.
     public func openTab(url: URL? = nil) async throws -> FyreTabSession {
@@ -322,6 +328,17 @@ public final class FyreEngine {
         if !isStarted {
             try await start()
         }
+
+        // A view that has just appeared reports its environment in this turn. Its `preferredColorScheme`
+        // reaches the window in this turn too.
+        await Task.yield()
+        if !hasSyncedClientProfile {
+            setClientProfile(.current())
+        }
+        if currentPreferences == nil {
+            setPreferences(FyreUserPreferences(currentClientProfile))
+        }
+        await maintenanceTask?.value
 
         if Task.isCancelled || shutdownEpoch != epoch || shutdownTask != nil {
             throw CancellationError()
@@ -566,6 +583,16 @@ public final class FyreEngine {
 
     /// Synchronizes user appearance and accessibility preferences with the host in strict FIFO order.
     public func setPreferences(_ preferences: FyreUserPreferences) {
+        if currentPreferences == preferences {
+            return
+        }
+        currentPreferences = preferences
+        sendPreferences()
+    }
+
+    /// Does nothing until the host runs. ``start()`` sends what was set before.
+    private func sendPreferences() {
+        guard isStarted, let preferences = currentPreferences else { return }
         let host = self.host
         enqueueHostMaintenance {
             await host.setPreferences(preferences)
@@ -581,6 +608,13 @@ public final class FyreEngine {
         }
         hasSyncedClientProfile = true
         currentClientProfile = profile
+        sendClientProfile()
+    }
+
+    /// Does nothing until the host runs. ``start()`` sends what was set before.
+    private func sendClientProfile() {
+        guard isStarted, hasSyncedClientProfile else { return }
+        let profile = currentClientProfile
         let host = self.host
         enqueueHostMaintenance {
             await host.setClientProfile(profile)

@@ -100,12 +100,6 @@ public struct VisionVolumeShowcaseView: View {
     public var body: some View {
         FyreView(url: controller.initialURL, engine: controller.engine)
             .environment(\.fyreSpatialMode, .volume)
-            .task {
-                var initial = FyreClientProfile.currentSystemDefault(target: .visionos, spatial: .volume)
-                initial.spatial = .volume
-                controller.engine.setClientProfile(initial)
-                try? await controller.engine.start()
-            }
     }
 }
 
@@ -120,12 +114,6 @@ public struct VisionImmersiveShowcaseView: View {
     public var body: some View {
         FyreView(url: controller.initialURL, engine: controller.engine)
             .environment(\.fyreSpatialMode, .immersive)
-            .task {
-                var initial = FyreClientProfile.currentSystemDefault(target: .visionos, spatial: .immersive)
-                initial.spatial = .immersive
-                controller.engine.setClientProfile(initial)
-                try? await controller.engine.start()
-            }
     }
 }
 #endif

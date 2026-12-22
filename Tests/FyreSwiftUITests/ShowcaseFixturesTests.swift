@@ -844,6 +844,7 @@ struct ShowcaseFixturesTests {
     @Test("View Style Sheets (VSS) showcase resolves real .vss stylesheets and applies incremental interned updates with zero diagnostics")
     func vssStylesheetsShowcaseWorksEndToEnd() async throws {
         let controller = ShowcaseController(usesDiskCache: false)
+        controller.engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "26.0", colorScheme: .light))
         controller.selectRoute(.vssStylesheets)
         await controller.ensureStartedAndOpen(.vssStylesheets)
 
