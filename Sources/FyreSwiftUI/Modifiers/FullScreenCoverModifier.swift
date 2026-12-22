@@ -1,6 +1,8 @@
 import SwiftUI
 import FyreBridge
 
+#if !os(macOS)
+
 /// Full screen cover presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// ## Usage
@@ -10,7 +12,7 @@ import FyreBridge
 /// </VStack>
 /// ```
 ///
-/// - Note: Only available on iOS/tvOS/watchOS. On macOS, falls back to `.sheet`.
+/// - Note: Not on macOS, which has no full screen cover.
 @MainActor
 public enum FullScreenCoverModifier: @unchecked Sendable {
     case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
@@ -60,7 +62,6 @@ private struct FullScreenCoverModifierBody: View {
             case .isPresented(let isPresented, let coverContent):
                 let binding = isPresented.presentationBinding(node: activeNode, session: activeSession)
                 FyreStylePresentation(isPresented: binding) { binding in
-                    #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
                     content.fullScreenCover(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
                         coverContent
                             .environment(activeNode)
@@ -69,17 +70,6 @@ private struct FullScreenCoverModifierBody: View {
                             .environment(\.fyreIsFrozenSnapshot, false)
                             .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
                     }
-                    #else
-                    // fullScreenCover is not available on macOS, fall back to sheet
-                    content.sheet(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
-                        coverContent
-                            .environment(activeNode)
-                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                            .environment(\.fyreContext, resolvedContext)
-                            .environment(\.fyreIsFrozenSnapshot, false)
-                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
-                    }
-                    #endif
                 }
             }
         } else {
@@ -87,3 +77,4 @@ private struct FullScreenCoverModifierBody: View {
         }
     }
 }
+#endif

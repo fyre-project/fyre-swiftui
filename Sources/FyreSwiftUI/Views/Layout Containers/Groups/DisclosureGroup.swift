@@ -6,6 +6,8 @@
 import FyreBridge
 import SwiftUI
 
+#if !os(tvOS) && !os(watchOS)
+
 /// An expandable section of content whose `isExpanded` state syncs via `FyreTabSession`.
 struct DisclosureGroup: View {
     let node: FyreNode
@@ -61,7 +63,6 @@ struct DisclosureGroup: View {
     }
 
     var body: some View {
-        #if !os(tvOS) && !os(watchOS)
         SwiftUI.DisclosureGroup(isExpanded: isExpandedBinding) {
             node.childrenViews(in: "content", default: true)
         } label: {
@@ -73,14 +74,6 @@ struct DisclosureGroup: View {
                 localExpanded = newValue
             }
         }
-        #else
-        SwiftUI.VStack(alignment: .leading) {
-            if node.hasTemplate("label") {
-                node.childrenViews(in: "label")
-            }
-            node.childrenViews(in: "content", default: true)
-        }
-        #endif
     }
 
     @MainActor
@@ -94,3 +87,4 @@ struct DisclosureGroup: View {
         return nil
     }
 }
+#endif

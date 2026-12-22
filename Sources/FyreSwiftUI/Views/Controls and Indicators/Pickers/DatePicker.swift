@@ -6,6 +6,8 @@
 import SwiftUI
 import FyreBridge
 
+#if !os(tvOS)
+
 /// A control that lets the user pick a date and/or time.
 ///
 /// ## Attributes
@@ -116,7 +118,6 @@ struct DatePicker: View {
         node.attributeValue(for: "displayedComponents")
     }
 
-    #if !os(tvOS)
     private var datePickerComponents: DatePickerComponents {
         Self.parseDisplayedComponents(displayedComponents)
     }
@@ -142,10 +143,8 @@ struct DatePicker: View {
         }
         return result.isEmpty ? [.hourAndMinute, .date] : result
     }
-    #endif
 
     var body: some View {
-        #if !os(tvOS)
         let bounds = resolvedBounds()
         let selection = selectionBinding(lower: bounds.lower, upper: bounds.upper)
 
@@ -168,8 +167,6 @@ struct DatePicker: View {
                 }
             }
         }
-        #else
-        EmptyView()
-        #endif
     }
 }
+#endif

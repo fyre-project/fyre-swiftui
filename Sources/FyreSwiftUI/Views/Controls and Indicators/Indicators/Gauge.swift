@@ -6,6 +6,8 @@
 import SwiftUI
 import FyreBridge
 
+#if !os(tvOS)
+
 /// Displays a value within a range.
 ///
 /// ## Attributes
@@ -189,7 +191,6 @@ struct Gauge: View {
     }
 
     var body: some View {
-        #if !os(tvOS)
         let bounds = computeSafeBounds()
         let safeValue = resolveValue(in: bounds)
         let buckets = bucketChildren()
@@ -254,8 +255,6 @@ struct Gauge: View {
                 }
             }
         }
-        #else
-        EmptyView()
-        #endif
     }
 }
+#endif

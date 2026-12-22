@@ -7,7 +7,7 @@ import SwiftUI
 /// <vstack modifiers="statusBarHidden(true)">
 /// <vstack modifiers="statusBarHidden(false)">
 /// ```
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 public enum StatusBarHiddenModifier: @unchecked Sendable {
     case statusBarHidden(Bool)
 }

@@ -8,7 +8,6 @@ import SwiftUI
 /// <button modifiers="focusEffectDisabled(true)">No Focus Effect</button>
 /// <button modifiers="focusEffectDisabled(false)">Has Focus Effect</button>
 /// ```
-#if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 public enum FocusEffectDisabledModifier: @unchecked Sendable {
     case focusEffectDisabled(Bool)
@@ -32,4 +31,3 @@ extension FocusEffectDisabledModifier: RuntimeViewModifier {
         }
     }
 }
-#endif

@@ -1,6 +1,8 @@
 import SwiftUI
 import FyreBridge
 
+#if !os(tvOS) && !os(watchOS)
+
 /// Popover presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// ## Usage
@@ -80,15 +82,6 @@ private struct PopoverModifierBody: View {
             case .isPresented(let isPresented, let popoverContent):
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
                 FyreStylePresentation(isPresented: binding) { binding in
-                    #if os(tvOS) || os(watchOS)
-                    content.sheet(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
-                        popoverContent
-                            .environment(\.fyreContext, boundContext)
-                            .environment(activeNode)
-                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
-                    }
-                    #else
                     content.popover(isPresented: binding) {
                         popoverContent
                             .environment(\.fyreContext, boundContext)
@@ -96,7 +89,6 @@ private struct PopoverModifierBody: View {
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
                     }
-                    #endif
                 }
             }
         } else {
@@ -104,3 +96,4 @@ private struct PopoverModifierBody: View {
         }
     }
 }
+#endif

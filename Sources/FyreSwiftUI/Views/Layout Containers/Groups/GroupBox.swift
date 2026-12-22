@@ -5,6 +5,8 @@
 
 import SwiftUI
 
+#if !os(tvOS) && !os(watchOS)
+
 /// Visual grouping of elements.
 struct GroupBox: View {
     let node: FyreNode
@@ -17,7 +19,6 @@ struct GroupBox: View {
     }
 
     var body: some View {
-        #if !os(tvOS) && !os(watchOS)
         if let title {
             SwiftUI.GroupBox(title) {
                 node.childrenViews(in: "content", default: true)
@@ -33,16 +34,6 @@ struct GroupBox: View {
                 node.childrenViews(in: "content", default: true)
             }
         }
-        #else
-        SwiftUI.VStack(alignment: .leading) {
-            if let title {
-                SwiftUI.Text(title)
-                    .font(.headline)
-            } else if node.hasTemplate("label") {
-                node.childrenViews(in: "label")
-            }
-            node.childrenViews(in: "content", default: true)
-        }
-        #endif
     }
 }
+#endif

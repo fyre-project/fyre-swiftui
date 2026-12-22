@@ -91,6 +91,7 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "header", "footer"]
             )
         ) { Section(node: $0) }
+        #if !os(tvOS) && !os(watchOS)
         registerView(
             "Table",
             descriptor: FyreElementDescriptor(
@@ -115,6 +116,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "row"
             )
         ) { _ in EmptyView() }
+        #endif
         registerView(
             "Form",
             descriptor: FyreElementDescriptor(
@@ -130,6 +132,7 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "label"]
             )
         ) { LabeledContent(node: $0) }
+        #if !os(watchOS)
         registerView(
             "ControlGroup",
             descriptor: FyreElementDescriptor(
@@ -137,6 +140,8 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "label"]
             )
         ) { ControlGroup(node: $0) }
+        #endif
+        #if !os(tvOS) && !os(watchOS)
         registerView(
             "DisclosureGroup",
             descriptor: FyreElementDescriptor(
@@ -149,12 +154,14 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["toggle", "change"]
             )
         ) { DisclosureGroup(node: $0) }
+        #endif
         registerView(
             "Group",
             descriptor: FyreElementDescriptor(
                 defaultAriaRole: "group"
             )
         ) { Group(node: $0) }
+        #if !os(tvOS) && !os(watchOS)
         registerView(
             "GroupBox",
             descriptor: FyreElementDescriptor(
@@ -163,6 +170,7 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "label"]
             )
         ) { GroupBox(node: $0) }
+        #endif
         registerView(
             "ScrollView",
             descriptor: FyreElementDescriptor(
@@ -216,12 +224,16 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "header"]
             )
         ) { _ in EmptyView() }
-        registerView(
-            "GlassEffectContainer",
-            descriptor: FyreElementDescriptor(
-                observedAttributes: ["spacing"]
-            )
-        ) { GlassEffectContainer(node: $0) }
+        #if !os(visionOS)
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+            registerView(
+                "GlassEffectContainer",
+                descriptor: FyreElementDescriptor(
+                    observedAttributes: ["spacing"]
+                )
+            ) { GlassEffectContainer(node: $0) }
+        }
+        #endif
         registerView(
             "ToolbarItem",
             descriptor: FyreElementDescriptor(
@@ -274,15 +286,6 @@ extension FyreElementRegistry {
             "VSplitView",
             descriptor: FyreElementDescriptor(defaultAriaRole: "group")
         ) { VSplitView(node: $0) }
-        #else
-        registerView(
-            "HSplitView",
-            descriptor: FyreElementDescriptor(defaultAriaRole: "group")
-        ) { HStack(node: $0) }
-        registerView(
-            "VSplitView",
-            descriptor: FyreElementDescriptor(defaultAriaRole: "group")
-        ) { VStack(node: $0) }
         #endif
         registerView(
             "Color",

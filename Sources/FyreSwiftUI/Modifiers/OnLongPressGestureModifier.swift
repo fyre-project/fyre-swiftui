@@ -2,7 +2,6 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling long press gestures on views.
-#if !os(tvOS)
 public enum OnLongPressGestureModifier: @unchecked Sendable {
     case onLongPressGesture(minimumDuration: Double, maximumDistance: CGFloat, perform: String)
 }
@@ -11,8 +10,13 @@ extension OnLongPressGestureModifier: RuntimeViewModifier {
     public static var baseName: String { "onLongPressGesture" }
 
     public init(syntax: ModifierCall) throws {
+        #if os(tvOS)
+        let allowedLabels: Set = ["minimumDuration", "perform"]
+        #else
+        let allowedLabels: Set = ["minimumDuration", "maximumDistance", "perform"]
+        #endif
         try syntax.validateArguments(
-            allowedLabels: ["minimumDuration", "maximumDistance", "perform"],
+            allowedLabels: allowedLabels,
             maxUnlabeled: 0,
             modifier: "OnLongPressGestureModifier"
         )
@@ -82,7 +86,7 @@ private struct OnLongPressGestureModifierBody<Content: View>: View {
         let activeSession = session ?? fyreContext.session
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
-        content.onLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance) {
+        let perform = {
             guard !frozen, let activeNode, let activeSession else { return }
             activeSession.dispatchCustomEvent(
                 activeNode.id,
@@ -90,6 +94,12 @@ private struct OnLongPressGestureModifierBody<Content: View>: View {
                 detail: ["minimumDuration": minimumDuration]
             )
         }
+
+        // A remote does not move, so Apple TV has no distance.
+        #if os(tvOS)
+        content.onLongPressGesture(minimumDuration: minimumDuration, perform: perform)
+        #else
+        content.onLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance, perform: perform)
+        #endif
     }
 }
-#endif

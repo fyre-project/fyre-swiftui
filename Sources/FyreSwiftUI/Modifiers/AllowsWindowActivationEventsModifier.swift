@@ -1,6 +1,6 @@
 import SwiftUI
 
-#if os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
 /// Modifier for `allowsWindowActivationEvents` (macOS only).
 public enum AllowsWindowActivationEventsModifier: @unchecked Sendable {
     case allowsWindowActivationEventsWithSwiftBoolOptional(Swift.Bool?)

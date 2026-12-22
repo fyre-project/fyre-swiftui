@@ -126,6 +126,8 @@ targets:
       # On macOS `swift test` runs these.
       - path: ../../Tests/FyreRenderingTests
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
     dependencies:
       - target: FyreShowcase
       - package: FyreSwiftUI
@@ -154,6 +156,7 @@ targets:
     sources:
       - path: Tests
       - path: ../../Tests/FyreTestSupport
+      - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
     dependencies:
       - target: FyreShowcaseWatch
       - package: FyreSwiftUI
