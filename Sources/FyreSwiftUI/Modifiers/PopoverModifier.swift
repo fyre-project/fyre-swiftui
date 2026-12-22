@@ -17,6 +17,7 @@ public enum PopoverModifier: @unchecked Sendable {
 
 extension PopoverModifier: RuntimeViewModifier {
     public static var baseName: String { "popover" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(

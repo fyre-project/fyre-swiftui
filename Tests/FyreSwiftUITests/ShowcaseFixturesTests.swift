@@ -965,8 +965,8 @@ struct ShowcaseFixturesTests {
         host.delegate = received
         ShowcaseFixtures.registerAllRoutes(on: host)
         await host.setDialectCapabilities(FyreElementRegistry.standard().makeDialectCapabilities())
-        await host.setClientProfile(FyreClientProfile(target: target, osVersion: "18.0", colorScheme: .dark))
-        let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
+        let profile = FyreClientProfile(target: target, osVersion: "18.0", colorScheme: .dark)
+        let tabID = try await host.createTab(initialURL: nil, profile: profile, geometry: GeometrySnapshot())
         host.loadVML(vml, into: tabID, url: URL(string: "https://showcase.fyre.local/styles"))
 
         let root = try #require(host.currentRoot(for: tabID))
@@ -990,7 +990,7 @@ struct ShowcaseFixturesTests {
             fonts.withLock { $0.append(payload.descriptor.family) }
         }
 
-        func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {
+        func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
             console.withLock { $0.append(message) }
         }
 

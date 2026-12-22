@@ -34,6 +34,7 @@ public enum SymbolEffectModifier: @unchecked Sendable {
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension SymbolEffectModifier: RuntimeViewModifier {
     public static var baseName: String { "symbolEffect" }
+    public static var attributeReferences: [String] { ["value"] }
 
     public init(syntax: ModifierCall) throws {
         var errors: [Error] = []

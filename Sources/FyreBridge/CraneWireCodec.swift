@@ -43,7 +43,6 @@ struct CraneHostSummary: Sendable, Equatable {
     let recordedDialogsCount: UInt32
     let recordedProfilesCount: UInt32
     let recordedReachabilityCount: UInt32
-    let recordedPrefsCount: UInt32
     let recordedMemoryCount: UInt32
     let capabilityIDsCount: UInt32
     let layoutUpdateCount: UInt64
@@ -89,22 +88,6 @@ func withCraneBytes<R>(_ data: Data, _ body: (crane_bytes_t) throws -> R) rethro
 }
 
 @inline(__always)
-func craneBytesToData(_ bytes: crane_bytes_t) -> Data {
-    guard let ptr = bytes.ptr, bytes.len > 0 else {
-        return Data()
-    }
-    return Data(bytes: ptr, count: bytes.len)
-}
-
-@inline(__always)
-func craneOwnedBytesToData(_ bytes: crane_owned_bytes_t) -> Data {
-    guard let ptr = bytes.ptr, bytes.len > 0 else {
-        return Data()
-    }
-    return Data(bytes: ptr, count: bytes.len)
-}
-
-@inline(__always)
 func craneBytesToString(_ bytes: crane_bytes_t) -> String {
     guard let ptr = bytes.ptr, bytes.len > 0 else {
         return ""
@@ -137,55 +120,6 @@ func makeCraneOwnedBytes(from string: String) -> crane_owned_bytes_t {
     }
 }
 
-@inline(__always)
-func makeCraneOwnedBytes(from data: Data) -> crane_owned_bytes_t {
-    guard !data.isEmpty else {
-        return crane_owned_bytes_t(ptr: nil, len: 0)
-    }
-    return data.withUnsafeBytes { rawBuffer in
-        let typed = rawBuffer.bindMemory(to: UInt8.self)
-        guard let src = typed.baseAddress, typed.count > 0 else {
-            return crane_owned_bytes_t(ptr: nil, len: 0)
-        }
-        let allocated = crane_alloc_bytes(typed.count)
-        guard let dst = allocated.ptr, allocated.len == typed.count else {
-            crane_bytes_free(allocated)
-            return crane_owned_bytes_t(ptr: nil, len: 0)
-        }
-        dst.update(from: src, count: typed.count)
-        return allocated
-    }
-}
-
-private final class CraneAsyncBridgeBox<T: Sendable>: @unchecked Sendable {
-    private let state = Mutex<T?>(nil)
-
-    func store(_ value: T) {
-        state.withLock { $0 = value }
-    }
-
-    func load() -> T? {
-        state.withLock { $0 }
-    }
-}
-
-/// Bridges a synchronous C ABI callback invoked on a non-main worker thread to an `async` Swift closure
-/// without blocking the MainActor or any Swift cooperative executor thread.
-func runAsyncBridgeForC<T: Sendable>(
-    fallback: @autoclosure () -> T,
-    _ operation: @escaping @Sendable () async -> T
-) -> T {
-    let semaphore = DispatchSemaphore(value: 0)
-    let box = CraneAsyncBridgeBox<T>()
-    Task.detached(priority: .userInitiated) {
-        let value = await operation()
-        box.store(value)
-        semaphore.signal()
-    }
-    semaphore.wait()
-    return box.load() ?? fallback()
-}
-
 /// Maps a non-OK `crane_mock_status` into a typed ``FyreHostBridgeError``.
 func mapCraneStatusError(
     _ status: crane_mock_status,
@@ -211,7 +145,7 @@ func mapCraneStatusError(
 // MARK: - FYRE_WIRE_V1 Encoder
 
 struct CraneWireEncoder {
-    static let wireMagic: UInt32 = 0x46595201 // "FYR\x01"
+    static let wireMagic: UInt32 = 0x46595202 // "FYR\x02"
     var bytes: [UInt8] = []
 
     init(capacity: Int = 256) {
@@ -393,6 +327,21 @@ struct CraneWireEncoder {
         }
     }
 
+    mutating func writeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate) {
+        switch template.kind {
+        case .launch: writeU8(0)
+        case .connecting: writeU8(1)
+        case .disconnected: writeU8(2)
+        case .error: writeU8(3)
+        }
+        switch template.presentation {
+        case .automatic: writeU8(0)
+        case .overlay: writeU8(1)
+        case .replace: writeU8(2)
+        }
+        writeSubtreeNode(template.root)
+    }
+
     mutating func writeScrollAnchor(_ anchor: FyreScrollAnchor) {
         switch anchor {
         case .top: writeU8(0)
@@ -406,9 +355,16 @@ struct CraneWireEncoder {
 
     mutating func writeRenderOp(_ op: RenderOp) {
         switch op {
-        case let .resetDocument(root):
+        case let .resetDocument(document):
             writeU8(0)
-            writeSubtreeNode(root)
+            writeString(document.url.absoluteString)
+            writeOptString(document.title)
+            writeBool(document.clearsSavedTemplates)
+            writeU32(UInt32(document.lifecycleTemplates.count))
+            for template in document.lifecycleTemplates {
+                writeLifecycleTemplate(template)
+            }
+            writeSubtreeNode(document.root)
         case let .insertSubtree(parentID, previousSiblingID, node):
             writeU8(1)
             writeU64(parentID)
@@ -479,6 +435,7 @@ struct CraneWireEncoder {
         writeU64(commit.tabID)
         writeU64(commit.sequence)
         writeU64(commit.timestampNanoseconds)
+        writeOptString(commit.animation)
         writeStringList(commit.styleTable)
         writeRenderOps(commit.ops)
     }
@@ -540,14 +497,17 @@ struct CraneWireEncoder {
         switch req.kind {
         case let .alert(message):
             writeU8(0)
+            writeString(req.origin)
             writeString(message)
             writeString("")
         case let .confirm(message):
             writeU8(1)
+            writeString(req.origin)
             writeString(message)
             writeString("")
         case let .prompt(message, defaultText):
             writeU8(2)
+            writeString(req.origin)
             writeString(message)
             writeString(defaultText)
         }
@@ -564,7 +524,42 @@ struct CraneWireEncoder {
         }
     }
 
+    mutating func writeOpenURLRequest(_ request: FyreOpenURLRequest) {
+        writeU64(request.tabID)
+        writeString(request.url.absoluteString)
+        writeU8(request.target.rawValue)
+        writeBool(request.hasUserActivation)
+    }
+
+    mutating func writeCall(_ call: FyreCall) {
+        writeU64(call.id)
+        writeU64(call.tabID)
+        writeU64(call.nodeID)
+        writeString(call.origin)
+        writeString(call.url.absoluteString)
+        writeBool(call.hasUserActivation)
+        writeString(call.target)
+        writeString(call.method)
+        writeString(call.argumentJSON)
+    }
+
+    mutating func writeCallResponse(_ response: FyreCallResponse) {
+        switch response {
+        case let .value(json):
+            writeU8(0)
+            writeString(json)
+        case let .error(error):
+            writeU8(1)
+            writeString(error.name.rawValue)
+            writeString(error.message)
+        case let .bytes(data):
+            writeU8(2)
+            writeRawBytes(data)
+        }
+    }
+
     mutating func writeFontFacePayload(_ payload: FyreFontFacePayload) {
+        writeU64(payload.tabID)
         writeU64(payload.nodeID)
         writeString(payload.descriptor.family)
         writeU16(UInt16(clamping: payload.descriptor.weight.rawValue))
@@ -589,11 +584,12 @@ struct CraneWireEncoder {
         case let .activate(nodeID):
             writeU8(0)
             writeU64(nodeID)
-        case let .editControl(nodeID, state, editRevision):
+        case let .editControl(nodeID, state, editRevision, isFinal):
             writeU8(1)
             writeU64(nodeID)
             writeControlState(state)
             writeU64(editRevision)
+            writeBool(isFinal)
         case let .key(nodeID, key, code, isDown, modifiers):
             writeU8(2)
             writeOptU64(nodeID)
@@ -618,11 +614,12 @@ struct CraneWireEncoder {
             writeU8(5)
             writeU64(nodeID)
             writeBool(isHovering)
-        case let .customEvent(nodeID, name, detailJSON):
+        case let .customEvent(nodeID, name, detailJSON, isFromUser):
             writeU8(6)
             writeU64(nodeID)
             writeString(name)
             writeOptString(detailJSON)
+            writeBool(isFromUser)
         }
     }
 
@@ -645,20 +642,6 @@ struct CraneWireEncoder {
         writeF64(env.safeAreaBottom)
         writeF64(env.safeAreaLeft)
         writeF64(env.keyboardHeight)
-    }
-
-    mutating func writeColorScheme(_ scheme: FyreColorScheme) {
-        switch scheme {
-        case .light: writeU8(0)
-        case .dark: writeU8(1)
-        case .system: writeU8(2)
-        }
-    }
-
-    mutating func writeUserPreferences(_ prefs: FyreUserPreferences) {
-        writeColorScheme(prefs.colorScheme)
-        writeBool(prefs.reducedMotion)
-        writeBool(prefs.highContrast)
     }
 
     mutating func writeReachability(_ state: FyreReachabilityState) {
@@ -691,6 +674,7 @@ struct CraneWireEncoder {
             writeElementDefinitionSpec(element)
         }
         writeStringList(manifest.modifiers)
+        writeStringList(manifest.attributeReferences)
         writeStringList(manifest.nativeFunctions)
         writeStringList(manifest.capabilityIDs)
     }
@@ -751,6 +735,8 @@ struct CraneWireDecoder {
     /// Minimum encoded bytes of a single SubtreeNode:
     /// u64(8) + u8(1) + str(4) + str(4) + kv(4) + cs(1) + u32(4) + opt_strlist(1) + u32(4) = 31.
     static let minSubtreeNodeWireBytes = 31
+    /// The same for a lifecycle template: u8(1) + u8(1) + a SubtreeNode.
+    static let minLifecycleTemplateWireBytes = 2 + minSubtreeNodeWireBytes
     static let fallbackURL = URL(string: "about:blank")!
 
     private let base: UnsafePointer<UInt8>?
@@ -798,6 +784,10 @@ struct CraneWireDecoder {
         guard pos == count else {
             throw CraneWireError.trailingBytes
         }
+    }
+
+    mutating func readURL() throws -> URL {
+        URL(string: try readString()) ?? Self.fallbackURL
     }
 
     private mutating func readCount() throws -> Int {
@@ -1088,6 +1078,49 @@ struct CraneWireDecoder {
         }
     }
 
+    mutating func readDocument() throws -> FyreDocument {
+        let url = try readURL()
+        let title = try readOptString()
+        let clearsSavedTemplates = try readBool()
+        let templateCount = try readCount()
+        try checkListPrealloc(
+            count: templateCount,
+            maxItems: Self.maxListItems,
+            minItemWireBytes: Self.minLifecycleTemplateWireBytes
+        )
+        var templates: [FyreDocument.LifecycleTemplate] = []
+        templates.reserveCapacity(templateCount)
+        for _ in 0..<templateCount {
+            templates.append(try readLifecycleTemplate())
+        }
+        return FyreDocument(
+            url: url,
+            title: title,
+            clearsSavedTemplates: clearsSavedTemplates,
+            lifecycleTemplates: templates,
+            root: try readSubtreeNode()
+        )
+    }
+
+    mutating func readLifecycleTemplate() throws -> FyreDocument.LifecycleTemplate {
+        let kind: FyreLifecycleTemplateKind
+        switch try readU8() {
+        case 0: kind = .launch
+        case 1: kind = .connecting
+        case 2: kind = .disconnected
+        case 3: kind = .error
+        default: throw CraneWireError.invalidTag
+        }
+        let presentation: FyreLifecyclePresentation
+        switch try readU8() {
+        case 0: presentation = .automatic
+        case 1: presentation = .overlay
+        case 2: presentation = .replace
+        default: throw CraneWireError.invalidTag
+        }
+        return FyreDocument.LifecycleTemplate(kind: kind, presentation: presentation, root: try readSubtreeNode())
+    }
+
     mutating func readScrollAnchor() throws -> FyreScrollAnchor {
         switch try readU8() {
         case 0: return .top
@@ -1104,7 +1137,7 @@ struct CraneWireDecoder {
         let tag = try readU8()
         switch tag {
         case 0:
-            return .resetDocument(root: try readSubtreeNode())
+            return .resetDocument(try readDocument())
         case 1:
             let parentID = try readU64()
             let prevSibling = try readOptU64()
@@ -1177,6 +1210,7 @@ struct CraneWireDecoder {
         let tabID = try readU64()
         let sequence = try readU64()
         let timestampNS = try readU64()
+        let animation = try readOptString()
         let styleTable = try readStringList()
         let opCount = try readCount()
         try budget.consumeOps(opCount)
@@ -1191,6 +1225,7 @@ struct CraneWireDecoder {
             tabID: tabID,
             sequence: sequence,
             timestampNanoseconds: timestampNS,
+            animation: animation,
             ops: ops,
             styleTable: styleTable
         )
@@ -1218,8 +1253,7 @@ struct CraneWireDecoder {
         case 3: kind = .sameDocumentTraverse
         default: throw CraneWireError.invalidTag
         }
-        let urlStr = try readString()
-        let url = URL(string: urlStr) ?? Self.fallbackURL
+        let url = try readURL()
         let title = try readOptString()
         let entryIndex = Int(try readI32())
         let entryKey = try readString()
@@ -1237,8 +1271,7 @@ struct CraneWireDecoder {
 
     mutating func readNavigationFailure() throws -> (tabID: FyreTabID, failure: FyreNavigationFailure) {
         let tabID = try readU64()
-        let urlStr = try readString()
-        let url = URL(string: urlStr) ?? Self.fallbackURL
+        let url = try readURL()
         let message = try readString()
         let statusCode = try readOptI32().map(Int.init)
         let isOffline = try readBool()
@@ -1271,6 +1304,7 @@ struct CraneWireDecoder {
         let id = try readU64()
         let tabID = try readU64()
         let kindTag = try readU8()
+        let origin = try readString()
         let message = try readString()
         let defaultText = try readString()
         let kind: FyreDialogKind
@@ -1280,7 +1314,7 @@ struct CraneWireDecoder {
         case 2: kind = .prompt(message: message, defaultText: defaultText)
         default: throw CraneWireError.invalidTag
         }
-        return FyreDialogRequest(id: id, tabID: tabID, kind: kind)
+        return FyreDialogRequest(id: id, tabID: tabID, origin: origin, kind: kind)
     }
 
     mutating func readDialogResponse() throws -> FyreDialogResponse {
@@ -1289,7 +1323,8 @@ struct CraneWireDecoder {
         return accepted ? .accepted(text: text) : .dismissed
     }
 
-    mutating func readConsolePayload() throws -> (level: FyreConsoleLevel, message: String) {
+    mutating func readConsolePayload() throws -> (tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
+        let tabID = try readU64()
         let level: FyreConsoleLevel
         switch try readU8() {
         case 0: level = .debug
@@ -1300,10 +1335,58 @@ struct CraneWireDecoder {
         default: throw CraneWireError.invalidTag
         }
         let message = try readString()
-        return (level: level, message: message)
+        return (tabID: tabID, level: level, message: message)
+    }
+
+    mutating func readOpenURLRequest() throws -> FyreOpenURLRequest {
+        let tabID = try readU64()
+        let url = try readURL()
+        guard let target = FyreOpenURLRequest.Target(rawValue: try readU8()) else {
+            throw CraneWireError.invalidTag
+        }
+        return FyreOpenURLRequest(tabID: tabID, url: url, target: target, hasUserActivation: try readBool())
+    }
+
+    mutating func readCall() throws -> FyreCall {
+        FyreCall(
+            id: try readU64(),
+            tabID: try readU64(),
+            nodeID: try readU64(),
+            origin: try readString(),
+            url: try readURL(),
+            hasUserActivation: try readBool(),
+            target: try readString(),
+            method: try readString(),
+            argumentJSON: try readString()
+        )
+    }
+
+    mutating func readCallResponse() throws -> FyreCallResponse {
+        switch try readU8() {
+        case 0:
+            return .value(json: try readString())
+        case 1:
+            guard let name = FyreCallError.Name(rawValue: try readString()) else {
+                throw CraneWireError.invalidTag
+            }
+            return .error(FyreCallError(name, try readString()))
+        case 2:
+            return .bytes(try readRawBytes())
+        default:
+            throw CraneWireError.invalidTag
+        }
+    }
+
+    mutating func readMeasurementRequest() throws -> (tabID: FyreTabID, mode: FyreMeasurementMode) {
+        let tabID = try readU64()
+        guard let mode = FyreMeasurementMode(rawValue: try readU8()) else {
+            throw CraneWireError.invalidTag
+        }
+        return (tabID: tabID, mode: mode)
     }
 
     mutating func readFontFacePayload() throws -> FyreFontFacePayload {
+        let tabID = try readU64()
         let nodeID = try readU64()
         let family = try readString()
         let rawWeight = Int(try readU16())
@@ -1337,6 +1420,7 @@ struct CraneWireDecoder {
             inferredExtension = nil
         }
         return FyreFontFacePayload(
+            tabID: tabID,
             nodeID: nodeID,
             descriptor: FyreFontFaceDescriptor(
                 family: family,
@@ -1347,62 +1431,6 @@ struct CraneWireDecoder {
             ),
             data: data,
             fileExtension: inferredExtension
-        )
-    }
-
-    mutating func readVMLEnvelope() throws -> FyreVMLEnvelope {
-        let root = try readSubtreeNode()
-        let title = try readOptString()
-
-        let linkCount = Int(try readU32())
-        try checkListPrealloc(count: linkCount, maxItems: Self.maxListItems, minItemWireBytes: 6)
-        var links: [FyreEnvelopeStylesheetLink] = []
-        links.reserveCapacity(linkCount)
-        for _ in 0..<linkCount {
-            let href = try readString()
-            let mediaType = try readOptString()
-            let mediaQuery = try readOptString()
-            links.append(FyreEnvelopeStylesheetLink(href: href, mediaType: mediaType, mediaQuery: mediaQuery))
-        }
-
-        let inlineStyleCount = Int(try readU32())
-        try checkListPrealloc(count: inlineStyleCount, maxItems: Self.maxListItems, minItemWireBytes: 5)
-        for _ in 0..<inlineStyleCount {
-            _ = try readOptString()
-            _ = try readString()
-        }
-
-        let fontCount = Int(try readU32())
-        try checkListPrealloc(count: fontCount, maxItems: Self.maxListItems, minItemWireBytes: 18)
-        var fontFaces: [FyreFontFacePayload] = []
-        fontFaces.reserveCapacity(fontCount)
-        for _ in 0..<fontCount {
-            fontFaces.append(try readFontFacePayload())
-        }
-
-        let templateCount = Int(try readU32())
-        try checkListPrealloc(count: templateCount, maxItems: Self.maxListItems, minItemWireBytes: 33)
-        var lifecycleTemplates: [FyreEnvelopeLifecycleTemplate] = []
-        lifecycleTemplates.reserveCapacity(templateCount)
-        for _ in 0..<templateCount {
-            let kindRaw = try readU8()
-            let presRaw = try readU8()
-            let node = try readSubtreeNode()
-            lifecycleTemplates.append(
-                FyreEnvelopeLifecycleTemplate(
-                    kindRawValue: kindRaw,
-                    presentationRawValue: presRaw,
-                    node: node
-                )
-            )
-        }
-
-        return FyreVMLEnvelope(
-            root: root,
-            title: title,
-            stylesheetLinks: links,
-            fontFaces: fontFaces,
-            lifecycleTemplates: lifecycleTemplates
         )
     }
 
@@ -1430,7 +1458,8 @@ struct CraneWireDecoder {
             let nodeID = try readU64()
             let state = try readControlState()
             let editRevision = try readU64()
-            return .editControl(nodeID: nodeID, state: state, editRevision: editRevision)
+            let isFinal = try readBool()
+            return .editControl(nodeID: nodeID, state: state, editRevision: editRevision, isFinal: isFinal)
         case 2:
             let nodeID = try readOptU64()
             let key = try readString()
@@ -1460,7 +1489,8 @@ struct CraneWireDecoder {
             let nodeID = try readU64()
             let name = try readString()
             let detail = try readOptString()
-            return .customEvent(nodeID: nodeID, name: name, detailJSON: detail)
+            let isFromUser = try readBool()
+            return .customEvent(nodeID: nodeID, name: name, detailJSON: detail, isFromUser: isFromUser)
         default:
             throw CraneWireError.invalidTag
         }
@@ -1471,26 +1501,6 @@ struct CraneWireDecoder {
         let mediaType = try readString()
         let params = try readKVList()
         return CraneWireClientProfile(dialect: dialect, mediaType: mediaType, params: params)
-    }
-
-    mutating func readColorScheme() throws -> FyreColorScheme {
-        switch try readU8() {
-        case 0: return .light
-        case 1: return .dark
-        case 2: return .system
-        default: throw CraneWireError.invalidTag
-        }
-    }
-
-    mutating func readUserPreferences() throws -> FyreUserPreferences {
-        let scheme = try readColorScheme()
-        let reducedMotion = try readBool()
-        let highContrast = try readBool()
-        return FyreUserPreferences(
-            colorScheme: scheme,
-            reducedMotion: reducedMotion,
-            highContrast: highContrast
-        )
     }
 
     mutating func readReachability() throws -> FyreReachabilityState {
@@ -1519,7 +1529,6 @@ struct CraneWireDecoder {
             recordedDialogsCount: try readU32(),
             recordedProfilesCount: try readU32(),
             recordedReachabilityCount: try readU32(),
-            recordedPrefsCount: try readU32(),
             recordedMemoryCount: try readU32(),
             capabilityIDsCount: try readU32(),
             layoutUpdateCount: try readU64(),
@@ -1602,17 +1611,6 @@ struct CraneWireDecoder {
         return items
     }
 
-    mutating func readRecordedPrefs() throws -> [FyreUserPreferences] {
-        let itemCount = try readCount()
-        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 3)
-        var items: [FyreUserPreferences] = []
-        items.reserveCapacity(itemCount)
-        for _ in 0..<itemCount {
-            items.append(try readUserPreferences())
-        }
-        return items
-    }
-
     mutating func readRecordedMemory() throws -> [FyreMemoryPressureLevel] {
         let itemCount = try readCount()
         try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 1)
@@ -1668,6 +1666,7 @@ struct CraneWireDecoder {
             elements.append(try readElementDefinitionSpec())
         }
         let modifiers = try readStringList()
+        let attributeReferences = try readStringList()
         let nativeFunctions = try readStringList()
         let capabilityIDs = try readStringList()
         try ensureFullyConsumed()
@@ -1677,6 +1676,7 @@ struct CraneWireDecoder {
             vssMediaType: vssMediaType,
             elements: elements,
             modifiers: modifiers,
+            attributeReferences: attributeReferences,
             nativeFunctions: nativeFunctions,
             capabilityIDs: capabilityIDs
         )
@@ -1719,11 +1719,6 @@ struct CraneWireDecoder {
 /// `FontFacePayload`, `CSSEnv`, `DialectManifest`, and `DevToolsOptions` / `DevToolsInfo` payloads
 /// exchanged with `CCraneMock`.
 public enum FyreWireCodec {
-    /// Linked `crane-mock` engine version string (e.g. `"0.3.0"`).
-    public static var craneMockVersion: String {
-        String(cString: crane_mock_version())
-    }
-
     /// Encodes a ``RenderCommit`` into framed `FYRE_WIRE_V1` bytes (magic `0x46595201`).
     public static func encodeRenderCommit(_ commit: RenderCommit) -> Data {
         var encoder = CraneWireEncoder(capacity: 512)
@@ -1738,6 +1733,24 @@ public enum FyreWireCodec {
             let typed = rawBuffer.bindMemory(to: UInt8.self)
             var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
             return try decoder.readRenderCommit()
+        }
+    }
+
+    /// Encodes a screen from the `<head>` of a page, so that it can be kept in a file.
+    public static func encodeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate) -> Data {
+        var encoder = CraneWireEncoder(capacity: 512)
+        encoder.writeLifecycleTemplate(template)
+        return Data(encoder.bytes)
+    }
+
+    /// Decodes a screen with the same limits as a ``RenderCommit``.
+    public static func decodeLifecycleTemplate(_ data: Data) throws -> FyreDocument.LifecycleTemplate {
+        try data.withUnsafeBytes { rawBuffer in
+            let typed = rawBuffer.bindMemory(to: UInt8.self)
+            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
+            let template = try decoder.readLifecycleTemplate()
+            try decoder.ensureFullyConsumed()
+            return template
         }
     }
 

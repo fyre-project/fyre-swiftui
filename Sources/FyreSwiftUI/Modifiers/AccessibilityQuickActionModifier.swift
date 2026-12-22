@@ -45,6 +45,7 @@ public enum AccessibilityQuickActionModifier: @unchecked Sendable {
 
 extension AccessibilityQuickActionModifier: RuntimeViewModifier {
     public static var baseName: String { "accessibilityQuickAction" }
+    public static var attributeReferences: [String] { ["isActive"] }
 
     public init(syntax: ModifierCall) throws {
         #if os(watchOS)

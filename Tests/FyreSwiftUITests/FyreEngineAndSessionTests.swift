@@ -58,6 +58,7 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
     var openTabs: [FyreTabID] { inner.openTabs }
     var capabilityIDs: Set<String> { Set(inner.registeredCapabilities.keys) }
     var closedTabIDs: [FyreTabID] { gate.withLock { $0.closedTabIDs } }
+    var clientProfileHistory: [ProgrammaticMockHost.RecordedClientProfile] { inner.clientProfileHistory }
 
     func failStart() {
         gate.withLock { $0.failsStart = true }
@@ -165,7 +166,11 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
         await inner.shutdown()
     }
 
-    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
+    func createTab(
+        initialURL: URL?,
+        profile: FyreClientProfile?,
+        geometry: GeometrySnapshot
+    ) async throws -> FyreTabID {
         let shouldHold = gate.withLock { $0.holdCreateTab }
         if shouldHold {
             await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
@@ -185,7 +190,7 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
                 }
             }
         }
-        return try await inner.createTab(initialURL: initialURL, geometry: geometry)
+        return try await inner.createTab(initialURL: initialURL, profile: profile, geometry: geometry)
     }
 
     func closeTab(_ tabID: FyreTabID) async {
@@ -201,11 +206,12 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
     func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
+    func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
     func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
     func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
+    func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async { await inner.setClientProfile(profile, tabID: tabID) }
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async { await inner.setCSSEnv(tabID: tabID, env: env) }
-    func setPreferences(_ preferences: FyreUserPreferences) async { await inner.setPreferences(preferences) }
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
     func flushStorage() async { await inner.flushStorage() }
     func registerCapability(_ provider: any FyreCapabilityProvider) async {
@@ -596,7 +602,7 @@ struct FyreEngineAndSessionTests {
 
         let recorded = try #require(host.recordedInputs.first)
         #expect(recorded.tabID == session.id)
-        if case let .customEvent(nodeID, name, detailJSON) = recorded.event {
+        if case let .customEvent(nodeID, name, detailJSON, _) = recorded.event {
             #expect(nodeID == 30)
             #expect(name == "customPayload")
             let jsonString = try #require(detailJSON)
@@ -761,8 +767,8 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
-    @Test("setPreferences and handleMemoryPressure propagate to host, clear modifier cache, and evict snapshots")
-    func engineSetPreferencesAndMemoryPressureHandling() async throws {
+    @Test("setClientProfile and handleMemoryPressure propagate to host, clear modifier cache, and evict snapshots")
+    func engineSetClientProfileAndMemoryPressureHandling() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -783,15 +789,15 @@ struct FyreEngineAndSessionTests {
         )
         #expect(session.navigation.snapshotCount == 1)
 
-        let prefs = FyreUserPreferences(colorScheme: .dark, reducedMotion: true, highContrast: true)
-        engine.setPreferences(prefs)
+        let dark = FyreClientProfile(target: .macos, osVersion: "27.0", colorScheme: .dark, reducedMotion: true)
+        engine.setClientProfile(dark)
         engine.handleMemoryPressure(.critical)
 
         #expect(engine.modifierParser.cacheCount == 0)
         #expect(session.navigation.snapshotCount == 0)
 
         let hostUpdated = await waitUntil {
-            host.preferencesHistory.last == prefs && host.memoryPressureEvents == [.critical]
+            host.clientProfileHistory.last == .init(tabID: session.id, profile: dark) && host.memoryPressureEvents == [.critical]
         }
         #expect(hostUpdated == true)
 
@@ -1427,6 +1433,25 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
+    @Test("A tab gets the client profile that has changed while it opened")
+    func profileChangesWhileATabOpens() async throws {
+        let host = SlowAsyncMockHost()
+        let engine = FyreEngine(host: host)
+        engine.setClientProfile(FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .light))
+        try await engine.start()
+
+        host.blockCreateTab()
+        let opening = Task { try await engine.openTab() }
+        await host.waitUntilCreateTabEntered()
+        let dark = FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .dark)
+        engine.setClientProfile(dark)
+        host.releaseCreateTab()
+
+        let tabID = try await opening.value.id
+        #expect(await waitUntil { host.clientProfileHistory.last { $0.tabID == tabID }?.profile == dark })
+        await engine.shutdown()
+    }
+
     @Test("Concurrent shutdown() during openTab() closes the tab and throws CancellationError")
     func shutdownDuringOpenTabClosesHostTabAndCancels() async throws {
         let host = SlowAsyncMockHost()
@@ -1505,7 +1530,7 @@ struct FyreEngineAndSessionTests {
 
         #expect(await waitUntil { host.recordedInputs.count == 25 } == true)
         let names = host.recordedInputs.compactMap { recorded -> String? in
-            if case .customEvent(_, let name, _) = recorded.event { return name }
+            if case .customEvent(_, let name, _, _) = recorded.event { return name }
             return nil
         }
         #expect(names == (0..<25).map { "evt-\($0)" })

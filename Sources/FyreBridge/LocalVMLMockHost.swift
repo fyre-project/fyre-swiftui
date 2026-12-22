@@ -78,50 +78,6 @@ public enum LocalVMLParser {
         startingNodeID = cursor
         return root
     }
-
-    /// Parses a VML 2.1 document using `crane_vml_parse_ex(..., extract_envelope: true, ...)`
-    /// returning the extracted body root, `<title>`, `<link rel="stylesheet">` references,
-    /// `<FontFace>` descriptors, and `<head>` lifecycle templates (`client-spec v1.2.0 §5.2`).
-    public static func parseEnvelope(
-        _ vml: String,
-        startingNodeID: inout FyreNodeID
-    ) throws -> FyreVMLEnvelope {
-        var cursor = startingNodeID
-        var outWire = crane_owned_bytes_t()
-        var outErr = crane_owned_bytes_t()
-        var errLine: UInt32 = 0
-        var errCol: UInt32 = 0
-        let status = withCraneBytes(vml) { vmlBytes in
-            crane_vml_parse_ex(vmlBytes, &cursor, true, &outWire, &outErr, &errLine, &errCol)
-        }
-        defer {
-            crane_bytes_free(outWire)
-            crane_bytes_free(outErr)
-        }
-
-        guard status == CRANE_MOCK_OK else {
-            let errMsg = craneOwnedBytesToString(outErr)
-            if errMsg == "Empty VML document" || errMsg.hasSuffix(": Empty VML document") {
-                throw LocalVMLParseError.emptyInput
-            }
-            throw LocalVMLParseError.xmlParseError(
-                message: errMsg.isEmpty ? "Malformed XML document" : errMsg,
-                line: Int(errLine),
-                column: Int(errCol)
-            )
-        }
-
-        var decoder = CraneWireDecoder(owned: outWire)
-        guard let envelope = try? decoder.readVMLEnvelope() else {
-            throw LocalVMLParseError.xmlParseError(
-                message: "Failed to decode VML envelope wire buffer",
-                line: 0,
-                column: 0
-            )
-        }
-        startingNodeID = cursor
-        return envelope
-    }
 }
 
 /// Strictly iterative, deterministic XML/VML serializer delegating to `crane_vml_serialize` in `CCraneMock`.
@@ -154,7 +110,9 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     public typealias NegotiatedRouteHandler = @Sendable (URL, String, FyreAcceptHeader) -> String
     public typealias InputHandler = @Sendable (LocalVMLMockHost, FyreTabID, FyreInputEvent) -> Void
     public typealias DialogResponseHandler = @Sendable (LocalVMLMockHost, UInt64, FyreDialogResponse) -> Void
-    public typealias ClientProfileHandler = @Sendable (LocalVMLMockHost, FyreClientProfile) -> Void
+    public typealias CallResponseHandler = @Sendable (LocalVMLMockHost, UInt64, FyreCallResponse) -> Void
+    /// Gets the profile of a tab. Tab `0` stands for all tabs that open later.
+    public typealias ClientProfileHandler = @Sendable (LocalVMLMockHost, FyreTabID, FyreClientProfile) -> Void
 
     private static let fallbackURL = URL(string: "about:blank")!
 
@@ -165,6 +123,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         var capabilities: [String: any FyreCapabilityProvider] = [:]
         var inputHandlers: [InputHandler] = []
         var dialogResponseHandlers: [DialogResponseHandler] = []
+        var callResponseHandlers: [CallResponseHandler] = []
         var clientProfileHandlers: [ClientProfileHandler] = []
         var dialogResponses: [UInt64: FyreDialogResponse] = [:]
         var clientProfile: FyreClientProfile = .currentSystemDefault()
@@ -176,11 +135,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     private final class EventRelayBox: @unchecked Sendable {
         private struct RelayState: @unchecked Sendable {
             weak var delegate: (any FyreHostDelegate)?
-            var isOffline: Bool = false
-            var onlineRouteEnvelopes: [String: FyreVMLEnvelope] = [:]
-            var offlineRouteEnvelopes: [String: FyreVMLEnvelope] = [:]
-            var dynamicEnvelopesByURL: [String: FyreVMLEnvelope] = [:]
-            var pendingLoadEnvelopeByTab: [FyreTabID: FyreVMLEnvelope] = [:]
         }
 
         private let storage = Mutex<RelayState>(RelayState())
@@ -190,64 +144,8 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             set { storage.withLock { $0.delegate = newValue } }
         }
 
-        func setOffline(_ offline: Bool) {
-            storage.withLock { $0.isOffline = offline }
-        }
-
-        func recordStaticRouteEnvelope(pathOrURL: String, offlineCached: Bool, envelope: FyreVMLEnvelope?) {
-            storage.withLock { state in
-                if offlineCached {
-                    state.offlineRouteEnvelopes[pathOrURL] = envelope
-                } else {
-                    state.onlineRouteEnvelopes[pathOrURL] = envelope
-                }
-            }
-        }
-
-        func recordDynamicEnvelope(urlString: String, envelope: FyreVMLEnvelope?) {
-            storage.withLock { state in
-                if let envelope {
-                    if state.dynamicEnvelopesByURL.count >= 256 {
-                        state.dynamicEnvelopesByURL.removeAll(keepingCapacity: true)
-                    }
-                    state.dynamicEnvelopesByURL[urlString] = envelope
-                } else {
-                    state.dynamicEnvelopesByURL.removeValue(forKey: urlString)
-                }
-            }
-        }
-
-        func recordPendingLoadEnvelope(tabID: FyreTabID, envelope: FyreVMLEnvelope?) {
-            storage.withLock { state in
-                state.pendingLoadEnvelopeByTab[tabID] = envelope
-            }
-        }
-
-        func resolveEnvelope(tabID: FyreTabID, url: URL) -> FyreVMLEnvelope? {
-            let full = url.absoluteString
-            let path = url.path.isEmpty ? "/" : url.path
-            return storage.withLock { state in
-                if let loadEnv = state.pendingLoadEnvelopeByTab.removeValue(forKey: tabID) {
-                    return loadEnv
-                }
-                if let dynEnv = state.dynamicEnvelopesByURL[full] {
-                    return dynEnv
-                }
-                if state.isOffline {
-                    return state.offlineRouteEnvelopes[full] ?? state.offlineRouteEnvelopes[path]
-                }
-                return state.onlineRouteEnvelopes[full]
-                    ?? state.onlineRouteEnvelopes[path]
-                    ?? state.offlineRouteEnvelopes[full]
-                    ?? state.offlineRouteEnvelopes[path]
-            }
-        }
-
         func clear() {
-            storage.withLock { state in
-                state.delegate = nil
-                state.pendingLoadEnvelopeByTab.removeAll(keepingCapacity: false)
-            }
+            storage.withLock { $0.delegate = nil }
         }
     }
 
@@ -269,16 +167,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     private final class ProbeBox: @unchecked Sendable {
         let probe: @Sendable (String) -> Bool
         init(_ probe: @escaping @Sendable (String) -> Bool) { self.probe = probe }
-    }
-
-    private final class CapabilityHookBox: @unchecked Sendable {
-        let hook: FyreCapabilityInvokeHook
-        init(_ hook: @escaping FyreCapabilityInvokeHook) { self.hook = hook }
-    }
-
-    private final class NativeFunctionHookBox: @unchecked Sendable {
-        let hook: FyreNativeFunctionInvokeHook
-        init(_ hook: @escaping FyreNativeFunctionInvokeHook) { self.hook = hook }
     }
 
     private let handle: OpaquePointer
@@ -303,17 +191,14 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         case UInt32(CRANE_EVENT_NAVIGATION.rawValue):
             if let nav = try? decoder.readNavigationEvent() {
                 delegate.hostDidEmitNavigation(nav)
-                if let envelope = relay.resolveEnvelope(tabID: nav.tabID, url: nav.url) {
-                    delegate.hostDidReceiveDocumentEnvelope(tabID: nav.tabID, url: nav.url, envelope: envelope)
-                }
             }
         case UInt32(CRANE_EVENT_DIALOG_REQUEST.rawValue):
             if let req = try? decoder.readDialogRequest() {
                 delegate.hostDidRequestDialog(req)
             }
         case UInt32(CRANE_EVENT_CONSOLE.rawValue):
-            if let (level, message) = try? decoder.readConsolePayload() {
-                delegate.hostDidEmitConsole(level: level, message: message)
+            if let (tabID, level, message) = try? decoder.readConsolePayload() {
+                delegate.hostDidEmitConsole(tabID: tabID, level: level, message: message)
             }
         case UInt32(CRANE_EVENT_NAVIGATION_FAILURE.rawValue):
             if let (failTabID, failure) = try? decoder.readNavigationFailure() {
@@ -326,6 +211,18 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         case UInt32(CRANE_EVENT_FONT_FACE.rawValue):
             if let ff = try? decoder.readFontFacePayload() {
                 delegate.hostDidDeclareFontFace(ff)
+            }
+        case UInt32(CRANE_EVENT_OPEN_URL.rawValue):
+            if let request = try? decoder.readOpenURLRequest() {
+                delegate.hostDidRequestOpenURL(request)
+            }
+        case UInt32(CRANE_EVENT_CALL.rawValue):
+            if let call = try? decoder.readCall() {
+                delegate.hostDidRequestCall(call)
+            }
+        case UInt32(CRANE_EVENT_MEASURE.rawValue):
+            if let request = try? decoder.readMeasurementRequest() {
+                delegate.hostDidRequestMeasurement(tabID: request.tabID, mode: request.mode)
             }
         default:
             break
@@ -360,12 +257,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             parameters: params,
             profile: hydratedProfile
         )
-        let vml = box.handler(url, acceptHeader, parsed)
-        if let host = box.host {
-            let envelope = LocalVMLMockHost.extractHeadEnvelopeMetadata(from: vml)
-            host.eventRelay.recordDynamicEnvelope(urlString: url.absoluteString, envelope: envelope)
-        }
-        return makeCraneOwnedBytes(from: vml)
+        return makeCraneOwnedBytes(from: box.handler(url, acceptHeader, parsed))
     }
 
     private static let cDestroyDynamicRouteBox: crane_destroy_ctx_fn = { ctx in
@@ -381,41 +273,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     private static let cDestroyProbeBox: crane_destroy_ctx_fn = { ctx in
         guard let ctx else { return }
         Unmanaged<ProbeBox>.fromOpaque(ctx).release()
-    }
-
-    private static let cDestroyCapabilityHookBox: crane_destroy_ctx_fn = { ctx in
-        guard let ctx else { return }
-        Unmanaged<CapabilityHookBox>.fromOpaque(ctx).release()
-    }
-
-    private static let cDestroyNativeFunctionHookBox: crane_destroy_ctx_fn = { ctx in
-        guard let ctx else { return }
-        Unmanaged<NativeFunctionHookBox>.fromOpaque(ctx).release()
-    }
-
-    private static let cCapabilityInvokeCallback: crane_capability_invoke_fn = { ctx, capIDBytes, methodBytes, payloadBytes in
-        guard let ctx else { return crane_owned_bytes_t(ptr: nil, len: 0) }
-        let box = Unmanaged<CapabilityHookBox>.fromOpaque(ctx).takeUnretainedValue()
-        let capabilityID = craneBytesToString(capIDBytes)
-        let method = craneBytesToString(methodBytes)
-        let payload = craneBytesToData(payloadBytes)
-        let hook = box.hook
-        let resultData = runAsyncBridgeForC(fallback: Data()) {
-            await hook(capabilityID, method, payload)
-        }
-        return makeCraneOwnedBytes(from: resultData)
-    }
-
-    private static let cNativeFunctionInvokeCallback: crane_native_function_fn = { ctx, tabID, nodeID, nameBytes, argBytes in
-        guard let ctx else { return crane_owned_bytes_t(ptr: nil, len: 0) }
-        let box = Unmanaged<NativeFunctionHookBox>.fromOpaque(ctx).takeUnretainedValue()
-        let functionName = craneBytesToString(nameBytes)
-        let argumentJSON = craneBytesToData(argBytes)
-        let hook = box.hook
-        let resultData = runAsyncBridgeForC(fallback: Data()) {
-            await hook(tabID, nodeID, functionName, argumentJSON)
-        }
-        return makeCraneOwnedBytes(from: resultData)
     }
 
     private static let cProbeCallback: crane_supports_probe_fn = { ctx, stmtBytes in
@@ -458,7 +315,18 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    private static let cProfileHookCallback: crane_profile_hook_fn = { ctx, profileWire in
+    private static let cCallHookCallback: crane_call_hook_fn = { ctx, callID, responseWire in
+        guard let ctx else { return }
+        let box = Unmanaged<WeakHostBox>.fromOpaque(ctx).takeUnretainedValue()
+        guard let host = box.host else { return }
+        var decoder = CraneWireDecoder(bytes: responseWire)
+        guard let response = try? decoder.readCallResponse() else { return }
+        for handler in host.swiftState.withLock({ $0.callResponseHandlers }) {
+            handler(host, callID, response)
+        }
+    }
+
+    private static let cProfileHookCallback: crane_profile_hook_fn = { ctx, tabID, profileWire in
         guard let ctx else { return }
         let box = Unmanaged<WeakHostBox>.fromOpaque(ctx).takeUnretainedValue()
         guard let host = box.host else { return }
@@ -477,7 +345,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         for handler in handlers {
             let alive = host.swiftState.withLock { !$0.isShutdown }
             guard alive else { break }
-            handler(host, profile)
+            handler(host, tabID, profile)
         }
     }
 
@@ -509,7 +377,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
         // Install event callback using the independently retained EventRelayBox & push initial profile.
         crane_mock_host_set_delegate(handle, Self.cEventCallback, retainedEventRelay.toOpaque())
-        pushClientProfileToCrane(initialProfile)
+        pushClientProfileToCrane(initialProfile, tabID: 0)
     }
 
     deinit {
@@ -523,42 +391,18 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         retainedEventRelay.release()
     }
 
-    private func pushClientProfileToCrane(_ profile: FyreClientProfile) {
+    private func pushClientProfileToCrane(_ profile: FyreClientProfile, tabID: FyreTabID) {
         var encoder = CraneWireEncoder(capacity: 256)
         encoder.writeClientProfile(profile)
         withCraneBytes(encoder.bytes) { bytes in
-            crane_mock_host_set_client_profile(handle, bytes)
+            crane_mock_host_set_client_profile(handle, tabID, bytes)
         }
-    }
-
-    /// Extracts lightweight `<head>` metadata (stylesheet links + lifecycle templates) via
-    /// `crane_vml_parse_ex(..., extract_envelope: true)` without retaining the full body DOM.
-    private static func extractHeadEnvelopeMetadata(from vml: String) -> FyreVMLEnvelope? {
-        guard vml.contains("<head") || vml.contains("template=") || vml.contains("<link") else {
-            return FyreVMLEnvelope(root: FyreSubtreeNode(id: 0, kind: .document))
-        }
-        var nextID: FyreNodeID = 1
-        guard let full = try? LocalVMLParser.parseEnvelope(vml, startingNodeID: &nextID) else {
-            return nil
-        }
-        return FyreVMLEnvelope(
-            root: FyreSubtreeNode(id: 0, kind: .document),
-            title: full.title,
-            stylesheetLinks: full.stylesheetLinks,
-            fontFaces: [],
-            lifecycleTemplates: full.lifecycleTemplates
-        )
     }
 
     // MARK: - Route, Input & Dialog Registration
 
     /// Registers static VML content for `path` (e.g. `"/home"` or a full URL string).
     public func registerRoute(_ path: String, vml: String) {
-        eventRelay.recordStaticRouteEnvelope(
-            pathOrURL: path,
-            offlineCached: false,
-            envelope: Self.extractHeadEnvelopeMetadata(from: vml)
-        )
         _ = withCraneBytes(path) { pathBytes in
             withCraneBytes(vml) { vmlBytes in
                 crane_mock_host_register_route(handle, pathBytes, vmlBytes, false)
@@ -591,11 +435,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
     /// Registers static VML content for `pathOrURL` that succeeds even while ``isSimulatedOffline`` is `true`.
     public func registerOfflineCachedRoute(_ pathOrURL: String, vml: String) {
-        eventRelay.recordStaticRouteEnvelope(
-            pathOrURL: pathOrURL,
-            offlineCached: true,
-            envelope: Self.extractHeadEnvelopeMetadata(from: vml)
-        )
         _ = withCraneBytes(pathOrURL) { pathBytes in
             withCraneBytes(vml) { vmlBytes in
                 crane_mock_host_register_route(handle, pathBytes, vmlBytes, true)
@@ -712,7 +551,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
     /// Toggles simulated network offline mode on this mock host.
     public func setSimulatedOffline(_ offline: Bool) {
-        eventRelay.setOffline(offline)
         crane_mock_host_set_simulated_offline(handle, offline)
     }
 
@@ -749,8 +587,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    /// Registers a handler notified outside the host lock whenever ``setClientProfile(_:)`` updates
-    /// the active client profile.
+    /// Registers a handler notified outside the host lock whenever ``setClientProfile(_:tabID:)`` changes a profile.
     public func onClientProfileChanged(_ handler: @escaping ClientProfileHandler) {
         let shouldInstall = swiftState.withLock { state -> Bool in
             guard !state.isShutdown else { return false }
@@ -792,6 +629,20 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
+    /// Registers a handler that gets the answer to each call, as the page would.
+    public func onCallResponse(_ handler: @escaping CallResponseHandler) {
+        let shouldInstall = swiftState.withLock { state -> Bool in
+            guard !state.isShutdown else { return false }
+            let wasEmpty = state.callResponseHandlers.isEmpty
+            state.callResponseHandlers.append(handler)
+            return wasEmpty
+        }
+        if shouldInstall {
+            let rawCtx = Unmanaged.passRetained(WeakHostBox(self)).toOpaque()
+            crane_mock_host_set_call_hook(handle, Self.cCallHookCallback, rawCtx, Self.cDestroyWeakHostBox)
+        }
+    }
+
     // MARK: - Live Mutations & Direct VML Loading
 
     /// Iteratively checks whether `root` contains duplicate intra-subtree node IDs without
@@ -812,7 +663,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
     /// Emits a ``RenderCommit`` containing `ops` for `tabID` and updates the cached document tree.
     @discardableResult
-    public func emitOps(tabID: FyreTabID, ops: [RenderOp]) -> RenderCommit {
+    public func emitOps(tabID: FyreTabID, ops: [RenderOp], animation: String? = nil) -> RenderCommit {
         // Guard before linear FYRE_WIRE_V1 encoding: Swift `FyreSubtreeNode` structs can share
         // child arrays to form exponential DAGs (e.g. 32-level binary DAG = 8.5B virtual nodes).
         // `MutableTree` atomically rejects any `.resetDocument`/`.insertSubtree` containing
@@ -820,8 +671,8 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         // so filter those invalid ops out before serializing onto the wire.
         let wireOps = ops.filter { op in
             switch op {
-            case let .resetDocument(root):
-                return !Self.subtreeHasDuplicateNodeIDs(root)
+            case let .resetDocument(document):
+                return !Self.subtreeHasDuplicateNodeIDs(document.root)
             case let .insertSubtree(_, _, node):
                 return !Self.subtreeHasDuplicateNodeIDs(node)
             default:
@@ -832,7 +683,9 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         encoder.writeRenderOps(wireOps)
         var outCommitWire = crane_owned_bytes_t()
         let status = withCraneBytes(encoder.bytes) { opsBytes in
-            crane_mock_host_emit_ops(handle, tabID, opsBytes, false, 0, &outCommitWire)
+            withCraneBytes(animation ?? "") { animationBytes in
+                crane_mock_host_emit_ops(handle, tabID, opsBytes, animationBytes, false, 0, &outCommitWire)
+            }
         }
         defer { crane_bytes_free(outCommitWire) }
         guard status == CRANE_MOCK_OK else {
@@ -860,18 +713,11 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         case .popToRoot: hintTag = 5
         }
         let urlStr = (url ?? Self.fallbackURL).absoluteString
-        eventRelay.recordPendingLoadEnvelope(
-            tabID: tabID,
-            envelope: Self.extractHeadEnvelopeMetadata(from: vml)
-        )
         var outCommitWire = crane_owned_bytes_t()
         let status = withCraneBytes(urlStr) { urlBytes in
             withCraneBytes(vml) { vmlBytes in
                 crane_mock_host_load_vml_ex(handle, tabID, urlBytes, vmlBytes, hintTag, &outCommitWire)
             }
-        }
-        if status != CRANE_MOCK_OK {
-            eventRelay.recordPendingLoadEnvelope(tabID: tabID, envelope: nil)
         }
         defer { crane_bytes_free(outCommitWire) }
         guard status == CRANE_MOCK_OK, outCommitWire.len > 0 else {
@@ -889,7 +735,26 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    public func emitConsole(level: FyreConsoleLevel, message: String) {
+    /// Lets a page make a call. ``onCallResponse(_:)`` gets the answer.
+    public func emitCall(_ call: FyreCall) {
+        var encoder = CraneWireEncoder(capacity: 256)
+        encoder.writeCall(call)
+        withCraneBytes(encoder.bytes) { crane_mock_host_emit_call(handle, $0) }
+    }
+
+    /// Asks the client to open an address outside of the tab.
+    public func emitOpenURL(_ request: FyreOpenURLRequest) {
+        var encoder = CraneWireEncoder(capacity: 128)
+        encoder.writeOpenURLRequest(request)
+        withCraneBytes(encoder.bytes) { crane_mock_host_emit_open_url(handle, $0) }
+    }
+
+    /// Asks the client where the elements of `tabID` are.
+    public func emitMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {
+        crane_mock_host_emit_measure(handle, tabID, mode.rawValue)
+    }
+
+    public func emitConsole(tabID: FyreTabID = 0, level: FyreConsoleLevel, message: String) {
         let lvl: UInt8
         switch level {
         case .debug: lvl = 0
@@ -899,7 +764,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         case .error: lvl = 4
         }
         withCraneBytes(message) { msgBytes in
-            crane_mock_host_emit_console(handle, lvl, msgBytes)
+            crane_mock_host_emit_console(handle, tabID, lvl, msgBytes)
         }
     }
 
@@ -992,6 +857,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             [FyreTabID: GeometrySnapshot],
             [InputHandler],
             [DialogResponseHandler],
+            [CallResponseHandler],
             [ClientProfileHandler],
             [String: any FyreCapabilityProvider]
         ) = swiftState.withLock { state in
@@ -1003,12 +869,14 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             state.inputHandlers = []
             let oldDialogs = state.dialogResponseHandlers
             state.dialogResponseHandlers = []
+            let oldCalls = state.callResponseHandlers
+            state.callResponseHandlers = []
             let oldProfiles = state.clientProfileHandlers
             state.clientProfileHandlers = []
             let oldCaps = state.capabilities
             state.capabilities = [:]
             state.dialogResponses.removeAll()
-            return (oldGeoms, oldInputs, oldDialogs, oldProfiles, oldCaps)
+            return (oldGeoms, oldInputs, oldDialogs, oldCalls, oldProfiles, oldCaps)
         }
         lifecycleLock.withLock { _ in
             crane_mock_host_set_delegate(handle, nil, nil)
@@ -1017,9 +885,23 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         withExtendedLifetime(evicted) {}
     }
 
-    public func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
+    public func setSites(_ sites: [String]) async {
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeStringList(sites)
+        withCraneBytes(encoder.bytes) { crane_mock_host_set_sites(handle, $0) }
+    }
+
+    public func createTab(
+        initialURL: URL?,
+        profile: FyreClientProfile?,
+        geometry: GeometrySnapshot
+    ) async throws -> FyreTabID {
+        var encoder = CraneWireEncoder(capacity: 256)
+        if let profile { encoder.writeClientProfile(profile) }
         var tabID: crane_tab_id = 0
-        let status = crane_mock_host_create_tab(handle, crane_bytes_t(ptr: nil, len: 0), &tabID)
+        let status = withCraneBytes(encoder.bytes) { profileBytes in
+            crane_mock_host_create_tab(handle, crane_bytes_t(ptr: nil, len: 0), profileBytes, &tabID)
+        }
         if status == CRANE_MOCK_ERR_SHUTDOWN {
             throw LocalVMLHostError.hostShutDown
         }
@@ -1096,6 +978,12 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
+    public func respondToCall(id: UInt64, response: FyreCallResponse) async {
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeCallResponse(response)
+        withCraneBytes(encoder.bytes) { crane_mock_host_respond_call(handle, id, $0) }
+    }
+
     public func notifyLayoutUpdated(tabID: FyreTabID) async {
         crane_mock_host_notify_layout_updated(handle, tabID)
     }
@@ -1122,22 +1010,14 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    public func setPreferences(_ preferences: FyreUserPreferences) async {
-        var encoder = CraneWireEncoder(capacity: 16)
-        encoder.writeUserPreferences(preferences)
-        withCraneBytes(encoder.bytes) { prefsBytes in
-            crane_mock_host_set_preferences(handle, prefsBytes)
-        }
-    }
-
-    public func setClientProfile(_ profile: FyreClientProfile) async {
+    public func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async {
         let shouldUpdate = swiftState.withLock { state -> Bool in
             guard !state.isShutdown else { return false }
-            state.clientProfile = profile
+            if tabID == 0 { state.clientProfile = profile }
             return true
         }
         guard shouldUpdate else { return }
-        pushClientProfileToCrane(profile)
+        pushClientProfileToCrane(profile, tabID: tabID)
     }
 
     public func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async {
@@ -1179,100 +1059,6 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         guard status == CRANE_MOCK_OK, outWire.len > 0 else { return nil }
         var decoder = CraneWireDecoder(owned: outWire)
         return try? decoder.readDialectManifest()
-    }
-
-    public func setCapabilityInvokeHook(_ hook: FyreCapabilityInvokeHook?) async {
-        if let hook {
-            let rawCtx = Unmanaged.passRetained(CapabilityHookBox(hook)).toOpaque()
-            crane_mock_host_set_capability_hook(
-                handle,
-                Self.cCapabilityInvokeCallback,
-                rawCtx,
-                Self.cDestroyCapabilityHookBox
-            )
-        } else {
-            crane_mock_host_set_capability_hook(handle, nil, nil, nil)
-        }
-    }
-
-    public func invokeCapability(id: String, method: String, payloadJSON: Data) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async { [self] in
-                var outResult = crane_owned_bytes_t()
-                let status = withCraneBytes(id) { idBytes in
-                    withCraneBytes(method) { methodBytes in
-                        withCraneBytes(payloadJSON) { payloadBytes in
-                            crane_mock_host_invoke_capability(
-                                self.handle,
-                                idBytes,
-                                methodBytes,
-                                payloadBytes,
-                                &outResult
-                            )
-                        }
-                    }
-                }
-                defer { crane_bytes_free(outResult) }
-                guard status == CRANE_MOCK_OK else {
-                    continuation.resume(
-                        throwing: mapCraneStatusError(status, context: "invokeCapability(\(id).\(method))")
-                    )
-                    return
-                }
-                continuation.resume(returning: craneOwnedBytesToData(outResult))
-            }
-        }
-    }
-
-    public func setNativeFunctionInvokeHook(_ hook: FyreNativeFunctionInvokeHook?) async {
-        if let hook {
-            let rawCtx = Unmanaged.passRetained(NativeFunctionHookBox(hook)).toOpaque()
-            crane_mock_host_set_native_function_hook(
-                handle,
-                Self.cNativeFunctionInvokeCallback,
-                rawCtx,
-                Self.cDestroyNativeFunctionHookBox
-            )
-        } else {
-            crane_mock_host_set_native_function_hook(handle, nil, nil, nil)
-        }
-    }
-
-    public func invokeNativeFunction(
-        tabID: FyreTabID,
-        nodeID: FyreNodeID,
-        name: String,
-        argumentJSON: Data
-    ) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async { [self] in
-                var outResult = crane_owned_bytes_t()
-                let status = withCraneBytes(name) { nameBytes in
-                    withCraneBytes(argumentJSON) { argBytes in
-                        crane_mock_host_invoke_native_function(
-                            self.handle,
-                            tabID,
-                            nodeID,
-                            nameBytes,
-                            argBytes,
-                            &outResult
-                        )
-                    }
-                }
-                defer { crane_bytes_free(outResult) }
-                guard status == CRANE_MOCK_OK else {
-                    continuation.resume(
-                        throwing: mapCraneStatusError(
-                            status,
-                            tabID: tabID,
-                            context: "invokeNativeFunction(\(name))"
-                        )
-                    )
-                    return
-                }
-                continuation.resume(returning: craneOwnedBytesToData(outResult))
-            }
-        }
     }
 
     public func setNetworkReachability(_ reachability: FyreReachabilityState) async {
@@ -1356,6 +1142,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         swiftState.withLock { $0.dialogResponses[requestID] }
     }
 
+    /// The profile of the tabs that open from now on.
     public var currentClientProfile: FyreClientProfile {
         swiftState.withLock { $0.clientProfile }
     }

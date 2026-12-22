@@ -47,52 +47,37 @@ public enum FyreLifecycleTemplateError: Error, LocalizedError, Sendable, Equatab
 public struct FyreLifecycleTemplate: Sendable, Equatable {
     public let kind: FyreLifecycleTemplateKind
     public let presentation: FyreLifecyclePresentation
-    public let vml: String
     public let subtree: FyreSubtreeNode
     public let source: FyreLifecycleTemplateSource
 
     public init(
         kind: FyreLifecycleTemplateKind,
         presentation: FyreLifecyclePresentation,
-        vml: String,
         subtree: FyreSubtreeNode,
         source: FyreLifecycleTemplateSource
     ) {
         self.kind = kind
         self.presentation = presentation
-        self.vml = vml
         self.subtree = subtree
         self.source = source
+    }
+
+    init(_ template: FyreDocument.LifecycleTemplate, source: FyreLifecycleTemplateSource) {
+        self.init(
+            kind: template.kind,
+            presentation: template.presentation,
+            subtree: template.root,
+            source: source
+        )
     }
 
     func withSource(_ newSource: FyreLifecycleTemplateSource) -> FyreLifecycleTemplate {
         FyreLifecycleTemplate(
             kind: kind,
             presentation: presentation,
-            vml: vml,
             subtree: subtree,
             source: newSource
         )
-    }
-}
-
-/// Structured `<head>` metadata extracted from a live VML document root.
-public struct FyreHeadExtractionResult: Sendable, Equatable {
-    public let templates: FyreLifecycleTemplateSet
-    public let fontFaces: [FyreFontFaceDescriptor]
-    public let styleURLs: [String]
-    public let hasHeadElement: Bool
-
-    public init(
-        templates: FyreLifecycleTemplateSet = FyreLifecycleTemplateSet(),
-        fontFaces: [FyreFontFaceDescriptor] = [],
-        styleURLs: [String] = [],
-        hasHeadElement: Bool = false
-    ) {
-        self.templates = templates
-        self.fontFaces = fontFaces
-        self.styleURLs = styleURLs
-        self.hasHeadElement = hasHeadElement
     }
 }
 
@@ -114,69 +99,12 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
         self.templates = templates
     }
 
-    /// Builds a ``FyreLifecycleTemplateSet`` from lifecycle templates extracted by
-    /// `LocalVMLParser.parseEnvelope(_:startingNodeID:)` (`crane_vml_parse_ex(..., extract_envelope: true)`).
-    public init(
-        envelopeTemplates: [FyreEnvelopeLifecycleTemplate],
-        source: FyreLifecycleTemplateSource = .liveRemoteHead
-    ) {
-        var extracted: [FyreLifecycleTemplateKind: FyreLifecycleTemplate] = [:]
-        for item in envelopeTemplates {
-            let kind: FyreLifecycleTemplateKind
-            switch item.kindRawValue {
-            case 0: kind = .launch
-            case 1: kind = .connecting
-            case 2: kind = .disconnected
-            case 3: kind = .error
-            default: continue
-            }
-
-            let presentation: FyreLifecyclePresentation
-            switch item.presentationRawValue {
-            case 1: presentation = .overlay
-            case 2: presentation = .replace
-            default: presentation = .automatic
-            }
-
-            var renderAttributes = item.node.attributes
-            renderAttributes.removeValue(forKey: "template")
-            let renderSubtree = FyreSubtreeNode(
-                id: item.node.id,
-                kind: item.node.kind,
-                tagName: item.node.tagName,
-                textValue: item.node.textValue,
-                attributes: renderAttributes,
-                controlState: item.node.controlState,
-                interactionStates: item.node.interactionStates,
-                children: item.node.children
-            )
-
-            var canonicalAttributes = item.node.attributes
-            canonicalAttributes["template"] = kind.rawValue
-            if presentation != .automatic, canonicalAttributes["presentation"] == nil {
-                canonicalAttributes["presentation"] = presentation.rawValue
-            }
-            let canonicalSubtree = FyreSubtreeNode(
-                id: item.node.id,
-                kind: item.node.kind,
-                tagName: item.node.tagName,
-                textValue: item.node.textValue,
-                attributes: canonicalAttributes,
-                controlState: item.node.controlState,
-                interactionStates: item.node.interactionStates,
-                children: item.node.children
-            )
-            let canonicalVML = LocalVMLSerializer.serialize(canonicalSubtree)
-
-            extracted[kind] = FyreLifecycleTemplate(
-                kind: kind,
-                presentation: presentation,
-                vml: canonicalVML,
-                subtree: renderSubtree,
-                source: source
-            )
-        }
-        self.templates = extracted
+    /// The screens that a page brings along.
+    public init(_ templates: [FyreDocument.LifecycleTemplate], source: FyreLifecycleTemplateSource = .liveRemoteHead) {
+        self.templates = Dictionary(
+            templates.map { ($0.kind, FyreLifecycleTemplate($0, source: source)) },
+            uniquingKeysWith: { _, last in last }
+        )
     }
 
     /// Parses VML markup into a ``FyreLifecycleTemplateSet``.
@@ -186,8 +114,7 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
     /// - When neither `<head>` nor `<vml>` is present (convenience for standalone bundled fragments),
     ///   inspects top-level element children carrying `template="launch|connecting|disconnected|error"`.
     /// - Strips the `template` attribute from each stored root ``FyreSubtreeNode`` so `NodeView`
-    ///   renders the root directly, while preserving `template` and `presentation` in ``FyreLifecycleTemplate/vml``
-    ///   for canonical disk-cache round-trips.
+    ///   renders the root directly.
     public init(vml: String, source: FyreLifecycleTemplateSource = .bundled) throws {
         var nextID: FyreNodeID = 1
         let document = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
@@ -228,24 +155,9 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
                 children: element.children
             )
 
-            var canonicalAttributes = element.attributes
-            canonicalAttributes["template"] = kind.rawValue
-            let canonicalSubtree = FyreSubtreeNode(
-                id: element.id,
-                kind: element.kind,
-                tagName: element.tagName,
-                textValue: element.textValue,
-                attributes: canonicalAttributes,
-                controlState: element.controlState,
-                interactionStates: element.interactionStates,
-                children: element.children
-            )
-            let canonicalVML = LocalVMLSerializer.serialize(canonicalSubtree)
-
             extracted[kind] = FyreLifecycleTemplate(
                 kind: kind,
                 presentation: presentation,
-                vml: canonicalVML,
                 subtree: renderSubtree,
                 source: source
             )
@@ -268,95 +180,16 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
         return try FyreLifecycleTemplateSet(vml: vml, source: .bundled)
     }
 
-    /// Strictly extracts VML `<head>` lifecycle templates, `<FontFace>` descriptors,
-    /// and `<link rel="stylesheet" href="..."/>` references from a live ``FyreNode`` document root.
-    ///
-    /// Lifecycle templates are extracted **exclusively** from direct element children of `<head>`
-    /// (located at the document root or directly under `<vml>`). Elements carrying `template="..."`
-    /// inside `<body>` are never treated as lifecycle templates.
-    @MainActor
-    public static func extractHead(
-        from root: FyreNode,
-        baseURL: URL? = nil
-    ) -> FyreHeadExtractionResult {
-        guard let headNode = findHeadNode(from: root) else {
-            return FyreHeadExtractionResult(
-                templates: FyreLifecycleTemplateSet(),
-                fontFaces: [],
-                styleURLs: [],
-                hasHeadElement: false
+    /// The screens as they are kept in a file.
+    fileprivate var encoded: [String: Data] {
+        Dictionary(uniqueKeysWithValues: templates.values.map { template in
+            let saved = FyreDocument.LifecycleTemplate(
+                kind: template.kind,
+                presentation: template.presentation,
+                root: template.subtree
             )
-        }
-
-        var extractedTemplates: [FyreLifecycleTemplateKind: FyreLifecycleTemplate] = [:]
-        var fontFaces: [FyreFontFaceDescriptor] = []
-        var styleURLs: [String] = []
-
-        for child in headNode.children where child.kind == .element {
-            switch child.tagName {
-            case "FontFace":
-                if let descriptor = FontFaceView.descriptor(for: child, baseURL: baseURL) {
-                    fontFaces.append(descriptor)
-                }
-                continue
-            case "link":
-                let relTokens = (child.attributeValue(for: "rel") ?? "")
-                    .lowercased()
-                    .split(whereSeparator: \.isWhitespace)
-                if relTokens.contains("stylesheet"),
-                   !relTokens.contains("alternate"),
-                   isCompatibleStylesheetType(child.attributeValue(for: "type")),
-                   let rawHref = child.attributeValue(for: "href")?.trimmingCharacters(in: .whitespacesAndNewlines),
-                   !rawHref.isEmpty
-                {
-                    styleURLs.append(rawHref)
-                }
-                continue
-            default:
-                break
-            }
-
-            guard let rawKind = child.attributeValue(for: "template")?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  let kind = FyreLifecycleTemplateKind(rawValue: rawKind)
-            else {
-                continue
-            }
-
-            let presentation = parsePresentation(child.attributeValue(for: "presentation"))
-
-            var renderAttributes = child.attributes
-            renderAttributes.removeValue(forKey: "template")
-            let renderSubtree = subtreeNode(from: child, rootAttributesOverride: renderAttributes)
-
-            var canonicalAttributes = child.attributes
-            canonicalAttributes["template"] = kind.rawValue
-            let canonicalSubtree = FyreSubtreeNode(
-                id: renderSubtree.id,
-                kind: renderSubtree.kind,
-                tagName: renderSubtree.tagName,
-                textValue: renderSubtree.textValue,
-                attributes: canonicalAttributes,
-                controlState: renderSubtree.controlState,
-                interactionStates: renderSubtree.interactionStates,
-                children: renderSubtree.children
-            )
-            let canonicalVML = LocalVMLSerializer.serialize(canonicalSubtree)
-
-            extractedTemplates[kind] = FyreLifecycleTemplate(
-                kind: kind,
-                presentation: presentation,
-                vml: canonicalVML,
-                subtree: renderSubtree,
-                source: .liveRemoteHead
-            )
-        }
-
-        return FyreHeadExtractionResult(
-            templates: FyreLifecycleTemplateSet(templates: extractedTemplates),
-            fontFaces: fontFaces,
-            styleURLs: styleURLs,
-            hasHeadElement: true
-        )
+            return (template.kind.rawValue, FyreWireCodec.encodeLifecycleTemplate(saved))
+        })
     }
 
     func merging(
@@ -376,24 +209,6 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
     }
 
     // MARK: - Helpers
-
-    internal static func isCompatibleStylesheetType(_ raw: String?) -> Bool {
-        guard let raw else { return true }
-        let mediaType = raw
-            .split(separator: ";", maxSplits: 1)
-            .first?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased() ?? ""
-        if mediaType.isEmpty {
-            return true
-        }
-        switch mediaType {
-        case "text/swiftui+vss", "application/swiftui+vss", "text/vss", "text/css":
-            return true
-        default:
-            return false
-        }
-    }
 
     private static func parsePresentation(_ raw: String?) -> FyreLifecyclePresentation {
         guard let token = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
@@ -419,85 +234,6 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
         return nil
     }
 
-    @MainActor
-    private static func findHeadNode(from root: FyreNode) -> FyreNode? {
-        if root.kind == .element {
-            if root.tagName == "head" {
-                return root
-            }
-            if root.tagName == "vml" {
-                return root.children.first { $0.kind == .element && $0.tagName == "head" }
-            }
-            return nil
-        }
-
-        if let directHead = root.children.first(where: { $0.kind == .element && $0.tagName == "head" }) {
-            return directHead
-        }
-        if let vmlNode = root.children.first(where: { $0.kind == .element && $0.tagName == "vml" }) {
-            return vmlNode.children.first { $0.kind == .element && $0.tagName == "head" }
-        }
-        return nil
-    }
-
-    /// Iteratively converts a live ``FyreNode`` subtree into an immutable ``FyreSubtreeNode``
-    /// without call-stack recursion.
-    @MainActor
-    private static func subtreeNode(
-        from root: FyreNode,
-        rootAttributesOverride: [String: String]? = nil
-    ) -> FyreSubtreeNode {
-        struct Frame {
-            let node: FyreNode
-            let isRoot: Bool
-            var childIndex: Int
-            var builtChildren: [FyreSubtreeNode]
-        }
-
-        var rootFrame = Frame(node: root, isRoot: true, childIndex: 0, builtChildren: [])
-        rootFrame.builtChildren.reserveCapacity(root.children.count)
-        var stack: [Frame] = [rootFrame]
-
-        while var frame = stack.popLast() {
-            let nodeChildren = frame.node.children
-            if frame.childIndex < nodeChildren.count {
-                let nextChild = nodeChildren[frame.childIndex]
-                frame.childIndex += 1
-                stack.append(frame)
-
-                var childFrame = Frame(node: nextChild, isRoot: false, childIndex: 0, builtChildren: [])
-                childFrame.builtChildren.reserveCapacity(nextChild.children.count)
-                stack.append(childFrame)
-            } else {
-                let attrs = (frame.isRoot ? rootAttributesOverride : nil) ?? frame.node.attributes
-                let built = FyreSubtreeNode(
-                    id: frame.node.id,
-                    kind: frame.node.kind,
-                    tagName: frame.node.tagName,
-                    textValue: frame.node.textValue,
-                    attributes: attrs,
-                    controlState: frame.node.controlState,
-                    interactionStates: frame.node.interactionStates,
-                    children: frame.builtChildren
-                )
-                if stack.isEmpty {
-                    return built
-                }
-                stack[stack.count - 1].builtChildren.append(built)
-            }
-        }
-
-        return FyreSubtreeNode(
-            id: root.id,
-            kind: root.kind,
-            tagName: root.tagName,
-            textValue: root.textValue,
-            attributes: rootAttributesOverride ?? root.attributes,
-            controlState: root.controlState,
-            interactionStates: root.interactionStates,
-            children: []
-        )
-    }
 }
 
 // MARK: - Per-Origin 4-Tier Lifecycle Template Store & Disk Cache
@@ -523,7 +259,8 @@ public final class FyreLifecycleTemplateStore {
         let schemaVersion: Int
         let origin: String
         let updatedAt: Date
-        let templates: [String: String]
+        /// Each screen with its finished styles, as ``FyreWireCodec/encodeLifecycleTemplate(_:)`` writes it.
+        let templates: [String: Data]
 
         enum CodingKeys: String, CodingKey {
             case schemaVersion
@@ -536,7 +273,7 @@ public final class FyreLifecycleTemplateStore {
             schemaVersion: Int = FyreLifecycleTemplateStore.cacheSchemaVersion,
             origin: String,
             updatedAt: Date = Date(),
-            templates: [String: String]
+            templates: [String: Data]
         ) {
             self.schemaVersion = schemaVersion
             self.origin = origin
@@ -564,7 +301,7 @@ public final class FyreLifecycleTemplateStore {
             } else {
                 self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
             }
-            self.templates = try container.decode([String: String].self, forKey: .templates)
+            self.templates = try container.decode([String: Data].self, forKey: .templates)
         }
     }
 
@@ -655,6 +392,15 @@ public final class FyreLifecycleTemplateStore {
         revision &+= 1
     }
 
+    /// Keeps the screens of `document` for the site of its address, in memory and on disk.
+    func keepTemplates(of document: FyreDocument) {
+        guard let origin = Self.originKey(for: document.url) else { return }
+        if document.clearsSavedTemplates {
+            clearCachedTemplates(forOrigin: origin)
+        }
+        updateRemoteTemplates(FyreLifecycleTemplateSet(document.lifecycleTemplates), forOrigin: origin)
+    }
+
     /// Merges newly extracted remote `<head>` lifecycle templates for `origin`, marks them
     /// ``FyreLifecycleTemplateSource/liveRemoteHead``, and persists them atomically off-main-actor.
     ///
@@ -679,19 +425,8 @@ public final class FyreLifecycleTemplateStore {
 
         guard let cacheDirectory else { return }
 
-        var incomingVMLByKind: [String: String] = [:]
-        incomingVMLByKind.reserveCapacity(merged.templates.count)
-        for (kind, template) in merged.templates {
-            incomingVMLByKind[kind.rawValue] = template.vml
-        }
-
-        let snapshotVMLByKind = incomingVMLByKind
         enqueuePersistence {
-            Self.persistOriginTemplates(
-                origin: normalizedOrigin,
-                incomingVMLByKind: snapshotVMLByKind,
-                in: cacheDirectory
-            )
+            Self.persistOriginTemplates(merged, origin: normalizedOrigin, in: cacheDirectory)
         }
     }
 
@@ -898,27 +633,14 @@ public final class FyreLifecycleTemplateStore {
             }
 
             var parsedTemplates: [FyreLifecycleTemplateKind: FyreLifecycleTemplate] = [:]
-            for (kindRaw, vml) in decoded.templates {
-                guard let kind = FyreLifecycleTemplateKind(rawValue: kindRaw) else {
+            for (kind, data) in decoded.templates {
+                guard let template = try? FyreWireCodec.decodeLifecycleTemplate(data), template.kind.rawValue == kind else {
                     FyreLoggers.engine.warning(
-                        "Ignoring unknown cached lifecycle template kind '\(kindRaw, privacy: .private)' for origin \(address, privacy: .public)"
+                        "Ignoring corrupt cached lifecycle template '\(kind, privacy: .private)' for origin \(address, privacy: .public)"
                     )
                     continue
                 }
-                do {
-                    let parsedSet = try FyreLifecycleTemplateSet(vml: vml, source: .cachedRemoteHead)
-                    if let matched = parsedSet[kind] {
-                        parsedTemplates[kind] = matched
-                    } else {
-                        FyreLoggers.engine.warning(
-                            "Cached lifecycle template VML did not declare expected kind '\(kindRaw, privacy: .public)' for origin \(address, privacy: .public)"
-                        )
-                    }
-                } catch {
-                    FyreLoggers.engine.warning(
-                        "Ignoring corrupt cached lifecycle VML for '\(kindRaw, privacy: .public)' (\(address, privacy: .public)): \(error.localizedDescription, privacy: .private)"
-                    )
-                }
+                parsedTemplates[template.kind] = FyreLifecycleTemplate(template, source: .cachedRemoteHead)
             }
 
             return FyreLifecycleTemplateSet(templates: parsedTemplates)
@@ -931,8 +653,8 @@ public final class FyreLifecycleTemplateStore {
     }
 
     private nonisolated static func persistOriginTemplates(
+        _ incoming: FyreLifecycleTemplateSet,
         origin: String,
-        incomingVMLByKind: [String: String],
         in directory: URL
     ) {
         let address = URL(string: origin)?.schemeAndHost ?? "<none>"
@@ -949,39 +671,23 @@ public final class FyreLifecycleTemplateStore {
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
 
         // Preserve previously persisted kinds for this origin that were not overwritten by this page.
-        var mergedVMLByKind: [String: String] = [:]
-        let existingOnDisk = readValidatedOriginTemplates(origin: origin, in: directory)
-        for (kind, template) in existingOnDisk.templates {
-            mergedVMLByKind[kind.rawValue] = template.vml
-        }
-        for (kindRaw, vml) in incomingVMLByKind {
-            mergedVMLByKind[kindRaw] = vml
-        }
+        let merged = readValidatedOriginTemplates(origin: origin, in: directory).merging(incoming)
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
 
-        let now = Date()
-        var encodedData: Data?
-        if let merged = try? encoder.encode(
-            PersistedOriginTemplates(origin: origin, updatedAt: now, templates: mergedVMLByKind)
-        ), merged.count <= maxOriginCacheBytes {
-            encodedData = merged
-        } else if let incomingOnly = try? encoder.encode(
-            PersistedOriginTemplates(origin: origin, updatedAt: now, templates: incomingVMLByKind)
-        ), incomingOnly.count <= maxOriginCacheBytes {
-            encodedData = incomingOnly
-        } else {
+        let encodedData = [merged, incoming].lazy
+            .compactMap { try? encoder.encode(PersistedOriginTemplates(origin: origin, templates: $0.encoded)) }
+            .first { $0.count <= maxOriginCacheBytes }
+        guard let encodedData else {
             FyreLoggers.engine.warning(
                 "Skipped persisting lifecycle templates for origin \(address, privacy: .public): payload exceeds \(maxOriginCacheBytes, privacy: .public) byte limit"
             )
             return
         }
 
-        guard let dataToWrite = encodedData else { return }
-
         do {
-            try dataToWrite.write(to: fileURL, options: [.atomic])
+            try encodedData.write(to: fileURL, options: [.atomic])
         } catch {
             FyreLoggers.engine.warning(
                 "Failed to persist lifecycle template cache for origin \(address, privacy: .public): \(error.localizedDescription, privacy: .public)"
@@ -1289,6 +995,7 @@ public struct FyreLifecycleTemplateView: View {
                     ),
                     controlState: frame.node.controlState,
                     interactionStates: frame.node.interactionStates,
+                    resolvedStyleStatements: frame.node.resolvedStyleStatements,
                     children: [textChild]
                 )
                 if stack.isEmpty {
@@ -1330,6 +1037,7 @@ public struct FyreLifecycleTemplateView: View {
                     ),
                     controlState: frame.node.controlState,
                     interactionStates: frame.node.interactionStates,
+                    resolvedStyleStatements: frame.node.resolvedStyleStatements,
                     children: frame.builtChildren
                 )
                 if stack.isEmpty {

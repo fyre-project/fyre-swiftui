@@ -13,6 +13,7 @@ public enum FileMoverModifier: @unchecked Sendable {
 
 extension FileMoverModifier: RuntimeViewModifier {
     public static var baseName: String { "fileMover" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)

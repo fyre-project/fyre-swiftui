@@ -19,6 +19,7 @@ public enum DigitalCrownRotationModifier: @unchecked Sendable {
 
 extension DigitalCrownRotationModifier: RuntimeViewModifier {
     public static var baseName: String { "digitalCrownRotation" }
+    public static var attributeReferences: [String] { ["0"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "DigitalCrownRotationModifier")

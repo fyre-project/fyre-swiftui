@@ -451,7 +451,7 @@ struct FyreElementRegistryTests {
         registry.registerFunction("scrollToTop") { session, node, argJSON in
             capturedNodeID = node.id
             capturedArg = argJSON
-            return #"{"tab":\#(session.id),"ok":true}"#
+            return .value(json: #"{"tab":\#(session.id),"ok":true}"#)
         }
 
         let host = ProgrammaticMockHost()
@@ -459,7 +459,7 @@ struct FyreElementRegistryTests {
         let session = try await engine.openTab()
         let node = FyreNode(id: 55, kind: .element, tagName: "ScrollView")
 
-        let output = await registry.invokeFunction(
+        let output = try await registry.invokeFunction(
             "scrollToTop",
             session: session,
             node: node,
@@ -468,36 +468,37 @@ struct FyreElementRegistryTests {
 
         #expect(capturedNodeID == 55)
         #expect(capturedArg == #"{"animated":true}"#)
-        #expect(output == #"{"tab":\#(session.id),"ok":true}"#)
+        #expect(output == .value(json: #"{"tab":\#(session.id),"ok":true}"#))
 
-        let nilArgOutput = await registry.invokeFunction(
+        _ = try await registry.invokeFunction(
             "scrollToTop",
             session: session,
             node: node,
             argumentJSON: nil
         )
         #expect(capturedArg == nil)
-        #expect(nilArgOutput != nil)
 
         await engine.shutdown()
     }
 
-    @Test("Native function override replaces handler and unregistered lookup returns nil")
+    @Test("Native function override replaces handler, and an unknown function is a NotFoundError")
     func nativeFunctionOverrideAndUnregisteredFallback() async throws {
         let registry = FyreElementRegistry()
-        registry.registerFunction("measure") { _, _, _ in "v1" }
-        registry.registerFunction("measure") { _, _, _ in "v2" }
+        registry.registerFunction("measure") { _, _, _ in .value(json: "1") }
+        registry.registerFunction("measure") { _, _, _ in .value(json: "2") }
 
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab()
         let node = FyreNode(id: 1, kind: .element, tagName: "VStack")
 
-        let result = await registry.invokeFunction("measure", session: session, node: node, argumentJSON: nil)
-        #expect(result == "v2")
+        let result = try await registry.invokeFunction("measure", session: session, node: node, argumentJSON: nil)
+        #expect(result == .value(json: "2"))
 
-        let missing = await registry.invokeFunction("doesNotExist", session: session, node: node, argumentJSON: nil)
-        #expect(missing == nil)
+        let error = await #expect(throws: FyreCallError.self) {
+            try await registry.invokeFunction("doesNotExist", session: session, node: node, argumentJSON: nil)
+        }
+        #expect(error?.name == .notFound)
 
         await engine.shutdown()
     }
@@ -645,7 +646,7 @@ struct FyreElementRegistryTests {
     @Test("After start(), views, modifiers and functions change nothing and report one error each")
     func registeringAfterStart() async throws {
         let registry = FyreElementRegistry()
-        registry.registerFunction("measure") { _, _, _ in nil }
+        registry.registerFunction("measure") { _, _, _ in .value(json: "null") }
         let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
         try await engine.start()
         let manifest = registry.makeDialectManifest()
@@ -656,7 +657,7 @@ struct FyreElementRegistryTests {
             registry.registerTextModifier(CustomTextModifierA.self)
             registry.registerImageModifier(CustomImageModifierA.self)
             registry.registerShapeModifier(CustomShapeModifierA.self)
-            registry.registerFunction("scrollToTop") { _, _, _ in nil }
+            registry.registerFunction("scrollToTop") { _, _, _ in .value(json: "null") }
         }
 
         #expect(registry.makeDialectManifest() == manifest)

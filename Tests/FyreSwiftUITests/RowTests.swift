@@ -183,7 +183,7 @@ private final class ListPage {
     /// The details of the events that the page would get, in order.
     var eventDetails: [String] {
         host.recordedInputs.compactMap {
-            guard case .customEvent(_, _, let detail) = $0.event else { return nil }
+            guard case .customEvent(_, _, let detail, _) = $0.event else { return nil }
             return detail
         }
     }

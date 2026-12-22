@@ -16,6 +16,7 @@ public enum SearchScopesModifier: @unchecked Sendable {
 
 extension SearchScopesModifier: RuntimeViewModifier {
     public static var baseName: String { "searchScopes" }
+    public static var attributeReferences: [String] { ["0"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(

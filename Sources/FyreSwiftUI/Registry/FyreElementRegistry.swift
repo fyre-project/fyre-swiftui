@@ -60,7 +60,9 @@ public final class FyreElementRegistry {
     public typealias TextModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeTextModifier
     public typealias ImageModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeImageModifier
     public typealias ShapeModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeShapeModifier
-    public typealias NativeFunctionHandler = @MainActor (FyreTabSession, FyreNode, String?) async -> String?
+    /// Gets the tab, the element whose method was called (or else the root), and the argument as JSON. It can throw a
+    /// ``FyreCallError``. The page gets any other error as an `OperationError`.
+    public typealias NativeFunctionHandler = @MainActor (FyreTabSession, FyreNode, String?) async throws -> FyreCallResponse
     private typealias OffMainSyntaxValidator = @Sendable (ModifierCall) -> Bool
 
     /// Result of attempting to render a registered view for a ``FyreNode``.
@@ -86,6 +88,7 @@ public final class FyreElementRegistry {
     private var textModifiers: [String: [RegisteredFactory<TextModifierFactory>]] = [:]
     private var imageModifiers: [String: [RegisteredFactory<ImageModifierFactory>]] = [:]
     private var shapeModifiers: [String: [RegisteredFactory<ShapeModifierFactory>]] = [:]
+    private var attributeReferences: Set<String> = []
     private var syntaxValidators: [String: [RegisteredFactory<OffMainSyntaxValidator>]] = [:]
     private var nativeFunctions: [String: NativeFunctionHandler] = [:]
     private var capabilities: [String: any FyreCapabilityProvider] = [:]
@@ -321,6 +324,7 @@ public final class FyreElementRegistry {
             AnyRuntimeViewModifier(try M(syntax: syntax))
         })
         viewModifiers[M.baseName] = list
+        attributeReferences.formUnion(M.attributeReferences.map { "\(M.baseName).\($0)" })
         registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
             (try? M(syntax: syntax)) != nil
         }
@@ -503,18 +507,17 @@ public final class FyreElementRegistry {
         nativeFunctions[name] = handler
     }
 
-    /// Invokes a registered native function if present.
+    /// Runs a registered native function.
     public func invokeFunction(
         _ name: String,
         session: FyreTabSession,
         node: FyreNode,
         argumentJSON: String?
-    ) async -> String? {
+    ) async throws -> FyreCallResponse {
         guard let handler = nativeFunctions[name] else {
-            Self.logger.warning("No registered native function named '\(name)'")
-            return nil
+            throw FyreCallError(.notFound, "The app has no function '\(name)'.")
         }
-        return await handler(session, node, argumentJSON)
+        return try await handler(session, node, argumentJSON)
     }
 
     // MARK: - Capabilities
@@ -693,6 +696,7 @@ public final class FyreElementRegistry {
             vssMediaType: resolvedVSSMediaType,
             elements: elements,
             modifiers: registeredModifierNames.sorted(),
+            attributeReferences: attributeReferences.sorted(),
             nativeFunctions: nativeFunctions.keys.sorted(),
             capabilityIDs: capabilities.keys.sorted()
         )
