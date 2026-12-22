@@ -386,8 +386,8 @@ redacted                                      ios macos tvos watchos visionos
 refreshable                                   ios macos tvos watchos visionos
 renameAction                                  ios macos tvos watchos visionos
 renderingMode                                 ios macos tvos watchos visionos                 | not done yet (#132)
-reorderable                                   ios:27 macos:27 watchos:27 visionos:27          | not done yet (#74)
-reorderContainer                              ios:27 macos:27 watchos:27 visionos:27          | not done yet (#74)
+reorderable                                   ios:27 macos:27 watchos:27 visionos:27
+reorderContainer                              ios:27 macos:27 watchos:27 visionos:27
 replaceDisabled                               ios macos:26 visionos
 resizable                                     ios macos tvos watchos visionos
 rotation                                      ios macos tvos watchos visionos

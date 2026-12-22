@@ -317,6 +317,10 @@ extension FyreElementRegistry {
 
         #if !os(tvOS)
         registerViewModifier(SwipeActionsModifier.self)
+        if #available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            registerViewModifier(ReorderContainerModifier.self)
+            registerViewModifier(ReorderableModifier.self)
+        }
         #endif
 
         #if !os(watchOS)
