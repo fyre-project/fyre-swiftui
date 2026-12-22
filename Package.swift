@@ -5,6 +5,7 @@ import PackageDescription
 
 let package = Package(
     name: "FyreSwiftUI",
+    defaultLocalization: "en",
     platforms: [.iOS(.v18), .macOS(.v15), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
     products: [
         .library(
@@ -54,6 +55,7 @@ let package = Package(
             dependencies: ["FyreBridge"],
             resources: [
                 .copy("PrivacyInfo.xcprivacy"),
+                .process("Localizable.xcstrings"),
             ]
         ),
         .target(

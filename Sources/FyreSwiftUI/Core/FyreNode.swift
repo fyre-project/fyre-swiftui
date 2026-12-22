@@ -153,7 +153,7 @@ public final class FyreNode: Identifiable {
             if isDisabledAttribute != nextDisabled {
                 isDisabledAttribute = nextDisabled
             }
-            let nextAccessibilitySpec = FyreAccessibilitySpec.parse(from: attributes)
+            let nextAccessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
             if accessibilitySpec != nextAccessibilitySpec {
                 accessibilitySpec = nextAccessibilitySpec
             }
@@ -352,7 +352,7 @@ public final class FyreNode: Identifiable {
         self.style = attributes["style"]
         self.resolvedStyleStatements = resolvedStyleStatements
         self.isDisabledAttribute = attributes["disabled"].map { $0 != "false" } ?? false
-        self.accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes)
+        self.accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
         self.controlState = controlState
         self.interactionStates = interactionStates
         self.rawChildren = children
@@ -483,6 +483,41 @@ public final class FyreNode: Identifiable {
         return parts.joined(separator: " ")
     }
 
+    // MARK: - Layout
+
+    /// The nearest element around this one that has no view of its own. It is as large as what it shows.
+    var enclosingElementWithoutView: FyreNode? {
+        var ancestor = parent
+        while let current = ancestor, current.tagName == "Group" { ancestor = current.parent }
+        guard let ancestor else { return nil }
+        switch ancestor.tagName {
+        case "Tab", "TableRow", "ToolbarItem", "ToolbarItemGroup":
+            return ancestor
+        case "Section":
+            var owner = ancestor.parent
+            while let current = owner, current.tagName == "Group" { owner = current.parent }
+            return owner?.tagName == "Picker" ? ancestor : nil
+        default:
+            return nil
+        }
+    }
+
+    /// The box around everything on the screen that this element shows.
+    var frameAroundChildren: FyreRect? {
+        var frame = CGRect.null
+        // The label of a tab is in the tab bar, away from what the tab shows.
+        var stack = rawChildren.filter { $0.templateName != "label" }
+        while let child = stack.popLast() {
+            if child.tagName == "Group" {
+                stack += child.rawChildren
+            } else if child.lastReportedIsRendered, let next = child.lastReportedFrame, next.width > 0, next.height > 0 {
+                frame = frame.union(CGRect(x: next.x, y: next.y, width: next.width, height: next.height))
+            }
+        }
+        guard !frame.isNull else { return nil }
+        return FyreRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height)
+    }
+
     // MARK: - Exact Case-Sensitive Attribute Helpers
 
     /// Sets `name` to `value` if changed, returning `true` when a mutation occurred.
@@ -501,9 +536,25 @@ public final class FyreNode: Identifiable {
         return true
     }
 
-    /// Whether this node is disabled via engine interaction state or the `disabled` attribute.
+    /// Whether this node is disabled via engine interaction state, `disabled` or `aria-disabled`.
     public var isDisabled: Bool {
-        interactionStates.contains(.disabled) || isDisabledAttribute
+        interactionStates.contains(.disabled) || isDisabledAttribute || accessibilitySpec.disabled == true
+    }
+
+    private static let controlsWithValue: Set<String> = [
+        "TextField", "SecureField", "TextEditor", "Toggle", "Slider", "Stepper", "Picker", "DatePicker",
+        "MultiDatePicker", "ColorPicker",
+    ]
+
+    /// Whether VoiceOver reads the value of a control here, such as the text in a field, or the state of a checkbox.
+    var showsValueOfControl: Bool {
+        guard accessibilitySpec.toggleState == nil else { return true }
+        var stack = [self]
+        while let node = stack.popLast() {
+            if Self.controlsWithValue.contains(node.tagName) { return true }
+            stack += node.children
+        }
+        return false
     }
 
     /// Returns the exact case-sensitive attribute value for `name`.

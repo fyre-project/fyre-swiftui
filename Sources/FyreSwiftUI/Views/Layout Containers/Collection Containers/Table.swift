@@ -184,31 +184,37 @@ private struct SelectableTable: View {
         }
     }
 
+    private var tableRows: some TableRowContent<FyreTableRowItem> {
+        ForEach(rows) { row in
+            SwiftUI.TableRow(row).selectionDisabled(row.node.isDisabled)
+        }
+    }
+
     @ViewBuilder
     private var plainTable: some View {
         switch columns.count {
         case 0:
             EmptyView()
         case 1:
-            SwiftUI.Table(rows) { columns[0] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0] } rows: { tableRows }
         case 2:
-            SwiftUI.Table(rows) { columns[0]; columns[1] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1] } rows: { tableRows }
         case 3:
-            SwiftUI.Table(rows) { columns[0]; columns[1]; columns[2] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2] } rows: { tableRows }
         case 4:
-            SwiftUI.Table(rows) { columns[0]; columns[1]; columns[2]; columns[3] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3] } rows: { tableRows }
         case 5:
-            SwiftUI.Table(rows) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4] } rows: { tableRows }
         case 6:
-            SwiftUI.Table(rows) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5] } rows: { tableRows }
         case 7:
-            SwiftUI.Table(rows) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6] } rows: { tableRows }
         case 8:
-            SwiftUI.Table(rows) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7] } rows: { tableRows }
         case 9:
-            SwiftUI.Table(rows) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8] } rows: { tableRows }
         case 10...:
-            SwiftUI.Table(rows) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8]; columns[9] }
+            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8]; columns[9] } rows: { tableRows }
         default:
             EmptyView()
         }
@@ -220,25 +226,25 @@ private struct SelectableTable: View {
         case 0:
             EmptyView()
         case 1:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0] } rows: { tableRows }
         case 2:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0]; columns[1] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1] } rows: { tableRows }
         case 3:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2] } rows: { tableRows }
         case 4:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3] } rows: { tableRows }
         case 5:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4] } rows: { tableRows }
         case 6:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5] } rows: { tableRows }
         case 7:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6] } rows: { tableRows }
         case 8:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7] } rows: { tableRows }
         case 9:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8] } rows: { tableRows }
         case 10...:
-            SwiftUI.Table(rows, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8]; columns[9] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8]; columns[9] } rows: { tableRows }
         default:
             EmptyView()
         }
@@ -250,25 +256,25 @@ private struct SelectableTable: View {
         case 0:
             EmptyView()
         case 1:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0] } rows: { tableRows }
         case 2:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0]; columns[1] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1] } rows: { tableRows }
         case 3:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2] } rows: { tableRows }
         case 4:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3] } rows: { tableRows }
         case 5:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4] } rows: { tableRows }
         case 6:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5] } rows: { tableRows }
         case 7:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6] } rows: { tableRows }
         case 8:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7] } rows: { tableRows }
         case 9:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8] } rows: { tableRows }
         case 10...:
-            SwiftUI.Table(rows, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8]; columns[9] }
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8]; columns[9] } rows: { tableRows }
         default:
             EmptyView()
         }
@@ -311,7 +317,7 @@ extension Table {
             let label = columnNode.attributeValue(for: "title")?.trimmingCharacters(in: .whitespacesAndNewlines)
                 ?? TextView.normalizeTextSegment(columnNode.textContent)
             var column = SwiftUI.TableColumn(label) { (row: FyreTableRowItem) in
-                FyreTableCellView(cells: row.cells, columnIndex: index)
+                FyreTableCellView(row: row.node, cells: row.cells, columnIndex: index)
             }
 
             if let fixedWidth = FyreNumberParsing.parseNonNegativeCGFloat(columnNode.attributeValue(for: "width")) {
@@ -450,8 +456,10 @@ struct FyreTableRowItem: Identifiable {
 }
 
 private struct FyreTableCellView: View {
+    let row: FyreNode
     let cells: [FyreNode]
     let columnIndex: Int
+    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     #if os(macOS)
     @Environment(\.fyreTableScroll) private var tableScroll
     #endif
@@ -459,6 +467,12 @@ private struct FyreTableCellView: View {
     var body: some View {
         if cells.indices.contains(columnIndex) {
             NodeView(node: cells[columnIndex])
+                .modifier(FyreAccessibilityBridgeModifier(
+                    node: row,
+                    isFrozenSnapshot: isFrozenSnapshot,
+                    isStructuralContainer: true,
+                    isFirstPart: columnIndex == 0
+                ))
                 #if os(macOS)
                 .background {
                     if columnIndex == 0, let tableScroll {

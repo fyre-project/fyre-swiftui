@@ -32,6 +32,37 @@ private struct FyreSpatialEntitySpec: Equatable, Sendable {
     let rotationDegrees: SIMD3<Float>
     let scale: SIMD3<Float>
     let interactive: Bool
+    let isDisabled: Bool
+    let accessibility: FyreAccessibilitySpec
+
+    /// What VoiceOver calls the shape. A text says what it is.
+    var label: String? {
+        if case let .text3D(text, _, _) = geometry { return accessibility.label ?? text }
+        return accessibility.label
+    }
+
+    /// UIKit has no value for a state between on and off.
+    var value: LocalizedStringResource? {
+        switch accessibility.toggleState {
+        case "true": "1"
+        case "false": "0"
+        default: accessibility.resolvedValue
+        }
+    }
+
+    var traits: UIAccessibilityTraits {
+        var traits: UIAccessibilityTraits = switch accessibility.role {
+        case "button", "menuitem", "tab": .button
+        case "link": .link
+        case "heading": .header
+        case "img", "image": .image
+        case "checkbox", "switch", "radio": .toggleButton
+        default: []
+        }
+        if accessibility.selected == true { traits.insert(.selected) }
+        if isDisabled { traits.insert(.notEnabled) }
+        return traits
+    }
 
     var materialNeedsRebuildComparisonKey: MaterialKey {
         MaterialKey(red: red, green: green, blue: blue, alpha: alpha, metallic: metallic, roughness: roughness)
@@ -72,6 +103,9 @@ struct RealityView: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
+    /// The shape that VoiceOver has just activated.
+    @State private var activatedEntity: String?
+
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
     }
@@ -89,6 +123,9 @@ struct RealityView: View {
 
         RealityKit.RealityView { content in
             Self.syncEntities(specs: specs, in: content)
+            _ = content.subscribe(to: AccessibilityEvents.Activate.self) { event in
+                activatedEntity = event.entity.name
+            }
         } update: { content in
             Self.syncEntities(specs: specs, in: content)
         }
@@ -96,17 +133,23 @@ struct RealityView: View {
             SpatialTapGesture()
                 .targetedToAnyEntity()
                 .onEnded { value in
-                    guard let rawID = FyreNodeID(value.entity.name),
-                          let targetNode = nodesByID[rawID] else {
-                        return
-                    }
-                    FyreControlHelpers.activate(
-                        targetNode,
-                        session: activeSession,
-                        fyreContext: fyreContext,
-                        isFrozenSnapshot: isFrozenSnapshot
-                    )
+                    activate(value.entity.name, in: nodesByID)
                 }
+        )
+        .onChange(of: activatedEntity) { _, name in
+            guard let name else { return }
+            activate(name, in: nodesByID)
+            activatedEntity = nil
+        }
+    }
+
+    private func activate(_ entityName: String, in nodesByID: [FyreNodeID: FyreNode]) {
+        guard let rawID = FyreNodeID(entityName), let targetNode = nodesByID[rawID] else { return }
+        FyreControlHelpers.activate(
+            targetNode,
+            session: activeSession,
+            fyreContext: fyreContext,
+            isFrozenSnapshot: isFrozenSnapshot
         )
     }
 
@@ -185,7 +228,7 @@ struct RealityView: View {
         let sy = clampedFloat(child.attributeValue(for: "scaleY"), default: uniformScale, min: 0.01, max: 10.0)
         let sz = clampedFloat(child.attributeValue(for: "scaleZ"), default: uniformScale, min: 0.01, max: 10.0)
 
-        let interactive = parseBool(child.attributeValue(for: "interactive"), default: true)
+        let interactive = parseBool(child.attributeValue(for: "interactive"), default: true) && !child.isDisabled
 
         return FyreSpatialEntitySpec(
             nodeID: child.id,
@@ -199,7 +242,9 @@ struct RealityView: View {
             position: SIMD3<Float>(px, py, pz),
             rotationDegrees: SIMD3<Float>(rx, ry, rz),
             scale: SIMD3<Float>(sx, sy, sz),
-            interactive: interactive
+            interactive: interactive,
+            isDisabled: child.isDisabled,
+            accessibility: child.accessibilitySpec
         )
     }
 
@@ -238,6 +283,7 @@ struct RealityView: View {
         entity.name = String(spec.nodeID)
         applyTransform(spec, to: entity)
         configureInteraction(spec, on: entity, regenerateCollision: true)
+        entity.components.set(accessibilityComponent(for: spec))
         entity.components.set(FyreSpatialSpecComponent(spec: spec))
         return entity
     }
@@ -260,6 +306,7 @@ struct RealityView: View {
 
         applyTransform(spec, to: entity)
         configureInteraction(spec, on: entity, regenerateCollision: geometryChanged || previous?.interactive != spec.interactive)
+        entity.components.set(accessibilityComponent(for: spec))
         entity.components.set(FyreSpatialSpecComponent(spec: spec))
     }
 
@@ -289,6 +336,16 @@ struct RealityView: View {
             entity.components.remove(InputTargetComponent.self)
             entity.components.remove(CollisionComponent.self)
         }
+    }
+
+    private static func accessibilityComponent(for spec: FyreSpatialEntitySpec) -> AccessibilityComponent {
+        var component = AccessibilityComponent()
+        component.isAccessibilityElement = spec.label != nil && spec.accessibility.hidden != true
+        component.label = spec.label.map { "\($0)" }
+        component.value = spec.value
+        component.traits = spec.traits
+        component.systemActions = spec.interactive ? .activate : []
+        return component
     }
 
     private static func generateMesh(for geometry: FyreSpatialEntitySpec.GeometryKind) -> MeshResource {
