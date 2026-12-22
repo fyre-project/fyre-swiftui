@@ -26,6 +26,18 @@ struct RowTests {
         await page.engine.shutdown()
     }
 
+    @Test("A <Table> shows all its columns")
+    func numberOfColumns() async throws {
+        let columns = (1...24).map { "<TableColumn title=\"\($0)\" />" }.joined()
+            + "<TableColumn title=\"25\" width=\"90\" />"
+        let page = try await ListPage("<Table>\(columns)<TableRow><Text>1</Text></TableRow></Table>")
+        defer { page.closeWindow() }
+        await page.expectRows(1)
+        #expect(page.tableView?.tableColumns.map(\.title) == (1...25).map(String.init))
+        #expect(page.tableView?.tableColumns.last?.width == 90)
+        await page.engine.shutdown()
+    }
+
     @Test("Swipe actions of a row replace the ones of the list")
     func swipeActions() async throws {
         let page = try await ListPage("""

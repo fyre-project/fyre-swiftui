@@ -190,114 +190,38 @@ private struct SelectableTable: View {
         }
     }
 
+    /// Takes any number of columns, which columns that are named one by one do not.
+    private var tableColumns: some TableColumnContent<FyreTableRowItem, Never> {
+        TableColumnForEach(columns.indices, id: \.self) { columns[$0] }
+    }
+
     @ViewBuilder
     private var plainTable: some View {
-        switch columns.count {
-        case 0:
-            EmptyView()
-        case 1:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0] } rows: { tableRows }
-        case 2:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1] } rows: { tableRows }
-        case 3:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2] } rows: { tableRows }
-        case 4:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3] } rows: { tableRows }
-        case 5:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4] } rows: { tableRows }
-        case 6:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5] } rows: { tableRows }
-        case 7:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6] } rows: { tableRows }
-        case 8:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7] } rows: { tableRows }
-        case 9:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8] } rows: { tableRows }
-        case 10...:
-            SwiftUI.Table(of: FyreTableRowItem.self) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8]; columns[9] } rows: { tableRows }
-        default:
-            EmptyView()
+        if !columns.isEmpty {
+            SwiftUI.Table(of: FyreTableRowItem.self) { tableColumns } rows: { tableRows }
         }
     }
 
     @ViewBuilder
     private var singleSelectTable: some View {
-        switch columns.count {
-        case 0:
-            EmptyView()
-        case 1:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0] } rows: { tableRows }
-        case 2:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1] } rows: { tableRows }
-        case 3:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2] } rows: { tableRows }
-        case 4:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3] } rows: { tableRows }
-        case 5:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4] } rows: { tableRows }
-        case 6:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5] } rows: { tableRows }
-        case 7:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6] } rows: { tableRows }
-        case 8:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7] } rows: { tableRows }
-        case 9:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8] } rows: { tableRows }
-        case 10...:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8]; columns[9] } rows: { tableRows }
-        default:
-            EmptyView()
+        if !columns.isEmpty {
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { tableColumns } rows: { tableRows }
         }
     }
 
     @ViewBuilder
     private var multiSelectTable: some View {
-        switch columns.count {
-        case 0:
-            EmptyView()
-        case 1:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0] } rows: { tableRows }
-        case 2:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1] } rows: { tableRows }
-        case 3:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2] } rows: { tableRows }
-        case 4:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3] } rows: { tableRows }
-        case 5:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4] } rows: { tableRows }
-        case 6:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5] } rows: { tableRows }
-        case 7:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6] } rows: { tableRows }
-        case 8:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7] } rows: { tableRows }
-        case 9:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8] } rows: { tableRows }
-        case 10...:
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { columns[0]; columns[1]; columns[2]; columns[3]; columns[4]; columns[5]; columns[6]; columns[7]; columns[8]; columns[9] } rows: { tableRows }
-        default:
-            EmptyView()
+        if !columns.isEmpty {
+            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { tableColumns } rows: { tableRows }
         }
     }
 }
 
 extension Table {
     private func buildColumns(rowCount: Int) -> [FyreTableColumn] {
-        let allColumnNodes = Self.resolveColumnNodes(in: node)
+        let columnNodes = Self.resolveColumnNodes(in: node)
 
-        if allColumnNodes.count > 10 {
-            FyreDiagnostics.emit(
-                severity: .warning,
-                category: .view,
-                code: "FYRE-VIEW-002",
-                message: "<Table> declared \(allColumnNodes.count) <TableColumn> elements; SwiftUI supports at most 10 columns — extra columns were truncated.",
-                hint: "Limit <Table> to at most 10 <TableColumn> children.",
-                node: node,
-                session: activeSession,
-                dedupeKey: "table-col-limit:\(node.id):\(allColumnNodes.count)",
-                deferSessionRecord: true
-            )
-        } else if allColumnNodes.isEmpty && rowCount > 0 {
+        if columnNodes.isEmpty && rowCount > 0 {
             FyreDiagnostics.emit(
                 severity: .warning,
                 category: .view,
@@ -310,8 +234,6 @@ extension Table {
                 deferSessionRecord: true
             )
         }
-
-        let columnNodes = allColumnNodes.prefix(10)
 
         return columnNodes.enumerated().map { index, columnNode in
             let label = columnNode.attributeValue(for: "title")?.trimmingCharacters(in: .whitespacesAndNewlines)
