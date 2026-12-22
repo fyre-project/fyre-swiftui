@@ -187,6 +187,6 @@ VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style
 
 - [VML 2.0 Specification](https://github.com/fyre-project/vml-spec) — View Markup Language (VML) 2.0 Specification
 - [VSS 1.0 Specification](https://github.com/fyre-project/vss-spec) — View Style Sheets (VSS) 1.0 Specification
-- [crane-mock](https://github.com/fyre-project/crane-mock) — Shared Zig Mock Crane Engine (`CCraneMock`)
+- [crane-mock](https://github.com/fyre-project/crane-mock) — Shared Zig Mock Crane Engine (`CCraneMock`). `Vendor/CraneMock.lock` names the release in this repository, and `./scripts/sync-crane-mock.sh` installs, checks or updates it.
 - [Fyre Client Specification & Skill](https://github.com/fyre-project/client-spec) — Cross-platform Fyre Client Specification
 - [CLAUDE.md](CLAUDE.md) — Architecture conventions, Swift 6 concurrency rules, and contributor guidelines
