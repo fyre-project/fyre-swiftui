@@ -1,0 +1,72 @@
+import SwiftUI
+import FyreBridge
+
+/// Gives a search field the text of an attribute. What the user types shows at once, and the page hears about it.
+struct SearchText<Field: View>: View {
+    let attribute: NodeAttributeReference<String>
+    let node: FyreNode
+    let session: FyreTabSession
+    let isFrozen: Bool
+    @ViewBuilder let field: (Binding<String>) -> Field
+
+    @State private var draft = SearchDraft()
+
+    private var isTyping: Bool {
+        #if os(tvOS) || os(watchOS)
+        // SwiftUI does not tell when the user leaves the field. So this ends when the page has the newest text.
+        draft.text != nil && draft.text != pageText
+        #else
+        KeyboardFocus.isInSearchField
+        #endif
+    }
+
+    private var pageText: String {
+        node.attributeValue(for: attribute.attributeName) ?? ""
+    }
+
+    private var text: Binding<String> {
+        Binding(
+            get: { draft.text ?? pageText },
+            set: { newValue in
+                guard !isFrozen, newValue != draft.text ?? pageText else { return }
+                draft.type(newValue)
+                attribute.sendInput(newValue, node: node, session: session)
+            }
+        )
+    }
+
+    var body: some View {
+        field(text)
+            .onChange(of: pageText) {
+                draft.pageChanged(to: pageText, isTyping: isTyping)
+            }
+            #if !os(tvOS) && !os(watchOS)
+            // `searchFocused` would take the focus away from a page that listens for it with the same modifier.
+            .onReceive(NotificationCenter.default.publisher(for: KeyboardFocus.didLeaveField)) { _ in
+                Task {
+                    if !isTyping { draft = SearchDraft() }
+                }
+            }
+            #endif
+    }
+}
+
+/// What the user has typed since entering a search field.
+/// An attribute has no edit numbers, so a text that was typed before counts as the answer to an older edit.
+private struct SearchDraft {
+    private(set) var text: String?
+    private var typedTexts: Set<String> = []
+
+    mutating func type(_ newText: String) {
+        text = newText
+        typedTexts.insert(newText)
+    }
+
+    mutating func pageChanged(to pageText: String, isTyping: Bool) {
+        if !isTyping {
+            self = SearchDraft()
+        } else if !typedTexts.contains(pageText) {
+            text = pageText
+        }
+    }
+}
