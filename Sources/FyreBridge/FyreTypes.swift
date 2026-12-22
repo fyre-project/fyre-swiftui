@@ -693,7 +693,7 @@ public enum FyreFontDisplay: String, Sendable, Equatable, Hashable, CaseIterable
 /// with its weight, style, `font-display` policy, and optional remote source URL.
 public struct FyreFontFaceDescriptor: Sendable, Equatable, Hashable {
     public let family: String
-    public let sourceURL: URL?
+    public var sourceURL: URL?
     public let weight: FyreFontWeight
     public let style: FyreFontStyle
     public let display: FyreFontDisplay
@@ -723,7 +723,7 @@ public struct FyreFontFacePayload: Sendable, Equatable {
     public let tabID: FyreTabID
     /// Originating `<FontFace>` element node ID (`0` for CSS `@font-face` rules).
     public let nodeID: FyreNodeID
-    public let descriptor: FyreFontFaceDescriptor
+    public var descriptor: FyreFontFaceDescriptor
     public let data: Data?
     public let fileExtension: String?
 

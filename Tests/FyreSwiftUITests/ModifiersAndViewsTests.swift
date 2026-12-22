@@ -216,7 +216,7 @@ struct ModifiersAndViewsTests {
         )
         #expect(URL(syntax: validURLExpr)?.absoluteString == "https://fyre.dev/docs")
 
-        // 2. Link (safeLinkURL + diagnostic emission)
+        // 2. Link (address + diagnostic emission)
         let linkEvents = await captureDiagnostics {
             for (index, raw) in dangerousURLs.enumerated() {
                 let node = FyreNode(
@@ -225,7 +225,7 @@ struct ModifiersAndViewsTests {
                     tagName: "Link",
                     attributes: ["destination": raw]
                 )
-                #expect(node.safeLinkURL(for: "destination") == nil, "<Link> must reject '\(raw)'")
+                #expect(node.linkURL(relativeTo: nil, session: nil) == nil, "<Link> must reject '\(raw)'")
             }
         }
         #expect(linkEvents.filter { $0.code == "FYRE-ATTR-001" }.count == dangerousURLs.count)
@@ -236,16 +236,15 @@ struct ModifiersAndViewsTests {
             tagName: "Link",
             attributes: ["destination": "https://fyre.dev/guide"]
         )
-        #expect(safeLinkNode.safeLinkURL(for: "destination")?.absoluteString == "https://fyre.dev/guide")
+        #expect(safeLinkNode.linkURL(relativeTo: nil, session: nil)?.absoluteString == "https://fyre.dev/guide")
 
         // 3. ShareLink rejects dangerous schemes while preserving "Meeting:10am" as plain String item
         for raw in dangerousURLs {
-            #expect(ShareLink.parsedShareURL(from: raw) == nil, "<ShareLink> must reject URL '\(raw)'")
-            #expect(ShareLink.hasDisallowedURLScheme(raw) == true, "<ShareLink> must flag disallowed scheme '\(raw)'")
+            #expect(ShareLink.shareURL(from: raw, page: nil) == nil, "<ShareLink> must reject URL '\(raw)'")
+            #expect(ShareLink.isAddress(raw), "<ShareLink> must not share '\(raw)' as a text")
         }
-        #expect(ShareLink.parsedShareURL(from: "Meeting:10am") == nil)
-        #expect(ShareLink.hasDisallowedURLScheme("Meeting:10am") == false)
-        #expect(ShareLink.parsedShareURL(from: "https://fyre.dev")?.absoluteString == "https://fyre.dev")
+        #expect(!ShareLink.isAddress("Meeting:10am"))
+        #expect(ShareLink.shareURL(from: "https://fyre.dev", page: nil)?.absoluteString == "https://fyre.dev/")
 
         // 4. AsyncImage rejects dangerous schemes as .invalid
         let baseURL = try #require(URL(string: "https://fyre.dev/app"))

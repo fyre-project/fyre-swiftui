@@ -11,33 +11,48 @@ extension FyreTCKTests {
     @Test("The client allows and refuses the addresses that the kit names")
     func addresses() throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("security/url_and_injection.json"))
-        let contexts: [String: FyreNode.FyreURLContext] = [
-            "navigation_link": .navigation,
-            "link": .link,
-            "share_link": .share,
-            "image": .image,
-            "font": .font,
-            "deep_link": .deepLink,
-        ]
         let cases = try fixture.objects("address_cases")
         #expect(cases.count == 185)
         let wrong = try cases.filter { testCase in
-            let context = try #require(contexts[try testCase.string("used_for")])
-            let page = try testCase.optional("page", as: String.self).flatMap(URL.init(string:))
             let expected = try testCase.object("expected")
-            let resolved = FyreNode.sanitizedURL(from: try testCase.string("address"), relativeTo: page, context: context)
-            let isRight = try expected.bool("allowed")
-                ? resolved?.absoluteString == expected.get("resolved", as: [String].self).first
-                : resolved == nil
-            return !isRight
+            let resolved = try Self.followedAddress(in: testCase)?.absoluteString
+            return try resolved != (expected.bool("allowed") ? expected.get("resolved", as: [String].self).last : nil)
         }.map { try $0.string("id") }
-        withKnownIssue("Addresses are checked as texts, and redirects not at all (#39)") {
+        withKnownIssue("An address with http counts like one with https (#36)") {
             #expect(wrong.isEmpty)
         }
+        #expect(wrong.allSatisfy { $0.contains("http") }, "\(wrong)")
 
         let extensions = try fixture.object("font_extension_allowlist")
         for name in try extensions.strings("allowed") { #expect(FyreNode.isAllowedFontExtension(name), "\(name)") }
         for name in try extensions.strings("denied") { #expect(!FyreNode.isAllowedFontExtension(name), "\(name)") }
+    }
+
+    /// Where the client ends after all redirects, or `nil` if it refuses one of the addresses.
+    private static func followedAddress(in testCase: Fixture) throws -> URL? {
+        let address = try testCase.string("address")
+        let context: FyreNode.FyreURLContext
+        switch try testCase.string("used_for") {
+        case "navigation_link": context = .navigation
+        case "link": context = .link
+        case "share_link": context = .share
+        case "image": context = .image
+        case "font": context = .font
+        case let other:
+            #expect(other == "deep_link")
+            let sites = try testCase.strings("sites").compactMap(URL.init(string:))
+            let rules = FyreDeepLinkConfiguration(
+                allowedHosts: Set(sites.compactMap { $0.host() }),
+                customSchemeToOrigin: ["exampleapp": try #require(sites.first)]
+            )
+            return URL(string: address).flatMap(rules.resolve)
+        }
+        let page = try testCase.optional("page", as: String.self).flatMap(URL.init(string:))
+        return try testCase.strings("redirects").reduce(
+            FyreNode.sanitizedURL(from: address, relativeTo: page, context: context)
+        ) { previous, redirect in
+            previous.flatMap { FyreNode.sanitizedURL(from: redirect, relativeTo: $0, context: context) }
+        }
     }
 
     @Test("The client knows the own sites of an app, and reports what it does not open")

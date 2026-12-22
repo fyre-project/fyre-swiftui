@@ -1,14 +1,14 @@
 import SwiftUI
 import FyreBridge
 
-/// Declarative VML `@font-face` element that loads a remote `http://`/`https://` (or safe
+/// Declarative VML `@font-face` element that loads a remote `https://` (or safe
 /// `data:font/...`) font file into `FyreEngine.fontRegistry` as soon as the DOM commit lands
 /// (zero layout footprint or stack spacing impact; triggers reactive SwiftUI redraws automatically
 /// on completion).
 ///
 /// ## Attributes
 /// * `family` — Required CSS font family alias referenced by `font(.custom("...", size: ...))`.
-/// * `src` — Required `http://`, `https://`, or safe `data:font/...` URL to a `.ttf`, `.otf`, or `.ttc` font file.
+/// * `src` — Required `https://` or safe `data:font/...` URL to a `.ttf`, `.otf`, or `.ttc` font file.
 /// * `weight` — Optional CSS weight (`100`–`900`, `regular`, `bold`, `semibold`, etc.; default `regular`).
 /// * `fontStyle` — Optional CSS style (`normal`, `italic`, `oblique`; default `normal`).
 /// * `display` — Optional CSS `font-display` policy (`swap`, `block`, `fallback`, `optional`, `auto`; default `swap`).
@@ -20,21 +20,23 @@ struct FontFaceView: View {
     }
 
     @MainActor
-    static func descriptor(for node: FyreNode, baseURL: URL?) -> FyreFontFaceDescriptor? {
+    static func descriptor(
+        for node: FyreNode,
+        baseURL: URL?,
+        session: FyreTabSession? = nil
+    ) -> FyreFontFaceDescriptor? {
         guard node.kind == .element,
               node.tagName == "FontFace",
               let rawFamily = node.attributeValue(for: "family")?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !rawFamily.isEmpty,
-              let rawSrc = node.attributeValue(for: "src")?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !rawSrc.isEmpty else {
+              !rawFamily.isEmpty
+        else {
             return nil
         }
-
-        guard let resolvedURL = FyreNode.sanitizedURL(
-            from: rawSrc,
-            relativeTo: baseURL,
-            context: .font
-        ), resolvedURL.scheme != nil else {
+        // The address of the page can arrive after its elements, and then this runs again. Until then it reports nothing.
+        guard let resolvedURL = baseURL == nil
+            ? FyreNode.sanitizedURL(from: node.attributeValue(for: "src") ?? "", context: .font)
+            : node.safeURL(for: "src", relativeTo: baseURL, context: .font, session: session)
+        else {
             return nil
         }
 

@@ -44,6 +44,7 @@ struct PageCallTests {
         Call(target: "fyre.haptics", method: "trigger", argument: #"{"style":"light"}"#, answer: .value(#"{"ok":true}"#)),
         Call(target: "fyre.haptics", method: "trigger", argument: #"{"style":"loud"}"#, answer: .error(.data)),
         Call(target: "fyre.share", method: "share", argument: #"{"url":"https://app.example/5"}"#, needsTap: true, answer: .value(#"{"cancelled":true,"shared":false}"#)),
+        Call(target: "fyre.share", method: "share", argument: #"{"url":"../5"}"#, needsTap: true, answer: .value(#"{"cancelled":true,"shared":false}"#)),
         Call(target: "fyre.share", method: "share", argument: #"{"url":"file:///etc/passwd"}"#, needsTap: true, answer: .error(.data)),
         Call(target: "fyre.share", method: "share", argument: #"{"title":5}"#, needsTap: true, answer: .error(.data)),
         Call(target: "fyre.share", method: "share", needsTap: true, answer: .error(.data)),

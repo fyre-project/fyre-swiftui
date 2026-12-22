@@ -73,50 +73,32 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     }
 
     /// Validates and optionally rewrites `incomingURL`, returning `nil` if the URL is
-    /// rejected by scheme, host allowlist, path-traversal checks, or ``transform``.
+    /// rejected by scheme, host allowlist, path-traversal checks of a custom scheme, or ``transform``.
     public func resolve(_ incomingURL: URL) -> URL? {
         guard !FyreNode.containsURLInjectionBytes(incomingURL.absoluteString) else {
             return nil
         }
         guard let components = URLComponents(url: incomingURL, resolvingAgainstBaseURL: true),
-              let rawScheme = components.scheme?.lowercased(),
-              !rawScheme.isEmpty,
-              !Self.forbiddenSchemes.contains(rawScheme)
+              let scheme = components.scheme?.lowercased()
         else {
             return nil
         }
 
-        let candidate: URL
-        if let mappedOrigin = customSchemeToOrigin[rawScheme] {
-            guard let rewritten = rewriteCustomScheme(components, to: mappedOrigin) else {
-                return nil
-            }
-            candidate = rewritten
+        let resolved: URL?
+        if let origin = customSchemeToOrigin[scheme] {
+            resolved = rewriteCustomScheme(components, to: origin).flatMap(allowedURL)
         } else {
-            guard allowedSchemes.contains(rawScheme) else {
-                return nil
+            resolved = allowedURL(incomingURL).flatMap { url in
+                allowedHosts.isEmpty || allowedHosts.contains(url.host() ?? "") ? url : nil
             }
-            guard isValidDirectURL(components: components, scheme: rawScheme) else {
-                return nil
-            }
-            if !allowedHosts.isEmpty {
-                guard let host = components.host?.lowercased(), allowedHosts.contains(host) else {
-                    return nil
-                }
-            }
-            guard let resolved = components.url else {
-                return nil
-            }
-            candidate = resolved
         }
+        guard let transform else { return resolved }
+        return resolved.flatMap(transform).flatMap(allowedURL)
+    }
 
-        guard let transform else {
-            return candidate
-        }
-        guard let transformed = transform(candidate) else {
-            return nil
-        }
-        return validateFinalURL(transformed)
+    private func allowedURL(_ url: URL) -> URL? {
+        guard let url = FyreNode.sanitizedURL(from: url.absoluteString, context: .navigation) else { return nil }
+        return allowedSchemes.contains(url.scheme ?? "") ? url : nil
     }
 
     /// Resolves `incomingURL`, or reports `FYRE-NAV-003` with its scheme and host.
@@ -143,13 +125,7 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
             return nil
         }
 
-        guard var originComponents = URLComponents(url: origin, resolvingAgainstBaseURL: true),
-              let originScheme = originComponents.scheme?.lowercased(),
-              allowedSchemes.contains(originScheme),
-              isValidDirectURL(components: originComponents, scheme: originScheme)
-        else {
-            return nil
-        }
+        guard var originComponents = URLComponents(url: origin, resolvingAgainstBaseURL: true) else { return nil }
 
         var rawSegments: [String] = []
 
@@ -212,46 +188,6 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
         }
 
         return rewritten
-    }
-
-    private func isValidDirectURL(components: URLComponents, scheme: String) -> Bool {
-        // Reject embedded credentials (userinfo), control bytes, and path traversal in deep links.
-        guard components.user == nil, components.password == nil else {
-            return false
-        }
-        if Self.containsForbiddenRawSequence(components.percentEncodedPath) {
-            return false
-        }
-        for rawPiece in components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: true) {
-            guard Self.validatedPathSegment(String(rawPiece)) != nil else {
-                return false
-            }
-        }
-        if let query = components.percentEncodedQuery, Self.containsNullOrControlBytes(query) {
-            return false
-        }
-        if let fragment = components.percentEncodedFragment, Self.containsNullOrControlBytes(fragment) {
-            return false
-        }
-        if scheme == "http" || scheme == "https" {
-            guard let host = components.host, !host.isEmpty else {
-                return false
-            }
-        }
-        return true
-    }
-
-    private func validateFinalURL(_ url: URL) -> URL? {
-        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: true),
-              let scheme = components.scheme?.lowercased(),
-              !scheme.isEmpty,
-              !Self.forbiddenSchemes.contains(scheme),
-              allowedSchemes.contains(scheme),
-              isValidDirectURL(components: components, scheme: scheme)
-        else {
-            return nil
-        }
-        return components.url
     }
 
     private static func containsForbiddenRawSequence(_ value: String) -> Bool {
@@ -419,9 +355,6 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
 @MainActor
 public final class FyreWindowCoordinator {
     private static let maxRetainedRequests = 64
-    private static let forbiddenSchemes: Set<String> = [
-        "javascript", "vbscript", "data", "file", "intent", "content", "blob", "about",
-    ]
 
     /// Most recently dispatched window-open request, if any.
     public private(set) var latestRequest: FyreWindowOpenRequest?
@@ -480,19 +413,14 @@ public final class FyreWindowCoordinator {
 
     /// Records and dispatches a new ``FyreWindowOpenRequest`` for `url`.
     ///
-    /// Unsafe schemes (`file:`, `javascript:`, `vbscript:`, `intent:`, `content:`, `data:`),
-    /// control-character injection, and path traversal are rejected and logged.
+    /// An address that cannot be the one of a page is rejected and logged.
     @discardableResult
     public func dispatch(
         url: URL,
         targetName: String? = nil,
         features: String? = nil
     ) -> FyreWindowOpenRequest? {
-        guard let scheme = url.scheme?.lowercased(),
-              !scheme.isEmpty,
-              !Self.forbiddenSchemes.contains(scheme),
-              FyreNode.sanitizedURL(from: url.absoluteString, context: .navigation) != nil
-        else {
+        guard let url = FyreNode.sanitizedURL(from: url.absoluteString, context: .navigation) else {
             FyreLoggers.navigation.warning(
                 "Rejected window.open request with unsafe or missing URL scheme '\(url.scheme ?? "<none>", privacy: .public)'"
             )

@@ -79,7 +79,7 @@ struct AppLifecycleAndOfflineTests {
         #expect(defaultConfig.resolve(try #require(URL(string: "file:///etc/passwd"))) == nil)
         #expect(defaultConfig.resolve(try #require(URL(string: "data:text/html,<script>alert(1)</script>"))) == nil)
         #expect(defaultConfig.resolve(try #require(URL(string: "vbscript:msgbox(1)"))) == nil)
-        #expect(defaultConfig.resolve(try #require(URL(string: "https:///missing-host"))) == nil)
+        #expect(defaultConfig.resolve(try #require(URL(string: "https://"))) == nil)
 
         // Custom scheme rewriting preserves path, query, and fragment safely.
         let rewriteConfig = FyreDeepLinkConfiguration(
@@ -135,7 +135,7 @@ struct AppLifecycleAndOfflineTests {
         // Host allowlist filters direct Universal Links (case-insensitive).
         #expect(
             rewriteConfig.resolve(try #require(URL(string: "https://SHOP.EXAMPLE.COM/cart")))?.absoluteString
-                == "https://SHOP.EXAMPLE.COM/cart"
+                == "https://shop.example.com/cart"
         )
         #expect(
             rewriteConfig.resolve(try #require(URL(string: "https://evil.example.com/cart"))) == nil

@@ -689,10 +689,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func processFontFaceDeclarations(from commit: RenderCommit) {
-        let baseURL = navigation.activeSheet?.url
-            ?? navigation.activeFullScreenCover?.url
-            ?? navigation.path.last?.url
-            ?? navigation.rootEntry?.url
+        let baseURL = FyreControlHelpers.activeURL(for: self)
 
         for op in commit.ops {
             switch op {
@@ -730,7 +727,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func triggerFontFaceIfValid(_ node: FyreNode, baseURL: URL?) {
-        guard let descriptor = FontFaceView.descriptor(for: node, baseURL: baseURL) else {
+        guard let descriptor = FontFaceView.descriptor(for: node, baseURL: baseURL, session: self) else {
             return
         }
         if triggeredFontFaceDescriptors[node.id] == descriptor {

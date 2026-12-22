@@ -96,7 +96,7 @@ struct SystemLogTests {
             <link rel="stylesheet" type="text/swiftui+vss" href="/main.vss?token=secret"/>
             <FontFace family="secret" src="data:text/plain,secret"/>
             <FontFace family="secret" src="data:font/ttf;base64,-"/>
-            <FontFace family="secret" src="https://ada:secret@fonts.invalid/secret.ttf?token=secret"/>
+            <FontFace family="secret" src="https://fonts.invalid/secret.ttf?token=secret"/>
           </head>
           <body><Failing id="secret"/></body>
         </vml>
@@ -111,11 +111,11 @@ struct SystemLogTests {
         FyreRenderContext.detached.recordDiagnostic("secret", category: "detached")
 
         let log = try await log(
-            with: "[FYRE-FONT-001][media] https://fonts.invalid", "[FYRE-VIEW-001]",
+            with: "[FYRE-FONT-001][media] https://fonts.invalid", "[FYRE-VIEW-001]", "[FYRE-ATTR-001]",
             "[attached]", "[detached]"
         )
         expectNoSecrets(in: log)
-        #expect(log.count { $0.category == "media" } == 3)
+        #expect(log.count { $0.category == "media" } == 2)
         #expect(log.count { $0.composedMessage.contains("FYRE-VIEW-001") || $0.category == "Registry" } == 1)
 
         await engine.shutdown()
@@ -181,14 +181,14 @@ struct SystemLogTests {
         let value = "javascript:" + String(repeating: "x", count: 100_000)
         let node = FyreNode(id: 1, kind: .element, tagName: "AsyncImage", attributes: ["url": value])
         let events = await captureDiagnostics {
-            _ = node.safeURL(for: "url")
+            _ = node.safeURL(for: "url", context: .image)
             _ = node.finiteDouble(for: "url")
         }
         #expect(events.count == 2)
         #expect(events.allSatisfy { $0.formattedConsoleLine.count < 2_500 })
         let message = try #require(events.first?.message)
         #expect(message.contains(#"url="javascript:xxx"#))
-        #expect(message.hasSuffix("(allowed schemes: http, https)."))
+        #expect(message.hasSuffix("\"."))
     }
 
     @Test("The scheme and host of an address", arguments: [

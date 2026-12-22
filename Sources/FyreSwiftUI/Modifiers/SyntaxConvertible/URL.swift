@@ -12,20 +12,14 @@ extension URL: SyntaxConvertible {
 
             if let stringArg = functionCall.argument(named: "string"),
                let urlString = String(syntax: stringArg.expression),
-               let url = FyreNode.sanitizedURL(
-                   from: urlString,
-                   allowedSchemes: FyreNode.linkAllowedURLSchemes
-               ) {
+               let url = FyreNode.sanitizedURL(from: urlString, context: .link) {
                 self = url
                 return
             }
 
             if let firstArg = functionCall.unlabeledArgument(at: 0),
                let urlString = String(syntax: firstArg.expression),
-               let url = FyreNode.sanitizedURL(
-                   from: urlString,
-                   allowedSchemes: FyreNode.linkAllowedURLSchemes
-               ) {
+               let url = FyreNode.sanitizedURL(from: urlString, context: .link) {
                 self = url
                 return
             }
@@ -35,10 +29,7 @@ extension URL: SyntaxConvertible {
 
         // Handle simple string literal as URL with allowlisted schemes.
         if let urlString = String(syntax: syntax),
-           let url = FyreNode.sanitizedURL(
-               from: urlString,
-               allowedSchemes: FyreNode.linkAllowedURLSchemes
-           ) {
+           let url = FyreNode.sanitizedURL(from: urlString, context: .link) {
             self = url
             return
         }

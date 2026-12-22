@@ -14,6 +14,8 @@ public enum FyreFontRegistrationError: Error, LocalizedError, Sendable, Equatabl
     case invalidFontData
     case registrationFailed(String)
     case unsupportedScheme(String)
+    /// A page may not load from this address, or from the one that the server has redirected to.
+    case refusedAddress
     case invalidHTTPStatus(Int)
     case unsupportedFormat(String)
     case transportFailed(String)
@@ -33,6 +35,8 @@ public enum FyreFontRegistrationError: Error, LocalizedError, Sendable, Equatabl
             return "CoreText font registration failed: \(reason)"
         case .unsupportedScheme(let scheme):
             return "Unsupported font URL scheme '\(scheme)'."
+        case .refusedAddress:
+            return "The font has an address that is not allowed."
         case .invalidHTTPStatus(let status):
             return "Remote font request failed with HTTP status \(status)."
         case .unsupportedFormat(let format):
@@ -150,8 +154,6 @@ public struct FyreFontCacheConfiguration: Sendable, Equatable {
 /// Default `URLSession`-backed ``FyreFontResourceFetcher`` enforcing `http`/`https` allowlisting
 /// (including across redirects), HTTP 2xx validation, streaming byte caps, and prompt task cancellation.
 public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
-    private static let allowedSchemes: Set<String> = ["http", "https"]
-
     private static let sharedClient = StreamingClient(configuration: .fyreDownloads, ownsSession: false)
 
     private let client: StreamingClient
@@ -183,11 +185,8 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
     }
 
     public func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
-        let scheme = url.scheme?.lowercased() ?? ""
-        guard Self.allowedSchemes.contains(scheme),
-              FyreNode.sanitizedURL(from: url.absoluteString, context: .font) != nil
-        else {
-            throw FyreFontRegistrationError.unsupportedScheme(scheme)
+        guard url.isWebsite else {
+            throw FyreFontRegistrationError.unsupportedScheme(url.scheme?.lowercased() ?? "")
         }
         guard maxBytes > 0 else {
             throw FyreFontRegistrationError.dataTooLarge(limitBytes: 0)
@@ -336,19 +335,22 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             newRequest request: URLRequest,
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
-            let scheme = request.url?.scheme?.lowercased() ?? ""
-            guard let targetURL = request.url,
-                  FyreDefaultFontFetcher.allowedSchemes.contains(scheme),
-                  FyreNode.sanitizedURL(from: targetURL.absoluteString, context: .font) != nil
+            // The first address has passed the check for its page, so it can stand in for the page.
+            let page = task.originalRequest?.url
+            guard let address = request.url?.absoluteString,
+                  let target = FyreNode.sanitizedURL(from: address, relativeTo: page, context: .font),
+                  target.isWebsite
             else {
                 lock.withLock { transfers in
                     guard var entry = transfers[task.taskIdentifier] else { return }
-                    entry.failure = FyreFontRegistrationError.unsupportedScheme(scheme)
+                    entry.failure = FyreFontRegistrationError.refusedAddress
                     transfers[task.taskIdentifier] = entry
                 }
                 completionHandler(nil)
                 return
             }
+            var request = request
+            request.url = target
             completionHandler(request)
         }
 
@@ -569,7 +571,6 @@ public final class FyreFontRegistry: Sendable {
     }
 
     private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
-    private static let remoteAllowedSchemes: Set<String> = ["http", "https"]
 
     private let state: Mutex<State>
     private let fetcher: any FyreFontResourceFetcher
@@ -789,18 +790,7 @@ public final class FyreFontRegistry: Sendable {
             throw FyreFontRegistrationError.missingSourceURL
         }
 
-        let scheme = url.scheme?.lowercased() ?? ""
-        guard FyreNode.sanitizedURL(from: url.absoluteString, context: .font) != nil else {
-            reportFailure(
-                code: "FYRE-FONT-001",
-                message: "Rejected font URL '\(url.absoluteString)' with unsupported or unsafe scheme '\(scheme)'.",
-                hint: "Use an http:// or https:// URL for remote fonts, or registerFont(at:) for trusted bundled fonts.",
-                address: url
-            )
-            throw FyreFontRegistrationError.unsupportedScheme(scheme)
-        }
-
-        if scheme == "data" {
+        if url.isDataURL, FyreNode.sanitizedURL(from: url.absoluteString, context: .font) != nil {
             guard let data = Self.data(in: url), !data.isEmpty else {
                 reportFailure(
                     code: "FYRE-FONT-001",
@@ -816,11 +806,12 @@ public final class FyreFontRegistry: Sendable {
             return registered
         }
 
-        guard Self.remoteAllowedSchemes.contains(scheme) else {
+        guard url.isWebsite else {
+            let scheme = url.scheme?.lowercased() ?? ""
             reportFailure(
                 code: "FYRE-FONT-001",
-                message: "Rejected remote font URL '\(url.absoluteString)' with unsupported scheme '\(scheme)'.",
-                hint: "Use an http:// or https:// URL for remote fonts.",
+                message: "Rejected font URL '\(url.absoluteString)' with unsupported or unsafe scheme '\(scheme)'.",
+                hint: "Use an http:// or https:// URL for remote fonts, or registerFont(at:) for trusted bundled fonts.",
                 address: url
             )
             throw FyreFontRegistrationError.unsupportedScheme(scheme)

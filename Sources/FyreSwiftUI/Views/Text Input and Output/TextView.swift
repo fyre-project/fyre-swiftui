@@ -132,6 +132,7 @@ struct TextView: View {
         }()
 
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        let page = FyreControlHelpers.activeURL(for: resolvedSession)
 
         styledText
             .opacity(shouldHideForBlockDisplay ? 0 : 1)
@@ -140,14 +141,12 @@ struct TextView: View {
                 guard !frozen else {
                     return .handled
                 }
-                guard let scheme = url.scheme?.lowercased(),
-                      FyreNode.linkAllowedURLSchemes.contains(scheme)
-                else {
+                // The address can also come from Markdown, which nothing has checked yet.
+                let address = url.absoluteString
+                guard let url = FyreNode.sanitizedURL(from: address, relativeTo: page, context: .link) else {
                     return .discarded
                 }
-                guard scheme == "http" || scheme == "https" else {
-                    return .systemAction
-                }
+                guard url.isWebsite else { return .systemAction }
                 if resolved.externalLinkURLs.contains(url) {
                     return .systemAction
                 }
@@ -212,11 +211,12 @@ struct TextView: View {
 
     /// Constructs an inline `<Link>` `AttributedString` directly without Markdown interpolation,
     /// safely preserving URLs containing `)` and literal Markdown metacharacters in the link text,
-    /// falling back to `title` when child text is empty, and enforcing `linkAllowedURLSchemes`.
+    /// falling back to `title` when child text is empty.
     @MainActor
     static func inlineLinkAttributedString(
         for child: FyreNode,
-        baseURL: URL?
+        baseURL: URL?,
+        session: FyreTabSession? = nil
     ) -> AttributedString {
         var normalizedLabel = Self.normalizeTextSegment(
             child.textContent,
@@ -230,34 +230,8 @@ struct TextView: View {
             normalizedLabel = title
         }
         var attributed = AttributedString(normalizedLabel)
-        let resolvedURL = resolveInlineLinkURL(for: child, baseURL: baseURL)
-        if let resolvedURL {
-            attributed.link = resolvedURL
-        }
+        attributed.link = child.linkURL(relativeTo: baseURL, session: session)
         return attributed
-    }
-
-    @MainActor
-    private static func resolveInlineLinkURL(for child: FyreNode, baseURL: URL?) -> URL? {
-        if let dest = child.attributeValue(for: "destination"),
-           !dest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            return FyreNode.sanitizedURL(
-                from: dest,
-                relativeTo: baseURL,
-                allowedSchemes: FyreNode.linkAllowedURLSchemes
-            )
-        }
-        if let href = child.attributeValue(for: "href"),
-           !href.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        {
-            return FyreNode.sanitizedURL(
-                from: href,
-                relativeTo: baseURL,
-                allowedSchemes: FyreNode.linkAllowedURLSchemes
-            )
-        }
-        return nil
     }
 
     private func buildText(
@@ -444,7 +418,7 @@ struct TextView: View {
                             plainText.append(flattened)
                         }
                     case "Link":
-                        let attributed = Self.inlineLinkAttributedString(for: child, baseURL: baseURL)
+                        let attributed = Self.inlineLinkAttributedString(for: child, baseURL: baseURL, session: session)
                         if let resolvedURL = attributed.runs.first?.link,
                            child.boolAttribute("external") || child.attributeValue(for: "target") == "_blank"
                         {

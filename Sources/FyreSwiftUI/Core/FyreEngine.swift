@@ -747,7 +747,12 @@ public final class FyreEngine {
             }
 
         case .fontFace(let payload):
-            handleHostFontFace(payload)
+            // A tab that is still opening does not have its address yet, and the check of the font needs it.
+            if payload.tabID == 0 {
+                handleHostFontFace(payload)
+            } else {
+                routeTabEvent(event, tabID: payload.tabID)
+            }
 
         case .openURL(let request):
             routeTabEvent(event, tabID: request.tabID)
@@ -770,7 +775,7 @@ public final class FyreEngine {
             }
             guard !Task.isCancelled else { return }
             do {
-                let registered = try await registry.registerFontFace(payload)
+                let registered = try await registry.registerFontFace(self?.checked(payload) ?? payload)
                 guard !Task.isCancelled, targetNodeID != 0, let self else { return }
                 if let session = self.session(for: payload.tabID) {
                     let psName = registered.postScriptNames.first ?? ""
@@ -796,6 +801,30 @@ public final class FyreEngine {
             }
         }
         fontLoadTasks[taskID] = task
+    }
+
+    /// Resolves the address of a font against the page of its tab. Throws if it is not allowed.
+    private func checked(_ payload: FyreFontFacePayload) throws -> FyreFontFacePayload {
+        guard payload.data == nil, let address = payload.descriptor.sourceURL else { return payload }
+        let session = session(for: payload.tabID)
+        let page = FyreControlHelpers.activeURL(for: session)
+        if let url = FyreNode.sanitizedURL(from: address.absoluteString, relativeTo: page, context: .font) {
+            var payload = payload
+            payload.descriptor.sourceURL = url
+            return payload
+        }
+        FyreDiagnostics.emit(
+            severity: .warning,
+            category: .attribute,
+            code: "FYRE-ATTR-001",
+            message: "Refused the address of the font '\(payload.descriptor.family)'.",
+            hint: FyreNode.FyreURLContext.font.rule,
+            address: address,
+            session: session,
+            // The same as for the attribute of a <FontFace>, which may have reported it already.
+            dedupeKey: "attr-url:\(payload.nodeID):src:\(address.absoluteString)"
+        )
+        throw FyreFontRegistrationError.refusedAddress
     }
 
     func loadDeclarativeFontFace(
@@ -881,8 +910,8 @@ public final class FyreEngine {
             session.receiveMeasurementRequest(mode)
         case .console(_, let level, let message):
             logConsoleMessage(level: level, message: message, session: session)
-        case .fontFace:
-            break
+        case .fontFace(let payload):
+            handleHostFontFace(payload)
         }
     }
 
@@ -1004,13 +1033,14 @@ public final class FyreEngine {
         if let capability = provider as? any FyreCustomCapability {
             return try await FyrePageJSON.response(capability.respond(to: pageCall))
         }
-        return try await Self.dispatchCapability(provider, method: call.method, argumentJSON: pageCall.argumentJSON)
+        return try await Self.dispatchCapability(provider, method: call.method, argumentJSON: pageCall.argumentJSON, page: call.url)
     }
 
     static func dispatchCapability(
         _ provider: any FyreCapabilityProvider,
         method: String,
-        argumentJSON: String
+        argumentJSON: String,
+        page: URL? = nil
     ) async throws -> FyreCallResponse {
         let noValue = FyreCallError(.notReadable, "There is no value right now.")
 
@@ -1038,13 +1068,14 @@ public final class FyreEngine {
         case (let share as any FyreShareCapability, "share"):
             struct Argument: Decodable { let title, text, url: String? }
             let argument = try FyrePageJSON.decode(Argument.self, from: argumentJSON)
-            let url = argument.url.flatMap { FyreNode.sanitizedURL(from: $0, context: .share) }
+            let url = argument.url.flatMap { FyreNode.sanitizedURL(from: $0, relativeTo: page, context: .share) }
             if let address = argument.url, !address.isEmpty, url == nil {
                 FyreDiagnostics.emit(
                     severity: .warning,
                     category: .attribute,
                     code: "FYRE-ATTR-001",
-                    message: "Did not share the address '\(address)', because it is not an http or https address."
+                    message: "Refused to share the address '\(address)'.",
+                    hint: FyreNode.FyreURLContext.share.rule
                 )
                 throw FyreCallError(.data, "Only an http or https address can be shared.")
             }

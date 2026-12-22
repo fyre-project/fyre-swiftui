@@ -33,17 +33,16 @@ struct NavigationLink: View {
         node.attributeValue(for: "destination")
     }
 
+    private var pageURL: URL? {
+        FyreControlHelpers.activeURL(for: activeSession)
+    }
+
     private var value: String? {
         node.attributeValue(for: "value")
     }
 
     var body: some View {
-        if let destinationURLString,
-           let targetURL = Self.resolveURL(
-               destinationURLString,
-               baseURL: Self.activeBaseURL(for: activeSession?.navigation)
-           )
-        {
+        if let targetURL = node.safeURL(for: "destination", relativeTo: pageURL, context: .navigation, session: activeSession) {
             SwiftUI.Button {
                 guard !node.isDisabled else { return }
                 FyreControlHelpers.navigate(
@@ -63,10 +62,7 @@ struct NavigationLink: View {
                     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
                     let lower = trimmed.lowercased()
                     if (trimmed.hasPrefix("/") || lower.hasPrefix("http://") || lower.hasPrefix("https://")),
-                       let targetURL = Self.resolveURL(
-                           trimmed,
-                           baseURL: Self.activeBaseURL(for: activeSession?.navigation)
-                       )
+                       let targetURL = FyreNode.sanitizedURL(from: trimmed, relativeTo: pageURL, context: .navigation)
                     {
                         FyreControlHelpers.navigate(
                             node,
@@ -137,32 +133,5 @@ struct NavigationLink: View {
     @MainActor
     static func hasRenderableLabelChildren(in node: FyreNode) -> Bool {
         !node.renderableNonTemplateChildren().isEmpty
-    }
-
-    @MainActor
-    static func activeBaseURL(for navigation: NavigationCoordinator?) -> URL? {
-        navigation?.activeFullScreenCover?.url
-            ?? navigation?.activeSheet?.url
-            ?? navigation?.path.last?.url
-            ?? navigation?.rootEntry?.url
-    }
-
-    static func resolveURL(_ raw: String, baseURL: URL?) -> URL? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if let sanitized = FyreNode.sanitizedURL(
-            from: trimmed,
-            relativeTo: baseURL,
-            allowedSchemes: FyreNode.defaultAllowedURLSchemes
-        ) {
-            return sanitized
-        }
-        if baseURL == nil,
-           let candidate = URL(string: trimmed),
-           candidate.scheme == nil
-        {
-            return candidate
-        }
-        return nil
     }
 }

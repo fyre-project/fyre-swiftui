@@ -1440,7 +1440,7 @@ extension ShowcaseFixtures {
 
                     <VStack spacing="18" style="padding(28).frame(maxWidth: .infinity).background(.regularMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
                         <Text style="font(.callout).bold().foregroundStyle(.secondary)">phase.failure Fallback</Text>
-                        <AsyncImage id="media-async-fallback" url="https://127.0.0.1:1/fyre-demo-fallback.png">
+                        <AsyncImage id="media-async-fallback" url="https://images.invalid/fyre-demo-fallback.png">
                             <VStack template="phase.empty" spacing="12" style="frame(width: 340, height: 190).background(.ultraThinMaterial, in: .rect(cornerRadius: 20, style: .continuous))">
                                 <ProgressView />
                             </VStack>

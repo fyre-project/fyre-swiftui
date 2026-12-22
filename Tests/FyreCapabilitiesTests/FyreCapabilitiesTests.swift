@@ -174,7 +174,7 @@ struct FyreCapabilitiesTests {
         )
         #expect(items.count == 2)
         #expect((items[0] as? String) == "Fyre\nNative SwiftUI via Crane")
-        #expect((items[1] as? URL)?.absoluteString == "https://fyre.dev")
+        #expect((items[1] as? URL)?.absoluteString == "https://fyre.dev/")
 
         #expect(FyreShareProvider.buildShareItems(title: "   ", text: "", url: nil).isEmpty)
 

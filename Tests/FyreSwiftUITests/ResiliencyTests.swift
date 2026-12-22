@@ -520,8 +520,8 @@ struct ResiliencyTests {
         #expect(node.safeClosedRange(minAttribute: "overflowMin", maxAttribute: "overflowMax", defaultMin: 0, defaultMax: 1) == 0.0...1.0)
 
         let base = URL(string: "https://fyre.local/root")
-        #expect(node.safeURL(for: "href", relativeTo: base)?.absoluteString == "https://fyre.local/detail/1")
-        #expect(node.safeURL(for: "badURL", relativeTo: base) == nil)
+        #expect(node.safeURL(for: "href", relativeTo: base, context: .navigation)?.absoluteString == "https://fyre.local/detail/1")
+        #expect(node.safeURL(for: "badURL", relativeTo: base, context: .navigation) == nil)
     }
 
     @Test("A length of a page ends at 100,000 points", arguments: [
@@ -582,10 +582,10 @@ struct ResiliencyTests {
         ("fonts/a.ttf?v=1:2", "https://fyre.local/fonts/a.ttf?v=1:2"),
         ("a.png#t=0:10", "https://fyre.local/a.png#t=0:10"),
         ("photos/12:30.png", "https://fyre.local/photos/12:30.png"),
-        ("1javascript:alert(1)", nil),
-        ("1x:y/a.png", nil),
+        ("1javascript:alert(1)", "https://fyre.local/1javascript:alert(1)"),
+        ("1x:y/a.png", "https://fyre.local/1x:y/a.png"),
     ])
-    func colonsInRelativeAddresses(address: String, expected: String?) {
+    func colonsInRelativeAddresses(address: String, expected: String) {
         for context in [FyreNode.FyreURLContext.navigation, .link, .image, .font] {
             let url = FyreNode.sanitizedURL(
                 from: address, relativeTo: URL(string: "https://fyre.local/root"), context: context
