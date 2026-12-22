@@ -17,11 +17,13 @@ import FyreBridge
 struct Picker: View {
     private static let maxUnwrapDepth = 64
 
+    /// The `ForEach` over these makes each id a tag. So the id is not a `String` as the selection is, or choosing
+    /// the header of a section would select it.
     enum PickerItem: Identifiable {
-        case option(id: String, node: FyreNode)
-        case section(id: String, node: FyreNode, options: [FyreNode], header: [FyreNode], footer: [FyreNode])
+        case option(id: FyreRenderID, node: FyreNode)
+        case section(id: FyreRenderID, node: FyreNode, options: [FyreNode], header: [FyreNode], footer: [FyreNode])
 
-        var id: String {
+        var id: FyreRenderID {
             switch self {
             case let .option(id, _):
                 return id
@@ -116,11 +118,11 @@ struct Picker: View {
         guard depth <= maxUnwrapDepth else { return [] }
         var items: [PickerItem] = []
 
-        func uniqueID(for child: FyreNode) -> String {
+        func uniqueID(for child: FyreNode) -> FyreRenderID {
             let baseID = child.baseRenderID
             let ordinal = seenCounts[baseID, default: 0]
             seenCounts[baseID] = ordinal + 1
-            return (ordinal == 0 ? baseID : baseID.withDuplicateOrdinal(ordinal)).stringRepresentation
+            return ordinal == 0 ? baseID : baseID.withDuplicateOrdinal(ordinal)
         }
 
         for child in nodes where child.kind == .element {

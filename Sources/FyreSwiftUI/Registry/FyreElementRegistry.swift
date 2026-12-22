@@ -783,36 +783,9 @@ public final class FyreElementRegistry {
         nativeLiquidGlassAvailable: Bool = isNativeLiquidGlassAvailable
     ) -> Bool {
         switch call.name {
-        case "tabViewStyle":
-            if call.arguments.count == 1,
-               call.arguments[0].label == nil,
-               let tabStyle = AnyTabViewStyle(syntax: call.arguments[0].expression)
-            {
-                return isTabViewStyleAvailableOnCurrentPlatform(tabStyle)
-            }
-            return true
         case "glassEffect", "glassEffectID", "glassEffectTransition", "glassEffectUnion":
             return nativeLiquidGlassAvailable
         default:
-            return true
-        }
-    }
-
-    private nonisolated static func isTabViewStyleAvailableOnCurrentPlatform(
-        _ tabStyle: AnyTabViewStyle
-    ) -> Bool {
-        switch tabStyle.style {
-        case .sidebarAdaptable, .tabBarOnly:
-            #if os(watchOS)
-            return false
-            #else
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, *) {
-                return true
-            } else {
-                return false
-            }
-            #endif
-        case .automatic, .page, .verticalPage, .grouped:
             return true
         }
     }

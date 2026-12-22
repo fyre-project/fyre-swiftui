@@ -16,6 +16,9 @@ public protocol RuntimeTextModifier: SendableMetatype {
     /// arguments that only exist on `View` overloads (such as multi-argument `foregroundStyle`).
     var supportsDirectTextApplication: Bool { get }
 
+    /// Which variant of a text to show, if this modifier says. `Text` itself cannot hold it.
+    var usesSizeDependentVariant: Bool? { get }
+
     /// Apply the modifier to `Text` content.
     func textBody(content: SwiftUI.Text) -> SwiftUI.Text
 
@@ -30,6 +33,8 @@ public protocol RuntimeTextModifier: SendableMetatype {
 public extension RuntimeTextModifier {
     var supportsDirectTextApplication: Bool { true }
 
+    var usesSizeDependentVariant: Bool? { nil }
+
     func textBody(
         content: SwiftUI.Text,
         fontRegistry: FyreFontRegistry?
@@ -42,10 +47,12 @@ public extension RuntimeTextModifier {
 @MainActor
 public struct AnyRuntimeTextModifier: @unchecked Sendable {
     public let supportsDirectTextApplication: Bool
+    public let usesSizeDependentVariant: Bool?
     private let _textBody: @MainActor (SwiftUI.Text, FyreFontRegistry?) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool)
 
     public init<M: RuntimeTextModifier>(_ modifier: M) {
         self.supportsDirectTextApplication = modifier.supportsDirectTextApplication
+        self.usesSizeDependentVariant = modifier.usesSizeDependentVariant
         self._textBody = { @MainActor text, fontRegistry in
             modifier.textBody(content: text, fontRegistry: fontRegistry)
         }

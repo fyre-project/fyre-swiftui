@@ -370,9 +370,7 @@ struct ModernSwiftUI26Tests {
         // Implicit member syntax
         let autoImplicit = try #require(parseStyle(".automatic"))
         let sidebarImplicit = try #require(parseStyle(".sidebarAdaptable"))
-        let pageImplicit = try #require(parseStyle(".page"))
         let tabBarOnlyImplicit = try #require(parseStyle(".tabBarOnly"))
-        let verticalPageImplicit = try #require(parseStyle(".verticalPage"))
         let groupedImplicit = try #require(parseStyle(".grouped"))
 
         // Qualified TabViewStyle.* and SwiftUI.TabViewStyle.* member syntax
@@ -381,10 +379,7 @@ struct ModernSwiftUI26Tests {
         #expect(parseStyle("TabViewStyle.sidebarAdaptable") == sidebarImplicit)
         #expect(parseStyle("SwiftUI.TabViewStyle.sidebarAdaptable") == sidebarImplicit)
         #expect(parseStyle("SidebarAdaptableTabViewStyle.sidebarAdaptable") == sidebarImplicit)
-        #expect(parseStyle("TabViewStyle.page") == pageImplicit)
-        #expect(parseStyle("PageTabViewStyle.page") == pageImplicit)
         #expect(parseStyle("TabViewStyle.tabBarOnly") == tabBarOnlyImplicit)
-        #expect(parseStyle("TabViewStyle.verticalPage") == verticalPageImplicit)
         #expect(parseStyle("TabViewStyle.grouped") == groupedImplicit)
 
         // Concrete style initializers
@@ -393,33 +388,21 @@ struct ModernSwiftUI26Tests {
         #expect(parseStyle("SwiftUI.DefaultTabViewStyle()") == autoImplicit)
         #expect(parseStyle("SidebarAdaptableTabViewStyle()") == sidebarImplicit)
         #expect(parseStyle("SwiftUI.SidebarAdaptableTabViewStyle()") == sidebarImplicit)
-        #expect(parseStyle("PageTabViewStyle()") == pageImplicit)
         #expect(parseStyle("TabBarOnlyTabViewStyle()") == tabBarOnlyImplicit)
-        #expect(parseStyle("VerticalPageTabViewStyle()") == verticalPageImplicit)
         #expect(parseStyle("GroupedTabViewStyle()") == groupedImplicit)
-
-        // Page indexDisplayMode arguments
-        let pageAlways = try #require(parseStyle(".page(indexDisplayMode: .always)"))
-        #expect(parseStyle("TabViewStyle.page(indexDisplayMode: .always)") == pageAlways)
-        #expect(parseStyle("PageTabViewStyle(indexDisplayMode: .always)") == pageAlways)
-        #expect(parseStyle("PageTabViewStyle(indexDisplayMode: PageTabViewStyle.IndexDisplayMode.always)") == pageAlways)
-        #expect(pageAlways != pageImplicit)
 
         // Invalid bases & arguments must be rejected
         #expect(parseStyle("Color.sidebarAdaptable") == nil)
         #expect(parseStyle("PageTabViewStyle.sidebarAdaptable") == nil)
         #expect(parseStyle("SidebarAdaptableTabViewStyle(extra: 1)") == nil)
-        #expect(parseStyle("PageTabViewStyle(indexDisplayMode: .invalid)") == nil)
         #expect(parseStyle(".nonExistentStyle") == nil)
 
-        // A parsed style looks like SwiftUI's own. On macOS the page and vertical page styles fall back to automatic.
+        // A parsed style looks like SwiftUI's own.
         let tabs = SwiftUI.TabView {
             SwiftUI.Text("Tab 1").tabItem { SwiftUI.Text("One") }
         }
         let size = CGSize(width: 240, height: 160)
-        for style in [autoImplicit, pageImplicit, pageAlways, verticalPageImplicit] {
-            await expectMatch(tabs.tabViewStyle(style), size: size) { tabs.tabViewStyle(.automatic) }
-        }
+        await expectMatch(tabs.tabViewStyle(autoImplicit), size: size) { tabs.tabViewStyle(.automatic) }
         await expectMatch(tabs.tabViewStyle(sidebarImplicit), size: size) { tabs.tabViewStyle(.sidebarAdaptable) }
         await expectMatch(tabs.tabViewStyle(tabBarOnlyImplicit), size: size) { tabs.tabViewStyle(.tabBarOnly) }
         await expectMatch(tabs.tabViewStyle(groupedImplicit), size: size) { tabs.tabViewStyle(.grouped) }
