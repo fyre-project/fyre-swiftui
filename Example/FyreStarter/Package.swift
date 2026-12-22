@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 
 import PackageDescription
 
@@ -6,7 +6,7 @@ let package = Package(
     name: "FyreStarter",
     platforms: [.iOS(.v18), .macOS(.v15), .tvOS(.v18), .watchOS(.v11), .visionOS(.v2)],
     dependencies: [
-        .package(path: "../.."),
+        .package(name: "fyre-swiftui", path: "../.."),
     ],
     targets: [
         .executableTarget(
