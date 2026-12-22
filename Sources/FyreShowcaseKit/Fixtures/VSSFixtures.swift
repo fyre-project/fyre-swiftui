@@ -218,7 +218,7 @@ extension ShowcaseFixtures {
                             <Spacer />
                             <Text class="vss-pill">VSS 1.0 Core</Text>
                         </HStack>
-                        <Text class="vss-caption">External /styles/showcase.vss + @import /styles/tokens.vss + inline &lt;style&gt; compiled by LocalVSSEngine with incremental interned commits.</Text>
+                        <Text class="vss-caption">External /styles/showcase.vss + @import /styles/tokens.vss + inline &lt;style&gt; compiled by crane-mock with incremental interned commits.</Text>
                     </VStack>
 
                     <VStack id="vss-live-card" class="vss-card" data-pad="16" data-radius="16" alignment="leading" spacing="14">

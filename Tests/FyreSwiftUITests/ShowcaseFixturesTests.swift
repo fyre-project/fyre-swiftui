@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Synchronization
 import Testing
 import FyreBridge
 import FyreShowcaseKit
@@ -949,57 +950,54 @@ struct ShowcaseFixturesTests {
             "VSS showcase emitted diagnostics after interactive mutations: \(session.debugDiagnostics.map { "[\($0.code ?? $0.category)] \($0.message)" })"
         )
 
-        // Verify shared stylesheet compiles with zero VSS diagnostics and adapts tokens for dark, watchOS, and tvOS.
-        let compiled = LocalVSSEngine.compile(
-            sources: [
-                VSSStylesheetSource(
-                    vss: ShowcaseFixtures.vssShowcaseStylesheet,
-                    url: URL(string: ShowcaseFixtures.vssShowcaseStylesheetPath),
-                    contentType: "text/swiftui+vss"
-                ),
-            ],
-            activeDialect: "swiftui",
-            importLoader: { url in
-                if url.path == ShowcaseFixtures.vssTokensStylesheetPath {
-                    return .loaded(vss: ShowcaseFixtures.vssTokensStylesheet, contentType: "text/vss")
-                }
-                return .failed(message: "Unexpected import \(url.absoluteString)")
-            }
-        )
-        #expect(compiled.diagnostics.isEmpty, "Unexpected VSS compile diagnostics: \(compiled.diagnostics)")
-        #expect(compiled.fontFaces.contains { $0.payload.descriptor.family == "VSSEditorial" })
-
-        var tvNextID: FyreNodeID = 1
-        let tvRoot = try LocalVMLParser.parse(ShowcaseFixtures.tvVSSStylesheetsVML, startingNodeID: &tvNextID)
-        let tvResolution = LocalVSSEngine.resolve(
-            root: tvRoot,
-            compiled: compiled,
-            profile: FyreClientProfile(target: .tvos, osVersion: "18.0", colorScheme: .dark),
-            capabilities: controller.engine.registry.makeDialectCapabilities()
-        )
-        #expect(tvResolution.diagnostics.isEmpty, "Unexpected tvOS VSS resolution diagnostics: \(tvResolution.diagnostics)")
-        let tvHeading = try #require(ShowcaseFixtures.findElement(withElementID: "vss-live-heading", in: tvRoot))
-        let tvHeadingStyles = try #require(tvResolution.statementsByNodeID[tvHeading.id] ?? nil)
-        #expect(tvHeadingStyles.contains { $0.contains("size: 34") && $0.contains("VSSEditorial") })
-        #expect(tvHeadingStyles.contains { $0.contains("#818cf8") })
-
-        var watchNextID: FyreNodeID = 1
-        let watchRoot = try LocalVMLParser.parse(ShowcaseFixtures.watchVSSStylesheetsVML, startingNodeID: &watchNextID)
-        let watchResolution = LocalVSSEngine.resolve(
-            root: watchRoot,
-            compiled: compiled,
-            profile: FyreClientProfile(target: .watchos, osVersion: "11.0", colorScheme: .dark),
-            capabilities: controller.engine.registry.makeDialectCapabilities()
-        )
-        #expect(watchResolution.diagnostics.isEmpty, "Unexpected watchOS VSS resolution diagnostics: \(watchResolution.diagnostics)")
-        let watchHeading = try #require(ShowcaseFixtures.findElement(withElementID: "vss-live-heading", in: watchRoot))
-        let watchHeadingStyles = try #require(watchResolution.statementsByNodeID[watchHeading.id] ?? nil)
-        #expect(watchHeadingStyles.contains { $0.contains("size: 17") && $0.contains("VSSEditorial") })
-
         await controller.shutdown()
     }
 
+    @Test("The stylesheets of the showcase adapt to each device, without a warning", arguments: [
+        (FyreTargetPlatform.macos, ShowcaseFixtures.vssStylesheetsVML, 22),
+        (.tvos, ShowcaseFixtures.tvVSSStylesheetsVML, 34),
+        (.watchos, ShowcaseFixtures.watchVSSStylesheetsVML, 17),
+    ])
+    func vssStylesheetsOnEachDevice(target: FyreTargetPlatform, vml: String, headingSize: Int) async throws {
+        let received = HostMessages()
+        let host = LocalVMLMockHost()
+        host.delegate = received
+        ShowcaseFixtures.registerAllRoutes(on: host)
+        await host.setDialectCapabilities(FyreElementRegistry.standard().makeDialectCapabilities())
+        await host.setClientProfile(FyreClientProfile(target: target, osVersion: "18.0", colorScheme: .dark))
+        let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
+        host.loadVML(vml, into: tabID, url: URL(string: "https://showcase.fyre.local/styles"))
+
+        let root = try #require(host.currentRoot(for: tabID))
+        let heading = try #require(ShowcaseFixtures.findElement(withElementID: "vss-live-heading", in: root))
+        #expect(heading.resolvedStyleStatements == [
+            #"font(.custom("VSSEditorial", size: \#(headingSize)))"#,
+            "foregroundStyle(#818cf8)",
+        ])
+        #expect(received.fonts.withLock { $0 } == ["VSSEditorial"])
+        #expect(received.console.withLock { $0 } == [])
+    }
+
     // MARK: - Helpers
+
+    /// The fonts and the console messages that a host sends.
+    private final class HostMessages: FyreHostDelegate, Sendable {
+        let fonts = Mutex<[String]>([])
+        let console = Mutex<[String]>([])
+
+        func hostDidDeclareFontFace(_ payload: FyreFontFacePayload) {
+            fonts.withLock { $0.append(payload.descriptor.family) }
+        }
+
+        func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {
+            console.withLock { $0.append(message) }
+        }
+
+        func hostDidEmitCommit(_ commit: RenderCommit) {}
+        func hostDidEmitNavigation(_ event: FyreNavigationEvent) {}
+        func hostDidRequestDialog(_ request: FyreDialogRequest) {}
+        func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String) {}
+    }
 
     /// Shows `session` in a window until it has settled, and everything it reported is recorded.
     private func renderSession(_ session: FyreTabSession, controller: ShowcaseController) async {
