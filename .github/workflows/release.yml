@@ -28,6 +28,9 @@ jobs:
   checks:
     name: Checks
     needs: notes
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ci.yml
 
   publish:
