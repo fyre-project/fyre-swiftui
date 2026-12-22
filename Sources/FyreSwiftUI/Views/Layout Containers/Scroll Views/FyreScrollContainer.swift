@@ -11,6 +11,7 @@ struct FyreScrollContainer: ViewModifier {
     @Environment(\.fyreFormScrolls) private var formScrolls
 
     @State private var position = ScrollPosition()
+    @State private var lastCommandID: UInt64 = 0
     /// Repeats the last scroll. The next command stops it.
     @State private var repetition: Task<Void, Never>?
     #if os(macOS)
@@ -52,7 +53,9 @@ struct FyreScrollContainer: ViewModifier {
 
     private func carryOutCommands(with proxy: ScrollViewProxy) {
         guard let liveSession else { return }
-        for command in liveSession.takeScrollCommands(for: node) {
+        // A command that an outer container passes on can come after a newer one. Then the newer one counts.
+        for command in liveSession.takeScrollCommands(for: node) where command.id > lastCommandID {
+            lastCommandID = command.id
             repetition?.cancel()
             let animation: Animation? = command.animated ? .default : nil
             switch command.target {
@@ -60,12 +63,22 @@ struct FyreScrollContainer: ViewModifier {
                 withAnimation(animation) { position.scrollTo(x: x, y: y) }
             case let .node(nodeID, anchor):
                 guard let target = liveSession.store.node(for: nodeID) else { continue }
-                scroll(to: target, anchor: UnitPoint(anchor), animation: animation, with: proxy)
+                // The view of a container inside this one may only exist after this one has scrolled to it.
+                let inner = target.path(in: node).dropLast().first(where: \.isScrollContainer)
+                scroll(to: inner ?? target, anchor: UnitPoint(anchor), animation: animation, with: proxy) {
+                    inner.map { liveSession.pass(command, to: $0) }
+                }
             }
         }
     }
 
-    private func scroll(to target: FyreNode, anchor: UnitPoint?, animation: Animation?, with proxy: ScrollViewProxy) {
+    private func scroll(
+        to target: FyreNode,
+        anchor: UnitPoint?,
+        animation: Animation?,
+        with proxy: ScrollViewProxy,
+        completion: @escaping () -> Void
+    ) {
         let path = target.path(in: node)
         #if os(macOS)
         // A list on a Mac guesses the height of rows that it has not built, and an animation then ends somewhere else.
@@ -84,9 +97,10 @@ struct FyreScrollContainer: ViewModifier {
         repetition = Task {
             for _ in 0..<2 {
                 await Task.yield()
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else { break }
                 scroll()
             }
+            completion()
         }
     }
 }
@@ -117,13 +131,15 @@ extension FyreNode {
         kind == .element && ["ScrollView", "List", "Table", "Form"].contains(tagName)
     }
 
-    /// The nearest element around this one that can scroll.
-    var scrollContainer: FyreNode? {
+    /// The outermost element around this one that can scroll.
+    var outermostScrollContainer: FyreNode? {
+        var container: FyreNode?
         var ancestor = parent
-        while let node = ancestor, !node.isScrollContainer {
+        while let node = ancestor {
+            if node.isScrollContainer { container = node }
             ancestor = node.parent
         }
-        return ancestor
+        return container
     }
 
     /// This element if it can scroll, or else the first ones inside it that can.
