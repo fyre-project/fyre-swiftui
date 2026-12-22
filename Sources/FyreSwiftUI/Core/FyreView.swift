@@ -441,6 +441,8 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
     @Environment(\.timeZone) private var timeZone
     @Environment(\.displayScale) private var displayScale
     @Environment(\.fyreSpatialMode) private var fyreSpatialMode
+    /// SwiftUI has no environment value for it.
+    @State private var displayGamut = FyreDisplayGamut.current
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -474,6 +476,7 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
             profile.displayScale = rawScale
         }
 
+        profile.displayGamut = displayGamut
         profile.colorScheme = (colorScheme == .dark) ? .dark : .light
         profile.contrast = (colorSchemeContrast == .increased) ? .increased : .standard
         profile.reducedMotion = reduceMotion
@@ -495,6 +498,11 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
             .onChange(of: profile) { _, updated in
                 sync(updated)
             }
+            #if os(macOS)
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeScreenNotification)) { _ in
+                displayGamut = .current
+            }
+            #endif
     }
 
     private func sync(_ profile: FyreClientProfile) {

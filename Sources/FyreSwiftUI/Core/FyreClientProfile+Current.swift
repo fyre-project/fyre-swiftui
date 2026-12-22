@@ -13,10 +13,10 @@ extension FyreClientProfile {
     @MainActor
     static func current() -> FyreClientProfile {
         var profile = currentSystemDefault()
+        profile.displayGamut = .current
         #if os(macOS)
-        // Without an app, as in a command line tool, there is no `NSApp`.
         let app: NSApplication? = NSApp
-        let window = app?.keyWindow ?? app?.mainWindow ?? app?.windows.first(where: \.isVisible)
+        let window = frontWindow
         if let appearance = window?.effectiveAppearance ?? app?.effectiveAppearance {
             profile.colorScheme = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         }
@@ -45,10 +45,8 @@ extension FyreClientProfile {
             profile.dynamicType = dynamicTypeName(for: DynamicTypeSize.allCases[index])
         }
         #else
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-        let window = scene?.keyWindow ?? scene?.windows.first
-        let traits = window?.traitCollection ?? scene?.traitCollection ?? .current
+        let window = frontWindow
+        let traits = frontTraits
         profile.colorScheme = traits.userInterfaceStyle == .dark ? .dark : .light
         profile.contrast = traits.accessibilityContrast == .high ? .increased : .standard
         profile.boldText = traits.legibilityWeight == .bold
@@ -74,6 +72,29 @@ extension FyreClientProfile {
         return profile
     }
 
+    #if os(macOS)
+    @MainActor
+    fileprivate static var frontWindow: NSWindow? {
+        // Without an app, as in a command line tool, there is no `NSApp`.
+        let app: NSApplication? = NSApp
+        return app?.keyWindow ?? app?.mainWindow ?? app?.windows.first(where: \.isVisible)
+    }
+    #elseif !os(watchOS)
+    @MainActor
+    private static var frontScene: UIWindowScene? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    }
+
+    @MainActor
+    private static var frontWindow: UIWindow? { frontScene?.keyWindow ?? frontScene?.windows.first }
+
+    @MainActor
+    fileprivate static var frontTraits: UITraitCollection {
+        frontWindow?.traitCollection ?? frontScene?.traitCollection ?? .current
+    }
+    #endif
+
     static func dynamicTypeName(for size: DynamicTypeSize) -> String {
         switch size {
         case .xSmall: return "xSmall"
@@ -90,6 +111,22 @@ extension FyreClientProfile {
         case .accessibility5: return "accessibility5"
         @unknown default: return "large"
         }
+    }
+}
+
+extension FyreDisplayGamut {
+    /// The colors that the app's front window can show.
+    @MainActor
+    static var current: FyreDisplayGamut {
+        #if os(macOS)
+        let showsP3 = FyreClientProfile.frontWindow?.canRepresent(.p3) ?? NSScreen.main?.canRepresent(.p3)
+        return showsP3 == false ? .srgb : .p3
+        #elseif os(watchOS)
+        // Every Apple Watch that runs watchOS 11 shows P3.
+        return .p3
+        #else
+        return FyreClientProfile.frontTraits.displayGamut == .SRGB ? .srgb : .p3
+        #endif
     }
 }
 
