@@ -192,8 +192,27 @@ struct TabView: View {
         }
     }
 
+    /// The attributes belong to the tab itself, not to what it shows.
     @TabContentBuilder<String>
     private func makeTab(for tabNode: FyreNode) -> some TabContent<String> {
+        let spec = tabNode.accessibilitySpec
+        let tab = badgedTab(for: tabNode)
+            .accessibilityLabel(SwiftUI.Text(verbatim: spec.label ?? ""), isEnabled: spec.label != nil)
+            .accessibilityHint(SwiftUI.Text(verbatim: spec.hint ?? ""), isEnabled: spec.hint != nil)
+            .accessibilityValue(SwiftUI.Text(verbatim: spec.resolvedValue ?? ""), isEnabled: spec.resolvedValue != nil)
+        #if os(watchOS)
+        tab
+        #else
+        if #available(iOS 18.4, macOS 15.4, tvOS 18.4, visionOS 2.4, *) {
+            tab.disabled(tabNode.isDisabled)
+        } else {
+            tab
+        }
+        #endif
+    }
+
+    @TabContentBuilder<String>
+    private func badgedTab(for tabNode: FyreNode) -> some TabContent<String> {
         #if !os(tvOS) && !os(watchOS)
         if let rawBadge = tabNode.attributeValue(for: "badge"), !rawBadge.isEmpty {
             if let intBadge = Int(rawBadge.trimmingCharacters(in: .whitespacesAndNewlines)) {
@@ -220,30 +239,29 @@ struct TabView: View {
         if tabNode.hasTemplate("label") {
             SwiftUI.Tab(value: value, role: role) {
                 tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode))
+                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
             } label: {
                 tabNode.childrenViews(in: "label")
-                    .disabled(tabNode.isDisabled)
             }
         } else if let image = tabNode.attributeValue(for: "image"), !image.isEmpty {
             SwiftUI.Tab(title, image: image, value: value, role: role) {
                 tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode))
+                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
             }
         } else if let systemImage = tabNode.attributeValue(for: "systemImage"), !systemImage.isEmpty {
             SwiftUI.Tab(title, systemImage: systemImage, value: value, role: role) {
                 tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode))
+                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
             }
         } else if role != nil && title.isEmpty {
             SwiftUI.Tab(value: value, role: role) {
                 tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode))
+                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
             }
         } else {
             SwiftUI.Tab(value: value, role: role) {
                 tabNode.childrenViews(in: "content", default: true)
-                    .modifier(FyreUnwrappedElementModifier(node: tabNode))
+                    .modifier(FyreUnwrappedElementModifier(node: tabNode, appliesAttributes: false))
             } label: {
                 SwiftUI.Text(title)
             }
