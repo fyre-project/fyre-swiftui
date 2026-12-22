@@ -1,7 +1,9 @@
 import Foundation
 import Testing
 import FyreSwiftUI
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 /// Compares what the client registers on this platform with `SwiftUICoverage.txt`,
 /// which `scripts/swiftui-coverage.py` writes from Apple's SDKs.
@@ -29,16 +31,10 @@ struct CoverageTests {
 
         /// Whether the note explains why the name is not registered on a platform.
         func isLeftOut(on platform: String) -> Bool {
-            guard !note.isEmpty, !note.contains("stand-in"), !note.hasPrefix("own name") else { return false }
+            guard !note.isEmpty, !note.hasPrefix("own name") else { return false }
             guard let colon = note.firstIndex(of: ":"), note[..<colon].split(separator: " ").allSatisfy({
                 ["ios", "macos", "tvos", "watchos", "visionos"].contains($0)
             }) else { return true }
-            return note[..<colon].split(separator: " ").contains(Substring(platform))
-        }
-
-        /// Whether the client draws a stand-in for what Apple does not have on a platform.
-        func hasStandIn(on platform: String) -> Bool {
-            guard let colon = note.firstIndex(of: ":"), note[colon...].contains("stand-in") else { return false }
             return note[..<colon].split(separator: " ").contains(Substring(platform))
         }
 
@@ -77,7 +73,7 @@ struct CoverageTests {
     }
 
     static func check(_ registered: Set<String>, against entries: [Entry]) {
-        let expected = entries.filter { $0.platforms[platform] != nil || $0.hasStandIn(on: platform) }
+        let expected = entries.filter { $0.platforms[platform] != nil }
         let extra = registered.subtracting(expected.map(\.name))
         #expect(extra.isEmpty, "Registered on \(platform), but Apple does not have it there: \(extra.sorted())")
 
@@ -105,7 +101,7 @@ struct CoverageTests {
 
     @Test("Each note gives a reason")
     func reasons() throws {
-        let reason = /([a-z ]+: )?(takes code.*|old name|own name of the client|stand-in, .+|not done yet \((#[0-9]+|no issue)\))/
+        let reason = /([a-z ]+: )?(takes code.*|old name|own name of the client|not done yet \((#[0-9]+|no issue)\))/
         let unclear = try (Self.list("modifiers") + Self.list("elements"))
             .filter { !$0.note.isEmpty && $0.note.wholeMatch(of: reason) == nil }
             .map { "\($0.name): \($0.note)" }

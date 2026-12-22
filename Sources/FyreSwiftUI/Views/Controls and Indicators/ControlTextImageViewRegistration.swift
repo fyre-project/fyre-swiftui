@@ -99,6 +99,7 @@ extension FyreElementRegistry {
             )
         ) { _ in EmptyView() }
         #endif
+        #if os(watchOS)
         registerView(
             "TextFieldLink",
             descriptor: FyreElementDescriptor(
@@ -110,6 +111,7 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change"]
             )
         ) { TextFieldLink(node: $0) }
+        #endif
         #if !os(watchOS)
         registerView(
             "Menu",

@@ -5,7 +5,7 @@
 #
 # A note says why a name is not registered, for all platforms or for those before the colon:
 # `takes code` (a page cannot give it), `old name`, or `not done yet (#issue)`.
-# `stand-in` marks what the client draws where Apple has nothing, and `own name of the client` what Apple does not have.
+# `own name of the client` marks what Apple does not have.
 
 [modifiers]
 accentColor                                   ios macos tvos watchos visionos                 | old name
@@ -183,12 +183,12 @@ foregroundColor                               ios macos tvos watchos visionos   
 foregroundStyle                               ios macos tvos watchos visionos
 formStyle                                     ios macos tvos watchos visionos
 frame                                         ios macos tvos watchos visionos
-fullScreenCover                               ios tvos watchos visionos                       | macos: stand-in, a sheet
+fullScreenCover                               ios tvos watchos visionos
 gaugeStyle                                    ios macos watchos visionos
 geometryGroup                                 ios macos tvos watchos visionos
 gesture                                       ios macos tvos watchos visionos
 glassBackgroundEffect                         visionos
-glassEffect                                   ios:26 macos:26 tvos:26 watchos:26              | visionos: stand-in, a material
+glassEffect                                   ios:26 macos:26 tvos:26 watchos:26
 glassEffectID                                 ios:26 macos:26 tvos:26 watchos:26
 glassEffectTransition                         ios:26 macos:26 tvos:26 watchos:26
 glassEffectUnion                              ios:26 macos:26 tvos:26 watchos:26
@@ -352,7 +352,7 @@ phaseAnimator                                 ios macos tvos watchos visionos
 pickerStyle                                   ios macos tvos watchos visionos
 pointerStyle                                  macos visionos                                  | not done yet (no issue)
 pointerVisibility                             macos
-popover                                       ios macos visionos                              | tvos watchos: stand-in, a sheet
+popover                                       ios macos visionos
 position                                      ios macos tvos watchos visionos
 preference                                    ios macos tvos watchos visionos                 | takes code
 preferredColorScheme                          ios macos tvos watchos visionos
@@ -557,10 +557,10 @@ ColorPicker                                   ios macos visionos
 Cone                                          visionos                                        | own name of the client
 ContainerRelativeShape                        ios macos tvos watchos visionos
 ContentUnavailableView                        ios macos tvos watchos visionos
-ControlGroup                                  ios macos tvos visionos                         | watchos: stand-in, a stack
+ControlGroup                                  ios macos tvos visionos
 Cylinder                                      visionos                                        | own name of the client
 DatePicker                                    ios macos watchos visionos
-DisclosureGroup                               ios macos visionos                              | tvos watchos: stand-in, always open
+DisclosureGroup                               ios macos visionos
 Divider                                       ios macos tvos watchos visionos
 EditButton                                    ios visionos
 Ellipse                                       ios macos tvos watchos visionos
@@ -568,12 +568,12 @@ EllipticalGradient                            ios macos tvos watchos visionos
 FontFace                                      ios macos tvos watchos visionos                 | own name of the client
 Form                                          ios macos tvos watchos visionos
 Gauge                                         ios macos watchos visionos
-GlassEffectContainer                          ios:26 macos:26 tvos:26 watchos:26              | visionos: stand-in, a group
+GlassEffectContainer                          ios:26 macos:26 tvos:26 watchos:26
 Grid                                          ios macos tvos watchos visionos
 GridRow                                       ios macos tvos watchos visionos
 Group                                         ios macos tvos watchos visionos
-GroupBox                                      ios macos visionos                              | tvos watchos: stand-in, a stack
-HSplitView                                    macos                                           | ios tvos watchos visionos: stand-in, an HStack
+GroupBox                                      ios macos visionos
+HSplitView                                    macos
 HStack                                        ios macos tvos watchos visionos
 Image                                         ios macos tvos watchos visionos
 Label                                         ios macos tvos watchos visionos
@@ -621,13 +621,13 @@ Text                                          ios macos tvos watchos visionos
 Text3D                                        visionos                                        | own name of the client
 TextEditor                                    ios macos visionos
 TextField                                     ios macos tvos watchos visionos
-TextFieldLink                                 watchos                                         | ios macos tvos visionos: stand-in, a button that asks
+TextFieldLink                                 watchos
 Toggle                                        ios macos tvos watchos visionos
 ToolbarItem                                   ios macos tvos watchos visionos
 ToolbarItemGroup                              ios macos tvos watchos visionos
 ToolbarTitleMenu                              ios macos tvos watchos visionos
 UnevenRoundedRectangle                        ios macos tvos watchos visionos
 ViewThatFits                                  ios macos tvos watchos visionos
-VSplitView                                    macos                                           | ios tvos watchos visionos: stand-in, a VStack
+VSplitView                                    macos
 VStack                                        ios macos tvos watchos visionos
 ZStack                                        ios macos tvos watchos visionos

@@ -132,6 +132,7 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "label"]
             )
         ) { LabeledContent(node: $0) }
+        #if !os(watchOS)
         registerView(
             "ControlGroup",
             descriptor: FyreElementDescriptor(
@@ -139,6 +140,8 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "label"]
             )
         ) { ControlGroup(node: $0) }
+        #endif
+        #if !os(tvOS) && !os(watchOS)
         registerView(
             "DisclosureGroup",
             descriptor: FyreElementDescriptor(
@@ -151,12 +154,14 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["toggle", "change"]
             )
         ) { DisclosureGroup(node: $0) }
+        #endif
         registerView(
             "Group",
             descriptor: FyreElementDescriptor(
                 defaultAriaRole: "group"
             )
         ) { Group(node: $0) }
+        #if !os(tvOS) && !os(watchOS)
         registerView(
             "GroupBox",
             descriptor: FyreElementDescriptor(
@@ -165,6 +170,7 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "label"]
             )
         ) { GroupBox(node: $0) }
+        #endif
         registerView(
             "ScrollView",
             descriptor: FyreElementDescriptor(
@@ -218,12 +224,14 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "header"]
             )
         ) { _ in EmptyView() }
+        #if !os(visionOS)
         registerView(
             "GlassEffectContainer",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["spacing"]
             )
         ) { GlassEffectContainer(node: $0) }
+        #endif
         registerView(
             "ToolbarItem",
             descriptor: FyreElementDescriptor(
@@ -276,15 +284,6 @@ extension FyreElementRegistry {
             "VSplitView",
             descriptor: FyreElementDescriptor(defaultAriaRole: "group")
         ) { VSplitView(node: $0) }
-        #else
-        registerView(
-            "HSplitView",
-            descriptor: FyreElementDescriptor(defaultAriaRole: "group")
-        ) { HStack(node: $0) }
-        registerView(
-            "VSplitView",
-            descriptor: FyreElementDescriptor(defaultAriaRole: "group")
-        ) { VStack(node: $0) }
         #endif
         registerView(
             "Color",

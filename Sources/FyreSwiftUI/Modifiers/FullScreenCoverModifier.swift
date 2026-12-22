@@ -1,6 +1,8 @@
 import SwiftUI
 import FyreBridge
 
+#if !os(macOS)
+
 /// Full screen cover presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 ///
 /// ## Usage
@@ -10,7 +12,7 @@ import FyreBridge
 /// </VStack>
 /// ```
 ///
-/// - Note: Only available on iOS/tvOS/watchOS. On macOS, falls back to `.sheet`.
+/// - Note: Not on macOS, which has no full screen cover.
 @MainActor
 public enum FullScreenCoverModifier: @unchecked Sendable {
     case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
@@ -58,7 +60,6 @@ private struct FullScreenCoverModifierBody: View {
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
             case .isPresented(let isPresented, let coverContent):
-                #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
                 content.fullScreenCover(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
                     coverContent
                         .environment(activeNode)
@@ -66,19 +67,10 @@ private struct FullScreenCoverModifierBody: View {
                         .environment(\.fyreContext, resolvedContext)
                         .environment(\.fyreIsFrozenSnapshot, false)
                 }
-                #else
-                // fullScreenCover is not available on macOS, fall back to sheet
-                content.sheet(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
-                    coverContent
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
-                }
-                #endif
             }
         } else {
             content
         }
     }
 }
+#endif
