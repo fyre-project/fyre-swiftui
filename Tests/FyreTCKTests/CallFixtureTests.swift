@@ -14,14 +14,12 @@ extension FyreTCKTests {
     /// Calls that the client does not answer correctly yet.
     private static func knownProblem(with testCase: Fixture) throws -> Comment? {
         let call = try testCase.object("call")
-        if try testCase.object("expected").optional("diagnostic") == "FYRE-CALL-001" {
-            return "Nobody checks who calls, and whether the user has tapped (#21)"
+        if !["https://app.example", "https://shop.example:8443"].contains(try call.string("origin")) {
+            return "Every site counts as the app's own (#22)"
         }
-        if ["fyre.files", "fyre.filePicker"].contains(try call.string("target")) {
+        let isRefused = try testCase.object("expected").optional("diagnostic") == "FYRE-CALL-001"
+        if !isRefused, ["fyre.files", "fyre.filePicker"].contains(try call.string("target")) {
             return try call.string("method") == "list" ? nil : "A page cannot work with files (#73)"
-        }
-        if try testCase.string("id") == "location_refuses" || testCase.string("id") == "motion_refuses" {
-            return "A provider cannot say that the user has refused (#69)"
         }
         return nil
     }
@@ -56,11 +54,16 @@ extension FyreTCKTests {
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: [element])),
         ])
 
+        FyreDiagnostics.resetDeduplication()
+        var diagnostics: [String] = []
+        let observer = FyreDiagnostics.addObserver { diagnostics.append($0.code) }
+        defer { FyreDiagnostics.removeObserver(observer) }
         host.emitCall(try testCase.object("call").call(id: 1, tabID: session.id))
         #expect(await waitUntil { !host.recordedCallResponses.isEmpty }, "\(id)")
         #expect(host.recordedCallResponses.map(\.callID) == [1], "\(id)")
 
         let expected = try testCase.object("expected")
+        #expect(try diagnostics == [expected.optional("diagnostic")].compactMap(\.self), "\(id)")
         #expect(nativeCode.hasRun == (try expected.bool("native_code_runs")), "\(id)")
         let response = try expected.object("response")
         switch host.recordedCallResponses.first?.response {
@@ -116,7 +119,7 @@ extension FyreTCKTests {
         #expect(try calls.objects("saved_names").count == 5)
         #expect(try schemas.objects("file_answers").count == 17)
         let file = try #require(URL(string: "https://fyre.dev/draft.pdf"))
-        let answer = try await FyreEngine.dispatchCapability(FilePickerDouble(file: file), method: "pick", argumentJSON: "null")
+        let answer = try await FyreEngine.dispatchCapability(FilePickerDouble(file: file), method: "pick", argumentJSON: "{}")
         guard case .value(let json) = answer else { Issue.record("\(answer)"); return }
         let picked = Fixture(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] ?? [:])
         let record = try #require(try picked.objects("files").first)
@@ -130,22 +133,20 @@ extension FyreTCKTests {
 
     @Test("Capabilities refuse what the kit forbids")
     func capabilityRules() async throws {
-        func answer(_ provider: any FyreCapabilityProvider, _ method: String, _ argument: String = "null") async throws -> Fixture {
+        func answer(_ provider: any FyreCapabilityProvider, _ method: String, _ argument: String = "{}") async throws -> Fixture {
             let answer = try await FyreEngine.dispatchCapability(provider, method: method, argumentJSON: argument)
             guard case .value(let json) = answer else { return Fixture([:]) }
             return Fixture(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] ?? [:])
         }
-        func error(_ provider: any FyreCapabilityProvider, _ method: String, _ argument: String = "null") async -> FyreCallError.Name? {
+        func error(_ provider: any FyreCapabilityProvider, _ method: String, _ argument: String = "{}") async -> FyreCallError.Name? {
             await #expect(throws: FyreCallError.self) { _ = try await answer(provider, method, argument) }?.name
         }
         let schemas = try Fixture(contentsOf: Self.fixtures("capabilities/schemas.json")).object("capabilities")
 
-        let coordinator = await FyreFilePickerCoordinator()
-        let picker = FyreFilePickerProvider(coordinator: coordinator)
+        let picker = FilePickerDouble(file: nil)
         for method in try schemas.object("fyre.filePicker").strings("forbidden_methods") {
             #expect(await error(picker, method) == .notFound, "\(method)")
         }
-        await coordinator.cancelAll()
         #expect(try await answer(picker, "pick").bool("cancelled"))
 
         let share = FyreShareProvider(share: { _, _, _ in true })
@@ -178,20 +179,22 @@ extension FyreTCKTests {
 
 private struct FilePickerDouble: FyreFilePickerCapability {
     let capabilityID = FyreCapabilityID.filePicker
-    let file: URL
-    func pickFiles(accept: [String], multiple: Bool) async -> [URL] { [file] }
+    let file: URL?
+    var onPick: @Sendable () -> Void = {}
+    func pickFiles(accept: [String], multiple: Bool) async -> [URL] { onPick(); return [file].compactMap(\.self) }
 }
 
 private struct NotificationCenterDouble: FyreNotificationCenterClient {
     var onRequest: @Sendable () -> Void = {}
-    func requestAuthorization() async throws -> Bool { onRequest(); return true }
-    func scheduleNotification(identifier: String, title: String, body: String) async throws { onRequest() }
+    func permission() async -> FyreNotificationPermission { .granted }
+    func requestAuthorization() async throws { onRequest() }
+    func scheduleNotification(identifier: String, title: String, body: String) async throws -> Bool { onRequest(); return true }
 }
 
 /// The native functions and capabilities of the app in the kit. They do what a case says, and note that they have run.
 private final class NativeCode: Sendable {
     private let run = Mutex(false)
-    private let returnedJSON: String?
+    private let returnedJSON: Data?
     private let returnedBytes: Data?
     private let refuses: Bool
 
@@ -200,17 +203,22 @@ private final class NativeCode: Sendable {
     init(_ fixture: Fixture?) {
         returnedJSON = (fixture?.fields["returns"]).flatMap {
             try? JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed)
-        }.map { String(decoding: $0, as: UTF8.self) }
+        }
         returnedBytes = try? fixture?.bytes("returns_bytes")
         refuses = fixture?.has("refuses") == true
     }
 
     private var returned: Fixture {
-        let object = returnedJSON.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        let object = returnedJSON.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         return Fixture(object ?? [:])
     }
 
     private func note() { run.withLock { $0 = true } }
+
+    /// The user or the system refuses, or there is no value.
+    private func fail() throws -> Never {
+        throw refuses ? FyreCallError(.notAllowed, "The user has refused.") : FyreCallError(.notReadable, "No value.")
+    }
 
     @MainActor
     func makeRegistry() -> FyreElementRegistry {
@@ -218,32 +226,36 @@ private final class NativeCode: Sendable {
 
         let registry = FyreElementRegistry.standard()
         for name in ["deleteDraft", "pause", "thumbnail"] {
-            registry.registerFunction(name) { [self] _, _, _ in
-                note()
-                if refuses { throw FyreCallError(.notAllowed, "The user has refused.") }
-                if let returnedBytes { return .bytes(returnedBytes) }
-                guard let returnedJSON else { throw Failure() }
-                return .value(json: returnedJSON)
+            if let returnedBytes {
+                registry.registerFunction(name) { [self] _ in note(); return returnedBytes }
+            } else {
+                registry.registerFunction(name) { [self] _ in
+                    note()
+                    if refuses { try fail() }
+                    guard let returnedJSON else { throw Failure() }
+                    return try JSONDecoder().decode([String: Bool]?.self, from: returnedJSON)
+                }
             }
         }
         registry.registerCapability(FyreClipboardProvider(
             read: { [self] in note(); return try? returned.optional("text") },
             write: { [self] _ in note(); return true }
         ))
+        registry.registerCapability(FilePickerDouble(file: URL(filePath: "/a.png"), onPick: { [self] in note() }))
         registry.registerCapability(FyreShareProvider(share: { [self] _, _, _ in note(); return true }))
         registry.registerCapability(FyreHapticsProvider(perform: { [self] _ in note() }))
         registry.registerCapability(FyreNotificationProvider(client: NotificationCenterDouble(onRequest: { [self] in note() })))
         registry.registerCapability(FyreLocationProvider(requestPosition: { [self] in
             note()
             guard let latitude = try? returned.double("latitude"), let longitude = try? returned.double("longitude") else {
-                return nil
+                try fail()
             }
             return FyreGeolocationCoordinates(latitude: latitude, longitude: longitude, accuracy: 12.5)
         }))
         registry.registerCapability(FyreMotionProvider(sample: { [self] in
             note()
             guard let acceleration = try? returned.object("acceleration"),
-                  let rotation = try? returned.object("rotationRate") else { return nil }
+                  let rotation = try? returned.object("rotationRate") else { try fail() }
             return FyreDeviceMotionSnapshot(
                 accelerationX: (try? acceleration.double("x")) ?? 0,
                 accelerationY: (try? acceleration.double("y")) ?? 0,

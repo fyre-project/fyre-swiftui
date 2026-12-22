@@ -717,6 +717,23 @@ struct FyreShowcaseSimulatorTests {
         #expect(FyreFilePickerCoordinator.resolveContentTypes(from: ["image/*", ".pdf"]).contains(.pdf))
     }
 
+    @Test("A page can use the clipboard, files, the share sheet and haptics where the device has them")
+    func standardCapabilities() {
+        #if os(tvOS)
+        let expected: Set<String> = []
+        #elseif os(watchOS)
+        let expected: Set = [FyreCapabilityID.haptics]
+        #else
+        var expected: Set = [FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.share]
+        #if os(macOS)
+        expected.insert(FyreCapabilityID.haptics)
+        #else
+        if UIDevice.current.userInterfaceIdiom == .phone { expected.insert(FyreCapabilityID.haptics) }
+        #endif
+        #endif
+        #expect(FyreElementRegistry.standard().registeredCapabilityIDs == expected)
+    }
+
     // MARK: 7. Device-Native RFC 9110 Accept Negotiation & Platform-Exclusive Views
 
     @Test("Device Native route negotiates live RFC 9110 Accept header and renders platform-exclusive views cleanly")

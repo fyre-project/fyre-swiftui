@@ -199,6 +199,20 @@ VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style
 
 A style names its own events. Modifiers skip the names that the client and the engine use themselves, such as `click` or `submit`, so that a style cannot press a button. A modifier of your app reads a name with `FyreEventName` to keep the same rule.
 
+### Calls From a Page to the App
+
+Every engine lets its pages use `fyre.clipboard`, `fyre.filePicker`, `fyre.share` and `fyre.haptics`, where the device has them. An app can leave one out, add one that asks the user for permission, and add functions of its own:
+
+```swift
+engine.registry.unregisterCapability(id: FyreCapabilityID.clipboard)
+engine.registry.registerCapability(FyreLocationProvider()) // import FyreLocation
+engine.registry.registerFunction("deleteDraft") { call in try await drafts.delete(id: call.argument(as: Int.self)) }
+```
+
+The script of a page calls the function with `await fyre.call("deleteDraft", 5)`. In `call`, the function also finds the site, the address, the element and whether the user has just tapped. To refuse, it throws an error such as `FyreCallError(.notAllowed, "Tap Delete first.")`.
+
+Reading and writing the clipboard, picking a file, sharing, and asking for permission to post notifications only work right after a tap. `FyreLocationProvider` needs `NSLocationWhenInUseUsageDescription` in the `Info.plist` of the app.
+
 ## Specifications & Contributor Guide
 
 - [VML Specification](https://github.com/fyre-project/vml-spec) — View Markup Language

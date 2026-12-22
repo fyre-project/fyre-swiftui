@@ -36,17 +36,19 @@ struct PageMessageTests {
     func answers() async throws {
         struct Failure: Error {}
         let registry = FyreElementRegistry.standard()
-        registry.registerFunction("double") { _, _, argument in
-            .value(json: String((Int(argument ?? "") ?? 0) * 2))
-        }
-        registry.registerFunction("thumbnail") { _, _, _ in .bytes(Data([1, 2, 3])) }
-        registry.registerFunction("delete") { _, _, _ in throw FyreCallError(.notAllowed, "Not yours.") }
-        registry.registerFunction("fail") { _, _, _ in throw Failure() }
+        registry.registerFunction("double") { try $0.argument(as: Int.self) * 2 }
+        registry.registerFunction("thumbnail") { _ in Data([1, 2, 3]) }
+        registry.registerFunction("done") { _ in }
+        registry.registerFunction("delete") { _ in throw FyreCallError(.notAllowed, "Not yours.") }
+        registry.registerFunction("fail") { _ in throw Failure() }
         let (engine, session, _, page) = try await openPage(registry)
 
         #expect(await page.call("double", "", "21") == .value(json: "42"))
+        #expect(await page.call("done") == .value(json: "null"))
         #expect(await page.call("thumbnail") == .bytes(Data([1, 2, 3])))
         #expect(await page.call("delete") == .error(FyreCallError(.notAllowed, "Not yours.")))
+        guard case .error(let wrong) = await page.call("double", "", #""two""#) else { Issue.record("No error"); return }
+        #expect(wrong.name == .data)
         guard case .error(let failure) = await page.call("fail") else { Issue.record("No error"); return }
         #expect(failure.name == .operation)
         guard case .error(let missing) = await page.call("nothing") else { Issue.record("No error"); return }
@@ -55,12 +57,60 @@ struct PageMessageTests {
         await engine.shutdown()
     }
 
+    @Test("A native function learns who calls, and can refuse")
+    func caller() async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerFunction("pause") { call in
+            guard call.hasUserActivation else { throw FyreCallError(.notAllowed, "Tap first.") }
+            return [call.origin, call.url.absoluteString, call.element?.tagName ?? "no element"]
+        }
+        let (engine, session, _, page) = try await openPage(registry)
+        let text = try #require(session.store.root?.children.first { $0.tagName == "Text" })
+
+        #expect(await page.call("pause", nodeID: text.id) == .value(json: #"["https://app.example","https://app.example/","Text"]"#))
+        #expect(await page.call("pause") == .value(json: #"["https://app.example","https://app.example/","no element"]"#))
+        #expect(await page.call("pause", hasUserActivation: false) == .error(FyreCallError(.notAllowed, "Tap first.")))
+        await engine.shutdown()
+    }
+
+    @Test("A page can call the methods of a capability that only this app has")
+    func customCapability() async throws {
+        struct Printer: FyreCustomCapability {
+            let capabilityID = "com.example.printer"
+
+            func respond(to call: FyrePageCall) async throws -> (any Encodable)? {
+                guard call.method == "print" else { throw FyreCallError(.notFound, "No method \(call.method).") }
+                return try call.argument(as: [String: Int].self)["copies"]
+            }
+        }
+        let registry = FyreElementRegistry.standard()
+        registry.registerCapability(Printer())
+        let (engine, session, _, page) = try await openPage(registry)
+
+        #expect(await page.call("com.example.printer", "print", #"{"copies":2}"#) == .value(json: "2"))
+        #expect(await page.call("com.example.printer", "print") == .value(json: "null"))
+        #expect(await page.call("com.example.printer", "scan") == .error(FyreCallError(.notFound, "No method scan.")))
+        await engine.closeTab(session)
+        await engine.shutdown()
+    }
+
+    @Test("A date passes from a page to the app and back as in JavaScript")
+    func dates() async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerFunction("postpone") { try $0.argument(as: Date.self) + 60 }
+        let (engine, session, _, page) = try await openPage(registry)
+
+        #expect(await page.call("postpone", "", #""2026-12-22T10:00:00.000Z""#) == .value(json: #""2026-12-22T10:01:00Z""#))
+        await engine.closeTab(session)
+        await engine.shutdown()
+    }
+
     @Test("Nothing waits for slow native code")
     func slowCode() async throws {
         let slow = SlowCode()
         let registry = FyreElementRegistry.standard()
-        registry.registerFunction("slow") { _, _, _ in await slow.run(); return .value(json: "1") }
-        registry.registerFunction("fast") { _, _, _ in .value(json: "2") }
+        registry.registerFunction("slow") { _ in await slow.run(); return 1 }
+        registry.registerFunction("fast") { _ in 2 }
         let (engine, session, host, page) = try await openPage(registry)
         let inputs = Mutex<[FyreInputEvent]>([])
         host.onInput { _, _, event in inputs.withLock { $0.append(event) } }
@@ -81,7 +131,7 @@ struct PageMessageTests {
     func closedTab() async throws {
         let slow = SlowCode()
         let registry = FyreElementRegistry.standard()
-        registry.registerFunction("slow") { _, _, _ in await slow.run(); return .value(json: "1") }
+        registry.registerFunction("slow") { _ in await slow.run(); return 1 }
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab()

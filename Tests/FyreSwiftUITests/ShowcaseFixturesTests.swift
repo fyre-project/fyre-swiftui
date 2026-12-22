@@ -734,6 +734,33 @@ struct ShowcaseFixturesTests {
         await controller.shutdown()
     }
 
+    @Test("The Copy button next to the source of a page goes through fyre.clipboard")
+    func copySource() async throws {
+        let copied = Mutex<String?>(nil)
+        let controller = ShowcaseController(usesDiskCache: false)
+        controller.engine.registry.registerCapability(FyreClipboardProvider(
+            read: { nil },
+            write: { text in
+                copied.withLock { $0 = text }
+                return true
+            }
+        ))
+        controller.selectedRoute = .counter
+        controller.showVMLInspector = true
+        await controller.ensureStartedAndOpenActive()
+        let window = HostedWindow(ShowcaseRootView(controller: controller), size: CGSize(width: 960, height: 700))
+        defer { window.close() }
+
+        var button: AccessibilityElement?
+        try await waitUntil {
+            button = window.accessibilityElements.flatMap(\.all).first { $0.label == "Copy" }
+            return button != nil
+        }
+        #expect(button?.press() == true)
+        try await waitUntil { copied.withLock { $0 } == controller.vmlSource(for: .counter) }
+        await controller.shutdown()
+    }
+
     @Test("Lifecycle & PWA showcase exercises Tier 1 remote <head>, offline PWA cache, HTTP 503, Tier 3 cold offline install, and auto-online restore")
     func lifecycleAndPWAShowcaseFlowWorksEndToEnd() async throws {
         let controller = ShowcaseController(usesDiskCache: false)
