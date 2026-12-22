@@ -48,7 +48,8 @@ public struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, 
         }
     }
 
-    /// Each style is set on a button of its own. `makeBody` of `.borderedProminent` has other colors on visionOS.
+    /// Each style is set on a button of its own. `makeBody` of `.borderedProminent` has other colors on
+    /// visionOS (FB26086687).
     public func makeBody(configuration: Configuration) -> some View {
         let button = SwiftUI.Button(configuration)
         switch kind {

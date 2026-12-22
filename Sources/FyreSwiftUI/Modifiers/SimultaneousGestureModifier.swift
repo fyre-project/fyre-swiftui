@@ -8,7 +8,7 @@ import FyreBridge
 /// Usage:
 /// ```html
 /// <!-- Simultaneous drag gesture -->
-/// <vstack modifiers="simultaneousGesture(DragGesture().onChanged(dragging).onEnded(dragEnd))">
+/// <vstack modifiers="simultaneousGesture(DragGesture().onChanged(panning).onEnded(panned))">
 ///
 /// <!-- Simultaneous rotation gesture -->
 /// <vstack modifiers="simultaneousGesture(RotationGesture().onChanged(rotating).onEnded(rotateEnd))">
@@ -22,7 +22,7 @@ import FyreBridge
 ///
 /// JavaScript:
 /// ```javascript
-/// element.addEventListener("dragging", (e) => {
+/// element.addEventListener("panning", (e) => {
 ///     console.log("Drag location:", e.detail.location);
 /// });
 /// ```
@@ -41,6 +41,9 @@ extension SimultaneousGestureModifier: RuntimeViewModifier {
         )
         guard let gestureArg = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "SimultaneousGestureModifier", argument: "gesture")
+        }
+        if let argument = syntax.unlabeledArgument(at: 0) {
+            try ParsedGesture.checkCallbackNames(in: argument.expression, modifier: "SimultaneousGestureModifier")
         }
         guard let gesture = ParsedGesture(syntax: gestureArg.expression) else {
             throw ModifierParseError.invalidArgumentValue(

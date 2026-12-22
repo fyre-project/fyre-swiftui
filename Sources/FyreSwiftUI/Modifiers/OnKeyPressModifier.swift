@@ -29,20 +29,9 @@ extension OnKeyPressModifier: RuntimeViewModifier {
             )
         }
 
-        let action: String
-        if let arg = syntax.argument(named: "action") {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnKeyPressModifier",
-                    argument: "action",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            action = name
-        } else {
-            action = "keyPress"
-        }
+        let action = try syntax.argument(named: "action").map {
+            try FyreEventName($0, modifier: "OnKeyPressModifier").rawValue
+        } ?? "shortcutPress"
 
         self = .onKeyPress(key: key, action: action)
     }

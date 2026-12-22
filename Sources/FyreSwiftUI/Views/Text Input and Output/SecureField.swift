@@ -12,11 +12,6 @@ import FyreBridge
 /// * `value` / `text`
 /// * `prompt`
 struct SecureField: View {
-    private struct ControlSyncSnapshot: Equatable {
-        let revision: UInt64
-        let text: String
-    }
-
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
@@ -81,35 +76,14 @@ struct SecureField: View {
         .equatable()
         .focused($isFocused)
         .onAppear {
-            if !draftState.hasLocalDraft || !isFocused {
-                draftState.syncFromAuthoritative(
-                    currentText,
-                    serverSyncRevision: node.serverControlSyncRevision
-                )
-            }
+            draftState.syncFromAuthoritative(currentText)
             let shouldFocus = !isDisabled && activeSession?.store.focusedNodeID == node.id
             if isFocused != shouldFocus {
                 isFocused = shouldFocus
             }
         }
-        .onChange(of: node.id) { _, _ in
-            draftState.syncFromAuthoritative(
-                currentText,
-                serverSyncRevision: node.serverControlSyncRevision
-            )
-        }
-        .onChange(of: node.instanceID) { _, _ in
-            draftState.syncFromAuthoritative(
-                currentText,
-                serverSyncRevision: node.serverControlSyncRevision
-            )
-        }
-        .onChange(of: ControlSyncSnapshot(revision: node.serverControlSyncRevision, text: currentText)) { _, snapshot in
-            draftState.handleAuthoritativeChange(
-                snapshot.text,
-                isFocused: isFocused,
-                serverSyncRevision: snapshot.revision
-            )
+        .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
+            draftState.syncFromAuthoritative(currentText)
         }
         .onChange(of: isDisabled) { _, disabled in
             if disabled && isFocused {
@@ -117,14 +91,6 @@ struct SecureField: View {
             }
         }
         .onChange(of: isFocused) { _, focused in
-            if focused {
-                draftState.handleFocus()
-            } else {
-                draftState.handleBlur(
-                    authoritative: currentText,
-                    serverSyncRevision: node.serverControlSyncRevision
-                )
-            }
             guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
             guard let activeSession else { return }
             if focused {

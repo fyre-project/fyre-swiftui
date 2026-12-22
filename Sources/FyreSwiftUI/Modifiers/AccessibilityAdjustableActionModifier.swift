@@ -11,10 +11,11 @@ extension AccessibilityAdjustableActionModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "AccessibilityAdjustableActionModifier")
-        guard let handler = syntax.unlabeledArgument(at: 0)?.expression.identifierName else {
+        guard let argument = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "AccessibilityAdjustableActionModifier", argument: "handler")
         }
-        self = .accessibilityAdjustableAction(handler)
+        let handler = try FyreEventName(argument, modifier: "AccessibilityAdjustableActionModifier")
+        self = .accessibilityAdjustableAction(handler.rawValue)
     }
 
     @ViewBuilder

@@ -15,20 +15,9 @@ extension OnDisappearModifier: RuntimeViewModifier {
             maxUnlabeled: 0,
             modifier: "OnDisappearModifier"
         )
-        let perform: String
-        if let arg = syntax.argument(named: "perform") {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnDisappearModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            perform = name
-        } else {
-            perform = "disappear"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnDisappearModifier").rawValue
+        } ?? "disappear"
         self = .onDisappear(perform: perform)
     }
 

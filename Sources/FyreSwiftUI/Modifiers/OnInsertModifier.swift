@@ -25,20 +25,9 @@ extension OnInsertModifier: RuntimeViewModifier {
 
         let contentTypes = try Self.parseContentTypes(from: ofArg.expression)
 
-        let perform: String
-        if let performArg = syntax.argument(named: "perform") {
-            guard let name = performArg.expression.identifierName ?? String(syntax: performArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnInsertModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            perform = name
-        } else {
-            perform = "insert"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnInsertModifier").rawValue
+        } ?? "insert"
 
         self = .onInsert(of: contentTypes, perform: perform)
     }

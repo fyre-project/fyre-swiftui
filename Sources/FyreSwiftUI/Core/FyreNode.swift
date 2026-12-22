@@ -113,8 +113,8 @@ public final class FyreNode: Identifiable {
 
     public let id: FyreNodeID
 
-    /// Monotonic per-instance identity assigned at initialization so views can distinguish
-    /// freshly allocated nodes after same-ID `.resetDocument` / resync commits.
+    /// Monotonic per-instance identity assigned at initialization, so views can tell
+    /// when another node takes the place of this one.
     public let instanceID: UInt64
 
     public let kind: FyreNodeKind
@@ -226,7 +226,7 @@ public final class FyreNode: Identifiable {
     public var acknowledgedEditRevision: UInt64 = 0
 
     /// Monotonically incremented ONLY when ``FyreNodeStore`` applies a server-originated
-    /// `.setControlState`, control-relevant `.setAttribute`/`.removeAttribute`, or `.resetDocument`.
+    /// `.setControlState` or `.resetDocument`.
     public var serverControlSyncRevision: UInt64 = 0
 
     /// Monotonically incremented ONLY when a direct child's `templateName`, `explicitID`, or
@@ -389,9 +389,8 @@ public final class FyreNode: Identifiable {
         }
     }
 
-    /// Creates a `FyreNode` iteratively from an engine ``FyreSubtreeNode``,
-    /// wiring all `parent` back-links across the subtree without call-stack recursion.
-    public convenience init(subtree: FyreSubtreeNode, parent: FyreNode? = nil) {
+    /// Creates a node from an engine ``FyreSubtreeNode``, but not its children.
+    convenience init(withoutChildren subtree: FyreSubtreeNode, parent: FyreNode? = nil) {
         self.init(
             id: subtree.id,
             kind: subtree.kind,
@@ -401,9 +400,14 @@ public final class FyreNode: Identifiable {
             controlState: subtree.controlState,
             interactionStates: subtree.interactionStates,
             resolvedStyleStatements: subtree.resolvedStyleStatements,
-            children: [],
             parent: parent
         )
+    }
+
+    /// Creates a `FyreNode` iteratively from an engine ``FyreSubtreeNode``,
+    /// wiring all `parent` back-links across the subtree without call-stack recursion.
+    public convenience init(subtree: FyreSubtreeNode, parent: FyreNode? = nil) {
+        self.init(withoutChildren: subtree, parent: parent)
 
         let rootSubtreeChildren = subtree.children
         if !rootSubtreeChildren.isEmpty {
@@ -414,18 +418,7 @@ public final class FyreNode: Identifiable {
                 var builtChildren: [FyreNode] = []
                 builtChildren.reserveCapacity(subtreeChildren.count)
                 for childSubtree in subtreeChildren {
-                    let childNode = FyreNode(
-                        id: childSubtree.id,
-                        kind: childSubtree.kind,
-                        tagName: childSubtree.tagName,
-                        textValue: childSubtree.textValue,
-                        attributes: childSubtree.attributes,
-                        controlState: childSubtree.controlState,
-                        interactionStates: childSubtree.interactionStates,
-                        resolvedStyleStatements: childSubtree.resolvedStyleStatements,
-                        children: [],
-                        parent: currentNode
-                    )
+                    let childNode = FyreNode(withoutChildren: childSubtree, parent: currentNode)
                     builtChildren.append(childNode)
                     let grandChildren = childSubtree.children
                     if !grandChildren.isEmpty {

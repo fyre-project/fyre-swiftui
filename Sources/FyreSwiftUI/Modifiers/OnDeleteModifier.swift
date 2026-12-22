@@ -74,15 +74,8 @@ extension OnDeleteModifier: RuntimeViewModifier {
         if let performArg = syntax.argument(named: "perform") {
             if performArg.expression.isNil {
                 perform = nil
-            } else if let name = performArg.expression.identifierName ?? String(syntax: performArg.expression),
-                      !name.isEmpty {
-                perform = name
             } else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnDeleteModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier, string literal, or nil"
-                )
+                perform = try FyreEventName(performArg, modifier: "OnDeleteModifier").rawValue
             }
         } else {
             perform = "delete"

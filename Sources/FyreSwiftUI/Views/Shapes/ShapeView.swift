@@ -75,10 +75,10 @@ struct ShapeView: View {
 @MainActor
 private func resolveCornerStyle(for node: FyreNode, session: FyreTabSession?) -> RoundedCornerStyle {
     guard let raw = node.attributeValue(for: "cornerStyle") else {
-        return .circular
+        return .continuous
     }
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return .circular }
+    guard !trimmed.isEmpty else { return .continuous }
     if let parsed = try? RoundedCornerStyleParseStrategy().parse(trimmed) {
         return parsed
     }
@@ -93,7 +93,7 @@ private func resolveCornerStyle(for node: FyreNode, session: FyreTabSession?) ->
         dedupeKey: "shape-corner-style:\(node.id):\(trimmed)",
         deferSessionRecord: true
     )
-    return .circular
+    return .continuous
 }
 
 extension SwiftUI.RoundedRectangle {

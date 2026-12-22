@@ -13,32 +13,16 @@ extension DropDestinationModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["action", "isTargeted"], maxUnlabeled: 0, modifier: "DropDestinationModifier")
-        let action: String
-        if let actionArg = syntax.argument(named: "action") {
-            guard let name = actionArg.expression.identifierName else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "DropDestinationModifier",
-                    argument: "action",
-                    reason: "expected event handler identifier"
-                )
-            }
-            action = name
-        } else {
-            action = "drop"
-        }
+        let action = try syntax.argument(named: "action").map {
+            try FyreEventName($0, modifier: "DropDestinationModifier").rawValue
+        } ?? "itemDrop"
 
         let isTargeted: String?
         if let targetedArg = syntax.argument(named: "isTargeted") {
             if targetedArg.expression.isNil {
                 isTargeted = nil
-            } else if let name = targetedArg.expression.identifierName {
-                isTargeted = name
             } else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "DropDestinationModifier",
-                    argument: "isTargeted",
-                    reason: "expected event handler identifier or nil"
-                )
+                isTargeted = try FyreEventName(targetedArg, modifier: "DropDestinationModifier").rawValue
             }
         } else {
             isTargeted = nil

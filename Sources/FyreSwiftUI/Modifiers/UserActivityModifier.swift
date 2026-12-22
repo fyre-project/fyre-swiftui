@@ -32,20 +32,9 @@ extension UserActivityModifier: RuntimeViewModifier {
             modifier: "UserActivityModifier"
         )
 
-        let update: String
-        if let updateArg = syntax.argument(named: "update") {
-            guard let name = updateArg.expression.identifierName ?? String(syntax: updateArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "UserActivityModifier",
-                    argument: "update",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            update = name
-        } else {
-            update = "userActivity"
-        }
+        let update = try syntax.argument(named: "update").map {
+            try FyreEventName($0, modifier: "UserActivityModifier").rawValue
+        } ?? "userActivity"
 
         self = .userActivity(activityType: activityType, isActive: isActive, update: update)
     }

@@ -1,0 +1,163 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import FyreSwiftUI
+import FyreTestSupport
+
+/// A style must not be able to press a button: modifiers refuse the names of events that
+/// the client and the engine use themselves.
+@MainActor
+@Suite("Names of events", .oneAtATime)
+struct EventNameTests {
+
+    /// Every modifier of the Mac that takes the name of an event. `§` stands for the name.
+    private static let styles = [
+        "accessibilityAction(perform: §)",
+        #"accessibilityAction(named: "Mark", perform: §)"#,
+        "accessibilityAdjustableAction(§)",
+        "accessibilityScrollAction(§)",
+        "accessibilityZoomAction(§)",
+        "onAppear(perform: §)",
+        "onChange(of: value, perform: §)",
+        "onContinuousHover(perform: §)",
+        "onDelete(perform: §)",
+        "onDisappear(perform: §)",
+        "onGeometryChange(for: .size, action: §)",
+        #"onInsert(of: [.plainText], perform: §)"#,
+        "onInteractiveResizeChange(action: §)",
+        "onLongPressGesture(perform: §)",
+        "onMove(perform: §)",
+        "onScrollGeometryChange(action: §)",
+        "onScrollPhaseChange(action: §)",
+        "onScrollPhaseChange(§)",
+        "onScrollTargetVisibilityChange(action: §)",
+        "onSubmit(action: §)",
+        "onTapGesture(perform: §)",
+        "refreshable(action: §)",
+        "renameAction(action: §)",
+        "task(action: §)",
+        "task(id: value, action: §)",
+        #"userActivity("com.example.read", update: §)"#,
+        "gesture(TapGesture().onEnded(§))",
+        "gesture(DragGesture().onChanged(§))",
+        "highPriorityGesture(TapGesture().onEnded(§))",
+        "simultaneousGesture(DragGesture().onEnded(§))",
+        "gesture(LongPressGesture().sequenced(before: DragGesture()).onEnded(§))",
+        "fileImporter(isPresented: attr(shown), allowedContentTypes: [.plainText], onCompletion: §)",
+        "fileMover(isPresented: attr(shown), onCompletion: §)",
+        "onHover(perform: §)",
+        "onKeyPress(.return, action: §)",
+        "dropDestination(action: §)",
+        "dropDestination(action: rowShown, isTargeted: §)",
+        "onDrop(of: [.plainText], perform: §)",
+        "onDrop(of: [.plainText], isTargeted: §, perform: rowShown)",
+        "onPencilDoubleTap(perform: §)",
+        "onPencilSqueeze(perform: §)",
+        "importableFromServices(action: §)",
+        #"onCommand("copy:", perform: §)"#,
+        "onDeleteCommand(perform: §)",
+        "onExitCommand(perform: §)",
+        "pasteDestination(action: §)"
+    ]
+
+    @Test("Every modifier refuses the client's own names and takes any other")
+    func everyModifier() {
+        let parser = ModifierParser(registry: .standard())
+        for style in Self.styles {
+            for name in ["click", "Submit", "keydown", #""click""#] {
+                let parsed = parser.parse(style.replacingOccurrences(of: "§", with: name))
+                let explained = parsed.issues.contains {
+                    $0.code == "FYRE-MOD-002" && $0.message.contains("rowShown")
+                }
+                #expect(parsed.allAsViewModifiers.modifiers.isEmpty, "\(style) took \(name)")
+                #expect(explained, "\(style) with \(name): \(parsed.issues.map(\.message))")
+            }
+            let parsed = parser.parse(style.replacingOccurrences(of: "§", with: "rowShown"))
+            #expect(parsed.issues.isEmpty, "\(style): \(parsed.issues.map(\.message))")
+            #expect(parsed.allAsViewModifiers.modifiers.count == 1, "\(style)")
+        }
+    }
+
+    @Test("The names are those of the client spec")
+    func reservedNames() {
+        let reserved = [
+            "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
+            "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
+            "load", "error", "scroll", "wheel", "select", "copy", "cut", "paste", "drop",
+            "key", "keyPress", "mouseUp", "pointerDown", "touchstart", "drag", "dragEnd",
+            "compositionend", "CLICK", "DragEnd"
+        ]
+        for name in reserved {
+            #expect(FyreEventName(syntax: .identifier(name)) == nil, "\(name)")
+        }
+        // Only the case of ASCII letters is ignored: U+212A is the Kelvin sign, not a k.
+        for name in ["rowShown", "clicked", "onClick", "dropped", "scrollPhaseChange", "\u{212A}eydown"] {
+            #expect(FyreEventName(syntax: .identifier(name))?.rawValue == name)
+        }
+    }
+
+    @Test("A stylesheet value that comes from an attribute is checked too")
+    func nameFromAnAttribute() {
+        let node = FyreNode(id: 1, kind: .element, tagName: "VStack", attributes: ["event": "click"])
+        let parsed = ModifierParser(registry: .standard()).parse("onAppear(perform: attr(event))", resolvingAttributesOf: node)
+        #expect(parsed.allAsViewModifiers.modifiers.isEmpty)
+        #expect(parsed.issues.contains { $0.message.contains("rowShown") })
+    }
+
+    /// `isTargeted: attr(name)` names the event `name`.
+    @Test("The name in isTargeted: attr(name) is checked too")
+    func nameOfAnAttribute() {
+        let parsed = ModifierParser(registry: .standard())
+            .parse("onDrop(of: [.plainText], isTargeted: attr(keydown), perform: rowShown)")
+        #expect(parsed.allAsViewModifiers.modifiers.isEmpty)
+        #expect(parsed.issues.contains { $0.message.contains("rowShown'") })
+    }
+
+    @Test("A default name after a changed attribute does not start like a reserved name")
+    func defaultNameOfChange() throws {
+        for (attribute, expected) in [("count", "countChanged"), ("keyword", "onKeywordChanged"), ("dragged", "onDraggedChanged")] {
+            let call = try #require(ModifierSyntaxParser.parseChains(from: "onChange(of: \(attribute))", maxModifiers: 1).calls.first)
+            switch try OnChangeModifier(syntax: call) {
+            case .onChange(_, _, let perform):
+                #expect(perform == expected)
+            }
+        }
+    }
+
+    /// A modifier that sends an event under a name from a page has to be in the table above.
+    @Test("No modifier is missing from the table, and no default name is a reserved one")
+    func sources() throws {
+        let modifiers = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Sources/FyreSwiftUI/Modifiers")
+        // These only ever send `change`, to say what the user did to a control.
+        let fixedNames = [
+            "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier",
+            "SearchableModifier", "TabViewCustomizationModifier"
+        ]
+        let table = Set(Self.styles.map { String($0.prefix { $0 != "(" }) })
+        let defaults = /(?:(?:perform|action|update|onCompletion|handler) = |on(?:Changed|Ended) \?\? )"(\w+)"/
+        // The user has just done these, and the client sends the same events anyway.
+        let allowedDefaults = ["refresh", "submit"]
+
+        var files = try FileManager.default.contentsOfDirectory(at: modifiers, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+        files.append(modifiers.appending(path: "SyntaxConvertible/GestureTypes.swift"))
+
+        for file in files {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            for match in source.matches(of: defaults) where !allowedDefaults.contains(String(match.1)) {
+                #expect(FyreEventName(syntax: .identifier(String(match.1))) != nil, "\(file.lastPathComponent): \(match.1)")
+            }
+            let type = file.deletingPathExtension().lastPathComponent
+            let sends = source.contains("dispatchCustomEvent") || source.contains("FyreDynamicListActions.")
+            guard type.hasSuffix("Modifier"), sends, !fixedNames.contains(type) else { continue }
+            let name = type.dropLast("Modifier".count)
+            let baseName = name.prefix(1).lowercased() + name.dropFirst()
+            // A modifier that only another system has is not in this system's table.
+            if FyreElementRegistry.standard().hasAnyModifier(named: baseName) {
+                #expect(table.contains(baseName), "\(baseName) is missing from the table")
+            }
+        }
+    }
+}

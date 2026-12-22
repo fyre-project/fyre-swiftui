@@ -27,19 +27,9 @@ extension FileMoverModifier: RuntimeViewModifier {
 
         let file: URL? = try syntax.parseOptionalArgument(named: "file", modifier: "FileMoverModifier")
 
-        let onCompletion: String
-        if let onCompletionArg = syntax.argument(named: "onCompletion") {
-            guard let name = onCompletionArg.expression.identifierName else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "FileMoverModifier",
-                    argument: "onCompletion",
-                    reason: "expected event handler identifier"
-                )
-            }
-            onCompletion = name
-        } else {
-            onCompletion = "fileMoveCompleted"
-        }
+        let onCompletion = try syntax.argument(named: "onCompletion").map {
+            try FyreEventName($0, modifier: "FileMoverModifier").rawValue
+        } ?? "fileMoveCompleted"
 
         self = .fileMover(
             isPresented: isPresented,

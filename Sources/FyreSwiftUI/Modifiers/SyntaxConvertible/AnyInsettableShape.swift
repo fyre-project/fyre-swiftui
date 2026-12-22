@@ -5,6 +5,8 @@ import SwiftUI
 /// Supports:
 /// - Simple shapes: `.circle`, `.rect`, `.capsule`, `.ellipse`, `.buttonBorder`, `.containerRelative`
 /// - Parameterized shapes: `.rect(cornerRadius: 10)`, `.capsule(style: .continuous)`
+/// - Names of types: `RoundedRectangle(cornerRadius: 10)`, `UnevenRoundedRectangle(topLeadingRadius: 10)`,
+///   `Capsule(style: .continuous)`, `Circle()`, `Ellipse()`, `Rectangle()`
 public struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
     private let _path: @Sendable (CGRect) -> Path
     private let _inset: @Sendable (CGFloat) -> AnyInsettableShape
@@ -49,12 +51,10 @@ public struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
             }
         }
 
-        // Handle function calls (e.g., .rect(cornerRadius: 10), .capsule(style: .continuous))
-        if case .call(let functionCall) = syntax,
-           case .member(let base, let functionName) = functionCall.callee,
-           base == nil {
-            switch functionName {
-            case "capsule":
+        // Handle function calls (e.g., .rect(cornerRadius: 10), Capsule(style: .continuous))
+        if case .call(let functionCall) = syntax {
+            switch functionCall.callee {
+            case .member(nil, "capsule"), .identifier("Capsule"):
                 // .capsule(style: RoundedCornerStyle)
                 let style: RoundedCornerStyle
                 if let styleArg = functionCall.argument(named: "style") {
@@ -65,12 +65,24 @@ public struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
                     style = parsed
                 } else {
                     guard functionCall.arguments.isEmpty else { return nil }
-                    style = .circular
+                    style = .continuous
                 }
                 return AnyInsettableShape(Capsule(style: style))
 
-            case "rect":
+            case .member(nil, "rect"):
                 return parseRect(from: functionCall)
+
+            case .identifier("RoundedRectangle"), .identifier("UnevenRoundedRectangle"):
+                return functionCall.arguments.isEmpty ? nil : parseRect(from: functionCall)
+
+            case .identifier("Circle") where functionCall.arguments.isEmpty:
+                return AnyInsettableShape(.circle)
+
+            case .identifier("Ellipse") where functionCall.arguments.isEmpty:
+                return AnyInsettableShape(.ellipse)
+
+            case .identifier("Rectangle") where functionCall.arguments.isEmpty:
+                return AnyInsettableShape(.rect)
 
             default:
                 return nil
@@ -148,7 +160,7 @@ public struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
             return nil
         }
 
-        let resolvedStyle = style ?? .circular
+        let resolvedStyle = style ?? .continuous
 
         if let cornerRadius {
             return AnyInsettableShape(RoundedRectangle(cornerRadius: cornerRadius, style: resolvedStyle))

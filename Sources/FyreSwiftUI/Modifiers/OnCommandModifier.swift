@@ -22,20 +22,9 @@ extension OnCommandModifier: RuntimeViewModifier {
             throw ModifierParseError.missingRequiredArgument(modifier: "OnCommandModifier", argument: "selector")
         }
         let selector = ObjectiveC.Selector(selectorName)
-        let perform: String
-        if let arg = syntax.argument(named: "perform") {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnCommandModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            perform = name
-        } else {
-            perform = "command"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnCommandModifier").rawValue
+        } ?? "command"
         self = .onCommand(selector: selector, perform: perform)
     }
 

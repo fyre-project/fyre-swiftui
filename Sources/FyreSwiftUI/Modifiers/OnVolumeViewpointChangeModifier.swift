@@ -40,20 +40,9 @@ extension OnVolumeViewpointChangeModifier: RuntimeViewModifier {
             )
         }
 
-        let action: String
-        if let arg = namedAction ?? unlabeledAction {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnVolumeViewpointChangeModifier",
-                    argument: "action",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            action = name
-        } else {
-            action = "volumeViewpointChange"
-        }
+        let action = try (namedAction ?? unlabeledAction).map {
+            try FyreEventName($0, modifier: "OnVolumeViewpointChangeModifier").rawValue
+        } ?? "volumeViewpointChange"
 
         self = .onVolumeViewpointChange(updateStrategy: updateStrategy, initial: initial, action: action)
     }
