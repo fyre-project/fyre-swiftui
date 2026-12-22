@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Grids", .oneAtATime)
@@ -26,7 +28,7 @@ struct GridTests {
                 <Rectangle />
             </GridRow>
         </Grid>
-        """) {
+        """, size: CGSize(width: 640, height: 240)) {
             Grid {
                 GridRow(alignment: .top) {
                     Text("Row 1")

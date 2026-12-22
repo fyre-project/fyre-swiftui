@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Text fields and value inputs", .oneAtATime)
@@ -24,9 +26,12 @@ struct InputTests {
         try await expectMatch(#"<SecureField prompt="Prompt">Placeholder</SecureField>"#) {
             SecureField("Placeholder", text: .constant(""), prompt: Text("Prompt"))
         }
+        #if !os(iOS)
+        // An iPhone leaves passwords out of pictures of the screen.
         try await expectMatch(#"<SecureField value="secret">Password</SecureField>"#) {
             SecureField("Password", text: .constant("secret"))
         }
+        #endif
     }
 
     @Test(arguments: [true, false])

@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Buttons, links and menus", .oneAtATime)
@@ -36,8 +38,12 @@ struct ButtonTests {
     }
 
     @Test func destructiveButton() async throws {
-        try await expectMatch(#"<Button role="destructive" style="buttonStyle(.borderedProminent)">Delete</Button>"#) {
-            Button("Delete", role: .destructive) {}.buttonStyle(.borderedProminent)
+        try await withKnownIssue("visionOS draws .borderedProminent in the wrong colors") {
+            try await expectMatch(#"<Button role="destructive" style="buttonStyle(.borderedProminent)">Delete</Button>"#) {
+                Button("Delete", role: .destructive) {}.buttonStyle(.borderedProminent)
+            }
+        } when: {
+            isVisionOS
         }
     }
 

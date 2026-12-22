@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Text and labels", .oneAtATime)

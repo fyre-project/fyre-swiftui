@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Forms", .oneAtATime)
@@ -12,7 +14,7 @@ struct FormTests {
             <Text id="1">1</Text>
             <Text id="2">2</Text>
         </Form>
-        """) {
+        """, size: CGSize(width: 320, height: 320)) {
             Form {
                 Text("0")
                 Text("1")
@@ -35,7 +37,7 @@ struct FormTests {
                 </Picker>
             </Section>
         </Form>
-        """, size: CGSize(width: 400, height: 300)) {
+        """, size: CGSize(width: 400, height: 400)) {
             Form {
                 Section {
                     TextField(text: .constant("Ada")) { Text("Name") }

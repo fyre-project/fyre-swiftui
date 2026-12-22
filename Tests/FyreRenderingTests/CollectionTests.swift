@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Lists, sections and tables", .oneAtATime)
@@ -42,7 +44,7 @@ struct CollectionTests {
         """,
     ])
     func section(vml: String) async throws {
-        try await expectMatch(vml) {
+        try await expectMatch(vml, size: CGSize(width: 320, height: 320)) {
             List {
                 Section {
                     Text("Content")

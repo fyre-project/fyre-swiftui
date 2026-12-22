@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Layout", .oneAtATime)
@@ -120,7 +122,7 @@ struct LayoutTests {
         }
     }
 
-    @Test(arguments: [150, 400])
+    @Test(arguments: [150, 800])
     func viewThatFits(width: CGFloat) async throws {
         try await expectMatch("""
         <ViewThatFits axes="horizontal">

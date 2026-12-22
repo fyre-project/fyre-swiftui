@@ -71,11 +71,14 @@ private func settledDrawing(
     let window = HostedWindow(
         view
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environment(\.displayScale, displayScale),
+            .environment(\.displayScale, displayScale)
+            .withSharpEdges(),
         size: size,
         colorScheme: colorScheme
     )
     defer { window.close() }
+    // The space that an iPhone keeps clear for its status bar would take up a whole small window.
+    window.hosting.safeAreaRegions = []
     var last: Drawing?
     var unchanged = 0
     _ = await waitUntil {
@@ -85,6 +88,22 @@ private func settledDrawing(
         return unchanged >= 5 || isExpected(drawing)
     }
     return last
+}
+
+extension View {
+    /// Since version 26 a list blurs what is close to the edge of the window.
+    @ViewBuilder
+    fileprivate func withSharpEdges() -> some View {
+        #if os(visionOS)
+        self
+        #else
+        if #available(iOS 26, macOS 26, tvOS 26, *) {
+            scrollEdgeEffectHidden()
+        } else {
+            self
+        }
+        #endif
+    }
 }
 
 private func attach(_ drawing: Drawing, named name: String, sourceLocation: SourceLocation) {

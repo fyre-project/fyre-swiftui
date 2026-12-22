@@ -123,6 +123,9 @@ targets:
     sources:
       - path: Tests
       - path: ../../Tests/FyreTestSupport
+      # On macOS `swift test` runs these.
+      - path: ../../Tests/FyreRenderingTests
+        destinationFilters: [iOS, tvOS, visionOS]
     dependencies:
       - target: FyreShowcase
       - package: FyreSwiftUI

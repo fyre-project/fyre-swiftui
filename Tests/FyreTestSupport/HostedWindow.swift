@@ -149,10 +149,11 @@ public final class HostedWindow<Content: View> {
     /// What the window shows now.
     public func draw() -> Drawing? {
         layout()
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { context in
-            window.layer.render(in: context.cgContext)
+        var isDrawn = false
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            isDrawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        return image.cgImage.flatMap(Drawing.init)
+        return isDrawn ? image.cgImage.flatMap(Drawing.init) : nil
     }
 
     public func close() {

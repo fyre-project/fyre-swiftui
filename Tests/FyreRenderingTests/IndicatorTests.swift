@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Images, gauges and empty states", .oneAtATime)
@@ -79,10 +81,12 @@ struct IndicatorTests {
     }
 
     @Test func contentUnavailableForSearch() async throws {
-        try await expectMatch(#"<ContentUnavailableView search="" />"#) {
+        // The magnifying glass only shows where there is room for it.
+        let size = CGSize(width: 640, height: 480)
+        try await expectMatch(#"<ContentUnavailableView search="" />"#, size: size) {
             ContentUnavailableView.search
         }
-        try await expectMatch(#"<ContentUnavailableView search="query text" />"#) {
+        try await expectMatch(#"<ContentUnavailableView search="query text" />"#, size: size) {
             ContentUnavailableView.search(text: "query text")
         }
     }

@@ -3,7 +3,9 @@ import CoreGraphics
 import SwiftUI
 import Synchronization
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Comparing drawings", .oneAtATime)

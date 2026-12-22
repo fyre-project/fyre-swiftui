@@ -1,6 +1,8 @@
 import SwiftUI
 import Testing
+#if canImport(FyreTestSupport)
 import FyreTestSupport
+#endif
 
 @MainActor
 @Suite("Pickers", .oneAtATime)
@@ -15,7 +17,7 @@ struct PickerTests {
                 <Label systemImage="ellipsis.bubble" tag="ellipsis.bubble"><Text>ellipsis.bubble</Text></Label>
             </Group>
         </Picker>
-        """) {
+        """, size: CGSize(width: 800, height: 240)) {
             Picker(selection: .constant("paperplane")) {
                 ForEach(["paperplane", "graduationcap", "ellipsis.bubble"], id: \.self) { name in
                     Label(name, systemImage: name).tag(name)
