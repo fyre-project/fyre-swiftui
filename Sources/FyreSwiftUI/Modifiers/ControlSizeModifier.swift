@@ -16,7 +16,7 @@ extension ControlSizeModifier: RuntimeViewModifier {
         }
         self = .controlSize(value0)
     }
-    
+
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {

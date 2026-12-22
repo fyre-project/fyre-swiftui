@@ -23,7 +23,7 @@ extension ListStyleModifier: RuntimeViewModifier {
         }
         throw ModifierParseError.noMatchingVariant(modifier: "ListStyleModifier", errors: errors)
     }
-    
+
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {

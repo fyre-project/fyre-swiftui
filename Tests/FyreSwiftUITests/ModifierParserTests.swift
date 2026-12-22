@@ -462,11 +462,11 @@ struct ModifierParserTests {
     @Test("Optional and nil literals parse accurately directly and in lineLimit, font, and frame modifiers")
     func optionalAndNilLiteralsParseCorrectly() throws {
         // Direct Optional<Int> syntax conversion
-        let parsedNil = Optional<Int>(syntax: ModifierExpr.nil)
+        let parsedNil = Int?(syntax: ModifierExpr.nil)
         let unwrappedNil = try #require(parsedNil)
         #expect(unwrappedNil == nil)
 
-        let parsedSome = Optional<Int>(syntax: ModifierExpr.integer(7))
+        let parsedSome = Int?(syntax: ModifierExpr.integer(7))
         let unwrappedSome = try #require(parsedSome)
         #expect(unwrappedSome == 7)
 

@@ -47,7 +47,7 @@ extension ContextMenuModifier: RuntimeViewModifier {
 
         throw ModifierParseError.noMatchingVariant(modifier: "ContextMenuModifier", errors: [])
     }
-    
+
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         ContextMenuModifierBody(modifier: self, content: _content)
