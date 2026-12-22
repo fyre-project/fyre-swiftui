@@ -13,7 +13,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Sources/FyreLocation`, `FyreMotion`, `FyreNotifications` | Opt-in capability bridges isolated from core targets so unused privacy-sensitive Apple frameworks are never linked. |
 | `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
-| `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`) generated from `project.yml` via XcodeGen. |
+| `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`, and the iOS UI tests `FyreShowcaseUITests`) generated from `project.yml` via XcodeGen. |
 | `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
 | `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its release, commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
@@ -42,7 +42,7 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 # Run automated simulator unit/hosting tests across all 5 Apple platforms
 ./scripts/test-simulators.sh all                 # macOS + iOS + tvOS + watchOS + visionOS
 ./scripts/test-simulators.sh simulators          # iOS + tvOS + watchOS + visionOS simulators
-./scripts/test-simulators.sh ios                 # iOS 18+ Simulator (FyreShowcaseTests)
+./scripts/test-simulators.sh ios                 # iOS 18+ Simulator (FyreShowcaseTests + FyreShowcaseUITests)
 ./scripts/test-simulators.sh tvos                # tvOS 18+ Simulator (FyreShowcaseTests)
 ./scripts/test-simulators.sh watchos             # watchOS 11+ Simulator (FyreShowcaseWatchTests)
 ./scripts/test-simulators.sh visionos            # visionOS 2+ Simulator (FyreShowcaseTests)
@@ -77,6 +77,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
 - **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning. Directly in a test function this does not happen.
+- **UI tests (`Example/FyreShowcase/UITests`) use XCTest**, because Swift Testing cannot run them. Give every wait 30 seconds or more, and mark a bug of the client with `XCTExpectFailure`.
 - **Time limits only run in `scripts/benchmark.sh`** (the `.benchmark` trait). To catch work that grows too fast with its input, limit its `processorTime` instead.
 
 ## Code Style & Concurrency Guidelines

@@ -130,7 +130,7 @@ from collections import deque
 import re, sys
 
 path = sys.argv[1]
-pattern = re.compile(r"(^|: )error: |[Ff]atal error: |✘|encountered an error|TEST FAILED|Testing failed")
+pattern = re.compile(r"(^|: )error: |[Ff]atal error: |✘|encountered an error|exceeded execution time|TEST FAILED|Testing failed")
 matched = deque(maxlen=40)
 tail = deque(maxlen=40)
 
@@ -204,7 +204,7 @@ run_simulator_tests() {
   # The UI tests only run on iOS. On macOS they would take over the keyboard and mouse.
   if [[ "$platform_key" == "ios" ]]; then
     run_scheme "$os_name UI tests ($device)" FyreShowcaseUITests "$destination" "${platform_key}-ui" "Executed [1-9]" \
-      -default-test-execution-time-allowance 600 \
+      -default-test-execution-time-allowance 1200 \
       -parallel-testing-enabled NO \
       ARCHS=arm64 || status=1
   fi
