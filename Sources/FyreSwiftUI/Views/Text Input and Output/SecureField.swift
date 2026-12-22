@@ -82,7 +82,6 @@ struct SecureField: View {
             prompt: prompt.map(SwiftUI.Text.init)
         ) {
             node.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
         .focused($isFocused)
         .onAppear {

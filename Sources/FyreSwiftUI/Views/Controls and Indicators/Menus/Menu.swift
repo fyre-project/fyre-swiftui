@@ -47,13 +47,11 @@ struct Menu: View {
             ForEach(FyreNode.disambiguatedChildren(buckets.content)) { item in
                 NodeView(node: item.node)
             }
-            .environment(\.fyreStackAxis, nil)
         } label: {
             if !buckets.label.isEmpty {
                 ForEach(FyreNode.disambiguatedChildren(buckets.label)) { item in
                     NodeView(node: item.node)
                 }
-                .environment(\.fyreStackAxis, nil)
             } else if let labelText = fallbackLabelText {
                 SwiftUI.Text(labelText)
             } else {

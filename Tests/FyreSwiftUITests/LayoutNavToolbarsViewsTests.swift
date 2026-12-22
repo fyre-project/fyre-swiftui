@@ -5,21 +5,6 @@ import Testing
 @testable import FyreSwiftUI
 import FyreTestSupport
 
-@MainActor
-private final class AxisRecorder {
-    var values: [String: Axis?] = [:]
-}
-
-private struct AxisProbeView: View {
-    let onRead: @MainActor (Axis?) -> Void
-    @Environment(\.fyreStackAxis) private var axis
-
-    var body: some View {
-        let _ = onRead(axis)
-        SwiftUI.Color.clear.frame(width: 12, height: 12)
-    }
-}
-
 @Suite("Layout, Navigation & Toolbars Views Tests", .oneAtATime)
 @MainActor
 struct LayoutNavToolbarsViewsTests {
@@ -666,57 +651,7 @@ struct LayoutNavToolbarsViewsTests {
         #expect(third !== first)
     }
 
-    // MARK: - 7. Spacer fyreStackAxis Isolation Across GridRow & ScrollView
-
-    @Test("fyreStackAxis propagates vertical in VStack/Grid, horizontal in GridRow, and resets to nil in ScrollView")
-    func spacerStackAxisIsolationAcrossGridRowAndScrollView() async throws {
-        let recorder = AxisRecorder()
-
-        let registry = FyreElementRegistry.standard()
-        registry.registerView("AxisProbe") { node in
-            let probeID = node.attributeValue(for: "id") ?? ""
-            return AxisProbeView { axis in
-                recorder.values[probeID] = axis
-            }
-        }
-
-        var nextID: FyreNodeID = 1
-        let vml = """
-        <VStack>
-            <AxisProbe id="in-vstack" />
-            <Grid>
-                <AxisProbe id="in-grid" />
-                <GridRow>
-                    <AxisProbe id="in-gridrow" />
-                </GridRow>
-            </Grid>
-            <ScrollView>
-                <AxisProbe id="in-scrollview" />
-            </ScrollView>
-        </VStack>
-        """
-        let subtree = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
-        let root = FyreNode(subtree: subtree)
-
-        let engine = FyreEngine(host: LocalVMLMockHost(), registry: registry)
-        let window = HostedWindow(
-            NodeView(node: root)
-                .environment(engine)
-                .environment(engine.modifierParser),
-            size: CGSize(width: 320, height: 320)
-        )
-        defer { window.close() }
-        let haveRead = await waitUntil { recorder.values.count == 4 }
-        #expect(haveRead)
-
-        #expect(recorder.values["in-vstack"] == .some(.vertical))
-        #expect(recorder.values["in-grid"] == .some(.vertical))
-        #expect(recorder.values["in-gridrow"] == .some(.horizontal))
-        #expect(recorder.values.keys.contains("in-scrollview"))
-        #expect(recorder.values["in-scrollview"] == .some(nil))
-    }
-
-    // MARK: - 8. Normalized Container Parse Strategies
+    // MARK: - 7. Normalized Container Parse Strategies
 
     @Test("Container parse strategies normalize whitespace, leading dots, and comma-separated option sets")
     func containerParseStrategiesNormalization() throws {

@@ -35,7 +35,7 @@ extension DigitalCrownAccessoryModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .digitalCrownAccessoryWithView(content: let content):
-            _content.digitalCrownAccessory(content: { content.environment(\.fyreStackAxis, nil) })
+            _content.digitalCrownAccessory(content: { content })
         case .digitalCrownAccessoryWithSwiftUICoreVisibility(let value0):
             _content.digitalCrownAccessory(value0)
         }

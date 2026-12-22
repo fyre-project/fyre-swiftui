@@ -36,15 +36,12 @@ struct LabeledContent: View {
                 Self.formattedValueText(for: node)
             } label: {
                 node.childrenViews(in: "label", default: true)
-                    .environment(\.fyreStackAxis, nil)
             }
         } else {
             SwiftUI.LabeledContent {
                 node.childrenViews(in: "content", default: true)
-                    .environment(\.fyreStackAxis, nil)
             } label: {
                 node.childrenViews(in: "label")
-                    .environment(\.fyreStackAxis, nil)
             }
         }
     }

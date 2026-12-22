@@ -433,7 +433,6 @@ private struct FyreTableCellView: View {
     var body: some View {
         if cells.indices.contains(columnIndex) {
             NodeView(node: cells[columnIndex])
-                .environment(\.fyreStackAxis, nil)
         } else {
             EmptyView()
         }

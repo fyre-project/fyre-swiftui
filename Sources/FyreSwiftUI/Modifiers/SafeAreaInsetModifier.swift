@@ -117,14 +117,12 @@ private struct SafeAreaInsetModifierBody: View {
                 insetContent
                     .environment(activeNode)
                     .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreStackAxis, nil)
             }
         case .safeAreaInsetWithSwiftUICoreHorizontalEdgeSwiftUICoreVerticalAlignmentCoreFoundationCGFloatOptionalView(edge: let edge, alignment: let alignment, spacing: let spacing, content: let insetContent):
             content.safeAreaInset(edge: edge, alignment: alignment, spacing: spacing) {
                 insetContent
                     .environment(activeNode)
                     .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreStackAxis, nil)
             }
         }
     }

@@ -49,7 +49,6 @@ struct LazyHGrid: View {
             pinnedViews: pinnedViews
         ) {
             node.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

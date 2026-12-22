@@ -120,11 +120,9 @@ public struct NodeView: View {
         case "body":
             if let explicitID = node.explicitID, !explicitID.isEmpty {
                 node.childrenViews()
-                    .environment(\.fyreStackAxis, nil)
                     .id(explicitID)
             } else {
                 node.childrenViews()
-                    .environment(\.fyreStackAxis, nil)
             }
         case "NavigationStack":
             // Never wrap <NavigationStack> in `.id(explicitID)` — toggling or changing

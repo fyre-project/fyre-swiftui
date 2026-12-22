@@ -51,7 +51,6 @@ struct TextFieldLink: View {
             ForEach(FyreNode.disambiguatedChildren(children)) { item in
                 NodeView(node: item.node)
             }
-            .environment(\.fyreStackAxis, nil)
         }
     }
 
@@ -92,7 +91,6 @@ struct TextFieldLink: View {
             isPresentingInput = true
         } label: {
             labelView
-                .environment(\.fyreStackAxis, nil)
         }
         .popover(isPresented: $isPresentingInput) {
             SwiftUI.VStack(alignment: .leading, spacing: 12) {
@@ -126,7 +124,6 @@ struct TextFieldLink: View {
             isPresentingInput = true
         } label: {
             labelView
-                .environment(\.fyreStackAxis, nil)
         }
         .alert(prompt ?? "", isPresented: $isPresentingInput) {
             SwiftUI.TextField(prompt ?? "", text: $draftText)

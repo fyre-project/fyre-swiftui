@@ -186,10 +186,8 @@ struct Picker: View {
             && option.hasExplicitStyleTag(using: activeModifierParser)
         {
             NodeView(node: option)
-                .environment(\.fyreStackAxis, nil)
         } else {
             NodeView(node: option)
-                .environment(\.fyreStackAxis, nil)
                 .tag(optionTag(for: option))
         }
     }
@@ -218,12 +216,10 @@ struct Picker: View {
                                 ForEach(disambiguatedHeader) { childItem in
                                     NodeView(node: childItem.node)
                                 }
-                                .environment(\.fyreStackAxis, nil)
                             } footer: {
                                 ForEach(disambiguatedFooter) { childItem in
                                     NodeView(node: childItem.node)
                                 }
-                                .environment(\.fyreStackAxis, nil)
                             }
                         } else if !disambiguatedHeader.isEmpty {
                             SwiftUI.Section {
@@ -234,7 +230,6 @@ struct Picker: View {
                                 ForEach(disambiguatedHeader) { childItem in
                                     NodeView(node: childItem.node)
                                 }
-                                .environment(\.fyreStackAxis, nil)
                             }
                         } else if !disambiguatedFooter.isEmpty {
                             SwiftUI.Section {
@@ -245,7 +240,6 @@ struct Picker: View {
                                 ForEach(disambiguatedFooter) { childItem in
                                     NodeView(node: childItem.node)
                                 }
-                                .environment(\.fyreStackAxis, nil)
                             }
                         } else {
                             SwiftUI.Section {
@@ -263,7 +257,6 @@ struct Picker: View {
                 ForEach(FyreNode.disambiguatedChildren(buckets.label)) { item in
                     NodeView(node: item.node)
                 }
-                .environment(\.fyreStackAxis, nil)
             } else if let labelText = fallbackLabelText {
                 SwiftUI.Text(labelText)
             } else {

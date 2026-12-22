@@ -207,60 +207,50 @@ struct Gauge: View {
                     ForEach(labelItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 }
             case (true, false):
                 SwiftUI.Gauge(value: safeValue, in: bounds) {
                     ForEach(labelItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 } currentValueLabel: {
                     ForEach(currentItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 }
             case (false, true):
                 SwiftUI.Gauge(value: safeValue, in: bounds) {
                     ForEach(labelItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 } currentValueLabel: {
                     EmptyView()
                 } minimumValueLabel: {
                     ForEach(minItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 } maximumValueLabel: {
                     ForEach(maxItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 }
             case (true, true):
                 SwiftUI.Gauge(value: safeValue, in: bounds) {
                     ForEach(labelItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 } currentValueLabel: {
                     ForEach(currentItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 } minimumValueLabel: {
                     ForEach(minItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 } maximumValueLabel: {
                     ForEach(maxItems) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 }
             }
         }

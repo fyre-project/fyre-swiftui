@@ -55,7 +55,6 @@ struct ScrollView: View {
                 showsIndicators: showsIndicators
             ) {
                 node.childrenViews()
-                    .environment(\.fyreStackAxis, nil)
             }
             .scrollPosition($nativeScrollPosition)
             .onScrollGeometryChange(for: FyreScrollMetrics.self) { geometry in

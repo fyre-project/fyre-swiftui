@@ -20,7 +20,6 @@ struct ToolbarItemGroup: ToolbarContent {
                     .modifier(FyreUnwrappedElementModifier(node: node))
             } label: {
                 node.childrenViews(in: "label")
-                    .environment(\.fyreStackAxis, nil)
                     .disabled(node.isDisabled)
             }
         } else {

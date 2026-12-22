@@ -12,7 +12,6 @@ struct Form: View {
     var body: some View {
         SwiftUI.Form {
             node.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

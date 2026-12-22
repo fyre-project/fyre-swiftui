@@ -73,7 +73,6 @@ private struct TabViewSidebarFooterHost<Content: View>: View {
             footerContent
                 .environment(activeNode)
                 .environment(\.fyreContext, boundContext)
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

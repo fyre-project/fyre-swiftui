@@ -181,22 +181,18 @@ struct MultiDatePicker: View {
             case let .range(range):
                 SwiftUI.MultiDatePicker(selection: selection, in: range) {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             case let .from(start):
                 SwiftUI.MultiDatePicker(selection: selection, in: start...) {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             case let .upTo(end):
                 SwiftUI.MultiDatePicker(selection: selection, in: ..<end) {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             case .unbounded:
                 SwiftUI.MultiDatePicker(selection: selection) {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             }
         }

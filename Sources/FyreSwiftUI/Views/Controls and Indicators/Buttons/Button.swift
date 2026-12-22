@@ -44,7 +44,6 @@ struct Button: View {
             )
         } label: {
             node.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

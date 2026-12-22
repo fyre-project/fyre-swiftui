@@ -53,7 +53,6 @@ struct Label: View {
                 ForEach(disambiguatedTitle) { item in
                     NodeView(node: item.node)
                 }
-                .environment(\.fyreStackAxis, nil)
             } icon: {
                 SwiftUI.Image(systemName: systemImage)
             }
@@ -62,7 +61,6 @@ struct Label: View {
                 ForEach(disambiguatedTitle) { item in
                     NodeView(node: item.node)
                 }
-                .environment(\.fyreStackAxis, nil)
             } icon: {
                 SwiftUI.Image(image)
             }
@@ -71,19 +69,16 @@ struct Label: View {
                 ForEach(disambiguatedTitle) { item in
                     NodeView(node: item.node)
                 }
-                .environment(\.fyreStackAxis, nil)
             } icon: {
                 ForEach(FyreNode.disambiguatedChildren(buckets.icon)) { item in
                     NodeView(node: item.node)
                 }
-                .environment(\.fyreStackAxis, nil)
             }
         } else {
             SwiftUI.Label {
                 ForEach(disambiguatedTitle) { item in
                     NodeView(node: item.node)
                 }
-                .environment(\.fyreStackAxis, nil)
             } icon: {
                 EmptyView()
             }

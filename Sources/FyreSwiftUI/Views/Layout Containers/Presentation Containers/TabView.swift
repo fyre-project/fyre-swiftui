@@ -148,10 +148,8 @@ struct TabView: View {
                     let child = item.node
                     if child.attributeValue(for: "value") == nil && child.hasExplicitStyleTag(using: activeModifierParser) {
                         NodeView(node: child)
-                            .environment(\.fyreStackAxis, nil)
                     } else {
                         NodeView(node: child)
-                            .environment(\.fyreStackAxis, nil)
                             .tag(Self.tabValue(for: child))
                     }
                 }
@@ -178,7 +176,6 @@ struct TabView: View {
                 }
             } header: {
                 sectionNode.childrenViews(in: "header")
-                    .environment(\.fyreStackAxis, nil)
             }
         } else if let headerTitle = Self.tabSectionHeader(for: sectionNode) {
             SwiftUI.TabSection(headerTitle) {
@@ -226,7 +223,6 @@ struct TabView: View {
                     .modifier(FyreUnwrappedElementModifier(node: tabNode))
             } label: {
                 tabNode.childrenViews(in: "label")
-                    .environment(\.fyreStackAxis, nil)
                     .disabled(tabNode.isDisabled)
             }
         } else if let image = tabNode.attributeValue(for: "image"), !image.isEmpty {

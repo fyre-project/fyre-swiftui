@@ -5,12 +5,6 @@
 
 import SwiftUI
 
-extension EnvironmentValues {
-    /// Tracks the enclosing Fyre stack axis so `Spacer` wrapped inside `AnyView`
-    /// only expands along its parent stack's major axis, matching native SwiftUI.
-    @Entry var fyreStackAxis: Axis? = nil
-}
-
 /// A view that expands to provide space between other views.
 struct Spacer: View {
     let node: FyreNode

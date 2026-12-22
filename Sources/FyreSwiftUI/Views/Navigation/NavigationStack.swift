@@ -60,7 +60,6 @@ struct NavigationStack: View {
                 deferSessionRecord: true
             )
             node.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }
@@ -119,18 +118,14 @@ private struct LiveNavigationDocumentView: View {
                         session: session,
                         fyreContext: fyreContext
                     )
-                    .environment(\.fyreStackAxis, nil)
                 } else {
                     liveStack.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             } else {
                 NodeView(node: root)
-                    .environment(\.fyreStackAxis, nil)
             }
         } else {
             fallbackNode.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }
@@ -192,7 +187,6 @@ private struct StyledNavigationStackContent: View {
         }
 
         singleContainerContent
-            .environment(\.fyreStackAxis, nil)
             .modifier(resolvedModifierCollection)
             .disabled(node.isDisabled)
             .environment(node)
@@ -239,7 +233,6 @@ private struct NavigationRootContentView: View {
             }
         } else {
             fallbackNode.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }
@@ -424,7 +417,6 @@ private struct NavigationDestinationContentView: View {
             #endif
         } else {
             fallbackNode.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }
@@ -468,7 +460,6 @@ struct FyreNavigationModalContentView: View {
                                 session: activeSession,
                                 fyreContext: fyreContext
                             )
-                            .environment(\.fyreStackAxis, nil)
                         }
                         .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
                         .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
@@ -476,7 +467,6 @@ struct FyreNavigationModalContentView: View {
                     } else {
                         NodeView(node: root)
                             .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
-                            .environment(\.fyreStackAxis, nil)
                             .environment(\.fyreInsideCoordinatedNavigationStack, false)
                     }
                 } else if let snapshot = activeSession.navigation.snapshot(for: entry.id) {
@@ -603,7 +593,6 @@ struct FrozenNavigationSnapshotView: View {
                 NodeView(node: frozenRoot)
             }
         }
-        .environment(\.fyreStackAxis, nil)
         .environment(\.fyreIsFrozenSnapshot, true)
         .environment(\.fyreContext, frozenContext)
         .allowsHitTesting(false)

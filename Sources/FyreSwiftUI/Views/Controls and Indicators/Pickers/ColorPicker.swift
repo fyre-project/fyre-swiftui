@@ -74,7 +74,6 @@ struct ColorPicker: View {
             supportsOpacity: supportsOpacity
         ) {
             node.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
         #else
         EmptyView()

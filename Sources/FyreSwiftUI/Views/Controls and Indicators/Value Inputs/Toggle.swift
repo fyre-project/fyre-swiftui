@@ -55,7 +55,6 @@ struct Toggle: View {
     var body: some View {
         SwiftUI.Toggle(isOn: isOn) {
             node.childrenViews()
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

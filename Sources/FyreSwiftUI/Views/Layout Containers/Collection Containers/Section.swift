@@ -110,13 +110,11 @@ struct Section: View {
                 sectionContent
                 if hasFooter {
                     node.childrenViews(in: "footer")
-                        .environment(\.fyreStackAxis, nil)
                         .environment(\.fyreListTagDirectRows, false)
                 }
             } header: {
                 if hasHeader {
                     node.childrenViews(in: "header")
-                        .environment(\.fyreStackAxis, nil)
                         .environment(\.fyreListTagDirectRows, false)
                 }
             }
@@ -125,11 +123,9 @@ struct Section: View {
                 sectionContent
             } header: {
                 node.childrenViews(in: "header")
-                    .environment(\.fyreStackAxis, nil)
                     .environment(\.fyreListTagDirectRows, false)
             } footer: {
                 node.childrenViews(in: "footer")
-                    .environment(\.fyreStackAxis, nil)
                     .environment(\.fyreListTagDirectRows, false)
             }
         } else if hasHeader {
@@ -137,7 +133,6 @@ struct Section: View {
                 sectionContent
             } header: {
                 node.childrenViews(in: "header")
-                    .environment(\.fyreStackAxis, nil)
                     .environment(\.fyreListTagDirectRows, false)
             }
         } else if hasFooter {
@@ -145,7 +140,6 @@ struct Section: View {
                 sectionContent
             } footer: {
                 node.childrenViews(in: "footer")
-                    .environment(\.fyreStackAxis, nil)
                     .environment(\.fyreListTagDirectRows, false)
             }
         } else {
@@ -170,20 +164,16 @@ struct Section: View {
                 if child.kind == .element && (child.tagName == "Section" || child.tagName == "Group") {
                     NodeView(node: child)
                         .environment(\.fyreListTagDirectRows, true)
-                        .environment(\.fyreStackAxis, nil)
                 } else if child.attributeValue(for: "tag") == nil && child.hasExplicitStyleTag(using: activeModifierParser) {
                     NodeView(node: child)
                         .environment(\.fyreListTagDirectRows, false)
-                        .environment(\.fyreStackAxis, nil)
                 } else {
                     NodeView(node: child)
                         .environment(\.fyreListTagDirectRows, false)
-                        .environment(\.fyreStackAxis, nil)
                         .tag(List.rowTag(for: child))
                 }
             } else {
                 NodeView(node: child)
-                    .environment(\.fyreStackAxis, nil)
             }
         }
     }

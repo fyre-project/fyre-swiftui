@@ -209,13 +209,11 @@ private struct FyreToolbarChildContent: ToolbarContent {
             default:
                 SwiftUI.ToolbarItem(placement: .automatic) {
                     NodeView(node: child)
-                        .environment(\.fyreStackAxis, nil)
                 }
             }
         } else {
             SwiftUI.ToolbarItem(placement: .automatic) {
                 NodeView(node: child)
-                    .environment(\.fyreStackAxis, nil)
             }
         }
     }
@@ -240,7 +238,6 @@ private struct FyreCustomizableToolbarChildContent: CustomizableToolbarContent {
                     placement: .automatic
                 ) {
                     NodeView(node: child)
-                        .environment(\.fyreStackAxis, nil)
                 }
             }
         } else {
@@ -249,7 +246,6 @@ private struct FyreCustomizableToolbarChildContent: CustomizableToolbarContent {
                 placement: .automatic
             ) {
                 NodeView(node: child)
-                    .environment(\.fyreStackAxis, nil)
             }
         }
     }

@@ -160,7 +160,6 @@ struct ProgressView: View {
                         ForEach(labelItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     }
                 case (false, true):
                     SwiftUI.ProgressView(
@@ -172,7 +171,6 @@ struct ProgressView: View {
                         ForEach(currentItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     }
                 case (true, true):
                     SwiftUI.ProgressView(
@@ -182,12 +180,10 @@ struct ProgressView: View {
                         ForEach(labelItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     } currentValueLabel: {
                         ForEach(currentItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     }
                 }
             } else if let value = resolveValue() {
@@ -207,7 +203,6 @@ struct ProgressView: View {
                         ForEach(labelItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     }
                 case (false, true):
                     SwiftUI.ProgressView(
@@ -219,7 +214,6 @@ struct ProgressView: View {
                         ForEach(currentItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     }
                 case (true, true):
                     SwiftUI.ProgressView(
@@ -229,12 +223,10 @@ struct ProgressView: View {
                         ForEach(labelItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     } currentValueLabel: {
                         ForEach(currentItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     }
                 }
             } else {
@@ -246,7 +238,6 @@ struct ProgressView: View {
                         ForEach(labelItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     }
                 } else {
                     SwiftUI.ProgressView()

@@ -148,7 +148,6 @@ struct List: View {
                     ) { child in
                         NodeView(node: child)
                             .environment(\.fyreListTagDirectRows, false)
-                            .environment(\.fyreStackAxis, nil)
                     }
                 }
             }
@@ -203,15 +202,12 @@ struct List: View {
             if child.kind == .element && (child.tagName == "Section" || child.tagName == "Group") {
                 NodeView(node: child)
                     .environment(\.fyreListTagDirectRows, true)
-                    .environment(\.fyreStackAxis, nil)
             } else if child.attributeValue(for: "tag") == nil && child.hasExplicitStyleTag(using: activeModifierParser) {
                 NodeView(node: child)
                     .environment(\.fyreListTagDirectRows, false)
-                    .environment(\.fyreStackAxis, nil)
             } else {
                 NodeView(node: child)
                     .environment(\.fyreListTagDirectRows, false)
-                    .environment(\.fyreStackAxis, nil)
                     .tag(Self.rowTag(for: child))
             }
         }

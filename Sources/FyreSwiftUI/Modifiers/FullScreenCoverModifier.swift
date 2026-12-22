@@ -65,7 +65,6 @@ private struct FullScreenCoverModifierBody: View {
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                         .environment(\.fyreContext, resolvedContext)
                         .environment(\.fyreIsFrozenSnapshot, false)
-                        .environment(\.fyreStackAxis, nil)
                 }
                 #else
                 // fullScreenCover is not available on macOS, fall back to sheet
@@ -75,7 +74,6 @@ private struct FullScreenCoverModifierBody: View {
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                         .environment(\.fyreContext, resolvedContext)
                         .environment(\.fyreIsFrozenSnapshot, false)
-                        .environment(\.fyreStackAxis, nil)
                 }
                 #endif
             }
