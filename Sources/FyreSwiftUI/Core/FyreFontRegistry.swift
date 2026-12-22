@@ -260,10 +260,8 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
         init(configuration: URLSessionConfiguration, ownsSession: Bool) {
             self.ownsSession = ownsSession
             let trampoline = DelegateTrampoline()
-            let queue = OperationQueue()
-            queue.name = "dev.fyre.crane.font-fetcher"
-            queue.maxConcurrentOperationCount = 4
-            self.session = URLSession(configuration: configuration, delegate: trampoline, delegateQueue: queue)
+            // Without a queue the session makes a serial one. Only that keeps the pieces of a download in order.
+            self.session = URLSession(configuration: configuration, delegate: trampoline, delegateQueue: nil)
             trampoline.owner = self
         }
 
