@@ -23,6 +23,9 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
         testCase: Test.Case?,
         performing function: @Sendable () async throws -> Void
     ) async throws {
+        #if os(macOS)
+        BackgroundApp.start()
+        #endif
         // A test takes part in the turn of its suite.
         let needsTurn = !Self.hasTurn
         if needsTurn { await Turn.take() }

@@ -73,6 +73,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **Wait for a condition, never for time to pass:** `#expect(await waitUntil { session.store.root != nil })`. Use `waitUntilStill` before clicking on something that may still be moving.
 - **Never block a thread to wait for a task**, for example with a semaphore. All tasks together get as many threads as the computer has processors, so on a small one the whole run can hang. Where a callback leaves no other way, use `onOwnThread` in `Tests/FyreBridgeTests`.
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
+- **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
 - **Show a view in a `HostedWindow`.** To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.

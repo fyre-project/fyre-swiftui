@@ -2,10 +2,12 @@
 import AppKit
 import SwiftUI
 
-/// A SwiftUI view in a real window that sits off-screen.
+/// A SwiftUI view in a real window that nobody sees.
 ///
-/// Windows compete for the keyboard focus and for the main run loop, so the test's suite needs the
-/// ``Testing/Trait/oneAtATime`` trait.
+/// Someone may be working on this Mac. So the test process never becomes the active app, and never takes
+/// the keyboard focus. The window only says that it has the focus, because SwiftUI asks for it.
+///
+/// Windows share the main run loop, so the test's suite needs the ``Testing/Trait/oneAtATime`` trait.
 @MainActor
 public final class HostedWindow<Content: View> {
     public let window: NSWindow
@@ -16,13 +18,9 @@ public final class HostedWindow<Content: View> {
 
     public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
-        let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
-        app.finishLaunching()
-
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
         hosting.frame = NSRect(origin: .zero, size: size)
-        window = RetinaWindow(
+        window = InvisibleWindow(
             contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
@@ -31,7 +29,7 @@ public final class HostedWindow<Content: View> {
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
         window.contentView = hosting
-        window.makeKeyAndOrderFront(nil)
+        window.orderBack(nil)
         layout()
     }
 
@@ -107,9 +105,13 @@ public final class HostedWindow<Content: View> {
     }
 }
 
-/// A window that has two pixels per point on every display. So the drawings are the same on every Mac.
-private final class RetinaWindow: NSWindow {
+/// A window that nobody sees, and that says it has the keyboard focus.
+///
+/// It has two pixels per point on every display. So the drawings are the same on every Mac.
+private final class InvisibleWindow: NSWindow {
     override var backingScaleFactor: CGFloat { 2 }
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
 }
 #elseif canImport(UIKit) && !os(watchOS)
 import SwiftUI
