@@ -1310,10 +1310,16 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     func applyToTextWithFontDisplay(
         _ text: SwiftUI.Text,
         fontRegistry: FyreFontRegistry? = nil
-    ) -> (text: SwiftUI.Text, viewModifiers: ModifierCollection, shouldHideForBlockDisplay: Bool) {
+    ) -> (
+        text: SwiftUI.Text,
+        viewModifiers: ModifierCollection,
+        shouldHideForBlockDisplay: Bool,
+        usesSizeDependentVariant: Bool
+    ) {
         var result = text
         var remainingViewModifiers: [AnyRuntimeViewModifier] = []
         var shouldHideForBlockDisplay = false
+        var usesSizeDependentVariant = false
 
         if !allowsCrossStatementContextPartitioning {
             var barrierReached = false
@@ -1324,10 +1330,16 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                     remainingViewModifiers: &remainingViewModifiers,
                     barrierReached: &barrierReached,
                     shouldHideForBlockDisplay: &shouldHideForBlockDisplay,
+                    usesSizeDependentVariant: &usesSizeDependentVariant,
                     fontRegistry: fontRegistry
                 )
             }
-            return (result, ModifierCollection(modifiers: remainingViewModifiers), shouldHideForBlockDisplay)
+            return (
+                result,
+                ModifierCollection(modifiers: remainingViewModifiers),
+                shouldHideForBlockDisplay,
+                usesSizeDependentVariant
+            )
         }
 
         // VSS 1.0 §11 cross-statement context partitioning:
@@ -1347,13 +1359,19 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                     remainingViewModifiers: &remainingViewModifiers,
                     barrierReached: &statementBarrierReached,
                     shouldHideForBlockDisplay: &shouldHideForBlockDisplay,
+                    usesSizeDependentVariant: &usesSizeDependentVariant,
                     fontRegistry: fontRegistry
                 )
                 idx += 1
             }
         }
 
-        return (result, ModifierCollection(modifiers: remainingViewModifiers), shouldHideForBlockDisplay)
+        return (
+            result,
+            ModifierCollection(modifiers: remainingViewModifiers),
+            shouldHideForBlockDisplay,
+            usesSizeDependentVariant
+        )
     }
 
     @MainActor
@@ -1363,6 +1381,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
         remainingViewModifiers: inout [AnyRuntimeViewModifier],
         barrierReached: inout Bool,
         shouldHideForBlockDisplay: inout Bool,
+        usesSizeDependentVariant: inout Bool,
         fontRegistry: FyreFontRegistry?
     ) {
         if barrierReached {
@@ -1392,6 +1411,9 @@ public struct ParsedModifierCollection: @unchecked Sendable {
         } else if let textMod = modifier.textModifier, textMod.supportsDirectTextApplication {
             let outcome = textMod.textBody(content: result, fontRegistry: fontRegistry)
             result = outcome.text
+            if let variant = textMod.usesSizeDependentVariant {
+                usesSizeDependentVariant = variant
+            }
             if outcome.shouldHideForBlockDisplay {
                 shouldHideForBlockDisplay = true
             }

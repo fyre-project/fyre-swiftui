@@ -56,7 +56,7 @@ allowsWindowActivationEvents                  ios macos visionos
 alternatingRowBackgrounds                     macos
 anchorPreference                              ios macos tvos watchos visionos                 | takes code
 animation                                     ios macos tvos watchos visionos
-antialiased                                   ios macos tvos watchos visionos                 | not done yet (#132)
+antialiased                                   ios macos tvos watchos visionos
 aspectRatio                                   ios macos tvos watchos visionos
 aspectRatio3D                                 visionos:26                                     | not done yet (#74)
 assistiveAccessNavigationIcon                 ios:26 macos:26 tvos:26 watchos:26 visionos:26
@@ -221,7 +221,7 @@ inspector                                     ios macos
 inspectorColumnWidth                          ios macos
 interactionActivityTrackingTag                ios macos tvos watchos visionos
 interactiveDismissDisabled                    ios macos tvos watchos visionos
-interpolation                                 ios macos tvos watchos visionos                 | not done yet (#132)
+interpolation                                 ios macos tvos watchos visionos
 intersection                                  ios macos tvos watchos visionos
 invalidatableContent                          ios macos tvos watchos visionos
 italic                                        ios macos tvos watchos visionos
@@ -385,7 +385,7 @@ realityViewLayoutBehavior                     ios:26 macos:26 tvos:26 visionos:2
 redacted                                      ios macos tvos watchos visionos
 refreshable                                   ios macos tvos watchos visionos
 renameAction                                  ios macos tvos watchos visionos
-renderingMode                                 ios macos tvos watchos visionos                 | not done yet (#132)
+renderingMode                                 ios macos tvos watchos visionos
 reorderable                                   ios:27 macos:27 watchos:27 visionos:27          | not done yet (#74)
 reorderContainer                              ios:27 macos:27 watchos:27 visionos:27          | not done yet (#74)
 replaceDisabled                               ios macos:26 visionos
@@ -492,7 +492,7 @@ textRenderer                                  ios macos tvos watchos visionos   
 textScale                                     ios macos tvos watchos visionos
 textSelection                                 ios macos visionos
 textSelectionAffinity                         ios macos tvos watchos visionos
-textVariant                                   ios macos tvos watchos visionos                 | not done yet (#132)
+textVariant                                   ios macos tvos watchos visionos
 tint                                          ios macos tvos watchos visionos
 toggleStyle                                   ios macos tvos watchos visionos
 toolbar                                       ios macos tvos watchos visionos

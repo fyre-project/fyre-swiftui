@@ -627,11 +627,15 @@ extension FyreElementRegistry {
         registerTextModifier(MonospacedDigitModifier.self)
         registerTextModifier(MonospacedModifier.self)
         registerTextModifier(StrikethroughModifier.self)
+        registerTextModifier(TextVariantModifier.self)
         registerTextModifier(TrackingModifier.self)
         registerTextModifier(UnderlineModifier.self)
     }
 
     private func registerBuiltInImageModifiers() {
+        registerImageModifier(AntialiasedModifier.self)
+        registerImageModifier(InterpolationModifier.self)
+        registerImageModifier(RenderingModeModifier.self)
         registerImageModifier(ResizableModifier.self)
     }
 
