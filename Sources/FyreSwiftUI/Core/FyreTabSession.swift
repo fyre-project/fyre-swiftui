@@ -152,6 +152,22 @@ public final class FyreTabSession: Identifiable {
     /// Most recent programmatic scroll command (`scrollTo` / `scrollIntoView`).
     public private(set) var latestScrollCommand: FyreScrollCommand?
 
+    /// An address that a page wants to open outside of the app. The same one can come twice.
+    struct OutsideAddress: Equatable {
+        let id = UUID()
+        let url: URL
+    }
+
+    /// ``FyreView`` opens it and takes it away.
+    private(set) var outsideAddress: OutsideAddress?
+
+    /// The dialog of the client itself. The engine counts its own from 1.
+    private static let addressDialogID = UInt64.max
+
+    /// The address that the app or a link has opened last.
+    @ObservationIgnored
+    private var requestedURL: URL?
+
     /// Bounded FIFO queue of the scroll commands that no view has carried out yet. The view may still have to appear.
     public private(set) var scrollCommands: [FyreScrollCommand] = []
 
@@ -436,6 +452,7 @@ public final class FyreTabSession: Identifiable {
     /// persisted VML §3.3 `<head>` lifecycle templates for that origin.
     func setInitialOrigin(for url: URL?) {
         guard !isInvalidated else { return }
+        requestedURL = url
         if let origin = FyreLifecycleTemplateStore.originKey(for: url) {
             if activeOrigin != origin {
                 activeOrigin = origin
@@ -781,8 +798,61 @@ public final class FyreTabSession: Identifiable {
         lifecycleLock.withLock { $0.calls[call.id] = task }
     }
 
-    /// A page wants to open an address outside of the tab. Nothing does that yet.
-    func receiveOpenURL(_ request: FyreOpenURLRequest) {}
+    /// A script or a redirect wants to leave the tab, for another website or a new window.
+    func receiveOpenURL(_ request: FyreOpenURLRequest) {
+        guard !isInvalidated else { return }
+        let address = request.url.absoluteString
+        if !hasRenderedBody {
+            let message = "This page leads to another website: \(request.url.host() ?? address)"
+            receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? request.url, message: message)))
+        }
+        guard request.hasUserActivation else {
+            FyreDiagnostics.emit(
+                severity: .warning,
+                category: .navigation,
+                code: "FYRE-NAV-004",
+                message: "Did not open '\(address)', because the user has not tapped.",
+                hint: "If this site belongs to the app, add it to FyreEngine.additionalSites.",
+                address: request.url,
+                session: self
+            )
+            return
+        }
+        guard let url = FyreNode.sanitizedURL(from: address, context: .link) else {
+            FyreDiagnostics.emit(
+                severity: .warning,
+                category: .attribute,
+                code: "FYRE-ATTR-001",
+                message: "Did not open '\(address)'.",
+                hint: FyreNode.FyreURLContext.link.rule,
+                address: request.url,
+                session: self
+            )
+            return
+        }
+        guard request.target == .newWindow, engine.isOwnSite(address) else {
+            outsideAddress = OutsideAddress(url: url)
+            return
+        }
+        // An app with a single window shows the page in it.
+        if let openWindow = navigation.onWindowOpen { openWindow(url) } else { navigate(to: url) }
+    }
+
+    /// Returns the address that has to open outside of the app, but only once.
+    func takeOutsideAddress() -> URL? {
+        defer { outsideAddress = nil }
+        return outsideAddress?.url
+    }
+
+    /// Shows the user an address that the system cannot open.
+    func showAddress(_ url: URL) {
+        guard activeDialog?.id != Self.addressDialogID, !pendingDialogs.contains(where: { $0.id == Self.addressDialogID })
+        else {
+            return
+        }
+        let message = "You can open this address on another device:\n\(url.absoluteString)"
+        receiveDialog(FyreDialogRequest(id: Self.addressDialogID, tabID: id, kind: .alert(message: message)))
+    }
 
     /// The engine wants to know where the elements are. ``geometry`` always knows, because every element still
     /// reports each change.
@@ -1120,8 +1190,10 @@ public final class FyreTabSession: Identifiable {
 
     // MARK: - Navigation & Dialog Actions
 
-    /// Navigates this tab to `url`.
+    /// Navigates this tab to `url`. An address of another website opens in the browser.
     public func navigate(to url: URL) {
+        engine.addFirstSite(of: url)
+        requestedURL = url
         if !isInvalidated, !hasRenderedBody {
             if let origin = FyreLifecycleTemplateStore.originKey(for: url) {
                 if activeOrigin != origin {
@@ -1135,7 +1207,9 @@ public final class FyreTabSession: Identifiable {
         }
         let host = engine.host
         let tabID = id
+        let sitesAreKnown = engine.maintenanceTask
         enqueueOutbound {
+            await sitesAreKnown?.value
             await host.navigate(tabID: tabID, url: url)
         }
     }
@@ -1199,6 +1273,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Does not use the queue. The call at its front may be the tap whose script waits for this answer.
     private func sendDialogAnswer(_ response: FyreDialogResponse, to requestID: UInt64) {
+        guard requestID != Self.addressDialogID else { return }
         let host = engine.host
         dialogAnswers[requestID] = Task { [weak self] in
             await host.respondToDialog(requestID: requestID, response: response)
@@ -1701,7 +1776,7 @@ public final class FyreTabSession: Identifiable {
         outboundContinuation.yield(operation)
     }
 
-    private func reportDropped(from nodeID: FyreNodeID?) {
+    func reportDropped(from nodeID: FyreNodeID? = nil) {
         let node = nodeID.flatMap(store.node(for:))
         FyreDiagnostics.emit(
             severity: .warning,

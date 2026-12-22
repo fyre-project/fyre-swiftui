@@ -10,15 +10,12 @@ import CoreGraphics
 // MARK: - Deep Links & Universal Links
 
 /// Validation and URL-rewriting policy for incoming Universal Links and custom URL schemes.
+///
+/// Only an address of the app's own sites opens: the site of its first address, and ``FyreEngine/additionalSites``.
 public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     private static let forbiddenSchemes: Set<String> = [
         "javascript", "vbscript", "data", "file", "intent", "content", "blob", "about",
     ]
-
-    /// Allowed hosts for direct Universal Links (lowercased).
-    ///
-    /// When empty, any valid host is permitted.
-    public let allowedHosts: Set<String>
 
     /// Maps custom URL schemes (lowercased, e.g. `"fyreapp"`) to trusted web origins
     /// (e.g. `https://shop.example.com`), safely rewriting `fyreapp://products/42?tab=specs`
@@ -32,15 +29,9 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     private let transformToken: UUID?
 
     public init(
-        allowedHosts: Set<String> = [],
         customSchemeToOrigin: [String: URL] = [:],
         transform: (@Sendable (URL) -> URL?)? = nil
     ) {
-        self.allowedHosts = Set(
-            allowedHosts
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-                .filter { !$0.isEmpty }
-        )
         var normalizedOrigins: [String: URL] = [:]
         normalizedOrigins.reserveCapacity(customSchemeToOrigin.count)
         for (scheme, origin) in customSchemeToOrigin {
@@ -54,44 +45,39 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     }
 
     public static func == (lhs: FyreDeepLinkConfiguration, rhs: FyreDeepLinkConfiguration) -> Bool {
-        lhs.allowedHosts == rhs.allowedHosts
-            && lhs.customSchemeToOrigin == rhs.customSchemeToOrigin
+        lhs.customSchemeToOrigin == rhs.customSchemeToOrigin
             && lhs.transformToken == rhs.transformToken
     }
 
-    /// Validates and optionally rewrites `incomingURL`, returning `nil` if the URL is
-    /// rejected by scheme, host allowlist, path-traversal checks of a custom scheme, or ``transform``.
-    public func resolve(_ incomingURL: URL) -> URL? {
-        guard !FyreNode.containsURLInjectionBytes(incomingURL.absoluteString) else {
-            return nil
-        }
-        guard let components = URLComponents(url: incomingURL, resolvingAgainstBaseURL: true),
+    /// Validates and optionally rewrites `incomingURL`, returning `nil` if it leads to none of the own sites of
+    /// `engine`, or is rejected by the path-traversal checks of a custom scheme or by ``transform``.
+    @MainActor
+    public func resolve(_ incomingURL: URL, engine: FyreEngine) -> URL? {
+        guard !FyreNode.containsURLInjectionBytes(incomingURL.absoluteString),
+              let components = URLComponents(url: incomingURL, resolvingAgainstBaseURL: true),
               let scheme = components.scheme?.lowercased()
         else {
             return nil
         }
-
-        let resolved: URL?
-        if let origin = customSchemeToOrigin[scheme] {
-            resolved = rewriteCustomScheme(components, to: origin).flatMap(allowedURL)
-        } else {
-            resolved = allowedURL(incomingURL).flatMap { url in
-                allowedHosts.isEmpty || allowedHosts.contains(url.host() ?? "") ? url : nil
-            }
+        func ownURL(_ url: URL) -> URL? {
+            let address = url.absoluteString
+            return engine.isOwnSite(address) ? FyreNode.sanitizedURL(from: address, context: .navigation) : nil
         }
-        guard let transform else { return resolved }
-        return resolved.flatMap(transform).flatMap(allowedURL)
-    }
 
-    private func allowedURL(_ url: URL) -> URL? {
-        let address = url.absoluteString
-        return FyreNode.site(of: address) == nil ? nil : FyreNode.sanitizedURL(from: address, context: .navigation)
+        let url = if let origin = customSchemeToOrigin[scheme] {
+            rewriteCustomScheme(components, to: origin)
+        } else {
+            incomingURL
+        }
+        guard let resolved = url.flatMap(ownURL) else { return nil }
+        guard let transform else { return resolved }
+        return transform(resolved).flatMap(ownURL)
     }
 
     /// Resolves `incomingURL`, or reports `FYRE-NAV-003` with its scheme and host.
     @MainActor
-    func resolveOrReport(_ incomingURL: URL, session: FyreTabSession? = nil) -> URL? {
-        if let resolved = resolve(incomingURL) {
+    func resolveOrReport(_ incomingURL: URL, session: FyreTabSession) -> URL? {
+        if let resolved = resolve(incomingURL, engine: session.engine) {
             return resolved
         }
         FyreDiagnostics.emit(
@@ -99,7 +85,7 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
             category: .navigation,
             code: "FYRE-NAV-003",
             message: "Refused an address with scheme '\(incomingURL.scheme ?? "<none>")' and host '\(incomingURL.host() ?? "<none>")'",
-            hint: "The FyreDeepLinkConfiguration of the app decides which addresses may open.",
+            hint: "Only the app's own sites open. FyreEngine.additionalSites adds more of them.",
             address: incomingURL,
             session: session
         )
@@ -233,11 +219,6 @@ public struct FyreDeepLinkRouter: Sendable, Equatable {
         self.configuration = configuration
     }
 
-    /// Resolves `incomingURL` using ``configuration``.
-    public func resolve(_ incomingURL: URL) -> URL? {
-        configuration.resolve(incomingURL)
-    }
-
     /// Resolves `incomingURL` and navigates `session` if accepted, or reports `FYRE-NAV-003` if rejected.
     @MainActor
     @discardableResult
@@ -253,63 +234,16 @@ public struct FyreDeepLinkRouter: Sendable, Equatable {
     }
 }
 
-/// SwiftUI modifier wiring `.onOpenURL` through ``FyreDeepLinkConfiguration``.
-@MainActor
-struct FyreDeepLinkModifier: ViewModifier {
-    let configuration: FyreDeepLinkConfiguration
-    let onResolve: @MainActor (URL) -> Void
-
-    init(session: FyreTabSession, configuration: FyreDeepLinkConfiguration) {
-        self.configuration = configuration
-        self.onResolve = { resolvedURL in
-            FyreLoggers.navigation.debug(
-                "Navigating session \(session.id) to resolved deep link \(resolvedURL.schemeAndHost, privacy: .public)"
-            )
-            session.navigate(to: resolvedURL)
-        }
-    }
-
-    init(
-        configuration: FyreDeepLinkConfiguration,
-        onResolve: @escaping @MainActor (URL) -> Void
-    ) {
-        self.configuration = configuration
-        self.onResolve = onResolve
-    }
-
-    @discardableResult
-    func handleIncomingURL(_ url: URL) -> URL? {
-        guard let resolved = configuration.resolveOrReport(url) else {
-            return nil
-        }
-        onResolve(resolved)
-        return resolved
-    }
-
-    func body(content: Content) -> some View {
-        content.onOpenURL { incomingURL in
-            _ = handleIncomingURL(incomingURL)
-        }
-    }
-}
-
 extension View {
     /// Wires SwiftUI's `.onOpenURL` directly into `session.navigate(to:)` after validating
-    /// and rewriting incoming URLs through `configuration`.
+    /// and rewriting incoming URLs through `configuration`. A rejected deep link is reported as `FYRE-NAV-003`.
     public func fyreHandleDeepLinks(
         session: FyreTabSession,
         configuration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration()
     ) -> some View {
-        modifier(FyreDeepLinkModifier(session: session, configuration: configuration))
-    }
-
-    /// Wires SwiftUI's `.onOpenURL` through `configuration`, invoking `onResolve` for
-    /// accepted URLs and reporting rejected deep links as `FYRE-NAV-003`.
-    public func fyreHandleDeepLinks(
-        configuration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration(),
-        onResolve: @escaping @MainActor (URL) -> Void
-    ) -> some View {
-        modifier(FyreDeepLinkModifier(configuration: configuration, onResolve: onResolve))
+        onOpenURL { url in
+            FyreDeepLinkRouter(configuration: configuration).handle(url, session: session)
+        }
     }
 }
 

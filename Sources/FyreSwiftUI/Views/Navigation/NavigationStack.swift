@@ -585,6 +585,7 @@ struct FrozenNavigationSnapshotView: View {
         }
         .environment(\.fyreIsFrozenSnapshot, true)
         .environment(\.fyreContext, frozenContext)
+        .environment(\.openURL, OpenURLAction { _ in .discarded })
         .allowsHitTesting(false)
         .onDisappear {
             materializer.clear()

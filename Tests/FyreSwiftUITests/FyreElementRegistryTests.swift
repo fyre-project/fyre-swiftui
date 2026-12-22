@@ -505,7 +505,7 @@ struct FyreElementRegistryTests {
         registry.registerFunction("measure") { _ in 1 }
         registry.registerFunction("measure") { _ in 2 }
         let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
-        let session = try await engine.openTab()
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
 
         let call = FyreCall(id: 1, tabID: session.id, origin: "https://app.example", url: URL(string: "https://app.example/")!, target: "measure")
         #expect(await engine.response(to: call) == .value(json: "2"))

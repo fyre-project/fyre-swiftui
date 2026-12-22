@@ -63,26 +63,21 @@ struct PageCallTests {
         let (session, page) = try await openPage()
         for origin in ["https://app.example", "https://evil.example"] {
             for hasTapped in [true, false] {
-                let hasNeededTap = hasTapped || !call.needsTap
-                let isAllowed = origin == "https://app.example" && hasNeededTap
-                await withKnownIssue("Every site counts as the app's own (#22)") {
-                    FyreDiagnostics.resetDeduplication()
-                    var codes: [String] = []
-                    let observer = FyreDiagnostics.addObserver { codes.append($0.code) }
-                    defer { FyreDiagnostics.removeObserver(observer) }
+                let isAllowed = origin == "https://app.example" && (hasTapped || !call.needsTap)
+                FyreDiagnostics.resetDeduplication()
+                var codes: [String] = []
+                let observer = FyreDiagnostics.addObserver { codes.append($0.code) }
+                defer { FyreDiagnostics.removeObserver(observer) }
 
-                    let answer = await page.call(
-                        call.target,
-                        call.method,
-                        call.argument,
-                        origin: origin,
-                        hasUserActivation: hasTapped
-                    )
-                    #expect(Answer(answer) == (isAllowed ? call.answer : .error(.notAllowed)), "\(origin), tapped: \(hasTapped)")
-                    #expect(codes.contains("FYRE-CALL-001") == !isAllowed, "\(origin), tapped: \(hasTapped)")
-                } when: {
-                    origin == "https://evil.example" && hasNeededTap
-                }
+                let answer = await page.call(
+                    call.target,
+                    call.method,
+                    call.argument,
+                    origin: origin,
+                    hasUserActivation: hasTapped
+                )
+                #expect(Answer(answer) == (isAllowed ? call.answer : .error(.notAllowed)), "\(origin), tapped: \(hasTapped)")
+                #expect(codes.contains("FYRE-CALL-001") == !isAllowed, "\(origin), tapped: \(hasTapped)")
             }
         }
         await session.engine.shutdown()

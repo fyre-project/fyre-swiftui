@@ -284,6 +284,7 @@ public struct FyreView: View {
         }
         #endif
         .modifier(FyreDialogPresenter(session: session))
+        .modifier(FyreOutsideAddressModifier(session: session))
         .background {
             SwiftUI.Color.clear
                 .modifier(FyreFilePickerPresenter(coordinator: engine.filePickerCoordinator, tabID: session.id))
@@ -352,9 +353,9 @@ public struct FyreView: View {
             hasAppliedInitialURL = true
             lastAppliedInitialURL = url
             startupError = nil
-            if let deferredURL = pendingDeepLinkURL {
+            if let deferredURL = pendingDeepLinkURL, let deepLinkConfiguration {
                 pendingDeepLinkURL = nil
-                opened.navigate(to: deferredURL)
+                FyreDeepLinkRouter(configuration: deepLinkConfiguration).handle(deferredURL, session: opened)
             }
         } catch is CancellationError {
             return
@@ -567,11 +568,12 @@ private struct FyreOptionalDeepLinkModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if let configuration {
-            content.fyreHandleDeepLinks(configuration: configuration) { resolvedURL in
+            content.onOpenURL { url in
                 if let activeSession {
-                    activeSession.navigate(to: resolvedURL)
+                    FyreDeepLinkRouter(configuration: configuration).handle(url, session: activeSession)
                 } else {
-                    onDeferredURL(resolvedURL)
+                    // The own sites are known once the tab is open.
+                    onDeferredURL(url)
                 }
             }
         } else {
@@ -888,6 +890,42 @@ private struct FyreNavigationErrorOverlay: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether the system can open a website.
+    @Entry var fyreHasBrowser = {
+        #if os(tvOS) || os(watchOS)
+        false
+        #else
+        true
+        #endif
+    }()
+}
+
+/// Opens what does not belong into the app: with the `openURL` of the app around it, which is the system unless the app
+/// has set another one, or in an alert if the system has no browser.
+@MainActor
+private struct FyreOutsideAddressModifier: ViewModifier {
+    let session: FyreTabSession
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.fyreHasBrowser) private var hasBrowser
+
+    func body(content: Content) -> some View {
+        let action = hasBrowser ? openURL : OpenURLAction { url in
+            #if os(watchOS)
+            if url.scheme == "tel" { return .systemAction }
+            #endif
+            session.showAddress(url)
+            return .handled
+        }
+        content
+            .environment(\.openURL, action)
+            .onChange(of: session.outsideAddress) {
+                if let url = session.takeOutsideAddress() { action(url) }
+            }
+    }
+}
+
 /// A place where the dialogs of scripts can appear: the page, or a sheet, cover or popover above it.
 @MainActor
 @Observable
@@ -967,6 +1005,8 @@ struct FyreDialogPresenter: ViewModifier {
 
     private func dialogTitle(for request: FyreDialogRequest?) -> String {
         guard let request else { return "" }
+        // With several own sites, the user has to know which one asks.
+        if session.engine.sites.count > 1, let site = URL(string: request.origin)?.host() { return site }
         switch request.kind {
         case .alert:
             return "Alert"

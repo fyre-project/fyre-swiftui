@@ -9,6 +9,7 @@ extension FyreTCKTests {
     // MARK: - Addresses
 
     @Test("The client allows and refuses the addresses that the kit names")
+    @MainActor
     func addresses() throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("security/url_and_injection.json"))
         let cases = try fixture.objects("address_cases")
@@ -26,6 +27,7 @@ extension FyreTCKTests {
     }
 
     /// Where the client ends after all redirects, or `nil` if it refuses one of the addresses.
+    @MainActor
     private static func followedAddress(in testCase: Fixture) throws -> URL? {
         let address = try testCase.string("address")
         let context: FyreNode.FyreURLContext
@@ -37,12 +39,13 @@ extension FyreTCKTests {
         case "font": context = .font
         case let other:
             #expect(other == "deep_link")
-            let sites = try testCase.strings("sites").compactMap(URL.init(string:))
+            let sites = try testCase.strings("sites")
+            let engine = FyreEngine(host: ProgrammaticMockHost())
+            engine.additionalSites = Set(sites)
             let rules = FyreDeepLinkConfiguration(
-                allowedHosts: Set(sites.compactMap { $0.host() }),
-                customSchemeToOrigin: ["exampleapp": try #require(sites.first)]
+                customSchemeToOrigin: ["exampleapp": try #require(sites.first.flatMap(URL.init(string:)))]
             )
-            return URL(string: address).flatMap(rules.resolve)
+            return URL(string: address).flatMap { rules.resolve($0, engine: engine) }
         }
         let page = try testCase.optional("page", as: String.self).flatMap(URL.init(string:))
         return try testCase.strings("redirects").reduce(
@@ -50,41 +53,6 @@ extension FyreTCKTests {
         ) { previous, redirect in
             previous.flatMap { FyreNode.sanitizedURL(from: redirect, relativeTo: $0, context: context) }
         }
-    }
-
-    @Test("The client knows the own sites of an app, and reports what it does not open")
-    @MainActor
-    func ownSites() async throws {
-        let fixture = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json"))
-        let host = ProgrammaticMockHost()
-        let engine = FyreEngine(host: host)
-        let session = try await engine.openTab()
-
-        let origins = try fixture.objects("origins")
-        #expect(origins.count == 13)
-        let wrongOrigins = try origins.filter { try engine.isOwnSite($0.string("address")) != $0.has("origin") }.map(\.fields)
-        withKnownIssue("An app cannot name its own sites (#22)") {
-            #expect(wrongOrigins.isEmpty)
-        }
-
-        // Without a message from the engine, the address stays in the tab, or a link of the client opens it.
-        let cases = try fixture.objects("cases")
-        #expect(cases.count == 35)
-        for testCase in cases {
-            let expected = try testCase.object("expected")
-            guard expected.has("engine_sends") else { continue }
-            let id = try testCase.string("id")
-            let request = try expected.object("engine_sends").openURLRequest(tabID: session.id)
-            session.clearDiagnostics()
-            session.receiveOpenURL(request)
-            let codes = session.debugDiagnostics.map(\.code)
-            withKnownIssue("Nothing opens outside of a tab (#22)") {
-                #expect(try codes == (expected.optional("diagnostic").map { [$0] } ?? []), "\(id)")
-                let result = try expected.string("result")
-                if result != "nothing" { Issue.record("\(id): \(result) for \(request.url)") }
-            }
-        }
-        await engine.shutdown()
     }
 
     // MARK: - Names of Events

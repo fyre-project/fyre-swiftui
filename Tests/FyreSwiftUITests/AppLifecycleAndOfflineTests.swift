@@ -63,46 +63,47 @@ private final class MockReachabilityProvider: FyreReachabilityProviding, Sendabl
 struct AppLifecycleAndOfflineTests {
     // MARK: - 1. Deep Links & Universal Links
 
-    @Test("FyreDeepLinkConfiguration.resolve validates schemes, host allowlists, custom scheme rewriting, path traversal, and transforms")
+    @Test("FyreDeepLinkConfiguration.resolve validates schemes, own sites, custom scheme rewriting, path traversal, and transforms")
+    @MainActor
     func deepLinkConfigurationResolve() throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        engine.additionalSites = ["https://shop.example.com", "https://example.com", "http://localhost:4000"]
         let shopOrigin = try #require(URL(string: "https://shop.example.com"))
         let defaultConfig = FyreDeepLinkConfiguration()
 
-        // https is allowed, and http only for a server on this computer.
+        // Only the own sites are allowed.
         let httpsURL = try #require(URL(string: "https://example.com/items/7?sort=asc#top"))
         let localURL = try #require(URL(string: "http://localhost:4000/health"))
-        #expect(defaultConfig.resolve(httpsURL) == httpsURL)
-        #expect(defaultConfig.resolve(localURL) == localURL)
-        #expect(defaultConfig.resolve(try #require(URL(string: "http://example.com/health"))) == nil)
-        #expect(defaultConfig.resolve(try #require(URL(string: "http://192.168.0.10:4000/health"))) == nil)
+        #expect(defaultConfig.resolve(httpsURL, engine: engine) == httpsURL)
+        #expect(defaultConfig.resolve(localURL, engine: engine) == localURL)
+        #expect(defaultConfig.resolve(try #require(URL(string: "http://example.com/health")), engine: engine) == nil)
 
         // Dangerous and disallowed schemes are rejected.
-        #expect(defaultConfig.resolve(try #require(URL(string: "javascript:alert(1)"))) == nil)
-        #expect(defaultConfig.resolve(try #require(URL(string: "file:///etc/passwd"))) == nil)
-        #expect(defaultConfig.resolve(try #require(URL(string: "data:text/html,<script>alert(1)</script>"))) == nil)
-        #expect(defaultConfig.resolve(try #require(URL(string: "vbscript:msgbox(1)"))) == nil)
-        #expect(defaultConfig.resolve(try #require(URL(string: "https://"))) == nil)
+        #expect(defaultConfig.resolve(try #require(URL(string: "javascript:alert(1)")), engine: engine) == nil)
+        #expect(defaultConfig.resolve(try #require(URL(string: "file:///etc/passwd")), engine: engine) == nil)
+        #expect(defaultConfig.resolve(try #require(URL(string: "data:text/html,<script>alert(1)</script>")), engine: engine) == nil)
+        #expect(defaultConfig.resolve(try #require(URL(string: "vbscript:msgbox(1)")), engine: engine) == nil)
+        #expect(defaultConfig.resolve(try #require(URL(string: "https://")), engine: engine) == nil)
 
         // Custom scheme rewriting preserves path, query, and fragment safely.
         let rewriteConfig = FyreDeepLinkConfiguration(
-            allowedHosts: ["shop.example.com"],
             customSchemeToOrigin: ["fyreapp": shopOrigin]
         )
         let customDeepLink = try #require(URL(string: "fyreapp://products/42?tab=specs"))
         #expect(
-            rewriteConfig.resolve(customDeepLink)?.absoluteString
+            rewriteConfig.resolve(customDeepLink, engine: engine)?.absoluteString
                 == "https://shop.example.com/products/42?tab=specs"
         )
 
         let uppercaseCustom = try #require(URL(string: "FYREAPP://products/42?tab=specs#reviews"))
         #expect(
-            rewriteConfig.resolve(uppercaseCustom)?.absoluteString
+            rewriteConfig.resolve(uppercaseCustom, engine: engine)?.absoluteString
                 == "https://shop.example.com/products/42?tab=specs#reviews"
         )
 
         let tripleSlashCustom = try #require(URL(string: "fyreapp:///orders/99"))
         #expect(
-            rewriteConfig.resolve(tripleSlashCustom)?.absoluteString
+            rewriteConfig.resolve(tripleSlashCustom, engine: engine)?.absoluteString
                 == "https://shop.example.com/orders/99"
         )
 
@@ -112,7 +113,7 @@ struct AppLifecycleAndOfflineTests {
             customSchemeToOrigin: ["fyreapp": basePathOrigin]
         )
         #expect(
-            basePathConfig.resolve(try #require(URL(string: "fyreapp://orders/42")))?.absoluteString
+            basePathConfig.resolve(try #require(URL(string: "fyreapp://orders/42")), engine: engine)?.absoluteString
                 == "https://shop.example.com/store/orders/42"
         )
 
@@ -130,18 +131,25 @@ struct AppLifecycleAndOfflineTests {
         ]
         for raw in traversalCandidates {
             if let url = URL(string: raw) {
-                #expect(rewriteConfig.resolve(url) == nil, "Expected traversal candidate to be rejected: \(raw)")
+                #expect(rewriteConfig.resolve(url, engine: engine) == nil, "Expected traversal candidate to be rejected: \(raw)")
             }
         }
 
-        // Host allowlist filters direct Universal Links (case-insensitive).
+        // The own sites filter direct Universal Links (case-insensitive), and what a custom scheme or a transform gives.
         #expect(
-            rewriteConfig.resolve(try #require(URL(string: "https://SHOP.EXAMPLE.COM/cart")))?.absoluteString
+            rewriteConfig.resolve(try #require(URL(string: "https://SHOP.EXAMPLE.COM/cart")), engine: engine)?.absoluteString
                 == "https://shop.example.com/cart"
         )
         #expect(
-            rewriteConfig.resolve(try #require(URL(string: "https://evil.example.com/cart"))) == nil
+            rewriteConfig.resolve(try #require(URL(string: "https://evil.example.com/cart")), engine: engine) == nil
         )
+
+        let foreignConfig = FyreDeepLinkConfiguration(
+            customSchemeToOrigin: ["fyreapp": try #require(URL(string: "https://evil.example.com"))]
+        )
+        #expect(foreignConfig.resolve(customDeepLink, engine: engine) == nil)
+        let leavingConfig = FyreDeepLinkConfiguration { _ in URL(string: "https://evil.example.com/cart") }
+        #expect(leavingConfig.resolve(httpsURL, engine: engine) == nil)
 
         // Custom transform rewrites or rejects, and cannot produce an unsafe scheme.
         let transformConfig = FyreDeepLinkConfiguration(
@@ -159,18 +167,13 @@ struct AppLifecycleAndOfflineTests {
             }
         )
         #expect(
-            transformConfig.resolve(try #require(URL(string: "https://example.com/home")))?.absoluteString
+            transformConfig.resolve(try #require(URL(string: "https://example.com/home")), engine: engine)?.absoluteString
                 == "https://example.com/home?src=deeplink"
         )
-        #expect(transformConfig.resolve(try #require(URL(string: "https://example.com/blocked"))) == nil)
-        #expect(transformConfig.resolve(try #require(URL(string: "https://example.com/unsafe"))) == nil)
-        #expect(transformConfig.resolve(try #require(URL(string: "http://example.com/home"))) == nil)
+        #expect(transformConfig.resolve(try #require(URL(string: "https://example.com/blocked")), engine: engine) == nil)
+        #expect(transformConfig.resolve(try #require(URL(string: "https://example.com/unsafe")), engine: engine) == nil)
+        #expect(transformConfig.resolve(try #require(URL(string: "http://example.com/home")), engine: engine) == nil)
 
-        // Equatable semantics.
-        #expect(
-            FyreDeepLinkConfiguration(allowedHosts: ["Example.COM"])
-                == FyreDeepLinkConfiguration(allowedHosts: ["example.com"])
-        )
         #expect(transformConfig == transformConfig)
     }
 
@@ -179,7 +182,7 @@ struct AppLifecycleAndOfflineTests {
     func deepLinksNavigateLiveSession() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
-        let session = try await engine.openTab()
+        let session = try await engine.openTab(url: URL(string: "https://shop.example.com/"))
         defer {
             Task { @MainActor in
                 await engine.shutdown()
@@ -187,30 +190,25 @@ struct AppLifecycleAndOfflineTests {
         }
 
         let shopOrigin = try #require(URL(string: "https://shop.example.com"))
-        let config = FyreDeepLinkConfiguration(
-            allowedHosts: ["shop.example.com"],
-            customSchemeToOrigin: ["fyreapp": shopOrigin]
-        )
+        let config = FyreDeepLinkConfiguration(customSchemeToOrigin: ["fyreapp": shopOrigin])
 
         // Verify the ViewModifier wrapper compiles cleanly on SwiftUI View.
         let _ = FyreView(session: session)
             .fyreHandleDeepLinks(session: session, configuration: config)
         let _ = FyreView(session: session, deepLinkConfiguration: config)
 
-        // Drive the exact modifier handler backing `.fyreHandleDeepLinks(session:configuration:)`.
-        let modifier = FyreDeepLinkModifier(session: session, configuration: config)
+        let router = FyreDeepLinkRouter(configuration: config)
 
         let rejectedJS = try #require(URL(string: "javascript:alert(1)"))
         let rejectedHost = try #require(URL(string: "https://evil.example.com/orders"))
-        #expect(modifier.handleIncomingURL(rejectedJS) == nil)
-        #expect(modifier.handleIncomingURL(rejectedHost) == nil)
+        #expect(router.handle(rejectedJS, session: session) == nil)
+        #expect(router.handle(rejectedHost, session: session) == nil)
 
         let incomingCustom = try #require(URL(string: "fyreapp://products/42?tab=specs"))
         let expectedResolved = try #require(URL(string: "https://shop.example.com/products/42?tab=specs"))
-        let resolved = modifier.handleIncomingURL(incomingCustom)
+        let resolved = router.handle(incomingCustom, session: session)
         #expect(resolved == expectedResolved)
 
-        let router = FyreDeepLinkRouter(configuration: config)
         let universalLink = try #require(URL(string: "https://shop.example.com/checkout"))
         #expect(router.handle(universalLink, session: session) == universalLink)
 
@@ -262,15 +260,13 @@ struct AppLifecycleAndOfflineTests {
     @MainActor
     func refusedDeepLinkIsReported() async throws {
         let engine = FyreEngine(host: ProgrammaticMockHost())
-        let session = try await engine.openTab()
-        let rules = FyreDeepLinkConfiguration(allowedHosts: ["app.example"])
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         let refused = try #require(URL(string: "https://other.example/reset?token=abc#access_token=def"))
 
         let events = await captureDiagnostics {
-            FyreDeepLinkModifier(session: session, configuration: rules).handleIncomingURL(refused)
-            FyreDeepLinkRouter(configuration: rules).handle(refused, session: session)
+            FyreDeepLinkRouter().handle(refused, session: session)
         }
-        #expect(events.map(\.code) == ["FYRE-NAV-003", "FYRE-NAV-003"])
+        #expect(events.map(\.code) == ["FYRE-NAV-003"])
         for event in events {
             #expect(event.message.contains("other.example"))
             #expect(!event.message.contains("reset"))
@@ -412,6 +408,7 @@ struct AppLifecycleAndOfflineTests {
     func stateRestorationRelaunchBehavior() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
+        engine.additionalSites = ["https://app.example.com"]
 
         // Session 1: navigate to /orders/42 with scrolled ScrollView, then capture encoded state.
         let session1 = try await engine.openTab()
@@ -551,7 +548,7 @@ struct AppLifecycleAndOfflineTests {
     }
 
     @Test(
-        "A saved session and Handoff open no address that the deep-link rules of the app refuse",
+        "A saved session and Handoff open no address of another site",
         arguments: [
             "https://other.example/login",
             "intent://app.example/scan",
@@ -564,20 +561,19 @@ struct AppLifecycleAndOfflineTests {
     func refusedAddressIsNotRestored(address: String) async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
-        let session = try await engine.openTab()
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         let restorer = FyreSessionStateRestorer()
-        let rules = FyreDeepLinkConfiguration(allowedHosts: ["app.example"])
         let saved = savedSession(at: address)
         let activity = NSUserActivity(activityType: "dev.fyre.test.browse")
         activity.addUserInfoEntries(from: [FyreRestorableSessionState.userActivityStateKey: saved])
 
         let restoring = await captureDiagnostics {
-            restorer.restoreIfNeeded(into: session, from: saved, deepLinkConfiguration: rules)
+            restorer.restoreIfNeeded(into: session, from: saved)
         }
         #expect(restoring.map(\.code) == ["FYRE-NAV-003"])
 
         let continuing = await captureDiagnostics {
-            restorer.continueUserActivity(activity, into: session, deepLinkConfiguration: rules)
+            restorer.continueUserActivity(activity, into: session)
         }
         #expect(continuing.map(\.code) == ["FYRE-NAV-003"])
 
@@ -594,7 +590,7 @@ struct AppLifecycleAndOfflineTests {
     func restoredAddressIsResolved() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
-        let session = try await engine.openTab()
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         let restorer = FyreSessionStateRestorer()
         let old = try #require(URL(string: "https://app.example/old"))
         let new = try #require(URL(string: "https://app.example/new"))

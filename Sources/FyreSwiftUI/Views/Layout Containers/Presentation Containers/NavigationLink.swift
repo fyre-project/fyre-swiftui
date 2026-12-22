@@ -9,7 +9,8 @@ import SwiftUI
 /// A control users can tap to navigate within a `NavigationStack` or trigger engine URL navigation.
 ///
 /// Supports three modes:
-/// 1. URL-driven navigation via `destination="/path"` (or full URL), calling `session.navigate(to:)`.
+/// 1. URL-driven navigation via `destination="/path"` (or full URL). The app's own sites open in the tab, and every
+///    other website in the browser.
 /// 2. Value-based navigation via `value="..."`, pairing with `.navigationDestination(for:)`.
 /// 3. Declarative client-only navigation via `<... template="destination">` and `<... template="label">` / children.
 struct NavigationLink: View {
@@ -20,6 +21,7 @@ struct NavigationLink: View {
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreInsideCoordinatedNavigationStack) private var insideCoordinatedNavigationStack
+    @Environment(\.openURL) private var openURL
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
@@ -45,13 +47,7 @@ struct NavigationLink: View {
         if let targetURL = node.safeURL(for: "destination", relativeTo: pageURL, context: .navigation, session: activeSession) {
             SwiftUI.Button {
                 guard !node.isDisabled else { return }
-                FyreControlHelpers.navigate(
-                    node,
-                    to: targetURL,
-                    session: session,
-                    fyreContext: fyreContext,
-                    isFrozenSnapshot: isFrozenSnapshot
-                )
+                follow(targetURL)
             } label: {
                 labelView
             }
@@ -64,13 +60,7 @@ struct NavigationLink: View {
                     if (trimmed.hasPrefix("/") || lower.hasPrefix("http://") || lower.hasPrefix("https://")),
                        let targetURL = FyreNode.sanitizedURL(from: trimmed, relativeTo: pageURL, context: .navigation)
                     {
-                        FyreControlHelpers.navigate(
-                            node,
-                            to: targetURL,
-                            session: session,
-                            fyreContext: fyreContext,
-                            isFrozenSnapshot: isFrozenSnapshot
-                        )
+                        follow(targetURL)
                     } else {
                         FyreControlHelpers.activate(
                             node,
@@ -109,6 +99,21 @@ struct NavigationLink: View {
         } else {
             labelView
         }
+    }
+
+    /// Another website opens in the browser, where the user sees its address.
+    private func follow(_ url: URL) {
+        if let engine = activeSession?.engine, !engine.isOwnSite(url.absoluteString) {
+            openURL(url)
+            return
+        }
+        FyreControlHelpers.navigate(
+            node,
+            to: url,
+            session: session,
+            fyreContext: fyreContext,
+            isFrozenSnapshot: isFrozenSnapshot
+        )
     }
 
     @ViewBuilder

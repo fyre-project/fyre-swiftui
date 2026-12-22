@@ -97,8 +97,9 @@ public final class FyreEngine {
     @ObservationIgnored
     private var shutdownTaskID: UInt64 = 0
 
+    /// The last call to the host that belongs to no tab. The calls run one after the other.
     @ObservationIgnored
-    private var maintenanceTask: Task<Void, Never>?
+    private(set) var maintenanceTask: Task<Void, Never>?
 
     @ObservationIgnored
     private var shutdownEpoch: UInt64 = 0
@@ -274,6 +275,7 @@ public final class FyreEngine {
                 self?.handleMemoryPressure(level)
             }
             self.isStarted = true
+            self.sendSites()
             self.sendClientProfile()
             self.sendChangedCapabilities()
         }
@@ -290,12 +292,13 @@ public final class FyreEngine {
     /// Opens a new tab on the host and creates a corresponding ``FyreTabSession``.
     ///
     /// Waits for any active ``shutdown()`` to finish, automatically calls ``start()``
-    /// if the engine has not yet been started, tells the host the client profile together
-    /// with the address of the page, buffers and drains events emitted during
+    /// if the engine has not yet been started, tells the host the own sites and the client profile
+    /// before the address of the page, buffers and drains events emitted during
     /// `host.createTab`, and cleans up (including dismissing buffered dialogs and closing
     /// the host tab in an uncancelled task) if cancelled or racing with ``shutdown()``.
     public func openTab(url: URL? = nil) async throws -> FyreTabSession {
         pruneDeadSessions()
+        if let url { addFirstSite(of: url) }
 
         while let activeShutdown = shutdownTask {
             await activeShutdown.value
@@ -953,9 +956,67 @@ public final class FyreEngine {
 
     // MARK: - Own Sites
 
-    /// Whether a page of this site belongs to the app. Every site does, because an app cannot name its own yet.
-    func isOwnSite(_ origin: String) -> Bool {
-        true
+    /// The sites that belong to the app besides the one of the first address that it opens, such as
+    /// `["https://shop.example"]`.
+    ///
+    /// The app shows only its own sites, and only they can call it. Every other website opens in the browser of the
+    /// system. A site needs `https`. `http` counts for a server on this computer, such as `http://localhost:4000`.
+    ///
+    /// If the app can start with any of its sites, for example in a restored window, name all of them.
+    @ObservationIgnored
+    public var additionalSites: Set<String> = [] {
+        didSet {
+            if additionalSites != oldValue { updateSites() }
+        }
+    }
+
+    /// All own sites, in the form `https://app.example`.
+    @ObservationIgnored
+    private(set) var sites: Set<String> = []
+
+    @ObservationIgnored
+    private var firstSite: String?
+
+    /// Makes the site of the first address that the app opens an own one. Later addresses change nothing.
+    func addFirstSite(of url: URL) {
+        // A path alone has no site.
+        guard firstSite == nil, url.scheme != nil, url.absoluteString != "about:blank" else { return }
+        firstSite = site(of: url.absoluteString)
+        updateSites()
+    }
+
+    private func updateSites() {
+        sites = Set(additionalSites.compactMap(site(of:)))
+        if let firstSite { sites.insert(firstSite) }
+        sendSites()
+    }
+
+    private func site(of address: String) -> String? {
+        if let site = FyreNode.site(of: address) { return site }
+        FyreDiagnostics.emit(
+            severity: .error,
+            category: .navigation,
+            code: "FYRE-NAV-004",
+            message: "'\(address)' cannot be one of the app's own sites.",
+            hint: "Write it like https://app.example. Only localhost, 127.0.0.1 and [::1] can use http.",
+            dedupeKey: "site:\(address)"
+        )
+        return nil
+    }
+
+    /// Does nothing until the host runs. ``start()`` sends what was set before.
+    private func sendSites() {
+        guard isStarted else { return }
+        let host = self.host
+        let sites = sites.sorted()
+        enqueueHostMaintenance {
+            await host.setSites(sites)
+        }
+    }
+
+    /// Whether the page at this address belongs to the app.
+    func isOwnSite(_ address: String) -> Bool {
+        FyreNode.site(of: address).map(sites.contains) == true
     }
 
     // MARK: - Calls From a Page to the App
