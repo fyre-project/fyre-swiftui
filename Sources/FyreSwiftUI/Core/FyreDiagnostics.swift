@@ -203,6 +203,7 @@ public enum FyreDiagnostics {
         deferSessionRecord: Bool = false
     ) {
         guard severity >= minimumSeverity else { return }
+        let session = session?.tabShowingScreen ?? session
 
         if let dedupeKey {
             let scopedKey = session.map { "tab:\($0.id):\(dedupeKey)" } ?? dedupeKey

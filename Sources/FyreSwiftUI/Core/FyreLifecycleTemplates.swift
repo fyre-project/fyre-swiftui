@@ -1081,49 +1081,50 @@ extension EnvironmentValues {
     }
 }
 
-/// Renders a VML §3.3 `<head>` lifecycle template inside an isolated ``FyreNodeStore``
-/// without mutating or polluting the active tab session's live DOM tree or geometry snapshot.
+/// Renders a VML §3.3 `<head>` lifecycle template in a session of its own, so nothing on it can reach
+/// the elements of the live page.
 @MainActor
 public struct FyreLifecycleTemplateView: View {
-    /// Non-observable cache box that owns the isolated ``FyreNodeStore`` and rebuilds it
-    /// strictly when `template` or `context` changes, avoiding allocations on repeated `body` passes
-    /// and guaranteeing an immediately materialized root on Frame 0.
+    /// Non-observable cache box that owns the isolated session and rebuilds it strictly when what it
+    /// was made from changes, avoiding allocations on repeated `body` passes and guaranteeing an
+    /// immediately materialized root on Frame 0.
     @MainActor
     private final class TemplateMaterializer {
-        private let store = FyreNodeStore(geometry: nil)
+        private var cachedScreen: FyreTabSession?
         private var cachedTemplate: FyreLifecycleTemplate?
         private var cachedContext: FyreLifecycleRenderContext?
-        private var commitSequence: UInt64 = 0
 
-        func rootNode(
+        func screen(
             for template: FyreLifecycleTemplate,
-            context: FyreLifecycleRenderContext
-        ) -> FyreNode? {
-            if let existingRoot = store.root,
+            context: FyreLifecycleRenderContext,
+            engine: FyreEngine,
+            tab: FyreTabSession?
+        ) -> FyreTabSession {
+            if let cachedScreen,
+               cachedScreen.engine === engine,
+               cachedScreen.tabShowingScreen === tab,
                cachedTemplate == template,
                cachedContext == context
             {
-                return existingRoot
+                return cachedScreen
             }
 
             let contextualSubtree = FyreLifecycleTemplateView.contextualSubtree(
                 for: template,
                 context: context
             )
-            commitSequence &+= 1
-            if commitSequence == 0 {
-                commitSequence = 1
-            }
-            _ = store.apply(
+            let screen = FyreTabSession(lifecycleScreenOf: engine, shownIn: tab)
+            screen.store.apply(
                 RenderCommit(
-                    tabID: 0,
-                    sequence: commitSequence,
+                    tabID: screen.id,
+                    sequence: 1,
                     ops: [.resetDocument(root: contextualSubtree)]
                 )
             )
+            cachedScreen = screen
             cachedTemplate = template
             cachedContext = context
-            return store.root
+            return screen
         }
     }
 
@@ -1154,16 +1155,19 @@ public struct FyreLifecycleTemplateView: View {
 
     public var body: some View {
         let isFullScreen = !hasRenderedBody || template.presentation == .replace
-        if let root = materializer.rootNode(for: template, context: context) {
+        let screen = materializer.screen(for: template, context: context, engine: engine, tab: session)
+        if let root = screen.store.root {
             if isFullScreen {
                 applyEnvironment(
-                    NodeView(node: root)
+                    of: screen,
+                    to: NodeView(node: root)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.background)
                 )
             } else {
                 applyEnvironment(
-                    SwiftUI.VStack(spacing: 0) {
+                    of: screen,
+                    to: SwiftUI.VStack(spacing: 0) {
                         NodeView(node: root)
                             .padding(.horizontal, 14)
                             .padding(.top, 10)
@@ -1174,25 +1178,14 @@ public struct FyreLifecycleTemplateView: View {
         }
     }
 
-    @ViewBuilder
-    private func applyEnvironment<Content: View>(_ content: Content) -> some View {
-        let base = content
+    private func applyEnvironment<Content: View>(of screen: FyreTabSession, to content: Content) -> some View {
+        content
+            .environment(screen)
             .environment(engine)
             .environment(engine.modifierParser)
-            .environment(
-                \.fyreContext,
-                FyreRenderContext(
-                    session: session,
-                    engine: engine,
-                    modifierParser: engine.modifierParser
-                )
-            )
+            .environment(\.fyreContext, FyreRenderContext(session: screen))
+            .environment(\.fyreAccessibilityFocus, nil)
             .environment(\.fyreLifecycleActionHandler, onAction)
-        if let session {
-            base.environment(session)
-        } else {
-            base
-        }
     }
 
     /// Iteratively clones `template.subtree` with fresh unique node IDs, injecting

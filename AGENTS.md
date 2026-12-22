@@ -279,5 +279,5 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 - `FYRE-MOD-001`..`004`: Unknown modifier, invalid argument, context ordering violation, or syntax/budget error.
 - `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds).
 - `FYRE-VIEW-001`: Throwing view builder isolated with children fallback.
-- `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization or stale node activation.
+- `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization / input from a stale node, or from an offline, loading or error screen.
 - `FYRE-NAV-003`: Navigation route failure surfaced via a non-blocking banner with Retry/Dismiss.

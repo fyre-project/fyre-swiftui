@@ -241,6 +241,14 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var mountedModalCounts: [String: Int] = [:]
 
+    /// Whether this session belongs to an offline, loading or error screen instead of a tab.
+    @ObservationIgnored
+    private var isLifecycleScreen: Bool = false
+
+    /// The tab that shows this offline, loading or error screen, if there is one yet.
+    @ObservationIgnored
+    private(set) weak var tabShowingScreen: FyreTabSession?
+
     private var isMountedInFyreView: Bool {
         fyreViewMountCount > 0
     }
@@ -281,6 +289,17 @@ public final class FyreTabSession: Identifiable {
         self.navigation.onUserDismissFullScreenCover = { [weak self] in
             self?.goBack()
         }
+    }
+
+    /// Creates the session of an offline, loading or error screen.
+    ///
+    /// Its elements are numbered on their own, so the same numbers mean other elements in the tab. That is why this
+    /// session has elements of its own and is closed from the start: nothing on the screen can reach the engine.
+    convenience init(lifecycleScreenOf engine: FyreEngine, shownIn tab: FyreTabSession?) {
+        self.init(id: 0, engine: engine)
+        isLifecycleScreen = true
+        tabShowingScreen = tab
+        invalidate()
     }
 
     deinit {
@@ -1705,16 +1724,51 @@ public final class FyreTabSession: Identifiable {
 
     // MARK: - Private Serialized Outbound FIFO Pump
 
-    private func enqueueOutbound(_ operation: @escaping @Sendable () async -> Void) {
-        guard !isInvalidated else { return }
+    private func enqueueOutbound(
+        from nodeID: FyreNodeID? = nil,
+        _ operation: @escaping @Sendable () async -> Void
+    ) {
+        guard !isInvalidated else {
+            if isLifecycleScreen { reportDropped(from: nodeID) }
+            return
+        }
         outboundContinuation.yield(operation)
+    }
+
+    private func reportDropped(from nodeID: FyreNodeID?) {
+        let node = nodeID.flatMap(store.node(for:))
+        FyreDiagnostics.emit(
+            severity: .warning,
+            category: .event,
+            code: "FYRE-EVT-002",
+            message: "This does nothing, because an offline, loading or error screen is not connected to the page.",
+            hint: "On such a screen, only a <Button> with the action \"retry\", \"reload\" or \"back\" works.",
+            node: node,
+            session: self,
+            dedupeKey: node.map { "lifecycle-screen:\($0.instanceID)" }
+        )
     }
 
     private func dispatchInput(_ event: FyreInputEvent) {
         let host = engine.host
         let tabID = id
-        enqueueOutbound {
+        enqueueOutbound(from: event.nodeID) {
             await host.dispatchInput(tabID: tabID, event: event)
+        }
+    }
+}
+
+private extension FyreInputEvent {
+    var nodeID: FyreNodeID? {
+        switch self {
+        case let .activate(nodeID),
+             let .editControl(nodeID, _, _),
+             let .ime(nodeID, _, _),
+             let .hover(nodeID, _),
+             let .customEvent(nodeID, _, _):
+            nodeID
+        case let .key(nodeID, _, _, _, _), let .focus(nodeID):
+            nodeID
         }
     }
 }
