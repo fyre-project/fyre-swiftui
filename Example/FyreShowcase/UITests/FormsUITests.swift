@@ -29,6 +29,20 @@ final class FormsUITests: ShowcaseUITestCase {
         expectField(field, and: "Display Name", toShow: "Fyre 77SwiftUI 20", in: app)
     }
 
+    func testTwoBackspacesAtOnce() {
+        let app = open("/forms")
+        let field = app.textFields.firstMatch
+        focusAtEnd(field)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
+
+        // A plain SwiftUI text field in the same app takes both.
+        let sometimes = XCTExpectedFailure.Options()
+        sometimes.isStrict = false
+        XCTExpectFailure("The second of two Backspaces at once is often lost", options: sometimes) {
+            expectField(field, and: "Display Name", toShow: "Fyre Swift", in: app)
+        }
+    }
+
     func testTypingInTheSecureField() {
         let app = open("/forms")
         let field = app.secureTextFields.firstMatch
@@ -71,7 +85,7 @@ final class FormsUITests: ShowcaseUITestCase {
     }
 
     /// Types one key and waits for the field to change before the next. Of keys that follow each
-    /// other at once, one is sometimes lost.
+    /// other at once, one can be lost: see `testTwoBackspacesAtOnce`.
     private func type(_ keys: String, into field: XCUIElement) {
         for key in keys {
             let before = field.text ?? ""
