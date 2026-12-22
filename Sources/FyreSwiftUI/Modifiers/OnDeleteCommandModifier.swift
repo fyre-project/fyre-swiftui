@@ -47,7 +47,7 @@ private struct OnDeleteCommandModifierBody<Content: View>: View {
 
         content.onDeleteCommand {
             guard !frozen, let activeNode, let activeSession else { return }
-            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}")
+            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}", isFromUser: true)
         }
     }
 }

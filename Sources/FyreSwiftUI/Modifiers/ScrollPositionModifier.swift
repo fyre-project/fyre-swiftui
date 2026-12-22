@@ -70,12 +70,12 @@ private struct ScrollPositionModifierBody: View {
             case .idOnly(let id):
                 let binding = frozen
                     ? Binding<String?>(get: { activeNode.attributeValue(for: id.attributeName) }, set: { _ in })
-                    : id.changeBinding(node: activeNode, session: activeSession)
+                    : id.changeBinding(node: activeNode, session: activeSession, isFromUser: false)
                 content.scrollPosition(id: binding)
             case .idAnchor(let id, let anchor):
                 let binding = frozen
                     ? Binding<String?>(get: { activeNode.attributeValue(for: id.attributeName) }, set: { _ in })
-                    : id.changeBinding(node: activeNode, session: activeSession)
+                    : id.changeBinding(node: activeNode, session: activeSession, isFromUser: false)
                 content.scrollPosition(id: binding, anchor: anchor)
             }
         } else {

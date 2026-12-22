@@ -54,7 +54,8 @@ private struct AccessibilityZoomActionBody<Content: View>: View {
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: eventName,
-                detailJSON: "\"\(directionValue)\""
+                detailJSON: "\"\(directionValue)\"",
+                isFromUser: true
             )
         }
     }

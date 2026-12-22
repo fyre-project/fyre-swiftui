@@ -652,6 +652,8 @@ public final class FyreNodeStore {
             next = node.controlState
         }
         if node.controlState != next {
+            // A text that the page sets by itself is not one that the user has changed.
+            if revision == 0 { node.textBeforeEdit = nil }
             node.controlState = next
         }
         node.bumpServerControlSyncRevision()

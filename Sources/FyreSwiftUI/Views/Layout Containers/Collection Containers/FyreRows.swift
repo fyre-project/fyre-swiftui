@@ -209,6 +209,7 @@ struct FyreRows: View {
             parent,
             name: eventName,
             detail: detail,
+            isFromUser: true,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot

@@ -64,7 +64,8 @@ private struct OnTapGestureModifierBody<Content: View>: View {
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: eventName,
-                detail: ["count": count]
+                detail: ["count": count],
+                isFromUser: true
             )
         }
     }

@@ -186,7 +186,8 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                 session.dispatchCustomEvent(
                     node.id,
                     name: "change",
-                    detailJSON: detailJSON
+                    detailJSON: detailJSON,
+                    isFromUser: true
                 )
             }
         )

@@ -73,6 +73,7 @@ struct SignInWithAppleButtonView: View {
             node,
             name: name,
             detail: detail,
+            isFromUser: false,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot

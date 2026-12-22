@@ -69,7 +69,8 @@ private struct DropDestinationModifierBody<Content: View>: View {
                 detail: [
                     "items": items,
                     "location": ["x": x, "y": y]
-                ]
+                ],
+                isFromUser: true
             )
             return true
         } isTargeted: { targeted in

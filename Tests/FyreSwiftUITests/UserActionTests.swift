@@ -1,0 +1,490 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+import FyreBridge
+@testable import FyreSwiftUI
+import FyreTestSupport
+
+/// The table "What Each User Action Sends" of the client spec, done on the real controls.
+@MainActor
+@Suite("What each user action sends", .oneAtATime)
+struct UserActionTests {
+
+    // MARK: Buttons
+
+    @Test("A click, a shortcut and VoiceOver activate a button", arguments: ["click", "shortcut", "VoiceOver"])
+    func activatesButton(way: String) async throws {
+        let page = try await Page(element("Button", style: "keyboardShortcut(.defaultAction)", text: "Go"))
+        switch way {
+        case "click": try await page.click()
+        case "shortcut": page.window.press(.return)
+        default:
+            let button = page.window.accessibilityElements.flatMap(\.all).first { $0.role == "AXButton" }
+            #expect(try #require(button).press())
+        }
+        #expect(await page.messages(until: ["activate"]) == ["activate"])
+        await page.close()
+    }
+
+    // MARK: Text
+
+    @Test("Leaving a field whose text has changed ends the edit", arguments: ["TextField", "SecureField", "TextEditor"])
+    func leavesAfterTyping(control: String) async throws {
+        let page = try await Page(element(control))
+        await page.focus()
+        await page.type("ab")
+        page.leave()
+        let expected = ["focus 10", "a", "ab", "ab final", "blur"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
+    @Test("Leaving a field whose text is the same ends no edit", arguments: ["TextField", "SecureField", "TextEditor"])
+    func leavesUnchanged(control: String) async throws {
+        let page = try await Page(element(control))
+        await page.focus()
+        page.leave()
+        #expect(await page.messages(until: ["focus 10", "blur"]) == ["focus 10", "blur"])
+
+        await page.focus()
+        await page.type("a")
+        await page.press(.delete)
+        page.leave()
+        let expected = ["focus 10", "blur", "focus 10", "a", "", "blur"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
+    @Test("Return ends the edit and submits", arguments: ["TextField", "SecureField"])
+    func submits(control: String) async throws {
+        let page = try await Page(element(control))
+        await page.focus()
+        await page.type("a")
+        await page.press(.return)
+        let expected = ["focus 10", "a", "a final", "submit 10 user"]
+        #expect(await page.messages(until: expected) == expected)
+
+        // The text has not changed since, so there is nothing more to end.
+        await page.press(.return)
+        page.leave()
+        let all = expected + ["submit 10 user", "blur"]
+        #expect(await page.messages(until: all) == all)
+        await page.close()
+    }
+
+    @Test(
+        "With `onSubmit`, the page hears one `submit`",
+        arguments: ["TextField", "SecureField"],
+        [10, 2] as [FyreNodeID]
+    )
+    func submitsOnceWithModifier(control: String, listener: FyreNodeID) async throws {
+        let style = "onSubmit()"
+        let page = try await Page(
+            element(control, style: listener == Page.controlID ? style : ""),
+            rootStyle: listener == Page.rootID ? style : ""
+        )
+        await page.focus()
+        await page.type("a")
+        await page.press(.return)
+        let expected = ["focus 10", "a", "a final", "submit 10 user"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
+    @Test("`onSubmit` with a name hears its own event after the submit")
+    func submitsWithNamedModifier() async throws {
+        let page = try await Page(element("TextField"), rootStyle: "onSubmit(action: saved)")
+        await page.focus()
+        await page.type("a")
+        await page.press(.return)
+        let expected = ["focus 10", "a", "a final", "submit 10 user", "saved 2 user"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
+    @Test("A field with a format ends its edit on Return")
+    func submitsNumber() async throws {
+        let page = try await Page(element("TextField", attributes: ["format": "number"]))
+        await page.focus()
+        await page.type("12")
+        await page.press(.return)
+        page.leave()
+        let expected = ["focus 10", "1", "12", "12 final", "submit 10 user", "blur"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
+    @Test("The edit of one field ends before the next one has the focus")
+    func movesBetweenFields() async throws {
+        let page = try await Page(element("TextField"), element("TextField", id: 11))
+        await page.focus()
+        await page.type("a")
+        #expect(await page.window.click(11, in: page.session))
+        let expected = ["focus 10", "a", "a final", "focus 11"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
+    @Test("A text that the page sets by itself is not the user's to end")
+    func leavesPageText() async throws {
+        let page = try await Page(element("TextField"))
+        await page.focus()
+        await page.type("a")
+        page.host.emitOps(tabID: page.session.id, ops: [
+            .setControlState(nodeID: Page.controlID, state: .text(value: "page"), acknowledgedEditRevision: 0)
+        ])
+        await page.settle()
+        page.leave()
+        let expected = ["focus 10", "a", "blur"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
+    // MARK: Other controls
+
+    @Test("A slider ends its edit when the thumb is let go")
+    func movesSlider() async throws {
+        let page = try await Page(element("Slider", attributes: ["in": "0...100", "value": "0"], style: "frame(width: 200)"))
+        try await page.drag(from: 0.02, to: [0.5, 1])
+        let messages = await page.messages { $0.contains { $0.hasSuffix("final") } }
+            .filter { !$0.hasPrefix("editingChanged") }
+        #expect(messages.count >= 2, "\(messages)")
+        #expect(messages.filter { $0.hasSuffix("final") } == ["100.0 final"], "\(messages)")
+        #expect(messages.last == "100.0 final", "\(messages)")
+        await page.close()
+    }
+
+    @Test("A slider that is let go where it was ends no edit")
+    func holdsSlider() async throws {
+        let page = try await Page(element("Slider", attributes: ["in": "0...100", "value": "50"], style: "frame(width: 200)"))
+        try await page.drag(from: 0.5, to: [0.5])
+        let messages = await page.messages { $0.contains("editingChanged 10 user") }
+        #expect(!messages.contains { $0.hasSuffix("final") }, "\(messages)")
+        await page.close()
+    }
+
+    @Test("A toggle ends its edit at once")
+    func switchesToggle() async throws {
+        let page = try await Page(element("Toggle", text: "On"))
+        let box = page.window.accessibilityElements.flatMap(\.all).first { $0.role == "AXCheckBox" }
+        #expect(try #require(box).press())
+        #expect(await page.messages(until: ["true final"]) == ["true final"])
+        await page.close()
+    }
+
+    @Test("A stepper ends its edit at once")
+    func stepsStepper() async throws {
+        let page = try await Page(element("Stepper", attributes: ["value": "1"], text: "Count"))
+        let stepper = try #require(page.view(NSStepper.self))
+        stepper.doubleValue += stepper.increment
+        stepper.sendAction(stepper.action, to: stepper.target)
+        let messages = await page.messages { $0.contains("increment 10 user") }
+        #expect(messages.filter { !$0.hasPrefix("editingChanged") } == ["2.0 final", "increment 10 user"])
+        await page.close()
+    }
+
+    @Test("Picking a row of a picker or a tab ends the edit", arguments: ["Picker", "TabView"])
+    func picks(control: String) async throws {
+        let page = try await Page(control == "Picker" ? picker() : tabs())
+        let segments = try #require(page.view(NSSegmentedControl.self))
+        segments.selectedSegment = 1
+        segments.sendAction(segments.action, to: segments.target)
+        #expect(await page.messages(until: ["two final"]) == ["two final"])
+        await page.close()
+    }
+
+    @Test("Picking a date ends the edit")
+    func picksDate() async throws {
+        let page = try await Page(element("DatePicker", attributes: [
+            "selection": "2026-01-02T12:00:00Z", "displayedComponents": "date"
+        ]))
+        let picker = try #require(page.view(NSDatePicker.self))
+        picker.dateValue += 86_400
+        picker.sendAction(picker.action, to: picker.target)
+        let messages = await page.messages { !$0.isEmpty }
+        #expect(messages.count == 1 && messages[0].hasSuffix("final"), "\(messages)")
+        await page.close()
+    }
+
+    @Test("Picking a color ends the edit")
+    func picksColor() async throws {
+        let page = try await Page(element("ColorPicker", attributes: ["selection": "#000000"], text: "Color"))
+        let well = try #require(page.view(NSColorWell.self))
+        well.color = .red
+        well.sendAction(well.action, to: well.target)
+        let messages = await page.messages { !$0.isEmpty }
+        #expect(!messages.isEmpty && messages.allSatisfy { $0.hasSuffix("final") }, "\(messages)")
+        await page.close()
+    }
+
+    @Test("Picking a row of a list ends the edit")
+    func picksRow() async throws {
+        let rows = ["one", "two"].enumerated().map { index, tag in
+            element("Text", id: FyreNodeID(20 + 2 * index), attributes: ["tag": tag], text: tag)
+        }
+        let page = try await Page(element("List", attributes: ["selection": ""], children: rows))
+        let table = try #require(page.view(NSTableView.self))
+        table.selectRowIndexes([1], byExtendingSelection: false)
+        #expect(await page.messages(until: ["two final"]) == ["two final"])
+        await page.close()
+    }
+
+    @Test("Opening a disclosure group ends the edit")
+    func opensDisclosureGroup() async throws {
+        let page = try await Page(element("DisclosureGroup", children: [
+            element("Text", id: 20, attributes: ["template": "label"], text: "More"),
+            element("Text", id: 22, text: "Hidden"),
+        ]))
+        let triangle = page.window.accessibilityElements.flatMap(\.all).first { $0.role == "AXDisclosureTriangle" }
+        #expect(try #require(triangle).press())
+        #expect(await page.messages(until: ["true final"]) == ["true final"])
+        await page.close()
+    }
+
+    // MARK: Closing
+
+    @Test("Closing what a modifier has opened is from the user", arguments: ["sheet", "popover"])
+    func closes(layer: String) async throws {
+        let page = try await Page(element(
+            "VStack",
+            attributes: ["open": "true"],
+            style: "\(layer)(isPresented: attr(open), content: :content)",
+            children: [element("Text", id: 20, attributes: ["template": "content"], text: "Inside")]
+        ))
+        let main = page.window.window
+        func opened() -> NSWindow? {
+            NSApp.windows.first { $0.isVisible && ($0.sheetParent === main || $0.parent === main) }
+        }
+        #expect(await waitUntil { opened() != nil })
+        opened()?.cancelOperation(nil)
+        #expect(await page.messages(until: ["dismiss 10 user"]) == ["dismiss 10 user"])
+        await page.close()
+    }
+
+    // MARK: Events from modifiers
+
+    @Test("An event that the user has not caused says so", arguments: [
+        "onAppear(perform: seen)",
+        "task(action: seen)",
+        "onChange(of: value, initial: true, perform: seen)",
+        "onGeometryChange(for: .size, action: seen)",
+    ])
+    func comesFromThePage(style: String) async throws {
+        let page = try await Page(element("Text", style: style, text: "Page"))
+        #expect(await page.messages(until: ["seen 10"]) == ["seen 10"])
+        await page.close()
+    }
+
+    @Test("An event that the user has caused says so")
+    func comesFromTheUser() async throws {
+        let page = try await Page(element("Text", style: "onTapGesture(perform: tapped)", text: "Tap"))
+        try await page.click()
+        #expect(await page.messages(until: ["tapped 10 user"]) == ["tapped 10 user"])
+        await page.close()
+    }
+
+    // MARK: - Elements
+
+    private func element(
+        _ tag: String,
+        id: FyreNodeID = Page.controlID,
+        attributes: [String: String] = [:],
+        style: String = "",
+        text: String? = nil,
+        children: [FyreSubtreeNode] = []
+    ) -> FyreSubtreeNode {
+        var attributes = attributes
+        if !style.isEmpty { attributes["style"] = style }
+        let content = text.map { [FyreSubtreeNode(id: id + 1, kind: .text, textValue: $0)] } ?? children
+        return FyreSubtreeNode(id: id, kind: .element, tagName: tag, attributes: attributes, children: content)
+    }
+
+    private func picker() -> FyreSubtreeNode {
+        element("Picker", attributes: ["selection": "one"], style: "pickerStyle(.segmented)", children: [
+            element("Text", id: 20, attributes: ["tag": "one"], text: "One"),
+            element("Text", id: 22, attributes: ["tag": "two"], text: "Two"),
+        ])
+    }
+
+    private func tabs() -> FyreSubtreeNode {
+        element("TabView", attributes: ["selection": "one"], children: ["one", "two"].enumerated().map { index, tag in
+            element("Tab", id: FyreNodeID(20 + 2 * index), attributes: ["value": tag, "title": tag], text: tag)
+        })
+    }
+}
+
+/// A page with some elements in a stack, in a window, and what its engine hears.
+@MainActor
+private final class Page {
+    static let rootID: FyreNodeID = 2
+    static let controlID: FyreNodeID = 10
+    private static let markerID: FyreNodeID = 90
+
+    let host = ProgrammaticMockHost()
+    let session: FyreTabSession
+    let window: HostedWindow<AnyView>
+    private let engine: FyreEngine
+    private var changes = 0
+
+    init(_ elements: FyreSubtreeNode..., rootStyle: String = "") async throws {
+        engine = FyreEngine(host: host)
+        session = try await engine.openTab()
+        let marker = FyreSubtreeNode(id: Self.markerID, kind: .element, tagName: "Text", children: [
+            FyreSubtreeNode(id: Self.markerID + 1, kind: .text, textValue: "0")
+        ])
+        let root = FyreSubtreeNode(
+            id: Self.rootID,
+            kind: .element,
+            tagName: "VStack",
+            attributes: ["style": rootStyle],
+            children: elements + [marker]
+        )
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [root]))
+        ])
+        window = HostedWindow(AnyView(FyreView(session: session).allowsWindowActivationEvents()), size: CGSize(width: 400, height: 400))
+        let session = session, window = window
+        #expect(await waitUntil { window.hasAppeared && session.geometry.layoutBox(for: Self.markerID) != nil })
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
+    }
+
+    /// The first view of this type, also in the toolbar.
+    func view<View: NSView>(_ type: View.Type) -> View? {
+        var views = [window.window.contentView?.superview ?? window.hosting]
+        while !views.isEmpty {
+            let view = views.removeFirst()
+            if let view = view as? View { return view }
+            views += view.subviews
+        }
+        return nil
+    }
+
+    // MARK: What the user does
+
+    func click() async throws {
+        #expect(await window.click(Self.controlID, in: session))
+    }
+
+    /// Presses the mouse on a slider, moves it and lets it go. The places are fractions of its width.
+    func drag(from start: CGFloat, to places: [CGFloat]) async throws {
+        let box = try #require(await waitUntilStill { self.session.geometry.layoutBox(for: Self.controlID) })
+        let titleBarHeight = window.window.frame.height - window.window.contentLayoutRect.height
+        let height = window.hosting.bounds.height
+        func send(_ type: NSEvent.EventType, _ place: CGFloat) throws {
+            let event = NSEvent.mouseEvent(
+                with: type,
+                location: NSPoint(
+                    x: session.originInWindow.x + box.x + box.width * place,
+                    y: height + titleBarHeight - session.originInWindow.y - box.y - box.height / 2
+                ),
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.window.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
+            )
+            window.window.sendEvent(try #require(event))
+        }
+        try send(.leftMouseDown, start)
+        for place in places {
+            await settle()
+            try send(.leftMouseDragged, place)
+        }
+        await settle()
+        try send(.leftMouseUp, places.last ?? start)
+    }
+
+    private func field(_ id: FyreNodeID) -> NSView? {
+        var views = [window.hosting as NSView]
+        var fields: [NSView] = []
+        while let view = views.popLast() {
+            if view is NSTextField || view is NSTextView { fields.append(view) }
+            views += view.subviews
+        }
+        // Text controls are stacked in the order of their numbers.
+        fields.sort { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+        let index = Int(id - Self.controlID)
+        return fields.indices.contains(index) ? fields[index] : nil
+    }
+
+    func focus(_ id: FyreNodeID = Page.controlID) async {
+        #expect(await waitUntil { self.field(id) != nil })
+        window.window.makeFirstResponder(field(id))
+        #expect(await waitUntil { self.session.pendingFocusNodeID == id })
+        await settle()
+    }
+
+    func leave() {
+        window.window.makeFirstResponder(nil)
+    }
+
+    func press(_ key: KeyEquivalent) async {
+        window.press(key)
+        await settle()
+    }
+
+    func type(_ text: String) async {
+        for character in text { await press(KeyEquivalent(character)) }
+    }
+
+    // MARK: What the engine hears
+
+    /// Waits until everything that has happened so far shows.
+    func settle() async {
+        for _ in 0..<2 {
+            changes += 1
+            let text = "\(changes)"
+            host.emitOps(tabID: session.id, ops: [.setText(nodeID: Self.markerID + 1, text: text)])
+            #expect(await waitUntil { self.session.geometry.renderedText(for: Self.markerID) == text })
+        }
+    }
+
+    /// What the engine has heard, once `isComplete` holds and nothing more follows.
+    func messages(_ isComplete: @MainActor ([String]) -> Bool) async -> [String] {
+        _ = await waitUntil(timeout: .seconds(5)) { isComplete(self.heard) }
+        await settle()
+        let last = FyreInputEvent.customEvent(nodeID: Self.markerID, name: "last", detailJSON: nil)
+        let count = host.recordedInputs.filter { $0.event == last }.count
+        session.dispatchCustomEvent(Self.markerID, name: "last")
+        #expect(await waitUntil { self.host.recordedInputs.filter { $0.event == last }.count > count })
+        return heard
+    }
+
+    func messages(until expected: [String]) async -> [String] {
+        await messages { $0.count >= expected.count }
+    }
+
+    private var heard: [String] {
+        host.recordedInputs.compactMap { input in
+            switch input.event {
+            case .activate: "activate"
+            case let .editControl(_, state, _, isFinal): Self.value(of: state) + (isFinal ? " final" : "")
+            case let .focus(nodeID): nodeID.map { "focus \($0)" } ?? "blur"
+            case let .customEvent(nodeID, name, _, isFromUser):
+                name == "last" ? nil : "\(name) \(nodeID)" + (isFromUser ? " user" : "")
+            default: nil
+            }
+        }
+    }
+
+    private static func value(of state: FyreControlState) -> String {
+        switch state {
+        case let .text(value, _, _): value
+        case let .numeric(value, _, _, _): "\(value)"
+        case let .checked(value): "\(value)"
+        case let .selection(values): values.joined(separator: ",")
+        case let .date(value): value
+        case let .multiDate(values): values.joined(separator: ",")
+        case let .color(value): value
+        case .none: "none"
+        }
+    }
+}
+#endif

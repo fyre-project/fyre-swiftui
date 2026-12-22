@@ -172,6 +172,7 @@ struct TextEditor: View {
                     }
                 } else {
                     let targetNodeID = node.id
+                    activeSession.finishTextEdit(targetNodeID)
                     Task { @MainActor in
                         if !isFocused && activeSession.pendingFocusNodeID == targetNodeID {
                             activeSession.setFocus(nil)

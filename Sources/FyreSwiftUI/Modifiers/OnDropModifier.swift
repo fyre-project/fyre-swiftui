@@ -136,7 +136,8 @@ private struct OnDropModifierBody<Content: View>: View {
                 detail: [
                     "location": ["x": x.isFinite ? x : 0, "y": y.isFinite ? y : 0],
                     "providerCount": providers.count
-                ]
+                ],
+                isFromUser: true
             )
             return true
         }
