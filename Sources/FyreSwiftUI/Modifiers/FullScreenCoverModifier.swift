@@ -58,24 +58,29 @@ private struct FullScreenCoverModifierBody: View {
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
             case .isPresented(let isPresented, let coverContent):
-                #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-                content.fullScreenCover(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
-                    coverContent
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
+                let binding = isPresented.presentationBinding(node: activeNode, session: activeSession)
+                FyreStylePresentation(isPresented: binding) { binding in
+                    #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+                    content.fullScreenCover(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
+                        coverContent
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, false)
+                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                    }
+                    #else
+                    // fullScreenCover is not available on macOS, fall back to sheet
+                    content.sheet(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
+                        coverContent
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, false)
+                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                    }
+                    #endif
                 }
-                #else
-                // fullScreenCover is not available on macOS, fall back to sheet
-                content.sheet(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
-                    coverContent
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
-                }
-                #endif
             }
         } else {
             content

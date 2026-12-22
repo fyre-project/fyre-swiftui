@@ -231,6 +231,86 @@ struct ScrollCommandTests {
         #expect(await page.stillShows("text-150"))
     }
 
+    /// In a `<NavigationStack>`, a bar covers the top of the page.
+    @Test("A page opens where it was left", arguments: Container.allCases, [false, true])
+    func restores(container: Container, hasBar: Bool) async throws {
+        let rows = container.page(rowCount: 200)
+        let vml = hasBar ? "<NavigationStack>\(rows)</NavigationStack>" : rows
+        let row = try await reopen(vml) { page in
+            page.send([.scrollIntoView(nodeID: page.id("row-150"), anchor: .top)])
+            #expect(await page.stillShows("text-150"))
+            return page.session.geometry.layoutBox(for: page.id("text-150"))
+        } then: { page in
+            #expect(await page.stillShows("text-150"))
+            return page.session.geometry.layoutBox(for: page.id("text-150"))
+        }
+        let distance = abs(try #require(row.before).y - #require(row.after).y)
+        #expect(distance < 15, "The first row is another one")
+    }
+
+    @Test("A list with sections and groups opens where it was left")
+    func restoresSections() async throws {
+        let rows = (0..<200).map(Container.list.row)
+        let vml = """
+        <List>
+            <Section><Text template="header">First</Text>\(rows[..<100].joined())</Section>
+            <Section><Text template="header">Second</Text><Group>\(rows[100...].joined())</Group></Section>
+        </List>
+        """
+        _ = try await reopen(vml) { page in
+            page.send([.scrollIntoView(nodeID: page.id("row-150"), anchor: .top)])
+            #expect(await page.stillShows("text-150"))
+        } then: { page in
+            #expect(await page.stillShows("text-150"))
+        }
+    }
+
+    @Test("A list and the page around it open where they were left")
+    func restoresNestedContainers() async throws {
+        let rows = (0..<200).map(Container.vStack.row)
+        let vml = """
+        <ScrollView id="outer"><VStack>
+            \(rows[..<20].joined())
+            <List id="inner" style="frame(height: 200)">\(rows[20..<100].joined())</List>
+            \(rows[100...].joined())
+        </VStack></ScrollView>
+        """
+        let offsets = try await reopen(vml) { page in
+            page.send([.scrollIntoView(nodeID: page.id("row-60"), anchor: .top)])
+            #expect(await page.stillShows("text-60"))
+            page.send([.scrollTo(nodeID: page.id("outer"), x: 0, y: 900)])
+            #expect(await page.scrolls("outer", to: 900))
+            return page.metrics(of: "outer")?.offsetY
+        } then: { page in
+            #expect(await page.stillShows("text-60"))
+            return page.metrics(of: "outer")?.offsetY
+        }
+        #expect(offsets.before == offsets.after)
+    }
+
+    /// Shows a page, saves its state, and restores the state in another session, as after a new start of the app.
+    private func reopen<Result>(
+        _ vml: String,
+        first: (ScrollPage) async throws -> Result,
+        then: (ScrollPage) async throws -> Result
+    ) async throws -> (before: Result, after: Result) {
+        let page = try await ScrollPage(vml)
+        page.navigate(to: "page", entryIndex: 0)
+        let before = try await first(page)
+        let data = try #require(FyreSessionStateRestorer().captureEncodedData(from: page.session))
+        page.close()
+
+        let nextPage = try await ScrollPage(vml)
+        defer { nextPage.close() }
+        nextPage.navigate(to: "page", entryIndex: 0)
+        let hasArrived = await waitUntil { nextPage.session.navigation.rootEntry != nil }
+        try #require(hasArrived)
+        let url = nextPage.session.navigation.rootEntry?.url
+        let state = FyreSessionStateRestorer().restoreIfNeeded(into: nextPage.session, from: data, defaultURL: url)
+        try #require(state != nil)
+        return (before, try await then(nextPage))
+    }
+
     @Test("Of several commands the last one wins")
     func severalCommands() async throws {
         let page = try await ScrollPage(Container.lazyVStack.page(rowCount: 200)) {
