@@ -16,7 +16,7 @@ import SwiftUI
 ///
 /// Parameters:
 /// - `id`: A unique identifier for the transition (string, int, or identifier)
-/// - `in`: The namespace identifier (references a parent `<namespacecontext id="...">`)
+/// - `in`: The namespace identifier. All pages of a tab share it, so the destination can be on the next page.
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 public enum MatchedTransitionSourceModifier: @unchecked Sendable {
     case matchedTransitionSource(id: AnyHashable, in: String)
@@ -56,15 +56,17 @@ private struct MatchedTransitionSourceBody<Content: View>: View {
     let modifier: MatchedTransitionSourceModifier
     let content: Content
 
-    @Environment(\.namespaces) private var namespaces
+    @Environment(\.navigationTransitionNamespace) private var tabNamespace
 
     var body: some View {
         switch modifier {
-        case .matchedTransitionSource(let id, let namespaceId):
-            if let namespace = namespaces[namespaceId] {
-                content.matchedTransitionSource(id: id, in: namespace)
+        case .matchedTransitionSource(let id, let namespace):
+            if let tabNamespace {
+                content.matchedTransitionSource(
+                    id: NavigationTransitionID(namespace: namespace, id: id),
+                    in: tabNamespace
+                )
             } else {
-                // Namespace not found - render content without the effect
                 content
             }
         }
