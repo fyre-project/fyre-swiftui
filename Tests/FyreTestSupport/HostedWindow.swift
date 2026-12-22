@@ -41,10 +41,24 @@ public final class HostedWindow<Content: View> {
         window.displayIfNeeded()
     }
 
-    /// What the window shows now, without its title bar.
+    /// What the window shows now, without its title bar. It has two pixels per point on every display.
     public func draw() -> Drawing? {
         layout()
-        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return nil }
+        let size = hosting.bounds.size
+        let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int(size.width * 2),
+            pixelsHigh: Int(size.height * 2),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        )
+        guard let bitmap else { return nil }
+        bitmap.size = size
         hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
         return bitmap.cgImage.flatMap(Drawing.init)
     }
