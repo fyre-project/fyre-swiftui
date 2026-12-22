@@ -65,7 +65,7 @@ public struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
                     style = parsed
                 } else {
                     guard functionCall.arguments.isEmpty else { return nil }
-                    style = .circular
+                    style = .continuous
                 }
                 return AnyInsettableShape(Capsule(style: style))
 
@@ -148,7 +148,7 @@ public struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
             return nil
         }
 
-        let resolvedStyle = style ?? .circular
+        let resolvedStyle = style ?? .continuous
 
         if let cornerRadius {
             return AnyInsettableShape(RoundedRectangle(cornerRadius: cornerRadius, style: resolvedStyle))

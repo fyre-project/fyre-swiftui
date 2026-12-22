@@ -16,15 +16,44 @@ struct ShapeTests {
     }
 
     @Test(arguments: [
-        (#"cornerRadius="5""#, CGSize(width: 5, height: 5), RoundedCornerStyle.circular),
-        (#"cornerWidth="5" cornerHeight="10""#, CGSize(width: 5, height: 10), .circular),
-        (#"cornerWidth="5" cornerRadius="15""#, CGSize(width: 5, height: 15), .circular),
-        (#"cornerHeight="5" cornerRadius="15""#, CGSize(width: 15, height: 5), .circular),
-        (#"cornerRadius="10" cornerStyle="continuous""#, CGSize(width: 10, height: 10), .continuous),
+        (#"cornerRadius="5""#, RoundedRectangle(cornerRadius: 5)),
+        (#"cornerRadius="20""#, RoundedRectangle(cornerRadius: 20)),
+        (#"cornerWidth="5" cornerHeight="10""#, RoundedRectangle(cornerSize: CGSize(width: 5, height: 10))),
+        (#"cornerWidth="5" cornerRadius="15""#, RoundedRectangle(cornerSize: CGSize(width: 5, height: 15))),
+        (#"cornerHeight="5" cornerRadius="15""#, RoundedRectangle(cornerSize: CGSize(width: 15, height: 5))),
+        (#"cornerRadius="20" cornerStyle="continuous""#, RoundedRectangle(cornerRadius: 20, style: .continuous)),
+        (#"cornerRadius="20" cornerStyle="circular""#, RoundedRectangle(cornerRadius: 20, style: .circular)),
     ])
-    func roundedRectangle(attributes: String, cornerSize: CGSize, style: RoundedCornerStyle) async throws {
+    func roundedRectangle(attributes: String, expected: RoundedRectangle) async throws {
         try await expectMatch("<RoundedRectangle \(attributes) />", size: size) {
-            RoundedRectangle(cornerSize: cornerSize, style: style)
+            expected
+        }
+    }
+
+    /// `clipShape` and most others read a shape as `AnyShape`, `containerShape` reads it as `AnyInsettableShape`.
+    @Test(arguments: [
+        (".rect(cornerRadius: 20)", AnyShape(.rect(cornerRadius: 20))),
+        (".rect(cornerRadius: 20, style: .circular)", AnyShape(.rect(cornerRadius: 20, style: .circular))),
+        (".capsule", AnyShape(.capsule)),
+        (".capsule(style: .circular)", AnyShape(.capsule(style: .circular))),
+    ])
+    func shapeInAStyle(shape: String, expected: AnyShape) async throws {
+        try await expectMatch(#"<Color name="blue" style="clipShape(\#(shape))" />"#, size: size) {
+            Color.blue.clipShape(expected)
+        }
+        try await expectMatch("""
+        <ZStack style="containerShape(\(shape))"><ContainerRelativeShape style="fill(.blue)" /></ZStack>
+        """, size: size) {
+            expected.fill(.blue)
+        }
+    }
+
+    @Test func roundedCornersOfOtherModifiers() async throws {
+        try await expectMatch(#"<Color name="clear" style="background(.blue, in: .rect(cornerRadius: 20))" />"#, size: size) {
+            Color.clear.background(.blue, in: .rect(cornerRadius: 20))
+        }
+        try await expectMatch(#"<Color name="blue" style="cornerRadius(20)" />"#, size: size) {
+            Color.blue.cornerRadius(20)
         }
     }
 
@@ -42,19 +71,22 @@ struct ShapeTests {
 
     @Test func capsule() async throws {
         try await expectMatch("<Capsule />", size: size) {
-            Capsule(style: .circular)
+            Capsule()
         }
         try await expectMatch("<Capsule />", size: CGSize(width: 50, height: 100)) {
-            Capsule(style: .circular)
+            Capsule()
         }
         try await expectMatch(#"<Capsule cornerStyle="continuous" />"#, size: size) {
             Capsule(style: .continuous)
+        }
+        try await expectMatch(#"<Capsule cornerStyle="circular" />"#, size: size) {
+            Capsule(style: .circular)
         }
     }
 
     @Test func containerRelativeShape() async throws {
         try await expectMatch("""
-        <ZStack style="containerShape(.rect(cornerRadius: 20, style: .continuous))">
+        <ZStack style="containerShape(.rect(cornerRadius: 20))">
             <ContainerRelativeShape style="fill(.blue)" />
             <ContainerRelativeShape style="strokeBorder(.red, lineWidth: 4).padding(8)" />
         </ZStack>
@@ -63,7 +95,7 @@ struct ShapeTests {
                 ContainerRelativeShape().fill(.blue)
                 ContainerRelativeShape().strokeBorder(.red, lineWidth: 4).padding(8)
             }
-            .containerShape(.rect(cornerRadius: 20, style: .continuous))
+            .containerShape(.rect(cornerRadius: 20))
         }
     }
 

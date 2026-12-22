@@ -44,7 +44,7 @@ extension AnyShape: SyntaxConvertible {
                     style = parsed
                 } else {
                     guard functionCall.arguments.isEmpty else { return nil }
-                    style = .circular
+                    style = .continuous
                 }
                 return AnyShape(Capsule(style: style))
 
@@ -127,7 +127,7 @@ extension AnyShape: SyntaxConvertible {
             return nil
         }
 
-        let resolvedStyle = style ?? .circular
+        let resolvedStyle = style ?? .continuous
 
         if let cornerRadius {
             return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: resolvedStyle))
