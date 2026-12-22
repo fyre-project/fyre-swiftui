@@ -134,6 +134,10 @@ public final class HostedWindow<Content: View> {
         window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
         window.frame = CGRect(origin: .zero, size: size)
         window.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
+        #if os(tvOS)
+        // A page has no background there, and a button takes on the color of what is behind it.
+        window.backgroundColor = colorScheme == .dark ? .black : .white
+        #endif
         window.rootViewController = hosting
         window.makeKeyAndVisible()
         layout()

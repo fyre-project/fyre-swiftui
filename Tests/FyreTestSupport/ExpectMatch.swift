@@ -79,6 +79,10 @@ private func settledDrawing(
     defer { window.close() }
     // The space that an iPhone keeps clear for its status bar would take up a whole small window.
     window.hosting.safeAreaRegions = []
+    #if os(tvOS)
+    // Sooner or later the first button would get the focus, and grow.
+    window.window.isUserInteractionEnabled = false
+    #endif
     var last: Drawing?
     var unchanged = 0
     _ = await waitUntil {
