@@ -99,13 +99,32 @@ struct ScrollCommandTests {
         #expect(metrics.viewportHeight == 400)
     }
 
+    /// The default style of a form does not scroll on a Mac.
+    @Test("A form that does not scroll reports no position", arguments: [
+        #"<ScrollView id="inner" style="frame(height: 100)"><VStack>\#(lines)</VStack></ScrollView>"#,
+        #"<List id="inner" style="frame(height: 100)">\#(lines)</List>"#,
+    ], [false, true])
+    func formWithAScrollViewInside(inner: String, isInScrollView: Bool) async throws {
+        let form = #"<Form id="form"><Text id="first">First</Text>\#(inner)</Form>"#
+        let page = try await ScrollPage(isInScrollView ? "<ScrollView>\(form)</ScrollView>" : form)
+        defer { page.close() }
+        #expect(await page.stillShows("first"))
+
+        let scrollView = try #require(page.scrollViews.first { $0.frame.height == 100 })
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 50))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        #expect(await page.scrolls("inner", to: 50))
+        #expect(page.metrics(of: "form") == nil)
+    }
+
+    private nonisolated static let lines = (0..<50).map { "<Text>Line \($0)</Text>" }.joined()
+
     @Test("A command for the whole page moves only the outermost scroll view")
     func wholePage() async throws {
-        let lines = (0..<50).map { "<Text>Line \($0)</Text>" }.joined()
         let page = try await ScrollPage("""
         <ScrollView id="outer"><VStack>
-            <ScrollView id="inner" style="frame(height: 100)"><VStack>\(lines)</VStack></ScrollView>
-            \(lines)
+            <ScrollView id="inner" style="frame(height: 100)"><VStack>\(Self.lines)</VStack></ScrollView>
+            \(Self.lines)
         </VStack></ScrollView>
         """) { [.scrollTo(nodeID: $0("page"), x: 0, y: 60)] }
         defer { page.close() }
@@ -119,10 +138,9 @@ struct ScrollCommandTests {
 
     @Test("A command for the whole page moves the largest of several scroll views", arguments: ["first", "last"])
     func wholePageWithSeveralScrollViews(largest: String) async throws {
-        let lines = (0..<50).map { "<Text>Line \($0)</Text>" }.joined()
         func scrollView(_ id: String) -> String {
             let width = id == largest ? 200 : 100
-            return #"<ScrollView id="\#(id)" style="frame(width: \#(width))"><VStack>\#(lines)</VStack></ScrollView>"#
+            return #"<ScrollView id="\#(id)" style="frame(width: \#(width))"><VStack>\#(Self.lines)</VStack></ScrollView>"#
         }
         let page = try await ScrollPage("<HStack>\(scrollView("first"))\(scrollView("last"))</HStack>") {
             [.scrollTo(nodeID: $0("page"), x: 0, y: 60)]
