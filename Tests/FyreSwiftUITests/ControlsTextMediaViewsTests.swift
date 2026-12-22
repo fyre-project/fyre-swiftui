@@ -275,7 +275,7 @@ struct ControlsTextMediaViewsTests {
             let rect = SwiftUI.RoundedRectangle(fyreNode: rectNode)
             #expect(rect.cornerSize.width == 0)
             #expect(rect.cornerSize.height == 14)
-            #expect(rect.style == .circular)
+            #expect(rect.style == .continuous)
         }
         #expect(events.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("cornerWidth") })
 
