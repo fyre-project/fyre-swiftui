@@ -22,7 +22,7 @@ public final class HostedWindow<Content: View> {
 
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
         hosting.frame = NSRect(origin: .zero, size: size)
-        window = NSWindow(
+        window = RetinaWindow(
             contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
@@ -41,24 +41,10 @@ public final class HostedWindow<Content: View> {
         window.displayIfNeeded()
     }
 
-    /// What the window shows now, without its title bar. It has two pixels per point on every display.
+    /// What the window shows now, without its title bar.
     public func draw() -> Drawing? {
         layout()
-        let size = hosting.bounds.size
-        let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil,
-            pixelsWide: Int(size.width * 2),
-            pixelsHigh: Int(size.height * 2),
-            bitsPerSample: 8,
-            samplesPerPixel: 4,
-            hasAlpha: true,
-            isPlanar: false,
-            colorSpaceName: .deviceRGB,
-            bytesPerRow: 0,
-            bitsPerPixel: 0
-        )
-        guard let bitmap else { return nil }
-        bitmap.size = size
+        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return nil }
         hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
         return bitmap.cgImage.flatMap(Drawing.init)
     }
@@ -119,6 +105,11 @@ public final class HostedWindow<Content: View> {
             if let event { window.sendEvent(event) }
         }
     }
+}
+
+/// A window that has two pixels per point on every display. So the drawings are the same on every Mac.
+private final class RetinaWindow: NSWindow {
+    override var backingScaleFactor: CGFloat { 2 }
 }
 #elseif canImport(UIKit) && !os(watchOS)
 import SwiftUI
