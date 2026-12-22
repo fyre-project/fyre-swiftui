@@ -34,6 +34,46 @@ public enum FyreRenderID: Hashable, Sendable {
     }
 }
 
+/// What an element holds that is lost when SwiftUI builds its view again.
+struct FyreViewState: OptionSet {
+    let rawValue: Int
+
+    /// The keyboard, the cursor, or whatever else a control or an element of the app itself may hold.
+    static let input = FyreViewState(rawValue: 1 << 0)
+    static let scrollPosition = FyreViewState(rawValue: 1 << 1)
+
+    /// Elements that scroll, or that hold whole pages.
+    private static let scrollingElements: Set<String> = [
+        "ScrollView", "List", "Form", "Table", "TabView", "NavigationStack", "NavigationSplitView",
+        "HSplitView", "VSplitView",
+    ]
+
+    /// Elements in which nobody types, scrolls or drags.
+    private static let elementsWithoutState: Set<String> = [
+        "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack", "LazyVGrid", "LazyHGrid", "Grid", "GridRow",
+        "Group", "GroupBox", "ControlGroup", "Section", "ViewThatFits", "LabeledContent", "GlassEffectContainer",
+        "NamespaceContext", "Text", "Label", "Image", "AsyncImage", "Color", "Rectangle", "RoundedRectangle",
+        "UnevenRoundedRectangle", "ContainerRelativeShape", "Circle", "Ellipse", "Capsule", "LinearGradient",
+        "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient", "Divider", "Spacer", "Gauge",
+        "ProgressView", "ContentUnavailableView", "FontFace", "Button", "RenameButton", "SignInWithAppleButton",
+        "Link", "Toggle", "Tab", "TabSection", "TableColumn", "TableRow",
+        "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu",
+        "vml", "body", "head", "link", "meta", "title", "script", "style",
+    ]
+
+    init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    init(tagName: String) {
+        if Self.scrollingElements.contains(tagName) {
+            self = .scrollPosition
+        } else {
+            self = Self.elementsWithoutState.contains(tagName) ? [] : .input
+        }
+    }
+}
+
 /// A reactive node in the live rendered Fyre DOM tree.
 ///
 /// Each `FyreNode` mirrors a node pushed from the engine via ``RenderCommit``
@@ -162,6 +202,21 @@ public final class FyreNode: Identifiable {
 
     public var controlState: FyreControlState
     public var interactionStates: FyreInteractionStates
+
+    /// What this element and those inside it hold. It does not shrink when one of them goes, because that would make
+    /// SwiftUI build the view again.
+    private var viewState: FyreViewState
+
+    @ObservationIgnored
+    private let depth: Int
+
+    /// What the view of this element has to keep when its style or its ARIA attributes change.
+    ///
+    /// The main thread of an iPhone has 1 MB for its stack. Every level of nesting takes about 11 KB of it, and 19 KB
+    /// if its view is kept. So elements that are nested deeper than this are not kept.
+    var stateToKeep: FyreViewState {
+        depth <= 32 ? viewState : []
+    }
 
     /// Monotonically incremented on each local ``FyreTabSession/editControl(_:state:)``
     /// call targeting this node (wrapping `UInt64.max -> 1`).
@@ -298,9 +353,18 @@ public final class FyreNode: Identifiable {
         self.interactionStates = interactionStates
         self.rawChildren = children
         self.parent = parent
+        self.depth = (parent?.depth ?? 0) + 1
+        self.viewState = children.reduce(into: kind == .element ? FyreViewState(tagName: tagName) : []) {
+            $0.formUnion($1.viewState)
+        }
 
         for child in self.rawChildren {
             child.parent = self
+        }
+        var ancestor = parent
+        while let current = ancestor, !current.viewState.isSuperset(of: viewState) {
+            current.viewState.formUnion(viewState)
+            ancestor = current.parent
         }
     }
 

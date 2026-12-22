@@ -624,7 +624,7 @@ struct FyreUnwrappedElementModifier: ViewModifier {
         }
 
         content
-            .modifier(modifierCollection)
+            .modifier(modifierCollection.keeping(frozen ? [] : node.stateToKeep))
             .disabled(node.isDisabled)
             .environment(node)
             .environment(\.fyreContext, boundContext)

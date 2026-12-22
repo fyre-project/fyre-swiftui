@@ -824,14 +824,28 @@ public struct ModifierCollection: ViewModifier, Sendable {
 
     public var modifiers: [AnyRuntimeViewModifier]
 
+    /// What the view would lose if a change of its modifiers made SwiftUI build it again.
+    private var viewState: FyreViewState = []
+
     public nonisolated init(modifiers: [AnyRuntimeViewModifier] = []) {
         self.modifiers = modifiers
+    }
+
+    /// The same modifiers, applied so that a view with a state keeps it when they change. This costs time.
+    func keeping(_ viewState: FyreViewState) -> ModifierCollection {
+        var collection = self
+        collection.viewState = viewState
+        return collection
     }
 
     @ViewBuilder
     public func body(content: Content) -> some View {
         let decomposed = Self.decompose(modifiers)
-        if decomposed.dynamic.isEmpty {
+        if !viewState.isEmpty {
+            content
+                .modifier(SlottedModifiers(modifiers: decomposed.dynamic, viewState: viewState))
+                .modifier(decomposed.fast)
+        } else if decomposed.dynamic.isEmpty {
             content.modifier(decomposed.fast)
         } else {
             Self.applyDynamic(decomposed.dynamic, to: content)

@@ -124,7 +124,7 @@ extension BackgroundModifier: RuntimeViewModifier {
     }
 }
 
-private struct BackgroundSlotView: View {
+struct BackgroundSlotView: View {
     let viewRef: ViewReference
 
     @Environment(FyreNode.self) private var node: FyreNode?
