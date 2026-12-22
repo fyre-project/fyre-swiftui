@@ -121,14 +121,6 @@ func craneOwnedBytesToString(_ bytes: crane_owned_bytes_t) -> String {
 }
 
 @inline(__always)
-func craneOwnedBytesToArray(_ bytes: crane_owned_bytes_t) -> [UInt8] {
-    guard let ptr = bytes.ptr, bytes.len > 0 else {
-        return []
-    }
-    return Array(UnsafeBufferPointer(start: ptr, count: bytes.len))
-}
-
-@inline(__always)
 func makeCraneOwnedBytes(from string: String) -> crane_owned_bytes_t {
     var copy = string
     return copy.withUTF8 { buffer in
@@ -250,11 +242,6 @@ struct CraneWireEncoder {
     }
 
     mutating func writeU64(_ value: UInt64) {
-        let le = value.littleEndian
-        withUnsafeBytes(of: le) { bytes.append(contentsOf: $0) }
-    }
-
-    mutating func writeI64(_ value: Int64) {
         let le = value.littleEndian
         withUnsafeBytes(of: le) { bytes.append(contentsOf: $0) }
     }
@@ -643,12 +630,6 @@ struct CraneWireEncoder {
         writeString("swiftui")
         writeString(FyreMediaType.swiftUIVML)
         writeKVList(profile.orderedParameters)
-    }
-
-    mutating func writeWireClientProfile(_ profile: CraneWireClientProfile) {
-        writeString(profile.dialect)
-        writeString(profile.mediaType)
-        writeKVList(profile.params)
     }
 
     mutating func writeDialectCapabilities(_ capabilities: FyreDialectCapabilities) {
@@ -1606,17 +1587,6 @@ struct CraneWireDecoder {
             let reqID = try readU64()
             let resp = try readDialogResponse()
             items.append((requestID: reqID, response: resp))
-        }
-        return items
-    }
-
-    mutating func readRecordedProfiles() throws -> [CraneWireClientProfile] {
-        let itemCount = try readCount()
-        try checkListPrealloc(count: itemCount, maxItems: Self.maxListItems, minItemWireBytes: 12)
-        var items: [CraneWireClientProfile] = []
-        items.reserveCapacity(itemCount)
-        for _ in 0..<itemCount {
-            items.append(try readWireClientProfile())
         }
         return items
     }
