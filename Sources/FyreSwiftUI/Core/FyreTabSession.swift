@@ -146,6 +146,10 @@ public final class FyreTabSession: Identifiable {
     /// focus transfer can tell whether another field already claimed focus.
     public private(set) var pendingFocusNodeID: FyreNodeID?
 
+    /// What the Return key has reached, until it is sent.
+    @ObservationIgnored
+    private var pendingSubmits: [(nodeID: FyreNodeID, name: String, isField: Bool)] = []
+
     /// Monotonically incremented on each local ``editControl(_:state:)`` call.
     public private(set) var outboundEditRevision: UInt64 = 0
 
@@ -1016,6 +1020,9 @@ public final class FyreTabSession: Identifiable {
         if outboundEditRevision == 0 { outboundEditRevision = 1 }
         let editRevision: UInt64
         if let node = store.node(for: nodeID) {
+            if case .text = state {
+                node.textBeforeEdit = isFinal ? nil : node.textBeforeEdit ?? node.typedText
+            }
             node.outboundEditRevision &+= 1
             if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
             editRevision = node.outboundEditRevision
@@ -1026,6 +1033,42 @@ public final class FyreTabSession: Identifiable {
             editRevision = outboundEditRevision
         }
         dispatchInput(.editControl(nodeID: nodeID, state: state, editRevision: editRevision, isFinal: isFinal))
+    }
+
+    /// Ends the edit of a text control, if the user has changed its text since the last end.
+    func finishTextEdit(_ nodeID: FyreNodeID) {
+        guard let node = store.node(for: nodeID), let before = node.textBeforeEdit else { return }
+        node.textBeforeEdit = nil
+        let text = node.typedText
+        if text != before {
+            editControl(nodeID, state: .text(value: text), isFinal: true)
+        }
+    }
+
+    /// Sends `submit` for a text field, or the event of an `onSubmit` modifier.
+    ///
+    /// The Return key reaches the field and every `onSubmit` around it at once, in an order that SwiftUI
+    /// does not tell. So they are gathered first, and the page hears `submit` only once.
+    func submit(_ nodeID: FyreNodeID, name: String = "submit", isField: Bool = false) {
+        if pendingSubmits.isEmpty {
+            Task { @MainActor [weak self] in self?.sendSubmits() }
+        }
+        pendingSubmits.append((nodeID, name, isField))
+    }
+
+    private func sendSubmits() {
+        var submits = pendingSubmits
+        pendingSubmits = []
+        if let field = submits.first(where: \.isField) {
+            finishTextEdit(field.nodeID)
+            dispatchCustomEvent(field.nodeID, name: "submit", detailJSON: "{}", isFromUser: true)
+            submits.removeAll { $0.name == "submit" }
+        }
+        var hasSubmitted = false
+        for event in submits where event.name != "submit" || !hasSubmitted {
+            hasSubmitted = hasSubmitted || event.name == "submit"
+            dispatchCustomEvent(event.nodeID, name: event.name, detailJSON: "{}", isFromUser: true)
+        }
     }
 
     /// Dispatches a keyboard event targeted at `nodeID` (or the focused element if `nil`).
@@ -1056,6 +1099,8 @@ public final class FyreTabSession: Identifiable {
     /// ``pendingFocusNodeID`` before enqueuing the asynchronous host input event.
     public func setFocus(_ nodeID: FyreNodeID?) {
         if pendingFocusNodeID != nodeID {
+            // The edit of the control that loses the focus ends before the focus moves.
+            if let previous = pendingFocusNodeID { finishTextEdit(previous) }
             pendingFocusNodeID = nodeID
         }
         dispatchInput(.focus(nodeID: nodeID))

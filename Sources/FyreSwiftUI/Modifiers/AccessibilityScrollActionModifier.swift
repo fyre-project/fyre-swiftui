@@ -56,7 +56,8 @@ private struct AccessibilityScrollActionBody<Content: View>: View {
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: eventName,
-                detailJSON: "\"\(edgeValue)\""
+                detailJSON: "\"\(edgeValue)\"",
+                isFromUser: true
             )
         }
     }

@@ -281,6 +281,8 @@ Modifiers taking SwiftUI closures (`onTapGesture(perform:)`, `onLongPressGesture
 </List>
 ```
 
+Pass `isFromUser: true` only for an event that follows directly from a tap, a gesture, a key, a menu item or a drop. It lets the page open a file picker or the browser.
+
 Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozenSnapshot)` is `true` so frozen swipe-back navigation snapshots never emit duplicate events against the live tab.
 
 ## Diagnostics & Fault Isolation (`FyreDiagnostics`)

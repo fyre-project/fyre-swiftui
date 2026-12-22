@@ -70,7 +70,7 @@ private struct AccessibilityActionKindBody<Content: View>: View {
     var body: some View {
         content.accessibilityAction(kind) {
             guard !effectiveFrozen, let activeNode, let activeSession else { return }
-            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}")
+            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}", isFromUser: true)
         }
     }
 }
@@ -92,7 +92,7 @@ private struct AccessibilityActionNamedBody<Content: View>: View {
     var body: some View {
         content.accessibilityAction(named: name) {
             guard !effectiveFrozen, let activeNode, let activeSession else { return }
-            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detail: ["name": name])
+            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detail: ["name": name], isFromUser: true)
         }
     }
 }

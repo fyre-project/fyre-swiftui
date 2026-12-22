@@ -64,6 +64,37 @@ struct SearchText<Field: View>: View {
     }
 }
 
+extension View {
+    /// Tells the page when the user closes the search field. Use it on the view that `searchable` is added to.
+    @MainActor
+    func reportingSearchEnd(to session: FyreTabSession, of node: FyreNode, isFrozen: Bool) -> some View {
+        #if os(tvOS) || os(watchOS)
+        self
+        #else
+        background(SearchCloser(node: node, session: session, isFrozen: isFrozen))
+        #endif
+    }
+}
+
+#if !os(tvOS) && !os(watchOS)
+/// Only a view inside the searched one can see whether the user searches.
+private struct SearchCloser: View {
+    let node: FyreNode
+    let session: FyreTabSession
+    let isFrozen: Bool
+
+    @Environment(\.isSearching) private var isSearching
+
+    var body: some View {
+        SwiftUI.Color.clear
+            .onChange(of: isSearching) { wasSearching, isSearching in
+                guard !isFrozen, wasSearching, !isSearching else { return }
+                session.dispatchCustomEvent(node.id, name: "dismiss", detailJSON: "{}", isFromUser: true)
+            }
+    }
+}
+#endif
+
 /// What the user has typed since entering a search field.
 /// An attribute has no edit numbers, so a text that was typed before counts as the answer to an older edit.
 private struct SearchDraft {

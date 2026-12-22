@@ -230,6 +230,18 @@ public final class FyreNode: Identifiable {
     /// call targeting this node (wrapping `UInt64.max -> 1`).
     public var outboundEditRevision: UInt64 = 0
 
+    /// The text of a text control before the user has changed it, until the edit ends.
+    @ObservationIgnored
+    var textBeforeEdit: String?
+
+    /// The text that a text control holds.
+    var typedText: String {
+        if case let .text(value, _, _) = controlState {
+            return value
+        }
+        return attributeValue(for: "value") ?? attributeValue(for: "text") ?? ""
+    }
+
     /// Highest outbound edit revision acknowledged by the engine via `.setControlState`.
     public var acknowledgedEditRevision: UInt64 = 0
 

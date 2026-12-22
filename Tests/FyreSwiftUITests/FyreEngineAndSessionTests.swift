@@ -654,7 +654,8 @@ struct FyreEngineAndSessionTests {
         #expect(events == [.customEvent(
             nodeID: 5,
             name: "dismiss",
-            detailJSON: #"{"attribute":"showAlert","value":false}"#
+            detailJSON: #"{"attribute":"showAlert","value":false}"#,
+            isFromUser: true
         )])
 
         await engine.shutdown()
@@ -864,12 +865,14 @@ struct FyreEngineAndSessionTests {
         #expect(events.contains(.customEvent(
             nodeID: 42,
             name: "change",
-            detailJSON: #"{"attribute":"showDeleteAlert","value":true}"#
+            detailJSON: #"{"attribute":"showDeleteAlert","value":true}"#,
+            isFromUser: true
         )))
         #expect(events.contains(.customEvent(
             nodeID: 42,
             name: "dismiss",
-            detailJSON: #"{"attribute":"showDeleteAlert","value":false}"#
+            detailJSON: #"{"attribute":"showDeleteAlert","value":false}"#,
+            isFromUser: true
         )))
 
         await engine.shutdown()
@@ -914,22 +917,26 @@ struct FyreEngineAndSessionTests {
         #expect(events.contains(.customEvent(
             nodeID: 50,
             name: "input",
-            detailJSON: #"{"attribute":"searchQuery","value":"hello \"fyre\""}"#
+            detailJSON: #"{"attribute":"searchQuery","value":"hello \"fyre\""}"#,
+            isFromUser: true
         )))
         #expect(events.contains(.customEvent(
             nodeID: 50,
             name: "change",
-            detailJSON: #"{"attribute":"selectedItemID","value":null}"#
+            detailJSON: #"{"attribute":"selectedItemID","value":null}"#,
+            isFromUser: true
         )))
         #expect(events.contains(.customEvent(
             nodeID: 50,
             name: "change",
-            detailJSON: #"{"attribute":"zoomLevel","value":2.5}"#
+            detailJSON: #"{"attribute":"zoomLevel","value":2.5}"#,
+            isFromUser: true
         )))
         #expect(events.contains(.customEvent(
             nodeID: 50,
             name: "change",
-            detailJSON: #"{"attribute":"selectedTabIndex","value":3}"#
+            detailJSON: #"{"attribute":"selectedTabIndex","value":3}"#,
+            isFromUser: true
         )))
 
         await engine.shutdown()

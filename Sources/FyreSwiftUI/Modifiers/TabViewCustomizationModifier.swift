@@ -79,7 +79,8 @@ private struct TabViewCustomizationModifierBody: View {
                     activeSession.dispatchCustomEvent(
                         activeNode.id,
                         name: "change",
-                        detail: ["attribute": attrRef.attributeName]
+                        detail: ["attribute": attrRef.attributeName],
+                        isFromUser: true
                     )
                 }
         case .customizationNone:

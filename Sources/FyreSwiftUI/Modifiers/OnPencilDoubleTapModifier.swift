@@ -60,7 +60,7 @@ private struct OnPencilDoubleTapBody<Content: View>: View {
             let payload = PencilDoubleTapValue(value)
             let detailJSON = (try? Self.jsonEncoder.encode(payload))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: detailJSON)
+            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: detailJSON, isFromUser: true)
         }
     }
 }
