@@ -14,19 +14,9 @@ extension ImportableFromServicesModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["action"], maxUnlabeled: 0, modifier: "ImportableFromServicesModifier")
-        let action: String
-        if let actionArg = syntax.argument(named: "action") {
-            guard let name = actionArg.expression.identifierName else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "ImportableFromServicesModifier",
-                    argument: "action",
-                    reason: "expected event handler identifier"
-                )
-            }
-            action = name
-        } else {
-            action = "serviceImport"
-        }
+        let action = try syntax.argument(named: "action").map {
+            try FyreEventName($0, modifier: "ImportableFromServicesModifier").rawValue
+        } ?? "serviceImport"
         self = .importableFromServices(action: action)
     }
 

@@ -197,6 +197,8 @@ VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style
 </VStack>
 ```
 
+A style names its own events. Modifiers skip the names that the client and the engine use themselves, such as `click` or `submit`, so that a style cannot press a button. A modifier of your app reads a name with `FyreEventName` to keep the same rule.
+
 ## Specifications & Contributor Guide
 
 - [VML 2.0 Specification](https://github.com/fyre-project/vml-spec) — View Markup Language (VML) 2.0 Specification

@@ -28,20 +28,9 @@ extension OnTapGestureModifier: RuntimeViewModifier {
             )
         }
 
-        let perform: String
-        if let performArg = syntax.argument(named: "perform") {
-            guard let name = performArg.expression.identifierName ?? String(syntax: performArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnTapGestureModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            perform = name
-        } else {
-            perform = "tap"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnTapGestureModifier").rawValue
+        } ?? "tap"
 
         self = .onTapGesture(count: count, perform: perform)
     }

@@ -45,20 +45,9 @@ extension OnLongPressGestureModifier: RuntimeViewModifier {
             maximumDistance = 10
         }
 
-        let perform: String
-        if let performArg = syntax.argument(named: "perform") {
-            guard let name = performArg.expression.identifierName ?? String(syntax: performArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnLongPressGestureModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            perform = name
-        } else {
-            perform = "longPress"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnLongPressGestureModifier").rawValue
+        } ?? "longPress"
 
         self = .onLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance, perform: perform)
     }

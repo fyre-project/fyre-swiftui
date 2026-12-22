@@ -21,15 +21,8 @@ extension OnHoverModifier: RuntimeViewModifier {
         if let arg = syntax.argument(named: "perform") {
             if arg.expression.isNil {
                 perform = nil
-            } else if let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                      !name.isEmpty {
-                perform = name
             } else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnHoverModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier, string literal, or nil"
-                )
+                perform = try FyreEventName(arg, modifier: "OnHoverModifier").rawValue
             }
         } else {
             perform = nil
