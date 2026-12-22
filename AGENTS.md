@@ -8,7 +8,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 
 | Target / Folder | Role |
 | --- | --- |
-| `Sources/FyreBridge` | Actor-agnostic protocol and value layer (`FyreEngineHost`, `FyreHostDelegate`, `RenderCommit`, `RenderOp`, `FyreSubtreeNode`, `FyreInputEvent`, `FyreControlState`, `FyreClientProfile`, `LocalVMLParser`, `LocalVSSEngine`, `GeometrySnapshot`, `LocalVMLMockHost`, `ProgrammaticMockHost`). Uses `Sendable` value types and `Synchronization.Mutex` with no `@MainActor` coupling. |
+| `Sources/FyreBridge` | Actor-agnostic protocol and value layer (`FyreEngineHost`, `FyreHostDelegate`, `RenderCommit`, `RenderOp`, `FyreSubtreeNode`, `FyreInputEvent`, `FyreControlState`, `FyreClientProfile`, `LocalVMLParser`, `GeometrySnapshot`, `LocalVMLMockHost`, `ProgrammaticMockHost`). Uses `Sendable` value types and `Synchronization.Mutex` with no `@MainActor` coupling. |
 | `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, 140 `SyntaxConvertible` converters, 431 hand-maintained SwiftUI modifiers, and built-in SwiftUI views. |
 | `Sources/FyreLocation`, `FyreMotion`, `FyreNotifications` | Opt-in capability bridges isolated from core targets so unused privacy-sensitive Apple frameworks are never linked. |
 | `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |

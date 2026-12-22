@@ -27,7 +27,7 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML 2.0 (`text/swi
 
 | Module | Description |
 | --- | --- |
-| **`FyreBridge`** | Actor-agnostic host protocol (`FyreEngineHost`), `RenderCommit` / `RenderOp` wire types, `FyreClientProfile` (RFC 9110 `Accept: text/swiftui+vml`), `LocalVMLParser`, `LocalVSSEngine`, `GeometrySnapshot`, `LocalVMLMockHost`, and `ProgrammaticMockHost`. |
+| **`FyreBridge`** | Actor-agnostic host protocol (`FyreEngineHost`), `RenderCommit` / `RenderOp` wire types, `FyreClientProfile` (RFC 9110 `Accept: text/swiftui+vml`), `LocalVMLParser`, `GeometrySnapshot`, `LocalVMLMockHost`, and `ProgrammaticMockHost`. |
 | **`FyreSwiftUI`** | Reactive SwiftUI runtime (`FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `ModifierSyntaxParser`, `ModifierParser`, 431 modifiers, and built-in SwiftUI views). |
 | **`FyreLocation`** | Opt-in CoreLocation capability bridge (`PrivacyInfo.xcprivacy`-clean separation from core). |
 | **`FyreMotion`** | Opt-in CoreMotion capability bridge. |

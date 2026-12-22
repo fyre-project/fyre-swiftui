@@ -227,6 +227,19 @@ struct VSSConformanceTests {
         return url
     }
 
+    /// The modifiers that the stylesheet `vss` gives to a `<VStack>`.
+    private static func stylesOfVStack(_ vss: String, capabilities: FyreDialectCapabilities) async throws -> [String]? {
+        let host = LocalVMLMockHost()
+        await host.setDialectCapabilities(capabilities)
+        let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
+        host.loadVML("<vml><head><style>\(vss)</style></head><body><VStack /></body></vml>", into: tabID)
+        var node = try #require(host.currentRoot(for: tabID))
+        while node.tagName != "VStack" {
+            node = try #require(node.children.last)
+        }
+        return node.resolvedStyleStatements
+    }
+
     @MainActor
     private static func findLiveNode(
         in root: FyreNode?,
@@ -317,7 +330,7 @@ struct VSSConformanceTests {
             let unknownModifier: Bool
             let resolvedVStackStatements: [String]?
         }
-        let offMainResults: OffMainProbeResults = await Task.detached {
+        let offMainResults: OffMainProbeResults = try await Task.detached {
             let p1 = probe("padding()")
             let pInvalidLabel = probe("padding(notARealLabel: 999)")
             let pFGEmpty = probe("foregroundStyle()")
@@ -330,7 +343,7 @@ struct VSSConformanceTests {
             let pGlassBad = probe("glassEffect(notALabel: 123)")
             let p5 = probe("doesNotExistModifier()")
 
-            // Also run LocalVSSEngine @supports evaluation completely off-MainActor.
+            // The host asks the same questions for @supports.
             let vss = """
             @supports (element(VStack)) and (padding()) and (tabViewStyle(.automatic)) {
               VStack { padding(12); }
@@ -345,18 +358,6 @@ struct VSSConformanceTests {
               VStack { opacity(0); }
             }
             """
-            let compiled = LocalVSSEngine.compile(sources: [VSSStylesheetSource(vss: vss)])
-            let tree = FyreSubtreeNode(
-                id: 1,
-                kind: .document,
-                children: [FyreSubtreeNode(id: 2, kind: .element, tagName: "VStack")]
-            )
-            let resolved = LocalVSSEngine.resolve(
-                root: tree,
-                compiled: compiled,
-                profile: FyreClientProfile(target: .macos, osVersion: "26.0"),
-                capabilities: caps
-            )
             return OffMainProbeResults(
                 paddingEmpty: p1,
                 paddingInvalidLabel: pInvalidLabel,
@@ -369,7 +370,7 @@ struct VSSConformanceTests {
                 glassRegular: p4,
                 glassInvalidLabel: pGlassBad,
                 unknownModifier: p5,
-                resolvedVStackStatements: resolved.statementsByNodeID[2] ?? nil
+                resolvedVStackStatements: try await Self.stylesOfVStack(vss, capabilities: caps)
             )
         }.value
 
@@ -395,7 +396,7 @@ struct VSSConformanceTests {
         let pre26Probe = try #require(pre26Caps.supportsModifierSignature)
         #expect(pre26Probe("glassEffect()") == false)
         #expect(pre26Probe("glassEffect(.regular)") == false)
-        let pre26OffMain = await Task.detached {
+        let pre26OffMain = try await Task.detached {
             let vss = """
             @supports (glassEffect()) {
               VStack { glassEffect(.regular); }
@@ -404,19 +405,7 @@ struct VSSConformanceTests {
               VStack { background(.regularMaterial); }
             }
             """
-            let compiled = LocalVSSEngine.compile(sources: [VSSStylesheetSource(vss: vss)])
-            let tree = FyreSubtreeNode(
-                id: 1,
-                kind: .document,
-                children: [FyreSubtreeNode(id: 2, kind: .element, tagName: "VStack")]
-            )
-            let resolved = LocalVSSEngine.resolve(
-                root: tree,
-                compiled: compiled,
-                profile: FyreClientProfile(target: .macos, osVersion: "15.0"),
-                capabilities: pre26Caps
-            )
-            return (pre26Probe("glassEffect()"), resolved.statementsByNodeID[2] ?? nil)
+            return (pre26Probe("glassEffect()"), try await Self.stylesOfVStack(vss, capabilities: pre26Caps))
         }.value
         #expect(pre26OffMain.0 == false)
         #expect(pre26OffMain.1 == ["background(.regularMaterial)"])
