@@ -17,9 +17,9 @@ public func expectMatch(
     @ViewBuilder expected: () -> some View
 ) async {
     for (mode, colorScheme) in [("light", ColorScheme.light), ("dark", .dark)] {
-        let expected = await drawing(of: expected(), size: size, colorScheme: colorScheme)
-        let actual = await drawing(of: view, size: size, colorScheme: colorScheme, expected: expected)
-        guard let expected, let actual, !expected.isBlank else {
+        guard let expected = await drawing(of: expected(), size: size, colorScheme: colorScheme), !expected.isBlank,
+              let actual = await drawing(of: view, size: size, colorScheme: colorScheme, expected: expected)
+        else {
             Issue.record("There is nothing to compare in \(mode) mode", sourceLocation: sourceLocation)
             continue
         }
@@ -57,7 +57,8 @@ public func expectMatch(
 
 /// What `draw` returns when it has stopped changing.
 ///
-/// A drawing that looks like `expected` has to stay that way for a moment. One that does not yet gets more time.
+/// A drawing that looks like `expected` has to stay that way for a moment. One that does not yet gets more time, and
+/// one in a single color gets the most: on a slow machine, a window stays empty for a while.
 @MainActor
 public func settledDrawing(expected: Drawing? = nil, draw: @MainActor () -> Drawing?) async -> Drawing? {
     var last: Drawing?
@@ -73,10 +74,14 @@ public func settledDrawing(expected: Drawing? = nil, draw: @MainActor () -> Draw
         last = drawing
         unchanged = 0
         stillSince = .now
-        patience = switch expected.map(drawing.looksLike) {
-        case nil: .milliseconds(100)
-        case true?: .milliseconds(250)
-        case false?: .seconds(1)
+        patience = if drawing.isBlank {
+            .seconds(5)
+        } else {
+            switch expected.map(drawing.looksLike) {
+            case nil: .milliseconds(100)
+            case true?: .milliseconds(250)
+            case false?: .seconds(1)
+            }
         }
         return false
     }
