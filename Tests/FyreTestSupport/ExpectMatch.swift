@@ -114,17 +114,17 @@ private func drawing(
 }
 
 extension View {
-    /// Since version 26 a list blurs what is close to the edge of the window.
+    /// Since iOS 26 and tvOS 26 a list blurs what is close to the edge of the window.
     @ViewBuilder
     fileprivate func withSharpEdges() -> some View {
-        #if os(visionOS)
-        self
-        #else
-        if #available(iOS 26, macOS 26, tvOS 26, *) {
+        #if os(iOS) || os(tvOS)
+        if #available(iOS 26, tvOS 26, *) {
             scrollEdgeEffectHidden()
         } else {
             self
         }
+        #else
+        self
         #endif
     }
 }
