@@ -33,8 +33,10 @@ public struct FyreDebugDiagnostic: Identifiable, Sendable, Equatable {
     }
 }
 
-/// Programmatic scroll command dispatched from the engine (`scrollTo` / `scrollIntoView`)
-/// and carried out by one `<ScrollView>`, `<List>`, `<Table>` or `<Form>`.
+/// Programmatic scroll command dispatched from the engine (`scrollTo` / `scrollIntoView`).
+///
+/// One `<ScrollView>`, `<List>`, `<Table>` or `<Form>` carries out `scrollTo`. For `scrollIntoView`, all of them
+/// around the element have their turn, from the outside to the inside.
 public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
     public enum Target: Sendable, Equatable {
         case offset(containerNodeID: FyreNodeID, x: Double, y: Double)
@@ -45,6 +47,8 @@ public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
     public let target: Target
     /// Whether to scroll smoothly. Never with Reduce Motion, even if the page asks for it.
     public let animated: Bool
+    /// The container inside the first one that has its turn now.
+    var innerContainerID: FyreNodeID?
 
     public init(id: UInt64, target: Target, animated: Bool) {
         self.id = id
@@ -1614,7 +1618,7 @@ public final class FyreTabSession: Identifiable {
         enqueueScrollCommand(command)
     }
 
-    /// Dispatches a programmatic `scrollIntoView` command to the nearest scroll container around `nodeID`.
+    /// Dispatches a programmatic `scrollIntoView` command to every scroll container around `nodeID`.
     public func scrollIntoView(
         nodeID: FyreNodeID,
         anchor: FyreScrollAnchor = .center,
@@ -1633,12 +1637,23 @@ public final class FyreTabSession: Identifiable {
 
     private func enqueueScrollCommand(_ command: FyreScrollCommand) {
         latestScrollCommand = command
+        waitForContainer(command)
+    }
+
+    private func waitForContainer(_ command: FyreScrollCommand) {
         guard !scrollContainers(for: command).isEmpty else { return }
         scrollCommands.append(command)
         if scrollCommands.count > Self.maxRetainedScrollCommands {
             scrollCommands.removeFirst(scrollCommands.count - Self.maxRetainedScrollCommands)
         }
         scrollCommandRevision &+= 1
+    }
+
+    /// Gives `container` its turn, after the one around it.
+    func pass(_ command: FyreScrollCommand, to container: FyreNode) {
+        var command = command
+        command.innerContainerID = container.id
+        waitForContainer(command)
     }
 
     /// The waiting commands for the view of `container`, which has to carry them out. They are handed out only once.
@@ -1663,7 +1678,9 @@ public final class FyreTabSession: Identifiable {
             guard let node = store.node(for: nodeID) else { return [] }
             return node === store.root ? node.outermostScrollContainers : [node].filter(\.isScrollContainer)
         case let .node(nodeID, _):
-            return [store.node(for: nodeID)?.scrollContainer].compactMap(\.self)
+            let container = command.innerContainerID.map { store.node(for: $0) }
+                ?? store.node(for: nodeID)?.outermostScrollContainer
+            return [container].compactMap(\.self)
         }
     }
 
