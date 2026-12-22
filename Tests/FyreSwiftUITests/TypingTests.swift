@@ -220,29 +220,33 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("A letter that the engine takes back at once goes away", arguments: TextControl.allCases)
+    func takesBackAtOnce(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.answer("abc", to: 0)
+        await page.press("d", thenApply: "abc", to: 1)
+        #expect(page.text == "abc")
+        #expect(await page.edits().count == 1)
+        await page.close()
+    }
+
     // An input method cannot compose in a secure field.
     @Test("An answer leaves a composition alone", arguments: [TextControl.textField, .textEditor], [true, false])
     func keepsComposition(control: TextControl, isNewest: Bool) async throws {
-        func expectComposition(in text: String, on page: Page) {
-            withKnownIssue("An answer to the newest edit ends a composition in a text editor (#80)") {
-                #expect(page.text == text)
-                #expect(page.composition == "か")
-            } when: {
-                control == .textEditor && isNewest
-            }
-        }
         let page = try await Page(control)
         await page.type("ab")
 
         await page.compose("か")
         await page.answer(isNewest ? "ab" : "a", to: isNewest ? 2 : 1)
-        expectComposition(in: "abか", on: page)
+        #expect(page.text == "abか")
+        #expect(page.composition == "か")
         await page.insert("仮")
         #expect(page.text == "ab仮")
 
         await page.compose("か")
         await page.answer(isNewest ? "ab仮" : "ab", to: isNewest ? 3 : 2)
-        expectComposition(in: "ab仮か", on: page)
+        #expect(page.text == "ab仮か")
+        #expect(page.composition == "か")
         await page.compose("")
         #expect(page.text == "ab仮")
 
@@ -263,12 +267,7 @@ struct TypingTests {
         withKnownIssue("A correction ends a composition (#45)") {
             #expect(page.composition == "か")
         }
-        let edits = await page.edits()
-        withKnownIssue("A text editor then sends an edit that nobody made (#80)") {
-            #expect(edits == [Edit("a", revision: 1), Edit("ab", revision: 2)])
-        } when: {
-            control == .textEditor
-        }
+        #expect(await page.edits() == [Edit("a", revision: 1), Edit("ab", revision: 2)])
         await page.close()
     }
 
@@ -278,11 +277,8 @@ struct TypingTests {
         await page.type("ab")
         await page.compose("か")
         await page.answer("set", to: 0)
-        withKnownIssue("A text editor ignores the text and sends its old one (#80)") {
-            #expect(page.text == "set")
-        } when: {
-            control == .textEditor
-        }
+        #expect(page.text == "set")
+        #expect(await page.edits() == [Edit("a", revision: 1), Edit("ab", revision: 2)])
         await page.close()
     }
 }
@@ -392,6 +388,13 @@ private final class Page {
         await settle()
     }
 
+    /// Presses a key, and the engine answers before anything shows.
+    func press(_ key: KeyEquivalent, thenApply text: String, to revision: UInt64) async {
+        window.press(key)
+        session.store.apply(change([setText(text, revision)]))
+        await settle()
+    }
+
     func type(_ text: String) async {
         for character in text { await press(KeyEquivalent(character)) }
     }
@@ -413,15 +416,16 @@ private final class Page {
 
     /// The engine answers an edit. With revision 0 it sets the text by itself.
     func answer(_ text: String, to revision: UInt64) async {
-        change([.setControlState(
-            nodeID: Self.controlID,
-            state: .text(value: text),
-            acknowledgedEditRevision: revision
-        )])
+        change([setText(text, revision)])
         await settle()
     }
 
-    func change(_ ops: [RenderOp]) {
+    private func setText(_ text: String, _ revision: UInt64) -> RenderOp {
+        .setControlState(nodeID: Self.controlID, state: .text(value: text), acknowledgedEditRevision: revision)
+    }
+
+    @discardableResult
+    func change(_ ops: [RenderOp]) -> RenderCommit {
         host.emitOps(tabID: session.id, ops: ops)
     }
 

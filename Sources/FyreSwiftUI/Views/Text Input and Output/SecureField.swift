@@ -52,26 +52,15 @@ struct SecureField: View {
                 draftState.displayedText(authoritative: currentText)
             },
             set: { newValue in
-                guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-                let displayed = draftState.displayedText(authoritative: currentText)
-                guard newValue != displayed || newValue != currentText else {
-                    return
-                }
-                let shouldDispatch = draftState.applyLocalEdit(
-                    newValue,
+                FyreControlHelpers.editText(
+                    node,
+                    text: newValue,
                     authoritative: currentText,
-                    isDisabled: isDisabled,
-                    hasSession: activeSession != nil
+                    draftState: $draftState,
+                    session: session,
+                    fyreContext: fyreContext,
+                    isFrozenSnapshot: isFrozenSnapshot
                 )
-                if shouldDispatch || activeSession == nil {
-                    FyreControlHelpers.editControl(
-                        node,
-                        state: .text(value: newValue),
-                        session: session,
-                        fyreContext: fyreContext,
-                        isFrozenSnapshot: isFrozenSnapshot
-                    )
-                }
             }
         )
     }

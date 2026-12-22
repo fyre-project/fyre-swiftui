@@ -6,6 +6,25 @@
 import SwiftUI
 import FyreBridge
 
+#if os(iOS) || os(macOS) || os(visionOS)
+/// Updates the editor only when there is something else to show.
+/// SwiftUI writes the text again on every update, which ends the composition of an input method.
+private struct SteadyEditor<Value: Equatable>: View, @MainActor Equatable {
+    let editor: SwiftUI.TextEditor
+    let text: Value
+    let instanceID: UInt64
+    let isFrozen: Bool
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.text == rhs.text && lhs.instanceID == rhs.instanceID && lhs.isFrozen == rhs.isFrozen
+    }
+
+    var body: some View {
+        editor
+    }
+}
+#endif
+
 /// A multi-line, long-form text editor with optional rich Markdown editing on OS 26+.
 ///
 /// ## Attributes
@@ -101,26 +120,15 @@ struct TextEditor: View {
     #endif
 
     private func applyPlainLocalEdit(_ newValue: String) {
-        guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-        let displayed = draftState.displayedText(authoritative: currentText)
-        guard newValue != displayed || newValue != currentText else {
-            return
-        }
-        let shouldDispatch = draftState.applyLocalEdit(
-            newValue,
+        FyreControlHelpers.editText(
+            node,
+            text: newValue,
             authoritative: currentText,
-            isDisabled: isDisabled,
-            hasSession: activeSession != nil
+            draftState: $draftState,
+            session: session,
+            fyreContext: fyreContext,
+            isFrozenSnapshot: isFrozenSnapshot
         )
-        if shouldDispatch || activeSession == nil {
-            FyreControlHelpers.editControl(
-                node,
-                state: .text(value: newValue),
-                session: session,
-                fyreContext: fyreContext,
-                isFrozenSnapshot: isFrozenSnapshot
-            )
-        }
     }
 
     private func syncRichDraftIfNeeded(for text: String, force: Bool = false) {
@@ -134,15 +142,21 @@ struct TextEditor: View {
     #if os(iOS) || os(macOS) || os(visionOS)
     @ViewBuilder
     private var editorView: some View {
-        if isRichTextMode {
-            if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
-                SwiftUI.TextEditor(text: richTextBinding)
-            } else {
-                SwiftUI.TextEditor(text: textBinding)
-            }
+        if isRichTextMode, #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
+            steady(SwiftUI.TextEditor(text: richTextBinding), text: richTextBinding.wrappedValue)
         } else {
-            SwiftUI.TextEditor(text: textBinding)
+            steady(SwiftUI.TextEditor(text: textBinding), text: textBinding.wrappedValue)
         }
+    }
+
+    private func steady(_ editor: SwiftUI.TextEditor, text: some Equatable) -> some View {
+        SteadyEditor(
+            editor: editor,
+            text: text,
+            instanceID: node.instanceID,
+            isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        )
+        .equatable()
     }
     #endif
 
