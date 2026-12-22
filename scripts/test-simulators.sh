@@ -2,9 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT_DIR="$ROOT_DIR/Example/FyreShowcase"
-PROJECT_PATH="$PROJECT_DIR/FyreShowcase.xcodeproj"
-PROJECT_YML="$PROJECT_DIR/project.yml"
+PROJECT_PATH="$ROOT_DIR/Example/FyreShowcase/FyreShowcase.xcodeproj"
 DERIVED_DATA="${FYRE_SHOWCASE_TEST_DERIVED_DATA:-$ROOT_DIR/.build/simulator-tests-derived-data}"
 LOG_DIR="${FYRE_SHOWCASE_TEST_LOG_DIR:-$ROOT_DIR/.build/simulator-test-logs}"
 
@@ -33,37 +31,7 @@ EOF
 }
 
 ensure_project() {
-  local pbxproj="$PROJECT_PATH/project.pbxproj"
-  if [[ ! -f "$pbxproj" ]]; then
-    if command -v xcodegen >/dev/null 2>&1; then
-      echo "Generating FyreShowcase.xcodeproj with xcodegen..."
-      (cd "$PROJECT_DIR" && xcodegen generate)
-      return
-    else
-      echo "error: $PROJECT_PATH not found and xcodegen is not installed." >&2
-      exit 1
-    fi
-  fi
-
-  local regen_reason=""
-  if [[ -f "$PROJECT_YML" && "$PROJECT_YML" -nt "$pbxproj" ]]; then
-    regen_reason="project.yml updated"
-  else
-    local newer_input=""
-    newer_input="$(find "$PROJECT_DIR" -path "$PROJECT_PATH" -prune -o \( -not -path "$PROJECT_DIR" \) -newer "$pbxproj" -print -quit 2>/dev/null || true)"
-    if [[ -n "$newer_input" ]]; then
-      regen_reason="Example inputs updated ($(basename "$newer_input"))"
-    fi
-  fi
-
-  if [[ -n "$regen_reason" ]]; then
-    if command -v xcodegen >/dev/null 2>&1; then
-      echo "Regenerating FyreShowcase.xcodeproj ($regen_reason)..."
-      (cd "$PROJECT_DIR" && xcodegen generate)
-    else
-      echo "warning: $regen_reason, but xcodegen is not installed; using existing project." >&2
-    fi
-  fi
+  "$ROOT_DIR/scripts/xcode-project.sh" || echo "warning: using the Xcode project as it is" >&2
 }
 
 # Prints "UDID|NAME|OS_NAME|OS_VERSION" for the newest compatible simulator.
@@ -203,6 +171,7 @@ run_macos_tests() {
       -derivedDataPath "$DERIVED_DATA" \
       -test-timeouts-enabled YES \
       -default-test-execution-time-allowance 120 \
+      -collect-test-diagnostics never \
       ONLY_ACTIVE_ARCH=YES \
       CODE_SIGNING_ALLOWED=NO \
       test >"$xc_log" 2>&1; then
@@ -237,6 +206,7 @@ run_simulator_tests() {
 
   local log_file="$LOG_DIR/${platform_key}-simulator.log"
   echo "=== [$os_name] Running $scheme tests on $name ($os_name $os_ver, $udid) ==="
+  # The engine has simulator libraries for Apple silicon only (issue #66).
   if xcodebuild -project "$PROJECT_PATH" \
       -scheme "$scheme" \
       -configuration Debug \
@@ -244,13 +214,14 @@ run_simulator_tests() {
       -derivedDataPath "$DERIVED_DATA" \
       -test-timeouts-enabled YES \
       -default-test-execution-time-allowance 120 \
-      ONLY_ACTIVE_ARCH=YES \
+      -collect-test-diagnostics never \
+      ARCHS=arm64 \
       CODE_SIGNING_ALLOWED=NO \
       test >"$log_file" 2>&1; then
     local summary
     summary="$(grep -E "Test run with" "$log_file" | tail -n 1 || echo "TEST SUCCEEDED")"
     local warnings
-    warnings="$(grep -E ": warning:" "$log_file" | grep -v "appintentsmetadataprocessor" | wc -l | tr -d ' ')"
+    warnings="$(grep -E ": warning:" "$log_file" | grep -vc "appintentsmetadataprocessor" || true)"
     echo "PASS [$os_name Simulator — $name]: $summary (warnings: $warnings)"
     RESULTS+=("PASS | $os_name ($name $os_ver) | $summary | warnings: $warnings")
   else

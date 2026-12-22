@@ -1,0 +1,37 @@
+# Contributing
+
+Write a failing test first, then the code that makes it pass. [CLAUDE.md](CLAUDE.md) explains how the code is organised and what a test has to look like.
+
+## Checks
+
+CI runs these on every pull request. You can run each one yourself.
+
+| Check | Command |
+| --- | --- |
+| Tests on macOS | `./scripts/test-simulators.sh macos` |
+| Tests with the oldest Swift | `swift test`, with the oldest Xcode that the README names |
+| Tests in a simulator | `./scripts/test-simulators.sh ios` (or `tvos`, `watchos`, `visionos`) |
+| The conformance kit | `./scripts/tck.sh run` |
+| A release build for devices | `./scripts/build-devices.sh ios` (or `tvos`, `watchos`, `visionos`) |
+| No warnings, nothing from SwiftLint, and no debug code or privacy framework in a release | `./scripts/audit-release.sh` |
+| The Xcode project matches `project.yml` | `./scripts/xcode-project.sh --check` |
+| Files from other repositories are unchanged | `./scripts/sync-crane-mock.sh --check` and `./scripts/tck.sh check` |
+| The scripts | `shellcheck scripts/*.sh` |
+
+- **While you work,** `swift test` and `./scripts/lint.sh` tell you most of it. `./scripts/lint.sh --fix` repairs most of what SwiftLint reports.
+- **When GitHub has no free Mac,** it cancels a check after about 20 minutes. Choose "Re-run failed jobs".
+- **Speed is not checked in CI,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
+
+## Files you should not edit by hand
+
+| Files | Where they come from | How to change them |
+| --- | --- | --- |
+| `Vendor` | A release of [crane-mock](https://github.com/fyre-project/crane-mock) | `./scripts/sync-crane-mock.sh --update v0.4.0` |
+| `Tests/FyreTCKTests/fyre-tck` | A release of [fyre-tck](https://github.com/fyre-project/fyre-tck) | Change the version in `scripts/tck.sh`, then `./scripts/tck.sh sync` |
+| `Example/FyreShowcase/FyreShowcase.xcodeproj` | `project.yml` in the same folder | Change `project.yml`, then `./scripts/xcode-project.sh` |
+
+## Release a version
+
+1. Run `./scripts/benchmark.sh` on a Mac that has nothing else to do.
+2. In `CHANGELOG.md`, give the `Unreleased` section the version and the date: `## 0.1.0 (2027-01-31)`. In the README, name the version under "Installation". Merge both into `main`.
+3. Run `gh workflow run release.yml -f version=0.1.0`. This runs every check on `main` again. If they pass, it makes the tag and a GitHub release with that section of the changelog.

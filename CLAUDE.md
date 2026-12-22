@@ -4,7 +4,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 
 ## Package Architecture
 
-`Package.swift` uses `swift-tools-version: 6.2` with **zero external package dependencies** (`dependencies: []`):
+`Package.swift` uses `swift-tools-version: 6.4` with **zero external package dependencies** (`dependencies: []`):
 
 | Target / Folder | Role |
 | --- | --- |
@@ -28,6 +28,11 @@ swift build --target FyreSwiftUI                 # Build a single target
 swift test                                       # Run all SwiftPM unit tests (macOS)
 swift test -c release                            # Run all SwiftPM unit tests in Release mode
 swift test --filter "ModifierParserTests"        # Run a filtered test suite/case
+./scripts/lint.sh                                # Check the code with SwiftLint. --fix repairs most of it
+./scripts/audit-release.sh                       # Warnings as errors, SwiftLint, and what a release build holds and links
+./scripts/build-devices.sh ios                   # Release build for real devices: ios, tvos, watchos, visionos
+./scripts/benchmark.sh                           # Time limits, on a Mac that has nothing else to do
+./scripts/xcode-project.sh                       # Write FyreShowcase.xcodeproj again, after a change to project.yml or a new file
 ./scripts/sync-crane-mock.sh --check             # Check that Vendor holds the engine that its lock file names
 ./scripts/sync-crane-mock.sh --update v0.4.0     # Move to another release of the engine
 ./scripts/tck.sh run                             # Let the conformance kit check this client
