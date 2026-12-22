@@ -43,7 +43,7 @@ public struct NodeView: View {
     /// inside them still report geometry.
     private static let structuralContainerTags: Set<String> = [
         "Section", "Group", "GridRow",
-        "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu",
+        "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu",
         "TableRow", "TableColumn", "NamespaceContext", "FontFace",
         "vml", "body", "head", "link", "meta", "title",
     ]

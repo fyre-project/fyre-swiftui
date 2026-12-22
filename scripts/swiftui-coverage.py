@@ -23,6 +23,9 @@ FRAMEWORKS = [
 ]
 # The kinds of thing that a style can change.
 MODIFIED = {"View", "Text", "Image", "Shape", "InsettableShape", "DynamicViewContent"}
+# Toolbar items and tabs have modifiers of their own. Of those that no view has, these are compared.
+CONTENT = {"ToolbarContent", "CustomizableToolbarContent", "TabContent"}
+OF_CONTENT = {"contentMarginsRemoved", "defaultSectionExpansion", "sharedBackgroundVisibility", "visibilityPriority"}
 # Not modifiers, although they are public methods of these types.
 NOT_MODIFIERS = {"body", "path"}
 
@@ -141,7 +144,8 @@ def declarations(source):
             method = re.match(r'(?:[\w()]+ )*?func ([a-z]\w*)', line)
             words = line.split("func ")[0].split()
             type_name = stack[-1][1]
-            if method and type_name in MODIFIED and "public" in words and "static" not in words and method.group(1) not in NOT_MODIFIERS:
+            modifies = type_name in MODIFIED or method and type_name in CONTENT and method.group(1) in OF_CONTENT
+            if method and modifies and "public" in words and "static" not in words and method.group(1) not in NOT_MODIFIERS:
                 yield type_name, method.group(1), stack[-1][2] + attributes
         depth += opens - closes
         while stack and depth <= stack[-1][0]:
