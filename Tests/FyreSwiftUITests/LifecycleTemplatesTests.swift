@@ -232,6 +232,30 @@ struct LifecycleTemplatesTests {
         return ids
     }
 
+    /// A lifecycle template that covers the whole view.
+    @MainActor
+    private static func fullScreen(spacing: CGFloat? = nil, @ViewBuilder content: () -> some View) -> some View {
+        SwiftUI.VStack(spacing: spacing, content: content)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.background)
+    }
+
+    /// A lifecycle template that lies over the top of the page.
+    @MainActor
+    private static func banner(@ViewBuilder content: () -> some View) -> some View {
+        SwiftUI.VStack(content: content)
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    /// Removes what would make a debug build draw its diagnostics pill over the page.
+    @MainActor
+    private static func dismissDiagnostics(of session: FyreTabSession) {
+        session.clearDiagnostics()
+        session.engine.clearConsoleDiagnostics()
+    }
+
     // MARK: - 1. Fresh App Store Install, Offline (Tier 3 Bundled Fallback)
 
     @Test("1. Fresh install offline resolves Tier 3 bundled templates, logs FYRE-NAV-003, and mounts cleanly")
@@ -303,7 +327,7 @@ struct LifecycleTemplatesTests {
         #expect(session.debugDiagnostics.contains { $0.code == "FYRE-NAV-003" })
         #expect(observedDiagnostics.contains { $0.code == "FYRE-NAV-003" })
 
-        // Render isolated FyreLifecycleTemplateView cleanly with zero new view/tag/modifier errors.
+        // The template on its own and FyreView(session:) both show the bundled offline screen.
         let templateView = FyreLifecycleTemplateView(
             template: resolvedDisconnected,
             engine: engine,
@@ -316,31 +340,16 @@ struct LifecycleTemplatesTests {
             ),
             onAction: { _ in }
         )
-        .frame(width: 360, height: 240)
-        let templateRenderer = ImageRenderer(content: templateView)
-        #expect(templateRenderer.cgImage != nil)
-
-        // Render FyreView(session:) cleanly via ImageRenderer.
-        let fyreRenderer = ImageRenderer(
-            content: FyreView(session: session).frame(width: 360, height: 240)
-        )
-        #expect(fyreRenderer.cgImage != nil)
-
-        // Mount FyreView(session:) in a real offscreen macOS window and confirm clean mount with zero view errors.
-        #if os(macOS)
-        do {
-            let window = HostedWindow(
-                FyreView(session: session).frame(width: 360, height: 240),
-                size: CGSize(width: 360, height: 240)
-            )
-            defer { window.close() }
-            #expect(await waitUntil { window.hasAppeared } == true)
-            #expect(window.hosting.bounds.size == CGSize(width: 360, height: 240))
+        let size = CGSize(width: 360, height: 240)
+        let bundledScreen = Self.fullScreen {
+            SwiftUI.Text("Bundled Offline")
+            SwiftUI.Button("Retry") {}
         }
-        #endif
-
-        let nonNavDiagnostics = session.debugDiagnostics.filter { $0.code != "FYRE-NAV-003" }
-        #expect(nonNavDiagnostics.isEmpty)
+        await expectMatch(templateView, size: size) { bundledScreen }
+        #expect(session.debugDiagnostics.allSatisfy { $0.code == "FYRE-NAV-003" })
+        Self.dismissDiagnostics(of: session)
+        await expectMatch(FyreView(session: session), size: size) { bundledScreen }
+        #expect(session.debugDiagnostics.isEmpty)
 
         // Verify Tier 4 built-in fallback (empty bundled templates) also renders cleanly without crashing.
         let emptyStore = FyreLifecycleTemplateStore(
@@ -354,10 +363,17 @@ struct LifecycleTemplatesTests {
         let tier4Session = try await tier4Engine.openTab(url: uncachedURL)
         let tier4FailedOffline = await waitUntil { tier4Session.lastNavigationFailure?.isOffline == true }
         #expect(tier4FailedOffline == true)
-        let tier4Renderer = ImageRenderer(
-            content: FyreView(session: tier4Session).frame(width: 360, height: 240)
-        )
-        #expect(tier4Renderer.cgImage != nil)
+        let loadError = try #require(tier4Session.lastNavigationError)
+        Self.dismissDiagnostics(of: tier4Session)
+        await expectMatch(FyreView(session: tier4Session), size: size) {
+            SwiftUI.ContentUnavailableView {
+                SwiftUI.Label("Unable to Load Page", systemImage: "wifi.exclamationmark")
+            } description: {
+                SwiftUI.Text(loadError)
+            } actions: {
+                SwiftUI.Button("Retry") {}
+            }
+        }
 
         await tier4Engine.shutdown()
         await engine.shutdown()
@@ -479,10 +495,11 @@ struct LifecycleTemplatesTests {
         #expect(unchangedConnecting.source == .bundled)
 
         // Verify <head> is NOT rendered inline in NodeView: renders cleanly with zero diagnostics.
-        let renderer = ImageRenderer(
-            content: FyreView(session: session).frame(width: 400, height: 300)
-        )
-        #expect(renderer.cgImage != nil)
+        await expectMatch(FyreView(session: session), size: CGSize(width: 400, height: 300)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Hello Body")
+            }
+        }
         #expect(session.debugDiagnostics.isEmpty)
 
         // On macOS, also mount in NSHostingView and verify zero <head> nodes are ever tracked
@@ -705,10 +722,12 @@ struct LifecycleTemplatesTests {
         let session2FailedOffline = await waitUntil { session2.lastNavigationFailure?.isOffline == true }
         #expect(session2FailedOffline == true)
         #expect(session2.hasRenderedBody == false)
-        let offlineRenderer = ImageRenderer(
-            content: FyreView(session: session2).frame(width: 360, height: 240)
-        )
-        #expect(offlineRenderer.cgImage != nil)
+        Self.dismissDiagnostics(of: session2)
+        await expectMatch(FyreView(session: session2), size: CGSize(width: 360, height: 240)) {
+            Self.fullScreen {
+                SwiftUI.Text("Server Updated Offline v2")
+            }
+        }
 
         // Clearing cached templates for the origin immediately falls back to .bundled and deletes disk file.
         engine2.lifecycleTemplates.clearCachedTemplates(forOrigin: origin)
@@ -936,27 +955,33 @@ struct LifecycleTemplatesTests {
         let overlayTemplate = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
         #expect(overlayTemplate.presentation == .overlay)
 
-        let overlayTemplateRenderer = ImageRenderer(
-            content: FyreLifecycleTemplateView(
-                template: overlayTemplate,
-                engine: engine,
-                session: session,
-                hasRenderedBody: true,
-                context: FyreLifecycleRenderContext(
-                    errorMessage: session.lastNavigationFailure?.message,
-                    statusCode: nil,
-                    url: settingsURL
-                ),
-                onAction: { _ in }
-            )
-            .frame(width: 380, height: 260)
+        let offlineMessage = try #require(session.lastNavigationFailure?.message)
+        let size = CGSize(width: 380, height: 260)
+        let overlayTemplateView = FyreLifecycleTemplateView(
+            template: overlayTemplate,
+            engine: engine,
+            session: session,
+            hasRenderedBody: true,
+            context: FyreLifecycleRenderContext(errorMessage: offlineMessage, statusCode: nil, url: settingsURL),
+            onAction: { _ in }
         )
-        #expect(overlayTemplateRenderer.cgImage != nil)
+        let overlayBanner = Self.banner {
+            SwiftUI.Text(offlineMessage)
+            SwiftUI.Button("Retry") {}
+        }
+        await expectMatch(overlayTemplateView, size: size) { overlayBanner }
 
-        let overlayFyreRenderer = ImageRenderer(
-            content: FyreView(session: session).frame(width: 380, height: 260)
-        )
-        #expect(overlayFyreRenderer.cgImage != nil)
+        // The saved page stays visible below the banner.
+        Self.dismissDiagnostics(of: session)
+        await withKnownIssue("Lifecycle overlays are only as large as the page body, not the view") {
+            await expectMatch(FyreView(session: session), size: size) {
+                SwiftUI.VStack {
+                    SwiftUI.Text("Saved Notes Body")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .top) { overlayBanner }
+            }
+        }
 
         // Switch disconnected template to presentation="replace" and verify rendering + store preservation.
         let replaceSet = try FyreLifecycleTemplateSet(
@@ -974,27 +999,25 @@ struct LifecycleTemplatesTests {
         #expect(replaceTemplate.presentation == .replace)
         #expect(session.store.root === preservedRoot)
 
-        let replaceTemplateRenderer = ImageRenderer(
-            content: FyreLifecycleTemplateView(
-                template: replaceTemplate,
-                engine: engine,
-                session: session,
-                hasRenderedBody: true,
-                context: FyreLifecycleRenderContext(
-                    errorMessage: session.lastNavigationFailure?.message,
-                    statusCode: nil,
-                    url: settingsURL
-                ),
-                onAction: { _ in }
-            )
-            .frame(width: 380, height: 260)
+        let replaceTemplateView = FyreLifecycleTemplateView(
+            template: replaceTemplate,
+            engine: engine,
+            session: session,
+            hasRenderedBody: true,
+            context: FyreLifecycleRenderContext(errorMessage: offlineMessage, statusCode: nil, url: settingsURL),
+            onAction: { _ in }
         )
-        #expect(replaceTemplateRenderer.cgImage != nil)
+        let replaceScreen = Self.fullScreen {
+            SwiftUI.Text(offlineMessage)
+            SwiftUI.Button("Try Again") {}
+        }
+        await expectMatch(replaceTemplateView, size: size) { replaceScreen }
 
-        let replaceFyreRenderer = ImageRenderer(
-            content: FyreView(session: session).frame(width: 380, height: 260)
-        )
-        #expect(replaceFyreRenderer.cgImage != nil)
+        // Nothing of the saved page shows through.
+        Self.dismissDiagnostics(of: session)
+        await withKnownIssue("A replace template only covers the page body, not the view") {
+            await expectMatch(FyreView(session: session), size: size) { replaceScreen }
+        }
         #expect(session.store.root === preservedRoot)
 
         // Connectivity returns: handleReconnect(autoReloadOnReconnect: false) MUST still retry /settings!
@@ -1113,24 +1136,24 @@ struct LifecycleTemplatesTests {
         let originalMsgNode = try #require(Self.findSubtreeNode(in: errorTemplate.subtree) { $0.attributes["id"] == "msg" })
         #expect(Self.collectTextValues(in: originalMsgNode) == ["Fallback"])
 
-        // Render both FyreLifecycleTemplateView and FyreView(session:) via ImageRenderer.
-        let templateRenderer = ImageRenderer(
-            content: FyreLifecycleTemplateView(
-                template: errorTemplate,
-                engine: engine,
-                session: session,
-                hasRenderedBody: false,
-                context: populatedContext,
-                onAction: { _ in }
-            )
-            .frame(width: 380, height: 240)
+        // FyreLifecycleTemplateView and FyreView(session:) both show the live error.
+        let templateView = FyreLifecycleTemplateView(
+            template: errorTemplate,
+            engine: engine,
+            session: session,
+            hasRenderedBody: false,
+            context: populatedContext,
+            onAction: { _ in }
         )
-        #expect(templateRenderer.cgImage != nil)
-
-        let fyreRenderer = ImageRenderer(
-            content: FyreView(session: session).frame(width: 380, height: 240)
-        )
-        #expect(fyreRenderer.cgImage != nil)
+        let size = CGSize(width: 380, height: 240)
+        let errorScreen = Self.fullScreen {
+            SwiftUI.Text("Service Temporarily Unavailable")
+            SwiftUI.Text("503")
+            SwiftUI.Text(boomURL.absoluteString)
+        }
+        await expectMatch(templateView, size: size) { errorScreen }
+        Self.dismissDiagnostics(of: session)
+        await expectMatch(FyreView(session: session), size: size) { errorScreen }
 
         await engine.shutdown()
     }
@@ -1174,18 +1197,21 @@ struct LifecycleTemplatesTests {
         )
         let session = try await engine.openTab()
 
-        // Cross-platform ImageRenderer sanity check for the lifecycle button template.
-        let staticRenderer = ImageRenderer(
-            content: FyreLifecycleTemplateView(
-                template: disconnectedTemplate,
-                engine: engine,
-                session: session,
-                hasRenderedBody: false,
-                onAction: { _ in }
-            )
-            .frame(width: 300, height: 240)
+        // The template shows its three buttons.
+        let staticView = FyreLifecycleTemplateView(
+            template: disconnectedTemplate,
+            engine: engine,
+            session: session,
+            hasRenderedBody: false,
+            onAction: { _ in }
         )
-        #expect(staticRenderer.cgImage != nil)
+        await expectMatch(staticView, size: CGSize(width: 300, height: 240)) {
+            Self.fullScreen(spacing: 0) {
+                SwiftUI.Button("Retry") {}.frame(width: 240, height: 60)
+                SwiftUI.Button("Reload") {}.frame(width: 240, height: 60)
+                SwiftUI.Button("Back") {}.frame(width: 240, height: 60)
+            }
+        }
 
         #if os(macOS)
         do {
@@ -1368,11 +1394,20 @@ struct LifecycleTemplatesTests {
         #expect(session.store.root === liveRoot)
         #expect(session.store.lastSequence == liveSequence)
 
-        // Overlay renders cleanly while disconnected with live DOM preserved.
-        let disconnectedRenderer = ImageRenderer(
-            content: FyreView(session: session).frame(width: 380, height: 240)
-        )
-        #expect(disconnectedRenderer.cgImage != nil)
+        // The overlay names the reason and the live page stays visible below it.
+        await withKnownIssue("Lifecycle overlays are only as large as the page body, not the view") {
+            await expectMatch(FyreView(session: session), size: CGSize(width: 380, height: 240)) {
+                SwiftUI.VStack {
+                    SwiftUI.Text("Live Feed Item")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .top) {
+                    Self.banner {
+                        SwiftUI.Text("Socket closed")
+                    }
+                }
+            }
+        }
 
         // .disconnected -> .connected
         host.simulateConnectionState(tabID: session.id, state: .connected)

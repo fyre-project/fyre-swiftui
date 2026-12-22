@@ -494,8 +494,12 @@ struct ControlsTextMediaViewsTests {
         #expect(ImageView(node: imageNode).resolvedLabel(using: nil) != nil)
     }
 
-    @Test("Interactive controls and media views render safely via ImageRenderer including adversarial and disabled states")
-    func viewsRenderSafelyViaImageRenderer() async {
+    private func june(_ day: Int) -> Date {
+        Date(timeIntervalSince1970: 1_780_272_000 + Double(day - 1) * 86_400)
+    }
+
+    @Test("Interactive controls and media views render safely including adversarial and disabled states")
+    func viewsRenderSafely() async {
         let registry = FyreElementRegistry.standard()
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: registry)
@@ -533,16 +537,36 @@ struct ControlsTextMediaViewsTests {
             ]
         )
 
-        let events = await captureDiagnostics {
-            let renderer = ImageRenderer(
-                content: VStack(node: root)
-                    .environment(engine)
-                    .environment(engine.modifierParser)
-                    .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine))
-                    .frame(width: 400, height: 600)
-            )
-            #expect(renderer.cgImage != nil)
+        var events: [FyreDiagnosticEvent] = []
+        let token = FyreDiagnostics.addObserver { events.append($0) }
+        defer { FyreDiagnostics.removeObserver(token) }
+
+        let page = VStack(node: root)
+            .environment(engine)
+            .environment(engine.modifierParser)
+            .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine))
+        await expectMatch(page, size: CGSize(width: 400, height: 600)) {
+            SwiftUI.VStack {
+                SwiftUI.Button("Disabled Button") {}.disabled(true)
+                SwiftUI.Button("Enter Name") {}
+                SwiftUI.Text("Broken Link")
+                SwiftUI.Text(URLError(.badURL).localizedDescription)
+                    .frame(width: 60, height: 40)
+                    .clipShape(.rect(cornerRadius: 8))
+                SwiftUI.Gauge(value: 50, in: 50...51) { EmptyView() }
+                SwiftUI.ProgressView(timerInterval: june(1)...june(10), countsDown: false)
+                SwiftUI.Color(.sRGB, red: 10 / 255, green: 20 / 255, blue: 30 / 255)
+                SwiftUI.ContentUnavailableView {
+                    SwiftUI.Text("Nothing here")
+                }
+                SwiftUI.Label {
+                    SwiftUI.Text("Plain Label")
+                } icon: {
+                    EmptyView()
+                }
+            }
         }
-        #expect(events.contains { $0.code == "FYRE-ATTR-001" })
+        let hasReported = await waitUntil { events.contains { $0.code == "FYRE-ATTR-001" } }
+        #expect(hasReported)
     }
 }

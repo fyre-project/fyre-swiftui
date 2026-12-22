@@ -968,7 +968,7 @@ struct ModifierParserTests {
     }
 
     @Test("TagModifier unboxes String/Int tags cleanly")
-    func tagModifierUnboxesConcreteTypes() throws {
+    func tagModifierUnboxesConcreteTypes() async throws {
         let parser = makeStandardParser()
 
         let strTag = parser.parse(#"tag("tab-home")"#)
@@ -981,10 +981,19 @@ struct ModifierParserTests {
             Issue.record("Expected TagModifier.tag")
         }
 
-        let renderer = ImageRenderer(
-            content: SwiftUI.Text("Home").modifier(strTag.allAsViewModifiers)
-        )
-        #expect(renderer.cgImage != nil)
+        // The tag is what a picker selects the view by.
+        let picker = SwiftUI.Picker("Tab", selection: .constant("tab-home")) {
+            SwiftUI.Text("Home").modifier(strTag.allAsViewModifiers)
+            SwiftUI.Text("Other").tag("other")
+        }
+        .pickerStyle(.segmented)
+        await expectMatch(picker) {
+            SwiftUI.Picker("Tab", selection: .constant("tab-home")) {
+                SwiftUI.Text("Home").tag("tab-home")
+                SwiftUI.Text("Other").tag("other")
+            }
+            .pickerStyle(.segmented)
+        }
     }
 
     @Test("Numeric bounds validation rejects invalid gridCellColumns, presentationDetents, containerRelativeFrame, and frame combos")
