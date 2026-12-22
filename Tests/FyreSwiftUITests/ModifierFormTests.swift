@@ -77,6 +77,48 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Bars, presentations and fields of OS 27", arguments: [
+        "defaultTabBarPlacement(.tabBar)", "presentationPlacement(.automatic)", "textInputBorderShape(.capsule)",
+        "textInputBorderShape(.roundedRectangle)", "toolbarMinimizationBehavior(.automatic, for: .automatic)",
+        "toolbarMinimizationRestoration(.automatic, for: .automatic)",
+        "toolbarMinimizationSafeAreaAdjustment(.automatic, for: .automatic)", "swipeActionsContainer()",
+    ])
+    func bars(style: String) {
+        #if !os(tvOS)
+        guard #available(iOS 27, macOS 27, watchOS 27, visionOS 27, *) else { return }
+        expectParses(style)
+        #endif
+    }
+
+    @Test("Bars, presentations and fields of OS 27, wrong", arguments: [
+        ("defaultTabBarPlacement(.top)", "placement"), ("presentationPlacement(.top)", "placement"),
+        ("textInputBorderShape(.square)", "shape"), ("toolbarMinimizationBehavior(.sometimes, for: .automatic)", "behavior"),
+        ("toolbarMinimizationBehavior(.automatic, for: .lid)", "for"),
+        ("toolbarMinimizationRestoration(.never, for: .automatic)", "restoration"),
+        ("toolbarMinimizationSafeAreaAdjustment(.on, for: .automatic)", "adjustment"),
+    ])
+    func wrongBars(style: String, argument: String) {
+        #if !os(tvOS)
+        guard #available(iOS 27, macOS 27, watchOS 27, visionOS 27, *) else { return }
+        expectIssue(style, naming: argument)
+        #endif
+    }
+
+    @Test("What only iOS has")
+    func onlyOnIOS() {
+        #if os(iOS)
+        guard #available(iOS 27, *) else { return }
+        expectParses(#"documentLaunchTitle("Notes")"#)
+        expectParses(#"documentLaunchSubtitle("All of them")"#)
+        expectParses("sceneAccessory(content: :screen)")
+        expectParses("toolbarOverflowMenu(content: :more)")
+        expectParses("toolbarMinimizationBehavior(.onScrollDown, for: .navigationBar)")
+        expectIssue("documentLaunchTitle(3)", naming: "title")
+        expectIssue("sceneAccessory(content: 3)", naming: "content")
+        expectIssue("toolbarOverflowMenu(content: 3)", naming: "content")
+        #endif
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)

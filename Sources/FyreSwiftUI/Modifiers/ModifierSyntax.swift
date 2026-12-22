@@ -503,6 +503,18 @@ public struct ModifierCall: Sendable, Equatable {
         return value
     }
 
+    /// The unlabeled argument at `index`, which the modifier cannot do without.
+    public func parseUnlabeledArgument<T: SyntaxConvertible>(
+        at index: Int,
+        name: String,
+        modifier: String
+    ) throws -> T {
+        guard let value: T = try parseOptionalUnlabeledArgument(at: index, name: name, modifier: modifier) else {
+            throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: name)
+        }
+        return value
+    }
+
     /// Parses a defaulted unlabeled argument at `index`: returns `defaultValue` when omitted,
     /// throws if present with an unparseable value.
     public func parseDefaultUnlabeledArgument<T: SyntaxConvertible>(

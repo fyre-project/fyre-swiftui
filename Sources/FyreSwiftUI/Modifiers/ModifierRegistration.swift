@@ -425,7 +425,38 @@ extension FyreElementRegistry {
         if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
             registerViewModifier(ContentMarginsRemovedModifier.self)
             registerViewModifier(DefaultSectionExpansionModifier.self)
+            registerViewModifier(DefaultTabBarPlacementModifier.self)
+            registerViewModifier(PresentationPlacementModifier.self)
+            registerViewModifier(TextInputBorderShapeModifier.self)
+            registerViewModifier(ToolbarMinimizationBehaviorModifier.self)
+            registerViewModifier(ToolbarMinimizationRestorationModifier.self)
+            registerViewModifier(ToolbarMinimizationSafeAreaAdjustmentModifier.self)
         }
+
+        #if !os(tvOS)
+        if #available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            registerViewModifier(SwipeActionsContainerModifier.self)
+        }
+        #endif
+
+        #if os(iOS)
+        if #available(iOS 27.0, *) {
+            registerViewModifier(DocumentLaunchSubtitleModifier.self)
+            registerViewModifier(DocumentLaunchTitleModifier.self)
+        }
+        #endif
+
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        if #available(iOS 27.0, *) {
+            registerViewModifier(SceneAccessoryModifier.self)
+        }
+        #endif
+
+        #if os(iOS) || os(visionOS)
+        if #available(iOS 27.0, visionOS 27.0, *) {
+            registerViewModifier(ToolbarOverflowMenuModifier.self)
+        }
+        #endif
 
         #if os(iOS) || os(macOS) || os(visionOS)
         if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
@@ -569,9 +600,17 @@ extension FyreElementRegistry {
         }
         #endif
 
+        #if os(iOS) || os(macOS)
+        if #available(iOS 27.0, macOS 15.0, *) {
+            registerViewModifier(CopyableModifier.self)
+            registerViewModifier(CuttableModifier.self)
+            registerViewModifier(DismissalConfirmationDialogModifier.self)
+            registerViewModifier(PasteDestinationModifier.self)
+        }
+        #endif
+
         #if os(macOS)
         registerViewModifier(DialogPreventsAppTerminationModifier.self)
-        registerViewModifier(DismissalConfirmationDialogModifier.self)
         registerViewModifier(HorizontalRadioGroupLayoutModifier.self)
         registerViewModifier(ModifierKeyAlternateModifier.self)
         registerViewModifier(OnCommandModifier.self)
@@ -588,10 +627,7 @@ extension FyreElementRegistry {
         registerViewModifier(WindowMinimizeBehaviorModifier.self)
         registerViewModifier(WindowResizeBehaviorModifier.self)
         if #available(macOS 13.0, *) {
-            registerViewModifier(CopyableModifier.self)
-            registerViewModifier(CuttableModifier.self)
             registerViewModifier(ImportableFromServicesModifier.self)
-            registerViewModifier(PasteDestinationModifier.self)
         }
         if #available(macOS 14.0, *) {
             registerViewModifier(ToolbarItemHiddenModifier.self)
