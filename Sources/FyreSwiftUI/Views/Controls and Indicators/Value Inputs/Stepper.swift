@@ -59,12 +59,15 @@ struct Stepper: View {
         for node: FyreNode,
         session: FyreTabSession?
     ) -> (lower: Double?, upper: Double?) {
+        let range = FyreNumberParsing.parseNumericRange(node: node, attribute: "in", session: session)
+
         let rawLower: Double?
         if case let .numeric(_, minVal?, _, _) = node.controlState {
             rawLower = minVal.isFinite ? minVal : nil
         } else {
             rawLower = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "lowerBound", session: session)
                 ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "min", session: session)
+                ?? range?.lower
         }
 
         let rawUpper: Double?
@@ -73,6 +76,7 @@ struct Stepper: View {
         } else {
             rawUpper = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "upperBound", session: session)
                 ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "max", session: session)
+                ?? range?.upper
         }
 
         if let low = rawLower, let high = rawUpper {
