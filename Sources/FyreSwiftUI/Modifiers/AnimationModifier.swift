@@ -117,7 +117,7 @@ extension AnimationModifier: RuntimeViewModifier {
         case .animationWithValue(let animation, let attributeName):
             AnimationModifierBody(animation: animation, attributeName: attributeName, content: _content)
         case .animationWithLiteralValue(let animation, let literalValue):
-            _content.animation(animation, value: literalValue)
+            AnimationBody(animation: animation, value: literalValue, content: _content)
         }
     }
 }
@@ -178,7 +178,7 @@ private struct AnimationNodeChangeBody<Content: View>: View {
     var body: some View {
         if let activeNode {
             let token = NodeAnimationToken(node: activeNode)
-            content.animation(animation, value: token)
+            AnimationBody(animation: animation, value: token, content: content)
         } else {
             content
         }
@@ -200,9 +200,23 @@ private struct AnimationModifierBody<Content: View>: View {
     var body: some View {
         if let activeNode {
             let value: String? = activeNode.attributes[attributeName]
-            content.animation(animation, value: value)
+            AnimationBody(animation: animation, value: value, content: content)
         } else {
             content
         }
+    }
+}
+
+/// Animates `content` when `value` changes. With Reduce Motion the change shows at once, because SwiftUI itself
+/// would still animate it.
+private struct AnimationBody<Content: View, Value: Equatable>: View {
+    let animation: Animation?
+    let value: Value
+    let content: Content
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        content.animation(reduceMotion ? nil : animation, value: value)
     }
 }

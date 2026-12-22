@@ -43,6 +43,7 @@ public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
 
     public let id: UInt64
     public let target: Target
+    /// Whether to scroll smoothly. Never with Reduce Motion, even if the page asks for it.
     public let animated: Bool
 
     public init(id: UInt64, target: Target, animated: Bool) {
@@ -1606,7 +1607,7 @@ public final class FyreTabSession: Identifiable {
         let command = FyreScrollCommand(
             id: nextScrollCommandID,
             target: .offset(containerNodeID: containerNodeID, x: max(0, x), y: max(0, y)),
-            animated: animated
+            animated: animated && !engine.currentClientProfile.reducedMotion
         )
         enqueueScrollCommand(command)
     }
@@ -1623,7 +1624,7 @@ public final class FyreTabSession: Identifiable {
         let command = FyreScrollCommand(
             id: nextScrollCommandID,
             target: .node(nodeID: nodeID, anchor: anchor),
-            animated: animated
+            animated: animated && !engine.currentClientProfile.reducedMotion
         )
         enqueueScrollCommand(command)
     }
