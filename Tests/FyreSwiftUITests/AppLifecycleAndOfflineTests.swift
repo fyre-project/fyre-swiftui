@@ -68,11 +68,13 @@ struct AppLifecycleAndOfflineTests {
         let shopOrigin = try #require(URL(string: "https://shop.example.com"))
         let defaultConfig = FyreDeepLinkConfiguration()
 
-        // Default allows https and http with valid hosts.
+        // https is allowed, and http only for a server on this computer.
         let httpsURL = try #require(URL(string: "https://example.com/items/7?sort=asc#top"))
-        let httpURL = try #require(URL(string: "http://example.com/health"))
+        let localURL = try #require(URL(string: "http://localhost:4000/health"))
         #expect(defaultConfig.resolve(httpsURL) == httpsURL)
-        #expect(defaultConfig.resolve(httpURL) == httpURL)
+        #expect(defaultConfig.resolve(localURL) == localURL)
+        #expect(defaultConfig.resolve(try #require(URL(string: "http://example.com/health"))) == nil)
+        #expect(defaultConfig.resolve(try #require(URL(string: "http://192.168.0.10:4000/health"))) == nil)
 
         // Dangerous and disallowed schemes are rejected.
         #expect(defaultConfig.resolve(try #require(URL(string: "javascript:alert(1)"))) == nil)
@@ -143,7 +145,6 @@ struct AppLifecycleAndOfflineTests {
 
         // Custom transform rewrites or rejects, and cannot produce an unsafe scheme.
         let transformConfig = FyreDeepLinkConfiguration(
-            allowedSchemes: ["https"],
             transform: { url in
                 if url.path.hasPrefix("/blocked") {
                     return nil
@@ -555,7 +556,7 @@ struct AppLifecycleAndOfflineTests {
             "https://other.example/login",
             "intent://app.example/scan",
             "blob:https://app.example/1",
-            // Only http and https can be restored, whatever the app allows for deep links.
+            "http://app.example/login",
             "ftp://app.example/file",
         ]
     )
@@ -565,7 +566,7 @@ struct AppLifecycleAndOfflineTests {
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
         let restorer = FyreSessionStateRestorer()
-        let rules = FyreDeepLinkConfiguration(allowedHosts: ["app.example"], allowedSchemes: ["https", "ftp"])
+        let rules = FyreDeepLinkConfiguration(allowedHosts: ["app.example"])
         let saved = savedSession(at: address)
         let activity = NSUserActivity(activityType: "dev.fyre.test.browse")
         activity.addUserInfoEntries(from: [FyreRestorableSessionState.userActivityStateKey: saved])

@@ -18,10 +18,7 @@ extension FyreTCKTests {
             let resolved = try Self.followedAddress(in: testCase)?.absoluteString
             return try resolved != (expected.bool("allowed") ? expected.get("resolved", as: [String].self).last : nil)
         }.map { try $0.string("id") }
-        withKnownIssue("An address with http counts like one with https (#36)") {
-            #expect(wrong.isEmpty)
-        }
-        #expect(wrong.allSatisfy { $0.contains("http") }, "\(wrong)")
+        #expect(wrong == [])
 
         let extensions = try fixture.object("font_extension_allowlist")
         for name in try extensions.strings("allowed") { #expect(FyreNode.isAllowedFontExtension(name), "\(name)") }

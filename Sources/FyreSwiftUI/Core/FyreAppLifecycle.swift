@@ -11,18 +11,14 @@ import CoreGraphics
 
 /// Validation and URL-rewriting policy for incoming Universal Links and custom URL schemes.
 public struct FyreDeepLinkConfiguration: Sendable, Equatable {
-    private static let defaultAllowedSchemes: Set<String> = ["https", "http"]
     private static let forbiddenSchemes: Set<String> = [
         "javascript", "vbscript", "data", "file", "intent", "content", "blob", "about",
     ]
 
     /// Allowed hosts for direct Universal Links (lowercased).
     ///
-    /// When empty, any valid host matching ``allowedSchemes`` is permitted.
+    /// When empty, any valid host is permitted.
     public let allowedHosts: Set<String>
-
-    /// Allowed URL schemes (lowercased). Defaults to `["https", "http"]`.
-    public let allowedSchemes: Set<String>
 
     /// Maps custom URL schemes (lowercased, e.g. `"fyreapp"`) to trusted web origins
     /// (e.g. `https://shop.example.com`), safely rewriting `fyreapp://products/42?tab=specs`
@@ -37,7 +33,6 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
 
     public init(
         allowedHosts: Set<String> = [],
-        allowedSchemes: Set<String> = ["https", "http"],
         customSchemeToOrigin: [String: URL] = [:],
         transform: (@Sendable (URL) -> URL?)? = nil
     ) {
@@ -46,13 +41,6 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .filter { !$0.isEmpty }
         )
-        let normalizedSchemes = Set(
-            allowedSchemes
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-                .filter { !$0.isEmpty && !Self.forbiddenSchemes.contains($0) }
-        )
-        self.allowedSchemes = normalizedSchemes.isEmpty ? Self.defaultAllowedSchemes : normalizedSchemes
-
         var normalizedOrigins: [String: URL] = [:]
         normalizedOrigins.reserveCapacity(customSchemeToOrigin.count)
         for (scheme, origin) in customSchemeToOrigin {
@@ -67,7 +55,6 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
 
     public static func == (lhs: FyreDeepLinkConfiguration, rhs: FyreDeepLinkConfiguration) -> Bool {
         lhs.allowedHosts == rhs.allowedHosts
-            && lhs.allowedSchemes == rhs.allowedSchemes
             && lhs.customSchemeToOrigin == rhs.customSchemeToOrigin
             && lhs.transformToken == rhs.transformToken
     }
@@ -97,8 +84,8 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     }
 
     private func allowedURL(_ url: URL) -> URL? {
-        guard let url = FyreNode.sanitizedURL(from: url.absoluteString, context: .navigation) else { return nil }
-        return allowedSchemes.contains(url.scheme ?? "") ? url : nil
+        let address = url.absoluteString
+        return FyreNode.site(of: address) == nil ? nil : FyreNode.sanitizedURL(from: address, context: .navigation)
     }
 
     /// Resolves `incomingURL`, or reports `FYRE-NAV-003` with its scheme and host.
@@ -632,8 +619,8 @@ public enum FyreStateRestorationError: Error, Sendable, Equatable {
 /// Bounded, `Codable` snapshot of a tab session's restorable URL, title, and scroll offsets.
 ///
 /// Payloads larger than ``maxEncodedByteCount`` (64 KB), corrupt JSON blobs, unsupported
-/// schema versions, and URL schemes other than `http` and `https` are cleanly rejected
-/// during both encoding and decoding.
+/// schema versions, and URLs without `https` are cleanly rejected during both encoding and decoding.
+/// `http` counts for a server on this computer.
 public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
     /// Current serialized schema version.
     public static let currentSchemaVersion: Int = 1
@@ -645,7 +632,6 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
     public static let userActivityStateKey: String = "dev.fyre.swiftui.restorableSessionState"
 
     private static let maxCapturedScrollContainers = 64
-    private static let allowedSchemes: Set<String> = ["https", "http"]
 
     public let schemaVersion: Int
     public var currentURL: URL
@@ -812,14 +798,7 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
     }
 
     static func isSafeRestorableURL(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(),
-              Self.allowedSchemes.contains(scheme),
-              let host = url.host,
-              !host.isEmpty
-        else {
-            return false
-        }
-        return true
+        FyreNode.site(of: url.absoluteString) != nil
     }
 }
 

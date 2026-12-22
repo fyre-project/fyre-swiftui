@@ -769,7 +769,7 @@ public final class FyreFontRegistry: Sendable {
         return try await loadFont(payload.descriptor, fileExtension: payload.fileExtension)
     }
 
-    /// Loads a remote `http://` / `https://` font (or validated `data:font/...;base64,...` URI)
+    /// Loads a remote `https://` font (or validated `data:font/...;base64,...` URI)
     /// described by `descriptor`, caches downloaded SFNT bytes on disk under `Library/Caches`,
     /// registers them with CoreText, binds the CSS family alias, and reactively notifies SwiftUI
     /// views referencing `descriptor.family`.
@@ -785,7 +785,7 @@ public final class FyreFontRegistry: Sendable {
             reportFailure(
                 code: "FYRE-FONT-001",
                 message: "The font '\(descriptor.family)' has no address.",
-                hint: "Give it a src with an http:// or https:// address."
+                hint: "Give it a src with an https:// address."
             )
             throw FyreFontRegistrationError.missingSourceURL
         }
@@ -811,7 +811,7 @@ public final class FyreFontRegistry: Sendable {
             reportFailure(
                 code: "FYRE-FONT-001",
                 message: "Rejected font URL '\(url.absoluteString)' with unsupported or unsafe scheme '\(scheme)'.",
-                hint: "Use an http:// or https:// URL for remote fonts, or registerFont(at:) for trusted bundled fonts.",
+                hint: "Use an https:// URL for remote fonts, or registerFont(at:) for trusted bundled fonts.",
                 address: url
             )
             throw FyreFontRegistrationError.unsupportedScheme(scheme)

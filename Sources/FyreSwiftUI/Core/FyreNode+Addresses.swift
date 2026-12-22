@@ -52,7 +52,9 @@ extension FyreNode {
     ) -> URL? {
         guard let url = resolvedURL(address, relativeTo: page) else { return nil }
         let isAllowed = switch (context, url.scheme) {
-        case (_, "https"), (_, "http"): !context.isDownload || isAllowedHost(of: url, on: page)
+        case (.image, "https"), (.font, "https"): isAllowedHost(of: url, on: page)
+        case (.image, "http"), (.font, "http"): isAllowedHost(of: url, on: page) && isOnThisComputer(page)
+        case (_, "https"), (_, "http"): true
         case (.link, "mailto"), (.link, "tel"): true
         case (.image, "data"): imageTypes.contains(url.dataType)
         case (.font, "data"): fontTypes.contains(url.dataType)
@@ -102,6 +104,15 @@ extension FyreNode {
             return nil
         }
         return safeURL(for: name, relativeTo: page, context: .link, session: session)
+    }
+
+    /// The site of an address, such as `https://app.example`, or `nil` if no app can have pages there.
+    ///
+    /// Anyone in the network can change what comes over http, so this only counts for a server on this computer.
+    nonisolated static func site(of address: String) -> String? {
+        guard let url = resolvedURL(address, relativeTo: nil), let scheme = url.scheme, let site = url.site else { return nil }
+        let isSafe = scheme == "https" || ["localhost", "127.0.0.1", "::1"].contains(url.host())
+        return isSafe ? "\(scheme)://\(site)" : nil
     }
 
     // MARK: - Reading an Address
@@ -239,6 +250,11 @@ extension FyreNode {
         return !isLocal(host) || host == page.flatMap { resolvedURL($0.absoluteString, relativeTo: nil) }?.host()
     }
 
+    /// Whether a page comes over http from this computer, as during development.
+    private nonisolated static func isOnThisComputer(_ page: URL?) -> Bool {
+        page.flatMap { site(of: $0.absoluteString) }?.hasPrefix("http:") == true
+    }
+
     private nonisolated static func isLocal(_ host: String) -> Bool {
         let name = host.hasSuffix(".") ? String(host.dropLast()) : host
         if name == "localhost" || name.hasSuffix(".localhost") { return true }
@@ -251,11 +267,6 @@ extension FyreNode {
         }
         return ipv6.map { $0.isAny || $0.isLoopback || $0.isLinkLocal || $0.isUniqueLocal } ?? false
     }
-}
-
-private extension FyreNode.FyreURLContext {
-    /// Whether the page itself loads what is at the address.
-    var isDownload: Bool { self == .image || self == .font }
 }
 
 extension URL {

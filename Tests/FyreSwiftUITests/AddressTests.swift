@@ -63,6 +63,25 @@ struct AddressTests {
         }
     }
 
+    @Test("Anyone in the network can change what comes over http, so a page loads it only from this computer", arguments: [
+        ("https://app.example/", false),
+        ("https://localhost:4000/", false),
+        ("http://localhost:4000/", true),
+        ("http://127.0.0.1/", true),
+        ("http://[::1]/", true),
+        // Such a page is not shown at all.
+        ("http://app.example/", false),
+        ("http://192.168.0.1/", false),
+        ("http://localhost.evil.example/", false),
+    ])
+    func http(page: String, isAllowed: Bool) {
+        for context in [FyreNode.FyreURLContext.image, .font] {
+            let url = FyreNode.sanitizedURL(from: "http://cdn.example/a", relativeTo: URL(string: page), context: context)
+            #expect((url != nil) == isAllowed, "\(context)")
+        }
+        #expect(FyreNode.sanitizedURL(from: "http://cdn.example/a", relativeTo: URL(string: page), context: .link) != nil)
+    }
+
     @Test("A mail link can hold a subject and line breaks")
     func mailLink() {
         let url = FyreNode.sanitizedURL(
