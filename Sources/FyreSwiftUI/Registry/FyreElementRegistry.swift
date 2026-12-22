@@ -46,9 +46,9 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
 public final class FyreElementRegistry {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "Registry")
 
-    /// The 9 exact lowercase VML 2.1.0 reserved document envelope tags (`vml`, `head`, `body`,
+    /// The 9 exact lowercase VML reserved document envelope tags (`vml`, `head`, `body`,
     /// `title`, `meta`, `link`, `script`, `style`, `template`) that dialect registries MUST NOT
-    /// shadow (`client-spec` v1.2.0). PascalCase component tags such as `<Link>` and `<Title>`
+    /// shadow (`client-spec`). PascalCase component tags such as `<Link>` and `<Title>`
     /// remain completely valid and distinct.
     public static let reservedEnvelopeTags: Set<String> = [
         "vml", "head", "body", "title", "meta", "link", "script", "style", "template",
@@ -598,7 +598,7 @@ public final class FyreElementRegistry {
 
     /// Builds a sendable ``FyreDialectCapabilities`` manifest reflecting this registry's
     /// registered elements, modifiers, and a deadlock-free signature probe closure for
-    /// VSS 1.0 `@supports (...)` evaluation (§9.3).
+    /// VSS `@supports (...)` evaluation (§9.3).
     public func makeDialectCapabilities() -> FyreDialectCapabilities {
         makeDialectCapabilities(nativeLiquidGlassAvailable: Self.isNativeLiquidGlassAvailable)
     }

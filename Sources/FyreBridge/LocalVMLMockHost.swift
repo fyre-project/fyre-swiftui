@@ -35,7 +35,7 @@ public enum LocalVMLHostError: Error, Sendable, Equatable, CustomStringConvertib
     }
 }
 
-/// Strict case-sensitive XML parser delegating VML 2.0 parsing to `crane_vml_parse` in `CCraneMock`.
+/// Strict case-sensitive XML parser delegating VML parsing to `crane_vml_parse` in `CCraneMock`.
 public enum LocalVMLParser {
     /// Parses a VML XML string into a `.document` root ``FyreSubtreeNode``.
     ///
@@ -102,7 +102,7 @@ public enum LocalVMLSerializer {
 
 /// Tier 2 local VML mock host backed directly by the shared Zig `crane-mock` engine (`CCraneMock`).
 ///
-/// Parses real VML XML strings, resolves VSS 1.0 stylesheets, tracks live mutable document trees,
+/// Parses real VML XML strings, resolves VSS stylesheets, tracks live mutable document trees,
 /// session history, and PWA offline caches in `crane-mock`, and bridges delegate callbacks,
 /// dynamic/negotiated routes, hooks, and native capability providers over the C ABI.
 public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
@@ -492,7 +492,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    // MARK: - VSS 1.0 Stylesheet Registration
+    // MARK: - VSS Stylesheet Registration
 
     /// Registers a static VSS stylesheet for `pathOrURL`.
     public func registerStylesheet(
@@ -664,7 +664,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     /// Emits a ``RenderCommit`` containing `ops` for `tabID` and updates the cached document tree.
     @discardableResult
     public func emitOps(tabID: FyreTabID, ops: [RenderOp], animation: String? = nil) -> RenderCommit {
-        // Guard before linear FYRE_WIRE_V1 encoding: Swift `FyreSubtreeNode` structs can share
+        // Guard before linear encoding: Swift `FyreSubtreeNode` structs can share
         // child arrays to form exponential DAGs (e.g. 32-level binary DAG = 8.5B virtual nodes).
         // `MutableTree` atomically rejects any `.resetDocument`/`.insertSubtree` containing
         // duplicate intra-subtree node IDs without mutating the tree or advancing `nextNodeID`,

@@ -20,9 +20,9 @@ private struct LocaleProbeView: View {
     }
 }
 
-@Suite("VML 2.0 View & Environment Conformance Tests", .oneAtATime)
+@Suite("VML View & Environment Conformance Tests", .oneAtATime)
 @MainActor
-struct VML2ViewAndEnvironmentTests {
+struct VMLViewAndEnvironmentTests {
 
     // MARK: - Helpers
 
@@ -126,7 +126,7 @@ struct VML2ViewAndEnvironmentTests {
         #expect(attrEvents.contains { $0.message.contains("Invalid empty or inverted half-open range") })
     }
 
-    // MARK: - 2. Slider `in=` Conformance (VML 2.0 §10.2)
+    // MARK: - 2. Slider `in=` Conformance (VML §10.2)
 
     @Test("Slider supports closed and half-open in= ranges, normalizes inverted in=, diagnoses invalid in=, and respects explicit min/max precedence")
     func sliderInRangeBoundsAndPrecedence() async throws {
@@ -190,7 +190,7 @@ struct VML2ViewAndEnvironmentTests {
         #expect(Slider.resolveBounds(for: maxOverride, session: nil) == 10.0...60.0)
     }
 
-    // MARK: - 3. Gauge `in=` Conformance (VML 2.0 §10.2)
+    // MARK: - 3. Gauge `in=` Conformance (VML §10.2)
 
     @Test("Gauge resolves closed and half-open in= bounds, respects explicit overrides, and renders safely via ImageRenderer")
     func gaugeInRangeBoundsAndRendering() async throws {
@@ -250,7 +250,7 @@ struct VML2ViewAndEnvironmentTests {
         }
     }
 
-    // MARK: - 4. ScrollView `axis=` Alias & Precedence (VML 2.0 §13.1)
+    // MARK: - 4. ScrollView `axis=` Alias & Precedence (VML §13.1)
 
     @Test("ScrollView supports axis= alias alongside axes= with axes taking precedence")
     func scrollViewAxisAliasAndAxesPrecedence() async throws {
@@ -288,7 +288,7 @@ struct VML2ViewAndEnvironmentTests {
         }
     }
 
-    // MARK: - 5. EnvironmentModifier `\.locale` (VML 2.0 §13.2)
+    // MARK: - 5. EnvironmentModifier `\.locale` (VML §13.2)
 
     @Test("EnvironmentModifier parses all valid \\.locale forms")
     func environmentModifierLocaleValidForms() throws {

@@ -91,7 +91,7 @@ private enum UnidirectionalEventJSON {
 
 /// Strictly unidirectional attribute reference parsed exclusively from one-way `attr(name)` syntax.
 ///
-/// Two-way `$`-prefixed binding syntax is forbidden in Fyre (`client-spec` v1.2.0 §7.4).
+/// Two-way `$`-prefixed binding syntax is forbidden in Fyre (`client-spec` §7.4).
 /// SwiftUI modifiers whose native API takes a `Binding<Value>` (such as `.sheet(isPresented:)`,
 /// `.fullScreenCover(isPresented:)`, `.alert(isPresented:)`, and `.searchable(text:)`) wrap a
 /// ``NodeAttributeReference`` into a one-way `Binding` whose getter reads authoritative state from

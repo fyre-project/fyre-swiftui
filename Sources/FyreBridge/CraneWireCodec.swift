@@ -2,7 +2,7 @@ import CCraneMock
 import Foundation
 import Synchronization
 
-/// Wire decoding errors for `FYRE_WIRE_V1` buffers returned by `CCraneMock`.
+/// Wire decoding errors for buffers returned by `CCraneMock`.
 public enum CraneWireError: Error, Sendable, Equatable {
     case unexpectedEOF
     case invalidMagic
@@ -142,7 +142,7 @@ func mapCraneStatusError(
     }
 }
 
-// MARK: - FYRE_WIRE_V1 Encoder
+// MARK: - Wire Encoder
 
 struct CraneWireEncoder {
     static let wireMagic: UInt32 = 0x46595202 // "FYR\x02"
@@ -696,7 +696,7 @@ struct CraneWireEncoder {
     }
 }
 
-// MARK: - FYRE_WIRE_V1 Decoder
+// MARK: - Wire Decoder
 
 struct CraneDecodeBudget: Sendable, Equatable {
     static let defaultMaxFrameBytes = 64 * 1024 * 1024
@@ -1713,20 +1713,20 @@ struct CraneWireDecoder {
     }
 }
 
-// MARK: - Public FYRE_WIRE_V1 Codec Surface
+// MARK: - Public Wire Codec Surface
 
-/// Public `FYRE_WIRE_V1` deterministic binary codec helpers for `RenderCommit`, `InputEvent`,
+/// Public deterministic binary codec helpers for `RenderCommit`, `InputEvent`,
 /// `FontFacePayload`, `CSSEnv`, `DialectManifest`, and `DevToolsOptions` / `DevToolsInfo` payloads
 /// exchanged with `CCraneMock`.
 public enum FyreWireCodec {
-    /// Encodes a ``RenderCommit`` into framed `FYRE_WIRE_V1` bytes (magic `0x46595201`).
+    /// Encodes a ``RenderCommit`` into framed bytes.
     public static func encodeRenderCommit(_ commit: RenderCommit) -> Data {
         var encoder = CraneWireEncoder(capacity: 512)
         encoder.writeRenderCommit(commit)
         return Data(encoder.bytes)
     }
 
-    /// Decodes framed `FYRE_WIRE_V1` bytes into a ``RenderCommit`` enforcing bounded budgets,
+    /// Decodes framed bytes into a ``RenderCommit`` enforcing bounded budgets,
     /// strict UTF-8 validation, and exact buffer consumption.
     public static func decodeRenderCommit(_ data: Data) throws -> RenderCommit {
         try data.withUnsafeBytes { rawBuffer in
@@ -1754,14 +1754,14 @@ public enum FyreWireCodec {
         }
     }
 
-    /// Encodes a ``FyreInputEvent`` (`0..6` strictly) into `FYRE_WIRE_V1` bytes.
+    /// Encodes a ``FyreInputEvent`` (`0..6` strictly) into bytes.
     public static func encodeInputEvent(_ event: FyreInputEvent) -> Data {
         var encoder = CraneWireEncoder(capacity: 64)
         encoder.writeInputEvent(event)
         return Data(encoder.bytes)
     }
 
-    /// Decodes a standalone `FYRE_WIRE_V1` ``FyreInputEvent`` enforcing tags `0..6`,
+    /// Decodes a standalone ``FyreInputEvent`` enforcing tags `0..6`,
     /// strict UTF-8 validation, and exact buffer consumption.
     public static func decodeInputEvent(_ data: Data) throws -> FyreInputEvent {
         try data.withUnsafeBytes { rawBuffer in
@@ -1774,14 +1774,14 @@ public enum FyreWireCodec {
         }
     }
 
-    /// Encodes a ``FyreFontFacePayload`` into `FYRE_WIRE_V1` bytes (`CRANE_EVENT_FONT_FACE`).
+    /// Encodes a ``FyreFontFacePayload`` into bytes (`CRANE_EVENT_FONT_FACE`).
     public static func encodeFontFacePayload(_ payload: FyreFontFacePayload) -> Data {
         var encoder = CraneWireEncoder(capacity: 128)
         encoder.writeFontFacePayload(payload)
         return Data(encoder.bytes)
     }
 
-    /// Decodes a standalone `FYRE_WIRE_V1` ``FyreFontFacePayload`` (raw binary `font_bytes`,
+    /// Decodes a standalone ``FyreFontFacePayload`` (raw binary `font_bytes`,
     /// strict UTF-8 on `family`/`src_url`, exact buffer consumption).
     public static func decodeFontFacePayload(_ data: Data) throws -> FyreFontFacePayload {
         try data.withUnsafeBytes { rawBuffer in
@@ -1794,14 +1794,14 @@ public enum FyreWireCodec {
         }
     }
 
-    /// Encodes physical TRBL ``FyreCSSEnv`` into 40 bytes of `FYRE_WIRE_V1`.
+    /// Encodes physical TRBL ``FyreCSSEnv`` into 40 bytes.
     public static func encodeCSSEnv(_ env: FyreCSSEnv) -> Data {
         var encoder = CraneWireEncoder(capacity: 40)
         encoder.writeCSSEnv(env)
         return Data(encoder.bytes)
     }
 
-    /// Decodes standalone 40-byte `FYRE_WIRE_V1` physical TRBL ``FyreCSSEnv``.
+    /// Decodes standalone 40-byte physical TRBL ``FyreCSSEnv``.
     public static func decodeCSSEnv(_ data: Data) throws -> FyreCSSEnv {
         try data.withUnsafeBytes { rawBuffer in
             let typed = rawBuffer.bindMemory(to: UInt8.self)
@@ -1812,14 +1812,14 @@ public enum FyreWireCodec {
         }
     }
 
-    /// Encodes a ``FyreDialectManifest`` into framed `FYRE_WIRE_V1` bytes (magic `0x46595201`).
+    /// Encodes a ``FyreDialectManifest`` into framed bytes.
     public static func encodeDialectManifest(_ manifest: FyreDialectManifest) -> Data {
         var encoder = CraneWireEncoder(capacity: 1024)
         encoder.writeDialectManifest(manifest)
         return Data(encoder.bytes)
     }
 
-    /// Decodes framed `FYRE_WIRE_V1` bytes into a ``FyreDialectManifest``.
+    /// Decodes framed bytes into a ``FyreDialectManifest``.
     public static func decodeDialectManifest(_ data: Data) throws -> FyreDialectManifest {
         try data.withUnsafeBytes { rawBuffer in
             let typed = rawBuffer.bindMemory(to: UInt8.self)
@@ -1828,14 +1828,14 @@ public enum FyreWireCodec {
         }
     }
 
-    /// Encodes ``FyreDevToolsOptions`` into unframed `FYRE_WIRE_V1` bytes.
+    /// Encodes ``FyreDevToolsOptions`` into unframed bytes.
     public static func encodeDevToolsOptions(_ options: FyreDevToolsOptions) -> Data {
         var encoder = CraneWireEncoder(capacity: 64)
         encoder.writeDevToolsOptions(options)
         return Data(encoder.bytes)
     }
 
-    /// Decodes unframed `FYRE_WIRE_V1` `DevToolsInfo` bytes into an `(active, info)` tuple.
+    /// Decodes unframed `DevToolsInfo` bytes into an `(active, info)` tuple.
     public static func decodeDevToolsInfo(_ data: Data) throws -> (active: Bool, info: FyreDevToolsInfo) {
         try data.withUnsafeBytes { rawBuffer in
             let typed = rawBuffer.bindMemory(to: UInt8.self)

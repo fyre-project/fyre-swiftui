@@ -16,7 +16,7 @@ private func findElement(named tagName: String, in node: FyreSubtreeNode) -> Fyr
 
 @Suite("The dialect manifest and the DevTools")
 struct DialectManifestTests {
-    // MARK: - FYRE_WIRE_V1 Round-Trip
+    // MARK: - Round-Trip
 
     @Test("DialectManifest wire encode/decode round-trips all fields and all 8 ControlStateSchema values")
     func dialectManifestWireRoundTrip() throws {

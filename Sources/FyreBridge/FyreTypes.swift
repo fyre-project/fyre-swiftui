@@ -93,7 +93,7 @@ public struct FyreSubtreeNode: Sendable, Equatable {
     public let controlState: FyreControlState
     public let interactionStates: FyreInteractionStates
     /// Pre-split, `var()`/`attr()`-resolved VSS modifier statements emitted by the engine
-    /// (VSS 1.0 §12.1), or `nil` when styles were not pre-resolved by the engine.
+    /// (VSS §12.1), or `nil` when styles were not pre-resolved by the engine.
     public let resolvedStyleStatements: [String]?
     private let childrenBox: ChildrenBox?
 
@@ -228,7 +228,7 @@ public enum RenderOp: Sendable, Equatable {
     case setInteractionStates(nodeID: FyreNodeID, states: FyreInteractionStates)
     case scrollTo(nodeID: FyreNodeID, x: Double, y: Double, animated: Bool = false)
     case scrollIntoView(nodeID: FyreNodeID, anchor: FyreScrollAnchor = .center, animated: Bool = false)
-    /// Sets pre-split, `var()`/`attr()`-resolved VSS modifier statements on `nodeID` (VSS 1.0 §12.1).
+    /// Sets pre-split, `var()`/`attr()`-resolved VSS modifier statements on `nodeID` (VSS §12.1).
     case setResolvedStyles(nodeID: FyreNodeID, statements: [String]?)
     /// Sets resolved VSS modifier statements on `nodeID` by indexing into ``RenderCommit/styleTable``.
     case setInternedStyles(nodeID: FyreNodeID, indices: [Int])
@@ -477,7 +477,7 @@ public enum FyreIMEPhase: String, Sendable, Equatable {
 }
 
 /// Strictly unidirectional user interaction event dispatched from the UI layer to a ``FyreEngineHost``
-/// (`FYRE_WIRE_V1` `InputEvent` tags `0..6` only).
+/// (`InputEvent` tags `0..6` on the wire).
 public enum FyreInputEvent: Sendable, Equatable {
     case activate(nodeID: FyreNodeID)
     /// `isFinal` says that the user is done with this change, for example by leaving the text field.
@@ -517,7 +517,7 @@ public struct FyreViewportMetrics: Sendable, Equatable {
 }
 
 /// Physical TRBL CSS Environment Variables Level 1 insets exposed to layout and stylesheets
-/// (`FYRE_WIRE_V1` `CSSEnv` order: top, right, bottom, left, keyboard_height).
+/// (order on the wire: top, right, bottom, left, keyboard_height).
 public struct FyreCSSEnv: Sendable, Equatable {
     public var safeAreaTop: Double
     public var safeAreaRight: Double
@@ -828,11 +828,11 @@ public struct FyreReachabilityState: Sendable, Equatable, Hashable {
     }
 }
 
-// MARK: - VSS 1.0 Dialect Capabilities (§9.3)
+// MARK: - VSS Dialect Capabilities (§9.3)
 
 /// Dialect capability manifest published by a native UI renderer to the VSS engine
 /// (e.g., Crane) at session initialization for O(1) local `@supports (...)` evaluation
-/// plus optional memoized signature-level probes (VSS 1.0 §9.3).
+/// plus optional memoized signature-level probes (VSS §9.3).
 public struct FyreDialectCapabilities: Sendable {
     /// Active UI dialect identifier (e.g., `"swiftui"`, `"compose"`).
     public let dialect: String
@@ -857,11 +857,11 @@ public struct FyreDialectCapabilities: Sendable {
     }
 }
 
-// MARK: - VML 2.0 Dialect Manifest & Custom Element Definitions
+// MARK: - VML Dialect Manifest & Custom Element Definitions
 
 /// Typed control-state schema declared for a form-associated element in a ``FyreDialectManifest``.
 ///
-/// Raw values match `FYRE_WIRE_V1` `ControlStateSchema` (`0 = none` through `7 = color`).
+/// Raw values are those of `ControlStateSchema` on the wire (`0 = none` through `7 = color`).
 public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIterable {
     case none = 0
     case text = 1
@@ -874,7 +874,7 @@ public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIt
 }
 
 /// Complete declarative specification for a single dialect element registered in a
-/// ``FyreDialectManifest`` (`FYRE_WIRE_V1` `ElementDefinitionSpec`).
+/// ``FyreDialectManifest`` (`ElementDefinitionSpec` on the wire).
 public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let tagName: String
     public let observedAttributes: [String]
@@ -913,7 +913,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
 }
 
 /// Complete boot-time or runtime-updated dialect manifest published by a native Fyre renderer
-/// to the engine host (`FYRE_WIRE_V1` `DialectManifest`).
+/// to the engine host (`DialectManifest` on the wire).
 public struct FyreDialectManifest: Sendable, Equatable, Hashable {
     public let dialect: String
     public let contentType: String

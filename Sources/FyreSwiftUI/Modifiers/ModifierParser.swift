@@ -168,7 +168,7 @@ public final class ModifierParser {
 
     /// Parses pre-split VSS modifier statements independently so each statement hits the
     /// O(1) LRU cache, tagging each modifier with its originating `statementIndex` for
-    /// VSS 1.0 §11 cross-statement context-specific modifier partitioning.
+    /// VSS §11 cross-statement context-specific modifier partitioning.
     public func parse(
         statements: [String],
         resolvingAttributesOf node: FyreNode? = nil
@@ -1204,7 +1204,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     public let modifiers: [ParsedModifier]
     /// When `true`, context-specific modifiers (`Text`, `Image`, `Shape`) at the start
     /// of later pre-split VSS statements are partitioned ahead of earlier view-only
-    /// statements (VSS 1.0 §11) while strictly preserving intra-statement ordering.
+    /// statements (VSS §11) while strictly preserving intra-statement ordering.
     public let allowsCrossStatementContextPartitioning: Bool
     internal let parseIssues: [ModifierResolutionIssue]
     private let cachedViewModifiers: ModifierCollection
@@ -1330,7 +1330,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
             return (result, ModifierCollection(modifiers: remainingViewModifiers), shouldHideForBlockDisplay)
         }
 
-        // VSS 1.0 §11 cross-statement context partitioning:
+        // VSS §11 cross-statement context partitioning:
         // Within each statement (`same statementIndex`), preserve strict barrier ordering.
         // Across statements, lift each later statement's leading direct-text prefix onto
         // `SwiftUI.Text` while preserving relative cascade order among both lifted text
@@ -1414,7 +1414,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     // MARK: - Image Application
 
     /// Splits parsed modifiers into leading image-specific modifiers and trailing generic view modifiers,
-    /// applying VSS 1.0 §11 cross-statement partitioning when `allowsCrossStatementContextPartitioning` is enabled.
+    /// applying VSS §11 cross-statement partitioning when `allowsCrossStatementContextPartitioning` is enabled.
     @MainActor
     internal func splitImageAndViewModifiers(
         node: FyreNode? = nil,
@@ -1442,7 +1442,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
             return (imageMods, ModifierCollection(modifiers: remainingViewModifiers))
         }
 
-        // VSS 1.0 §11 cross-statement context partitioning for Image / AsyncImage.
+        // VSS §11 cross-statement context partitioning for Image / AsyncImage.
         var idx = 0
         let count = modifiers.count
         while idx < count {
@@ -1559,7 +1559,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                 )
             }
         } else {
-            // VSS 1.0 §11 cross-statement context partitioning for Shape:
+            // VSS §11 cross-statement context partitioning for Shape:
             // Reset the per-statement view barrier between statements so leading shape
             // modifiers from later statements lift ahead of earlier view-only modifiers,
             // while keeping `resultView != nil` sticky once a terminal `.fill()`/`.stroke()` runs.

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swift 6 multiplatform SwiftUI rendering runtime for VML 2.0 (`text/swiftui+vml`) and VSS 1.0 (`text/swiftui+vss`) across **iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
+Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swift 6 multiplatform SwiftUI rendering runtime for VML (`text/swiftui+vml`) and VSS (`text/swiftui+vss`) across **iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
 
 ## Package Architecture
 
@@ -249,7 +249,7 @@ Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `Asy
 
 ## Unidirectional Attribute Reads (`NodeAttributeReference`)
 
-Fyre enforces strict unidirectional data flow (`client-spec` v1.2.0 §7.4). Two-way `$`-prefixed bindings and client-side DOM attribute mutations are forbidden (`FYRE-MOD-004`).
+Fyre enforces strict unidirectional data flow (`client-spec` §7.4). Two-way `$`-prefixed bindings and client-side DOM attribute mutations are forbidden (`FYRE-MOD-004`).
 
 Modifiers whose underlying SwiftUI API accepts a `Binding<T>` (such as `alert(isPresented:)`, `sheet(isPresented:)`, `confirmationDialog(isPresented:)`, `popover(isPresented:)`, `searchable(text:)`) use `NodeAttributeReference<Value>` parsed from one-way `attr(name)` syntax:
 

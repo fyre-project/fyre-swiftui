@@ -173,7 +173,7 @@ public final class FyreNode: Identifiable {
     public private(set) var style: String?
 
     /// Pre-split, `var()`/`attr()`-resolved VSS modifier statements emitted by the engine
-    /// (VSS 1.0 §12.1), or `nil` when styles were not pre-resolved by the engine.
+    /// (VSS §12.1), or `nil` when styles were not pre-resolved by the engine.
     public internal(set) var resolvedStyleStatements: [String]?
 
     /// Whether this node has any effective style statements or inline `style="..."` syntax.

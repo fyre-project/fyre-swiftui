@@ -8,8 +8,8 @@ import Testing
 import FyreTestSupport
 
 @MainActor
-@Suite("VML 2.0 Style Conformance (Lane 1)", .oneAtATime)
-struct VML2StyleConformanceTests {
+@Suite("VML Style Conformance (Lane 1)", .oneAtATime)
+struct VMLStyleConformanceTests {
 
     private func makeParser() -> ModifierParser {
         ModifierParser(registry: .standard())

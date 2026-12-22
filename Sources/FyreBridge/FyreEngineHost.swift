@@ -331,7 +331,7 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// (forwarded by Crane to `navigator.onLine` and `window` `online`/`offline` events).
     func setNetworkReachability(_ reachability: FyreReachabilityState) async
     /// Publishes the native renderer's dialect capability manifest for O(1) local
-    /// VSS `@supports (...)` evaluation and memoized signature probes (VSS 1.0 §9.3).
+    /// VSS `@supports (...)` evaluation and memoized signature probes (VSS §9.3).
     func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async
     /// Registers the complete dialect manifest (custom elements, control-state schemas,
     /// modifiers, native functions, and capability IDs) with the engine host.
