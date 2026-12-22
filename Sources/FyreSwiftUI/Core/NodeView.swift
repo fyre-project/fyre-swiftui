@@ -289,7 +289,7 @@ public struct NodeView: View {
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
             rendered
-                .modifier(modifierCollection)
+                .modifier(modifierCollection.keeping(isFrozenSnapshot ? [] : node.stateToKeep))
                 .disabled(node.isDisabled)
                 .environment(node)
                 .environment(\.fyreContext, boundContext)

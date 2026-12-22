@@ -30,9 +30,8 @@ struct ColorPicker: View {
     }
 
     private var currentCSSColor: String {
-        if case let .color(cssValue) = node.controlState,
-           !cssValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return cssValue
+        if case let .color(cssValue) = node.controlState {
+            return cssValue.allSatisfy(\.isWhitespace) ? "#000000" : cssValue
         }
         for key in ["selection", "value", "color"] {
             if let raw = node.attributeValue(for: key)?.trimmingCharacters(in: .whitespacesAndNewlines),

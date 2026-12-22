@@ -282,6 +282,9 @@ public final class FyreTabSession: Identifiable {
             }
         }
 
+        self.store.isComposing = { [weak self] nodeID in
+            self?.pendingFocusNodeID == nodeID && KeyboardFocus.isComposing
+        }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
             if popCount == 1 {
@@ -509,7 +512,6 @@ public final class FyreTabSession: Identifiable {
         switch result {
         case .applied:
             if isFreshReset {
-                pendingGeometryUpdates.removeAll(keepingCapacity: true)
                 triggeredFontFaceDescriptors.removeAll(keepingCapacity: true)
                 triggeredHeadFontFaceDescriptors.removeAll(keepingCapacity: true)
                 lastHoverStateByNode.removeAll(keepingCapacity: true)
@@ -536,15 +538,10 @@ public final class FyreTabSession: Identifiable {
             // Note: do NOT clear `pendingOutgoingSnapshot` on intervening incremental commits
             // arriving before the matching navigation event.
 
-            // Keep `pendingFocusNodeID` synced when server updates focus, resets the document,
-            // or removes the node that had pending focus.
+            // Keep `pendingFocusNodeID` synced when server updates focus, or removes the node
+            // that had pending focus.
             let touchedFocus = commit.ops.contains { op in
-                switch op {
-                case .setFocus, .resetDocument:
-                    return true
-                default:
-                    return false
-                }
+                if case .setFocus = op { true } else { false }
             }
             if touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
                 if pendingFocusNodeID != store.focusedNodeID {

@@ -53,18 +53,16 @@ private struct SearchModifierBody<Content: View>: View {
     var body: some View {
         let activeNode = node ?? fyreContext.node
         let activeSession = session ?? fyreContext.session
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession {
-            let binding: Binding<String> = if frozen {
-                Binding(
-                    get: { activeNode.attributeValue(for: text.attributeName) ?? "" },
-                    set: { _ in }
-                )
-            } else {
-                text.inputBinding(node: activeNode, session: activeSession)
+            SearchText(
+                attribute: text,
+                node: activeNode,
+                session: activeSession,
+                isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
+            ) { text in
+                content.searchable(text: text)
             }
-            content.searchable(text: binding)
         } else {
             content
         }

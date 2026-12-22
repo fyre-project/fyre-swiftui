@@ -210,10 +210,16 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
             set: { newValue in
                 let current = node.attributeValue(for: attributeName) ?? ""
                 guard current != newValue else { return }
-                let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, string: newValue)
-                session.dispatchCustomEvent(node.id, name: "input", detailJSON: detailJSON)
+                sendInput(newValue, node: node, session: session)
             }
         )
+    }
+
+    /// Dispatches `"input"` with a text that the user has typed.
+    @MainActor
+    func sendInput(_ text: String, node: FyreNode, session: FyreTabSession) where Value == String {
+        let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, string: text)
+        session.dispatchCustomEvent(node.id, name: "input", detailJSON: detailJSON)
     }
 
     @MainActor
