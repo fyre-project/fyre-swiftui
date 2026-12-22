@@ -23,7 +23,6 @@ final class FormsUITests: ShowcaseUITestCase {
         expectField(field, and: "Display Name", toShow: "Fyre 77SwiftUI 20", in: app)
 
         focusAtEnd(field)
-        expect(field, \.hasKeyboardFocus, true)
         field.typeText("\n")
         expect(field, \.hasKeyboardFocus, false)
         expectField(field, and: "Display Name", toShow: "Fyre 77SwiftUI 20", in: app)
@@ -49,6 +48,7 @@ final class FormsUITests: ShowcaseUITestCase {
         expectToExist(field)
 
         field.tap()
+        expect(field, \.hasKeyboardFocus, true)
         type("abc123", into: field)
         expect(field, \.text, String(repeating: "•", count: 6))
         scroll(.down, to: value(nextTo: "Passphrase", in: app), in: app)
@@ -99,6 +99,7 @@ final class FormsUITests: ShowcaseUITestCase {
     private func focusAtEnd(_ field: XCUIElement) {
         expectToExist(field)
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        expect(field, \.hasKeyboardFocus, true)
     }
 
     /// Checks the field, then what the engine received, and scrolls back.
