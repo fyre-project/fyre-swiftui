@@ -33,28 +33,10 @@ struct ModernSwiftUI26Tests {
         return nil
     }
 
-    /// Hosts a SwiftUI view inside a real offscreen `NSWindow` + `NSHostingView` on macOS
-    /// (avoiding `ImageRenderer`'s AppKit `NSTabView` update-cycle bug) and verifies layout succeeds.
-    private func hostAndLayout<V: View>(_ view: V, width: CGFloat = 480, height: CGFloat = 320) async {
-        #if os(macOS)
-        let window = HostedWindow(
-            view.frame(width: width, height: height),
-            size: CGSize(width: width, height: height)
-        )
-        await Task.yield()
-        #expect(window.hosting.fittingSize.width >= 0)
-        #expect(window.hosting.fittingSize.height >= 0)
-        window.close()
-        #else
-        let renderer = ImageRenderer(content: view.frame(width: width, height: height))
-        #expect(renderer.cgImage != nil)
-        #endif
-    }
-
     // MARK: - 1. Liquid Glass: GlassEffectModifier
 
     @Test("GlassEffectModifier parses default, .regular, .clear, .identity, qualified Glass.*, chained .tint/.interactive, and in: shapes")
-    func glassEffectModifierParsesAllVariants() throws {
+    func glassEffectModifierParsesAllVariants() async throws {
         // Default: glassEffect()
         let defaultMod = try #require(parseSingleViewModifier("glassEffect()") as? GlassEffectModifier)
         if case .glassEffect(let spec, in: let shape) = defaultMod {
@@ -131,25 +113,28 @@ struct ModernSwiftUI26Tests {
         }
 
         // Verify fallbackBody renders cleanly for both .regular (material) and .identity (passthrough).
-        let regularFallback = ImageRenderer(
-            content: rectShapeMod.fallbackBody(
-                content: SwiftUI.Text("Glass"),
-                spec: GlassEffectModifier.Spec(base: .regular, transforms: [.tint(.blue), .interactive(true)]),
-                shape: AnyShape(RoundedRectangle(cornerRadius: 16))
-            )
-            .padding()
+        let regularFallback = rectShapeMod.fallbackBody(
+            content: SwiftUI.Text("Glass"),
+            spec: GlassEffectModifier.Spec(base: .regular, transforms: [.tint(.blue), .interactive(true)]),
+            shape: AnyShape(RoundedRectangle(cornerRadius: 16))
         )
-        #expect(regularFallback.cgImage != nil)
+        .padding()
+        await expectMatch(regularFallback, size: CGSize(width: 120, height: 60)) {
+            SwiftUI.Text("Glass")
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .padding()
+        }
 
-        let identityFallback = ImageRenderer(
-            content: identityMod.fallbackBody(
-                content: SwiftUI.Text("Identity"),
-                spec: GlassEffectModifier.Spec(base: .identity),
-                shape: nil
-            )
-            .padding()
+        let identityFallback = identityMod.fallbackBody(
+            content: SwiftUI.Text("Identity"),
+            spec: GlassEffectModifier.Spec(base: .identity),
+            shape: nil
         )
-        #expect(identityFallback.cgImage != nil)
+        .padding()
+        await expectMatch(identityFallback, size: CGSize(width: 120, height: 60)) {
+            SwiftUI.Text("Identity")
+                .padding()
+        }
     }
 
     @Test("GlassEffectModifier rejects unknown variants, unrelated base types, and invalid shapes")
@@ -227,8 +212,8 @@ struct ModernSwiftUI26Tests {
         #expect(parseSingleViewModifier(#"glassEffectUnion("controls", namespace: glassNS)"#) == nil)
     }
 
-    @Test("GlassEffectContainer parses spacing and renders children with glassEffect, glassEffectID, and glassEffectUnion")
-    func glassEffectContainerAndModifiersRenderEndToEnd() async throws {
+    @Test("GlassEffectContainer accepts a spacing of 0 or more")
+    func glassEffectContainerSpacing() {
         let validSpacingNode = FyreNode(id: 1, kind: .element, tagName: "GlassEffectContainer", attributes: ["spacing": "24"])
         #expect(GlassEffectContainer.resolvedSpacing(for: validSpacingNode) == 24)
 
@@ -240,30 +225,6 @@ struct ModernSwiftUI26Tests {
 
         let invalidSpacingNode = FyreNode(id: 4, kind: .element, tagName: "GlassEffectContainer", attributes: ["spacing": "wide"])
         #expect(GlassEffectContainer.resolvedSpacing(for: invalidSpacingNode) == nil)
-
-        let vml = """
-        <NamespaceContext id="glassNS">
-            <GlassEffectContainer spacing="20">
-                <HStack spacing="12">
-                    <Text style='padding(12).glassEffect(.regular.tint(.blue).interactive(), in: .capsule).glassEffectID("play", in: glassNS).glassEffectUnion(id: "bar", namespace: glassNS)'>Play</Text>
-                    <Text style='padding(12).glassEffect(.clear, in: .circle).glassEffectID("pause", in: glassNS).glassEffectUnion(id: "bar", namespace: glassNS)'>Pause</Text>
-                    <Text style="padding(12).glassEffect(.identity)">Plain</Text>
-                </HStack>
-            </GlassEffectContainer>
-        </NamespaceContext>
-        """
-
-        let host = LocalVMLMockHost()
-        host.registerRoute("/glass", vml: vml)
-        let engine = FyreEngine(host: host, registry: .standard())
-        let url = try #require(URL(string: "https://fyre.local/glass"))
-        let session = try await engine.openTab(url: url)
-        #expect(await waitUntil { session.store.root != nil } == true)
-
-        let renderer = ImageRenderer(content: FyreView(session: session).frame(width: 320, height: 120))
-        #expect(renderer.cgImage != nil)
-
-        await engine.shutdown()
     }
 
     // MARK: - 3. Modern Tab, TabSection, and AnyTabViewStyle
@@ -369,7 +330,27 @@ struct ModernSwiftUI26Tests {
         session.editControl(mountedTabView.id, state: .selection(values: ["artists"]))
         #expect(TabView.authoritativeSelection(for: mountedTabView) == "artists")
 
-        await hostAndLayout(FyreView(session: session), width: 480, height: 320)
+        await expectMatch(FyreView(session: session), size: CGSize(width: 480, height: 320)) {
+            SwiftUI.TabView(selection: .constant("artists")) {
+                SwiftUI.Tab("Home", systemImage: "house", value: "home") {
+                    SwiftUI.Text("Home Content")
+                }
+                SwiftUI.TabSection("Library") {
+                    SwiftUI.Tab("Albums", systemImage: "square.stack", value: "albums") {
+                        SwiftUI.Text("Albums Content")
+                    }
+                    SwiftUI.Tab(value: "artists") {
+                        SwiftUI.Text("Artists Content")
+                    } label: {
+                        SwiftUI.Label("Artists", systemImage: "music.mic")
+                    }
+                }
+                SwiftUI.Tab(value: "search", role: .search) {
+                    SwiftUI.Text("Search Content")
+                }
+            }
+            .tabViewStyle(.sidebarAdaptable)
+        }
 
         // Backwards compatibility: legacy TabView with plain children (no <Tab>/<TabSection>)
         let legacyVML = """
@@ -387,7 +368,12 @@ struct ModernSwiftUI26Tests {
         #expect(TabView.resolveTabEntries(in: legacyNode).isEmpty)
         #expect(TabView.resolveTabNodes(in: legacyNode).isEmpty)
         #expect(TabView.authoritativeSelection(for: legacyNode) == "second")
-        await hostAndLayout(FyreView(session: legacySession), width: 320, height: 200)
+        await expectMatch(FyreView(session: legacySession), size: CGSize(width: 320, height: 200)) {
+            SwiftUI.TabView(selection: .constant("second")) {
+                SwiftUI.Text("First").tag("first")
+                SwiftUI.Text("Second").tag("second")
+            }
+        }
 
         await engine.shutdown()
     }
@@ -449,14 +435,17 @@ struct ModernSwiftUI26Tests {
         #expect(parseStyle("PageTabViewStyle(indexDisplayMode: .invalid)") == nil)
         #expect(parseStyle(".nonExistentStyle") == nil)
 
-        // Applying every parsed style to a view compiles and renders cleanly without warnings/crashes
-        for style in [autoImplicit, sidebarImplicit, pageImplicit, pageAlways, tabBarOnlyImplicit, verticalPageImplicit, groupedImplicit] {
-            let styledView = SwiftUI.TabView {
-                SwiftUI.Text("Tab 1")
-            }
-            .tabViewStyle(style)
-            await hostAndLayout(styledView, width: 240, height: 160)
+        // A parsed style looks like SwiftUI's own. On macOS the page and vertical page styles fall back to automatic.
+        let tabs = SwiftUI.TabView {
+            SwiftUI.Text("Tab 1").tabItem { SwiftUI.Text("One") }
         }
+        let size = CGSize(width: 240, height: 160)
+        for style in [autoImplicit, pageImplicit, pageAlways, verticalPageImplicit] {
+            await expectMatch(tabs.tabViewStyle(style), size: size) { tabs.tabViewStyle(.automatic) }
+        }
+        await expectMatch(tabs.tabViewStyle(sidebarImplicit), size: size) { tabs.tabViewStyle(.sidebarAdaptable) }
+        await expectMatch(tabs.tabViewStyle(tabBarOnlyImplicit), size: size) { tabs.tabViewStyle(.tabBarOnly) }
+        await expectMatch(tabs.tabViewStyle(groupedImplicit), size: size) { tabs.tabViewStyle(.grouped) }
     }
 
     // MARK: - 4. Rich TextEditor (Markdown <-> AttributedString)
@@ -553,8 +542,17 @@ struct ModernSwiftUI26Tests {
         #expect(String(updatedAttr.characters) == "Updated Markdown")
         #expect(TextEditor.markdown(from: updatedAttr) == "**Updated** *Markdown*")
 
-        let renderer = ImageRenderer(content: FyreView(session: session).frame(width: 400, height: 320))
-        #expect(renderer.cgImage != nil)
+        let updated = TextEditor.attributedString(fromMarkdown: "**Updated** *Markdown*")
+        let draft = TextEditor.attributedString(fromMarkdown: "Draft `code`")
+        if #available(macOS 26.0, iOS 26.0, visionOS 26.0, *) {
+            await expectMatch(FyreView(session: session), size: CGSize(width: 400, height: 320)) {
+                SwiftUI.VStack {
+                    SwiftUI.TextEditor(text: .constant(updated))
+                    SwiftUI.TextEditor(text: .constant(draft))
+                    SwiftUI.TextEditor(text: .constant("Plain fallback"))
+                }
+            }
+        }
 
         await engine.shutdown()
     }

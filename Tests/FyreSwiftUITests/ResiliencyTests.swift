@@ -68,7 +68,7 @@ private struct DisabledEnvProbeView: View {
 
     var body: some View {
         let _ = recorder.recordEnabled(nodeID: node.id, isEnabled: isEnabled)
-        SwiftUI.Text("Probe \(node.id)")
+        SwiftUI.Text(verbatim: "Probe \(node.id)")
     }
 }
 
@@ -197,10 +197,71 @@ private enum MockViewBuildError: Error, LocalizedError {
 @MainActor
 struct ResiliencyTests {
 
+    // MARK: - Helpers
+
+    /// A page of one text inside a navigation stack, as the client shows it after `path` pushes.
+    private static func screen(_ text: String, title: String, path: [Int]) -> some View {
+        let content = SwiftUI.VStack {
+            SwiftUI.Text(text)
+        }
+        return SwiftUI.NavigationStack(path: .constant(path)) {
+            content
+                .navigationTitle(title)
+                .navigationDestination(for: Int.self) { _ in
+                    content.navigationTitle(title)
+                }
+        }
+    }
+
+    private struct Row: Identifiable {
+        let id: String
+    }
+
+    /// The first ten of twelve columns, which is as many as the client shows.
+    private static var wideTable: some View {
+        SwiftUI.Table([Row(id: "Row")]) {
+            SwiftUI.TableColumn("C1") { SwiftUI.Text($0.id) }
+            SwiftUI.TableColumn("C2") { _ in SwiftUI.EmptyView() }
+            SwiftUI.TableColumn("C3") { _ in SwiftUI.EmptyView() }
+            SwiftUI.TableColumn("C4") { _ in SwiftUI.EmptyView() }
+            SwiftUI.TableColumn("C5") { _ in SwiftUI.EmptyView() }
+            SwiftUI.TableColumn("C6") { _ in SwiftUI.EmptyView() }
+            SwiftUI.TableColumn("C7") { _ in SwiftUI.EmptyView() }
+            SwiftUI.TableColumn("C8") { _ in SwiftUI.EmptyView() }
+            SwiftUI.TableColumn("C9") { _ in SwiftUI.EmptyView() }
+            SwiftUI.TableColumn("C10") { _ in SwiftUI.EmptyView() }
+        }
+    }
+
+    private static func errorBanner(_ message: String) -> some View {
+        SwiftUI.HStack(spacing: 10) {
+            SwiftUI.Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            SwiftUI.Text(message)
+                .font(.caption)
+                .lineLimit(2)
+            SwiftUI.Spacer(minLength: 8)
+            SwiftUI.Button("Retry") {}
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            SwiftUI.Button {} label: {
+                SwiftUI.Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.regularMaterial, in: SwiftUI.RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .shadow(radius: 4)
+        .padding(.top, 10)
+        .padding(.horizontal, 14)
+    }
+
     // MARK: - 1. Detached Rendering (Zero Environment Objects)
 
     @Test("Views and presentation modifiers render safely when completely detached from FyreEngine and FyreTabSession")
-    func detachedViewsAndModifiersRenderWithoutCrashing() throws {
+    func detachedViewsAndModifiersRenderWithoutCrashing() async throws {
         var nextID: FyreNodeID = 1
         let vml = """
         <NavigationStack id="detached-nav">
@@ -232,11 +293,15 @@ struct ResiliencyTests {
         let detachedRoot = FyreNode(subtree: subtree)
 
         // Render NodeView directly with ZERO FyreEngine / FyreTabSession / ModifierParser in SwiftUI environment.
-        let bareRenderer = ImageRenderer(
-            content: NodeView(node: detachedRoot)
-                .frame(width: 500, height: 600)
-        )
-        #expect(bareRenderer.cgImage != nil)
+        // Without a registry, only the text of the page can be drawn.
+        let texts = [
+            "Detached Heading", "Tap Me", "Enabled", "Steps", "A", "B", "Date", "Color", "Row 1",
+        ]
+        await expectMatch(NodeView(node: detachedRoot), size: CGSize(width: 500, height: 600)) {
+            SwiftUI.VStack {
+                SwiftUI.ForEach(texts, id: \.self) { SwiftUI.Text($0) }
+            }
+        }
 
         // Also render each concrete view and presentation modifier directly with zero Fyre environment objects.
         let sampleNode = FyreNode(
@@ -246,22 +311,22 @@ struct ResiliencyTests {
             attributes: ["isPresented": "true", "style": "sheet(isPresented: attr(isPresented), content: modal).alert(\"Title\", isPresented: attr(isPresented), actions: actions, message: msg).popover(isPresented: attr(isPresented), content: pop)"]
         )
         let parsed = ModifierParser.parseStatic(sampleNode.style ?? "")
-        let modifierRenderer = ImageRenderer(
-            content: SwiftUI.Text("Detached Modifier Target")
-                .modifier(parsed.allAsViewModifiers)
-                .frame(width: 300, height: 200)
-        )
-        #expect(modifierRenderer.cgImage != nil)
+        let modified = SwiftUI.Text("Detached Modifier Target")
+            .modifier(parsed.allAsViewModifiers)
+        await expectMatch(modified, size: CGSize(width: 300, height: 200)) {
+            SwiftUI.Text("Detached Modifier Target")
+        }
 
         // ViewReference with no FyreNode in environment degrades safely to EmptyView.
-        let viewRefRenderer = ImageRenderer(
-            content: SwiftUI.VStack {
-                ViewReference(reference: "missingSlot")
+        let viewRef = SwiftUI.VStack {
+            ViewReference(reference: "missingSlot")
+            SwiftUI.Text("Sibling still renders")
+        }
+        await expectMatch(viewRef, size: CGSize(width: 240, height: 80)) {
+            SwiftUI.VStack {
                 SwiftUI.Text("Sibling still renders")
             }
-            .frame(width: 240, height: 80)
-        )
-        #expect(viewRefRenderer.cgImage != nil)
+        }
     }
 
     // MARK: - 2. Central Throwing View Error Boundary
@@ -302,11 +367,14 @@ struct ResiliencyTests {
         let session = try await engine.openTab(url: url)
         #expect(await waitUntil { session.store.root != nil } == true)
 
-        let renderer = ImageRenderer(
-            content: FyreView(session: session)
-                .frame(width: 400, height: 300)
-        )
-        #expect(renderer.cgImage != nil)
+        let root = try #require(session.store.root)
+        await expectMatch(NodeView(node: root).fyreSessionEnvironment(session), size: CGSize(width: 400, height: 300)) {
+            SwiftUI.VStack(spacing: 12) {
+                SwiftUI.Text("Recovered Child Text")
+                SwiftUI.Button("Still Works") {}
+            }
+            .padding(16)
+        }
 
         let recordedViewError = await waitUntil {
             session.debugDiagnostics.contains { $0.category == "view" && $0.message.contains("ExplodingWidget") }
@@ -329,7 +397,7 @@ struct ResiliencyTests {
                 <Gauge value="NaN" min="5" max="1"><Text>Bad Gauge</Text></Gauge>
                 <ProgressView value="NaN" total="0" />
                 <ProgressView value="-5" total="-10" />
-                <DatePicker selection="not-a-date" start="2027-01-01T00:00:00Z" end="2020-01-01T00:00:00Z"><Text>Inverted Dates</Text></DatePicker>
+                <DatePicker selection="not-a-date" start="2021-01-01T00:00:00Z" end="2020-01-01T00:00:00Z"><Text>Inverted Dates</Text></DatePicker>
                 <Table />
                 <Table>
                     <TableColumn title="C1" /><TableColumn title="C2" /><TableColumn title="C3" />
@@ -356,11 +424,48 @@ struct ResiliencyTests {
         #expect(parsed.unresolvedModifierNames == ["totallyUnknownModifier"])
         #expect(parsed.allAsViewModifiers.modifiers.count == 2)
 
-        let renderer = ImageRenderer(
-            content: FyreView(session: session)
-                .frame(width: 640, height: 800)
-        )
-        #expect(renderer.cgImage != nil)
+        let root = try #require(session.store.root)
+        // The date that cannot be read is moved into the inverted range, which is put the right way round.
+        let startOfRange = try #require(ISO8601DateFormatter().date(from: "2021-01-01T00:00:00Z"))
+        let endOfRange = try #require(ISO8601DateFormatter().date(from: "2020-01-01T00:00:00Z"))
+        await expectMatch(NodeView(node: root).fyreSessionEnvironment(session), size: CGSize(width: 640, height: 800)) {
+            SwiftUI.ScrollView {
+                SwiftUI.VStack {
+                    SwiftUI.Slider(value: .constant(0), in: 0...100)
+                    SwiftUI.Stepper(label: { SwiftUI.Text("Bad Stepper") }, onIncrement: {}, onDecrement: nil)
+                    SwiftUI.Gauge(value: 1, in: 1...5) {
+                        SwiftUI.Text("Bad Gauge")
+                    }
+                    SwiftUI.ProgressView()
+                    SwiftUI.ProgressView(value: 0, total: 1)
+                    // The tables draw nothing here, because a table has no height in a scroll view. The empty one
+                    // also takes away the space between the elements next to it (#79).
+                    SwiftUI.VStack(spacing: 0) {
+                        SwiftUI.DatePicker(selection: .constant(startOfRange), in: endOfRange...startOfRange) {
+                            SwiftUI.Text("Inverted Dates")
+                        }
+                        Self.wideTable
+                    }
+                    SwiftUI.Text("Still Visible Inside Unknown Tag").bold()
+                }
+                .padding(-24)
+                .blur(radius: 0)
+                .cornerRadius(0)
+                .opacity(0.75)
+            }
+        }
+
+        // The page's negative padding clips its end, so the unknown tag is drawn on its own too.
+        var nodes = [root]
+        var unknownTag: FyreNode?
+        while let node = nodes.popLast() {
+            if node.tagName == "UnknownCustomTag" { unknownTag = node }
+            nodes += node.children
+        }
+        let unknownView = NodeView(node: try #require(unknownTag)).fyreSessionEnvironment(session)
+        await expectMatch(unknownView, size: CGSize(width: 320, height: 80)) {
+            SwiftUI.Text("Still Visible Inside Unknown Tag").bold()
+        }
 
         let recordedModifierDiag = await waitUntil {
             session.debugDiagnostics.contains {
@@ -445,7 +550,9 @@ struct ResiliencyTests {
     @Test("Failed navigation from an already-loaded screen keeps root interactive with a dismissible error banner")
     func failedNavigationKeepsExistingScreenInteractive() async throws {
         let host = LocalVMLMockHost()
-        host.registerRoute("/home", vml: "<VStack><Text>Home Screen</Text></VStack>")
+        host.registerRoute("/home", vml: """
+        <VStack style="frame(maxWidth: .infinity, maxHeight: .infinity)"><Text>Home Screen</Text></VStack>
+        """)
 
         let engine = FyreEngine(host: host, registry: .standard())
         let homeURL = try #require(URL(string: "https://fyre.local/home"))
@@ -460,16 +567,26 @@ struct ResiliencyTests {
         #expect(session.store.root != nil)
 
         // FyreView renders existing root plus the non-blocking top error banner.
-        let bannerRenderer = ImageRenderer(
-            content: FyreView(session: session)
-                .frame(width: 500, height: 400)
-        )
-        #expect(bannerRenderer.cgImage != nil)
+        let errorMessage = try #require(session.lastNavigationError)
+        // Without this, a debug build draws the diagnostics pill over the page.
+        session.clearDiagnostics()
+        await expectMatch(FyreView(session: session), size: CGSize(width: 500, height: 400)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Home Screen")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) { Self.errorBanner(errorMessage) }
+        }
 
         // Dismissing clears the banner while keeping the loaded page alive.
         session.clearNavigationError()
         #expect(session.lastNavigationError == nil)
         #expect(session.store.root != nil)
+        await expectMatch(FyreView(session: session), size: CGSize(width: 500, height: 400)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Home Screen")
+            }
+        }
 
         await engine.shutdown()
     }
@@ -508,31 +625,33 @@ struct ResiliencyTests {
         // Depth 0 -> 1 (Detail #1)
         _ = host.loadVML(detail1VML, into: session.id, url: detail1URL, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 1 } == true)
-        #expect(
-            ImageRenderer(content: FyreView(session: session).frame(width: 700, height: 500)).cgImage != nil
-        )
+        await expectMatch(FyreView(session: session), size: CGSize(width: 700, height: 500)) {
+            Self.screen("Detail Screen #1", title: "Detail #1", path: [1])
+        }
 
         // Depth 1 -> 2 (Detail #2)
         _ = host.loadVML(detail2VML, into: session.id, url: detail2URL, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 2 } == true)
-        #expect(
-            ImageRenderer(content: FyreView(session: session).frame(width: 700, height: 500)).cgImage != nil
-        )
+        await expectMatch(FyreView(session: session), size: CGSize(width: 700, height: 500)) {
+            Self.screen("Detail Screen #2", title: "Detail #2", path: [1, 2])
+        }
 
         // Depth 2 -> 0 (Pop to Root)
         _ = host.loadVML(rootVML, into: session.id, url: rootURL, presentationHint: .popToRoot)
         #expect(await waitUntil { session.navigation.path.isEmpty && session.navigation.rootEntry?.url == rootURL } == true)
         #expect(session.store.root?.textContent.contains("Root Screen") == true)
-        #expect(
-            ImageRenderer(
-                content: SwiftUI.NavigationSplitView {
-                    SwiftUI.Text("Sidebar")
-                } detail: {
-                    FyreView(session: session)
-                }
-                .frame(width: 800, height: 500)
-            ).cgImage != nil
-        )
+        let splitView = SwiftUI.NavigationSplitView {
+            SwiftUI.Text("Sidebar")
+        } detail: {
+            FyreView(session: session)
+        }
+        await expectMatch(splitView, size: CGSize(width: 800, height: 500)) {
+            SwiftUI.NavigationSplitView {
+                SwiftUI.Text("Sidebar")
+            } detail: {
+                Self.screen("Root Screen", title: "Root", path: [])
+            }
+        }
 
         await engine.shutdown()
     }
@@ -947,8 +1066,13 @@ struct FyreDiagnosticsTests {
         let session = try await engine.openTab(url: url)
         #expect(await waitUntil { session.store.root != nil } == true)
 
-        let renderer = ImageRenderer(content: FyreView(session: session).frame(width: 400, height: 300))
-        #expect(renderer.cgImage != nil)
+        let root = try #require(session.store.root)
+        await expectMatch(NodeView(node: root).fyreSessionEnvironment(session), size: CGSize(width: 400, height: 300)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Oops lowercase")
+                SwiftUI.Text("Unknown")
+            }
+        }
 
         #expect(await waitUntil {
             events.contains { $0.code == "FYRE-TAG-002" && $0.message.contains("vstack") }
@@ -995,8 +1119,13 @@ struct FyreDiagnosticsTests {
         let session = try await engine.openTab(url: url)
         #expect(await waitUntil { session.store.root != nil } == true)
 
-        let renderer = ImageRenderer(content: FyreView(session: session).frame(width: 400, height: 300))
-        #expect(renderer.cgImage != nil)
+        let root = try #require(session.store.root)
+        await expectMatch(NodeView(node: root).fyreSessionEnvironment(session), size: CGSize(width: 400, height: 300)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Hello").bold()
+                SwiftUI.Image(systemName: "star").padding(8)
+            }
+        }
 
         #expect(await waitUntil {
             events.contains { $0.code == "FYRE-MOD-001" && $0.message.contains("madeUpModifier") }
@@ -1055,12 +1184,16 @@ struct FyreDiagnosticsTests {
         #expect(nanEvents.count == 1)
 
         // Missing template slot via ViewReference
-        let slotRenderer = ImageRenderer(
-            content: ViewReference(reference: "missingHeader")
-                .environment(node)
-                .frame(width: 200, height: 100)
-        )
-        #expect(slotRenderer.cgImage != nil)
+        let slotView = SwiftUI.VStack {
+            ViewReference(reference: "missingHeader")
+            SwiftUI.Text("Sibling still renders")
+        }
+        .environment(node)
+        await expectMatch(slotView, size: CGSize(width: 200, height: 100)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Sibling still renders")
+            }
+        }
         #expect(await waitUntil {
             events.contains { $0.code == "FYRE-TAG-003" && $0.message.contains("missingHeader") }
         } == true)
@@ -1171,8 +1304,11 @@ struct FyreDiagnosticsTests {
         let childID = try #require(findID("child-btn", in: root))
         #expect(parentID != childID)
 
-        let renderer = ImageRenderer(content: FyreView(session: session).frame(width: 320, height: 200))
-        #expect(renderer.cgImage != nil)
+        await expectMatch(FyreView(session: session), size: CGSize(width: 320, height: 200)) {
+            SwiftUI.VStack {
+                SwiftUI.Button("Tap") {}
+            }
+        }
         #expect(recorder.modifierNodeIDs.contains(childID))
         #expect(!recorder.modifierNodeIDs.contains(parentID))
         #expect(recorder.contextNodeIDs.contains(childID))
@@ -1212,8 +1348,13 @@ struct FyreDiagnosticsTests {
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: doc)])
         #expect(await waitUntil { session.store.node(for: 12) != nil } == true)
 
-        let renderer = ImageRenderer(content: FyreView(session: session).frame(width: 300, height: 200))
-        #expect(renderer.cgImage != nil)
+        await expectMatch(FyreView(session: session), size: CGSize(width: 300, height: 200)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Probe 10")
+                SwiftUI.Text("Probe 11")
+                SwiftUI.Text("Probe 12")
+            }
+        }
 
         #expect(recorder.enabledStates[10] == true)
         #expect(recorder.enabledStates[11] == false)

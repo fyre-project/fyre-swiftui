@@ -13,12 +13,13 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Sources/FyreLocation`, `FyreMotion`, `FyreNotifications` | Opt-in capability bridges isolated from core targets so unused privacy-sensitive Apple frameworks are never linked. |
 | `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
-| `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`) generated from `project.yml` via XcodeGen. |
+| `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`, and the iOS UI tests `FyreShowcaseUITests`) generated from `project.yml` via XcodeGen. |
 | `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
 | `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its release, commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
+| `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Uses only public API. |
 | `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one release. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
-| `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets. |
+| `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets. |
 
 ## Build, Test & Showcase Commands
 
@@ -41,7 +42,7 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 # Run automated simulator unit/hosting tests across all 5 Apple platforms
 ./scripts/test-simulators.sh all                 # macOS + iOS + tvOS + watchOS + visionOS
 ./scripts/test-simulators.sh simulators          # iOS + tvOS + watchOS + visionOS simulators
-./scripts/test-simulators.sh ios                 # iOS 18+ Simulator (FyreShowcaseTests)
+./scripts/test-simulators.sh ios                 # iOS 18+ Simulator (FyreShowcaseTests + FyreShowcaseUITests)
 ./scripts/test-simulators.sh tvos                # tvOS 18+ Simulator (FyreShowcaseTests)
 ./scripts/test-simulators.sh watchos             # watchOS 11+ Simulator (FyreShowcaseWatchTests)
 ./scripts/test-simulators.sh visionos            # visionOS 2+ Simulator (FyreShowcaseTests)
@@ -73,7 +74,10 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **Never block a thread to wait for a task**, for example with a semaphore. All tasks together get as many threads as the computer has processors, so on a small one the whole run can hang. Where a callback leaves no other way, use `onOwnThread` in `Tests/FyreBridgeTests`.
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
 - **Show a view in a `HostedWindow`.** To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
-- **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning. Directly in a test function this does not happen.
+- **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
+- **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
+- **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning ([swift#93626](https://github.com/swiftlang/swift/issues/93626), fixed on Swift's `main`). Directly in a test function this does not happen.
+- **UI tests (`Example/FyreShowcase/UITests`) use XCTest**, because Swift Testing cannot run them. Give every wait 30 seconds or more, and mark a bug of the client with `XCTExpectFailure`.
 - **Time limits only run in `scripts/benchmark.sh`** (the `.benchmark` trait). To catch work that grows too fast with its input, limit its `processorTime` instead.
 
 ## Code Style & Concurrency Guidelines

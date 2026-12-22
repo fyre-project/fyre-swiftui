@@ -1,0 +1,360 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+import FyreBridge
+import FyreSwiftUI
+import FyreTestSupport
+
+/// A collection of 10,000 rows may only build the rows near the screen (client-spec 10.4).
+///
+/// Each row holds a `<Row>` element of the test's own, and two things are counted. A row is *built* when the
+/// body of its `NodeView` runs, which calls the registered builder of `<Row>`. A row is *drawn* when the body
+/// of the element's own view runs. Both have to stay within the limit. A `NodeView` value that is made but
+/// never asked for its body cannot be seen from here, so it is not counted.
+@Suite("Long Lists", .oneAtATime)
+@MainActor
+struct LongListTests {
+    private static let rowCount = 10_000
+    /// The window shows fewer than 20 rows.
+    private static let limit = 100
+
+    @Test("<List> builds only the rows near the screen")
+    func list() async throws {
+        let page = try await LongPage(.list, rowCount: Self.rowCount)
+        defer { page.closeWindow() }
+
+        let appeared = try await page.appear()
+        #expect(appeared.drawn >= 10)
+        withKnownIssue("<List> builds every row (#54)") {
+            expectFew(appeared, "appearing")
+        }
+
+        let changed = try await page.changeFirstRow()
+        expectFew(changed, "changing a row")
+
+        let added = try await page.addRow()
+        expectFew(added, "adding a row")
+
+        let scrolled = try await page.scrollToEnd()
+        expectFew(scrolled, "scrolling to the end")
+
+        await page.engine.shutdown()
+    }
+
+    @Test("<Table> builds only the rows near the screen")
+    func table() async throws {
+        let page = try await LongPage(.table, rowCount: Self.rowCount)
+        defer { page.closeWindow() }
+
+        let appeared = try await page.appear()
+        #expect(appeared.drawn >= 10)
+        expectFew(appeared, "appearing")
+        // Without this, the checks that rows were not read again could not fail.
+        #expect(appeared.readEveryTableRow)
+
+        let changed = try await page.changeFirstRow()
+        expectFew(changed, "changing a row")
+        #expect(!changed.readEveryTableRow)
+
+        let selected = try await page.selectRow(3)
+        expectFew(selected, "selecting a row")
+        withKnownIssue("<Table> reads all its rows again when the selection changes (#54)") {
+            #expect(!selected.readEveryTableRow, "selecting a row: all \(Self.rowCount) rows were read again")
+        }
+
+        // SwiftUI's table needs the identity of every row, so adding one may read them all.
+        let added = try await page.addRow()
+        expectFew(added, "adding a row")
+
+        let scrolled = try await page.scrollToEnd()
+        expectFew(scrolled, "scrolling to the end")
+
+        await page.engine.shutdown()
+    }
+
+    @Test("<LazyVStack> builds only the rows near the screen")
+    func lazyVStack() async throws {
+        let page = try await LongPage(.lazyVStack, rowCount: Self.rowCount)
+        defer { page.closeWindow() }
+
+        let appeared = try await page.appear()
+        #expect(appeared.drawn >= 10)
+        expectFew(appeared, "appearing")
+
+        let changed = try await page.changeFirstRow()
+        expectFew(changed, "changing a row")
+
+        let added = try await page.addRow()
+        expectFew(added, "adding a row")
+
+        let scrolled = try await page.scrollToEnd()
+        withKnownIssue("<LazyVStack> builds every row that it scrolls past (#54)") {
+            expectFew(scrolled, "scrolling to the end")
+        }
+
+        await page.engine.shutdown()
+    }
+
+    private func expectFew(_ counts: RowCounts, _ situation: String, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(
+            max(counts.built, counts.drawn) <= Self.limit,
+            "\(situation): \(counts.built) rows were built and \(counts.drawn) drawn",
+            sourceLocation: sourceLocation
+        )
+    }
+}
+
+private struct RowCounts {
+    let built: Int
+    let drawn: Int
+    /// Whether `<Table>` went through all its rows. That makes no views, so the other counts do not show it.
+    let readEveryTableRow: Bool
+}
+
+/// What has happened to the rows since the last reset.
+@MainActor
+private final class RowCounter {
+    var built: Set<FyreNodeID> = []
+    var drawn: Set<FyreNodeID> = []
+    var labels: [FyreNodeID: String] = [:]
+    var readEveryTableRow = false
+
+    func reset() {
+        built = []
+        drawn = []
+        readEveryTableRow = false
+    }
+}
+
+/// The view of the `<Row>` element.
+private struct CountedRow: View {
+    let node: FyreNode
+    let counter: RowCounter
+
+    var body: some View {
+        let label = node.attributeValue(for: "label") ?? ""
+        counter.drawn.insert(node.id)
+        counter.labels[node.id] = label
+        return SwiftUI.Text(label).frame(height: 20)
+    }
+}
+
+/// A page with a long collection in a real window.
+@MainActor
+private final class LongPage {
+    enum Collection {
+        case list, table, lazyVStack
+    }
+
+    private static let size = CGSize(width: 320, height: 400)
+
+    let engine: FyreEngine
+    private let collection: Collection
+    private var rowCount: Int
+    private let counter = RowCounter()
+    private let host = ProgrammaticMockHost()
+    private let session: FyreTabSession
+    private var window: HostedWindow<FyreView>?
+    private var observer: UUID?
+
+    /// The `<List>`, the `<Table>` or the `<LazyVStack>`.
+    private let collectionID: FyreNodeID = 3
+
+    init(_ collection: Collection, rowCount: Int) async throws {
+        self.collection = collection
+        self.rowCount = rowCount
+
+        let registry = FyreElementRegistry.standard()
+        let counter = counter
+        registry.registerView("Row") { node in
+            counter.built.insert(node.id)
+            return CountedRow(node: node, counter: counter)
+        }
+        engine = FyreEngine(host: host, registry: registry)
+        session = try await engine.openTab()
+
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: document())])
+        let arrived = await waitUntil { self.session.store.node(for: self.outerID(rowCount - 1)) != nil }
+        try #require(arrived)
+    }
+
+    func appear() async throws -> RowCounts {
+        // Two rows of the `<Table>` share an id. It warns about that each time it reads its rows, once the
+        // earlier warnings are forgotten.
+        observer = FyreDiagnostics.addObserver { [counter] event in
+            if event.message.hasPrefix("Duplicate <TableRow>") {
+                counter.readEveryTableRow = true
+            }
+        }
+        return try await count {
+            window = HostedWindow(FyreView(session: session), size: Self.size)
+        } until: {
+            !self.counter.drawn.isEmpty
+        }
+    }
+
+    func changeFirstRow() async throws -> RowCounts {
+        try await count {
+            host.emitOps(tabID: session.id, ops: [relabelFirstRow("Changed")])
+        } until: {
+            self.firstRowShows("Changed")
+        }
+    }
+
+    /// Adds a row at the end. The first row changes in the same commit, which shows when the screen is up to date.
+    func addRow() async throws -> RowCounts {
+        let index = rowCount
+        rowCount += 1
+        return try await count {
+            host.emitOps(tabID: session.id, ops: [
+                .insertSubtree(parentID: collectionID, previousSiblingID: outerID(index - 1), node: row(index)),
+                relabelFirstRow("Added"),
+            ])
+        } until: {
+            self.firstRowShows("Added")
+                && (self.collection == .lazyVStack || self.tableView?.numberOfRows == self.rowCount)
+        }
+    }
+
+    /// Selects a row of the `<Table>` as a click would, then changes the first row to see the screen catch up.
+    func selectRow(_ index: Int) async throws -> RowCounts {
+        let table = try #require(tableView)
+        return try await count {
+            table.selectRowIndexes([index], byExtendingSelection: false)
+            host.emitOps(tabID: session.id, ops: [relabelFirstRow("Selected")])
+        } until: {
+            self.firstRowShows("Selected")
+                && self.session.store.node(for: self.collectionID)?.controlState == .selection(values: ["row-\(index)"])
+        }
+    }
+
+    /// Scrolls until the last row is on screen.
+    func scrollToEnd() async throws -> RowCounts {
+        let last = rowCount - 1
+        if collection == .lazyVStack {
+            return try await count {
+                host.emitOps(tabID: session.id, ops: [
+                    .scrollIntoView(nodeID: elementID(last), anchor: .bottom, animated: false),
+                ])
+            } until: {
+                guard let window = self.window, let box = self.session.geometry.layoutBox(for: self.elementID(last))
+                else { return false }
+                return self.counter.drawn.contains(self.elementID(last))
+                    && box.y >= 0 && box.y < window.window.frame.height
+            }
+        }
+        // `<List>` and `<Table>` do not follow scroll commands, so their native table scrolls.
+        let table = try #require(tableView)
+        return try await count {
+            table.scrollRowToVisible(last)
+        } until: {
+            self.counter.drawn.contains(self.elementID(last))
+                && NSLocationInRange(last, table.rows(in: table.visibleRect))
+        }
+    }
+
+    func closeWindow() {
+        if let observer {
+            FyreDiagnostics.removeObserver(observer)
+        }
+        window?.close()
+    }
+
+    /// Counts what `action` causes, up to the moment when nothing more happens.
+    private func count(_ action: () -> Void, until isDone: @MainActor () -> Bool) async throws -> RowCounts {
+        counter.reset()
+        FyreDiagnostics.resetDeduplication()
+        action()
+        let happened = await waitUntil {
+            window?.layout()
+            return isDone()
+        }
+        try #require(happened)
+        let still = await waitUntilStill { self.counter.built.count + self.counter.drawn.count }
+        try #require(still != nil)
+        return RowCounts(
+            built: counter.built.count,
+            drawn: counter.drawn.count,
+            readEveryTableRow: counter.readEveryTableRow
+        )
+    }
+
+    private var tableView: NSTableView? {
+        var views: [NSView] = window.map { [$0.hosting] } ?? []
+        while let view = views.popLast() {
+            if let table = view as? NSTableView {
+                return table
+            }
+            views.append(contentsOf: view.subviews)
+        }
+        return nil
+    }
+
+    private func relabelFirstRow(_ label: String) -> RenderOp {
+        .setAttribute(nodeID: elementID(0), name: "label", value: label)
+    }
+
+    private func firstRowShows(_ label: String) -> Bool {
+        counter.labels[elementID(0)] == label
+    }
+
+    /// The node that is a direct child of the collection.
+    private func outerID(_ index: Int) -> FyreNodeID {
+        FyreNodeID(1_000 + index)
+    }
+
+    /// The `<Row>` element of a row.
+    private func elementID(_ index: Int) -> FyreNodeID {
+        collection == .table ? FyreNodeID(100_000 + index) : outerID(index)
+    }
+
+    private func row(_ index: Int) -> FyreSubtreeNode {
+        guard collection == .table else {
+            return FyreSubtreeNode(
+                id: elementID(index),
+                kind: .element,
+                tagName: "Row",
+                attributes: ["id": "row-\(index)", "label": "Row \(index)"]
+            )
+        }
+        // The two rows that share an id are far from the screen.
+        let isTwin = index == 9_998 || index == 9_999
+        let cell = FyreSubtreeNode(
+            id: elementID(index),
+            kind: .element,
+            tagName: "Row",
+            attributes: ["label": "Row \(index)"]
+        )
+        return FyreSubtreeNode(
+            id: outerID(index),
+            kind: .element,
+            tagName: "TableRow",
+            attributes: ["id": isTwin ? "twin" : "row-\(index)"],
+            children: [cell]
+        )
+    }
+
+    private func document() -> FyreSubtreeNode {
+        let rows = (0..<rowCount).map(row)
+        let body: FyreSubtreeNode
+        switch collection {
+        case .list:
+            body = FyreSubtreeNode(id: collectionID, kind: .element, tagName: "List", children: rows)
+        case .table:
+            let column = FyreSubtreeNode(id: 4, kind: .element, tagName: "TableColumn", attributes: ["title": "Name"])
+            body = FyreSubtreeNode(
+                id: collectionID,
+                kind: .element,
+                tagName: "Table",
+                attributes: ["selectionMode": "single"],
+                children: [column] + rows
+            )
+        case .lazyVStack:
+            let stack = FyreSubtreeNode(id: collectionID, kind: .element, tagName: "LazyVStack", children: rows)
+            body = FyreSubtreeNode(id: 2, kind: .element, tagName: "ScrollView", children: [stack])
+        }
+        return FyreSubtreeNode(id: 1, kind: .document, children: [body])
+    }
+}
+#endif

@@ -1,0 +1,460 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+import FyreBridge
+import FyreSwiftUI
+import FyreTestSupport
+
+/// Presses keys in the AppKit field behind a text control, while an engine answers.
+@MainActor
+@Suite("Typing", .oneAtATime)
+struct TypingTests {
+    @Test("Every key shows up and is sent as one edit", arguments: TextControl.allCases)
+    func sendsOneEditPerKey(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("né👍🏽!")
+
+        #expect(page.text == "né👍🏽!")
+        #expect(await page.edits() == [
+            Edit("n", revision: 1),
+            Edit("né", revision: 2),
+            Edit("né👍🏽", revision: 3),
+            Edit("né👍🏽!", revision: 4),
+        ])
+        await page.close()
+    }
+
+    @Test("Keys without a pause between them all arrive", arguments: TextControl.allCases)
+    func takesKeysAtOnce(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.press("a", "b", "c", "d", .delete, .delete)
+
+        #expect(page.text == "ab")
+        #expect(await page.edits() == [
+            Edit("a", revision: 1),
+            Edit("ab", revision: 2),
+            Edit("abc", revision: 3),
+            Edit("abcd", revision: 4),
+            Edit("abc", revision: 5),
+            Edit("ab", revision: 6),
+        ])
+        await page.close()
+    }
+
+    @Test("A letter lands at the cursor, and the cursor stays behind it", arguments: TextControl.allCases)
+    func editsInTheMiddle(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("👍🏽bd")
+        await page.press(.leftArrow)
+
+        await page.type("c")
+        #expect(page.text == "👍🏽bcd")
+        #expect(page.selection == NSRange(location: 6, length: 0))
+        await page.answer("👍🏽bcd", to: 4)
+        #expect(page.text == "👍🏽bcd")
+        #expect(page.selection == NSRange(location: 6, length: 0))
+
+        await page.press(.delete)
+        await page.press(.delete)
+        #expect(page.text == "👍🏽d")
+        #expect(page.selection == NSRange(location: 4, length: 0))
+        await page.answer("👍🏽d", to: 6)
+        #expect(page.text == "👍🏽d")
+        #expect(page.selection == NSRange(location: 4, length: 0))
+        #expect(await page.edits().suffix(3) == [
+            Edit("👍🏽bcd", revision: 4),
+            Edit("👍🏽bd", revision: 5),
+            Edit("👍🏽d", revision: 6),
+        ])
+        await page.close()
+    }
+
+    @Test("Moving the cursor sends nothing", arguments: TextControl.allCases)
+    func movesTheCursorSilently(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        await page.press(.leftArrow)
+        await page.press(.leftArrow)
+        await page.press(.rightArrow)
+        #expect(page.selection == NSRange(location: 1, length: 0))
+
+        await page.type("c")
+        #expect(await page.edits() == [
+            Edit("a", revision: 1),
+            Edit("ab", revision: 2),
+            Edit("acb", revision: 3),
+        ])
+        await page.close()
+    }
+
+    @Test("Return submits once", arguments: [TextControl.textField, .secureField])
+    func submitsOnce(control: TextControl) async throws {
+        let page = try await Page(control, styles: [Page.rootID: "onSubmit(action: submitted)"])
+        await page.type("a")
+        await page.press(.return)
+
+        #expect(await page.customEvents() == [
+            .customEvent(nodeID: Page.rootID, name: "submitted", detailJSON: "{}")
+        ])
+        #expect(await page.edits() == [Edit("a", revision: 1)])
+        await page.close()
+    }
+
+    @Test("Return starts one new line in a text editor")
+    func startsNewLine() async throws {
+        let page = try await Page(.textEditor, styles: [Page.rootID: "onSubmit(action: submitted)"])
+        await page.type("a")
+        await page.press(.return)
+
+        #expect(page.text == "a\n")
+        #expect(await page.edits() == [Edit("a", revision: 1), Edit("a\n", revision: 2)])
+        #expect(await page.customEvents().isEmpty)
+        await page.close()
+    }
+
+    @Test("Only one of the parents that listen for Return hears it", arguments: TextControl.allCases)
+    func reportsKeyOnce(control: TextControl) async throws {
+        let style = "onKeyPress(.return, action: pressed)"
+        let page = try await Page(control, styles: [
+            Page.rootID: style, Page.parentID: style, Page.controlID: style
+        ])
+        await page.type("a")
+        await page.press(.return)
+
+        #expect(await page.customEvents().count == 1)
+        #expect(await page.edits() == [Edit("a", revision: 1)])
+        await page.close()
+    }
+
+    @Test("Twenty answers and a change next to it leave the field alone", arguments: TextControl.allCases)
+    func keepsTheField(control: TextControl) async throws {
+        let page = try await Page(control)
+        let field = try #require(page.field)
+        page.change([.insertSubtree(
+            parentID: Page.parentID,
+            previousSiblingID: nil,
+            node: FyreSubtreeNode(id: 30, kind: .element, tagName: "Divider")
+        )])
+
+        var text = ""
+        for (index, letter) in "abcdefghijklmnopqrst".enumerated() {
+            await page.type("\(letter)")
+            text.append(letter)
+            await page.answer(text, to: UInt64(index + 1))
+        }
+        #expect(page.text == text)
+        #expect(page.field === field)
+        #expect(page.editor != nil)
+        await page.close()
+    }
+
+    @Test("An answer with the same text leaves the selection alone", arguments: TextControl.allCases)
+    func acceptsTheSameText(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("abcd")
+        page.editor?.setSelectedRange(NSRange(location: 1, length: 2))
+
+        await page.answer("abcd", to: 4)
+        #expect(page.text == "abcd")
+        #expect(page.selection == NSRange(location: 1, length: 2))
+        await page.close()
+    }
+
+    @Test("An answer to an older edit leaves newer typing alone", arguments: TextControl.allCases)
+    func ignoresOlderAnswers(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("abc")
+
+        await page.answer("a", to: 1)
+        await page.answer("corrected", to: 2)
+        #expect(page.text == "abc")
+        #expect(page.selection == NSRange(location: 3, length: 0))
+
+        await page.type("d")
+        #expect(page.text == "abcd")
+        await page.close()
+    }
+
+    @Test("A text the engine sets by itself shows, also during typing", arguments: TextControl.allCases)
+    func showsWhatTheEngineSets(control: TextControl) async throws {
+        let page = try await Page(control, hasFocus: false)
+        await page.answer("before", to: 0)
+        #expect(page.text == "before")
+
+        await page.focus()
+        await page.press(.delete)
+        await page.type("abc")
+        await page.answer("during", to: 0)
+        #expect(page.text == "during")
+
+        await page.type("!")
+        #expect(page.text == "during!")
+        await page.close()
+    }
+
+    @Test("A correction shows", arguments: TextControl.allCases)
+    func showsCorrections(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("abcd")
+        await page.answer("ABCD", to: 4)
+        #expect(page.text == "ABCD")
+
+        await page.type("!")
+        #expect(page.text == "ABCD!")
+        #expect(await page.edits().last == Edit("ABCD!", revision: 5))
+        await page.close()
+    }
+
+    @Test("A correction to a text that was typed before shows", arguments: TextControl.allCases, [4, 0] as [UInt64])
+    func showsCorrectionsToEarlierText(control: TextControl, revision: UInt64) async throws {
+        let page = try await Page(control)
+        let start = ContinuousClock.now
+        await page.type("abcd")
+        await page.answer("abc", to: revision)
+        // On a busy machine the answer can come so late that the field accepts it.
+        let isLate = start.duration(to: .now) > .milliseconds(500)
+        withKnownIssue("For half a second after typing, a text typed before is ignored (#56)", isIntermittent: isLate) {
+            #expect(page.text == "abc")
+        }
+        await page.close()
+    }
+
+    // An input method cannot compose in a secure field.
+    @Test("An answer leaves a composition alone", arguments: [TextControl.textField, .textEditor], [true, false])
+    func keepsComposition(control: TextControl, isNewest: Bool) async throws {
+        func expectComposition(in text: String, on page: Page) {
+            withKnownIssue("An answer to the newest edit ends a composition in a text editor (#80)") {
+                #expect(page.text == text)
+                #expect(page.composition == "か")
+            } when: {
+                control == .textEditor && isNewest
+            }
+        }
+        let page = try await Page(control)
+        await page.type("ab")
+
+        await page.compose("か")
+        await page.answer(isNewest ? "ab" : "a", to: isNewest ? 2 : 1)
+        expectComposition(in: "abか", on: page)
+        await page.insert("仮")
+        #expect(page.text == "ab仮")
+
+        await page.compose("か")
+        await page.answer(isNewest ? "ab仮" : "ab", to: isNewest ? 3 : 2)
+        expectComposition(in: "ab仮か", on: page)
+        await page.compose("")
+        #expect(page.text == "ab仮")
+
+        #expect(await page.edits() == [
+            Edit("a", revision: 1),
+            Edit("ab", revision: 2),
+            Edit("ab仮", revision: 3),
+        ])
+        await page.close()
+    }
+
+    @Test("A correction leaves a composition alone", arguments: [TextControl.textField, .textEditor])
+    func keepsCompositionWhenCorrected(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        await page.compose("か")
+        await page.answer("AB", to: 2)
+        withKnownIssue("A correction ends a composition (#45)") {
+            #expect(page.composition == "か")
+        }
+        let edits = await page.edits()
+        withKnownIssue("A text editor then sends an edit that nobody made (#80)") {
+            #expect(edits == [Edit("a", revision: 1), Edit("ab", revision: 2)])
+        } when: {
+            control == .textEditor
+        }
+        await page.close()
+    }
+
+    @Test("A text the engine sets by itself replaces a composition", arguments: [TextControl.textField, .textEditor])
+    func replacesComposition(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        await page.compose("か")
+        await page.answer("set", to: 0)
+        withKnownIssue("A text editor ignores the text and sends its old one (#80)") {
+            #expect(page.text == "set")
+        } when: {
+            control == .textEditor
+        }
+        await page.close()
+    }
+}
+
+enum TextControl: String, CaseIterable {
+    case textField = "TextField"
+    case secureField = "SecureField"
+    case textEditor = "TextEditor"
+}
+
+private struct Edit: Equatable {
+    let text: String
+    let revision: UInt64
+
+    init(_ text: String, revision: UInt64) {
+        self.text = text
+        self.revision = revision
+    }
+}
+
+/// A page with a text control and a text next to it, in a window. The test plays the engine.
+@MainActor
+private final class Page {
+    static let rootID: FyreNodeID = 2
+    static let parentID: FyreNodeID = 3
+    static let controlID: FyreNodeID = 10
+    private static let neighborID: FyreNodeID = 20
+    private static let atTheCursor = NSRange(location: NSNotFound, length: 0)
+
+    private let host = ProgrammaticMockHost()
+    private let engine: FyreEngine
+    private let session: FyreTabSession
+    private let window: HostedWindow<FyreView>
+    private var changes = 0
+
+    init(_ control: TextControl, styles: [FyreNodeID: String] = [:], hasFocus: Bool = true) async throws {
+        engine = FyreEngine(host: host)
+        session = try await engine.openTab()
+        func element(_ id: FyreNodeID, _ tagName: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
+            FyreSubtreeNode(
+                id: id,
+                kind: .element,
+                tagName: tagName,
+                attributes: ["style": styles[id] ?? ""],
+                children: children
+            )
+        }
+        let neighbor = element(Self.neighborID, "Text", [
+            FyreSubtreeNode(id: Self.neighborID + 1, kind: .text, textValue: "0")
+        ])
+        let root = element(Self.rootID, "VStack", [
+            element(Self.parentID, "VStack", [element(Self.controlID, control.rawValue), neighbor])
+        ])
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [root]))
+        ])
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        #expect(await waitUntil { self.field != nil })
+        if hasFocus { await focus() }
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
+    }
+
+    // MARK: What the page shows
+
+    /// The `NSTextField` or `NSTextView` of the control.
+    var field: NSView? {
+        var views = [window.hosting as NSView]
+        while let view = views.popLast() {
+            if view is NSTextField || view is NSTextView { return view }
+            views += view.subviews
+        }
+        return nil
+    }
+
+    /// Where the keys go while the control has the focus. An `NSTextField` borrows a text view for that.
+    var editor: NSTextView? {
+        let editor = (field as? NSTextField)?.currentEditor() ?? field
+        return editor === window.window.firstResponder ? editor as? NSTextView : nil
+    }
+
+    var text: String? {
+        (editor ?? field as? NSTextView)?.string ?? (field as? NSTextField)?.stringValue
+    }
+
+    var selection: NSRange? { editor?.selectedRange() }
+
+    /// What an input method is still composing.
+    var composition: String? {
+        guard let editor, editor.hasMarkedText() else { return nil }
+        return (editor.string as NSString).substring(with: editor.markedRange())
+    }
+
+    // MARK: What the user does
+
+    func focus() async {
+        window.window.makeFirstResponder(field)
+        #expect(await waitUntil { self.host.recordedInputs.contains { $0.event == .focus(nodeID: Self.controlID) } })
+    }
+
+    /// Presses keys, one right after the other.
+    func press(_ keys: KeyEquivalent...) async {
+        for key in keys { window.press(key) }
+        await settle()
+    }
+
+    func type(_ text: String) async {
+        for character in text { await press(KeyEquivalent(character)) }
+    }
+
+    /// An input method shows what it is composing. An empty text cancels that.
+    func compose(_ text: String) async {
+        let end = NSRange(location: text.utf16.count, length: 0)
+        editor?.setMarkedText(text, selectedRange: end, replacementRange: Self.atTheCursor)
+        await settle()
+    }
+
+    /// An input method inserts what it has composed.
+    func insert(_ text: String) async {
+        editor?.insertText(text, replacementRange: Self.atTheCursor)
+        await settle()
+    }
+
+    // MARK: What the engine does
+
+    /// The engine answers an edit. With revision 0 it sets the text by itself.
+    func answer(_ text: String, to revision: UInt64) async {
+        change([.setControlState(
+            nodeID: Self.controlID,
+            state: .text(value: text),
+            acknowledgedEditRevision: revision
+        )])
+        await settle()
+    }
+
+    func change(_ ops: [RenderOp]) {
+        host.emitOps(tabID: session.id, ops: ops)
+    }
+
+    /// Waits until everything that has happened so far shows.
+    func settle() async {
+        // What the first change sets off on screen is done before the second one shows.
+        for _ in 0..<2 {
+            changes += 1
+            let text = "\(changes)"
+            change([.setText(nodeID: Self.neighborID + 1, text: text)])
+            #expect(await waitUntil { self.session.geometry.renderedText(for: Self.neighborID) == text })
+        }
+    }
+
+    // MARK: What the client has sent
+
+    func edits() async -> [Edit] {
+        await inputs().compactMap { input in
+            guard case let .editControl(Self.controlID, .text(text, _, _), revision) = input else { return nil }
+            return Edit(text, revision: revision)
+        }
+    }
+
+    func customEvents() async -> [FyreInputEvent] {
+        await inputs().filter { if case .customEvent = $0 { true } else { false } }
+    }
+
+    private func inputs() async -> [FyreInputEvent] {
+        await settle()
+        let last = FyreInputEvent.customEvent(nodeID: Self.controlID, name: "last", detailJSON: nil)
+        session.dispatchCustomEvent(Self.controlID, name: "last")
+        #expect(await waitUntil { self.host.recordedInputs.last?.event == last })
+        return host.recordedInputs.map(\.event).filter { $0 != last }
+    }
+}
+#endif

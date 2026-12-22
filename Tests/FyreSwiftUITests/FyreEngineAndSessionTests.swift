@@ -1105,7 +1105,7 @@ struct FyreEngineAndSessionTests {
         return refs
     }
 
-    @Test("SwiftUI ImageRenderer lays out styled VML screens (Form, ScrollView, chained modifiers) without _viewListCount recursion crash")
+    @Test("SwiftUI lays out styled VML screens (Form, ScrollView, chained modifiers) without _viewListCount recursion crash")
     func swiftUIRendererLaysOutStyledVMLWithoutStackOverflow() async throws {
         let host = LocalVMLMockHost()
         let styledVML = """
@@ -1129,12 +1129,25 @@ struct FyreEngineAndSessionTests {
         let session = try await engine.openTab(url: url)
         #expect(await waitUntil { session.store.root != nil } == true)
 
-        let renderer = ImageRenderer(
-            content: FyreView(session: session)
-                .frame(width: 600, height: 400)
-        )
-        let cgImage = renderer.cgImage
-        #expect(cgImage != nil)
+        await expectMatch(FyreView(session: session), size: CGSize(width: 600, height: 400)) {
+            SwiftUI.VStack(spacing: 16) {
+                SwiftUI.Text("42").font(.title).bold().monospacedDigit()
+                SwiftUI.Form {
+                    SwiftUI.Section {
+                        SwiftUI.Button("Increment") {}
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                        SwiftUI.Toggle("Enabled", isOn: .constant(true))
+                    } header: {
+                        SwiftUI.Text("Settings")
+                    }
+                }
+                .formStyle(.grouped)
+            }
+            .padding(24)
+            .frame(maxWidth: 480)
+            .background(.background, in: .rect(cornerRadius: 12, style: .continuous))
+        }
 
         await engine.shutdown()
     }
@@ -1170,27 +1183,65 @@ struct FyreEngineAndSessionTests {
         _ = host.loadVML(detailVML, into: session.id, url: detailURL, presentationHint: .push)
         #expect(await waitUntil { session.navigation.path.count == 1 } == true)
 
-        let pushedRenderer = ImageRenderer(
-            content: SwiftUI.NavigationSplitView {
+        let size = CGSize(width: 800, height: 500)
+        let splitView = SwiftUI.NavigationSplitView {
+            SwiftUI.Text("Sidebar")
+        } detail: {
+            FyreView(session: session)
+        }
+        await expectMatch(splitView, size: size) {
+            SwiftUI.NavigationSplitView {
                 SwiftUI.Text("Sidebar")
             } detail: {
-                FyreView(session: session)
+                SwiftUI.NavigationStack(path: .constant([1])) {
+                    SwiftUI.Text("Root")
+                        .navigationDestination(for: Int.self) { _ in
+                            SwiftUI.VStack {
+                                SwiftUI.Text("Detail #1").font(.title).bold()
+                            }
+                            .padding(16)
+                        }
+                }
             }
-            .frame(width: 800, height: 500)
-        )
-        #expect(pushedRenderer.cgImage != nil)
+        }
 
         // Present Sheet on top of Detail #1
         _ = host.loadVML(sheetVML, into: session.id, url: sheetURL, presentationHint: .sheet)
         #expect(await waitUntil { session.navigation.activeSheet != nil } == true)
 
-        let sheetRenderer = ImageRenderer(
-            content: FyreView(session: session)
-                .frame(width: 800, height: 500)
+        // A sheet is a window of its own, which expectMatch does not see.
+        let expectedDrawing = await drawingOfSheet(
+            over: SwiftUI.Color.clear.sheet(isPresented: .constant(true)) {
+                SwiftUI.NavigationStack {
+                    SwiftUI.VStack {
+                        SwiftUI.Text("Sheet")
+                    }
+                    .padding(16)
+                }
+            },
+            size: size
         )
-        #expect(sheetRenderer.cgImage != nil)
+        let expectedSheet = try #require(expectedDrawing)
+        let sheet = await drawingOfSheet(over: FyreView(session: session), size: size, expected: expectedSheet)
+        #expect(sheet?.looksLike(expectedSheet) == true)
 
         await engine.shutdown()
+    }
+
+    /// What the sheet of `view` draws once it has stopped changing.
+    private func drawingOfSheet(over view: some View, size: CGSize, expected: Drawing? = nil) async -> Drawing? {
+        let window = HostedWindow(view, size: size)
+        defer {
+            window.window.attachedSheet.map(window.window.endSheet)
+            window.close()
+        }
+        let drawing = await settledDrawing(expected: expected) {
+            guard let content = window.window.attachedSheet?.contentView,
+                  let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return nil }
+            content.cacheDisplay(in: content.bounds, to: bitmap)
+            return bitmap.cgImage.flatMap(Drawing.init)
+        }
+        return drawing?.isBlank == false ? drawing : nil
     }
 
     // MARK: - Weak Session Lifecycle, Coalesced Start, FIFO Pump, Dialog Queue & Snapshot Preservation

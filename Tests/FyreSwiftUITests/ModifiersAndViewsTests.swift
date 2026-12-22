@@ -522,14 +522,13 @@ struct ModifiersAndViewsTests {
 
         let ownerNode = FyreNode(id: 92_200, kind: .element, tagName: "List", attributes: ["style": listActionsStyle])
         let recorder = DynamicListActionsRecorder()
-        let probeRenderer = ImageRenderer(
-            content: DynamicListActionsProbeView(recorder: recorder)
-                .modifier(parsedListActions.allAsViewModifiers)
-                .environment(ownerNode)
-                .environment(\.fyreContext, FyreRenderContext(session: session, engine: engine, node: ownerNode))
-                .frame(width: 240, height: 80)
-        )
-        #expect(probeRenderer.cgImage != nil)
+        let probe = DynamicListActionsProbeView(recorder: recorder)
+            .modifier(parsedListActions.allAsViewModifiers)
+            .environment(ownerNode)
+            .environment(\.fyreContext, FyreRenderContext(session: session, engine: engine, node: ownerNode))
+        await expectMatch(probe, size: CGSize(width: 240, height: 80)) {
+            SwiftUI.Text("List Row Content")
+        }
         #expect(recorder.didRenderContent == true)
         #expect(recorder.captured?.onDelete == FyreDynamicListActions.DeleteAction(ownerNodeID: 92_200, eventName: "d"))
         #expect(recorder.captured?.onMove == FyreDynamicListActions.MoveAction(ownerNodeID: 92_200, eventName: "m"))
@@ -926,7 +925,7 @@ struct ModifiersAndViewsTests {
     }
 
     @Test("IndexViewStyle, SymbolEffect, Font nil args, ViewReference, base checks, Padding, Position, Rotation3D, Gestures, Tag & Animation")
-    func modifiersAndSyntaxConvertibleConformance() throws {
+    func modifiersAndSyntaxConvertibleConformance() async throws {
         let parser = makeStandardParser()
 
         // AnyIndexViewStyle .page(backgroundDisplayMode: .always)
@@ -1059,14 +1058,13 @@ struct ModifiersAndViewsTests {
         let nodeNilAttr = FyreNode(id: 92_500, kind: .element, tagName: "Text", attributes: [:])
         let nodeEmptyAttr = FyreNode(id: 92_501, kind: .element, tagName: "Text", attributes: ["status": ""])
         #expect(nodeNilAttr.attributes["status"] != nodeEmptyAttr.attributes["status"])
-        #expect(
-            ImageRenderer(
-                content: SwiftUI.Text("Nil")
-                    .modifier(nilAnim.allAsViewModifiers)
-                    .modifier(attrAnim.allAsViewModifiers)
-                    .environment(nodeEmptyAttr)
-            ).cgImage != nil
-        )
+        let animated = SwiftUI.Text("Nil")
+            .modifier(nilAnim.allAsViewModifiers)
+            .modifier(attrAnim.allAsViewModifiers)
+            .environment(nodeEmptyAttr)
+        await expectMatch(animated, size: CGSize(width: 120, height: 60)) {
+            SwiftUI.Text("Nil")
+        }
     }
 
     // MARK: - Views, Colors, Dates, Grids, Tables, Toolbars & NamespaceContext
@@ -1149,15 +1147,33 @@ struct ModifiersAndViewsTests {
         #expect(LabeledContent.resolveFormattedValue(for: labeledNode) == .verbatim("v2.0"))
 
         let engine = FyreEngine(host: ProgrammaticMockHost(), registry: .standard())
-        for viewNode in [groupBoxNode, nameFieldNode, labeledNode] {
-            let renderer = ImageRenderer(
-                content: NodeView(node: viewNode)
-                    .environment(engine)
-                    .environment(engine.modifierParser)
-                    .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine, node: viewNode))
-                    .frame(width: 240, height: 80)
+        let size = CGSize(width: 240, height: 80)
+        func page(_ viewNode: FyreNode) -> some View {
+            NodeView(node: viewNode)
+                .environment(engine)
+                .environment(engine.modifierParser)
+                .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine, node: viewNode))
+        }
+        await expectMatch(page(groupBoxNode), size: size) {
+            SwiftUI.GroupBox {
+                SwiftUI.Text("Body Content")
+            } label: {
+                SwiftUI.Text("Custom Header")
+            }
+        }
+        await expectMatch(page(nameFieldNode), size: size) {
+            SwiftUI.TextField(
+                "",
+                value: .constant(PersonNameComponents(givenName: "Ada", familyName: "Lovelace")),
+                format: .name(style: .medium)
             )
-            #expect(renderer.cgImage != nil, "Failed to render <\(viewNode.tagName)>")
+        }
+        await expectMatch(page(labeledNode), size: size) {
+            SwiftUI.LabeledContent {
+                SwiftUI.Text("v2.0")
+            } label: {
+                SwiftUI.Text("Version")
+            }
         }
 
         // 8. Table duplicate row ID salting (including explicit collision with "<id>#<nodeID>") & iterative collectElements
@@ -1213,14 +1229,13 @@ struct ModifiersAndViewsTests {
                 FyreNode(id: 92_701, kind: .element, tagName: "NSProbe")
             ]
         )
-        let nsRenderer = ImageRenderer(
-            content: NodeView(node: nsNode)
+        await renderHostedView(
+            NodeView(node: nsNode)
                 .environment(nsEngine)
                 .environment(nsEngine.modifierParser)
-                .environment(\.fyreContext, FyreRenderContext(session: nil, engine: nsEngine, node: nsNode))
-                .frame(width: 100, height: 100)
+                .environment(\.fyreContext, FyreRenderContext(session: nil, engine: nsEngine, node: nsNode)),
+            size: CGSize(width: 100, height: 100)
         )
-        #expect(nsRenderer.cgImage != nil)
         #expect(nsRecorder.envNamespace != nil)
         #expect(nsRecorder.contextNamespace != nil)
         #expect(nsRecorder.keyedNamespace != nil)
@@ -1434,7 +1449,7 @@ struct ModifiersAndViewsTests {
         }
         #expect(threeArgEvents.filter { $0.category == .modifier }.isEmpty)
 
-        // Rendering <Text style="bold().foregroundStyle(.red, .blue)"> produces a valid image with zero diagnostics.
+        // Rendering <Text style="bold().foregroundStyle(.red, .blue)"> draws both styles with zero diagnostics.
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -1447,17 +1462,21 @@ struct ModifiersAndViewsTests {
                 "style": "bold().foregroundStyle(.red, .blue)",
             ]
         )
-        let renderEvents = await captureDiagnostics {
-            let renderer = ImageRenderer(
-                content: NodeView(node: textNode)
-                    .environment(engine)
-                    .environment(engine.modifierParser)
-                    .environment(session)
-                    .environment(\.fyreContext, FyreRenderContext(session: session, engine: engine, node: textNode))
-                    .frame(width: 200, height: 60)
-            )
-            #expect(renderer.cgImage != nil)
+        var renderEvents: [FyreDiagnosticEvent] = []
+        let token = FyreDiagnostics.addObserver { renderEvents.append($0) }
+        defer { FyreDiagnostics.removeObserver(token) }
+        let page = NodeView(node: textNode)
+            .environment(engine)
+            .environment(engine.modifierParser)
+            .environment(session)
+            .environment(\.fyreContext, FyreRenderContext(session: session, engine: engine, node: textNode))
+        await expectMatch(page, size: CGSize(width: 200, height: 60)) {
+            SwiftUI.Text("Hierarchical")
+                .bold()
+                .foregroundStyle(.red, .blue)
         }
+        // A diagnostic from a view's body arrives in a task of its own. This one starts later, so it ends later.
+        await Task { @MainActor in }.value
         #expect(renderEvents.filter { $0.nodeSummary == FyreDiagnostics.describe(textNode) || $0.category == .modifier }.isEmpty)
         #expect(session.debugDiagnostics.isEmpty)
         await engine.shutdown()

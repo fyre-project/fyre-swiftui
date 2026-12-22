@@ -298,7 +298,7 @@ struct LayoutNavToolbarsViewsTests {
     // MARK: - 3. LabeledContent Formatting Without Double Style
 
     @Test("LabeledContent formats value directly without echoing label children or instantiating TextView")
-    func labeledContentFormattedWithoutDoubleStyle() throws {
+    func labeledContentFormattedWithoutDoubleStyle() async throws {
         // Number format
         let numberNode = FyreNode(
             id: 301,
@@ -347,16 +347,20 @@ struct LayoutNavToolbarsViewsTests {
         )
         #expect(LabeledContent.resolveFormattedValue(for: missingValueNode) == .empty)
 
-        // Renders cleanly via NodeView + ImageRenderer with style applied once.
+        // The label and the formatted value show, with the style applied once.
         let registry = FyreElementRegistry.standard()
         let engine = FyreEngine(host: LocalVMLMockHost(), registry: registry)
-        let renderer = ImageRenderer(
-            content: NodeView(node: numberNode)
-                .environment(engine)
-                .environment(engine.modifierParser)
-                .frame(width: 240, height: 60)
-        )
-        #expect(renderer.cgImage != nil)
+        let page = NodeView(node: numberNode)
+            .environment(engine)
+            .environment(engine.modifierParser)
+        await expectMatch(page, size: CGSize(width: 240, height: 60)) {
+            SwiftUI.LabeledContent {
+                SwiftUI.Text(42.5, format: .number)
+            } label: {
+                SwiftUI.Text("Score")
+            }
+            .padding(12)
+        }
     }
 
     // MARK: - 4. List & Table Selection Clearing, Strict JSON, Row Deduplication & Comments
@@ -665,7 +669,7 @@ struct LayoutNavToolbarsViewsTests {
     // MARK: - 7. Spacer fyreStackAxis Isolation Across GridRow & ScrollView
 
     @Test("fyreStackAxis propagates vertical in VStack/Grid, horizontal in GridRow, and resets to nil in ScrollView")
-    func spacerStackAxisIsolationAcrossGridRowAndScrollView() throws {
+    func spacerStackAxisIsolationAcrossGridRowAndScrollView() async throws {
         let recorder = AxisRecorder()
 
         let registry = FyreElementRegistry.standard()
@@ -695,13 +699,15 @@ struct LayoutNavToolbarsViewsTests {
         let root = FyreNode(subtree: subtree)
 
         let engine = FyreEngine(host: LocalVMLMockHost(), registry: registry)
-        let renderer = ImageRenderer(
-            content: NodeView(node: root)
+        let window = HostedWindow(
+            NodeView(node: root)
                 .environment(engine)
-                .environment(engine.modifierParser)
-                .frame(width: 320, height: 320)
+                .environment(engine.modifierParser),
+            size: CGSize(width: 320, height: 320)
         )
-        #expect(renderer.cgImage != nil)
+        defer { window.close() }
+        let haveRead = await waitUntil { recorder.values.count == 4 }
+        #expect(haveRead)
 
         #expect(recorder.values["in-vstack"] == .some(.vertical))
         #expect(recorder.values["in-grid"] == .some(.vertical))
