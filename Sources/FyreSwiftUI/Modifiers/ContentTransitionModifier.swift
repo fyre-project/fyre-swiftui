@@ -27,7 +27,19 @@ extension ContentTransitionModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .contentTransition(let transition):
-            _content.contentTransition(transition)
+            ContentTransitionBody(transition: transition, content: _content)
         }
+    }
+}
+
+private struct ContentTransitionBody<Content: View>: View {
+    let transition: ContentTransition
+    let content: Content
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        // `.symbolEffect` moves the symbols even when nothing animates the change.
+        content.contentTransition(reduceMotion ? .opacity : transition)
     }
 }

@@ -117,11 +117,11 @@ extension SymbolEffectModifier: RuntimeViewModifier {
         case .effectOptionsIsActive(let effect, let options, let isActiveAttribute):
             SymbolEffectIsActiveBody(effect: effect, options: options, attributeName: isActiveAttribute, content: _content)
         case .effectOptionsStaticActive(let effect, let options, let isActive):
-            effect.applyIndefinite(to: _content, options: options, isActive: isActive)
+            SymbolEffectActiveBody(effect: effect, options: options, isActive: isActive, content: _content)
         case .effectOptionsValue(let effect, let options, let valueAttribute):
             SymbolEffectValueBody(effect: effect, options: options, attributeName: valueAttribute, content: _content)
         case .effectOptions(let effect, let options):
-            effect.applyIndefinite(to: _content, options: options, isActive: true)
+            SymbolEffectActiveBody(effect: effect, options: options, isActive: true, content: _content)
         }
     }
 }
@@ -142,10 +142,29 @@ private struct SymbolEffectIsActiveBody<Content: View>: View {
         if let activeNode {
             let raw = activeNode.attributes[attributeName]
             let isActive = raw != nil && raw != "false" && raw != "0"
-            effect.applyIndefinite(to: content, options: options, isActive: isActive)
+            SymbolEffectActiveBody(effect: effect, options: options, isActive: isActive, content: content)
         } else {
             content
         }
+    }
+}
+
+/// An effect that is on or off. With Reduce Motion the symbol stays still, and gets a new size at once.
+@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
+private struct SymbolEffectActiveBody<Content: View>: View {
+    let effect: AnySymbolEffect
+    let options: SymbolEffectOptions
+    let isActive: Bool
+    let content: Content
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isStill = reduceMotion && effect.keepsMoving
+        effect.applyIndefinite(to: content, options: options, isActive: isActive && !isStill)
+            .transaction(value: isActive) { transaction in
+                if reduceMotion { transaction.disablesAnimations = true }
+            }
     }
 }
 
@@ -159,12 +178,15 @@ private struct SymbolEffectValueBody<Content: View>: View {
 
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
         if let activeNode {
+            let isStill = reduceMotion && effect.keepsMoving
             let value = activeNode.attributes[attributeName] ?? ""
-            effect.applyDiscrete(to: content, options: options, value: value)
+            // The effect runs when the value changes, so with Reduce Motion it gets one that never does.
+            effect.applyDiscrete(to: content, options: options, value: isStill ? "" : value)
         } else {
             content
         }

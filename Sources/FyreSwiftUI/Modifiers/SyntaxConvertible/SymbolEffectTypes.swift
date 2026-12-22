@@ -212,6 +212,20 @@ public enum AnySymbolEffect: Sendable, Equatable {
     // Multi-step or additional modifier chains (e.g., `.bounce.up.byLayer`, `.wiggle.left`, `.breathe.pulse.byLayer`)
     case composed(BaseEffect, [EffectModifier])
 
+    /// Whether the symbol moves for as long as the effect runs. `.pulse` and `.variableColor` only dim it, and
+    /// `.scale` gives it another size.
+    var keepsMoving: Bool {
+        switch self {
+        case .pulse, .pulseWholeSymbol, .pulseByLayer, .composed(.pulse, _),
+             .variableColor, .variableColorIterative, .variableColorCumulative, .variableColorReversing,
+             .variableColorHideInactiveLayers, .variableColorDimInactiveLayers, .composed(.variableColor, _),
+             .scale, .scaleUp, .scaleDown, .scaleWholeSymbol, .scaleByLayer, .composed(.scale, _):
+            false
+        default:
+            true
+        }
+    }
+
     /// Apply as a discrete effect triggered by value changes
     @MainActor @ViewBuilder
     func applyDiscrete<V: View, T: Equatable>(to view: V, options: SymbolEffectOptions, value: T) -> some View {
