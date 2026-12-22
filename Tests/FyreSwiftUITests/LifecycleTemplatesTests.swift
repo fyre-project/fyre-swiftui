@@ -1451,15 +1451,13 @@ struct LifecycleTemplatesTests {
         #expect(await waitUntil { session.connectionState == .disconnected(reason: "Socket closed") })
 
         let message = SwiftUI.Text("Socket closed")
-        await withKnownIssue("Offline and error screens are only as large as the page's content (#82)") {
-            await expectMatch(FyreView(session: session)) {
-                if presentation == "replace" {
-                    Self.fullScreen { message }
-                } else {
-                    SwiftUI.Text("Page")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(alignment: .top) { Self.banner { message } }
-                }
+        await expectMatch(FyreView(session: session)) {
+            if presentation == "replace" {
+                Self.fullScreen { message }
+            } else {
+                SwiftUI.Text("Page")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .top) { Self.banner { message } }
             }
         }
 
