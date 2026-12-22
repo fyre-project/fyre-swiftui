@@ -24,6 +24,21 @@ struct ShapeSyntaxTests {
         #expect(AnyInsettableShape(syntax: expression)?.path(in: frame) == expected.path(in: frame))
     }
 
+    @Test("Written with the name of the type", arguments: [
+        ("RoundedRectangle(cornerRadius: 20)", AnyShape(RoundedRectangle(cornerRadius: 20))),
+        ("RoundedRectangle(cornerRadius: 20, style: .circular)", AnyShape(RoundedRectangle(cornerRadius: 20, style: .circular))),
+        ("UnevenRoundedRectangle(topLeadingRadius: 20)", AnyShape(UnevenRoundedRectangle(topLeadingRadius: 20))),
+        ("Capsule()", AnyShape(Capsule())),
+        ("Capsule(style: .circular)", AnyShape(Capsule(style: .circular))),
+        ("Circle()", AnyShape(Circle())),
+        ("Ellipse()", AnyShape(Ellipse())),
+        ("Rectangle()", AnyShape(Rectangle())),
+    ])
+    func typeName(syntax: String, expected: AnyShape) throws {
+        let expression = try #require(ModifierSyntaxParser.parseExpression(syntax))
+        #expect(AnyInsettableShape(syntax: expression)?.path(in: frame) == expected.path(in: frame))
+    }
+
     @Test("As an element")
     func element() {
         let node = FyreNode(id: 1, kind: .element, tagName: "Capsule")

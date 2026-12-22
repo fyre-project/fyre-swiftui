@@ -38,7 +38,7 @@ extension GlassBackgroundEffectModifier: RuntimeViewModifier {
         }
 
         if let shapeArg = syntax.argument(named: "in") {
-            guard let shape = Self.parseShape(shapeArg.expression) else {
+            guard let shape = AnyInsettableShape(syntax: shapeArg.expression) else {
                 throw ModifierParseError.invalidArgumentValue(
                     modifier: "GlassBackgroundEffectModifier",
                     argument: "in",
@@ -71,32 +71,6 @@ extension GlassBackgroundEffectModifier: RuntimeViewModifier {
         case "never": return .never
         default: return nil
         }
-    }
-
-    private static func parseShape(_ expr: ModifierExpr) -> AnyInsettableShape? {
-        if let shape = AnyInsettableShape(syntax: expr) {
-            return shape
-        }
-        if case .call(let call) = expr, case .identifier(let typeName) = call.callee {
-            switch typeName {
-            case "Capsule":
-                return AnyInsettableShape(Capsule())
-            case "Circle":
-                return AnyInsettableShape(Circle())
-            case "Rectangle":
-                return AnyInsettableShape(Rectangle())
-            case "Ellipse":
-                return AnyInsettableShape(Ellipse())
-            case "RoundedRectangle":
-                if let radiusArg = call.argument(named: "cornerRadius"),
-                   let radius = CGFloat(nonNegativeFiniteSyntax: radiusArg.expression) {
-                    return AnyInsettableShape(RoundedRectangle(cornerRadius: radius))
-                }
-            default:
-                break
-            }
-        }
-        return nil
     }
 }
 #endif
