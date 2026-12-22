@@ -130,7 +130,7 @@ from collections import deque
 import re, sys
 
 path = sys.argv[1]
-pattern = re.compile(r"error:|fatal error:|✘|recorded an issue|TEST FAILED|Testing failed")
+pattern = re.compile(r"(^|: )error: |[Ff]atal error: |✘|encountered an error|TEST FAILED|Testing failed")
 matched = deque(maxlen=40)
 tail = deque(maxlen=40)
 
@@ -191,6 +191,10 @@ run_simulator_tests() {
   local device="$name $os_ver"
   local destination="platform=${os_name} Simulator,id=${udid}"
   local status=0
+
+  # xcodebuild starts it too, but then sometimes opens the app before the simulator is ready for that.
+  echo "=== [$os_name ($device)] Starting the simulator ==="
+  xcrun simctl bootstatus "$udid" -b >/dev/null || true
 
   # The engine has simulator libraries for Apple silicon only (issue #66).
   run_scheme "$os_name ($device)" "$scheme" "$destination" "${platform_key}-simulator" "Test run with [1-9]" \
