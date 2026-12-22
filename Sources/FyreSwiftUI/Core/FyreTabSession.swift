@@ -33,8 +33,10 @@ public struct FyreDebugDiagnostic: Identifiable, Sendable, Equatable {
     }
 }
 
-/// Programmatic scroll command dispatched from the engine (`scrollTo` / `scrollIntoView`)
-/// and carried out by one `<ScrollView>`, `<List>`, `<Table>` or `<Form>`.
+/// Programmatic scroll command dispatched from the engine (`scrollTo` / `scrollIntoView`).
+///
+/// One `<ScrollView>`, `<List>`, `<Table>` or `<Form>` carries out `scrollTo`. For `scrollIntoView`, all of them
+/// around the element have their turn, from the outside to the inside.
 public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
     public enum Target: Sendable, Equatable {
         case offset(containerNodeID: FyreNodeID, x: Double, y: Double)
@@ -45,6 +47,8 @@ public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
     public let target: Target
     /// Whether to scroll smoothly. Never with Reduce Motion, even if the page asks for it.
     public let animated: Bool
+    /// The container inside the first one that has its turn now.
+    var innerContainerID: FyreNodeID?
 
     public init(id: UInt64, target: Target, animated: Bool) {
         self.id = id
@@ -83,6 +87,9 @@ public final class FyreTabSession: Identifiable {
 
     /// Currently active modal dialog requested by the engine, if any.
     public var activeDialog: FyreDialogRequest?
+
+    /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
+    var dialogHosts: [FyreDialogHost] = []
 
     /// Observable count of dialogs currently queued behind ``activeDialog``.
     public private(set) var pendingDialogCount: Int = 0
@@ -178,6 +185,10 @@ public final class FyreTabSession: Identifiable {
 
     @ObservationIgnored
     private var dialogPromotionTask: Task<Void, Never>?
+
+    /// The answers that the engine has not taken yet, by the identifier of their request.
+    @ObservationIgnored
+    private var dialogAnswers: [UInt64: Task<Void, Never>] = [:]
 
     @ObservationIgnored
     private var layoutUpdatePending: Bool = false
@@ -418,21 +429,18 @@ public final class FyreTabSession: Identifiable {
         }
         syncPendingDialogCount()
 
-        if !dialogsToDismiss.isEmpty {
-            let host = engine.host
-            for request in dialogsToDismiss {
-                let requestID = request.id
-                outboundContinuation.yield {
-                    await host.respondToDialog(requestID: requestID, response: .dismissed)
-                }
-            }
+        for request in dialogsToDismiss {
+            sendDialogAnswer(.dismissed, to: request.id)
         }
 
         outboundContinuation.finish()
     }
 
-    /// Awaits completion of all enqueued outbound operations after ``invalidate()`` finishes the pump.
+    /// Awaits all dialog answers and all enqueued outbound operations after ``invalidate()`` finishes the pump.
     func awaitOutboundPumpDrained() async {
+        for answer in dialogAnswers.values {
+            await answer.value
+        }
         await outboundPumpTask.value
     }
 
@@ -1313,13 +1321,23 @@ public final class FyreTabSession: Identifiable {
     public func respondToDialog(requestID: UInt64, response: FyreDialogResponse) {
         guard let request = activeDialog, request.id == requestID else { return }
         activeDialog = nil
-
-        let host = engine.host
-        enqueueOutbound {
-            await host.respondToDialog(requestID: requestID, response: response)
-        }
-
+        sendDialogAnswer(response, to: requestID)
         promoteNextPendingDialogIfNeeded()
+    }
+
+    /// Forgets what the page has closed. On macOS, a sheet does not disappear for SwiftUI if another one was open above
+    /// it before, so everything that opens content calls this once the content has gone.
+    func removeClosedDialogHosts() {
+        dialogHosts.removeAll { !$0.isOpen() }
+    }
+
+    /// Does not use the queue. The call at its front may be the tap whose script waits for this answer.
+    private func sendDialogAnswer(_ response: FyreDialogResponse, to requestID: UInt64) {
+        let host = engine.host
+        dialogAnswers[requestID] = Task { [weak self] in
+            await host.respondToDialog(requestID: requestID, response: response)
+            self?.dialogAnswers[requestID] = nil
+        }
     }
 
     /// Delivers the user's response to ``activeDialog``, clears the active prompt,
@@ -1614,7 +1632,7 @@ public final class FyreTabSession: Identifiable {
         enqueueScrollCommand(command)
     }
 
-    /// Dispatches a programmatic `scrollIntoView` command to the nearest scroll container around `nodeID`.
+    /// Dispatches a programmatic `scrollIntoView` command to every scroll container around `nodeID`.
     public func scrollIntoView(
         nodeID: FyreNodeID,
         anchor: FyreScrollAnchor = .center,
@@ -1633,12 +1651,23 @@ public final class FyreTabSession: Identifiable {
 
     private func enqueueScrollCommand(_ command: FyreScrollCommand) {
         latestScrollCommand = command
+        waitForContainer(command)
+    }
+
+    private func waitForContainer(_ command: FyreScrollCommand) {
         guard !scrollContainers(for: command).isEmpty else { return }
         scrollCommands.append(command)
         if scrollCommands.count > Self.maxRetainedScrollCommands {
             scrollCommands.removeFirst(scrollCommands.count - Self.maxRetainedScrollCommands)
         }
         scrollCommandRevision &+= 1
+    }
+
+    /// Gives `container` its turn, after the one around it.
+    func pass(_ command: FyreScrollCommand, to container: FyreNode) {
+        var command = command
+        command.innerContainerID = container.id
+        waitForContainer(command)
     }
 
     /// The waiting commands for the view of `container`, which has to carry them out. They are handed out only once.
@@ -1663,7 +1692,9 @@ public final class FyreTabSession: Identifiable {
             guard let node = store.node(for: nodeID) else { return [] }
             return node === store.root ? node.outermostScrollContainers : [node].filter(\.isScrollContainer)
         case let .node(nodeID, _):
-            return [store.node(for: nodeID)?.scrollContainer].compactMap(\.self)
+            let container = command.innerContainerID.map { store.node(for: $0) }
+                ?? store.node(for: nodeID)?.outermostScrollContainer
+            return [container].compactMap(\.self)
         }
     }
 

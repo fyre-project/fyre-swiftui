@@ -283,13 +283,7 @@ public struct FyreView: View {
             }
         }
         #endif
-        .modifier(
-            FyreDialogPresenter(
-                session: session,
-                isActiveHost: session.navigation.activeSheet == nil
-                    && session.navigation.activeFullScreenCover == nil
-            )
-        )
+        .modifier(FyreDialogPresenter(session: session))
         .background {
             SwiftUI.Color.clear
                 .modifier(FyreFilePickerPresenter(coordinator: engine.filePickerCoordinator))
@@ -896,32 +890,60 @@ private struct FyreNavigationErrorOverlay: View {
     }
 }
 
+/// A place where the dialogs of scripts can appear: the page, or a sheet, cover or popover above it.
+@MainActor
+@Observable
+final class FyreDialogHost {
+    /// Whether the page still wants the content open.
+    @ObservationIgnored var isOpen: () -> Bool = { true }
+
+    /// The alerts of styles that are open here. The system shows no second alert above them.
+    var openAlerts: Set<UUID> = []
+}
+
+extension EnvironmentValues {
+    @Entry var fyreDialogHost: FyreDialogHost?
+}
+
 /// Presents native alert/confirm/prompt dialogs for `session.activeDialog` in an isolated
 /// modifier scope so dialog changes do not invalidate `FyreView.body`.
 ///
-/// Keying every response and dismissal by `request.id` guarantees that a late SwiftUI
-/// alert dismissal callback for a previous dialog can never dismiss a newly promoted dialog.
+/// The page and everything that opens above it has one, and the topmost shows the dialog.
+/// Keying every response by `request.id` guarantees that a late button of a previous dialog
+/// can never answer a newly promoted dialog.
 @MainActor
 struct FyreDialogPresenter: ViewModifier {
     let session: FyreTabSession
-    let isActiveHost: Bool
+    /// The element whose style has opened the content. The content closes when the page removes it.
+    var openedBy: FyreNode?
+    /// Whether the page still wants the content open. Some content only goes once the dialog in it has gone.
+    var isOpen: () -> Bool = { true }
 
+    @State private var host = FyreDialogHost()
     @State private var promptInputText: String = ""
-    @State private var presentedDialogID: UInt64?
-
-    init(session: FyreTabSession, isActiveHost: Bool = true) {
-        self.session = session
-        self.isActiveHost = isActiveHost
-    }
 
     private var presentedDialog: FyreDialogRequest? {
-        isActiveHost ? session.activeDialog : nil
+        let canPresent = session.dialogHosts.last === host && host.openAlerts.isEmpty && host.isOpen()
+        return canPresent ? session.activeDialog : nil
     }
 
     func body(content: Content) -> some View {
         content
+            .environment(\.fyreDialogHost, host)
+            .onAppear {
+                host.isOpen = { [session, openedBy, isOpen] in
+                    if let openedBy, session.store.node(for: openedBy.id) !== openedBy { return false }
+                    return isOpen()
+                }
+                session.dialogHosts.append(host)
+            }
+            .onDisappear { session.dialogHosts.removeAll { $0 === host } }
+            #if os(macOS)
+            .onReceive(NotificationCenter.default.publisher(for: NSPopover.didCloseNotification)) { _ in
+                session.removeClosedDialogHosts()
+            }
+            #endif
             .onChange(of: presentedDialog, initial: true) { _, newDialog in
-                presentedDialogID = newDialog?.id
                 if case .prompt(_, let defaultText) = newDialog?.kind {
                     promptInputText = defaultText
                 } else {
@@ -939,16 +961,10 @@ struct FyreDialogPresenter: ViewModifier {
             }
     }
 
+    /// Only the buttons answer. SwiftUI also sets this when the sheet around the dialog closes, and then the dialog
+    /// appears in what is left.
     private var dialogPresentedBinding: Binding<Bool> {
-        let boundRequestID = presentedDialog?.id ?? presentedDialogID
-        return Binding(
-            get: { presentedDialog != nil },
-            set: { isPresented in
-                if !isPresented, let requestID = boundRequestID {
-                    session.respondToDialog(requestID: requestID, response: .dismissed)
-                }
-            }
-        )
+        Binding(get: { presentedDialog != nil }, set: { _ in })
     }
 
     private func dialogTitle(for request: FyreDialogRequest?) -> String {
@@ -976,7 +992,7 @@ struct FyreDialogPresenter: ViewModifier {
     private func dialogActions(for request: FyreDialogRequest) -> some View {
         switch request.kind {
         case .alert:
-            SwiftUI.Button("OK") {
+            SwiftUI.Button("OK", role: .cancel) {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
             }
 
@@ -995,6 +1011,57 @@ struct FyreDialogPresenter: ViewModifier {
             }
             SwiftUI.Button("OK") {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: promptInputText))
+            }
+        }
+    }
+}
+
+/// Shows what a style opens. As with a binding in SwiftUI, what the user has closed stays closed until the page opens
+/// it again. Otherwise SwiftUI would bring it back when a script asks something before the page takes back the attribute.
+struct FyreStylePresentation<Content: View>: View {
+    let isPresented: Binding<Bool>
+    /// Whether the dialogs of scripts have to wait until it closes.
+    var isAlert = false
+    @ViewBuilder let content: (Binding<Bool>) -> Content
+
+    @Environment(\.fyreDialogHost) private var host
+    @State private var id = UUID()
+    @State private var isClosed = false
+
+    private var isOpen: Bool { isPresented.wrappedValue && !isClosed }
+
+    var body: some View {
+        content(Binding(
+            get: { isOpen },
+            set: { newValue in
+                if !newValue, isPresented.wrappedValue {
+                    isClosed = true
+                    Self.reset($isClosed, whenReopened: isPresented)
+                }
+                isPresented.wrappedValue = newValue
+            }
+        ))
+        .onChange(of: isAlert && isOpen, initial: true) { _, isBlocking in
+            if isBlocking {
+                host?.openAlerts.insert(id)
+            } else {
+                host?.openAlerts.remove(id)
+            }
+        }
+        .onDisappear { host?.openAlerts.remove(id) }
+    }
+
+    /// SwiftUI may never see that the attribute was away, so this looks at the old value before each change.
+    private static func reset(_ isClosed: Binding<Bool>, whenReopened isPresented: Binding<Bool>) {
+        withObservationTracking {
+            _ = isPresented.wrappedValue
+        } onChange: {
+            MainActor.assumeIsolated {
+                if isPresented.wrappedValue {
+                    reset(isClosed, whenReopened: isPresented)
+                } else {
+                    isClosed.wrappedValue = false
+                }
             }
         }
     }
@@ -1405,62 +1472,52 @@ private struct FyreSessionModalHost<Content: View>: View {
 
         #if os(macOS)
         content
-            .sheet(item: rootSheetBinding) { entry in
+            .sheet(item: rootSheetBinding, onDismiss: session.removeClosedDialogHosts) { entry in
                 FyreNavigationModalContentView(
                     entry: entry,
                     isTop: navigation.activeFullScreenCover == nil
                 )
                 .fyreSessionEnvironment(session, namespace: namespace)
                 .environment(\.fyreZOrder, 1_800_000_000)
-                .modifier(
-                    FyreDialogPresenter(
-                        session: session,
-                        isActiveHost: navigation.activeFullScreenCover == nil
-                    )
-                )
-                .sheet(item: nestedCoverBinding) { coverEntry in
+                .modifier(FyreDialogPresenter(session: session, isOpen: { rootSheetBinding.wrappedValue != nil }))
+                .sheet(item: nestedCoverBinding, onDismiss: session.removeClosedDialogHosts) { coverEntry in
                     FyreNavigationModalContentView(entry: coverEntry, isTop: true)
                         .fyreSessionEnvironment(session, namespace: namespace)
                         .environment(\.fyreZOrder, 1_950_000_000)
-                        .modifier(FyreDialogPresenter(session: session, isActiveHost: true))
+                        .modifier(FyreDialogPresenter(session: session, isOpen: { nestedCoverBinding.wrappedValue != nil }))
                 }
             }
             .background(
                 SwiftUI.Color.clear
-                    .sheet(item: directCoverBinding) { entry in
+                    .sheet(item: directCoverBinding, onDismiss: session.removeClosedDialogHosts) { entry in
                         FyreNavigationModalContentView(entry: entry, isTop: true)
                             .fyreSessionEnvironment(session, namespace: namespace)
                             .environment(\.fyreZOrder, 1_800_000_000)
-                            .modifier(FyreDialogPresenter(session: session, isActiveHost: true))
+                            .modifier(FyreDialogPresenter(session: session, isOpen: { directCoverBinding.wrappedValue != nil }))
                     }
             )
         #else
         content
-            .sheet(item: rootSheetBinding) { entry in
+            .sheet(item: rootSheetBinding, onDismiss: session.removeClosedDialogHosts) { entry in
                 FyreNavigationModalContentView(
                     entry: entry,
                     isTop: navigation.activeFullScreenCover == nil
                 )
                 .fyreSessionEnvironment(session, namespace: namespace)
                 .environment(\.fyreZOrder, 1_800_000_000)
-                .modifier(
-                    FyreDialogPresenter(
-                        session: session,
-                        isActiveHost: navigation.activeFullScreenCover == nil
-                    )
-                )
-                .fullScreenCover(item: nestedCoverBinding) { coverEntry in
+                .modifier(FyreDialogPresenter(session: session, isOpen: { rootSheetBinding.wrappedValue != nil }))
+                .fullScreenCover(item: nestedCoverBinding, onDismiss: session.removeClosedDialogHosts) { coverEntry in
                     FyreNavigationModalContentView(entry: coverEntry, isTop: true)
                         .fyreSessionEnvironment(session, namespace: namespace)
                         .environment(\.fyreZOrder, 1_950_000_000)
-                        .modifier(FyreDialogPresenter(session: session, isActiveHost: true))
+                        .modifier(FyreDialogPresenter(session: session, isOpen: { nestedCoverBinding.wrappedValue != nil }))
                 }
             }
-            .fullScreenCover(item: directCoverBinding) { entry in
+            .fullScreenCover(item: directCoverBinding, onDismiss: session.removeClosedDialogHosts) { entry in
                 FyreNavigationModalContentView(entry: entry, isTop: true)
                     .fyreSessionEnvironment(session, namespace: namespace)
                     .environment(\.fyreZOrder, 1_800_000_000)
-                    .modifier(FyreDialogPresenter(session: session, isActiveHost: true))
+                    .modifier(FyreDialogPresenter(session: session, isOpen: { directCoverBinding.wrappedValue != nil }))
             }
         #endif
     }

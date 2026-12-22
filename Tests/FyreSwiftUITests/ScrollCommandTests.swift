@@ -99,13 +99,32 @@ struct ScrollCommandTests {
         #expect(metrics.viewportHeight == 400)
     }
 
+    /// The default style of a form does not scroll on a Mac.
+    @Test("A form that does not scroll reports no position", arguments: [
+        #"<ScrollView id="inner" style="frame(height: 100)"><VStack>\#(lines)</VStack></ScrollView>"#,
+        #"<List id="inner" style="frame(height: 100)">\#(lines)</List>"#,
+    ], [false, true])
+    func formWithAScrollViewInside(inner: String, isInScrollView: Bool) async throws {
+        let form = #"<Form id="form"><Text id="first">First</Text>\#(inner)</Form>"#
+        let page = try await ScrollPage(isInScrollView ? "<ScrollView>\(form)</ScrollView>" : form)
+        defer { page.close() }
+        #expect(await page.stillShows("first"))
+
+        let scrollView = try #require(page.scrollViews.first { $0.frame.height == 100 })
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 50))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        #expect(await page.scrolls("inner", to: 50))
+        #expect(page.metrics(of: "form") == nil)
+    }
+
+    private nonisolated static let lines = (0..<50).map { "<Text>Line \($0)</Text>" }.joined()
+
     @Test("A command for the whole page moves only the outermost scroll view")
     func wholePage() async throws {
-        let lines = (0..<50).map { "<Text>Line \($0)</Text>" }.joined()
         let page = try await ScrollPage("""
         <ScrollView id="outer"><VStack>
-            <ScrollView id="inner" style="frame(height: 100)"><VStack>\(lines)</VStack></ScrollView>
-            \(lines)
+            <ScrollView id="inner" style="frame(height: 100)"><VStack>\(Self.lines)</VStack></ScrollView>
+            \(Self.lines)
         </VStack></ScrollView>
         """) { [.scrollTo(nodeID: $0("page"), x: 0, y: 60)] }
         defer { page.close() }
@@ -119,10 +138,9 @@ struct ScrollCommandTests {
 
     @Test("A command for the whole page moves the largest of several scroll views", arguments: ["first", "last"])
     func wholePageWithSeveralScrollViews(largest: String) async throws {
-        let lines = (0..<50).map { "<Text>Line \($0)</Text>" }.joined()
         func scrollView(_ id: String) -> String {
             let width = id == largest ? 200 : 100
-            return #"<ScrollView id="\#(id)" style="frame(width: \#(width))"><VStack>\#(lines)</VStack></ScrollView>"#
+            return #"<ScrollView id="\#(id)" style="frame(width: \#(width))"><VStack>\#(Self.lines)</VStack></ScrollView>"#
         }
         let page = try await ScrollPage("<HStack>\(scrollView("first"))\(scrollView("last"))</HStack>") {
             [.scrollTo(nodeID: $0("page"), x: 0, y: 60)]
@@ -179,6 +197,40 @@ struct ScrollCommandTests {
         #expect(await page.stillShows("text-150"))
     }
 
+    /// The cards are far down on a page, and the last ones are off the screen to the right.
+    @Test("A command scrolls every container around its element", arguments: ["VStack", "LazyVStack"], [false, true])
+    func nestedContainers(stack: String, animated: Bool) async throws {
+        let rows = (0..<200).map(Container.vStack.row)
+        let cards = (0..<50).map { #"<Text id="card-\#($0)" style="frame(width: 80)">Card \#($0)</Text>"# }.joined()
+        let page = try await ScrollPage("""
+        <ScrollView id="page"><\(stack)>
+            \(rows[..<100].joined())
+            <HStack><ScrollView id="cards" axes="horizontal"><HStack>\(cards)</HStack></ScrollView></HStack>
+            \(rows[100...].joined())
+        </\(stack)></ScrollView>
+        """)
+        defer { page.close() }
+        #expect(await page.stillShows("text-0"))
+
+        page.send([.scrollIntoView(nodeID: page.id("card-40"), anchor: .center, animated: animated)])
+        #expect(await page.stillShows("card-40"))
+        page.send([.scrollIntoView(nodeID: page.id("text-0"), anchor: .top, animated: animated)])
+        #expect(await page.stillShows("text-0"))
+    }
+
+    @Test("A command that arrives with the page scrolls a list inside a list")
+    func nestedLists() async throws {
+        let rows = (0..<200).map(Container.list.row)
+        let page = try await ScrollPage("""
+        <List>
+            \(rows[..<100].joined())
+            <List style="frame(height: 200)">\(rows[100...].joined())</List>
+        </List>
+        """) { [.scrollIntoView(nodeID: $0("row-150"), anchor: .top)] }
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+    }
+
     @Test("Of several commands the last one wins")
     func severalCommands() async throws {
         let page = try await ScrollPage(Container.lazyVStack.page(rowCount: 200)) {
@@ -187,6 +239,27 @@ struct ScrollCommandTests {
         defer { page.close() }
         #expect(await page.scrolls("it", to: 300))
         #expect(await page.stillShows("text-7"))
+    }
+
+    @Test("The last command wins in an inner container, too")
+    func severalCommandsForAnInnerContainer() async throws {
+        let rows = (0..<200).map(Container.vStack.row)
+        let page = try await ScrollPage("""
+        <ScrollView id="outer"><VStack>
+            \(rows[..<100].joined())
+            <ScrollView id="inner" style="frame(height: 200)"><VStack>\(rows[100...].joined())</VStack></ScrollView>
+        </VStack></ScrollView>
+        """)
+        defer { page.close() }
+        #expect(await page.stillShows("text-0"))
+
+        page.send([
+            .scrollIntoView(nodeID: page.id("row-150"), anchor: .bottom),
+            .scrollTo(nodeID: page.id("inner"), x: 0, y: 48),
+        ])
+        #expect(await page.scrolls("inner", to: 48))
+        #expect(await page.stillShows("text-101"))
+        #expect(page.metrics(of: "inner")?.offsetY == 48)
     }
 
     @Test("A command wins over the scrollPosition attribute")
@@ -312,7 +385,9 @@ private final class ScrollPage {
     private func shows(_ name: String) -> Bool {
         window?.layout()
         guard session.geometry.isRendered(id(name)), let box = session.geometry.layoutBox(for: id(name)) else { return false }
-        return box.height > 0 && box.y >= -1 && box.y + box.height <= 401
+        let isInHeight = box.y >= -1 && box.y + box.height <= 401
+        let isInWidth = box.x >= -1 && box.x + box.width <= 321
+        return box.height > 0 && isInHeight && isInWidth
     }
 }
 #endif

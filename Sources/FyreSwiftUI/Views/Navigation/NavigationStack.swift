@@ -345,7 +345,7 @@ private struct NavigationDestinationContentView: View {
                 .onDisappear {
                     activeSession.noteDestinationUnmounted(entryID: entry.id)
                 }
-                .sheet(item: sheetBinding) { modalEntry in
+                .sheet(item: sheetBinding, onDismiss: activeSession.removeClosedDialogHosts) { modalEntry in
                     FyreNavigationModalContentView(
                         entry: modalEntry,
                         isTop: activeSession.navigation.activeFullScreenCover == nil
@@ -353,28 +353,23 @@ private struct NavigationDestinationContentView: View {
                     .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
                     .environment(\.fyreInsideCoordinatedNavigationStack, false)
                     .environment(\.fyreZOrder, 1_800_000_000)
-                    .modifier(
-                        FyreDialogPresenter(
-                            session: activeSession,
-                            isActiveHost: activeSession.navigation.activeFullScreenCover == nil
-                        )
-                    )
-                    .sheet(item: nestedCoverBinding) { coverEntry in
+                    .modifier(FyreDialogPresenter(session: activeSession, isOpen: { sheetBinding.wrappedValue != nil }))
+                    .sheet(item: nestedCoverBinding, onDismiss: activeSession.removeClosedDialogHosts) { coverEntry in
                         FyreNavigationModalContentView(entry: coverEntry, isTop: true)
                             .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
                             .environment(\.fyreInsideCoordinatedNavigationStack, false)
                             .environment(\.fyreZOrder, 1_950_000_000)
-                            .modifier(FyreDialogPresenter(session: activeSession, isActiveHost: true))
+                            .modifier(FyreDialogPresenter(session: activeSession, isOpen: { nestedCoverBinding.wrappedValue != nil }))
                     }
                 }
                 .background(
                     SwiftUI.Color.clear
-                        .sheet(item: outerCoverBinding) { coverEntry in
+                        .sheet(item: outerCoverBinding, onDismiss: activeSession.removeClosedDialogHosts) { coverEntry in
                             FyreNavigationModalContentView(entry: coverEntry, isTop: true)
                                 .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
                                 .environment(\.fyreInsideCoordinatedNavigationStack, false)
                                 .environment(\.fyreZOrder, 1_800_000_000)
-                                .modifier(FyreDialogPresenter(session: activeSession, isActiveHost: true))
+                                .modifier(FyreDialogPresenter(session: activeSession, isOpen: { outerCoverBinding.wrappedValue != nil }))
                         }
                 )
             #else
@@ -385,7 +380,7 @@ private struct NavigationDestinationContentView: View {
                 .onDisappear {
                     activeSession.noteDestinationUnmounted(entryID: entry.id)
                 }
-                .sheet(item: sheetBinding) { modalEntry in
+                .sheet(item: sheetBinding, onDismiss: activeSession.removeClosedDialogHosts) { modalEntry in
                     FyreNavigationModalContentView(
                         entry: modalEntry,
                         isTop: activeSession.navigation.activeFullScreenCover == nil
@@ -393,26 +388,21 @@ private struct NavigationDestinationContentView: View {
                     .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
                     .environment(\.fyreInsideCoordinatedNavigationStack, false)
                     .environment(\.fyreZOrder, 1_800_000_000)
-                    .modifier(
-                        FyreDialogPresenter(
-                            session: activeSession,
-                            isActiveHost: activeSession.navigation.activeFullScreenCover == nil
-                        )
-                    )
-                    .fullScreenCover(item: nestedCoverBinding) { coverEntry in
+                    .modifier(FyreDialogPresenter(session: activeSession, isOpen: { sheetBinding.wrappedValue != nil }))
+                    .fullScreenCover(item: nestedCoverBinding, onDismiss: activeSession.removeClosedDialogHosts) { coverEntry in
                         FyreNavigationModalContentView(entry: coverEntry, isTop: true)
                             .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
                             .environment(\.fyreInsideCoordinatedNavigationStack, false)
                             .environment(\.fyreZOrder, 1_950_000_000)
-                            .modifier(FyreDialogPresenter(session: activeSession, isActiveHost: true))
+                            .modifier(FyreDialogPresenter(session: activeSession, isOpen: { nestedCoverBinding.wrappedValue != nil }))
                     }
                 }
-                .fullScreenCover(item: outerCoverBinding) { coverEntry in
+                .fullScreenCover(item: outerCoverBinding, onDismiss: activeSession.removeClosedDialogHosts) { coverEntry in
                     FyreNavigationModalContentView(entry: coverEntry, isTop: true)
                         .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
                         .environment(\.fyreInsideCoordinatedNavigationStack, false)
                         .environment(\.fyreZOrder, 1_800_000_000)
-                        .modifier(FyreDialogPresenter(session: activeSession, isActiveHost: true))
+                        .modifier(FyreDialogPresenter(session: activeSession, isOpen: { outerCoverBinding.wrappedValue != nil }))
                 }
             #endif
         } else {

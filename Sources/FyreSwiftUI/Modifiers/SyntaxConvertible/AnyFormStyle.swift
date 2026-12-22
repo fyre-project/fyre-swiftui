@@ -26,6 +26,15 @@ public struct AnyFormStyle: SyntaxConvertible, Sendable {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether a `<Form>` scrolls. One with the columns style does not, and that is the default on a Mac.
+    #if os(macOS)
+    @Entry var fyreFormScrolls = false
+    #else
+    @Entry var fyreFormScrolls = true
+    #endif
+}
+
 @MainActor
 private func _unboxFormStyle(style: some FormStyle, on view: some View) -> AnyView {
     AnyView(view.formStyle(style))
@@ -38,9 +47,9 @@ extension View {
         case .automatic:
             return _unboxFormStyle(style: AutomaticFormStyle(), on: self)
         case .columns:
-            return _unboxFormStyle(style: ColumnsFormStyle(), on: self)
+            return _unboxFormStyle(style: ColumnsFormStyle(), on: environment(\.fyreFormScrolls, false))
         case .grouped:
-            return _unboxFormStyle(style: GroupedFormStyle(), on: self)
+            return _unboxFormStyle(style: GroupedFormStyle(), on: environment(\.fyreFormScrolls, true))
         }
     }
 }

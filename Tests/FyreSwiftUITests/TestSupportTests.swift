@@ -71,6 +71,28 @@ struct TestSupportTests {
         window.click(content: CGRect(x: 0, y: 0, width: 200, height: 60))
         #expect(await waitUntil { model.clicks == 2 && model.drawnClicks == 2 })
     }
+
+    @Test("Nobody sees a window of a test, whatever AppKit does with it")
+    func windowsAreInvisible() async throws {
+        let hosted = HostedWindow(SwiftUI.Color.red, size: CGSize(width: 40, height: 40))
+        defer { hosted.close() }
+        let menu = NSWindow(contentRect: hosted.window.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        menu.isReleasedWhenClosed = false
+        menu.alphaValue = 1
+        menu.level = .popUpMenu
+        menu.orderFront(nil)
+        defer { menu.orderOut(nil) }
+
+        func windowsOnScreen() -> [[String: Any]] {
+            let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
+            return (all ?? []).filter { $0[kCGWindowOwnerPID as String] as? Int32 == getpid() }
+        }
+        #expect(await waitUntil { windowsOnScreen().count >= 2 })
+        for window in windowsOnScreen() {
+            #expect(window[kCGWindowAlpha as String] as? Double == 0)
+            #expect(try #require(window[kCGWindowLayer as String] as? Int32) < CGWindowLevelForKey(.desktopWindow))
+        }
+    }
     #endif
 }
 

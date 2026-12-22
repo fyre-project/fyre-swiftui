@@ -43,6 +43,8 @@ struct EventNameTests {
         "highPriorityGesture(TapGesture().onEnded(§))",
         "simultaneousGesture(DragGesture().onEnded(§))",
         "gesture(LongPressGesture().sequenced(before: DragGesture()).onEnded(§))",
+        "gesture(LongPressGesture().sequenced(before: DragGesture().onEnded(§)))",
+        "gesture(DragGesture().onChanged(§).simultaneously(with: TapGesture()))",
         "fileImporter(isPresented: attr(shown), allowedContentTypes: [.plainText], onCompletion: §)",
         "fileMover(isPresented: attr(shown), onCompletion: §)",
         "onHover(perform: §)",
@@ -136,13 +138,12 @@ struct EventNameTests {
             "SearchableModifier", "TabViewCustomizationModifier"
         ]
         let table = Set(Self.styles.map { String($0.prefix { $0 != "(" }) })
-        let defaults = /(?:(?:perform|action|update|onCompletion|handler) = |on(?:Changed|Ended) \?\? )"(\w+)"/
+        let defaults = /(?:perform|action|update|onCompletion|handler) = "(\w+)"/
         // The user has just done these, and the client sends the same events anyway.
         let allowedDefaults = ["refresh", "submit"]
 
-        var files = try FileManager.default.contentsOfDirectory(at: modifiers, includingPropertiesForKeys: nil)
+        let files = try FileManager.default.contentsOfDirectory(at: modifiers, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" }
-        files.append(modifiers.appending(path: "SyntaxConvertible/GestureTypes.swift"))
 
         for file in files {
             let source = try String(contentsOf: file, encoding: .utf8)
