@@ -347,7 +347,7 @@ struct FyreShowcaseSimulatorTests {
 
     @Test("ShowcaseRootView mounts, renders live frames, and navigates routes with zero unexpected diagnostics")
     func showcaseRootViewMountsAndSwitchesRoutesCleanly() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         #if os(watchOS)
         // watchOS launches lazily without eagerly opening 500-node /benchmark
         await controller.ensureStarted()
@@ -447,7 +447,7 @@ struct FyreShowcaseSimulatorTests {
 
     @Test("Interactive VML inputs, navigation/sheet/skipped-index pop, dialogs, and shutdown -> restart recovery work on simulator")
     func interactiveFlowsAndShutdownRestartRecovery() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpenActive()
 
         // 1. Counter tap interaction
@@ -514,7 +514,7 @@ struct FyreShowcaseSimulatorTests {
     #if os(iOS)
     @Test("iOS ShowcaseRootView preserves activeSession identity across .compact <-> .regular horizontalSizeClass transitions")
     func iosSizeClassTransitionPreservesSessionIdentity() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpenActive()
         let state = SizeClassHarnessState()
         let initialSession = try #require(controller.activeSession)
@@ -578,7 +578,7 @@ struct FyreShowcaseSimulatorTests {
         #expect(mediaFocusableCards >= 2)
 
         // Confirm tapping btn-tv-col-select-row-table updates col-card-row-table visual highlight style
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpenActive()
         await controller.ensureSession(for: .collections)
         let colSession = try #require(controller.sessionsByRoute[.collections])
@@ -598,7 +598,7 @@ struct FyreShowcaseSimulatorTests {
     #if os(watchOS)
     @Test("watchOS ShowcaseRootView mounts navigation modal demo cleanly without lingering sessions")
     func watchOSNavigationModalDemoMountsCleanly() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         controller.selectedRoute = .navigation
         await controller.ensureStarted()
         await controller.ensureSession(for: .navigation)
@@ -618,7 +618,7 @@ struct FyreShowcaseSimulatorTests {
     #if os(visionOS)
     @Test("visionOS ShowcaseRootView presents VML sheet without colliding with side-panel inspector")
     func visionOSNonCollidingSheetAndInspector() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         controller.selectedRoute = .navigation
         await controller.ensureStartedAndOpenActive()
         await controller.ensureSession(for: .navigation)
@@ -720,7 +720,7 @@ struct FyreShowcaseSimulatorTests {
 
     @Test("Device Native route negotiates live RFC 9110 Accept header and renders platform-exclusive views cleanly")
     func deviceNativeNegotiatesAndRendersPlatformViews() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         controller.selectedRoute = .deviceNative
         await controller.ensureStartedAndOpen(.deviceNative)
 
@@ -791,7 +791,7 @@ struct FyreShowcaseSimulatorTests {
 
     @Test("Remote @font-face registration succeeds on target CoreText/libGSFont without duplicate-name failure")
     func remoteFontRegistrationSucceedsOnTargetPlatform() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         try await controller.engine.start()
         controller.engine.fontRegistry.unregisterAll()
         controller.engine.fontRegistry.clearDiskCache()

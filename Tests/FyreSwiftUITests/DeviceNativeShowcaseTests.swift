@@ -68,7 +68,7 @@ struct DeviceNativeShowcaseTests {
 
     @Test("ShowcaseController dynamically renegotiates /device-native on runtime color-scheme and orientation updates")
     func showcaseControllerRenegotiatesOnRuntimeProfileChanges() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         controller.selectedRoute = .deviceNative
         await controller.ensureStartedAndOpenActive()
 
@@ -107,7 +107,7 @@ struct DeviceNativeShowcaseTests {
 
     @Test("macOS Device Native interactions handle Cmd shortcuts, Table selection, and PasteButton custom events")
     func macOSDeviceNativeInteractions() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         controller.selectedRoute = .deviceNative
         await controller.ensureStartedAndOpenActive()
 
@@ -151,7 +151,7 @@ struct DeviceNativeShowcaseTests {
 
     @Test("iOS Device Native ColorPicker applies incremental tint without resetting document, and EditButton List handles delete/move")
     func iOSDeviceNativeColorPickerIncrementalAndEditableList() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         var iosProfile = FyreClientProfile.currentSystemDefault(target: .ios)
         iosProfile.horizontalSizeClass = .compact
         iosProfile.orientation = .portrait

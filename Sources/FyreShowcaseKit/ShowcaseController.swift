@@ -333,9 +333,11 @@ public final class ShowcaseController {
     @ObservationIgnored private var benchmarkTask: Task<Void, Never>?
     @ObservationIgnored private var benchmarkGeneration: UInt64 = 0
 
-    public init() {
+    /// - Parameter usesDiskCache: Whether offline screens and fonts are kept on disk for the next launch.
+    public init(usesDiskCache: Bool = true) {
         let localHost = LocalVMLMockHost()
-        localHost.fontResourceFetcher = ShowcaseFontResourceFetcher()
+        let fontFetcher = ShowcaseFontResourceFetcher()
+        localHost.fontResourceFetcher = fontFetcher
         ShowcaseFixtures.registerAllRoutes(on: localHost)
 
         let stateBox = self.deviceNativeStateBox
@@ -362,7 +364,14 @@ public final class ShowcaseController {
         self.engine = FyreEngine(
             host: localHost,
             registry: registry,
-            bundledLifecycleTemplates: bundledLifecycleTemplates
+            fontRegistry: FyreFontRegistry(
+                fetcher: fontFetcher,
+                cacheConfiguration: usesDiskCache ? .default : FyreFontCacheConfiguration(maxDiskBytes: 0)
+            ),
+            lifecycleTemplateStore: FyreLifecycleTemplateStore(
+                bundledTemplates: bundledLifecycleTemplates,
+                cacheDirectory: usesDiskCache ? FyreLifecycleTemplateStore.defaultCacheDirectory() : nil
+            )
         )
 
         if let initialRoute = Self.routeFromLaunchArguments() {

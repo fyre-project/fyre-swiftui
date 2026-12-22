@@ -598,10 +598,9 @@ public final class FyreLifecycleTemplateStore {
     @ObservationIgnored
     private var persistenceTask: Task<Void, Never>?
 
-    /// Default cache directory (`Library/Caches/dev.fyre.crane.lifecycle/`).
+    /// Default cache directory (`Library/Caches/<app>/dev.fyre.crane.lifecycle/`).
     public static func defaultCacheDirectory() -> URL? {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("dev.fyre.crane.lifecycle", isDirectory: true)
+        FileManager.default.fyreCacheDirectory(named: "dev.fyre.crane.lifecycle")
     }
 
     private nonisolated static let forbiddenOriginSchemes: Set<String> = [

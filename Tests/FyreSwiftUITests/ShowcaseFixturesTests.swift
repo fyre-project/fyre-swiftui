@@ -196,7 +196,7 @@ struct ShowcaseFixturesTests {
 
     @Test("All showcase screens open, render in live hosting container, and emit zero diagnostics")
     func allShowcaseScreensRenderCleanly() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpenAll()
 
         #expect(controller.startupError == nil)
@@ -218,7 +218,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Interactive showcase inputs update counter, indicators, graphics, media, resiliency lab, and benchmark")
     func interactiveShowcaseFlowsWorkEndToEnd() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpenAll()
 
         // 1. Counter +10 -> 10
@@ -270,7 +270,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Resiliency Lab btn-lab-nan emits FYRE-ATTR-001 and Retry reload clears stale VML override")
     func resiliencyLabNaNEmitsAttr001Diagnostic() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpen(.resiliencyLab)
 
         let labSession = try #require(controller.sessionsByRoute[.resiliencyLab])
@@ -306,7 +306,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Forms, Buttons/Menus, and Indicators controls synchronize state end-to-end")
     func formsButtonsAndIndicatorsWorkEndToEnd() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpen(.buttonsAndMenus)
         await controller.ensureStartedAndOpen(.forms)
         await controller.ensureStartedAndOpen(.indicators)
@@ -416,7 +416,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Collections filter clears hidden selected row and TV catalog card selection updates live pill")
     func collectionsFilterAndTVCatalogSelectionWork() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpen(.collections)
 
         let colSession = try #require(controller.sessionsByRoute[.collections])
@@ -479,7 +479,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Navigation stack, modal sheet, and real dialog response callbacks update live status")
     func navigationAndDialogResponsesWorkEndToEnd() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpen(.navigation)
 
         let navSession = try #require(controller.sessionsByRoute[.navigation])
@@ -547,7 +547,7 @@ struct ShowcaseFixturesTests {
 
     @Test("reloadActiveRoute cancels in-flight benchmark and resets route state cleanly")
     func reloadActiveRouteCancelsInFlightBenchmark() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         await controller.ensureStartedAndOpen(.benchmark)
         await controller.ensureStartedAndOpen(.counter)
 
@@ -607,7 +607,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Concurrent startup and route opening coalesce cleanly with zero duplicate tabs, and shutdown tears down everything")
     func concurrentStartupCoalescesAndShutdownCleansUp() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
 
         async let openAll: Void = controller.ensureStartedAndOpenAll()
         async let openBenchmarkA: Void = controller.ensureStartedAndOpen(.benchmark)
@@ -643,7 +643,7 @@ struct ShowcaseFixturesTests {
         #expect(ShowcaseController.routeFromArguments(["FyrePreviewApp", "--route=/forms"]) == .forms)
         #expect(ShowcaseController.routeFromArguments(["FyrePreviewApp", "--route", "navigation"]) == .navigation)
 
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         controller.selectedRoute = .counter
         await controller.ensureStartedAndOpenActive()
 
@@ -692,7 +692,7 @@ struct ShowcaseFixturesTests {
 
     @Test("ShowcaseRootView mounts, renders active route cleanly, and switches routes without diagnostics")
     func showcaseRootViewSmokeRendering() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         controller.selectedRoute = .counter
         await controller.ensureStartedAndOpenActive()
 
@@ -734,7 +734,7 @@ struct ShowcaseFixturesTests {
 
     @Test("Lifecycle & PWA showcase exercises Tier 1 remote <head>, offline PWA cache, HTTP 503, Tier 3 cold offline install, and auto-online restore")
     func lifecycleAndPWAShowcaseFlowWorksEndToEnd() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         defer {
             controller.clearLifecycleHeadCache()
         }
@@ -843,7 +843,7 @@ struct ShowcaseFixturesTests {
 
     @Test("View Style Sheets (VSS) showcase resolves real .vss stylesheets and applies incremental interned updates with zero diagnostics")
     func vssStylesheetsShowcaseWorksEndToEnd() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         controller.selectRoute(.vssStylesheets)
         await controller.ensureStartedAndOpen(.vssStylesheets)
 

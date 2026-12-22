@@ -537,7 +537,7 @@ struct AnimationModifiersTests {
 
     @Test("Animations & Motion showcase renders with zero diagnostics and executes every atomic RenderOp interaction")
     func animationsShowcaseInteractiveFlow() async throws {
-        let controller = ShowcaseController()
+        let controller = ShowcaseController(usesDiskCache: false)
         controller.selectedRoute = .animations
         await controller.ensureStartedAndOpenActive()
 
