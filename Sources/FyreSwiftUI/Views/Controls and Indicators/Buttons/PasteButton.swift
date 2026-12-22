@@ -6,6 +6,8 @@
 import SwiftUI
 import FyreBridge
 
+#if os(iOS) || os(macOS) || os(visionOS)
+
 /// Dispatches a `"paste"` custom event with the clipboard's `String` contents when tapped.
 struct PasteButton: View {
     let node: FyreNode
@@ -19,7 +21,6 @@ struct PasteButton: View {
     }
 
     var body: some View {
-        #if os(iOS) || os(macOS) || os(visionOS)
         SwiftUI.PasteButton(payloadType: String.self) { strings in
             Task { @MainActor in
                 guard !isDisabled else { return }
@@ -33,8 +34,6 @@ struct PasteButton: View {
                 )
             }
         }
-        #else
-        EmptyView()
-        #endif
     }
 }
+#endif

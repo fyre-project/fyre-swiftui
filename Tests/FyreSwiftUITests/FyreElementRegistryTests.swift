@@ -175,19 +175,35 @@ struct FyreElementRegistryTests {
     func standardRegistryRegistersBuiltInControlTextImageAndShapeViews() {
         let registry = FyreElementRegistry.standard()
 
-        let expectedTags = [
-            "Button", "PasteButton",
+        var expectedTags = [
+            "Button",
             "ContentUnavailableView", "Gauge", "ProgressView",
-            "Link", "ShareLink", "SharePreview", "TextFieldLink",
-            "Menu",
-            "ColorPicker", "DatePicker", "MultiDatePicker", "Picker",
-            "Slider", "Stepper", "Toggle",
-            "Label", "SecureField", "TextEditor", "TextField",
+            "Link",
+            "Picker", "Toggle",
+            "Label", "SecureField", "TextField",
             "Text", "FontFace", "Image", "AsyncImage",
             "Rectangle", "RoundedRectangle", "Circle", "Capsule", "Ellipse", "UnevenRoundedRectangle",
             "ContainerRelativeShape", "RenameButton", "SignInWithAppleButton",
             "LinearGradient", "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient",
         ]
+        #if !os(tvOS)
+        expectedTags += ["ShareLink", "SharePreview", "DatePicker", "Slider", "Stepper"]
+        #endif
+        #if !os(tvOS) && !os(watchOS)
+        expectedTags += ["ColorPicker", "TextEditor"]
+        #endif
+        #if !os(watchOS)
+        expectedTags.append("Menu")
+        #endif
+        #if os(iOS) || os(macOS) || os(visionOS)
+        expectedTags.append("PasteButton")
+        #endif
+        #if os(iOS) || os(visionOS)
+        expectedTags.append("MultiDatePicker")
+        #endif
+        #if os(watchOS)
+        expectedTags.append("TextFieldLink")
+        #endif
 
         for tag in expectedTags {
             #expect(registry.hasView(for: tag) == true, "Expected built-in view '\(tag)' to be registered")

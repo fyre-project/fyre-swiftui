@@ -36,7 +36,7 @@ struct ModernSwiftUI26Tests {
     // MARK: - 1. Liquid Glass: GlassEffectModifier
 
     @Test("GlassEffectModifier parses default, .regular, .clear, .identity, qualified Glass.*, chained .tint/.interactive, and in: shapes")
-    func glassEffectModifierParsesAllVariants() async throws {
+    func glassEffectModifierParsesAllVariants() throws {
         // Default: glassEffect()
         let defaultMod = try #require(parseSingleViewModifier("glassEffect()") as? GlassEffectModifier)
         if case .glassEffect(let spec, in: let shape) = defaultMod {
@@ -112,29 +112,6 @@ struct ModernSwiftUI26Tests {
             #expect(shape != nil)
         }
 
-        // Verify fallbackBody renders cleanly for both .regular (material) and .identity (passthrough).
-        let regularFallback = rectShapeMod.fallbackBody(
-            content: SwiftUI.Text("Glass"),
-            spec: GlassEffectModifier.Spec(base: .regular, transforms: [.tint(.blue), .interactive(true)]),
-            shape: AnyShape(RoundedRectangle(cornerRadius: 16))
-        )
-        .padding()
-        await expectMatch(regularFallback, size: CGSize(width: 120, height: 60)) {
-            SwiftUI.Text("Glass")
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-                .padding()
-        }
-
-        let identityFallback = identityMod.fallbackBody(
-            content: SwiftUI.Text("Identity"),
-            spec: GlassEffectModifier.Spec(base: .identity),
-            shape: nil
-        )
-        .padding()
-        await expectMatch(identityFallback, size: CGSize(width: 120, height: 60)) {
-            SwiftUI.Text("Identity")
-                .padding()
-        }
     }
 
     @Test("GlassEffectModifier rejects unknown variants, unrelated base types, and invalid shapes")

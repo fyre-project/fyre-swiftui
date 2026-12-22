@@ -6,6 +6,8 @@
 import SwiftUI
 import FyreBridge
 
+#if !os(watchOS)
+
 /// Tappable element that expands to reveal a list of options.
 ///
 /// ## Children
@@ -41,7 +43,6 @@ struct Menu: View {
     }
 
     var body: some View {
-        #if !os(watchOS)
         let buckets = bucketChildren()
         SwiftUI.Menu {
             ForEach(FyreNode.disambiguatedChildren(buckets.content)) { item in
@@ -58,8 +59,6 @@ struct Menu: View {
                 EmptyView()
             }
         }
-        #else
-        EmptyView()
-        #endif
     }
 }
+#endif

@@ -12,7 +12,8 @@ import FyreBridge
 /// * `selection` / `value` - JSON array or comma-separated list of `yyyy-MM-dd` strings.
 /// * `start` / `min` - Inclusive start date (`yyyy-MM-dd` or ISO-8601).
 /// * `end` / `max` - Exclusive end date (`yyyy-MM-dd` or ISO-8601).
-struct MultiDatePicker: View {
+@MainActor
+struct MultiDatePicker {
     enum DateRangeConstraint: Equatable {
         case range(Range<Date>)
         case from(Date)
@@ -168,9 +169,11 @@ struct MultiDatePicker: View {
             return .unbounded
         }
     }
+}
 
+#if os(iOS) || os(visionOS)
+extension MultiDatePicker: View {
     var body: some View {
-        #if os(iOS) || os(visionOS)
         let start = parseBoundDate(primary: "start", fallback: "min")
         let end = parseBoundDate(primary: "end", fallback: "max")
         let constraint = Self.resolveDateRange(start: start, end: end, node: node, session: activeSession)
@@ -196,8 +199,6 @@ struct MultiDatePicker: View {
                 }
             }
         }
-        #else
-        EmptyView()
-        #endif
     }
 }
+#endif

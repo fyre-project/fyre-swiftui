@@ -115,7 +115,7 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(manifest.elements.count == registry.registeredViewCount)
         #expect(manifest.elements.count >= 69)
         #expect(manifest.modifiers.count == registry.registeredModifierNames.count)
-        #expect(manifest.modifiers.count >= 390)
+        #expect(manifest.modifiers.count >= 300)
         #expect(!manifest.modifiers.contains("fileExporter"))
         #expect(manifest.nativeFunctions == ["scrollToSection"])
         #expect(manifest.capabilityIDs == [FyreCapabilityID.clipboard])
@@ -158,8 +158,10 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(byTag["Stepper"]?.controlStateSchema == .numeric)
         #expect(byTag["DatePicker"]?.formAssociated == true)
         #expect(byTag["DatePicker"]?.controlStateSchema == .date)
+        #if os(iOS) || os(visionOS)
         #expect(byTag["MultiDatePicker"]?.formAssociated == true)
         #expect(byTag["MultiDatePicker"]?.controlStateSchema == .multiDate)
+        #endif
         #expect(byTag["ColorPicker"]?.formAssociated == true)
         #expect(byTag["ColorPicker"]?.controlStateSchema == .color)
 

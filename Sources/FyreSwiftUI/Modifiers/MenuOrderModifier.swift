@@ -8,7 +8,6 @@ import SwiftUI
 /// <menu modifiers="menuOrder(.priority)">...</menu>
 /// <menu modifiers="menuOrder(.fixed)">...</menu>
 /// ```
-#if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 public enum MenuOrderModifier: @unchecked Sendable {
     case menuOrder(MenuOrder)
@@ -34,4 +33,3 @@ extension MenuOrderModifier: RuntimeViewModifier {
         }
     }
 }
-#endif

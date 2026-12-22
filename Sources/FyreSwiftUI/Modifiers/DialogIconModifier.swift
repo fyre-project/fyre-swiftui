@@ -18,10 +18,10 @@ extension DialogIconModifier: RuntimeViewModifier {
 
     @ViewBuilder
     public func body(content _content: Content) -> some View {
-        #if os(macOS) || os(watchOS)
+        #if !os(visionOS)
         switch self {
         case .dialogIcon(let value0):
-            if #available(macOS 13.0, watchOS 10.0, *) {
+            if #available(iOS 17.0, macOS 13.0, tvOS 17.0, watchOS 10.0, *) {
                 _content.dialogIcon(value0)
             } else {
                 _content

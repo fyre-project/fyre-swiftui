@@ -22,6 +22,7 @@ extension FyreElementRegistry {
             )
         ) { EditButton(node: $0) }
         #endif
+        #if os(iOS) || os(macOS) || os(visionOS)
         registerView(
             "PasteButton",
             descriptor: FyreElementDescriptor(
@@ -30,6 +31,7 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["paste"]
             )
         ) { PasteButton(node: $0) }
+        #endif
         // Has no attributes. It does what `renameAction` says, on the button or a view around it.
         registerView(
             "RenameButton",
@@ -51,6 +53,7 @@ extension FyreElementRegistry {
                 templateSlots: ["label", "description", "actions"]
             )
         ) { ContentUnavailableView(node: $0) }
+        #if !os(tvOS)
         registerView(
             "Gauge",
             descriptor: FyreElementDescriptor(
@@ -61,6 +64,7 @@ extension FyreElementRegistry {
                 jsProperties: ["value"]
             )
         ) { Gauge(node: $0) }
+        #endif
         registerView(
             "ProgressView",
             descriptor: FyreElementDescriptor(
@@ -77,6 +81,7 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["click"]
             )
         ) { Link(node: $0) }
+        #if !os(tvOS)
         registerView(
             "ShareLink",
             descriptor: FyreElementDescriptor(
@@ -93,6 +98,8 @@ extension FyreElementRegistry {
                 templateSlots: ["image", "icon"]
             )
         ) { _ in EmptyView() }
+        #endif
+        #if os(watchOS)
         registerView(
             "TextFieldLink",
             descriptor: FyreElementDescriptor(
@@ -104,6 +111,8 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change"]
             )
         ) { TextFieldLink(node: $0) }
+        #endif
+        #if !os(watchOS)
         registerView(
             "Menu",
             descriptor: FyreElementDescriptor(
@@ -112,6 +121,8 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "label"]
             )
         ) { Menu(node: $0) }
+        #endif
+        #if !os(tvOS) && !os(watchOS)
         registerView(
             "ColorPicker",
             descriptor: FyreElementDescriptor(
@@ -123,6 +134,8 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change"]
             )
         ) { ColorPicker(node: $0) }
+        #endif
+        #if !os(tvOS)
         registerView(
             "DatePicker",
             descriptor: FyreElementDescriptor(
@@ -134,6 +147,8 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change"]
             )
         ) { DatePicker(node: $0) }
+        #endif
+        #if os(iOS) || os(visionOS)
         registerView(
             "MultiDatePicker",
             descriptor: FyreElementDescriptor(
@@ -145,6 +160,7 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change"]
             )
         ) { MultiDatePicker(node: $0) }
+        #endif
         registerView(
             "Picker",
             descriptor: FyreElementDescriptor(
@@ -157,6 +173,7 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["change"]
             )
         ) { Picker(node: $0) }
+        #if !os(tvOS)
         registerView(
             "Slider",
             descriptor: FyreElementDescriptor(
@@ -169,6 +186,8 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change", "editingChanged"]
             )
         ) { Slider(node: $0) }
+        #endif
+        #if !os(tvOS)
         registerView(
             "Stepper",
             descriptor: FyreElementDescriptor(
@@ -180,6 +199,7 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change", "increment", "decrement", "editingChanged"]
             )
         ) { Stepper(node: $0) }
+        #endif
         registerView(
             "Toggle",
             descriptor: FyreElementDescriptor(
@@ -210,6 +230,7 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change", "submit", "focus", "blur"]
             )
         ) { SecureField(node: $0) }
+        #if !os(tvOS) && !os(watchOS)
         registerView(
             "TextEditor",
             descriptor: FyreElementDescriptor(
@@ -222,6 +243,7 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change", "focus", "blur"]
             )
         ) { TextEditor(node: $0) }
+        #endif
         registerView(
             "TextField",
             descriptor: FyreElementDescriptor(

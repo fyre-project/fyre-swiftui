@@ -11,14 +11,13 @@ import SwiftUI
 ///     </ToolbarItem>
 /// </NavigationStack>
 /// ```
-#if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
+@available(iOS 18.4, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *)
 @MainActor
 public enum ContentToolbarModifier: @unchecked Sendable {
     case contentToolbar(for: ContentToolbarPlacement, content: ViewReference)
 }
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
+@available(iOS 18.4, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *)
 extension ContentToolbarModifier: RuntimeViewModifier {
     public static var baseName: String { "contentToolbar" }
 
@@ -46,7 +45,7 @@ extension ContentToolbarModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
+@available(iOS 18.4, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *)
 @MainActor
 private struct FyreContentToolbarModifierHost<Content: View>: View {
     let content: Content
@@ -75,4 +74,3 @@ private struct FyreContentToolbarModifierHost<Content: View>: View {
         }
     }
 }
-#endif

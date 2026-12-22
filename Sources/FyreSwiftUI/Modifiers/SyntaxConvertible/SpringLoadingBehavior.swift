@@ -1,4 +1,3 @@
-#if os(macOS)
 import SwiftUI
 
 extension SpringLoadingBehavior: SyntaxConvertible {
@@ -15,4 +14,3 @@ extension SpringLoadingBehavior: SyntaxConvertible {
         }
     }
 }
-#endif

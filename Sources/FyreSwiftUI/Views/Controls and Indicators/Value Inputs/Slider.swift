@@ -6,6 +6,8 @@
 import SwiftUI
 import FyreBridge
 
+#if !os(tvOS)
+
 /// A form element for selecting a numeric value within a range.
 ///
 /// ## Attributes
@@ -278,7 +280,6 @@ struct Slider: View {
     }
 
     var body: some View {
-        #if !os(tvOS)
         let bounds = Self.resolveBounds(for: node, session: activeSession)
         let step = Self.resolveStep(for: node, in: bounds, session: activeSession)
         // Subscribe to current value on body evaluation while reading fresh value inside the binding.
@@ -361,8 +362,6 @@ struct Slider: View {
                 }
             }
         }
-        #else
-        EmptyView()
-        #endif
     }
 }
+#endif

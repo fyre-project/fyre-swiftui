@@ -6,6 +6,8 @@
 import SwiftUI
 import FyreBridge
 
+#if !os(tvOS)
+
 /// A form element for incrementing or decrementing a value within optional bounds.
 ///
 /// ## Attributes
@@ -208,7 +210,6 @@ struct Stepper: View {
     }
 
     var body: some View {
-        #if !os(tvOS)
         let bounds = Self.resolveBounds(for: node, session: activeSession)
         let _ = Self.resolveStep(for: node, session: activeSession)
         let current = Self.resolveCurrentValue(for: node, lowerBound: bounds.lower, session: activeSession)
@@ -227,8 +228,6 @@ struct Stepper: View {
                 handleEditingChanged(isEditing)
             }
         )
-        #else
-        EmptyView()
-        #endif
     }
 }
+#endif
