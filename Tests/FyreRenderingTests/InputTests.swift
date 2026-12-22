@@ -80,5 +80,13 @@ struct InputTests {
             Stepper("Stepper Label", value: .constant(0))
         }
     }
+
+    /// At each end of its range, one of its buttons is disabled.
+    @Test(arguments: [1, 5, 10])
+    func stepperWithARange(value: Int) async throws {
+        try await expectMatch(#"<Stepper value="\#(value)" in="1...10">Stepper Label</Stepper>"#) {
+            Stepper("Stepper Label", value: .constant(value), in: 1...10)
+        }
+    }
     #endif
 }
