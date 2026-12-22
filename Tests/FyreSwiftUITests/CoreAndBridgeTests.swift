@@ -908,7 +908,7 @@ struct CoreAndBridgeTests {
     // MARK: - Same-ID Resync Geometry, zOrder HitTest, RenderedText & Hidden Tabs
 
     #if os(macOS)
-    @Test("Same-ID resetDocument re-reports geometry via instanceID, zIndex controls hitTest, and <Text> reports renderedText")
+    @Test("A full copy keeps the nodes and reports new texts, zIndex controls hitTest, and <Text> reports renderedText")
     func sameIDResetGeometryResyncZOrderAndRenderedText() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
@@ -966,7 +966,7 @@ struct CoreAndBridgeTests {
 
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: makeSameIDDoc(textA: "Alpha", textB: "Beta"))])
         #expect(await waitUntil { session.store.node(for: 10) != nil } == true)
-        let initialInstanceID = try #require(session.store.node(for: 10)?.instanceID)
+        let initialNode = try #require(session.store.node(for: 10))
 
         let window = HostedWindow(
             FyreView(session: session).frame(width: 420, height: 340),
@@ -990,14 +990,8 @@ struct CoreAndBridgeTests {
         // Node 30 (zIndex 10) must win hitTest over overlapping later sibling Node 40 (zIndex 1).
         #expect(session.geometry.hitTest(x: hitCenterX, y: hitCenterY) == 30)
 
-        // 2. Emit a SAME-ID .resetDocument (resync) -> geometry resets then MUST re-report via new instanceID!
+        // 2. A full copy with the same IDs keeps the nodes, so SwiftUI only draws what is new.
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: makeSameIDDoc(textA: "Alpha Resynced", textB: "Beta Resynced"))])
-        let replacedNode = await waitUntil {
-            guard let node = session.store.node(for: 10) else { return false }
-            return node.instanceID != initialInstanceID
-        }
-        #expect(replacedNode == true)
-
         let resyncedGeometry = await waitUntil {
             session.geometry.isRendered(10)
                 && session.geometry.layoutBox(for: 10) != nil
@@ -1005,6 +999,8 @@ struct CoreAndBridgeTests {
                 && session.geometry.renderedText(for: 50) == "Beta Resynced"
         }
         #expect(resyncedGeometry == true)
+        #expect(session.store.node(for: 10) === initialNode)
+        #expect(session.geometry.layoutBox(for: 30) == topRect)
 
         await engine.shutdown()
     }
@@ -1086,8 +1082,8 @@ struct CoreAndBridgeTests {
 
     // MARK: - Attribute Control Sync, Sequence 0 & UInt64.max Wraparound
 
-    @Test("setAttribute syncs controlState even when string matches pre-edit value; store sanitizes bounds")
-    func setAttributeMatchingPreEditValueSyncsControlState() async throws {
+    @Test("The page can take an edit back, and the store sanitizes bounds")
+    func pageTakesEditBack() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -1129,8 +1125,10 @@ struct CoreAndBridgeTests {
         #expect(toggle.attributeValue(for: "isOn") == "true")
 
         let syncRevBefore = toggle.serverControlSyncRevision
-        // Server rejects rollback by sending setAttribute("isOn", "true") — identical to pre-edit attribute string!
-        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 10, name: "isOn", value: "true")])
+        // The server rejects the edit.
+        host.emitOps(tabID: session.id, ops: [
+            .setControlState(nodeID: 10, state: .checked(true), acknowledgedEditRevision: 1),
+        ])
         #expect(await waitUntil { toggle.controlState == .checked(true) } == true)
         #expect(toggle.serverControlSyncRevision != syncRevBefore)
 

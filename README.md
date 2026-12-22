@@ -203,7 +203,7 @@ A style names its own events. Modifiers skip the names that the client and the e
 
 - [VML 2.0 Specification](https://github.com/fyre-project/vml-spec) — View Markup Language (VML) 2.0 Specification
 - [VSS 1.0 Specification](https://github.com/fyre-project/vss-spec) — View Style Sheets (VSS) 1.0 Specification
-- [crane-mock](https://github.com/fyre-project/crane-mock) — Shared Zig Mock Crane Engine (`CCraneMock`). `Vendor/CraneMock.lock` names the release in this repository, and `./scripts/sync-crane-mock.sh` installs, checks or updates it.
+- [crane-mock](https://github.com/fyre-project/crane-mock) — The engine that stands in for the real Crane (`CCraneMock`). `Vendor/CraneMock.lock` names the commit in this repository, and `./scripts/sync-crane-mock.sh` installs, checks or updates it.
 - [Fyre Client Specification & Skill](https://github.com/fyre-project/client-spec) — Cross-platform Fyre Client Specification
 - [CONTRIBUTING.md](CONTRIBUTING.md) — How to report a bug, the checks every change has to pass, files that come from elsewhere, and how to release a version
 - [AGENTS.md](AGENTS.md) — Architecture conventions, Swift 6 concurrency rules, and contributor guidelines

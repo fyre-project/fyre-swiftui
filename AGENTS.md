@@ -15,10 +15,10 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
 | `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`, and the iOS UI tests `FyreShowcaseUITests`) generated from `project.yml` via XcodeGen. |
 | `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
-| `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its release, commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
+| `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
 | `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Uses only public API. |
-| `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one release. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
+| `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one commit. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
 | `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets. |
 
 ## Build, Test & Showcase Commands
@@ -36,9 +36,9 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/xcode-project.sh                       # Write FyreShowcase.xcodeproj again, after a change to project.yml or a new file
 ./scripts/swiftui-coverage.py                    # Write the list of SwiftUICoverage.txt again, after a new Xcode
 ./scripts/sync-crane-mock.sh --check             # Check that Vendor holds the engine that its lock file names
-./scripts/sync-crane-mock.sh --update v0.4.0     # Move to another release of the engine
+./scripts/sync-crane-mock.sh --update            # Move to the newest commit of the engine
 ./scripts/tck.sh run                             # Let the conformance kit check this client
-./scripts/tck.sh sync                            # Copy in the fixtures of the release that the script names
+./scripts/tck.sh sync                            # Copy in the fixtures of the commit that the script names
 
 # Run automated simulator unit/hosting tests across all 5 Apple platforms
 ./scripts/test-simulators.sh all                 # macOS + iOS + tvOS + watchOS + visionOS
@@ -221,6 +221,14 @@ public protocol RuntimeShapeModifier {
 2. Validate arguments strictly using `syntax.validateArguments(allowedLabels:maxUnlabeled:modifier:)`, `syntax.unlabeledArgument(at:)`, and `syntax.argument(named:)`. Guard numeric parameters against `NaN` / `±.infinity` before forwarding to SwiftUI or CoreGraphics.
 3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`.
 4. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
+
+### Modifiers That Come and Go
+
+SwiftUI builds a view again when the modifiers around it are of other types than before. That closes the keyboard, moves the cursor and resets the scroll position. So `SlottedModifiers` (`StyleSlots.swift`) applies the style of every element that holds a control, a scroll view or an element of the app itself: each common modifier gets a slot that stays, with a value that changes nothing.
+
+- **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this, and so do a neutral `scaleEffect` and `rotationEffect`.
+- **A modifier without a slot** builds the view again when it comes or goes, as in an app.
+- **A built-in element in which nobody types, scrolls or drags** goes into `FyreViewState.elementsWithoutState`, because slots cost time.
 
 ### Context-Specific Modifiers
 

@@ -81,23 +81,6 @@ extension SearchableModifier: RuntimeViewModifier {
 private enum SearchableBindingSupport {
     static let jsonEncoder = JSONEncoder()
     static let jsonDecoder = JSONDecoder()
-
-    static func textBinding(
-        for reference: NodeAttributeReference<String>,
-        node: FyreNode,
-        session: FyreTabSession,
-        frozen: Bool
-    ) -> Binding<String> {
-        let _ = node.attributes[reference.attributeName]
-        if frozen {
-            let attributeName = reference.attributeName
-            return Binding(
-                get: { node.attributeValue(for: attributeName) ?? "" },
-                set: { _ in }
-            )
-        }
-        return reference.inputBinding(node: node, session: session)
-    }
 }
 
 /// Helper view that resolves `NodeAttributeReference` to a one-way SwiftUI `Binding`.
@@ -118,16 +101,17 @@ private struct SearchableModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession {
-            let textBinding = SearchableBindingSupport.textBinding(
-                for: text,
+            SearchText(
+                attribute: text,
                 node: activeNode,
                 session: activeSession,
-                frozen: frozen
-            )
-            if let prompt {
-                content.searchable(text: textBinding, placement: placement, prompt: prompt)
-            } else {
-                content.searchable(text: textBinding, placement: placement)
+                isFrozen: frozen
+            ) { textBinding in
+                if let prompt {
+                    content.searchable(text: textBinding, placement: placement, prompt: prompt)
+                } else {
+                    content.searchable(text: textBinding, placement: placement)
+                }
             }
         } else {
             content
@@ -238,65 +222,66 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession {
-            let textBinding = SearchableBindingSupport.textBinding(
-                for: text,
+            SearchText(
+                attribute: text,
                 node: activeNode,
                 session: activeSession,
-                frozen: frozen
-            )
-            #if !os(tvOS) && !os(watchOS)
-            let tokensBinding = parseTokensBinding(tokens, node: activeNode, session: activeSession, frozen: frozen)
+                isFrozen: frozen
+            ) { textBinding in
+                #if !os(tvOS) && !os(watchOS)
+                let tokensBinding = parseTokensBinding(tokens, node: activeNode, session: activeSession, frozen: frozen)
 
-            if let suggestedTokens {
-                let suggestedBinding = parseTokensBinding(suggestedTokens, node: activeNode, session: activeSession, frozen: frozen)
+                if let suggestedTokens {
+                    let suggestedBinding = parseTokensBinding(suggestedTokens, node: activeNode, session: activeSession, frozen: frozen)
 
-                if let prompt {
-                    content.searchable(
-                        text: textBinding,
-                        tokens: tokensBinding,
-                        suggestedTokens: suggestedBinding,
-                        placement: placement,
-                        prompt: prompt
-                    ) { token in
-                        renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
+                    if let prompt {
+                        content.searchable(
+                            text: textBinding,
+                            tokens: tokensBinding,
+                            suggestedTokens: suggestedBinding,
+                            placement: placement,
+                            prompt: prompt
+                        ) { token in
+                            renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
+                        }
+                    } else {
+                        content.searchable(
+                            text: textBinding,
+                            tokens: tokensBinding,
+                            suggestedTokens: suggestedBinding,
+                            placement: placement
+                        ) { token in
+                            renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
+                        }
                     }
                 } else {
-                    content.searchable(
-                        text: textBinding,
-                        tokens: tokensBinding,
-                        suggestedTokens: suggestedBinding,
-                        placement: placement
-                    ) { token in
-                        renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
+                    if let prompt {
+                        content.searchable(
+                            text: textBinding,
+                            tokens: tokensBinding,
+                            placement: placement,
+                            prompt: prompt
+                        ) { token in
+                            renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
+                        }
+                    } else {
+                        content.searchable(
+                            text: textBinding,
+                            tokens: tokensBinding,
+                            placement: placement
+                        ) { token in
+                            renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
+                        }
                     }
                 }
-            } else {
+                #else
                 if let prompt {
-                    content.searchable(
-                        text: textBinding,
-                        tokens: tokensBinding,
-                        placement: placement,
-                        prompt: prompt
-                    ) { token in
-                        renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
-                    }
+                    content.searchable(text: textBinding, placement: placement, prompt: prompt)
                 } else {
-                    content.searchable(
-                        text: textBinding,
-                        tokens: tokensBinding,
-                        placement: placement
-                    ) { token in
-                        renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
-                    }
+                    content.searchable(text: textBinding, placement: placement)
                 }
+                #endif
             }
-            #else
-            if let prompt {
-                content.searchable(text: textBinding, placement: placement, prompt: prompt)
-            } else {
-                content.searchable(text: textBinding, placement: placement)
-            }
-            #endif
         } else {
             content
         }

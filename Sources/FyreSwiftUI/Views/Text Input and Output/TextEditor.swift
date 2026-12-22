@@ -15,11 +15,6 @@ import FyreBridge
 /// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing on iOS/macOS/visionOS 26+
 /// * `format` — set `format="markdown"` to opt in to rich Markdown editing on iOS/macOS/visionOS 26+
 struct TextEditor: View {
-    private struct ControlSyncSnapshot: Equatable {
-        let revision: UInt64
-        let text: String
-    }
-
     private struct MarkdownRunStyle: Equatable {
         var isBold: Bool = false
         var isItalic: Bool = false
@@ -141,31 +136,12 @@ struct TextEditor: View {
         editorView
             .focused($isFocused)
             .onAppear {
-                if !draftState.hasLocalDraft || !isFocused {
-                    draftState.syncFromAuthoritative(
-                        currentText,
-                        serverSyncRevision: node.serverControlSyncRevision
-                    )
-                    syncRichDraftIfNeeded(for: currentText)
-                }
+                draftState.syncFromAuthoritative(currentText)
+                syncRichDraftIfNeeded(for: currentText)
                 let shouldFocus = !isDisabled && activeSession?.store.focusedNodeID == node.id
                 if isFocused != shouldFocus {
                     isFocused = shouldFocus
                 }
-            }
-            .onChange(of: node.id) { _, _ in
-                draftState.syncFromAuthoritative(
-                    currentText,
-                    serverSyncRevision: node.serverControlSyncRevision
-                )
-                syncRichDraftIfNeeded(for: currentText, force: true)
-            }
-            .onChange(of: node.instanceID) { _, _ in
-                draftState.syncFromAuthoritative(
-                    currentText,
-                    serverSyncRevision: node.serverControlSyncRevision
-                )
-                syncRichDraftIfNeeded(for: currentText, force: true)
             }
             .onChange(of: isRichTextMode) { _, nowRich in
                 if nowRich {
@@ -174,14 +150,9 @@ struct TextEditor: View {
                     richDraftSourceMarkdown = displayed
                 }
             }
-            .onChange(of: ControlSyncSnapshot(revision: node.serverControlSyncRevision, text: currentText)) { _, snapshot in
-                draftState.handleAuthoritativeChange(
-                    snapshot.text,
-                    isFocused: isFocused,
-                    serverSyncRevision: snapshot.revision
-                )
-                let nextDisplayed = draftState.displayedText(authoritative: snapshot.text)
-                syncRichDraftIfNeeded(for: nextDisplayed)
+            .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
+                draftState.syncFromAuthoritative(currentText)
+                syncRichDraftIfNeeded(for: currentText)
             }
             .onChange(of: isDisabled) { _, disabled in
                 if disabled && isFocused {
@@ -189,15 +160,6 @@ struct TextEditor: View {
                 }
             }
             .onChange(of: isFocused) { _, focused in
-                if focused {
-                    draftState.handleFocus()
-                } else {
-                    draftState.handleBlur(
-                        authoritative: currentText,
-                        serverSyncRevision: node.serverControlSyncRevision
-                    )
-                    syncRichDraftIfNeeded(for: currentText)
-                }
                 guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
                 guard let activeSession else { return }
                 if focused {

@@ -618,4 +618,36 @@ struct FyreElementRegistryTests {
         registry.registerShapeModifier(CustomShapeModifierA.self)
         #expect(registry.modifierGeneration == 6)
     }
+
+    // MARK: - After start()
+
+    @Test("After start(), views, modifiers and functions change nothing and report one error each")
+    func registeringAfterStart() async throws {
+        let registry = FyreElementRegistry()
+        registry.registerFunction("measure") { _, _, _ in nil }
+        let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
+        try await engine.start()
+        let manifest = registry.makeDialectManifest()
+
+        let events = await captureDiagnostics {
+            registry.registerView("Map3D") { _ in SwiftUI.Text("Map") }
+            registry.registerViewModifier(CustomTagViewModifierA.self)
+            registry.registerTextModifier(CustomTextModifierA.self)
+            registry.registerImageModifier(CustomImageModifierA.self)
+            registry.registerShapeModifier(CustomShapeModifierA.self)
+            registry.registerFunction("scrollToTop") { _, _, _ in nil }
+        }
+
+        #expect(registry.makeDialectManifest() == manifest)
+        #expect(registry.modifierGeneration == 0)
+        #expect(events.allSatisfy { $0.severity == .error && $0.code == "FYRE-REG-001" })
+        #expect(events.allSatisfy { $0.hint?.contains("before FyreEngine.start()") == true })
+        let names = ["<Map3D>", "customAccent", "customTextMod", "customImageMod", "customShapeMod", "scrollToTop"]
+        #expect(events.count == names.count)
+        for (event, name) in zip(events, names) {
+            #expect(event.message.contains(name))
+        }
+
+        await engine.shutdown()
+    }
 }

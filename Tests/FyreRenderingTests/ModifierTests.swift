@@ -1,0 +1,115 @@
+import SwiftUI
+import Testing
+#if canImport(FyreTestSupport)
+import FyreTestSupport
+#endif
+
+/// Modifiers around a text field. Such an element always has room for the common modifiers, so that the field keeps
+/// the keyboard when one of them comes or goes.
+@MainActor
+@Suite("Modifiers around a text field", .oneAtATime)
+struct ModifierTests {
+    @Test func noModifiers() async throws {
+        try await expectMatch(page(style: "")) {
+            Card()
+        }
+    }
+
+    @Test func padding() async throws {
+        try await expectMatch(page(style: "padding().border(.red)")) {
+            Card().padding().border(.red)
+        }
+        try await expectMatch(page(style: "padding(.leading, 30).padding(10).padding(.top).border(.red)")) {
+            Card().padding(.leading, 30).padding(10).padding(.top).border(.red)
+        }
+    }
+
+    @Test func frames() async throws {
+        try await expectMatch(page(style: "frame(width: 200, height: 120, alignment: .bottomTrailing).border(.red)")) {
+            Card().frame(width: 200, height: 120, alignment: .bottomTrailing).border(.red)
+        }
+        try await expectMatch(page(style: "frame(width: 90).frame(maxWidth: .infinity, alignment: .leading).border(.red)")) {
+            Card().frame(width: 90).frame(maxWidth: .infinity, alignment: .leading).border(.red)
+        }
+    }
+
+    @Test func textStyles() async throws {
+        try await expectMatch(page(style: "foregroundStyle(.red).font(.title).lineLimit(1)")) {
+            Card().foregroundStyle(.red).font(.title).lineLimit(1)
+        }
+        try await expectMatch(page(style: "font(.title).padding(4).font(.caption)")) {
+            Card().font(.title).padding(4).font(.caption)
+        }
+        try await expectMatch(page(style: "foregroundStyle(.secondary).foregroundStyle(.red)")) {
+            Card().foregroundStyle(.secondary).foregroundStyle(.red)
+        }
+        try await expectMatch(page(style: "tint(.green)", child: "<ProgressView value='0.5' />")) {
+            Card { ProgressView(value: 0.5) }.tint(.green)
+        }
+    }
+
+    @Test func backgrounds() async throws {
+        try await expectMatch(page(style: "padding(20).background(.regularMaterial).padding(20).background(.blue)")) {
+            Card().padding(20).background(.regularMaterial).padding(20).background(.blue)
+        }
+        try await expectMatch(page(style: "padding(20).background(.yellow, in: .capsule).background(.orange)")) {
+            Card().padding(20).background(.yellow, in: .capsule).background(.orange)
+        }
+        // The environment outside of a background also holds for the background.
+        try await expectMatch(page(style: "padding(20).background(.tint).tint(.green)")) {
+            Card().padding(20).background(.tint).tint(.green)
+        }
+    }
+
+    @Test func effects() async throws {
+        try await expectMatch(page(style: "background(.yellow).cornerRadius(20).overlay(.red.opacity(0.3), in: .circle).border(.blue, width: 3)")) {
+            Card().background(.yellow).cornerRadius(20).overlay(.red.opacity(0.3), in: .circle).border(.blue, width: 3)
+        }
+        try await expectMatch(page(style: "background(.yellow).shadow(color: .black, radius: 6, x: 10, y: 10).padding(20).background(.green)")) {
+            Card().background(.yellow).shadow(color: .black, radius: 6, x: 10, y: 10).padding(20).background(.green)
+        }
+        try await expectMatch(page(style: "background(.yellow).opacity(0.5).border(.blue)")) {
+            Card().background(.yellow).opacity(0.5).border(.blue)
+        }
+    }
+
+    @Test func manyModifiers() async throws {
+        try await expectMatch(page(style: """
+        background(.red).padding(6).background(.orange).padding(6).background(.yellow).padding(6).background(.green)
+        """)) {
+            Card()
+                .background(.red).padding(6).background(.orange).padding(6).background(.yellow).padding(6).background(.green)
+        }
+        try await expectMatch(page(style: "border(.red).padding(6).fixedSize().padding(6).border(.green)")) {
+            Card().border(.red).padding(6).fixedSize().padding(6).border(.green)
+        }
+    }
+
+    private func page(style: String, child: String = "") -> String {
+        """
+        <VStack style='\(style)'>
+            <Text>Name</Text>
+            <TextField value="Ada Lovelace">Name</TextField>
+            \(child)
+        </VStack>
+        """
+    }
+}
+
+private struct Card<Child: View>: View {
+    @ViewBuilder let child: Child
+
+    var body: some View {
+        VStack {
+            Text("Name")
+            TextField("Name", text: .constant("Ada Lovelace"))
+            child
+        }
+    }
+}
+
+extension Card where Child == EmptyView {
+    init() {
+        self.init { EmptyView() }
+    }
+}

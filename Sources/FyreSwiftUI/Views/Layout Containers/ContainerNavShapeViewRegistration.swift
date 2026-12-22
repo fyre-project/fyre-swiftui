@@ -8,6 +8,8 @@ import SwiftUI
 
 extension FyreElementRegistry {
     func registerBuiltInContainerNavShapeViews() {
+        let scrollProperties = ["scrollTop", "scrollLeft", "scrollWidth", "scrollHeight"]
+        let scrollMethods = ["scrollTo", "scrollIntoView"]
         registerView(
             "VStack",
             descriptor: FyreElementDescriptor(
@@ -76,6 +78,8 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
                 defaultAriaRole: "list",
+                jsProperties: scrollProperties,
+                jsMethods: scrollMethods,
                 dispatchedEvents: ["selectionChange", "delete", "move"]
             )
         ) { List(node: $0) }
@@ -93,7 +97,9 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
                 defaultAriaRole: "table",
-                templateSlots: ["columns", "rows"]
+                templateSlots: ["columns", "rows"],
+                jsProperties: scrollProperties,
+                jsMethods: scrollMethods
             )
         ) { Table(node: $0) }
         registerView(
@@ -114,7 +120,9 @@ extension FyreElementRegistry {
         registerView(
             "Form",
             descriptor: FyreElementDescriptor(
-                defaultAriaRole: "form"
+                defaultAriaRole: "form",
+                jsProperties: scrollProperties,
+                jsMethods: scrollMethods
             )
         ) { Form(node: $0) }
         registerView(
@@ -162,8 +170,8 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["axes", "axis", "showsIndicators", "scrollPosition", "scrollPositionAnchor"],
                 defaultAriaRole: "region",
-                jsProperties: ["scrollTop", "scrollLeft", "scrollWidth", "scrollHeight"],
-                jsMethods: ["scrollTo", "scrollIntoView"],
+                jsProperties: scrollProperties,
+                jsMethods: scrollMethods,
                 dispatchedEvents: ["scroll"]
             )
         ) { ScrollView(node: $0) }

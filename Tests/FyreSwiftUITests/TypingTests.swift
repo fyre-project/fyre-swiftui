@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// Presses keys in the AppKit field behind a text control, while an engine answers.
@@ -218,14 +218,70 @@ struct TypingTests {
     @Test("A correction to a text that was typed before shows", arguments: TextControl.allCases, [4, 0] as [UInt64])
     func showsCorrectionsToEarlierText(control: TextControl, revision: UInt64) async throws {
         let page = try await Page(control)
-        let start = ContinuousClock.now
         await page.type("abcd")
         await page.answer("abc", to: revision)
-        // On a busy machine the answer can come so late that the field accepts it.
-        let isLate = start.duration(to: .now) > .milliseconds(500)
-        withKnownIssue("For half a second after typing, a text typed before is ignored (#56)", isIntermittent: isLate) {
-            #expect(page.text == "abc")
-        }
+        #expect(page.text == "abc")
+        await page.close()
+    }
+
+    @Test("A value attribute says nothing about the text", arguments: TextControl.allCases)
+    func ignoresTheAttribute(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        page.change([.setAttribute(nodeID: Page.controlID, name: "value", value: "page")])
+        await page.settle()
+        #expect(page.text == "ab")
+        await page.close()
+    }
+
+    @Test("A full copy of the page keeps the field, the focus and the numbers", arguments: TextControl.allCases)
+    func survivesCopy(control: TextControl) async throws {
+        let page = try await Page(control)
+        let field = try #require(page.field)
+        await page.type("abc")
+        await page.press(.leftArrow)
+        await page.answer("abc", to: 3)
+
+        await page.copy(text: "abc")
+        #expect(page.field === field)
+        #expect(page.text == "abc")
+        #expect(page.selection == NSRange(location: 2, length: 0))
+
+        await page.type("d")
+        await page.answer("late", to: 1)
+        #expect(page.text == "abdc")
+        #expect(await page.edits().last == Edit("abdc", revision: 4))
+
+        page.leave()
+        #expect(await waitUntil { page.isFocusGone })
+        await page.close()
+    }
+
+    @Test("A full copy of the page changes the text once the engine has answered", arguments: TextControl.allCases)
+    func takesTextFromCopy(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("abc")
+        await page.answer("abc", to: 2)
+        await page.copy(text: "ab")
+        #expect(page.text == "abc")
+
+        await page.answer("abc", to: 3)
+        await page.copy(text: "ab")
+        #expect(page.text == "ab")
+        await page.close()
+    }
+
+    @Test("A full copy of the page brings an answer that got lost", arguments: TextControl.allCases)
+    func takesLostAnswerFromCopy(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("abc")
+        await page.copy(text: "ABC", answering: 3)
+        #expect(page.text == "ABC")
+
+        await page.type("d")
+        await page.copy(text: "ABC", answering: 3)
+        #expect(page.text == "ABCd")
+        #expect(await page.edits().last == Edit("ABCd", revision: 4))
         await page.close()
     }
 
@@ -289,27 +345,47 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("A correction leaves a composition alone", arguments: [TextControl.textField, .textEditor])
-    func keepsCompositionWhenCorrected(control: TextControl) async throws {
+    @Test("A correction waits for a composition, and shows if that is canceled", arguments: [TextControl.textField, .textEditor])
+    func showsCorrectionAfterComposition(control: TextControl) async throws {
         let page = try await Page(control)
         await page.type("ab")
         await page.compose("か")
         await page.answer("AB", to: 2)
-        withKnownIssue("A correction ends a composition (#45)") {
-            #expect(page.composition == "か")
-        }
+        #expect(page.text == "abか")
+        #expect(page.composition == "か")
+
+        await page.compose("")
+        #expect(await waitUntil { page.text == "AB" })
         #expect(await page.edits() == [Edit("a", revision: 1), Edit("ab", revision: 2)])
         await page.close()
     }
 
-    @Test("A text the engine sets by itself replaces a composition", arguments: [TextControl.textField, .textEditor])
-    func replacesComposition(control: TextControl) async throws {
+    @Test("A composed word replaces a correction that waits for it", arguments: [TextControl.textField, .textEditor])
+    func dropsCorrectionAfterComposition(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        await page.compose("か")
+        await page.answer("AB", to: 2)
+        await page.insert("仮")
+        #expect(await waitUntil { !page.hasWaitingValue })
+        await page.settle()
+        #expect(page.text == "ab仮")
+        #expect(await page.edits().last == Edit("ab仮", revision: 3))
+        await page.close()
+    }
+
+    @Test("A text the engine sets by itself waits for a composition", arguments: [TextControl.textField, .textEditor])
+    func setsTextAfterComposition(control: TextControl) async throws {
         let page = try await Page(control)
         await page.type("ab")
         await page.compose("か")
         await page.answer("set", to: 0)
-        #expect(page.text == "set")
-        #expect(await page.edits() == [Edit("a", revision: 1), Edit("ab", revision: 2)])
+        #expect(page.text == "abか")
+        #expect(page.composition == "か")
+
+        await page.insert("仮")
+        #expect(await waitUntil { page.text == "set" })
+        #expect(await page.edits().last == Edit("ab仮", revision: 3))
         await page.close()
     }
 }
@@ -344,12 +420,32 @@ private final class Page {
     private let engine: FyreEngine
     private let session: FyreTabSession
     private let window: HostedWindow<FyreView>
+    private let control: TextControl
+    private let styles: [FyreNodeID: String]
     private var changes = 0
 
     init(_ control: TextControl, styles: [FyreNodeID: String] = [:], hasFocus: Bool = true) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
-        func element(_ id: FyreNodeID, _ name: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
+        self.control = control
+        self.styles = styles
+        host.emitOps(tabID: session.id, ops: [Self.document(control, styles: styles)])
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        #expect(await waitUntil { self.field != nil })
+        if hasFocus { await focus() }
+    }
+
+    private static func document(
+        _ control: TextControl,
+        styles: [FyreNodeID: String],
+        controlState: FyreControlState = .none
+    ) -> RenderOp {
+        func element(
+            _ id: FyreNodeID,
+            _ name: String,
+            _ children: [FyreSubtreeNode] = [],
+            controlState: FyreControlState = .none
+        ) -> FyreSubtreeNode {
             let words = name.split(separator: " ").map(String.init)
             var attributes = Dictionary(uniqueKeysWithValues: words.dropFirst().map { ($0, "true") })
             attributes["style"] = styles[id] ?? ""
@@ -358,21 +454,16 @@ private final class Page {
                 kind: .element,
                 tagName: words[0],
                 attributes: attributes,
+                controlState: controlState,
                 children: children
             )
         }
         let neighbor = element(Self.neighborID, "Text", [
             FyreSubtreeNode(id: Self.neighborID + 1, kind: .text, textValue: "0")
         ])
-        let root = element(Self.rootID, "VStack", [
-            element(Self.parentID, "VStack", [element(Self.controlID, control.rawValue), neighbor])
-        ])
-        host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [root]))
-        ])
-        window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
-        #expect(await waitUntil { self.field != nil })
-        if hasFocus { await focus() }
+        let field = element(Self.controlID, control.rawValue, controlState: controlState)
+        let root = element(Self.rootID, "VStack", [element(Self.parentID, "VStack", [field, neighbor])])
+        return .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [root]))
     }
 
     func close() async {
@@ -422,6 +513,16 @@ private final class Page {
         #expect(await waitUntil { self.host.recordedInputs.contains { $0.event == .focus(nodeID: Self.controlID) } })
     }
 
+    /// Leaves the control.
+    func leave() {
+        window.window.makeFirstResponder(nil)
+    }
+
+    /// Whether the engine has heard that no control has the focus.
+    var isFocusGone: Bool {
+        host.recordedInputs.contains { $0.event == .focus(nodeID: nil) }
+    }
+
     /// Presses keys, one right after the other.
     func press(_ keys: KeyEquivalent...) async {
         for key in keys { window.press(key) }
@@ -459,6 +560,16 @@ private final class Page {
         change([setText(text, revision)])
         await settle()
     }
+
+    /// The engine sends the whole page again, and with it the answer to the newest edit that it knows.
+    func copy(text: String, answering revision: UInt64? = nil) async {
+        let document = Self.document(control, styles: styles, controlState: .text(value: text))
+        change([document] + (revision.map { [setText(text, $0)] } ?? []))
+        await settle()
+    }
+
+    /// Whether a new value waits until the user has composed a word.
+    var hasWaitingValue: Bool { !session.store.waitingValues.isEmpty }
 
     private func setText(_ text: String, _ revision: UInt64) -> RenderOp {
         .setControlState(nodeID: Self.controlID, state: .text(value: text), acknowledgedEditRevision: revision)

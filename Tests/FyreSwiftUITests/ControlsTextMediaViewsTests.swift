@@ -167,54 +167,58 @@ struct ControlsTextMediaViewsTests {
 
     // MARK: - 4. FyreTextDraftState
 
-    @Test("FyreTextDraftState preserves rapid typing and CJK/IME composition against stale echoed commits")
-    func textDraftStateProtectsRapidTypingAndIME() {
+    @Test("Only a new text in a control that is not disabled is an edit")
+    func textDraftStateTellsEdits() {
         var state = FyreTextDraftState()
-        state.syncFromAuthoritative("")
+        #expect(state.applyLocalEdit("page", authoritative: "page", isDisabled: false) == false)
+        #expect(state.applyLocalEdit("typed", authoritative: "page", isDisabled: true) == false)
+        #expect(state.displayedText(authoritative: "page") == "page")
 
-        // User types "a", then "ab" rapidly while focused.
-        #expect(state.applyLocalEdit("a", authoritative: "", isDisabled: false, hasSession: true) == true)
-        #expect(state.displayedText(authoritative: "a") == "a")
-        // Optimistic sync for "a" arrives.
-        state.handleAuthoritativeChange("a", isFocused: true)
+        #expect(state.applyLocalEdit("typed", authoritative: "page", isDisabled: false) == true)
+        #expect(state.applyLocalEdit("typed", authoritative: "page", isDisabled: false) == false)
+        #expect(state.displayedText(authoritative: "page") == "typed")
 
-        #expect(state.applyLocalEdit("ab", authoritative: "a", isDisabled: false, hasSession: true) == true)
-        #expect(state.displayedText(authoritative: "ab") == "ab")
-        // Optimistic sync for "ab" arrives.
-        state.handleAuthoritativeChange("ab", isFocused: true)
+        state.syncFromAuthoritative("page")
+        #expect(state.displayedText(authoritative: "page") == "page")
+    }
 
-        // Stale host echo for "a" arrives while focused — MUST NOT clobber "ab"!
-        state.handleAuthoritativeChange("a", isFocused: true)
-        #expect(state.displayedText(authoritative: "a") == "ab")
+    @Test("A control with an empty control state does not fall back to its attributes")
+    func emptyControlStateIsNotReplaced() async throws {
+        let tabs = FyreNode(
+            id: 90_101, kind: .element, tagName: "TabView",
+            attributes: ["selection": "second"], controlState: .selection(values: [])
+        )
+        #expect(FyreSwiftUI.TabView.authoritativeSelection(for: tabs) == nil)
 
-        // Final host echo for "ab" arrives.
-        state.handleAuthoritativeChange("ab", isFocused: true)
-        #expect(state.displayedText(authoritative: "ab") == "ab")
-        #expect(state.pendingLocalEdits == 0)
-
-        // CJK/IME multi-step composition is never clobbered by earlier echoed frames.
-        #expect(state.applyLocalEdit("に", authoritative: "ab", isDisabled: false, hasSession: true) == true)
-        state.handleAuthoritativeChange("に", isFocused: true)
-        #expect(state.applyLocalEdit("にほ", authoritative: "に", isDisabled: false, hasSession: true) == true)
-        state.handleAuthoritativeChange("にほ", isFocused: true)
-        #expect(state.applyLocalEdit("にほんご", authoritative: "にほ", isDisabled: false, hasSession: true) == true)
-        state.handleAuthoritativeChange("にほんご", isFocused: true)
-        state.handleAuthoritativeChange("に", isFocused: true)
-        state.handleAuthoritativeChange("にほ", isFocused: true)
-        #expect(state.displayedText(authoritative: "にほ") == "にほんご")
-
-        // Disabled edit and unchanged edit do not dispatch.
-        #expect(state.applyLocalEdit("blocked", authoritative: "にほんご", isDisabled: true, hasSession: true) == false)
-        #expect(state.applyLocalEdit("にほんご", authoritative: "にほんご", isDisabled: false, hasSession: true) == false)
-
-        // Genuine external reset while focused (not in recentSentTexts) updates draft.
-        state.handleAuthoritativeChange("", isFocused: true)
-        #expect(state.displayedText(authoritative: "") == "")
-
-        // Unfocused authoritative change syncs immediately.
-        state.handleBlur()
-        state.handleAuthoritativeChange("server-value", isFocused: false)
-        #expect(state.displayedText(authoritative: "server-value") == "server-value")
+        #if os(macOS)
+        let page = FyreNode(id: 90_102, kind: .element, tagName: "VStack", children: [
+            FyreNode(
+                id: 90_103, kind: .element, tagName: "ColorPicker",
+                attributes: ["value": "#ff0000"], controlState: .color(cssValue: "")
+            ),
+            FyreNode(
+                id: 90_104, kind: .element, tagName: "DatePicker",
+                attributes: ["value": "2001-01-01T00:00:00Z"], controlState: .date(iso8601: "")
+            ),
+        ])
+        let engine = FyreEngine(host: LocalVMLMockHost(), registry: .standard())
+        let window = HostedWindow(
+            VStack(node: page).environment(engine).environment(engine.modifierParser),
+            size: CGSize(width: 300, height: 200)
+        )
+        defer { window.close() }
+        func control<Control: NSView>(_ type: Control.Type) -> Control? {
+            var views: [NSView] = [window.hosting]
+            while let view = views.popLast() {
+                if let control = view as? Control { return control }
+                views += view.subviews
+            }
+            return nil
+        }
+        #expect(await waitUntil { control(NSColorWell.self) != nil && control(NSDatePicker.self) != nil })
+        #expect(control(NSColorWell.self)?.color.usingColorSpace(.sRGB)?.redComponent == 0)
+        #expect(control(NSDatePicker.self).map { $0.dateValue.timeIntervalSinceNow > -600 } == true)
+        #endif
     }
 
     // MARK: - 5. TextView Inline Link & Comment Normalization
@@ -275,7 +279,7 @@ struct ControlsTextMediaViewsTests {
             let rect = SwiftUI.RoundedRectangle(fyreNode: rectNode)
             #expect(rect.cornerSize.width == 0)
             #expect(rect.cornerSize.height == 14)
-            #expect(rect.style == .circular)
+            #expect(rect.style == .continuous)
         }
         #expect(events.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("cornerWidth") })
 

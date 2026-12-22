@@ -312,8 +312,8 @@ struct TabView: View {
 
     @MainActor
     static func authoritativeSelection(for node: FyreNode) -> String? {
-        if case .selection(let values) = node.controlState, let first = values.first {
-            return first
+        if case .selection(let values) = node.controlState {
+            return values.first
         }
         guard let raw = node.attributeValue(for: "selection") else {
             return nil

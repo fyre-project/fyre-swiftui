@@ -34,7 +34,7 @@ public struct FyreDebugDiagnostic: Identifiable, Sendable, Equatable {
 }
 
 /// Programmatic scroll command dispatched from the engine (`scrollTo` / `scrollIntoView`)
-/// and consumed by mounted SwiftUI `<ScrollView>` containers.
+/// and carried out by one `<ScrollView>`, `<List>`, `<Table>` or `<Form>`.
 public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
     public enum Target: Sendable, Equatable {
         case offset(containerNodeID: FyreNodeID, x: Double, y: Double)
@@ -143,14 +143,16 @@ public final class FyreTabSession: Identifiable {
     /// Monotonically incremented on each local ``editControl(_:state:)`` call.
     public private(set) var outboundEditRevision: UInt64 = 0
 
-    /// Most recent programmatic scroll command (`scrollTo` / `scrollIntoView`), observed by `<ScrollView>`.
+    /// Most recent programmatic scroll command (`scrollTo` / `scrollIntoView`).
     public private(set) var latestScrollCommand: FyreScrollCommand?
 
-    /// Bounded FIFO queue of recent programmatic scroll commands so multiple scroll ops in a single
-    /// `RenderCommit` are all delivered without overwriting earlier commands.
+    /// Bounded FIFO queue of the scroll commands that no view has carried out yet. The view may still have to appear.
     public private(set) var scrollCommands: [FyreScrollCommand] = []
 
     private static let maxRetainedScrollCommands = 64
+
+    /// Changes when the scroll containers have to look for their commands.
+    private(set) var scrollCommandRevision: UInt64 = 0
 
     @ObservationIgnored
     private var nextScrollCommandID: UInt64 = 0
@@ -282,6 +284,9 @@ public final class FyreTabSession: Identifiable {
             }
         }
 
+        self.store.isComposing = { [weak self] nodeID in
+            self?.pendingFocusNodeID == nodeID && KeyboardFocus.isComposing
+        }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
             if popCount == 1 {
@@ -509,7 +514,6 @@ public final class FyreTabSession: Identifiable {
         switch result {
         case .applied:
             if isFreshReset {
-                pendingGeometryUpdates.removeAll(keepingCapacity: true)
                 triggeredFontFaceDescriptors.removeAll(keepingCapacity: true)
                 triggeredHeadFontFaceDescriptors.removeAll(keepingCapacity: true)
                 lastHoverStateByNode.removeAll(keepingCapacity: true)
@@ -536,15 +540,10 @@ public final class FyreTabSession: Identifiable {
             // Note: do NOT clear `pendingOutgoingSnapshot` on intervening incremental commits
             // arriving before the matching navigation event.
 
-            // Keep `pendingFocusNodeID` synced when server updates focus, resets the document,
-            // or removes the node that had pending focus.
+            // Keep `pendingFocusNodeID` synced when server updates focus, or removes the node
+            // that had pending focus.
             let touchedFocus = commit.ops.contains { op in
-                switch op {
-                case .setFocus, .resetDocument:
-                    return true
-                default:
-                    return false
-                }
+                if case .setFocus = op { true } else { false }
             }
             if touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
                 if pendingFocusNodeID != store.focusedNodeID {
@@ -1549,6 +1548,9 @@ public final class FyreTabSession: Identifiable {
 
         guard !batch.isEmpty else { return }
         geometry.updateNodes(batch)
+        if scrollCommands.contains(where: { scrollContainers(for: $0).count > 1 }) {
+            scrollCommandRevision &+= 1
+        }
         syncTrackedGeometryCount()
         #if DEBUG
         if highlightedNodeID != nil {
@@ -1592,7 +1594,7 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
-    /// Dispatches a programmatic scroll offset command to the matching `<ScrollView>` container.
+    /// Dispatches a programmatic scroll offset command to a scroll container, or to the one of the whole page.
     ///
     /// Non-finite coordinates are ignored; negative offsets are clamped to `0`.
     public func scrollTo(
@@ -1612,7 +1614,7 @@ public final class FyreTabSession: Identifiable {
         enqueueScrollCommand(command)
     }
 
-    /// Dispatches a programmatic `scrollIntoView` command to any ancestor `<ScrollView>` containing `nodeID`.
+    /// Dispatches a programmatic `scrollIntoView` command to the nearest scroll container around `nodeID`.
     public func scrollIntoView(
         nodeID: FyreNodeID,
         anchor: FyreScrollAnchor = .center,
@@ -1630,11 +1632,43 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func enqueueScrollCommand(_ command: FyreScrollCommand) {
+        latestScrollCommand = command
+        guard !scrollContainers(for: command).isEmpty else { return }
         scrollCommands.append(command)
         if scrollCommands.count > Self.maxRetainedScrollCommands {
             scrollCommands.removeFirst(scrollCommands.count - Self.maxRetainedScrollCommands)
         }
-        latestScrollCommand = command
+        scrollCommandRevision &+= 1
+    }
+
+    /// The waiting commands for the view of `container`, which has to carry them out. They are handed out only once.
+    func takeScrollCommands(for container: FyreNode) -> [FyreScrollCommand] {
+        let commands = scrollCommands.filter { command in
+            let containers = scrollContainers(for: command)
+            guard containers.count > 1 else { return containers.first === container }
+            // Several scroll views are side by side. The largest on screen is the page, once their sizes are known.
+            let largest = containers.filter { geometry.isRendered($0.id) }.max { areaOnScreen(of: $0) < areaOnScreen(of: $1) }
+            return largest === container
+        }
+        if !commands.isEmpty {
+            scrollCommands.removeAll { commands.contains($0) }
+        }
+        return commands
+    }
+
+    /// The elements that can carry out `command`. There can be more than one for the whole page.
+    private func scrollContainers(for command: FyreScrollCommand) -> [FyreNode] {
+        switch command.target {
+        case let .offset(nodeID, _, _):
+            guard let node = store.node(for: nodeID) else { return [] }
+            return node === store.root ? node.outermostScrollContainers : [node].filter(\.isScrollContainer)
+        case let .node(nodeID, _):
+            return [store.node(for: nodeID)?.scrollContainer].compactMap(\.self)
+        }
+    }
+
+    private func areaOnScreen(of node: FyreNode) -> Double {
+        geometry.layoutBox(for: node.id).map { $0.width * $0.height } ?? 0
     }
 
     // MARK: - DevTools Node Highlighting (DEBUG only)

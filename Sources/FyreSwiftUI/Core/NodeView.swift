@@ -289,7 +289,7 @@ public struct NodeView: View {
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
             rendered
-                .modifier(modifierCollection)
+                .modifier(modifierCollection.keeping(isFrozenSnapshot ? [] : node.stateToKeep))
                 .disabled(node.isDisabled)
                 .environment(node)
                 .environment(\.fyreContext, boundContext)
@@ -362,7 +362,7 @@ public struct NodeView: View {
                 category: .tag,
                 code: "FYRE-TAG-001",
                 message: "Unsupported element '<\(node.tagName)>' is not registered in FyreElementRegistry — rendering children fallback.",
-                hint: "Check spelling, verify OS/platform support, or register it via engine.registry.registerView(\"\(node.tagName)\") { ... }.",
+                hint: "Check spelling, verify OS/platform support, or register it before the engine starts: engine.registry.registerView(\"\(node.tagName)\") { ... }.",
                 node: node,
                 session: activeSession,
                 dedupeKey: "tag-unknown:\(node.id):\(node.tagName)",

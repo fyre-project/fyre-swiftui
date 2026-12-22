@@ -230,28 +230,14 @@ private final class LongPage {
         }
     }
 
-    /// Scrolls until the last row is on screen.
+    /// Scrolls to what is inside the last row, which has not been built yet.
     func scrollToEnd() async throws -> RowCounts {
-        let last = rowCount - 1
-        if collection == .lazyVStack {
-            return try await count {
-                host.emitOps(tabID: session.id, ops: [
-                    .scrollIntoView(nodeID: elementID(last), anchor: .bottom, animated: false),
-                ])
-            } until: {
-                guard let window = self.window, let box = self.session.geometry.layoutBox(for: self.elementID(last))
-                else { return false }
-                return self.counter.drawn.contains(self.elementID(last))
-                    && box.y >= 0 && box.y < window.window.frame.height
-            }
-        }
-        // `<List>` and `<Table>` do not follow scroll commands, so their native table scrolls.
-        let table = try #require(tableView)
+        let last = elementID(rowCount - 1)
         return try await count {
-            table.scrollRowToVisible(table.numberOfRows - 1)
+            host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: last, anchor: .bottom, animated: false)])
         } until: {
-            self.counter.drawn.contains(self.elementID(last))
-                && NSLocationInRange(table.numberOfRows - 1, table.rows(in: table.visibleRect))
+            guard let window = self.window, let box = self.session.geometry.layoutBox(for: last) else { return false }
+            return self.counter.drawn.contains(last) && box.y >= 0 && box.y < window.window.frame.height
         }
     }
 

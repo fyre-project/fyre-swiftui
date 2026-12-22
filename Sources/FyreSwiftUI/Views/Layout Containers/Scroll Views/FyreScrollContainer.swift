@@ -1,0 +1,177 @@
+import FyreBridge
+import SwiftUI
+
+/// Lets a `<ScrollView>`, `<List>`, `<Table>` or `<Form>` follow the scroll commands of the page and report its position.
+struct FyreScrollContainer: ViewModifier {
+    let node: FyreNode
+
+    @Environment(FyreTabSession.self) private var session: FyreTabSession?
+    @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+
+    @State private var position = ScrollPosition()
+    /// Repeats the last scroll. The next command stops it.
+    @State private var repetition: Task<Void, Never>?
+    #if os(macOS)
+    @State private var tableScroll = FyreTableScroll()
+    #endif
+
+    /// The session, unless this is a picture of an earlier page.
+    private var liveSession: FyreTabSession? {
+        isFrozenSnapshot || fyreContext.isFrozenSnapshot ? nil : session ?? fyreContext.session
+    }
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content
+                .scrollPosition($position)
+                .onScrollGeometryChange(for: FyreScrollMetrics.self, of: FyreScrollMetrics.init) { _, metrics in
+                    report(metrics)
+                }
+                .onAppear { carryOutCommands(with: proxy) }
+                .onChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
+                #if os(macOS)
+                .environment(\.fyreTableScroll, tableScroll)
+                .onChange(of: tableScroll.metrics) { _, metrics in metrics.map(report) }
+                #endif
+        }
+    }
+
+    private func report(_ metrics: FyreScrollMetrics) {
+        guard let liveSession, liveSession.store.node(for: node.id) === node else { return }
+        liveSession.geometry.updateScroll(node.id, metrics: metrics)
+        liveSession.notifyLayoutUpdated()
+    }
+
+    // MARK: - Commands
+
+    private func carryOutCommands(with proxy: ScrollViewProxy) {
+        guard let liveSession else { return }
+        for command in liveSession.takeScrollCommands(for: node) {
+            repetition?.cancel()
+            let animation: Animation? = command.animated ? .default : nil
+            switch command.target {
+            case let .offset(_, x, y):
+                withAnimation(animation) { position.scrollTo(x: x, y: y) }
+            case let .node(nodeID, anchor):
+                guard let target = liveSession.store.node(for: nodeID) else { continue }
+                scroll(to: target, anchor: UnitPoint(anchor), animation: animation, with: proxy)
+            }
+        }
+    }
+
+    private func scroll(to target: FyreNode, anchor: UnitPoint?, animation: Animation?, with proxy: ScrollViewProxy) {
+        let path = target.path(in: node)
+        #if os(macOS)
+        // A list on a Mac guesses the height of rows that it has not built, and an animation then ends somewhere else.
+        let animation = node.tagName == "List" && !target.lastReportedIsRendered ? nil : animation
+        #endif
+        func scroll() {
+            withAnimation(animation) {
+                // First to the row, because SwiftUI ignores an element that it has not built yet.
+                for element in path {
+                    proxy.scrollTo(element, anchor: anchor)
+                }
+            }
+        }
+        scroll()
+        // Once the row has been built, its height and what is inside it are known.
+        repetition = Task {
+            for _ in 0..<2 {
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                scroll()
+            }
+        }
+    }
+}
+
+/// Finds a row of a `<Form>`. On a Mac, SwiftUI does not find it by its other ids.
+struct FyreFormRowID: Hashable {
+    let nodeID: FyreNodeID
+}
+
+@MainActor
+private extension ScrollViewProxy {
+    /// Scrolls to `node` by each id that its view can have. SwiftUI ignores the others.
+    func scrollTo(_ node: FyreNode, anchor: UnitPoint?) {
+        if node.tagName == "TableRow" {
+            scrollTo(Table.rowID(for: node), anchor: anchor)
+            return
+        }
+        scrollTo(node.baseRenderID, anchor: anchor)
+        if let id = node.explicitID, !id.isEmpty {
+            scrollTo(id, anchor: anchor)
+        }
+        scrollTo(FyreFormRowID(nodeID: node.id), anchor: anchor)
+    }
+}
+
+extension FyreNode {
+    var isScrollContainer: Bool {
+        kind == .element && ["ScrollView", "List", "Table", "Form"].contains(tagName)
+    }
+
+    /// The nearest element around this one that can scroll.
+    var scrollContainer: FyreNode? {
+        var ancestor = parent
+        while let node = ancestor, !node.isScrollContainer {
+            ancestor = node.parent
+        }
+        return ancestor
+    }
+
+    /// This element if it can scroll, or else the first ones inside it that can.
+    var outermostScrollContainers: [FyreNode] {
+        var containers: [FyreNode] = []
+        var stack = [self]
+        while let node = stack.popLast() {
+            if node.isScrollContainer {
+                containers.append(node)
+            } else {
+                stack.append(contentsOf: node.children.reversed())
+            }
+        }
+        return containers
+    }
+
+    /// The elements from `ancestor` down to this one, without `ancestor`.
+    func path(in ancestor: FyreNode) -> [FyreNode] {
+        var path: [FyreNode] = []
+        var next: FyreNode? = self
+        while let node = next, node !== ancestor {
+            path.append(node)
+            next = node.parent
+        }
+        return path.reversed()
+    }
+}
+
+private extension FyreScrollMetrics {
+    init(_ geometry: ScrollGeometry) {
+        func finite(_ value: CGFloat) -> Double {
+            value.isFinite ? Double(value) : 0
+        }
+        self.init(
+            offsetX: finite(geometry.contentOffset.x),
+            offsetY: finite(geometry.contentOffset.y),
+            contentWidth: finite(geometry.contentSize.width),
+            contentHeight: finite(geometry.contentSize.height),
+            viewportWidth: finite(geometry.visibleRect.width),
+            viewportHeight: finite(geometry.visibleRect.height)
+        )
+    }
+}
+
+private extension UnitPoint {
+    init?(_ anchor: FyreScrollAnchor) {
+        switch anchor {
+        case .top: self = .top
+        case .center: self = .center
+        case .bottom: self = .bottom
+        case .leading: self = .leading
+        case .trailing: self = .trailing
+        case .nearest: return nil
+        }
+    }
+}

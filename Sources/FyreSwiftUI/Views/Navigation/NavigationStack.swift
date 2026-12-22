@@ -187,7 +187,7 @@ private struct StyledNavigationStackContent: View {
         }
 
         singleContainerContent
-            .modifier(resolvedModifierCollection)
+            .modifier(resolvedModifierCollection.keeping(frozen ? [] : node.stateToKeep))
             .disabled(node.isDisabled)
             .environment(node)
             .environment(\.fyreContext, boundContext)

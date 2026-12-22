@@ -55,6 +55,10 @@ public final class FyreEngine {
     @ObservationIgnored
     private var lastSentReachability: FyreReachabilityState?
 
+    /// The capabilities that came or went since the host last heard of them.
+    @ObservationIgnored
+    private var changedCapabilityIDs: Set<String> = []
+
     #if DEBUG
     /// Optional DevTools / MCP server configuration started automatically on ``start()``
     /// and stopped strictly before `host.shutdown()` on ``shutdown()``.
@@ -161,7 +165,9 @@ public final class FyreEngine {
 
     // MARK: - Lifecycle
 
-    /// Starts the engine host and registers all capabilities from ``registry``.
+    /// Starts the engine host and tells it what ``registry`` holds.
+    ///
+    /// From then on, no views, modifiers or functions can be registered, unless the start fails.
     ///
     /// Safe to call multiple times or concurrently; waits for any active ``shutdown()``
     /// to complete first, coalesces concurrent callers onto a single startup task, and
@@ -195,6 +201,11 @@ public final class FyreEngine {
             }
             guard let self else {
                 throw CancellationError()
+            }
+
+            self.registry.freeze(for: self)
+            defer {
+                if !self.isStarted { self.registry.unfreeze() }
             }
 
             if self.host.delegate == nil, let delegateBridge = self.delegateBridge {
@@ -294,6 +305,7 @@ public final class FyreEngine {
             self.isStarted = true
             self.sendClientProfile()
             self.sendPreferences()
+            self.sendChangedCapabilities()
         }
 
         startTask = task
@@ -619,6 +631,29 @@ public final class FyreEngine {
         enqueueHostMaintenance {
             await host.setClientProfile(profile)
         }
+    }
+
+    /// Tells the host that a capability came, went or has another provider.
+    func capabilityChanged(id: String) {
+        changedCapabilityIDs.insert(id)
+        sendChangedCapabilities()
+    }
+
+    /// Does nothing until the host runs. ``start()`` sends what changed before.
+    private func sendChangedCapabilities() {
+        guard isStarted else { return }
+        let host = self.host
+        for id in changedCapabilityIDs {
+            let provider = registry.capability(for: id)
+            enqueueHostMaintenance {
+                if let provider {
+                    await host.registerCapability(provider)
+                } else {
+                    await host.unregisterCapability(id: id)
+                }
+            }
+        }
+        changedCapabilityIDs.removeAll()
     }
 
     /// Reports a live ``FyreReachabilitySnapshot`` to the host so Crane can update

@@ -26,6 +26,7 @@ struct Table: View {
     var body: some View {
         let rows = Self.buildRows(from: node, session: activeSession)
         TableContent(node: node, rows: rows, columns: buildColumns(rowCount: rows.count))
+            .modifier(FyreScrollContainer(node: node))
     }
 }
 
@@ -363,6 +364,12 @@ extension Table {
     }
 
     @MainActor
+    static func rowID(for rowNode: FyreNode) -> String {
+        let explicitID = rowNode.explicitID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return explicitID.isEmpty ? String(rowNode.id) : explicitID
+    }
+
+    @MainActor
     static func buildRows(from tableNode: FyreNode, session: FyreTabSession? = nil) -> [FyreTableRowItem] {
         let rowNodes = resolveRowNodes(in: tableNode)
         var seenIDs: Set<String> = []
@@ -370,8 +377,7 @@ extension Table {
         items.reserveCapacity(rowNodes.count)
 
         for child in rowNodes {
-            let rawID = child.explicitID?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let baseID = (rawID?.isEmpty == false) ? rawID! : String(child.id)
+            let baseID = rowID(for: child)
             let uniqueID: String
             if seenIDs.insert(baseID).inserted {
                 uniqueID = baseID
@@ -446,10 +452,20 @@ struct FyreTableRowItem: Identifiable {
 private struct FyreTableCellView: View {
     let cells: [FyreNode]
     let columnIndex: Int
+    #if os(macOS)
+    @Environment(\.fyreTableScroll) private var tableScroll
+    #endif
 
     var body: some View {
         if cells.indices.contains(columnIndex) {
             NodeView(node: cells[columnIndex])
+                #if os(macOS)
+                .background {
+                    if columnIndex == 0, let tableScroll {
+                        FyreTableScrollFinder(tableScroll: tableScroll)
+                    }
+                }
+                #endif
         } else {
             EmptyView()
         }
