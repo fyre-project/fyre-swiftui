@@ -14,7 +14,7 @@ public final class FyreMotionProvider: FyreMotionCapability, Sendable {
     public let capabilityID: String
     public let sampleTimeout: Duration
 
-    private let customHandler: (@Sendable () async -> FyreDeviceMotionSnapshot?)?
+    private let customHandler: (@Sendable () async throws -> FyreDeviceMotionSnapshot)?
 
     public init(
         capabilityID: String = FyreCapabilityID.motion,
@@ -29,7 +29,7 @@ public final class FyreMotionProvider: FyreMotionCapability, Sendable {
     public init(
         capabilityID: String = FyreCapabilityID.motion,
         sampleTimeout: Duration = .seconds(2),
-        sample: @escaping @Sendable () async -> FyreDeviceMotionSnapshot?
+        sample: @escaping @Sendable () async throws -> FyreDeviceMotionSnapshot
     ) {
         self.capabilityID = capabilityID
         self.sampleTimeout = sampleTimeout
@@ -46,15 +46,16 @@ public final class FyreMotionProvider: FyreMotionCapability, Sendable {
         #endif
     }
 
-    public func requestCurrentMotion() async -> FyreDeviceMotionSnapshot? {
+    public func requestCurrentMotion() async throws -> FyreDeviceMotionSnapshot {
         if let customHandler {
-            return await customHandler()
+            return try await customHandler()
         }
         #if canImport(CoreMotion) && (os(iOS) || os(watchOS))
-        return await CoreMotionOneShotSampler.sample(timeout: sampleTimeout)
-        #else
-        return nil
+        if let sample = await CoreMotionOneShotSampler.sample(timeout: sampleTimeout) {
+            return sample
+        }
         #endif
+        throw FyreCallError(.notReadable, "The device does not know how it moves.")
     }
 }
 

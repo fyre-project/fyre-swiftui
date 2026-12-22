@@ -94,6 +94,14 @@ struct TextTests {
         }
     }
 
+    @Test func textVariant() async throws {
+        let date = Date(timeIntervalSince1970: 1_673_931_600)
+        let style = "textVariant(.sizeDependent).frame(width: 90).lineLimit(1)"
+        try await expectMatch(#"<Text date="\#(date.formatted(.iso8601))" style="\#(style)" />"#) {
+            Text(date, style: .date).textVariant(.sizeDependent).frame(width: 90).lineLimit(1)
+        }
+    }
+
     @Test func formats() async throws {
         let date = Date(timeIntervalSince1970: 1_673_931_600)
         try await expectMatch(#"<Text format="dateTime" value="\#(date.formatted(.iso8601))" />"#) {

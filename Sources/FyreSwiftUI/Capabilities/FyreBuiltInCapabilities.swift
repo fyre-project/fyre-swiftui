@@ -12,21 +12,32 @@ import UIKit
 import WatchKit
 #endif
 
+/// Whether the system has a clipboard, a file picker and a share sheet. Apple TV and Apple Watch have none.
+private let hasClipboardAndSheets: Bool = {
+    #if os(iOS) || os(macOS) || os(visionOS)
+    true
+    #else
+    false
+    #endif
+}()
+
 // MARK: - Clipboard Capability
 
 /// Scene-safe built-in clipboard provider backed by `NSPasteboard` (macOS) or `UIPasteboard` (iOS/visionOS).
 ///
-/// Links zero privacy-sensitive frameworks and degrades cleanly to `nil`/`false` on tvOS and watchOS.
+/// Links zero privacy-sensitive frameworks.
 public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
     public let capabilityID: String
+    public let isAvailable: Bool
 
-    private let readHandler: @Sendable () async -> String?
+    private let readHandler: @Sendable () async throws -> String?
     private let writeHandler: @Sendable (String) async -> Bool
 
     public init(capabilityID: String = FyreCapabilityID.clipboard) {
         self.capabilityID = capabilityID
+        self.isAvailable = hasClipboardAndSheets
         self.readHandler = {
-            await Self.systemReadString()
+            try await Self.systemReadString()
         }
         self.writeHandler = { value in
             await Self.systemWriteString(value)
@@ -37,16 +48,17 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
     /// that must not overwrite the developer's system clipboard).
     public init(
         capabilityID: String = FyreCapabilityID.clipboard,
-        read: @escaping @Sendable () async -> String?,
+        read: @escaping @Sendable () async throws -> String?,
         write: @escaping @Sendable (String) async -> Bool
     ) {
         self.capabilityID = capabilityID
+        self.isAvailable = true
         self.readHandler = read
         self.writeHandler = write
     }
 
-    public func readString() async -> String? {
-        await readHandler()
+    public func readString() async throws -> String? {
+        try await readHandler()
     }
 
     public func writeString(_ value: String) async -> Bool {
@@ -54,15 +66,30 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
     }
 
     @MainActor
-    private static func systemReadString() -> String? {
+    private static func systemReadString() throws -> String? {
         #if os(macOS)
-        return NSPasteboard.general.string(forType: .string)
+        return try text(on: .general)
         #elseif os(iOS) || os(visionOS)
-        return UIPasteboard.general.string
+        let pasteboard = UIPasteboard.general
+        if let text = pasteboard.string { return text }
+        if pasteboard.hasStrings { throw refusedPaste }
+        return nil
         #else
         return nil
         #endif
     }
+
+    #if os(macOS)
+    static func text(on pasteboard: NSPasteboard) throws -> String? {
+        if let text = pasteboard.string(forType: .string) { return text }
+        if pasteboard.availableType(from: [.string]) != nil { throw refusedPaste }
+        if #available(macOS 15.4, *), pasteboard.accessBehavior == .alwaysDeny { throw refusedPaste }
+        return nil
+    }
+    #endif
+
+    /// The system gives no reason. It only hands over nothing, although it says that there is a text.
+    private static let refusedPaste = FyreCallError(.notAllowed, "The user or the system does not allow to read the clipboard.")
 
     @MainActor
     private static func systemWriteString(_ value: String) -> Bool {
@@ -119,13 +146,22 @@ public enum FyreHapticKind: String, Sendable, Equatable, CaseIterable {
 
 /// Built-in tactile feedback provider mapping string haptic tokens to native Apple haptics
 /// (`UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` on iOS, `NSHapticFeedbackManager`
-/// on macOS, `WKInterfaceDevice` on watchOS, and clean no-ops on tvOS/visionOS).
+/// on macOS, and `WKInterfaceDevice` on watchOS). An iPad, an Apple TV and an Apple Vision Pro have none.
 public final class FyreHapticsProvider: FyreHapticsCapability, Sendable {
     public let capabilityID: String
+    public let isAvailable: Bool
     private let performHandler: @Sendable (FyreHapticKind) async -> Void
 
+    @MainActor
     public init(capabilityID: String = FyreCapabilityID.haptics) {
         self.capabilityID = capabilityID
+        #if os(iOS)
+        self.isAvailable = UIDevice.current.userInterfaceIdiom == .phone
+        #elseif os(macOS) || os(watchOS)
+        self.isAvailable = true
+        #else
+        self.isAvailable = false
+        #endif
         self.performHandler = { kind in
             await Self.performSystemHaptic(kind)
         }
@@ -136,6 +172,7 @@ public final class FyreHapticsProvider: FyreHapticsCapability, Sendable {
         perform: @escaping @Sendable (FyreHapticKind) async -> Void
     ) {
         self.capabilityID = capabilityID
+        self.isAvailable = true
         self.performHandler = perform
     }
 
@@ -204,15 +241,19 @@ public final class FyreHapticsProvider: FyreHapticsCapability, Sendable {
 /// via SwiftUI `.fileImporter(...)` inside `FyreView`.
 public struct FyreFilePickerRequest: Identifiable, Sendable {
     public let id: UUID
+    /// The tab whose page asks for a file.
+    public let tabID: FyreTabID
     public let allowedContentTypes: [UTType]
     public let allowsMultipleSelection: Bool
 
     public init(
         id: UUID = UUID(),
+        tabID: FyreTabID,
         allowedContentTypes: [UTType],
         allowsMultipleSelection: Bool
     ) {
         self.id = id
+        self.tabID = tabID
         self.allowedContentTypes = allowedContentTypes.isEmpty ? [.item] : allowedContentTypes
         self.allowsMultipleSelection = allowsMultipleSelection
     }
@@ -225,7 +266,7 @@ public struct FyreFilePickerRequest: Identifiable, Sendable {
 public final class FyreFilePickerCoordinator {
     private struct QueuedEntry {
         let request: FyreFilePickerRequest
-        let continuation: CheckedContinuation<[URL], Never>
+        let continuation: CheckedContinuation<[URL], any Error>
     }
 
     public private(set) var activeRequest: FyreFilePickerRequest?
@@ -236,7 +277,7 @@ public final class FyreFilePickerCoordinator {
     public var promotionDelay: Duration = .milliseconds(50)
 
     @ObservationIgnored
-    private var activeContinuation: CheckedContinuation<[URL], Never>?
+    private var activeContinuation: CheckedContinuation<[URL], any Error>?
 
     @ObservationIgnored
     private var pendingQueue: [QueuedEntry] = []
@@ -303,18 +344,19 @@ public final class FyreFilePickerCoordinator {
     }
 
     /// Enqueues a file-picker request and awaits user selection or cancellation.
-    public func pickFiles(accept: [String], multiple: Bool) async -> [URL] {
+    public func pickFiles(accept: [String], multiple: Bool, tabID: FyreTabID) async throws -> [URL] {
         #if os(tvOS) || os(watchOS)
         return []
         #else
         guard !isInvalidated, !Task.isCancelled else { return [] }
         let request = FyreFilePickerRequest(
+            tabID: tabID,
             allowedContentTypes: Self.resolveContentTypes(from: accept),
             allowsMultipleSelection: multiple
         )
 
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
                 if isInvalidated || Task.isCancelled {
                     continuation.resume(returning: [])
                     return
@@ -340,20 +382,27 @@ public final class FyreFilePickerCoordinator {
     /// Completes the active file-picker request matching `requestID` and schedules promotion
     /// of the next queued request on a subsequent MainActor turn so SwiftUI observes `isPresented`
     /// transition `true -> false -> true`.
-    public func completeRequest(id requestID: UUID, urls: [URL]) {
+    public func completeRequest(id requestID: UUID, with result: Result<[URL], any Error>) {
         guard activeRequest?.id == requestID else { return }
         let continuation = activeContinuation
         activeRequest = nil
         activeContinuation = nil
-        accessibleFiles += urls.filter { $0.startAccessingSecurityScopedResource() }
-        continuation?.resume(returning: urls)
+        switch result {
+        case .success(let urls):
+            accessibleFiles += urls.filter { $0.startAccessingSecurityScopedResource() }
+            continuation?.resume(returning: urls)
+        case .failure(let error):
+            // The page does not get the error itself, which can name the file.
+            FyreLoggers.engine.warning("File picker failed: \(error.localizedDescription, privacy: .private)")
+            continuation?.resume(throwing: FyreCallError(.operation, "The file picker failed."))
+        }
         schedulePromotionIfNeeded()
     }
 
     /// Cancels a specific active or queued request cleanly with `[]`.
     public func cancelRequest(id requestID: UUID) {
         if activeRequest?.id == requestID {
-            completeRequest(id: requestID, urls: [])
+            completeRequest(id: requestID, with: .success([]))
             return
         }
         if let idx = pendingQueue.firstIndex(where: { $0.request.id == requestID }) {
@@ -420,48 +469,76 @@ public final class FyreFilePickerCoordinator {
     }
 }
 
-/// Built-in ``FyreFilePickerCapability`` backed by ``FyreFilePickerCoordinator`` and SwiftUI `.fileImporter`.
-public final class FyreFilePickerProvider: FyreFilePickerCapability, Sendable {
-    public let capabilityID: String
-    private let coordinator: FyreFilePickerCoordinator
+/// What a page passes to `fyre.filePicker.pick(…)`.
+struct FyrePickArgument: Decodable {
+    let accept: [String]?
+    let multiple: Bool?
+}
 
-    public init(
-        coordinator: FyreFilePickerCoordinator,
-        capabilityID: String = FyreCapabilityID.filePicker
-    ) {
-        self.capabilityID = capabilityID
-        self.coordinator = coordinator
+/// What a page gets from `fyre.filePicker.pick(…)`.
+struct FyrePickedFiles: Encodable {
+    struct File: Encodable {
+        let name: String
+        let uri: URL
+        let mimeType: String?
+        let size: Int?
     }
 
-    public func pickFiles(accept: [String], multiple: Bool) async -> [URL] {
-        await coordinator.pickFiles(accept: accept, multiple: multiple)
+    let files: [File]
+    let cancelled: Bool
+
+    init(_ urls: [URL]) {
+        files = urls.map { url in
+            File(
+                name: url.lastPathComponent,
+                uri: url,
+                mimeType: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType,
+                size: url.isFileURL ? (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize : nil
+            )
+        }
+        cancelled = urls.isEmpty
     }
 }
 
-/// Presents native `.fileImporter` dialogs driven by ``FyreFilePickerCoordinator`` inside `FyreView`.
+/// Built-in file picker, which SwiftUI's `.fileImporter` shows in the `FyreView` of the page that calls.
+public struct FyreFilePickerProvider: FyreCustomCapability {
+    public let capabilityID = FyreCapabilityID.filePicker
+    public var isAvailable: Bool { hasClipboardAndSheets }
+
+    public init() {}
+
+    public func respond(to call: FyrePageCall) async throws -> (any Encodable)? {
+        guard call.method == "pick" else {
+            throw FyreCallError(.notFound, "'\(capabilityID)' has no method '\(call.method)'.")
+        }
+        let argument = try call.argument(as: FyrePickArgument.self)
+        return try await FyrePickedFiles(call.session.engine.filePickerCoordinator.pickFiles(
+            accept: argument.accept ?? [],
+            multiple: argument.multiple ?? false,
+            tabID: call.session.id
+        ))
+    }
+}
+
+/// Presents native `.fileImporter` dialogs driven by ``FyreFilePickerCoordinator`` inside the `FyreView` of a tab.
 @MainActor
 struct FyreFilePickerPresenter: ViewModifier {
     let coordinator: FyreFilePickerCoordinator
+    let tabID: FyreTabID
 
     /// SwiftUI sets this to `false` before it says what the user did, so it must not end the request.
     @State private var isPresented = false
 
     func body(content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
-        let request = coordinator.activeRequest
+        let request = coordinator.activeRequest.flatMap { $0.tabID == tabID ? $0 : nil }
         content.fileImporter(
             isPresented: $isPresented,
             allowedContentTypes: request?.allowedContentTypes ?? [.item],
             allowsMultipleSelection: request?.allowsMultipleSelection ?? false
         ) { result in
             guard let request else { return }
-            switch result {
-            case .success(let urls):
-                coordinator.completeRequest(id: request.id, urls: urls)
-            case .failure(let error):
-                FyreLoggers.engine.warning("File picker failed: \(error.localizedDescription, privacy: .private)")
-                coordinator.cancelRequest(id: request.id)
-            }
+            coordinator.completeRequest(id: request.id, with: result)
         } onCancellation: {
             guard let request else { return }
             coordinator.cancelRequest(id: request.id)
@@ -478,36 +555,31 @@ struct FyreFilePickerPresenter: ViewModifier {
 // MARK: - Share Capability
 
 /// Built-in system share sheet provider (`NSSharingServicePicker` on macOS, `UIActivityViewController`
-/// on iOS/visionOS, graceful `false` fallback on tvOS/watchOS or headless scenes).
+/// on iOS/visionOS).
 public final class FyreShareProvider: FyreShareCapability, Sendable {
     public let capabilityID: String
-    private let shareHandler: @Sendable (String?, String?, URL?) async -> Bool
+    public let isAvailable: Bool
+    private let shareHandler: @Sendable (String?, String?, URL?) async throws -> Bool
 
     public init(capabilityID: String = FyreCapabilityID.share) {
         self.capabilityID = capabilityID
+        self.isAvailable = hasClipboardAndSheets
         self.shareHandler = { title, text, url in
-            await Self.presentSystemShare(title: title, text: text, url: url)
+            try await Self.presentSystemShare(title: title, text: text, url: url)
         }
     }
 
     public init(
         capabilityID: String = FyreCapabilityID.share,
-        share: @escaping @Sendable (String?, String?, URL?) async -> Bool
+        share: @escaping @Sendable (String?, String?, URL?) async throws -> Bool
     ) {
         self.capabilityID = capabilityID
+        self.isAvailable = true
         self.shareHandler = share
     }
 
-    public func share(title: String?, text: String?, url: URL?) async -> Bool {
-        if let url {
-            guard FyreNode.sanitizedURL(from: url.absoluteString, context: .share) != nil else {
-                FyreLoggers.engine.warning(
-                    "Rejected disallowed URL scheme in FyreShareProvider: '\(url.scheme ?? "<none>", privacy: .public)'"
-                )
-                return false
-            }
-        }
-        return await shareHandler(title, text, url)
+    public func share(title: String?, text: String?, url: URL?) async throws -> Bool {
+        try await shareHandler(title, text, url)
     }
 
     /// Assembles normalized non-empty share items from `title`, `text`, and `url`.
@@ -532,35 +604,39 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
     }
 
     @MainActor
-    private static func presentSystemShare(title: String?, text: String?, url: URL?) async -> Bool {
+    private static func presentSystemShare(title: String?, text: String?, url: URL?) async throws -> Bool {
         let items = buildShareItems(title: title, text: text, url: url)
-        guard !items.isEmpty else { return false }
+        let cannotOpen = FyreCallError(.operation, "The share sheet cannot open right now.")
 
         #if os(macOS)
         guard let window = NSApplication.shared.keyWindow ?? NSApplication.shared.mainWindow,
               window.isVisible,
               let contentView = window.contentView
         else {
-            return false
+            throw cannotOpen
         }
+        let outcome = FyreShareOutcome()
         let picker = NSSharingServicePicker(items: items)
+        picker.delegate = outcome
         let anchorRect = NSRect(
             x: contentView.bounds.midX,
             y: contentView.bounds.midY,
             width: 1,
             height: 1
         )
-        picker.show(relativeTo: anchorRect, of: contentView, preferredEdge: .minY)
-        return true
+        return try await outcome.value {
+            picker.show(relativeTo: anchorRect, of: contentView, preferredEdge: .minY)
+        } close: {
+            picker.close()
+        }
         #elseif os(iOS) || os(visionOS)
-        guard !Task.isCancelled,
-              let scene = UIApplication.shared.connectedScenes
+        guard let scene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive }),
               let rootVC = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController
                 ?? scene.windows.first?.rootViewController
         else {
-            return false
+            throw cannotOpen
         }
         var presenter = rootVC
         while let next = presenter.presentedViewController {
@@ -568,37 +644,12 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
         }
         guard presenter.viewIfLoaded?.window != nil,
               !presenter.isBeingDismissed,
-              !presenter.isBeingPresented,
-              presenter.presentedViewController == nil
+              !presenter.isBeingPresented
         else {
-            return false
+            throw cannotOpen
         }
 
-        final class ShareCompletionGate: @unchecked Sendable {
-            private var continuation: CheckedContinuation<Bool, Never>?
-            private var finished = false
-
-            @MainActor
-            func install(_ continuation: CheckedContinuation<Bool, Never>) -> Bool {
-                if finished {
-                    continuation.resume(returning: false)
-                    return false
-                }
-                self.continuation = continuation
-                return true
-            }
-
-            @MainActor
-            func finish(_ result: Bool) {
-                guard !finished else { return }
-                finished = true
-                let cont = continuation
-                continuation = nil
-                cont?.resume(returning: result)
-            }
-        }
-
-        let gate = ShareCompletionGate()
+        let outcome = FyreShareOutcome()
         let activityVC = UIActivityViewController(activityItems: items, applicationActivities: nil)
         if let popover = activityVC.popoverPresentationController {
             popover.sourceView = presenter.view
@@ -610,49 +661,96 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
             )
             popover.permittedArrowDirections = []
         }
-
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                guard gate.install(continuation) else { return }
-                activityVC.completionWithItemsHandler = { _, completed, _, _ in
-                    Task { @MainActor in
-                        gate.finish(completed)
-                    }
-                }
-                presenter.present(activityVC, animated: true) {
-                    // Guard against UIKit silently refusing presentation (which never calls completionWithItemsHandler).
-                    if activityVC.presentingViewController == nil {
-                        gate.finish(false)
-                    }
-                }
-                if presenter.presentedViewController !== activityVC && !activityVC.isBeingPresented {
-                    gate.finish(false)
-                }
-            }
-        } onCancel: {
+        activityVC.completionWithItemsHandler = { _, completed, _, error in
             Task { @MainActor in
-                if activityVC.presentingViewController != nil {
-                    activityVC.dismiss(animated: false)
-                }
-                gate.finish(false)
+                outcome.finish(error: error, orShared: completed)
             }
         }
+        return try await outcome.value {
+            presenter.present(activityVC, animated: true) {
+                // UIKit can refuse to present, and then never calls completionWithItemsHandler.
+                if activityVC.presentingViewController == nil {
+                    outcome.finish(.failure(cannotOpen))
+                }
+            }
+            if presenter.presentedViewController !== activityVC && !activityVC.isBeingPresented {
+                outcome.finish(.failure(cannotOpen))
+            }
+        } close: {
+            activityVC.dismiss(animated: false)
+        }
         #else
-        return false
+        throw cannotOpen
         #endif
     }
 }
 
-// MARK: - Registry Convenience
+/// Waits until the system says what the user did with the share sheet.
+@MainActor
+final class FyreShareOutcome: NSObject {
+    private var continuation: CheckedContinuation<Bool, any Error>?
 
-public extension FyreElementRegistry {
-    /// Registers the standard privacy-safe Apple OS capability providers (Clipboard, Haptics,
-    /// Share, and `.fileImporter`-backed File Picker) without linking CoreLocation, CoreMotion,
-    /// or UserNotifications.
-    func registerStandardCapabilities(filePickerCoordinator: FyreFilePickerCoordinator) {
+    /// Whether the user has shared something. The sheet closes if nobody waits for it any more.
+    func value(show: () -> Void, close: @escaping @MainActor () -> Void) async throws -> Bool {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                self.continuation = continuation
+                show()
+            }
+        } onCancel: {
+            Task { @MainActor in
+                guard self.continuation != nil else { return }
+                close()
+                self.finish(.success(false))
+            }
+        }
+    }
+
+    func finish(_ result: Result<Bool, any Error>) {
+        continuation.take()?.resume(with: result)
+    }
+
+    func finish(error: (any Error)?, orShared shared: Bool) {
+        if let error, (error as? CocoaError)?.code != .userCancelled {
+            finish(.failure(error))
+        } else {
+            finish(.success(shared && error == nil))
+        }
+    }
+}
+
+#if os(macOS)
+extension FyreShareOutcome: @MainActor NSSharingServicePickerDelegate, @MainActor NSSharingServiceDelegate {
+    func sharingServicePicker(_ picker: NSSharingServicePicker, didChoose service: NSSharingService?) {
+        // The user has closed the menu.
+        if service == nil { finish(.success(false)) }
+    }
+
+    func sharingServicePicker(
+        _ picker: NSSharingServicePicker,
+        delegateFor service: NSSharingService
+    ) -> (any NSSharingServiceDelegate)? {
+        self
+    }
+
+    func sharingService(_ service: NSSharingService, didShareItems items: [Any]) {
+        finish(.success(true))
+    }
+
+    func sharingService(_ service: NSSharingService, didFailToShareItems items: [Any], error: any Error) {
+        finish(error: error, orShared: false)
+    }
+}
+#endif
+
+// MARK: - Standard Registry
+
+extension FyreElementRegistry {
+    /// Registers what needs no permission, where the platform has it.
+    func registerBuiltInCapabilities() {
         registerCapability(FyreClipboardProvider())
         registerCapability(FyreHapticsProvider())
         registerCapability(FyreShareProvider())
-        registerCapability(FyreFilePickerProvider(coordinator: filePickerCoordinator))
+        registerCapability(FyreFilePickerProvider())
     }
 }

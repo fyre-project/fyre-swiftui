@@ -297,6 +297,31 @@ struct AccessibilityElementsTests {
         await page.close()
     }
 
+    @Test("The header and the footer of a picker section are not options")
+    func pickerSectionHeader() async throws {
+        let page = try await Page("""
+        <Picker selection="a" style="pickerStyle(.inline)">
+            <Text template="label">Pick</Text>
+            <Section>
+                <Text template="header">Fruits</Text><Text tag="a">Apple</Text>
+                <Text template="footer">Fresh</Text>
+            </Section>
+            <Text tag="c">Carrot</Text>
+        </Picker>
+        """)
+        await page.expect(SwiftUI.Picker("Pick", selection: .constant("a")) {
+            SwiftUI.Section {
+                SwiftUI.Text("Apple").tag("a")
+            } header: {
+                SwiftUI.Text("Fruits")
+            } footer: {
+                SwiftUI.Text("Fresh")
+            }
+            SwiftUI.Text("Carrot").tag("c")
+        }.pickerStyle(.inline))
+        await page.close()
+    }
+
     @Test("The header of a picker section has the attributes of the section")
     func pickerSection() async throws {
         let page = try await Page("""

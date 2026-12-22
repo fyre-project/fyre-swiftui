@@ -103,7 +103,7 @@ struct DialectManifestBridgeIntegrationTests {
                 dispatchedEvents: ["input", "change"]
             )
         ) { _ in SwiftUI.EmptyView() }
-        registry.registerFunction("scrollToSection") { _, _, _ in .value(json: "null") }
+        registry.registerFunction("scrollToSection") { _ in }
         registry.registerCapability(
             FyreClipboardProvider(read: { "ok" }, write: { _ in true })
         )
@@ -118,7 +118,9 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(manifest.modifiers.count >= 300)
         #expect(!manifest.modifiers.contains("fileExporter"))
         #expect(manifest.nativeFunctions == ["scrollToSection"])
-        #expect(manifest.capabilityIDs == [FyreCapabilityID.clipboard])
+        #expect(manifest.capabilityIDs == [
+            FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.haptics, FyreCapabilityID.share,
+        ])
 
         let byTag = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })
 
@@ -254,11 +256,8 @@ struct DialectManifestBridgeIntegrationTests {
                 hapticCalls.withLock { $0.append(kind) }
             })
         )
-        registry.registerFunction("measureNode") { session, node, argJSON in
-            let tag = node.tagName
-            let idAttr = node.attributeValue(for: "id") ?? ""
-            let arg = argJSON ?? "null"
-            return .value(json: #"{"tab":\#(session.id),"nodeID":\#(node.id),"tag":"\#(tag)","id":"\#(idAttr)","arg":\#(arg)}"#)
+        registry.registerFunction("measureNode") { call in
+            [call.element?.tagName, call.element?.attributeValue(for: "id"), call.argumentJSON]
         }
 
         let host = LocalVMLMockHost()
@@ -284,9 +283,7 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(hapticCalls.withLock { $0 } == [.success])
 
         let headlineNode = try #require(Self.findNode(withElementID: "headline", in: session.store.root))
-        #expect(await page.call("measureNode", "", #"{"scale":2}"#, nodeID: headlineNode.id) == .value(
-            json: #"{"tab":\#(session.id),"nodeID":\#(headlineNode.id),"tag":"Text","id":"headline","arg":{"scale":2}}"#
-        ))
+        #expect(await page.call("measureNode", "", "2", nodeID: headlineNode.id) == .value(json: #"["Text","headline","2"]"#))
 
         await engine.closeTab(session)
         await engine.shutdown()
@@ -301,7 +298,7 @@ struct DialectManifestBridgeIntegrationTests {
         do {
             let registry = FyreElementRegistry.standard()
             registry.registerCapability(FyreClipboardProvider(read: { "x" }, write: { _ in true }))
-            registry.registerFunction("ping") { _, _, _ in .value(json: "null") }
+            registry.registerFunction("ping") { _ in }
 
             let host = LocalVMLMockHost()
             host.registerRoute("https://fyre.local/leak", vml: "<Text id=\"t\">Hi</Text>")

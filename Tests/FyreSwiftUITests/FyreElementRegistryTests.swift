@@ -499,63 +499,17 @@ struct FyreElementRegistryTests {
 
     // MARK: - Native Functions
 
-    @Test("Native function registration and invocation passes session, node, and argumentJSON")
-    func nativeFunctionRegistrationAndInvocation() async throws {
+    @Test("Registering a function again replaces it")
+    func nativeFunctionOverride() async throws {
         let registry = FyreElementRegistry()
-        var capturedNodeID: FyreNodeID?
-        var capturedArg: String?
-
-        registry.registerFunction("scrollToTop") { session, node, argJSON in
-            capturedNodeID = node.id
-            capturedArg = argJSON
-            return .value(json: #"{"tab":\#(session.id),"ok":true}"#)
-        }
-
-        let host = ProgrammaticMockHost()
-        let engine = FyreEngine(host: host, registry: registry)
+        registry.registerFunction("measure") { _ in 1 }
+        registry.registerFunction("measure") { _ in 2 }
+        let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
         let session = try await engine.openTab()
-        let node = FyreNode(id: 55, kind: .element, tagName: "ScrollView")
 
-        let output = try await registry.invokeFunction(
-            "scrollToTop",
-            session: session,
-            node: node,
-            argumentJSON: #"{"animated":true}"#
-        )
-
-        #expect(capturedNodeID == 55)
-        #expect(capturedArg == #"{"animated":true}"#)
-        #expect(output == .value(json: #"{"tab":\#(session.id),"ok":true}"#))
-
-        _ = try await registry.invokeFunction(
-            "scrollToTop",
-            session: session,
-            node: node,
-            argumentJSON: nil
-        )
-        #expect(capturedArg == nil)
-
-        await engine.shutdown()
-    }
-
-    @Test("Native function override replaces handler, and an unknown function is a NotFoundError")
-    func nativeFunctionOverrideAndUnregisteredFallback() async throws {
-        let registry = FyreElementRegistry()
-        registry.registerFunction("measure") { _, _, _ in .value(json: "1") }
-        registry.registerFunction("measure") { _, _, _ in .value(json: "2") }
-
-        let host = ProgrammaticMockHost()
-        let engine = FyreEngine(host: host, registry: registry)
-        let session = try await engine.openTab()
-        let node = FyreNode(id: 1, kind: .element, tagName: "VStack")
-
-        let result = try await registry.invokeFunction("measure", session: session, node: node, argumentJSON: nil)
-        #expect(result == .value(json: "2"))
-
-        let error = await #expect(throws: FyreCallError.self) {
-            try await registry.invokeFunction("doesNotExist", session: session, node: node, argumentJSON: nil)
-        }
-        #expect(error?.name == .notFound)
+        let call = FyreCall(id: 1, tabID: session.id, origin: "https://app.example", url: URL(string: "https://app.example/")!, target: "measure")
+        #expect(await engine.response(to: call) == .value(json: "2"))
+        #expect(registry.registeredFunctionNames == ["measure"])
 
         await engine.shutdown()
     }
@@ -703,7 +657,7 @@ struct FyreElementRegistryTests {
     @Test("After start(), views, modifiers and functions change nothing and report one error each")
     func registeringAfterStart() async throws {
         let registry = FyreElementRegistry()
-        registry.registerFunction("measure") { _, _, _ in .value(json: "null") }
+        registry.registerFunction("measure") { _ in }
         let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
         try await engine.start()
         let manifest = registry.makeDialectManifest()
@@ -714,7 +668,7 @@ struct FyreElementRegistryTests {
             registry.registerTextModifier(CustomTextModifierA.self)
             registry.registerImageModifier(CustomImageModifierA.self)
             registry.registerShapeModifier(CustomShapeModifierA.self)
-            registry.registerFunction("scrollToTop") { _, _, _ in .value(json: "null") }
+            registry.registerFunction("scrollToTop") { _ in }
         }
 
         #expect(registry.makeDialectManifest() == manifest)

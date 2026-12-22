@@ -77,6 +77,8 @@ public final class FyreTabSession: Identifiable {
     private struct LifecycleState: Sendable {
         var isInvalidated: Bool = false
         var watchdogTasks: [String: Task<Void, Never>] = [:]
+        /// The calls of the page that native code has not answered yet.
+        var calls: [UInt64: Task<Void, Never>] = [:]
     }
 
     public let id: FyreTabID
@@ -319,8 +321,9 @@ public final class FyreTabSession: Identifiable {
         let (wasInvalidated, tasks) = lifecycleLock.withLock { state -> (Bool, [Task<Void, Never>]) in
             let prev = state.isInvalidated
             state.isInvalidated = true
-            let all = Array(state.watchdogTasks.values)
+            let all = Array(state.watchdogTasks.values) + Array(state.calls.values)
             state.watchdogTasks.removeAll()
+            state.calls.removeAll()
             return (prev, all)
         }
         for task in tasks {
@@ -349,6 +352,7 @@ public final class FyreTabSession: Identifiable {
         guard !alreadyInvalidated else { return }
 
         cancelAllWatchdogs()
+        for call in lifecycleLock.withLock({ $0.calls.values }) { call.cancel() }
         dialogPromotionTask?.cancel()
         dialogPromotionTask = nil
         pendingOutgoingSnapshot = nil
@@ -771,13 +775,17 @@ public final class FyreTabSession: Identifiable {
     func receiveCall(_ call: FyreCall) {
         guard !isInvalidated else { return }
         let engine = self.engine
-        Task { [weak self] in
+        let task = Task { [weak self] in
             let response = await engine.response(to: call)
+            guard let self else { return }
+            lifecycleLock.withLock { _ = $0.calls.removeValue(forKey: call.id) }
             // A page that is gone gets no answer.
-            self?.enqueueOutbound {
+            enqueueOutbound {
                 await engine.host.respondToCall(id: call.id, response: response)
             }
         }
+        // Closing the tab also closes a file picker or a share sheet that is still open.
+        lifecycleLock.withLock { $0.calls[call.id] = task }
     }
 
     /// A page wants to open an address outside of the tab. Nothing does that yet.
