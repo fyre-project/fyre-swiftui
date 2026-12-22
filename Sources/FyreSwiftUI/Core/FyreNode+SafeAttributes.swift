@@ -35,27 +35,9 @@ extension FyreNode {
         return parsed
     }
 
-    /// Parses a finite `CGFloat` attribute, guarding against 32-bit `CGFloat` overflow (e.g. `arm64_32`).
+    /// Parses a finite `CGFloat` attribute.
     public func finiteCGFloat(for name: String, session: FyreTabSession? = nil) -> CGFloat? {
-        guard let value = finiteDouble(for: name, session: session) else {
-            return nil
-        }
-        let cgValue = CGFloat(value)
-        guard cgValue.isFinite else {
-            FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
-                message: "Ignored out-of-range CGFloat attribute \(name)=\"\(value)\".",
-                hint: "Provide a smaller finite number representable as CGFloat for '\(name)'.",
-                node: self,
-                session: session,
-                dedupeKey: "attr-cgfloat:\(id):\(name):\(value)",
-                deferSessionRecord: true
-            )
-            return nil
-        }
-        return cgValue
+        finiteDouble(for: name, session: session).map(CGFloat.init(limiting:))
     }
 
     /// Parses a finite non-negative `CGFloat` attribute (`>= 0`).
@@ -77,23 +59,7 @@ extension FyreNode {
             )
             return nil
         }
-        let normalizedValue = (value == 0) ? 0.0 : value
-        let cgValue = CGFloat(normalizedValue)
-        guard cgValue.isFinite else {
-            FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
-                message: "Ignored out-of-range CGFloat attribute \(name)=\"\(value)\".",
-                hint: "Provide a smaller non-negative value representable as CGFloat for '\(name)'.",
-                node: self,
-                session: session,
-                dedupeKey: "attr-nonneg-cgfloat:\(id):\(name):\(value)",
-                deferSessionRecord: true
-            )
-            return nil
-        }
-        return cgValue == 0 ? 0 : cgValue
+        return value == 0 ? 0 : CGFloat(limiting: value)
     }
 
     /// Parses a finite positive `Double` attribute (`> 0`).
@@ -119,13 +85,13 @@ extension FyreNode {
     }
 
     /// Parses a finite positive `CGFloat` attribute (`> 0` after `CGFloat` conversion,
-    /// protecting against 32-bit underflow to `0` and overflow to `.infinity`).
+    /// protecting against 32-bit underflow to `0`).
     public func positiveCGFloat(for name: String, session: FyreTabSession? = nil) -> CGFloat? {
         guard let value = positiveDouble(for: name, session: session) else {
             return nil
         }
-        let cgValue = CGFloat(value)
-        guard cgValue.isFinite && cgValue > 0 else {
+        let cgValue = CGFloat(limiting: value)
+        guard cgValue > 0 else {
             FyreDiagnostics.emit(
                 severity: .warning,
                 category: .attribute,

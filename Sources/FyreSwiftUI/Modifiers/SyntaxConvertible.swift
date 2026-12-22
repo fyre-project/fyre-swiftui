@@ -254,17 +254,20 @@ extension Double: SyntaxConvertible {
 }
 
 extension CGFloat: SyntaxConvertible {
+    /// No screen reaches this. AppKit ends the app when a window gets larger than an `Int32` can say.
+    static let largestLength: CGFloat = 100_000
+
+    /// A number of a page as a length that a page can have. Infinity stays what it is.
+    init(limiting number: Double) {
+        let length = CGFloat(number)
+        self = number.isFinite ? Swift.min(Swift.max(length, -Self.largestLength), Self.largestLength) : length
+    }
+
     public init?(syntax: ModifierExpr) {
         guard let value = Double(syntax: syntax), !value.isNaN else {
             return nil
         }
-        let cgValue = CGFloat(value)
-        // Preserve explicit .infinity / -.infinity, but reject finite Doubles that overflow 32-bit CGFloat (e.g. watchOS).
-        if value.isFinite {
-            guard cgValue.isFinite else { return nil }
-        }
-        guard !cgValue.isNaN else { return nil }
-        self = cgValue
+        self.init(limiting: value)
     }
 
     /// Parses a finite `CGFloat` from `syntax`, rejecting `.infinity`, `-.infinity`, and `NaN`.

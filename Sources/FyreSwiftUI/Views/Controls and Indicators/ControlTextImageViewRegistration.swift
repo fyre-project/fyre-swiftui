@@ -642,15 +642,12 @@ enum FyreNumberParsing {
     }
 
     static func parseFiniteCGFloat(_ raw: String?) -> CGFloat? {
-        guard let value = parseDouble(raw) else { return nil }
-        let cgValue = CGFloat(value)
-        return cgValue.isFinite ? cgValue : nil
+        parseDouble(raw).map(CGFloat.init(limiting:))
     }
 
     static func parseNonNegativeCGFloat(_ raw: String?) -> CGFloat? {
         guard let value = parseDouble(raw), value >= 0 else { return nil }
-        let cgValue = CGFloat(value)
-        return cgValue.isFinite ? cgValue : nil
+        return CGFloat(limiting: value)
     }
 
     /// Parses a finite decimal `Double` attribute on `node`, emitting `FYRE-ATTR-001`
@@ -684,7 +681,7 @@ enum FyreNumberParsing {
     }
 
     /// Parses a finite non-negative `CGFloat` attribute on `node`, emitting `FYRE-ATTR-001`
-    /// when invalid, negative, or out of finite `CGFloat` range.
+    /// when invalid or negative.
     @MainActor
     static func parseNonNegativeCGFloat(
         node: FyreNode,
@@ -712,22 +709,7 @@ enum FyreNumberParsing {
             return clampNegativeToZero ? 0 : nil
         }
 
-        let cgValue = CGFloat(value)
-        guard cgValue.isFinite else {
-            FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
-                message: "Ignored out-of-range attribute \(attribute)=\"\(value)\" (exceeds finite CGFloat range).",
-                hint: "Provide a smaller finite number for '\(attribute)'.",
-                node: node,
-                session: session,
-                dedupeKey: "attr-cgfloat:\(node.id):\(attribute):\(value)",
-                deferSessionRecord: true
-            )
-            return nil
-        }
-        return cgValue
+        return CGFloat(limiting: value)
     }
 }
 

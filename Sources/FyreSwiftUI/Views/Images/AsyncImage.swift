@@ -112,7 +112,8 @@ struct AsyncImage: View {
             )
             return 1.0
         }
-        return CGFloat(parsed)
+        // The smaller the scale, the larger the image.
+        return max(CGFloat(parsed), 0.01)
     }
 
     private var isImagePlaceholder: Bool {
