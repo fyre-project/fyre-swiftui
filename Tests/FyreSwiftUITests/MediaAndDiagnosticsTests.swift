@@ -686,6 +686,22 @@ struct Phase2FontRegistryTests {
         return nil
     }
 
+    @Test("Loads a font from a data address, also when its base64 is percent-encoded", arguments: [false, true])
+    @MainActor
+    func loadsFontFromDataAddress(isPercentEncoded: Bool) async throws {
+        let font = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial"]))
+        var base64 = font.base64EncodedString()
+        if isPercentEncoded {
+            base64 = base64.replacing("+", with: "%2B").replacing("/", with: "%2F").replacing("=", with: "%3D")
+        }
+        let registry = FyreFontRegistry()
+        defer { registry.unregisterAll() }
+        let loaded = try await registry.loadFont(FyreFontFaceDescriptor(
+            family: "Embedded", sourceURL: URL(string: "data:font/ttf;base64,\(base64)")
+        ))
+        #expect(try Data(contentsOf: loaded.fileURL) == font)
+    }
+
     @Test("Rejects WOFF and WOFF2 container bytes with explicit FYRE-FONT-002 diagnostic")
     @MainActor
     func rejectsWOFFAndWOFF2WithClearDiagnostic() async {
