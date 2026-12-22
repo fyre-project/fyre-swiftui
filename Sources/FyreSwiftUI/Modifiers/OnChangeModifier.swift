@@ -43,17 +43,13 @@ extension OnChangeModifier: RuntimeViewModifier {
 
         let perform: String
         if let performArg = syntax.argument(named: "perform") {
-            guard let name = performArg.expression.identifierName ?? String(syntax: performArg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnChangeModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            perform = name
+            perform = try FyreEventName(performArg, modifier: "OnChangeModifier").rawValue
         } else {
-            perform = "\(attributeName)Changed"
+            let name = "\(attributeName)Changed"
+            // An attribute such as `keyword` would give a reserved name.
+            perform = FyreEventName.isReserved(name)
+                ? "on\(name.prefix(1).uppercased())\(name.dropFirst())"
+                : name
         }
 
         self = .onChange(of: attributeName, initial: initial, perform: perform)

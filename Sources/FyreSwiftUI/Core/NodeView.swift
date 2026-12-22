@@ -507,7 +507,7 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
     }
 
     /// `onGeometryChange` costs half as much as a `GeometryReader`. But it makes a spacer forget the direction of its
-    /// stack, and then the spacer grows downwards in an `HStack` too.
+    /// stack, and then the spacer grows downwards in an `HStack` too (FB26086678).
     @ViewBuilder
     private func measured(_ content: Content) -> some View {
         if node.tagName == "Spacer" {

@@ -15,20 +15,9 @@ extension OnAppearModifier: RuntimeViewModifier {
             maxUnlabeled: 0,
             modifier: "OnAppearModifier"
         )
-        let perform: String
-        if let arg = syntax.argument(named: "perform") {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnAppearModifier",
-                    argument: "perform",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            perform = name
-        } else {
-            perform = "appear"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnAppearModifier").rawValue
+        } ?? "appear"
         self = .onAppear(perform: perform)
     }
 

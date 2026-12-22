@@ -27,20 +27,9 @@ extension OnScrollPhaseChangeModifier: RuntimeViewModifier {
                 found: syntax.arguments.count
             )
         }
-        let action: String
-        if let arg = namedArg ?? unlabeledArg {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnScrollPhaseChangeModifier",
-                    argument: "action",
-                    reason: "expected an event name identifier or string literal"
-                )
-            }
-            action = name
-        } else {
-            action = "scrollPhaseChange"
-        }
+        let action = try (namedArg ?? unlabeledArg).map {
+            try FyreEventName($0, modifier: "OnScrollPhaseChangeModifier").rawValue
+        } ?? "scrollPhaseChange"
         self = .onScrollPhaseChange(action: action)
     }
 

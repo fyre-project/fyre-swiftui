@@ -35,19 +35,9 @@ extension FileImporterModifier: RuntimeViewModifier {
             throw ModifierParseError.missingRequiredArgument(modifier: "FileImporterModifier", argument: "allowedContentTypes")
         }
 
-        let onCompletion: String
-        if let onCompletionArg = syntax.argument(named: "onCompletion") {
-            guard let name = onCompletionArg.expression.identifierName else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "FileImporterModifier",
-                    argument: "onCompletion",
-                    reason: "expected event handler identifier"
-                )
-            }
-            onCompletion = name
-        } else {
-            onCompletion = "fileImportCompleted"
-        }
+        let onCompletion = try syntax.argument(named: "onCompletion").map {
+            try FyreEventName($0, modifier: "FileImporterModifier").rawValue
+        } ?? "fileImportCompleted"
 
         if let multipleArg = syntax.argument(named: "allowsMultipleSelection") {
             guard let allowsMultipleSelection = Bool(syntax: multipleArg.expression) else {

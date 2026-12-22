@@ -759,6 +759,49 @@ struct Phase2FontRegistryTests {
         #expect(fetcher.fetchCount(for: url) == 1)
     }
 
+    /// A thread of its own asks about many families all the time, while they wait for the same download.
+    @Test("A font counts as loaded only when its name can be used")
+    func loadedFontHasItsName() async throws {
+        let url = try #require(URL(string: "https://example.com/font.ttc"))
+        // With many faces, it takes a moment to find the one for a family.
+        let font = try #require(Self.loadSystemFontSample(candidates: ["HelveticaNeue"]))
+        let families = (1...50).map { "Family \($0)" }
+        for _ in 1...10 {
+            let fetcher = MockFontFetcher(
+                responses: [url: .success(FyreFontFetchResponse(data: font, mimeType: "font/collection", statusCode: 200))],
+                gated: true
+            )
+            let registry = FyreFontRegistry(fetcher: fetcher, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+            defer { registry.unregisterAll() }
+
+            let withoutName = Mutex<Set<String>>([])
+            let isDone = Mutex(false)
+            defer { isDone.withLock { $0 = true } }
+            Thread.detachNewThread {
+                while !isDone.withLock(\.self) {
+                    for family in families
+                        where registry.loadState(for: family) == .loaded && !registry.isRegistered(familyName: family) {
+                        withoutName.withLock { _ = $0.insert(family) }
+                    }
+                }
+            }
+            try await withThrowingTaskGroup { group in
+                for family in families {
+                    group.addTask {
+                        _ = try await registry.loadFont(FyreFontFaceDescriptor(family: family, sourceURL: url))
+                    }
+                }
+                let allWait = await waitUntil {
+                    families.allSatisfy { registry.loadState(for: $0) == .loading(display: .swap) }
+                }
+                #expect(allWait)
+                fetcher.releaseGate()
+                try await group.waitForAll()
+            }
+            #expect(withoutName.withLock(\.self) == [])
+        }
+    }
+
     @Test("Remote font downloads coalesce concurrent loads, persist to disk cache, and hit disk with zero network fetches on restart")
     @MainActor
     func remoteFontCoalescingAndPersistentDiskCache() async throws {

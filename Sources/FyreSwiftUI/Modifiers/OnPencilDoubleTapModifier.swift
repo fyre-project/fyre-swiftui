@@ -12,20 +12,9 @@ extension OnPencilDoubleTapModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["perform"], maxUnlabeled: 0, modifier: "OnPencilDoubleTapModifier")
-        let perform: String
-        if let arg = syntax.argument(named: "perform") {
-            guard let name = arg.expression.identifierName ?? String(syntax: arg.expression),
-                  !name.isEmpty else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnPencilDoubleTapModifier",
-                    argument: "perform",
-                    reason: "could not parse '\(arg.expression.trimmedDescription)' as event handler name"
-                )
-            }
-            perform = name
-        } else {
-            perform = "pencilDoubleTap"
-        }
+        let perform = try syntax.argument(named: "perform").map {
+            try FyreEventName($0, modifier: "OnPencilDoubleTapModifier").rawValue
+        } ?? "pencilDoubleTap"
         self = .onPencilDoubleTap(perform: perform)
     }
 
