@@ -14,6 +14,8 @@ struct FyreScrollContainer: ViewModifier {
     @State private var lastCommandID: UInt64 = 0
     /// Repeats the last scroll. The next command stops it.
     @State private var repetition: Task<Void, Never>?
+    /// Scrolls to the exact place after an animation. A lazy stack only guesses how high the rows on the way are.
+    @State private var correction: (() -> Void)?
     #if os(macOS)
     @State private var tableScroll = FyreTableScroll()
     #endif
@@ -29,6 +31,11 @@ struct FyreScrollContainer: ViewModifier {
                 .scrollPosition($position)
                 .onScrollGeometryChange(for: FyreScrollMetrics.self, of: FyreScrollMetrics.init) { _, metrics in
                     report(metrics)
+                }
+                .onScrollPhaseChange { oldPhase, newPhase in
+                    guard newPhase != .animating else { return }
+                    if oldPhase == .animating, newPhase == .idle { correction?() }
+                    correction = nil
                 }
                 .onAppear { carryOutCommands(with: proxy) }
                 .onChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
@@ -57,6 +64,7 @@ struct FyreScrollContainer: ViewModifier {
         for command in liveSession.takeScrollCommands(for: node) where command.id > lastCommandID {
             lastCommandID = command.id
             repetition?.cancel()
+            correction = nil
             let animation: Animation? = command.animated ? .default : nil
             switch command.target {
             case let .offset(_, x, y):
@@ -93,6 +101,7 @@ struct FyreScrollContainer: ViewModifier {
             }
         }
         scroll()
+        if animation != nil { correction = scroll }
         // Once the row has been built, its height and what is inside it are known.
         repetition = Task {
             for _ in 0..<2 {
