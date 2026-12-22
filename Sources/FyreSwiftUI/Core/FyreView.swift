@@ -823,6 +823,8 @@ private struct FyreRootDocumentView: View {
         let activeBodyTemplate = session.hasRenderedBody ? resolveActiveBodyLifecycleTemplate() : nil
 
         documentBody
+            // The screens below cover all the space that the page could use, however little it shows.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay {
                 if let template = activeBodyTemplate, template.presentation == .replace {
                     FyreLifecycleTemplateView(
