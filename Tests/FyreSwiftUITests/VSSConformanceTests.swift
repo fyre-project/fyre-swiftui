@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Observation
 import SwiftUI
 import Synchronization
@@ -113,6 +114,18 @@ private enum VSSShapeOrderSession {
         recorders[token] = recorder
         defer { recorders.removeValue(forKey: token) }
         try body(token, recorder)
+    }
+
+    /// A recorder that stays until ``end(_:)``, for a test that draws while it records.
+    static func start() -> (token: String, recorder: VSSShapeOrderRecorder) {
+        let token = UUID().uuidString
+        let recorder = VSSShapeOrderRecorder()
+        recorders[token] = recorder
+        return (token, recorder)
+    }
+
+    static func end(_ token: String) {
+        recorders.removeValue(forKey: token)
     }
 
     static func record(_ event: String, token: String?) {
@@ -581,6 +594,39 @@ struct VSSConformanceTests {
 
     // MARK: - 4. VSS 1.0 §11 SwiftUI Cross-Statement Context-Specific Modifier Partitioning
 
+    /// The dashboard page of the end-to-end test, written in SwiftUI.
+    private static func expectedDashboard(
+        cardPadding: CGFloat,
+        surface: SwiftUI.Color,
+        brand: SwiftUI.Color,
+        badgePadding: CGFloat,
+        fontName: String
+    ) -> some View {
+        SwiftUI.VStack(spacing: 8) {
+            SwiftUI.Text("Quarterly Report")
+                .font(.custom(fontName, size: 22))
+                .bold()
+                .foregroundStyle(brand)
+                .padding(8)
+            SwiftUI.HStack(spacing: 6) {
+                SwiftUI.Image(systemName: "star.fill")
+                    .resizable()
+                    .frame(width: 24, height: 24)
+                SwiftUI.Circle()
+                    .fill(SwiftUI.Color.blue)
+                    .padding(8)
+                SwiftUI.Text("LIVE")
+                    .padding(badgePadding)
+                    .background(brand)
+            }
+            SwiftUI.Button("Dismiss") {}
+                .buttonStyle(.plain)
+        }
+        .padding(cardPadding)
+        .background(surface)
+        .opacity(0.98)
+    }
+
     @Test("§11 Cross-statement partitioning on <Text> applies bold() + italic() to Text and padding(8) as ViewModifier with ZERO FYRE-MOD-003 warnings")
     @MainActor
     func section11TextCrossStatementPartitioningAndNegativeGuard() async throws {
@@ -613,13 +659,13 @@ struct VSSConformanceTests {
         #expect(viewMods.modifiers.count == 1)
         #expect(viewMods.modifiers.first?.modifier is PaddingModifier)
 
-        // Live render via NodeView + ImageRenderer produces non-nil cgImage and ZERO FYRE-MOD-003 warnings.
-        let renderer = ImageRenderer(
-            content: NodeView(node: textNode)
-                .fyreSessionEnvironment(session)
-                .frame(width: 200, height: 60)
-        )
-        #expect(renderer.cgImage != nil)
+        // The live NodeView draws like SwiftUI and reports ZERO FYRE-MOD-003 warnings.
+        await expectMatch(NodeView(node: textNode).fyreSessionEnvironment(session), size: CGSize(width: 200, height: 60)) {
+            SwiftUI.Text("Partitioned Text")
+                .bold()
+                .italic()
+                .padding(8)
+        }
         await Task.yield()
         #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
         #expect(session.debugDiagnostics.isEmpty)
@@ -733,12 +779,11 @@ struct VSSConformanceTests {
         #expect(imageSplit.viewModifiers.modifiers.first?.modifier is FrameModifier)
         #expect(diagnostics.isEmpty)
 
-        let imageRenderer = ImageRenderer(
-            content: NodeView(node: imageNode)
-                .fyreSessionEnvironment(session)
-                .frame(width: 80, height: 80)
-        )
-        #expect(imageRenderer.cgImage != nil)
+        await expectMatch(NodeView(node: imageNode).fyreSessionEnvironment(session), size: CGSize(width: 80, height: 80)) {
+            SwiftUI.Image(systemName: "star.fill")
+                .resizable()
+                .frame(width: 48, height: 48)
+        }
         #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
 
         // 2. <AsyncImage> with merged multi-statement styles `["frame(width: 48, height: 48)", "resizable()"]`.
@@ -758,12 +803,13 @@ struct VSSConformanceTests {
         #expect(asyncSplit.imageModifiers.count == 1)
         #expect(asyncSplit.viewModifiers.modifiers.count == 1)
 
-        let asyncRenderer = ImageRenderer(
-            content: NodeView(node: asyncImageNode)
-                .fyreSessionEnvironment(session)
-                .frame(width: 80, height: 80)
-        )
-        #expect(asyncRenderer.cgImage != nil)
+        let source = try #require(CGImageSourceCreateWithData(Self.oneByOnePNGData as CFData, nil))
+        let pixel = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        await expectMatch(NodeView(node: asyncImageNode).fyreSessionEnvironment(session), size: CGSize(width: 80, height: 80)) {
+            SwiftUI.Image(decorative: pixel, scale: 1)
+                .resizable()
+                .frame(width: 48, height: 48)
+        }
         await Task.yield()
         #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
 
@@ -818,32 +864,35 @@ struct VSSConformanceTests {
         let parser = engine.modifierParser
 
         // 1. Spy verification: shape modifiers from later statements execute on Shape BEFORE view modifiers.
-        VSSShapeOrderSession.withRecorder { spyToken, recorder in
-            let parsedSpy = parser.parse(statements: [
-                #"vssSpyView("\#(spyToken)")"#,
-                #"vssSpyTrim("\#(spyToken)")"#,
-                #"vssSpyFill("\#(spyToken)")"#,
-            ])
-            let view = parsedSpy.applyToShape(SwiftUI.Circle())
-            let spyRenderer = ImageRenderer(content: view.frame(width: 40, height: 40))
-            #expect(spyRenderer.cgImage != nil)
-            #expect(recorder.events == ["shape:trim", "shape:fill", "view:applied"])
+        let (spyToken, recorder) = VSSShapeOrderSession.start()
+        defer { VSSShapeOrderSession.end(spyToken) }
+        let parsedSpy = parser.parse(statements: [
+            #"vssSpyView("\#(spyToken)")"#,
+            #"vssSpyTrim("\#(spyToken)")"#,
+            #"vssSpyFill("\#(spyToken)")"#,
+        ])
+        await expectMatch(parsedSpy.applyToShape(SwiftUI.Circle()), size: CGSize(width: 40, height: 40)) {
+            SwiftUI.Circle()
+                .trim(from: 0, to: 0.75)
+                .fill(SwiftUI.Color.blue)
         }
+        // The shape modifiers ran once, before the view modifier, which runs on every drawing.
+        #expect(recorder.events.prefix(3) == ["shape:trim", "shape:fill", "view:applied"])
+        #expect(recorder.events.dropFirst(3).allSatisfy { $0 == "view:applied" })
         #expect(diagnostics.isEmpty)
 
-        // 2. Real <Circle> node with `["padding(6)", "fill(.blue)"]` via NodeView + ImageRenderer.
+        // 2. Real <Circle> node with `["padding(6)", "fill(.blue)"]` via NodeView.
         let circleNode = FyreNode(
             id: 30,
             kind: .element,
             tagName: "Circle",
             resolvedStyleStatements: ["padding(6)", "fill(.blue)"]
         )
-        let circleRenderer = ImageRenderer(
-            content: NodeView(node: circleNode)
-                .fyreSessionEnvironment(session)
-                .frame(width: 60, height: 60)
-        )
-        #expect(circleRenderer.cgImage != nil)
+        await expectMatch(NodeView(node: circleNode).fyreSessionEnvironment(session), size: CGSize(width: 60, height: 60)) {
+            SwiftUI.Circle()
+                .fill(SwiftUI.Color.blue)
+                .padding(6)
+        }
         await Task.yield()
         #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
 
@@ -1060,11 +1109,20 @@ struct VSSConformanceTests {
             "buttonStyle(.plain)",
         ])
 
-        // Render initial FyreView via ImageRenderer -> non-nil cgImage and ZERO diagnostics!
-        let lightRenderer = ImageRenderer(
-            content: FyreView(session: session).frame(width: 400, height: 300)
-        )
-        #expect(lightRenderer.cgImage != nil)
+        // The light page looks like the same page in SwiftUI, with ZERO diagnostics.
+        let brandFont = fontRegistry.resolveCustomFont(family: "BrandDisplay", weight: .bold).coreTextName
+        let root = try #require(session.store.root)
+        let page = NodeView(node: root).fyreSessionEnvironment(session)
+        let size = CGSize(width: 400, height: 300)
+        await expectMatch(page, size: size) {
+            Self.expectedDashboard(
+                cardPadding: 16,
+                surface: SwiftUI.Color(red: 1, green: 1, blue: 1),
+                brand: SwiftUI.Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xEB / 255),
+                badgePadding: 10,
+                fontName: brandFont
+            )
+        }
         await Task.yield()
         #expect(session.debugDiagnostics.isEmpty)
         #expect(observedDiagnostics.isEmpty)
@@ -1098,11 +1156,16 @@ struct VSSConformanceTests {
         }
         #expect(updatedBadge == true)
 
-        // Re-render mutated FyreView via ImageRenderer -> non-nil cgImage and ZERO diagnostics!
-        let darkRenderer = ImageRenderer(
-            content: FyreView(session: session).frame(width: 400, height: 300)
-        )
-        #expect(darkRenderer.cgImage != nil)
+        // The mutated page looks like the dark, compact one, with ZERO diagnostics.
+        await expectMatch(page, size: size) {
+            Self.expectedDashboard(
+                cardPadding: 8,
+                surface: SwiftUI.Color(red: 0x11 / 255, green: 0x18 / 255, blue: 0x27 / 255),
+                brand: SwiftUI.Color(red: 0x60 / 255, green: 0xA5 / 255, blue: 0xFA / 255),
+                badgePadding: 18,
+                fontName: brandFont
+            )
+        }
         await Task.yield()
         #expect(session.debugDiagnostics.isEmpty)
         #expect(observedDiagnostics.isEmpty)
