@@ -120,6 +120,9 @@ let package = Package(
                 "FyreMotion",
                 "FyreNotifications",
                 "FyreTestSupport",
+            ],
+            resources: [
+                .copy("fyre-tck"),
             ]
         ),
     ]

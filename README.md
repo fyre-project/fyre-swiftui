@@ -136,6 +136,9 @@ Build and launch the multiplatform `.app` across macOS and all Apple Simulators:
 swift test
 swift test -c release
 
+# Let the conformance kit check this client: first its files, then its tests
+./scripts/tck.sh run
+
 # Performance budgets, opt-in framework linkage & Release symbol stripping audit
 ./scripts/benchmark.sh
 
@@ -144,6 +147,8 @@ swift test -c release
 ./scripts/test-simulators.sh simulators
 ./scripts/test-simulators.sh ios
 ```
+
+`swift test` needs nothing but this repository. The conformance tests use the fixtures of one release of [fyre-tck](https://github.com/fyre-project/fyre-tck), which are copied into `Tests/FyreTCKTests/fyre-tck`. To move to another release, change the version in `scripts/tck.sh` and run `./scripts/tck.sh sync`. To try fixtures you are still writing, point `FYRE_TCK_DIR` at your checkout of the kit.
 
 ## VML Markup Overview
 

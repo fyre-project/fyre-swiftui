@@ -8,53 +8,63 @@ import Testing
 @testable import FyreNotifications
 import FyreTestSupport
 
-/// Technology Compatibility Kit (TCK) conformance suite verifying `fyre-swiftui`
-/// against every ground-truth fixture in `${FYRE_TCK_DIR}/fixtures/` (`client-spec v1.2.0`
-/// + `crane-mock v0.3.0` + `VML 2.1.0` + `VSS 1.1.0` + strict unidirectional data flow).
+/// Checks this client against every fixture of the conformance kit, `fyre-tck`.
+///
+/// The fixtures in `fyre-tck` next to this file are a copy of one release of the kit. `scripts/tck.sh` names that
+/// release and updates the copy.
 @Suite("Fyre TCK Conformance Suite (v1.2.0 / crane-mock v0.3.0)", .oneAtATime)
 struct FyreTCKTests {
-    // MARK: - Fixture Discovery
+    // MARK: - Fixtures
 
-    private static func resolveTCKDirectory() throws -> URL {
-        let fm = FileManager.default
-        if let envPath = ProcessInfo.processInfo.environment["FYRE_TCK_DIR"], !envPath.isEmpty {
-            let url = URL(fileURLWithPath: envPath, isDirectory: true).standardizedFileURL
-            if fm.fileExists(atPath: url.appendingPathComponent("fixtures/wire/manifest.json").path) {
-                return url
-            }
-        }
-
-        // Default relative to repo root (`../fyre-tck`).
-        let sourceURL = URL(fileURLWithPath: #filePath)
-        let repoRoot = sourceURL
-            .deletingLastPathComponent() // FyreTCKTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // fyre-swiftui
-        let siblingTCK = repoRoot.deletingLastPathComponent().appendingPathComponent("fyre-tck", isDirectory: true)
-        if fm.fileExists(atPath: siblingTCK.appendingPathComponent("fixtures/wire/manifest.json").path) {
-            return siblingTCK
-        }
-
-        let cwdTCK = URL(fileURLWithPath: fm.currentDirectoryPath)
-            .deletingLastPathComponent()
-            .appendingPathComponent("fyre-tck", isDirectory: true)
-        if fm.fileExists(atPath: cwdTCK.appendingPathComponent("fixtures/wire/manifest.json").path) {
-            return cwdTCK
-        }
-
-        throw TCKError.missingTCKDirectory
+    @Test("Without FYRE_TCK_DIR, the fixtures are the ones that come with the tests")
+    func bundledFixtures() throws {
+        let directory = try Self.tckDirectory(environment: [:])
+        #expect(directory.path.hasPrefix(Bundle.module.bundlePath))
     }
 
-    private enum TCKError: Error, CustomStringConvertible {
-        case missingTCKDirectory
+    @Test("FYRE_TCK_DIR names another copy of the kit")
+    func otherFixtures() throws {
+        let bundled = try Self.tckDirectory(environment: [:])
+        let copy = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.copyItem(at: bundled, to: copy)
+        defer { try? FileManager.default.removeItem(at: copy) }
+
+        #expect(try Self.tckDirectory(environment: ["FYRE_TCK_DIR": copy.path]).path == copy.path)
+    }
+
+    @Test("A FYRE_TCK_DIR without fixtures is an error, and does not fall back to other fixtures")
+    func missingFixtures() {
+        #expect(throws: TCKError.noFixtures(in: "/nowhere")) {
+            try Self.tckDirectory(environment: ["FYRE_TCK_DIR": "/nowhere"])
+        }
+    }
+
+    /// The kit to check against: the one `FYRE_TCK_DIR` names, or else the copy that comes with the tests.
+    private static func tckDirectory(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) throws -> URL {
+        let directory = if let path = environment["FYRE_TCK_DIR"], !path.isEmpty {
+            URL(filePath: path)
+        } else {
+            (Bundle.module.resourceURL ?? Bundle.module.bundleURL).appending(path: "fyre-tck")
+        }
+        let manifest = directory.appending(path: "fixtures/wire/manifest.json")
+        guard FileManager.default.fileExists(atPath: manifest.path) else {
+            throw TCKError.noFixtures(in: directory.path)
+        }
+        return directory
+    }
+
+    private enum TCKError: Error, Equatable, CustomStringConvertible {
+        case noFixtures(in: String)
         case invalidFixtureJSON(String)
 
         var description: String {
             switch self {
-            case .missingTCKDirectory:
-                return "Unable to locate fyre-tck directory; set FYRE_TCK_DIR or place ../fyre-tck next to fyre-swiftui."
+            case .noFixtures(let path):
+                "There is no copy of fyre-tck in \(path). Correct FYRE_TCK_DIR, or run ./scripts/tck.sh sync."
             case .invalidFixtureJSON(let path):
-                return "Invalid JSON fixture at \(path)"
+                "Invalid JSON fixture at \(path)"
             }
         }
     }
@@ -89,7 +99,7 @@ struct FyreTCKTests {
     func wireConformanceAllFixtures() throws {
         #expect(FyreWireCodec.craneMockVersion == "0.3.0")
 
-        let tckDir = try Self.resolveTCKDirectory()
+        let tckDir = try Self.tckDirectory()
         let wireDir = tckDir.appendingPathComponent("fixtures/wire", isDirectory: true)
         let manifest = try Self.loadJSONObject(wireDir.appendingPathComponent("manifest.json"))
 
@@ -306,7 +316,7 @@ struct FyreTCKTests {
     @Test("All 7 store/sequence_and_atomicity.json conformance vectors pass")
     @MainActor
     func storeSequenceAndAtomicityConformance() async throws {
-        let tckDir = try Self.resolveTCKDirectory()
+        let tckDir = try Self.tckDirectory()
         let fixture = try Self.loadJSONObject(
             tckDir.appendingPathComponent("fixtures/store/sequence_and_atomicity.json")
         )
@@ -510,7 +520,7 @@ struct FyreTCKTests {
 
     @Test("All 26 URL vectors across 6 contexts and all 14 font extension vectors conform 100%")
     func securityURLAndFontExtensionConformance() throws {
-        let tckDir = try Self.resolveTCKDirectory()
+        let tckDir = try Self.tckDirectory()
         let fixture = try Self.loadJSONObject(
             tckDir.appendingPathComponent("fixtures/security/url_and_injection.json")
         )
@@ -568,7 +578,7 @@ struct FyreTCKTests {
     @Test("All 7 canonical capabilities match fixtures/capabilities/schemas.json strictly")
     @MainActor
     func capabilitiesSchemaConformance() async throws {
-        let tckDir = try Self.resolveTCKDirectory()
+        let tckDir = try Self.tckDirectory()
         let fixture = try Self.loadJSONObject(
             tckDir.appendingPathComponent("fixtures/capabilities/schemas.json")
         )
@@ -730,7 +740,7 @@ struct FyreTCKTests {
         #expect(reg.hasView(for: "Link") == true)
         #expect(reg.hasView(for: "Title") == true)
 
-        let tckDir = try Self.resolveTCKDirectory()
+        let tckDir = try Self.tckDirectory()
         let fixture = try Self.loadJSONObject(
             tckDir.appendingPathComponent("fixtures/vss/vss_conformance.json")
         )
