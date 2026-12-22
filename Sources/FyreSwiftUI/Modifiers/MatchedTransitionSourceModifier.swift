@@ -72,3 +72,11 @@ private struct MatchedTransitionSourceBody<Content: View>: View {
         }
     }
 }
+
+#if os(iOS)
+/// A toolbar item with its glass background is the source, not only what it shows.
+@available(iOS 26.0, *)
+extension MatchedTransitionSourceModifier: FyreElementModifier {
+    static var tagNames: [String] { ["ToolbarItem", "ToolbarItemGroup"] }
+}
+#endif
