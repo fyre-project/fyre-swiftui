@@ -222,7 +222,7 @@ public struct FyreView: View {
         #if os(iOS) || os(visionOS)
         .modifier(FyreFallbackEditModeModifier())
         #endif
-        .modifier(FyreVoiceOverFocusSyncModifier(session: session, isContentVisible: isContentVisible))
+        .modifier(FyreVoiceOverFocusModifier(session: session))
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { newSize in
@@ -509,12 +509,13 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
     }
 }
 
-/// Bridges DOM focus (`session.store.focusedNodeID`) bidirectionally with SwiftUI's
-/// `@AccessibilityFocusState` from frame 1 without flipping view-tree structural identity.
+/// Moves VoiceOver to the element that has the focus of the page.
+///
+/// The page does not hear where VoiceOver goes. In a browser that is no focus either, and a text field would lose the
+/// keyboard.
 @MainActor
-private struct FyreVoiceOverFocusSyncModifier: ViewModifier {
+private struct FyreVoiceOverFocusModifier: ViewModifier {
     let session: FyreTabSession
-    let isContentVisible: Bool
 
     @AccessibilityFocusState private var accessibilityFocusedNodeID: FyreNodeID?
 
@@ -527,31 +528,8 @@ private struct FyreVoiceOverFocusSyncModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.fyreAccessibilityFocus, $accessibilityFocusedNodeID)
-            .onAppear {
-                if !hasModalOverlay, accessibilityFocusedNodeID != session.store.focusedNodeID {
-                    accessibilityFocusedNodeID = session.store.focusedNodeID
-                }
-            }
-            .onChange(of: session.store.focusedNodeID) { _, newFocus in
-                guard !hasModalOverlay else { return }
-                if accessibilityFocusedNodeID != newFocus {
-                    accessibilityFocusedNodeID = newFocus
-                }
-            }
-            .onChange(of: accessibilityFocusedNodeID) { _, newA11yFocus in
-                guard isContentVisible, !hasModalOverlay else { return }
-                if newA11yFocus != session.pendingFocusNodeID && newA11yFocus != session.store.focusedNodeID {
-                    session.setFocus(newA11yFocus)
-                }
-            }
-            .onChange(of: hasModalOverlay) { _, modalActive in
-                if modalActive {
-                    if accessibilityFocusedNodeID != nil {
-                        accessibilityFocusedNodeID = nil
-                    }
-                } else if accessibilityFocusedNodeID != session.store.focusedNodeID {
-                    accessibilityFocusedNodeID = session.store.focusedNodeID
-                }
+            .onChange(of: hasModalOverlay ? nil : session.store.focusedNodeID, initial: true) { _, newFocus in
+                accessibilityFocusedNodeID = newFocus
             }
     }
 }

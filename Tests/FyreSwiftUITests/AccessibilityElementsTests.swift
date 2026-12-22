@@ -62,6 +62,49 @@ struct AccessibilityElementsTests {
         await page.close()
     }
 
+    @Test("VoiceOver finds every element where it is, also in front of a background")
+    func places() async throws {
+        let page = try await Page("""
+        <VStack>
+            <HStack>
+                <Menu style="fixedSize()"><Text template="label">More</Text><Button>Share</Button></Menu>
+                <Spacer />
+            </HStack>
+            <HStack style="background(.red)">
+                <TextField value="Ada" style="frame(width: 80).padding(8).background(.blue)" /><Spacer />
+            </HStack>
+            <HStack style="border(.red)">
+                <Picker selection="a" style="fixedSize().padding(8).background(.blue)">
+                    <Text template="label">Pick</Text><Text tag="a">Apple</Text>
+                </Picker>
+                <Spacer />
+            </HStack>
+            <HStack style="overlay(.red.opacity(0.1))"><Button>Buy</Button><Spacer /></HStack>
+            <HStack style="padding(8).background(.red, in: .capsule)"><Text>Price</Text><Spacer /></HStack>
+        </VStack>
+        """)
+        await page.expect(SwiftUI.VStack {
+            SwiftUI.HStack {
+                SwiftUI.Menu("More") { SwiftUI.Button("Share") {} }.fixedSize()
+                SwiftUI.Spacer()
+            }
+            SwiftUI.HStack {
+                SwiftUI.TextField("", text: .constant("Ada")).frame(width: 80).padding(8).background(.blue)
+                SwiftUI.Spacer()
+            }
+            .background(.red)
+            SwiftUI.HStack {
+                SwiftUI.Picker("Pick", selection: .constant("a")) { SwiftUI.Text("Apple").tag("a") }
+                    .fixedSize().padding(8).background(.blue)
+                SwiftUI.Spacer()
+            }
+            .border(.red)
+            SwiftUI.HStack { SwiftUI.Button("Buy") {}; SwiftUI.Spacer() }.overlay(.red.opacity(0.1))
+            SwiftUI.HStack { SwiftUI.Text("Price"); SwiftUI.Spacer() }.padding(8).background(.red, in: .capsule)
+        }, atSamePlaces: true)
+        await page.close()
+    }
+
     @Test("aria-disabled disables an element and everything inside it")
     func disabled() async throws {
         let page = try await Page("""
@@ -341,34 +384,49 @@ private final class Page<Root: View> {
     var elements: [AccessibilityElement] { window.accessibilityElements.flatMap(\.all) }
 
     /// Expects that VoiceOver finds the same in the page as in `view`.
-    func expect(_ view: some View, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await compare(HostedWindow(view, size: Self.size), sourceLocation, \.accessibilityElements, \.accessibilityElements)
+    func expect(
+        _ view: some View,
+        atSamePlaces: Bool = false,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        // A page fills its window.
+        let other = HostedWindow(view.frame(maxWidth: .infinity, maxHeight: .infinity), size: Self.size)
+        await expect(
+            { window.accessibilityElements },
+            toBe: { other.accessibilityElements },
+            atSamePlaces: atSamePlaces,
+            sourceLocation: sourceLocation
+        )
+        other.close()
     }
 
     /// Expects that VoiceOver finds the same in the toolbar of the page as in that of `view`.
     func expectToolbar(_ view: some View, sourceLocation: SourceLocation = #_sourceLocation) async {
-        await compare(
-            HostedWindow(view, size: Self.size),
-            sourceLocation,
-            \.toolbarAccessibilityElements,
-            \.toolbarAccessibilityElements
+        let other = HostedWindow(view, size: Self.size)
+        await expect(
+            { window.toolbarAccessibilityElements },
+            toBe: { other.toolbarAccessibilityElements },
+            atSamePlaces: false,
+            sourceLocation: sourceLocation
         )
+        other.close()
     }
 
-    private func compare<V: View>(
-        _ other: HostedWindow<V>,
-        _ sourceLocation: SourceLocation,
-        _ read: (HostedWindow<Root>) -> [AccessibilityElement],
-        _ readOther: (HostedWindow<V>) -> [AccessibilityElement]
+    private func expect(
+        _ read: () -> [AccessibilityElement],
+        toBe readExpected: () -> [AccessibilityElement],
+        atSamePlaces: Bool,
+        sourceLocation: SourceLocation
     ) async {
         let isSame = await waitUntil(timeout: .seconds(5)) {
-            let expected = readOther(other)
-            return !expected.isEmpty && read(self.window) == expected
+            let (page, expected) = (read(), readExpected())
+            guard !expected.isEmpty, page == expected else { return false }
+            return !atSamePlaces
+                || zip(page.flatMap(\.all), expected.flatMap(\.all)).allSatisfy { $0.isAtPlace(of: $1) }
         }
-        let actual = read(window).map(\.description).joined(separator: "\n")
-        let expected = readOther(other).map(\.description).joined(separator: "\n")
-        #expect(isSame, "The page has\n\(actual)\nSwiftUI has\n\(expected)", sourceLocation: sourceLocation)
-        other.close()
+        let page = read().map(\.description).joined(separator: "\n")
+        let expected = readExpected().map(\.description).joined(separator: "\n")
+        #expect(isSame, "The page has\n\(page)\nSwiftUI has\n\(expected)", sourceLocation: sourceLocation)
     }
 
     func node(id: String) -> FyreNode { nodes.first { $0.explicitID == id }! }

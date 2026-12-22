@@ -480,12 +480,6 @@ struct FyreNavigationModalContentView: View {
                 modalAccessibilityFocus = newFocus
             }
         }
-        .onChange(of: modalAccessibilityFocus) { _, newFocus in
-            guard isTop, let activeSession, activeSession.activeDialog == nil else { return }
-            if newFocus != activeSession.pendingFocusNodeID && newFocus != activeSession.store.focusedNodeID {
-                activeSession.setFocus(newFocus)
-            }
-        }
         .onDisappear {
             activeSession?.noteModalUnmounted(entryID: entry.id)
         }
