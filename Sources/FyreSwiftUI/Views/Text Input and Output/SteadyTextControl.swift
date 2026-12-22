@@ -7,7 +7,8 @@ import SwiftUI
 
 /// Updates a text control only when it has something else to show, because an update can disturb typing.
 /// SwiftUI writes the text of an editor again, which ends the composition of an input method.
-/// On iOS, SwiftUI also ignores a key that UIKit handles while a field updates, and then takes the letter back.
+/// On iOS, SwiftUI also ignores a key that UIKit handles while a field updates, and then takes the letter back
+/// (FB26086693).
 struct SteadyTextControl<Control: View, Value: Equatable>: View, @MainActor Equatable {
     let text: Value
     let instanceID: UInt64
