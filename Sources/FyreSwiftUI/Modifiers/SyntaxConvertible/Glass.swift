@@ -92,6 +92,8 @@ extension GlassEffectTransition: SyntaxConvertible {
 
         switch name {
         case "identity": self = .identity
+        case "materialize": self = .materialize
+        case "matchedGeometry": self = .matchedGeometry
         default: return nil
         }
     }

@@ -218,6 +218,7 @@ public struct FyreView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .fyreSessionEnvironment(session, namespace: fyreNamespace)
+        .environment(\.navigationTransitionNamespace, fyreNamespace)
         #if os(iOS)
         .modifier(FyreFallbackEditModeModifier())
         #endif

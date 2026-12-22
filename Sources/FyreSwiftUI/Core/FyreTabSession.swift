@@ -226,9 +226,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var awaitingResyncReset: Bool = false
 
-    /// Watchdog delay before flagging a SwiftUI sheet or pop transition that never materialized.
+    /// Watchdog delay before flagging a SwiftUI sheet or pop transition that never materialized. A page that zooms
+    /// back takes almost a second.
     @ObservationIgnored
-    public var presentationWatchdogDelay: Duration = .milliseconds(750)
+    public var presentationWatchdogDelay: Duration = .seconds(5)
 
     /// Brief delay after dismissing an alert before promoting the next queued dialog
     /// so SwiftUI alert dismissal callbacks settle cleanly.
