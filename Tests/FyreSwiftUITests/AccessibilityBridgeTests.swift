@@ -74,6 +74,20 @@ struct AccessibilityBridgeTests {
         #expect(region.childBehavior == .contain)
     }
 
+    @Test("A percentage stays between 0 and 100", arguments: [
+        ("1e300", "100%"), ("150", "100%"), ("49.6", "50%"), ("-5", "0%"), ("-1e300", "0%"),
+        // These are no numbers in a range, so they are read as they are.
+        ("infinity", "infinity"), ("-infinity", "-infinity"), ("nan", "nan"),
+    ])
+    func percentageStaysInRange(valueNow: String, expected: String) {
+        let spec = FyreAccessibilitySpec.parse(from: [
+            "aria-valuenow": valueNow,
+            "aria-valuemin": "0",
+            "aria-valuemax": "100",
+        ])
+        #expect(spec.resolvedValue == expected)
+    }
+
     @Test("FyreNode separately tracks accessibilitySpec and flattens liveRegionAnnouncementText skipping aria-hidden")
     @MainActor
     func nodeTracksAccessibilitySpecAndLiveRegionText() {

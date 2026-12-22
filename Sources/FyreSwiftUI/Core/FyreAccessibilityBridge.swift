@@ -249,8 +249,8 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
                maxVal > minVal
             {
                 if minVal == 0 && maxVal == 100 {
-                    let pct = Int(((now - minVal) / (maxVal - minVal) * 100.0).rounded())
-                    components.append("\(pct)%")
+                    let percent = min(max(now, minVal), maxVal).rounded()
+                    components.append("\(Int(percent))%")
                 } else {
                     components.append("\(valueNow) of \(maxRaw)")
                 }
