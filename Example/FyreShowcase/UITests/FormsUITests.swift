@@ -33,13 +33,6 @@ final class FormsUITests: ShowcaseUITestCase {
         let field = app.textFields.firstMatch
         focusAtEnd(field)
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
-
-        // A plain SwiftUI text field in the same app takes both.
-        guard field.wait(for: \.text, toEqual: "Fyre Swift", timeout: timeout) else {
-            XCTAssertEqual(field.text, "Fyre SwiftU")
-            XCTExpectFailure("The second of two Backspaces at once is often lost (#83)")
-            return XCTFail("The field shows \(field.text ?? "nothing")")
-        }
         expectField(field, and: "Display Name", toShow: "Fyre Swift", in: app)
     }
 
@@ -54,6 +47,15 @@ final class FormsUITests: ShowcaseUITestCase {
         expect(field, \.text, String(repeating: "•", count: 6))
         scroll(.down, to: value(nextTo: "Passphrase", in: app), in: app)
         expect(value(nextTo: "Passphrase", in: app), \.label, "6 chars")
+    }
+
+    func testBackspacesAtOnceInTheSecureField() {
+        let app = open("/forms")
+        let field = app.secureTextFields.firstMatch
+        focusAtEnd(field)
+        type("abcdef", into: field)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
+        expect(field, \.text, "•")
     }
 
     func testToggle() {

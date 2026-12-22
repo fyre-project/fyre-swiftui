@@ -66,12 +66,19 @@ struct SecureField: View {
     }
 
     var body: some View {
-        SwiftUI.SecureField(
-            text: textBinding,
-            prompt: prompt.map(SwiftUI.Text.init)
+        SteadyTextControl(
+            text: textBinding.wrappedValue,
+            instanceID: node.instanceID,
+            isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
         ) {
-            node.childrenViews()
+            SwiftUI.SecureField(
+                text: textBinding,
+                prompt: prompt.map(SwiftUI.Text.init)
+            ) {
+                node.childrenViews()
+            }
         }
+        .equatable()
         .focused($isFocused)
         .onAppear {
             if !draftState.hasLocalDraft || !isFocused {

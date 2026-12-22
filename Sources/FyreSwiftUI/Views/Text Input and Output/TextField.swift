@@ -71,7 +71,7 @@ struct TextField: View {
     }
 
     var body: some View {
-        field
+        steadyField
             .focused($isFocused)
             .onAppear {
                 if !draftState.hasLocalDraft || !isFocused {
@@ -143,6 +143,17 @@ struct TextField: View {
                     isFocused = shouldFocus
                 }
             }
+    }
+
+    private var steadyField: some View {
+        SteadyTextControl(
+            text: textBinding.wrappedValue,
+            instanceID: node.instanceID,
+            isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        ) {
+            field
+        }
+        .equatable()
     }
 
     @ViewBuilder
