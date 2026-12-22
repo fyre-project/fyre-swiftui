@@ -422,9 +422,9 @@ struct ControlsTextMediaViewsTests {
             attributes: ["src": dataURL.absoluteString, "html": "data:text/html;base64,PGI+"]
         )
         #expect(AsyncImage.resolveURL(for: dataNode, baseURL: baseURL) == .valid(dataURL))
-        #expect(dataNode.safeImageURL(for: "src") == dataURL)
-        #expect(dataNode.safeImageURL(for: "html") == nil)
-        #expect(dataNode.safeLinkURL(for: "src") == nil)
+        #expect(dataNode.safeURL(for: "src", context: .image) == dataURL)
+        #expect(dataNode.safeURL(for: "html", context: .image) == nil)
+        #expect(dataNode.safeURL(for: "src", context: .link) == nil)
     }
 
     @Test("Picker recursively unwraps untagged Group and preserves Section structure")
@@ -455,8 +455,8 @@ struct ControlsTextMediaViewsTests {
 
     @Test("ShareLink handles uppercase URL schemes and subset preview matching with extra unused previews")
     func shareLinkUppercaseSchemeAndSubsetPreviews() {
-        #expect(ShareLink.parsedShareURL(from: "HTTPS://fyre.dev/docs")?.absoluteString == "HTTPS://fyre.dev/docs")
-        #expect(ShareLink.parsedShareURL(from: "HTTP://") == nil)
+        #expect(ShareLink.shareURL(from: "HTTPS://fyre.dev/docs", page: nil)?.absoluteString == "https://fyre.dev/docs")
+        #expect(ShareLink.shareURL(from: "HTTP://", page: nil) == nil)
 
         let previewImage = FyreNode(
             id: 90_801,

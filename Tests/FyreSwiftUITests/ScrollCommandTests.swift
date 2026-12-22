@@ -370,6 +370,7 @@ private final class ScrollPage {
         commands: ((String) -> FyreNodeID) -> [RenderOp] = { _ in [] }
     ) async throws {
         engine = FyreEngine(host: host)
+        engine.additionalSites = ["https://fyre.local"]
         session = try await engine.openTab()
         // With Reduce Motion on this Mac, no scroll would be animated.
         engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "15.0", reducedMotion: false))

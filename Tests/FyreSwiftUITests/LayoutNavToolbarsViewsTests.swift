@@ -537,7 +537,7 @@ struct LayoutNavToolbarsViewsTests {
 
     // MARK: - 6. NavigationLink, NavigationStack & NavigationSplitView
 
-    @Test("NavigationLink.resolveURL trims whitespace, uses modal base URL, and ignores comments when choosing label vs title")
+    @Test("The address of a NavigationLink trims whitespace, uses modal base URL, and ignores comments when choosing label vs title")
     func navigationLinkURLAndLabelResolution() throws {
         let coordinator = NavigationCoordinator()
         let rootURL = try #require(URL(string: "https://fyre.local/app/home"))
@@ -549,22 +549,24 @@ struct LayoutNavToolbarsViewsTests {
             FyreNavigationEvent(tabID: 1, kind: .committed, url: rootURL, entryIndex: 0, entryKey: "root"),
             currentRoot: nil
         )
-        #expect(NavigationLink.activeBaseURL(for: coordinator) == rootURL)
+        #expect(coordinator.activeURL == rootURL)
 
         coordinator.handleNavigationEvent(
             FyreNavigationEvent(tabID: 1, kind: .committed, url: pushedURL, entryIndex: 1, entryKey: "push1", presentationHint: .push),
             currentRoot: nil
         )
-        #expect(NavigationLink.activeBaseURL(for: coordinator) == pushedURL)
+        #expect(coordinator.activeURL == pushedURL)
 
         coordinator.handleNavigationEvent(
             FyreNavigationEvent(tabID: 1, kind: .committed, url: sheetURL, entryIndex: 2, entryKey: "sheet1", presentationHint: .sheet),
             currentRoot: nil
         )
-        #expect(NavigationLink.activeBaseURL(for: coordinator) == sheetURL)
+        #expect(coordinator.activeURL == sheetURL)
 
         // Relative URL from sheet resolves against sheetURL and trims surrounding whitespace.
-        let resolvedFromSheet = NavigationLink.resolveURL("  step2?tab=info \n", baseURL: NavigationLink.activeBaseURL(for: coordinator))
+        let resolvedFromSheet = FyreNode.sanitizedURL(
+            from: "  step2?tab=info \n", relativeTo: coordinator.activeURL, context: .navigation
+        )
         #expect(resolvedFromSheet?.absoluteString == "https://fyre.local/modal/step2?tab=info")
 
         // Full-screen cover takes highest precedence over sheet.
@@ -572,12 +574,14 @@ struct LayoutNavToolbarsViewsTests {
             FyreNavigationEvent(tabID: 1, kind: .committed, url: coverURL, entryIndex: 3, entryKey: "cover1", presentationHint: .fullScreenCover),
             currentRoot: nil
         )
-        #expect(NavigationLink.activeBaseURL(for: coordinator) == coverURL)
-        let resolvedFromCover = NavigationLink.resolveURL("  finish ", baseURL: NavigationLink.activeBaseURL(for: coordinator))
+        #expect(coordinator.activeURL == coverURL)
+        let resolvedFromCover = FyreNode.sanitizedURL(
+            from: "  finish ", relativeTo: coordinator.activeURL, context: .navigation
+        )
         #expect(resolvedFromCover?.absoluteString == "https://fyre.local/cover/finish")
 
         // Whitespace-only destination returns nil.
-        #expect(NavigationLink.resolveURL("   \n\t  ", baseURL: coverURL) == nil)
+        #expect(FyreNode.sanitizedURL(from: "   \n\t  ", relativeTo: coverURL, context: .navigation) == nil)
 
         // Comment and whitespace-only text children do NOT hide title="..." fallback.
         let linkNode = FyreNode(

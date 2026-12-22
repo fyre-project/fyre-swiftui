@@ -290,10 +290,11 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 `FyreSwiftUI` degrades gracefully on malformed VML rather than crashing the host app, emitting structured diagnostics (`FyreDiagnostics.emit(...)`) with stable error codes:
 - `FYRE-TAG-001` / `FYRE-TAG-002`: Unregistered tag / casing mismatch suggestion.
 - `FYRE-MOD-001`..`004`: Unknown modifier, invalid argument, context ordering violation, or syntax/budget error.
-- `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds).
+- `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds), or an address that is not allowed.
 - `FYRE-VIEW-001`: Throwing view builder isolated with children fallback.
 - `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization / input from a stale node, or from an offline, loading or error screen.
 - `FYRE-CALL-001`: Refused a call from a page, because it needs a tap or the site is not one of the app's own.
 - `FYRE-NAV-003`: Navigation route failure surfaced via a non-blocking banner with Retry/Dismiss. Also a deep link or saved session that was refused, without a banner.
+- `FYRE-NAV-004`: A page wanted to leave the app without a tap, or the app has named a site that cannot be its own.
 
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
