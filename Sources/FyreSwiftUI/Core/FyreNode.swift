@@ -208,7 +208,7 @@ public final class FyreNode: Identifiable {
     private var viewState: FyreViewState
 
     @ObservationIgnored
-    private let depth: Int
+    private var depth: Int
 
     /// What the view of this element has to keep when its style or its ARIA attributes change.
     ///
@@ -361,6 +361,17 @@ public final class FyreNode: Identifiable {
         for child in self.rawChildren {
             child.parent = self
         }
+        addViewStateToAncestors()
+    }
+
+    /// Puts this element under another one, which does not hear about it.
+    func move(to newParent: FyreNode?) {
+        parent = newParent
+        depth = (newParent?.depth ?? 0) + 1
+        addViewStateToAncestors()
+    }
+
+    private func addViewStateToAncestors() {
         var ancestor = parent
         while let current = ancestor, !current.viewState.isSuperset(of: viewState) {
             current.viewState.formUnion(viewState)

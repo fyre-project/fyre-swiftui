@@ -421,7 +421,6 @@ public final class FyreNodeStore {
             }
 
             let newRoot = makeTree(from: rootSubtree, keeping: previous)
-            newRoot.parent = nil
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
             registerSubtree(newRoot, serverSyncRevision: resetSyncRev)
             if root !== newRoot {
@@ -590,18 +589,19 @@ public final class FyreNodeStore {
     /// Builds the tree of a full copy. An element that the page still has keeps its node,
     /// and with it its view, its focus and the numbers of its edits.
     private func makeTree(from copy: FyreSubtreeNode, keeping previous: [FyreNodeID: FyreNode]) -> FyreNode {
-        func makeNode(_ copy: FyreSubtreeNode) -> FyreNode {
+        func makeNode(_ copy: FyreSubtreeNode, parent: FyreNode?) -> FyreNode {
             guard let node = previous[copy.id], node.kind == copy.kind, node.tagName == copy.tagName else {
-                return FyreNode(withoutChildren: copy)
+                return FyreNode(withoutChildren: copy, parent: parent)
             }
+            node.move(to: parent)
             update(node, from: copy)
             return node
         }
 
-        let newRoot = makeNode(copy)
+        let newRoot = makeNode(copy, parent: nil)
         var stack = [(node: newRoot, copies: copy.children)]
         while let (node, copies) = stack.popLast() {
-            let children = copies.map(makeNode)
+            let children = copies.map { makeNode($0, parent: node) }
             if !node.rawChildren.elementsEqual(children, by: ===) {
                 node.children = children
             }
