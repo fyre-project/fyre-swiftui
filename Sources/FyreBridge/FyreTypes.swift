@@ -93,7 +93,7 @@ public struct FyreSubtreeNode: Sendable, Equatable {
     public let controlState: FyreControlState
     public let interactionStates: FyreInteractionStates
     /// Pre-split, `var()`/`attr()`-resolved VSS modifier statements emitted by the engine
-    /// (VSS 1.0 §12.1), or `nil` when styles were not pre-resolved by the engine.
+    /// (VSS §12.1), or `nil` when styles were not pre-resolved by the engine.
     public let resolvedStyleStatements: [String]?
     private let childrenBox: ChildrenBox?
 
@@ -172,9 +172,52 @@ public enum FyreScrollAnchor: String, Sendable, Equatable, Hashable {
     case nearest
 }
 
+/// A page as the engine sends it.
+public struct FyreDocument: Sendable, Equatable {
+    /// A screen from the `<head>` that is shown while the page itself cannot be.
+    public struct LifecycleTemplate: Sendable, Equatable {
+        public let kind: FyreLifecycleTemplateKind
+        public let presentation: FyreLifecyclePresentation
+        /// Every element in it has its finished styles, so it needs no stylesheet.
+        public let root: FyreSubtreeNode
+
+        public init(
+            kind: FyreLifecycleTemplateKind,
+            presentation: FyreLifecyclePresentation = .automatic,
+            root: FyreSubtreeNode
+        ) {
+            self.kind = kind
+            self.presentation = presentation
+            self.root = root
+        }
+    }
+
+    /// The address of the page. ``lifecycleTemplates`` belong to its site.
+    public let url: URL
+    public let title: String?
+    /// Whether the screens that were saved for this site before go away.
+    public let clearsSavedTemplates: Bool
+    public let lifecycleTemplates: [LifecycleTemplate]
+    public let root: FyreSubtreeNode
+
+    public init(
+        url: URL,
+        title: String? = nil,
+        clearsSavedTemplates: Bool = false,
+        lifecycleTemplates: [LifecycleTemplate] = [],
+        root: FyreSubtreeNode
+    ) {
+        self.url = url
+        self.title = title
+        self.clearsSavedTemplates = clearsSavedTemplates
+        self.lifecycleTemplates = lifecycleTemplates
+        self.root = root
+    }
+}
+
 /// Atomic mutation operation applied to a tab's rendered document tree.
 public enum RenderOp: Sendable, Equatable {
-    case resetDocument(root: FyreSubtreeNode)
+    case resetDocument(FyreDocument)
     case insertSubtree(parentID: FyreNodeID, previousSiblingID: FyreNodeID?, node: FyreSubtreeNode)
     case removeNode(nodeID: FyreNodeID)
     case setAttribute(nodeID: FyreNodeID, name: String, value: String)
@@ -185,10 +228,15 @@ public enum RenderOp: Sendable, Equatable {
     case setInteractionStates(nodeID: FyreNodeID, states: FyreInteractionStates)
     case scrollTo(nodeID: FyreNodeID, x: Double, y: Double, animated: Bool = false)
     case scrollIntoView(nodeID: FyreNodeID, anchor: FyreScrollAnchor = .center, animated: Bool = false)
-    /// Sets pre-split, `var()`/`attr()`-resolved VSS modifier statements on `nodeID` (VSS 1.0 §12.1).
+    /// Sets pre-split, `var()`/`attr()`-resolved VSS modifier statements on `nodeID` (VSS §12.1).
     case setResolvedStyles(nodeID: FyreNodeID, statements: [String]?)
     /// Sets resolved VSS modifier statements on `nodeID` by indexing into ``RenderCommit/styleTable``.
     case setInternedStyles(nodeID: FyreNodeID, indices: [Int])
+
+    /// Replaces the page with elements that have no address, as in a test.
+    public static func resetDocument(root: FyreSubtreeNode) -> RenderOp {
+        .resetDocument(FyreDocument(url: URL(string: "about:blank")!, root: root))
+    }
 }
 
 /// Ordered, atomic batch of ``RenderOp`` mutations emitted for a tab.
@@ -196,6 +244,8 @@ public struct RenderCommit: Sendable, Equatable {
     public let tabID: FyreTabID
     public let sequence: UInt64
     public let timestampNanoseconds: UInt64
+    /// The animation in which the whole commit runs, written as in a style, such as `.bouncy`.
+    public let animation: String?
     public let ops: [RenderOp]
     /// Optional interned VSS modifier statement table referenced by ``RenderOp/setInternedStyles(nodeID:indices:)``.
     public let styleTable: [String]
@@ -204,12 +254,14 @@ public struct RenderCommit: Sendable, Equatable {
         tabID: FyreTabID,
         sequence: UInt64,
         timestampNanoseconds: UInt64 = DispatchTime.now().uptimeNanoseconds,
+        animation: String? = nil,
         ops: [RenderOp],
         styleTable: [String] = []
     ) {
         self.tabID = tabID
         self.sequence = sequence
         self.timestampNanoseconds = timestampNanoseconds
+        self.animation = animation
         self.ops = ops
         self.styleTable = styleTable
     }
@@ -272,11 +324,14 @@ public enum FyreDialogKind: Sendable, Equatable {
 public struct FyreDialogRequest: Sendable, Identifiable, Equatable {
     public let id: UInt64
     public let tabID: FyreTabID
+    /// The site that asks, such as `https://app.example`, or `null` for a page without one.
+    public let origin: String
     public let kind: FyreDialogKind
 
-    public init(id: UInt64, tabID: FyreTabID, kind: FyreDialogKind) {
+    public init(id: UInt64, tabID: FyreTabID, origin: String = "null", kind: FyreDialogKind) {
         self.id = id
         self.tabID = tabID
+        self.origin = origin
         self.kind = kind
     }
 }
@@ -285,6 +340,108 @@ public struct FyreDialogRequest: Sendable, Identifiable, Equatable {
 public enum FyreDialogResponse: Sendable, Equatable {
     case accepted(text: String?)
     case dismissed
+}
+
+/// An address that a page wants to open outside of its tab.
+public struct FyreOpenURLRequest: Sendable, Equatable {
+    public enum Target: UInt8, Sendable, Equatable {
+        case browser
+        case newWindow
+    }
+
+    public let tabID: FyreTabID
+    public let url: URL
+    public let target: Target
+    /// Whether the user has just tapped or pressed a key.
+    public let hasUserActivation: Bool
+
+    public init(tabID: FyreTabID, url: URL, target: Target, hasUserActivation: Bool) {
+        self.tabID = tabID
+        self.url = url
+        self.target = target
+        self.hasUserActivation = hasUserActivation
+    }
+}
+
+/// A call from a page to a native function or a capability of the app. Every call gets one ``FyreCallResponse``.
+public struct FyreCall: Sendable, Identifiable, Equatable {
+    public let id: UInt64
+    public let tabID: FyreTabID
+    /// The element whose method was called, or `0`.
+    public let nodeID: FyreNodeID
+    /// The site that calls, such as `https://app.example`, or `null` for a page without one.
+    public let origin: String
+    /// The address of the page.
+    public let url: URL
+    /// Whether the user has just tapped or pressed a key.
+    public let hasUserActivation: Bool
+    /// The name of the native function, or the ID of the capability.
+    public let target: String
+    /// The method of the capability. Empty for a native function.
+    public let method: String
+    /// `null` if the page passes nothing.
+    public let argumentJSON: String
+
+    public init(
+        id: UInt64,
+        tabID: FyreTabID,
+        nodeID: FyreNodeID = 0,
+        origin: String,
+        url: URL,
+        hasUserActivation: Bool = false,
+        target: String,
+        method: String = "",
+        argumentJSON: String = "null"
+    ) {
+        self.id = id
+        self.tabID = tabID
+        self.nodeID = nodeID
+        self.origin = origin
+        self.url = url
+        self.hasUserActivation = hasUserActivation
+        self.target = target
+        self.method = method
+        self.argumentJSON = argumentJSON
+    }
+}
+
+/// Why a ``FyreCall`` failed. The page gets it as a `DOMException`.
+public struct FyreCallError: Error, Sendable, Equatable {
+    public enum Name: String, Sendable, Equatable, CaseIterable {
+        /// Nothing is registered under this name, or the capability has no such method.
+        case notFound = "NotFoundError"
+        /// The page may not make this call, or the user or the system has refused.
+        case notAllowed = "NotAllowedError"
+        /// The argument is not what the call expects.
+        case data = "DataError"
+        /// The device has no such hardware, or it gives no value right now.
+        case notReadable = "NotReadableError"
+        /// The native code failed.
+        case operation = "OperationError"
+    }
+
+    public let name: Name
+    public let message: String
+
+    public init(_ name: Name, _ message: String) {
+        self.name = name
+        self.message = message
+    }
+}
+
+/// The answer to a ``FyreCall``.
+public enum FyreCallResponse: Sendable, Equatable {
+    case value(json: String)
+    case error(FyreCallError)
+    /// The page gets an `ArrayBuffer`.
+    case bytes(Data)
+}
+
+/// How long the engine wants to know where the elements of a tab are.
+public enum FyreMeasurementMode: UInt8, Sendable, Equatable {
+    case stop
+    case once
+    case untilStopped
 }
 
 /// Severity level for console messages emitted by a ``FyreEngineHost``.
@@ -320,39 +477,23 @@ public enum FyreIMEPhase: String, Sendable, Equatable {
 }
 
 /// Strictly unidirectional user interaction event dispatched from the UI layer to a ``FyreEngineHost``
-/// (`FYRE_WIRE_V1` `InputEvent` tags `0..6` only).
+/// (`InputEvent` tags `0..6` on the wire).
 public enum FyreInputEvent: Sendable, Equatable {
     case activate(nodeID: FyreNodeID)
-    case editControl(nodeID: FyreNodeID, state: FyreControlState, editRevision: UInt64 = 0)
+    /// `isFinal` says that the user is done with this change, for example by leaving the text field.
+    case editControl(nodeID: FyreNodeID, state: FyreControlState, editRevision: UInt64 = 0, isFinal: Bool = false)
     case key(nodeID: FyreNodeID?, key: String, code: String, isDown: Bool, modifiers: FyreKeyModifiers)
     case ime(nodeID: FyreNodeID, phase: FyreIMEPhase, text: String)
     case focus(nodeID: FyreNodeID?)
     case hover(nodeID: FyreNodeID, isHovering: Bool)
-    case customEvent(nodeID: FyreNodeID, name: String, detailJSON: String?)
+    /// `isFromUser` says that a tap, a gesture or a key has just caused it.
+    case customEvent(nodeID: FyreNodeID, name: String, detailJSON: String?, isFromUser: Bool = false)
 }
 
 /// Preferred appearance color scheme reported to the engine.
 public enum FyreColorScheme: String, Sendable, Equatable {
     case light
     case dark
-    case system
-}
-
-/// System and accessibility preferences synchronized with the engine.
-public struct FyreUserPreferences: Sendable, Equatable {
-    public var colorScheme: FyreColorScheme
-    public var reducedMotion: Bool
-    public var highContrast: Bool
-
-    public init(
-        colorScheme: FyreColorScheme = .system,
-        reducedMotion: Bool = false,
-        highContrast: Bool = false
-    ) {
-        self.colorScheme = colorScheme
-        self.reducedMotion = reducedMotion
-        self.highContrast = highContrast
-    }
 }
 
 /// Viewport dimensions and display characteristics for a tab.
@@ -376,7 +517,7 @@ public struct FyreViewportMetrics: Sendable, Equatable {
 }
 
 /// Physical TRBL CSS Environment Variables Level 1 insets exposed to layout and stylesheets
-/// (`FYRE_WIRE_V1` `CSSEnv` order: top, right, bottom, left, keyboard_height).
+/// (order on the wire: top, right, bottom, left, keyboard_height).
 public struct FyreCSSEnv: Sendable, Equatable {
     public var safeAreaTop: Double
     public var safeAreaRight: Double
@@ -578,6 +719,8 @@ public struct FyreFontFaceDescriptor: Sendable, Equatable, Hashable {
 /// the renderer registers those bytes immediately; when ``data`` is `nil`, the renderer fetches
 /// ``descriptor/sourceURL`` via its configured ``FyreFontResourceFetcher``.
 public struct FyreFontFacePayload: Sendable, Equatable {
+    /// The tab whose page declares the font.
+    public let tabID: FyreTabID
     /// Originating `<FontFace>` element node ID (`0` for CSS `@font-face` rules).
     public let nodeID: FyreNodeID
     public let descriptor: FyreFontFaceDescriptor
@@ -585,11 +728,13 @@ public struct FyreFontFacePayload: Sendable, Equatable {
     public let fileExtension: String?
 
     public init(
+        tabID: FyreTabID,
         nodeID: FyreNodeID = 0,
         descriptor: FyreFontFaceDescriptor,
         data: Data? = nil,
         fileExtension: String? = nil
     ) {
+        self.tabID = tabID
         self.nodeID = nodeID
         self.descriptor = descriptor
         self.data = data
@@ -683,11 +828,11 @@ public struct FyreReachabilityState: Sendable, Equatable, Hashable {
     }
 }
 
-// MARK: - VSS 1.0 Dialect Capabilities (§9.3)
+// MARK: - VSS Dialect Capabilities (§9.3)
 
 /// Dialect capability manifest published by a native UI renderer to the VSS engine
 /// (e.g., Crane) at session initialization for O(1) local `@supports (...)` evaluation
-/// plus optional memoized signature-level probes (VSS 1.0 §9.3).
+/// plus optional memoized signature-level probes (VSS §9.3).
 public struct FyreDialectCapabilities: Sendable {
     /// Active UI dialect identifier (e.g., `"swiftui"`, `"compose"`).
     public let dialect: String
@@ -712,11 +857,11 @@ public struct FyreDialectCapabilities: Sendable {
     }
 }
 
-// MARK: - VML 2.0 Dialect Manifest & Custom Element Definitions
+// MARK: - VML Dialect Manifest & Custom Element Definitions
 
 /// Typed control-state schema declared for a form-associated element in a ``FyreDialectManifest``.
 ///
-/// Raw values match `FYRE_WIRE_V1` `ControlStateSchema` (`0 = none` through `7 = color`).
+/// Raw values are those of `ControlStateSchema` on the wire (`0 = none` through `7 = color`).
 public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIterable {
     case none = 0
     case text = 1
@@ -729,7 +874,7 @@ public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIt
 }
 
 /// Complete declarative specification for a single dialect element registered in a
-/// ``FyreDialectManifest`` (`FYRE_WIRE_V1` `ElementDefinitionSpec`).
+/// ``FyreDialectManifest`` (`ElementDefinitionSpec` on the wire).
 public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let tagName: String
     public let observedAttributes: [String]
@@ -768,13 +913,16 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
 }
 
 /// Complete boot-time or runtime-updated dialect manifest published by a native Fyre renderer
-/// to the engine host (`FYRE_WIRE_V1` `DialectManifest`).
+/// to the engine host (`DialectManifest` on the wire).
 public struct FyreDialectManifest: Sendable, Equatable, Hashable {
     public let dialect: String
     public let contentType: String
     public let vssMediaType: String
     public let elements: [FyreElementDefinitionSpec]
     public let modifiers: [String]
+    /// The arguments of modifiers that take the name of an attribute, such as `sheet.isPresented` or `focused.0`.
+    /// There the engine leaves `attr(…)` as it is written.
+    public let attributeReferences: [String]
     public let nativeFunctions: [String]
     public let capabilityIDs: [String]
 
@@ -784,6 +932,7 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
         vssMediaType: String = "text/swiftui+vss",
         elements: [FyreElementDefinitionSpec] = [],
         modifiers: [String] = [],
+        attributeReferences: [String] = [],
         nativeFunctions: [String] = [],
         capabilityIDs: [String] = []
     ) {
@@ -792,63 +941,8 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
         self.vssMediaType = vssMediaType
         self.elements = elements
         self.modifiers = modifiers
+        self.attributeReferences = attributeReferences
         self.nativeFunctions = nativeFunctions
         self.capabilityIDs = capabilityIDs
-    }
-}
-
-// MARK: - VML 2.1 Document Envelope (`crane_vml_parse_ex(..., extract_envelope: true)`)
-
-/// External `<link rel="stylesheet">` reference extracted from a VML `<head>` envelope.
-public struct FyreEnvelopeStylesheetLink: Sendable, Equatable, Hashable {
-    public let href: String
-    public let mediaType: String?
-    public let mediaQuery: String?
-
-    public init(href: String, mediaType: String? = nil, mediaQuery: String? = nil) {
-        self.href = href
-        self.mediaType = mediaType
-        self.mediaQuery = mediaQuery
-    }
-}
-
-/// Lifecycle template (`launch` / `connecting` / `disconnected` / `error`) extracted from a
-/// VML `<head>` envelope by `crane_vml_parse_ex(..., extract_envelope: true)`.
-public struct FyreEnvelopeLifecycleTemplate: Sendable, Equatable {
-    /// Raw `LifecycleKind` wire value (`0 = launch`, `1 = connecting`, `2 = disconnected`, `3 = error`).
-    public let kindRawValue: UInt8
-    /// Raw `LifecyclePresentation` wire value (`0 = automatic`, `1 = overlay`, `2 = replace`).
-    public let presentationRawValue: UInt8
-    /// Parsed template root subtree (with its `template` attribute already stripped by Crane).
-    public let node: FyreSubtreeNode
-
-    public init(kindRawValue: UInt8, presentationRawValue: UInt8, node: FyreSubtreeNode) {
-        self.kindRawValue = kindRawValue
-        self.presentationRawValue = presentationRawValue
-        self.node = node
-    }
-}
-
-/// Full VML 2.1 document envelope returned by `LocalVMLParser.parseEnvelope(_:startingNodeID:)`
-/// (`crane_vml_parse_ex(..., extract_envelope: true)`).
-public struct FyreVMLEnvelope: Sendable, Equatable {
-    public let root: FyreSubtreeNode
-    public let title: String?
-    public let stylesheetLinks: [FyreEnvelopeStylesheetLink]
-    public let fontFaces: [FyreFontFacePayload]
-    public let lifecycleTemplates: [FyreEnvelopeLifecycleTemplate]
-
-    public init(
-        root: FyreSubtreeNode,
-        title: String? = nil,
-        stylesheetLinks: [FyreEnvelopeStylesheetLink] = [],
-        fontFaces: [FyreFontFacePayload] = [],
-        lifecycleTemplates: [FyreEnvelopeLifecycleTemplate] = []
-    ) {
-        self.root = root
-        self.title = title
-        self.stylesheetLinks = stylesheetLinks
-        self.fontFaces = fontFaces
-        self.lifecycleTemplates = lifecycleTemplates
     }
 }

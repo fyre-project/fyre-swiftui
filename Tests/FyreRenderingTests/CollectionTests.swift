@@ -112,7 +112,86 @@ struct CollectionTests {
         }
     }
 
+    @Test func stylesForTheContainerInLazyStacks() async throws {
+        try await expectMatch("""
+        <VStack>
+            <LazyHStack><Text>0</Text><Divider /><Text>1</Text></LazyHStack>
+            <LazyVStack spacing="-20">
+                <Color name="red" style="frame(height: 40).zIndex(5).padding(8)" />
+                <Color name="blue" style="frame(height: 40)" />
+            </LazyVStack>
+        </VStack>
+        """) {
+            VStack {
+                LazyHStack {
+                    Text("0")
+                    Divider()
+                    Text("1")
+                }
+                LazyVStack(spacing: -20) {
+                    Color.red.frame(height: 40).zIndex(5).padding(8)
+                    Color.blue.frame(height: 40)
+                }
+            }
+        }
+    }
+
+    @Test func rowBackgroundAndInsets() async throws {
+        try await expectMatch("""
+        <List>
+            <Text style="listRowBackground(.yellow)">0</Text>
+            <Text style="padding(4); listRowBackground(:back)">1<Color name="green" template="back" /></Text>
+            <Text style="listRowInsets(EdgeInsets(top: 20, leading: 60, bottom: 5, trailing: 0))">2</Text>
+            <HStack style="listRowBackground(.orange).padding(4)"><Text>3</Text></HStack>
+            <Group style="listRowBackground(.red).listRowInsets(EdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 0))">
+                <Text>4</Text>
+                <Text style="listRowBackground(.blue)">5</Text>
+                <Group><Text style="listRowBackground(nil)">6</Text><Text>7</Text></Group>
+            </Group>
+        </List>
+        """, size: CGSize(width: 320, height: 400)) {
+            List {
+                Text("0").listRowBackground(Color.yellow)
+                Text("1").padding(4).listRowBackground(Color.green)
+                Text("2").listRowInsets(EdgeInsets(top: 20, leading: 60, bottom: 5, trailing: 0))
+                HStack { Text("3") }.listRowBackground(Color.orange).padding(4)
+                Group {
+                    Text("4")
+                    Text("5").listRowBackground(Color.blue)
+                    Group {
+                        Text("6").listRowBackground(nil as Color?)
+                        Text("7")
+                    }
+                }
+                .listRowBackground(Color.red)
+                .listRowInsets(EdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 0))
+            }
+        }
+    }
+
     #if !os(tvOS)
+    @Test func rowSeparatorsAndBadges() async throws {
+        try await expectMatch("""
+        <List>
+            <Text>0</Text>
+            <Text style="listRowSeparator(.hidden)">1</Text>
+            <Text style="listRowSeparatorTint(.red)">2</Text>
+            <Text style="listRowSeparator(.hidden, edges: .bottom).listRowSeparatorTint(.blue)">3</Text>
+            <Text style="badge(4)">4</Text>
+            <Text>5</Text>
+        </List>
+        """) {
+            List {
+                Text("0")
+                Text("1").listRowSeparator(.hidden)
+                Text("2").listRowSeparatorTint(.red)
+                Text("3").listRowSeparator(.hidden, edges: .bottom).listRowSeparatorTint(.blue)
+                Text("4").badge(4)
+                Text("5")
+            }
+        }
+    }
+
     @Test func groupHidesSeparators() async throws {
         try await expectMatch("""
         <List>

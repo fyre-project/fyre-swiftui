@@ -1918,21 +1918,9 @@ public enum ModifierSyntaxParser {
                     advance() // '<*>'
                     rawType = "*"
                 } else {
-                    guard case .op("<") = current.kind else {
-                        let bad = snippetAtCurrent()
-                        skipToClosingParen() // close type(
-                        skipToClosingParen() // close attr(
-                        let snippet = String(sliceText(from: attrStart, to: previousEndIndex).prefix(80))
-                        appendIssue(ModifierResolutionIssue(
-                            code: "FYRE-MOD-004",
-                            name: "style",
-                            rawSyntax: snippet.isEmpty ? bad : snippet,
-                            message: "Invalid type() syntax in '\(snippet.isEmpty ? "attr(...)" : snippet)' — expected '<type>' or '*'.",
-                            hint: "Use type(<string>), type(<number>), type(<integer>), type(<length>), type(<angle>), type(<color>), type(<url>), type(<boolean>), type(<ident>), or type(*)."
-                        ))
-                        return nil
-                    }
-                    advance() // '<'
+                    // As in CSS, or without the brackets, which XML does not allow in an attribute.
+                    let isBracketed = current.kind == .op("<")
+                    if isBracketed { advance() }
 
                     if case .op("*") = current.kind {
                         rawType = "*"
@@ -1949,13 +1937,13 @@ public enum ModifierSyntaxParser {
                             code: "FYRE-MOD-004",
                             name: "style",
                             rawSyntax: snippet.isEmpty ? bad : snippet,
-                            message: "Expected type name inside type(<...>) in '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
-                            hint: "Use type(<string>), type(<number>), type(<integer>), type(<length>), type(<angle>), type(<color>), type(<url>), type(<boolean>), type(<ident>), or type(*)."
+                            message: "Expected type name inside type(...) in '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
+                            hint: "Use type(string), type(number), type(integer), type(length), type(angle), type(color), type(boolean), type(ident), or type(*)."
                         ))
                         return nil
                     }
 
-                    guard case .op(">") = current.kind else {
+                    guard !isBracketed || current.kind == .op(">") else {
                         let bad = snippetAtCurrent()
                         skipToClosingParen() // close type(
                         skipToClosingParen() // close attr(
@@ -1965,11 +1953,11 @@ public enum ModifierSyntaxParser {
                             name: "style",
                             rawSyntax: snippet.isEmpty ? bad : snippet,
                             message: "Missing '>' in type(<\(rawType)>) inside '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
-                            hint: "Close the type hint with '>' (e.g., type(<length>))."
+                            hint: "Close the type hint with '>' (e.g., type(<length>)), or leave out both brackets."
                         ))
                         return nil
                     }
-                    advance() // '>'
+                    if isBracketed { advance() }
                 }
 
                 guard current.kind == .rightParen else {
@@ -1981,7 +1969,7 @@ public enum ModifierSyntaxParser {
                         code: "FYRE-MOD-004",
                         name: "style",
                         rawSyntax: snippet.isEmpty ? bad : snippet,
-                        message: "Expected ')' after type(\(rawType == "*" ? "*" : "<\(rawType)>")) in '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
+                        message: "Expected ')' after type(\(rawType) in '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
                         hint: "Close type(...) with ')'."
                     ))
                     return nil
@@ -1995,8 +1983,8 @@ public enum ModifierSyntaxParser {
                         code: "FYRE-MOD-004",
                         name: "style",
                         rawSyntax: snippet.isEmpty ? rawType : snippet,
-                        message: "Unsupported attr() type hint '<\(rawType)>' in '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
-                        hint: "Supported attr() types are: string, number, integer, length, angle, color, url, boolean, ident, *."
+                        message: "Unsupported attr() type hint '\(rawType)' in '\(snippet.isEmpty ? "attr(...)" : snippet)' — skipped.",
+                        hint: "Supported attr() types are: string, number, integer, length, angle, color, boolean, ident, *."
                     ))
                     return nil
                 }

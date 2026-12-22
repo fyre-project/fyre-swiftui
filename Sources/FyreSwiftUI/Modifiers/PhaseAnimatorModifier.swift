@@ -75,6 +75,7 @@ public enum PhaseAnimatorModifier: @unchecked Sendable {
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension PhaseAnimatorModifier: RuntimeViewModifier {
     public static var baseName: String { "phaseAnimator" }
+    public static var attributeReferences: [String] { ["trigger"] }
 
     public init(syntax: ModifierCall) throws {
         if let phasesArg = syntax.argument(named: "phases") {

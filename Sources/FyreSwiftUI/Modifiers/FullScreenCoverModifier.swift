@@ -20,6 +20,7 @@ public enum FullScreenCoverModifier: @unchecked Sendable {
 
 extension FullScreenCoverModifier: RuntimeViewModifier {
     public static var baseName: String { "fullScreenCover" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["isPresented", "content"], maxUnlabeled: 0, modifier: "FullScreenCoverModifier")

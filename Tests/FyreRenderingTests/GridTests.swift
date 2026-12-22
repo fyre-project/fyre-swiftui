@@ -51,6 +51,44 @@ struct GridTests {
         }
     }
 
+    @Test func stylesForTheGrid() async throws {
+        try await expectMatch("""
+        <Grid>
+            <GridRow>
+                <Text style="gridColumnAlignment(.trailing)">A</Text>
+                <Text>A wide cell</Text>
+                <Text>Another wide cell</Text>
+            </GridRow>
+            <GridRow>
+                <Text>Row 2</Text>
+                <Color name="red" style="gridCellColumns(2).frame(height: 20)" />
+            </GridRow>
+            <Divider style="gridCellUnsizedAxes(.horizontal)" />
+            <GridRow>
+                <Rectangle style="frame(width: 50, height: 60)" />
+                <Text style="gridCellAnchor(.bottomTrailing)">B</Text>
+            </GridRow>
+        </Grid>
+        """) {
+            Grid {
+                GridRow {
+                    Text("A").gridColumnAlignment(.trailing)
+                    Text("A wide cell")
+                    Text("Another wide cell")
+                }
+                GridRow {
+                    Text("Row 2")
+                    Color.red.gridCellColumns(2).frame(height: 20)
+                }
+                Divider().gridCellUnsizedAxes(.horizontal)
+                GridRow {
+                    Rectangle().frame(width: 50, height: 60)
+                    Text("B").gridCellAnchor(.bottomTrailing)
+                }
+            }
+        }
+    }
+
     /// The same four tracks for a page and for SwiftUI: a fixed one, two flexible ones and an adaptive one.
     private static let tracks = """
     [{"size":{"fixed":30},"alignment":"topLeading","spacing":3},\

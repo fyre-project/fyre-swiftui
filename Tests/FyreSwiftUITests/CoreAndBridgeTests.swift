@@ -202,7 +202,11 @@ private final class GatedTestHost: FyreEngineHost, Sendable {
         await inner.shutdown()
     }
 
-    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
+    func createTab(
+        initialURL: URL?,
+        profile: FyreClientProfile?,
+        geometry: GeometrySnapshot
+    ) async throws -> FyreTabID {
         let (shouldFail, shouldHold, dialogID) = gate.withLock { s -> (Bool, Bool, UInt64?) in
             s.createTabAttempts += 1
             if s.failNextCreateTabCount > 0 {
@@ -217,7 +221,7 @@ private final class GatedTestHost: FyreEngineHost, Sendable {
             throw SimulatedOpenFailureError.transientFailure
         }
 
-        let tabID = try await inner.createTab(initialURL: initialURL, geometry: geometry)
+        let tabID = try await inner.createTab(initialURL: initialURL, profile: profile, geometry: geometry)
         if let dialogID {
             inner.emitDialog(FyreDialogRequest(id: dialogID, tabID: tabID, kind: .alert(message: "Buffered during open")))
         }
@@ -253,11 +257,11 @@ private final class GatedTestHost: FyreEngineHost, Sendable {
     func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
+    func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
     func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
     func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async { await inner.setCSSEnv(tabID: tabID, env: env) }
-    func setPreferences(_ preferences: FyreUserPreferences) async { await inner.setPreferences(preferences) }
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
     func flushStorage() async { await inner.flushStorage() }
     func registerCapability(_ provider: any FyreCapabilityProvider) async { await inner.registerCapability(provider) }
@@ -339,7 +343,11 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
         await inner.shutdown()
     }
 
-    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
+    func createTab(
+        initialURL: URL?,
+        profile: FyreClientProfile?,
+        geometry: GeometrySnapshot
+    ) async throws -> FyreTabID {
         let (shouldFail, shouldHold) = gate.withLock { s -> (Bool, Bool) in
             s.createTabAttempts += 1
             if s.failFirstCreateTabCount > 0 {
@@ -365,7 +373,7 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
                 if releaseNow { cont.resume() } else { entered?.resume() }
             }
         }
-        let tabID = try await inner.createTab(initialURL: initialURL, geometry: geometry)
+        let tabID = try await inner.createTab(initialURL: initialURL, profile: profile, geometry: geometry)
         gate.withLock { $0.openTabIDs.append(tabID) }
         return tabID
     }
@@ -390,6 +398,7 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
     func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
+    func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
     func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
     func setVisibility(tabID: FyreTabID, visible: Bool) async {
         gate.withLock {
@@ -400,7 +409,6 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
     }
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async { await inner.setCSSEnv(tabID: tabID, env: env) }
-    func setPreferences(_ preferences: FyreUserPreferences) async { await inner.setPreferences(preferences) }
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
     func flushStorage() async { await inner.flushStorage() }
     func registerCapability(_ provider: any FyreCapabilityProvider) async { await inner.registerCapability(provider) }
@@ -1440,29 +1448,30 @@ struct CoreAndBridgeTests {
         await engine.shutdown()
     }
 
-    // MARK: - Ordered Preferences & Memory Pressure Maintenance Queue
+    // MARK: - Ordered Profile & Memory Pressure Maintenance Queue
 
-    @Test("FyreEngine.setPreferences and handleMemoryPressure deliver to host in strict FIFO order")
-    func enginePreferencesAndMemoryPressureExecuteFIFO() async throws {
+    @Test("FyreEngine.setClientProfile and handleMemoryPressure deliver to host in strict FIFO order")
+    func engineProfileAndMemoryPressureExecuteFIFO() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         try await engine.start()
 
-        let light = FyreUserPreferences(colorScheme: .light, reducedMotion: false, highContrast: false)
-        let dark = FyreUserPreferences(colorScheme: .dark, reducedMotion: true, highContrast: false)
-        let darkHighContrast = FyreUserPreferences(colorScheme: .dark, reducedMotion: true, highContrast: true)
+        let light = FyreClientProfile(target: .macos, osVersion: "27.0", colorScheme: .light)
+        let dark = FyreClientProfile(target: .macos, osVersion: "27.0", colorScheme: .dark, reducedMotion: true)
+        var darkHighContrast = dark
+        darkHighContrast.contrast = .increased
 
-        engine.setPreferences(light)
+        engine.setClientProfile(light)
         engine.handleMemoryPressure(.warning)
-        engine.setPreferences(dark)
+        engine.setClientProfile(dark)
         engine.handleMemoryPressure(.critical)
-        engine.setPreferences(darkHighContrast)
+        engine.setClientProfile(darkHighContrast)
 
         let delivered = await waitUntil {
-            host.preferencesHistory.count == 3 && host.memoryPressureEvents.count == 2
+            host.clientProfileHistory.count == 3 && host.memoryPressureEvents.count == 2
         }
         #expect(delivered == true)
-        #expect(host.preferencesHistory == [light, dark, darkHighContrast])
+        #expect(host.clientProfileHistory.map(\.profile) == [light, dark, darkHighContrast])
         #expect(host.memoryPressureEvents == [.warning, .critical])
 
         await engine.shutdown()

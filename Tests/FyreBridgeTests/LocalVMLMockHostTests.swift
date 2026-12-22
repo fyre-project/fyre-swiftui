@@ -43,7 +43,7 @@ private final class RecordingDelegate: FyreHostDelegate, Sendable {
         state.withLock { $0.dialogs.append(request) }
     }
 
-    func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {
+    func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
         state.withLock { $0.consoleEntries.append(ConsoleEntry(level: level, message: message)) }
     }
 
@@ -51,6 +51,14 @@ private final class RecordingDelegate: FyreHostDelegate, Sendable {
         state.withLock {
             $0.failures.append(FailureEntry(tabID: tabID, url: url, errorDescription: errorDescription))
         }
+    }
+}
+
+private extension RenderCommit {
+    /// The page, if this commit starts with one.
+    var page: FyreSubtreeNode? {
+        guard case let .resetDocument(document) = ops.first else { return nil }
+        return document.root
     }
 }
 
@@ -279,10 +287,7 @@ struct LocalVMLMockHostTests {
         )
         #expect(delegate.navigations.last?.presentationHint == .sheet)
 
-        guard case let .resetDocument(initialRoot) = initialCommit.ops.first else {
-            Issue.record("Expected resetDocument op")
-            return
-        }
+        let initialRoot = try #require(initialCommit.page)
         let field = try #require(findElement(named: "TextField", in: initialRoot))
         let button = try #require(findElement(named: "Button", in: initialRoot))
 
@@ -291,7 +296,7 @@ struct LocalVMLMockHostTests {
         host.onInput { host, tab, event in
             if case let .activate(nodeID) = event, nodeID == button.id {
                 host.emitOps(tabID: tab, ops: [.setAttribute(nodeID: button.id, name: "saved", value: "true")])
-            } else if case let .customEvent(nodeID, name, detailJSON) = event, nodeID == field.id, name == "setPlaceholder" {
+            } else if case let .customEvent(nodeID, name, detailJSON, _) = event, nodeID == field.id, name == "setPlaceholder" {
                 if let detailJSON, !detailJSON.isEmpty {
                     host.emitOps(tabID: tab, ops: [.setAttribute(nodeID: field.id, name: "placeholder", value: detailJSON)])
                 } else {
@@ -326,10 +331,7 @@ struct LocalVMLMockHostTests {
         // requestResync emits a full resetDocument containing all reflected mutations.
         await host.requestResync(tabID: tabID)
         let resyncCommit = try #require(delegate.commits.last)
-        guard case let .resetDocument(resyncedRoot) = resyncCommit.ops.first else {
-            Issue.record("Expected resetDocument on resync")
-            return
-        }
+        let resyncedRoot = try #require(resyncCommit.page)
         let resyncedField = try #require(findElement(named: "TextField", in: resyncedRoot))
         #expect(resyncedField.controlState == editedState)
         #expect(resyncedField.attributes["placeholder"] == nil)
@@ -407,10 +409,7 @@ struct LocalVMLMockHostTests {
         // Uncheck toggle and verify resync updates both controlState and .checked interaction state.
         await host.dispatchInput(tabID: tabID, event: .editControl(nodeID: toggle.id, state: .checked(false)))
         await host.requestResync(tabID: tabID)
-        guard case let .resetDocument(resynced) = delegate.commits.last?.ops.first else {
-            Issue.record("Expected resetDocument")
-            return
-        }
+        let resynced = try #require(delegate.commits.last?.page)
         let updatedToggle = try #require(findElement(named: "Toggle", in: resynced))
         #expect(updatedToggle.controlState == .checked(false))
         #expect(!updatedToggle.interactionStates.contains(.checked))
@@ -423,19 +422,13 @@ struct LocalVMLMockHostTests {
             .setFocus(nodeID: 900)
         ])
         await host.requestResync(tabID: tabID)
-        guard case let .resetDocument(afterInsert) = delegate.commits.last?.ops.first else {
-            Issue.record("Expected resetDocument")
-            return
-        }
+        let afterInsert = try #require(delegate.commits.last?.page)
         let foundBadge = try #require(findElement(named: "Badge", in: afterInsert))
         #expect(foundBadge.interactionStates.contains(.focus))
 
         host.emitOps(tabID: tabID, ops: [.removeNode(nodeID: 900)])
         await host.requestResync(tabID: tabID)
-        guard case let .resetDocument(afterRemove) = delegate.commits.last?.ops.first else {
-            Issue.record("Expected resetDocument")
-            return
-        }
+        let afterRemove = try #require(delegate.commits.last?.page)
         #expect(findElement(named: "Badge", in: afterRemove) == nil)
 
         // Presentation hints: push -> replace -> popToRoot
@@ -509,7 +502,7 @@ struct LocalVMLMockHostTests {
             }
 
             func hostDidRequestDialog(_ request: FyreDialogRequest) {}
-            func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {}
+            func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {}
             func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String) {}
         }
 
@@ -561,10 +554,7 @@ struct LocalVMLMockHostTests {
         var seenNodeIDs: Set<FyreNodeID> = []
         var totalNodes = 0
         for commit in timeline2.commits {
-            guard case let .resetDocument(root) = commit.ops.first else {
-                Issue.record("Expected resetDocument op")
-                continue
-            }
+            let root = try #require(commit.page)
             var stack = [root]
             while let node = stack.popLast() {
                 totalNodes += 1
@@ -774,10 +764,7 @@ struct LocalVMLMockHostTests {
         ])
 
         await host.requestResync(tabID: tabID)
-        guard case let .resetDocument(resynced) = delegate.commits.last?.ops.first else {
-            Issue.record("Expected resetDocument on resync")
-            return
-        }
+        let resynced = try #require(delegate.commits.last?.page)
 
         // Walk iteratively to the bottom of the 2,000-level tree.
         var cursor = resynced
@@ -1055,10 +1042,7 @@ struct LocalVMLMockHostTests {
 
         // Next loadVML must allocate IDs > 600 (advanced by emitOps).
         let commitAfter600 = try #require(host.loadVML("<VStack><Text>Fresh</Text></VStack>", into: tabID))
-        guard case let .resetDocument(freshRoot) = commitAfter600.ops.first else {
-            Issue.record("Expected resetDocument")
-            return
-        }
+        let freshRoot = try #require(commitAfter600.page)
         #expect(freshRoot.id > 600)
 
         // Inserting UInt64.max must not wrap nextNodeID to 0 or get stuck at UInt64.max.
@@ -1071,10 +1055,7 @@ struct LocalVMLMockHostTests {
             )
         ])
         let commitAfterMax = try #require(host.loadVML("<VStack><Text>AfterMax</Text></VStack>", into: tabID))
-        guard case let .resetDocument(afterMaxRoot) = commitAfterMax.ops.first else {
-            Issue.record("Expected resetDocument")
-            return
-        }
+        let afterMaxRoot = try #require(commitAfterMax.page)
         var stack = [afterMaxRoot]
         while let node = stack.popLast() {
             #expect(node.id != 0)
@@ -1093,10 +1074,7 @@ struct LocalVMLMockHostTests {
             )
         ])
         let commitAfterNearMax = try #require(host.loadVML("<VStack><Text>WrappedCleanly</Text></VStack>", into: tabID))
-        guard case let .resetDocument(wrappedRoot) = commitAfterNearMax.ops.first else {
-            Issue.record("Expected resetDocument")
-            return
-        }
+        let wrappedRoot = try #require(commitAfterNearMax.page)
         // `parseEnvelope` allocates 1 for internal `#document` and 2 for body `<VStack>` after wrapping past UInt64.max (never 0).
         #expect(wrappedRoot.id >= 1 && wrappedRoot.id <= 2)
     }
@@ -1391,10 +1369,7 @@ struct LocalVMLMockHostTests {
         ])
 
         await host.requestResync(tabID: tabID)
-        guard case let .resetDocument(resyncedMid) = delegate.commits.last?.ops.first else {
-            Issue.record("Expected resetDocument on resync")
-            return
-        }
+        let resyncedMid = try #require(delegate.commits.last?.page)
         let vstackMid = try #require(findElement(named: "VStack", in: resyncedMid))
         #expect(vstackMid.children.map(\.id) == [idA, idB, idC])
         #expect(vstackMid.children[1].attributes["id"] == "b-replaced")
@@ -1456,7 +1431,7 @@ struct LocalVMLMockHostTests {
 
             func hostDidEmitNavigation(_ event: FyreNavigationEvent) {}
             func hostDidRequestDialog(_ request: FyreDialogRequest) {}
-            func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {}
+            func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {}
             func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String) {}
         }
 
@@ -1528,7 +1503,7 @@ struct LocalVMLMockHostTests {
             <VStack>
               <DisclosureGroup id="dg-open" isExpanded="true"><Text>Open</Text></DisclosureGroup>
               <DisclosureGroup id="dg-closed" isExpanded="false"><Text>Closed</Text></DisclosureGroup>
-              <Toggle id="tog-upper" isOn="FALSE" />
+              <Toggle id="tog-upper" isOn="TRUE" />
               <Button id="btn-empty-disabled" disabled="">Disabled</Button>
             </VStack>
             """,
@@ -1544,9 +1519,9 @@ struct LocalVMLMockHostTests {
         #expect(dgOpen.interactionStates.contains(.checked))
         #expect(dgClosed.controlState == .checked(false))
         #expect(!dgClosed.interactionStates.contains(.checked))
-        // Strict case-sensitive HTML boolean semantics: only exact "false" is false.
-        #expect(togUpper.controlState == .checked(true))
-        #expect(togUpper.interactionStates.contains(.checked))
+        // A value that no boolean has counts as false.
+        #expect(togUpper.controlState == .checked(false))
+        #expect(!togUpper.interactionStates.contains(.checked))
         // Empty disabled="" evaluates to true.
         #expect(btnEmptyDisabled.interactionStates.contains(.disabled))
 
@@ -1577,10 +1552,7 @@ struct LocalVMLMockHostTests {
             .setAttribute(nodeID: btn.id, name: "disabled", value: "false"),
         ])
         await host.requestResync(tabID: tabID)
-        guard case let .resetDocument(resynced) = delegate.commits.last?.ops.first else {
-            Issue.record("Expected resetDocument on resync")
-            return
-        }
+        let resynced = try #require(delegate.commits.last?.page)
         let syncedDG = try #require(findElement(named: "DisclosureGroup", in: resynced))
         let syncedTog = try #require(findElement(named: "Toggle", in: resynced))
         let syncedBtn = try #require(findElement(named: "Button", in: resynced))
@@ -1651,10 +1623,7 @@ struct LocalVMLMockHostTests {
             .insertSubtree(parentID: initVStack.id, previousSiblingID: nil, node: FyreSubtreeNode(id: 500, kind: .element, tagName: "Finite")),
         ])
         let nextCommit = try #require(host.loadVML("<VStack><Text>AfterMixed</Text></VStack>", into: tabID))
-        guard case let .resetDocument(afterMixedRoot) = nextCommit.ops.first else {
-            Issue.record("Expected resetDocument")
-            return
-        }
+        let afterMixedRoot = try #require(nextCommit.page)
         #expect(afterMixedRoot.id > 500)
     }
 

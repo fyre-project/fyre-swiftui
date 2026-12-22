@@ -6,7 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 FIXTURES_DIR="$ROOT_DIR/Tests/FyreTCKTests/fyre-tck"
 REPOSITORY="https://github.com/fyre-project/fyre-tck"
 # To use another commit, change this line and run `./scripts/tck.sh sync`.
-COMMIT="6bde95dcf31e23f795c7b0e422878a5bf8c512cc"
+COMMIT="8ce19e120f21c9d0fe2b2a8ec310e10bddf210a6"
 
 usage() {
   cat <<'EOF'
@@ -43,7 +43,8 @@ kit="$work_dir/fyre-tck"
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 git init --quiet "$kit"
-git -C "$kit" fetch --quiet --depth 1 "$REPOSITORY.git" "$COMMIT"
+# Without the setting, Git goes on writing to the folder in the background while this script removes it.
+git -C "$kit" -c maintenance.auto=false fetch --quiet --depth 1 "$REPOSITORY.git" "$COMMIT"
 git -C "$kit" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
 
 case "$command" in

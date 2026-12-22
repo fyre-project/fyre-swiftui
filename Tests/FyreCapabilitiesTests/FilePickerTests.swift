@@ -53,12 +53,13 @@ struct FilePickerTests {
         for files in picks {
             let restorePanel = try answerOpenPanels(with: files)
             defer { restorePanel() }
-            let answer = await FyreEngine.dispatchCapability(
+            let answer = try await FyreEngine.dispatchCapability(
                 FyreFilePickerProvider(coordinator: coordinator),
                 method: "pick",
-                payloadJSON: Data("{}".utf8)
+                argumentJSON: "null"
             )
-            answers.append(try JSONDecoder().decode(Answer.self, from: answer))
+            guard case .value(let json) = answer else { continue }
+            answers.append(try JSONDecoder().decode(Answer.self, from: Data(json.utf8)))
         }
         return answers
     }

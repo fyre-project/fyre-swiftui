@@ -493,7 +493,7 @@ extension FyreNode {
         return String(slice)
     }
 
-    /// Context-aware URL sanitizer enforcing the canonical `client-spec` v1.2.0 allow/deny matrix
+    /// Context-aware URL sanitizer enforcing the canonical `client-spec` allow/deny matrix
     /// across `navigation`, `link`, `share`, `image`, `font`, and `deep_link`.
     ///
     /// Rejects all control characters (`\r`, `\n`, `\0`), percent-encoded control bytes (`%00`,

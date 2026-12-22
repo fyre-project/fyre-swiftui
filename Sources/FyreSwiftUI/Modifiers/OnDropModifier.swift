@@ -10,6 +10,7 @@ public enum OnDropModifier: @unchecked Sendable {
 
 extension OnDropModifier: RuntimeViewModifier {
     public static var baseName: String { "onDrop" }
+    public static var attributeReferences: [String] { ["isTargeted"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(

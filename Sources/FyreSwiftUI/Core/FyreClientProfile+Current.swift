@@ -129,14 +129,3 @@ extension FyreDisplayGamut {
         #endif
     }
 }
-
-extension FyreUserPreferences {
-    /// The part of `profile` that a user chooses in the system's settings.
-    init(_ profile: FyreClientProfile) {
-        self.init(
-            colorScheme: profile.colorScheme,
-            reducedMotion: profile.reducedMotion,
-            highContrast: profile.contrast == .increased
-        )
-    }
-}

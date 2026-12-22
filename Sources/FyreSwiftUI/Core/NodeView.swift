@@ -6,6 +6,9 @@ extension EnvironmentValues {
     @Entry public var fyreNamespace: Namespace.ID? = nil
     @Entry public var fyreIsFrozenSnapshot: Bool = false
     @Entry public var fyreZOrder: Int = 0
+    /// The `zIndex` in the style of a `<Group>` around an element. Every element sets a `zIndex`, which would hide the
+    /// one of the group.
+    @Entry var fyreGroupZIndex = 0.0
 }
 
 extension View {
@@ -45,12 +48,15 @@ public struct NodeView: View {
         "vml", "body", "head", "link", "meta", "title",
     ]
 
+    /// The structural containers whose children belong to the view around them.
+    private static let groupTags: Set<String> = ["Section", "Group", "GridRow", "NamespaceContext"]
+
     private static let nonVisualDocumentTags: Set<String> = [
         "head", "link", "meta", "title", "script", "style",
     ]
 
-    /// Whether `node` is always exactly one view. Measuring the layout of an element makes one view of all it shows.
-    static func isOneView(_ node: FyreNode) -> Bool {
+    /// Whether `node` reports where it is.
+    static func isMeasured(_ node: FyreNode) -> Bool {
         switch node.kind {
         case .element:
             !structuralContainerTags.contains(node.tagName) && !nonVisualDocumentTags.contains(node.tagName)
@@ -69,6 +75,7 @@ public struct NodeView: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreZOrder) private var parentZOrder
+    @Environment(\.fyreGroupZIndex) private var groupZIndex
 
     public init(node: FyreNode) {
         self.node = node
@@ -166,7 +173,7 @@ public struct NodeView: View {
                 return (.empty, parentZOrder)
             }
             let parsed = parser.parse(for: node)
-            let zOffset = Self.explicitZIndex(in: parsed).map(Self.zIndexOffset(from:)) ?? 0
+            let zOffset = Self.explicitZIndex(in: parsed.allAsViewModifiers).map(Self.zIndexOffset(from:)) ?? 0
             return (.empty, Self.saturatingAdd(parentZOrder, zOffset))
         }
 
@@ -174,18 +181,23 @@ public struct NodeView: View {
         if parsed.hasIssues {
             reportModifierIssuesIfNeeded(parsed, style: node.effectiveStyleDescription)
         }
-        let zOffset = Self.explicitZIndex(in: parsed).map(Self.zIndexOffset(from:)) ?? 0
+        let zOffset = Self.explicitZIndex(in: parsed.allAsViewModifiers).map(Self.zIndexOffset(from:)) ?? 0
         return (parsed.allAsViewModifiers, Self.saturatingAdd(parentZOrder, zOffset))
     }
 
-    private static func explicitZIndex(in parsed: ParsedModifierCollection) -> Double? {
-        var resolved: Double?
-        for entry in parsed.allAsViewModifiers.modifiers {
-            if case .zIndex(let value) = entry.modifier as? ZIndexModifier, value.isFinite {
-                resolved = value
-            }
+    /// The first `zIndex` of a style, because for SwiftUI the innermost one counts.
+    private static func explicitZIndex(in modifiers: ModifierCollection) -> Double? {
+        for entry in modifiers.modifiers {
+            if case .zIndex(let value) = entry.modifier as? ZIndexModifier { return value }
         }
-        return resolved
+        return nil
+    }
+
+    /// The `fyreGroupZIndex` for what is inside this element.
+    private func childGroupZIndex(registry: FyreElementRegistry, modifiers: ModifierCollection) -> Double {
+        if Self.groupTags.contains(node.tagName) { return Self.explicitZIndex(in: modifiers) ?? groupZIndex }
+        // These elements apply their style themselves, and it needs the value.
+        return registry.isContextSpecificModifierView(node.tagName) ? groupZIndex : 0
     }
 
     private static func zIndexOffset(from explicitZIndex: Double) -> Int {
@@ -289,6 +301,7 @@ public struct NodeView: View {
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
             rendered
+                .environment(\.fyreGroupZIndex, childGroupZIndex(registry: registry, modifiers: modifierCollection))
                 .modifier(modifierCollection.keeping(isFrozenSnapshot ? [] : node.stateToKeep))
                 .environment(node)
                 .environment(\.fyreContext, boundContext)
@@ -393,8 +406,11 @@ public struct NodeView: View {
     }
 }
 
-/// Inner geometry-tracking modifier instantiated only for live, non-structural nodes so
-/// frozen snapshots and structural containers incur zero per-node `@State` allocation.
+/// Reports where an element is. Only live, non-structural nodes get it, so that frozen snapshots and structural
+/// containers have no `@State` for each node.
+///
+/// It measures views in the background of the element. A modifier around the element itself would make one view of all
+/// it shows. The stack or list around it would then no longer see its `zIndex`, its `tag` or that it shows nothing.
 @MainActor
 private struct NodeGeometryTrackingModifier: ViewModifier {
     let node: FyreNode
@@ -411,13 +427,24 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
         private static var nextOwnerID: UInt64 = 0
 
         let ownerID: UInt64
+        /// The views of the element. Almost every element is one view.
+        private var views: [WeakTrackedView] = []
         var lastFrame: FyreRect = .zero
         var lastNodeID: FyreNodeID = 0
         var lastInstanceID: UInt64 = 0
         var lastZOrderBase: Int = 0
         weak var lastNode: FyreNode?
-        var hasReportedFrame: Bool = false
-        var isDisappeared: Bool = false
+
+        /// The frame around all views that are shown.
+        var frame: FyreRect? {
+            let frames = views.compactMap { $0.view?.isShown == true ? $0.view?.frame : nil }
+            return frames.first.map { frames.dropFirst().reduce($0, NodeGeometryTrackingModifier.union) }
+        }
+
+        func add(_ view: TrackedView) {
+            views.removeAll { $0.view == nil }
+            views.append(WeakTrackedView(view: view))
+        }
 
         init() {
             Self.nextOwnerID &+= 1
@@ -442,36 +469,19 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if let renderedText {
-            trackedBase(content)
-                .onChange(of: renderedText) { _, newText in
-                    let box = resolvedStateBox()
-                    guard let session,
-                          session.store.node(for: node.id) === node,
-                          !box.isDisappeared,
-                          box.hasReportedFrame,
-                          box.lastFrame.width > 0 || box.lastFrame.height > 0
-                    else {
-                        return
-                    }
-                    node.activeGeometryOwnerID = box.ownerID
-                    session.enqueueGeometryUpdate(
-                        node: node,
-                        frame: box.lastFrame,
-                        isRendered: true,
-                        zOrderBase: zOrderBase,
-                        renderedText: newText
-                    )
-                }
-        } else {
-            trackedBase(content)
+        content.background {
+            ViewTracker(onMove: frameChanged, onAppear: viewAppeared, onDisappear: viewDisappeared)
+                .onChange(of: node.instanceID) { nodeChanged() }
+                .onChange(of: zOrderBase) { reportCurrentFrame(force: true) }
+                .onChange(of: renderedText) { textChanged() }
         }
     }
 
-    private func reportCurrentFrame(_ rect: FyreRect, box: RenderStateBox, force: Bool = false) {
-        guard let session,
-              session.store.node(for: node.id) === node,
-              !box.isDisappeared
+    private func reportCurrentFrame(force: Bool = false) {
+        let box = resolvedStateBox()
+        guard let rect = box.frame,
+              let session,
+              session.store.node(for: node.id) === node
         else {
             return
         }
@@ -479,7 +489,6 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
         let ownerMatches = node.activeGeometryOwnerID == box.ownerID
         // Short-circuit unchanged frames before touching GeometrySnapshot locks.
         if !force
-            && box.hasReportedFrame
             && sameNodeInstance
             && ownerMatches
             && rect == box.lastFrame
@@ -487,7 +496,6 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
         {
             return
         }
-        box.hasReportedFrame = true
         box.lastNodeID = node.id
         box.lastInstanceID = node.instanceID
         box.lastNode = node
@@ -503,99 +511,84 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
         )
     }
 
-    /// `onGeometryChange` costs half as much as a `GeometryReader`. But it makes a spacer forget the direction of its
-    /// stack, and then the spacer grows downwards in an `HStack` too (FB26086678).
-    @ViewBuilder
-    private func measured(_ content: Content) -> some View {
-        if node.tagName == "Spacer" {
-            content.background {
-                GeometryReader { proxy in
-                    Color.clear.onChange(of: proxy.frame(in: .global), initial: true) { _, newFrame in
-                        frameChanged(to: newFrame)
-                    }
-                }
-            }
-        } else {
-            content.onGeometryChange(for: CGRect.self) { proxy in
-                proxy.frame(in: .global)
-            } action: { newFrame in
-                frameChanged(to: newFrame)
-            }
-        }
-    }
-
-    private func frameChanged(to newFrame: CGRect) {
+    private func frameChanged(of view: TrackedView, to newFrame: CGRect) {
         guard let rect = Self.sanitizedRect(from: newFrame) else {
             return
         }
-        let box = resolvedStateBox()
-        if box.isDisappeared {
-            // Cache latest frame for future `.onAppear` without resurrecting
-            // an offscreen or disappearing view as `isRendered: true`.
-            box.lastFrame = rect
-            box.hasReportedFrame = true
-            return
-        }
-        reportCurrentFrame(rect, box: box)
+        if view.frame == nil { resolvedStateBox().add(view) }
+        view.frame = rect
+        reportCurrentFrame()
     }
 
-    private func trackedBase(_ content: Content) -> some View {
-        measured(content)
-            .onAppear {
-                let box = resolvedStateBox()
-                let wasDisappeared = box.isDisappeared
-                box.isDisappeared = false
-                if box.hasReportedFrame && (wasDisappeared || box.lastInstanceID != node.instanceID) {
-                    reportCurrentFrame(box.lastFrame, box: box, force: true)
-                }
-            }
-            .onChange(of: node.instanceID) { _, _ in
-                let box = resolvedStateBox()
-                if let previousNode = box.lastNode,
-                   previousNode !== node,
-                   previousNode.activeGeometryOwnerID == box.ownerID,
-                   let session,
-                   session.store.node(for: previousNode.id) === previousNode
-                {
-                    session.enqueueGeometryUpdate(
-                        node: previousNode,
-                        frame: box.lastFrame,
-                        isRendered: false,
-                        zOrderBase: box.lastZOrderBase,
-                        renderedText: nil
-                    )
-                }
-                if box.hasReportedFrame && !box.isDisappeared {
-                    reportCurrentFrame(box.lastFrame, box: box, force: true)
-                } else {
-                    box.lastNode = node
-                    box.lastNodeID = node.id
-                    box.lastInstanceID = node.instanceID
-                }
-            }
-            .onChange(of: zOrderBase) { _, _ in
-                let box = resolvedStateBox()
-                if box.hasReportedFrame && !box.isDisappeared {
-                    reportCurrentFrame(box.lastFrame, box: box, force: true)
-                }
-            }
-            .onDisappear {
-                let box = resolvedStateBox()
-                box.isDisappeared = true
-                guard let session,
-                      session.store.node(for: node.id) === node,
-                      node.activeGeometryOwnerID == box.ownerID
-                else {
-                    return
-                }
-                session.enqueueGeometryUpdate(
-                    node: node,
-                    frame: box.lastFrame,
-                    isRendered: false,
-                    zOrderBase: box.lastZOrderBase,
-                    renderedText: nil
-                )
-            }
+    private func viewAppeared(_ view: TrackedView) {
+        let wasShown = view.isShown
+        view.isShown = true
+        if !wasShown || resolvedStateBox().lastInstanceID != node.instanceID {
+            reportCurrentFrame(force: true)
+        }
+    }
+
+    private func viewDisappeared(_ view: TrackedView) {
+        let box = resolvedStateBox()
+        view.isShown = false
+        guard box.frame == nil else {
+            reportCurrentFrame(force: true)
+            return
+        }
+        guard let session,
+              session.store.node(for: node.id) === node,
+              node.activeGeometryOwnerID == box.ownerID
+        else {
+            return
+        }
+        session.enqueueGeometryUpdate(
+            node: node,
+            frame: box.lastFrame,
+            isRendered: false,
+            zOrderBase: box.lastZOrderBase,
+            renderedText: nil
+        )
+    }
+
+    private func nodeChanged() {
+        let box = resolvedStateBox()
+        if let previousNode = box.lastNode,
+           previousNode !== node,
+           previousNode.activeGeometryOwnerID == box.ownerID,
+           let session,
+           session.store.node(for: previousNode.id) === previousNode
+        {
+            session.enqueueGeometryUpdate(
+                node: previousNode,
+                frame: box.lastFrame,
+                isRendered: false,
+                zOrderBase: box.lastZOrderBase,
+                renderedText: nil
+            )
+        }
+        if box.frame != nil {
+            reportCurrentFrame(force: true)
+        } else {
+            box.lastNode = node
+            box.lastNodeID = node.id
+            box.lastInstanceID = node.instanceID
+        }
+    }
+
+    private func textChanged() {
+        guard let frame = resolvedStateBox().frame, frame.width > 0 || frame.height > 0 else { return }
+        reportCurrentFrame(force: true)
+    }
+
+    private static func union(_ first: FyreRect, _ second: FyreRect) -> FyreRect {
+        let x = min(first.x, second.x)
+        let y = min(first.y, second.y)
+        return FyreRect(
+            x: x,
+            y: y,
+            width: max(first.x + first.width, second.x + second.width) - x,
+            height: max(first.y + first.height, second.y + second.height) - y
+        )
     }
 
     private static func sanitizedRect(from frame: CGRect) -> FyreRect? {
@@ -612,5 +605,38 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
             width: max(0, width),
             height: max(0, height)
         )
+    }
+}
+
+/// Where one view of an element is. A view that has disappeared keeps its frame, because it can appear again.
+@MainActor
+private final class TrackedView {
+    var frame: FyreRect?
+    var isShown = true
+
+    nonisolated init() {}
+}
+
+private struct WeakTrackedView {
+    weak var view: TrackedView?
+}
+
+/// Sits behind one view of an element and says where it is.
+private struct ViewTracker: View {
+    let onMove: (TrackedView, CGRect) -> Void
+    let onAppear: (TrackedView) -> Void
+    let onDisappear: (TrackedView) -> Void
+
+    @State private var view = TrackedView()
+
+    var body: some View {
+        Color.clear
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .global)
+            } action: { newFrame in
+                onMove(view, newFrame)
+            }
+            .onAppear { onAppear(view) }
+            .onDisappear { onDisappear(view) }
     }
 }

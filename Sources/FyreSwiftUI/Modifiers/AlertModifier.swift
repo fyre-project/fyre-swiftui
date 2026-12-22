@@ -14,6 +14,7 @@ public enum AlertModifier: @unchecked Sendable {
 
 extension AlertModifier: RuntimeViewModifier {
     public static var baseName: String { "alert" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         var errors: [Error] = []

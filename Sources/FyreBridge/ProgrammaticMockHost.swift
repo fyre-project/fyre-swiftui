@@ -55,6 +55,27 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
+    public struct RecordedCallResponse: Sendable, Equatable {
+        public let callID: UInt64
+        public let response: FyreCallResponse
+
+        public init(callID: UInt64, response: FyreCallResponse) {
+            self.callID = callID
+            self.response = response
+        }
+    }
+
+    public struct RecordedClientProfile: Sendable, Equatable {
+        /// `0` for the default profile.
+        public let tabID: FyreTabID
+        public let profile: FyreClientProfile
+
+        public init(tabID: FyreTabID, profile: FyreClientProfile) {
+            self.tabID = tabID
+            self.profile = profile
+        }
+    }
+
     public enum LifecycleEvent: Sendable, Equatable {
         case hostStart
         case devToolsStart(FyreDevToolsOptions)
@@ -89,25 +110,16 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         var dialogsBaseline: Int = 0
         var profilesBaseline: Int = 0
         var reachabilityBaseline: Int = 0
-        var prefsBaseline: Int = 0
         var memoryBaseline: Int = 0
         var resyncBaseline: UInt64 = 0
         var layoutBaseline: UInt64 = 0
         var flushBaseline: UInt64 = 0
-        var profileHistoryCache: [FyreClientProfile] = []
+        var clientProfileHistory: [RecordedClientProfile] = []
+        var callResponses: [RecordedCallResponse] = []
+        var sites: [String]?
     }
 
     private static let fallbackURL = URL(string: "about:blank")!
-
-    private final class CapabilityHookBox: @unchecked Sendable {
-        let hook: FyreCapabilityInvokeHook
-        init(_ hook: @escaping FyreCapabilityInvokeHook) { self.hook = hook }
-    }
-
-    private final class NativeFunctionHookBox: @unchecked Sendable {
-        let hook: FyreNativeFunctionInvokeHook
-        init(_ hook: @escaping FyreNativeFunctionInvokeHook) { self.hook = hook }
-    }
 
     private final class EventRelayBox: @unchecked Sendable {
         private struct WeakDelegate: @unchecked Sendable {
@@ -132,41 +144,6 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     private let retainedEventRelay: Unmanaged<EventRelayBox>
     private let swiftState: Mutex<SwiftState>
 
-    private static let cDestroyCapabilityHookBox: crane_destroy_ctx_fn = { ctx in
-        guard let ctx else { return }
-        Unmanaged<CapabilityHookBox>.fromOpaque(ctx).release()
-    }
-
-    private static let cDestroyNativeFunctionHookBox: crane_destroy_ctx_fn = { ctx in
-        guard let ctx else { return }
-        Unmanaged<NativeFunctionHookBox>.fromOpaque(ctx).release()
-    }
-
-    private static let cCapabilityInvokeCallback: crane_capability_invoke_fn = { ctx, capIDBytes, methodBytes, payloadBytes in
-        guard let ctx else { return crane_owned_bytes_t(ptr: nil, len: 0) }
-        let box = Unmanaged<CapabilityHookBox>.fromOpaque(ctx).takeUnretainedValue()
-        let capabilityID = craneBytesToString(capIDBytes)
-        let method = craneBytesToString(methodBytes)
-        let payload = craneBytesToData(payloadBytes)
-        let hook = box.hook
-        let resultData = runAsyncBridgeForC(fallback: Data()) {
-            await hook(capabilityID, method, payload)
-        }
-        return makeCraneOwnedBytes(from: resultData)
-    }
-
-    private static let cNativeFunctionInvokeCallback: crane_native_function_fn = { ctx, tabID, nodeID, nameBytes, argBytes in
-        guard let ctx else { return crane_owned_bytes_t(ptr: nil, len: 0) }
-        let box = Unmanaged<NativeFunctionHookBox>.fromOpaque(ctx).takeUnretainedValue()
-        let functionName = craneBytesToString(nameBytes)
-        let argumentJSON = craneBytesToData(argBytes)
-        let hook = box.hook
-        let resultData = runAsyncBridgeForC(fallback: Data()) {
-            await hook(tabID, nodeID, functionName, argumentJSON)
-        }
-        return makeCraneOwnedBytes(from: resultData)
-    }
-
     private static let cEventCallback: crane_mock_event_fn = { ctx, kind, tabID, payload in
         guard let ctx else { return }
         let relay = Unmanaged<EventRelayBox>.fromOpaque(ctx).takeUnretainedValue()
@@ -187,8 +164,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
                 delegate.hostDidRequestDialog(req)
             }
         case UInt32(CRANE_EVENT_CONSOLE.rawValue):
-            if let (level, message) = try? decoder.readConsolePayload() {
-                delegate.hostDidEmitConsole(level: level, message: message)
+            if let (tabID, level, message) = try? decoder.readConsolePayload() {
+                delegate.hostDidEmitConsole(tabID: tabID, level: level, message: message)
             }
         case UInt32(CRANE_EVENT_NAVIGATION_FAILURE.rawValue):
             if let (failTabID, failure) = try? decoder.readNavigationFailure() {
@@ -201,6 +178,18 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case UInt32(CRANE_EVENT_FONT_FACE.rawValue):
             if let ff = try? decoder.readFontFacePayload() {
                 delegate.hostDidDeclareFontFace(ff)
+            }
+        case UInt32(CRANE_EVENT_OPEN_URL.rawValue):
+            if let request = try? decoder.readOpenURLRequest() {
+                delegate.hostDidRequestOpenURL(request)
+            }
+        case UInt32(CRANE_EVENT_CALL.rawValue):
+            if let call = try? decoder.readCall() {
+                delegate.hostDidRequestCall(call)
+            }
+        case UInt32(CRANE_EVENT_MEASURE.rawValue):
+            if let request = try? decoder.readMeasurementRequest() {
+                delegate.hostDidRequestMeasurement(tabID: request.tabID, mode: request.mode)
             }
         default:
             break
@@ -355,15 +344,25 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         withExtendedLifetime(evicted) {}
     }
 
-    public func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
+    public func setSites(_ sites: [String]) async {
+        swiftState.withLock { $0.sites = sites }
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeStringList(sites)
+        withCraneBytes(encoder.bytes) { crane_mock_host_set_sites(handle, $0) }
+    }
+
+    public func createTab(
+        initialURL: URL?,
+        profile: FyreClientProfile?,
+        geometry: GeometrySnapshot
+    ) async throws -> FyreTabID {
+        var encoder = CraneWireEncoder(capacity: 256)
+        if let profile { encoder.writeClientProfile(profile) }
         var tabID: crane_tab_id = 0
-        let status: crane_mock_status
-        if let initialURL {
-            status = withCraneBytes(initialURL.absoluteString) { urlBytes in
-                crane_mock_host_create_tab(handle, urlBytes, &tabID)
+        let status = withCraneBytes(initialURL?.absoluteString ?? "") { urlBytes in
+            withCraneBytes(encoder.bytes) { profileBytes in
+                crane_mock_host_create_tab(handle, urlBytes, profileBytes, &tabID)
             }
-        } else {
-            status = crane_mock_host_create_tab(handle, crane_bytes_t(ptr: nil, len: 0), &tabID)
         }
         if status == CRANE_MOCK_ERR_SHUTDOWN {
             throw ProgrammaticMockHostError.hostShutDown
@@ -376,6 +375,9 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             state.openTabSet.insert(tabID)
             if let initialURL {
                 state.initialURLs[tabID] = initialURL
+            }
+            if let profile {
+                state.clientProfileHistory.append(RecordedClientProfile(tabID: tabID, profile: profile))
             }
             return state.geometrySnapshots.updateValue(geometry, forKey: tabID)
         }
@@ -434,6 +436,13 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
+    public func respondToCall(id: UInt64, response: FyreCallResponse) async {
+        swiftState.withLock { $0.callResponses.append(RecordedCallResponse(callID: id, response: response)) }
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeCallResponse(response)
+        withCraneBytes(encoder.bytes) { crane_mock_host_respond_call(handle, id, $0) }
+    }
+
     public func notifyLayoutUpdated(tabID: FyreTabID) async {
         crane_mock_host_notify_layout_updated(handle, tabID)
     }
@@ -472,25 +481,17 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    public func setPreferences(_ preferences: FyreUserPreferences) async {
-        var encoder = CraneWireEncoder(capacity: 16)
-        encoder.writeUserPreferences(preferences)
-        withCraneBytes(encoder.bytes) { prefsBytes in
-            crane_mock_host_set_preferences(handle, prefsBytes)
-        }
-    }
-
-    public func setClientProfile(_ profile: FyreClientProfile) async {
+    public func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async {
         let shouldRecord = swiftState.withLock { state -> Bool in
             guard !state.isShutdown else { return false }
-            state.profileHistoryCache.append(profile)
+            state.clientProfileHistory.append(RecordedClientProfile(tabID: tabID, profile: profile))
             return true
         }
         guard shouldRecord else { return }
         var encoder = CraneWireEncoder(capacity: 256)
         encoder.writeClientProfile(profile)
         withCraneBytes(encoder.bytes) { profBytes in
-            crane_mock_host_set_client_profile(handle, profBytes)
+            crane_mock_host_set_client_profile(handle, tabID, profBytes)
         }
     }
 
@@ -574,100 +575,6 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         return try? decoder.readDialectManifest()
     }
 
-    public func setCapabilityInvokeHook(_ hook: FyreCapabilityInvokeHook?) async {
-        if let hook {
-            let rawCtx = Unmanaged.passRetained(CapabilityHookBox(hook)).toOpaque()
-            crane_mock_host_set_capability_hook(
-                handle,
-                Self.cCapabilityInvokeCallback,
-                rawCtx,
-                Self.cDestroyCapabilityHookBox
-            )
-        } else {
-            crane_mock_host_set_capability_hook(handle, nil, nil, nil)
-        }
-    }
-
-    public func invokeCapability(id: String, method: String, payloadJSON: Data) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async { [self] in
-                var outResult = crane_owned_bytes_t()
-                let status = withCraneBytes(id) { idBytes in
-                    withCraneBytes(method) { methodBytes in
-                        withCraneBytes(payloadJSON) { payloadBytes in
-                            crane_mock_host_invoke_capability(
-                                self.handle,
-                                idBytes,
-                                methodBytes,
-                                payloadBytes,
-                                &outResult
-                            )
-                        }
-                    }
-                }
-                defer { crane_bytes_free(outResult) }
-                guard status == CRANE_MOCK_OK else {
-                    continuation.resume(
-                        throwing: mapCraneStatusError(status, context: "invokeCapability(\(id).\(method))")
-                    )
-                    return
-                }
-                continuation.resume(returning: craneOwnedBytesToData(outResult))
-            }
-        }
-    }
-
-    public func setNativeFunctionInvokeHook(_ hook: FyreNativeFunctionInvokeHook?) async {
-        if let hook {
-            let rawCtx = Unmanaged.passRetained(NativeFunctionHookBox(hook)).toOpaque()
-            crane_mock_host_set_native_function_hook(
-                handle,
-                Self.cNativeFunctionInvokeCallback,
-                rawCtx,
-                Self.cDestroyNativeFunctionHookBox
-            )
-        } else {
-            crane_mock_host_set_native_function_hook(handle, nil, nil, nil)
-        }
-    }
-
-    public func invokeNativeFunction(
-        tabID: FyreTabID,
-        nodeID: FyreNodeID,
-        name: String,
-        argumentJSON: Data
-    ) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async { [self] in
-                var outResult = crane_owned_bytes_t()
-                let status = withCraneBytes(name) { nameBytes in
-                    withCraneBytes(argumentJSON) { argBytes in
-                        crane_mock_host_invoke_native_function(
-                            self.handle,
-                            tabID,
-                            nodeID,
-                            nameBytes,
-                            argBytes,
-                            &outResult
-                        )
-                    }
-                }
-                defer { crane_bytes_free(outResult) }
-                guard status == CRANE_MOCK_OK else {
-                    continuation.resume(
-                        throwing: mapCraneStatusError(
-                            status,
-                            tabID: tabID,
-                            context: "invokeNativeFunction(\(name))"
-                        )
-                    )
-                    return
-                }
-                continuation.resume(returning: craneOwnedBytesToData(outResult))
-            }
-        }
-    }
-
     // MARK: - Recorded State Inspection
 
     public var isStarted: Bool {
@@ -728,6 +635,16 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         return all[baseline...].map { RecordedDialogResponse(requestID: $0.requestID, response: $0.response) }
     }
 
+    /// Every answer that the client has given, also a second one to the same call.
+    public var recordedCallResponses: [RecordedCallResponse] {
+        swiftState.withLock { $0.callResponses }
+    }
+
+    /// The app's own sites, or `nil` if the client has not named any.
+    public var sites: [String]? {
+        swiftState.withLock { $0.sites }
+    }
+
     public var recordedDevToolsStarts: [FyreDevToolsOptions] {
         swiftState.withLock { $0.recordedDevToolsStarts }
     }
@@ -752,20 +669,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         return total >= baseline ? Int(total - baseline) : 0
     }
 
-    public var preferencesHistory: [FyreUserPreferences] {
-        var outWire = crane_owned_bytes_t()
-        let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_RECORDED_PREFS.rawValue), 0, &outWire)
-        defer { crane_bytes_free(outWire) }
-        guard status == CRANE_MOCK_OK else { return [] }
-        var decoder = CraneWireDecoder(owned: outWire)
-        guard let all = try? decoder.readRecordedPrefs() else { return [] }
-        let baseline = swiftState.withLock { $0.prefsBaseline }
-        guard baseline < all.count else { return [] }
-        return Array(all[baseline...])
-    }
-
-    public var clientProfileHistory: [FyreClientProfile] {
-        swiftState.withLock { $0.profileHistoryCache }
+    public var clientProfileHistory: [RecordedClientProfile] {
+        swiftState.withLock { $0.clientProfileHistory }
     }
 
     public var recordedReachabilityStates: [FyreReachabilityState] {
@@ -857,19 +762,27 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     @discardableResult
-    public func emitOps(tabID: FyreTabID, ops: [RenderOp], sequence: UInt64? = nil) -> RenderCommit {
+    public func emitOps(
+        tabID: FyreTabID,
+        ops: [RenderOp],
+        animation: String? = nil,
+        sequence: UInt64? = nil
+    ) -> RenderCommit {
         var encoder = CraneWireEncoder(capacity: 256)
         encoder.writeRenderOps(ops)
         var outCommitWire = crane_owned_bytes_t()
         let status = withCraneBytes(encoder.bytes) { opsBytes in
-            crane_mock_host_emit_ops(
-                handle,
-                tabID,
-                opsBytes,
-                sequence != nil,
-                sequence ?? 0,
-                &outCommitWire
-            )
+            withCraneBytes(animation ?? "") { animationBytes in
+                crane_mock_host_emit_ops(
+                    handle,
+                    tabID,
+                    opsBytes,
+                    animationBytes,
+                    sequence != nil,
+                    sequence ?? 0,
+                    &outCommitWire
+                )
+            }
         }
         defer { crane_bytes_free(outCommitWire) }
         guard status == CRANE_MOCK_OK else {
@@ -895,7 +808,26 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    public func emitConsole(level: FyreConsoleLevel, message: String) {
+    /// Lets a page make a call. ``recordedCallResponses`` has the answers.
+    public func emitCall(_ call: FyreCall) {
+        var encoder = CraneWireEncoder(capacity: 256)
+        encoder.writeCall(call)
+        withCraneBytes(encoder.bytes) { crane_mock_host_emit_call(handle, $0) }
+    }
+
+    /// Asks the client to open an address outside of the tab.
+    public func emitOpenURL(_ request: FyreOpenURLRequest) {
+        var encoder = CraneWireEncoder(capacity: 128)
+        encoder.writeOpenURLRequest(request)
+        withCraneBytes(encoder.bytes) { crane_mock_host_emit_open_url(handle, $0) }
+    }
+
+    /// Asks the client where the elements of `tabID` are.
+    public func emitMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {
+        crane_mock_host_emit_measure(handle, tabID, mode.rawValue)
+    }
+
+    public func emitConsole(tabID: FyreTabID = 0, level: FyreConsoleLevel, message: String) {
         let lvl: UInt8
         switch level {
         case .debug: lvl = 0
@@ -905,7 +837,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case .error: lvl = 4
         }
         withCraneBytes(message) { msgBytes in
-            crane_mock_host_emit_console(handle, lvl, msgBytes)
+            crane_mock_host_emit_console(handle, tabID, lvl, msgBytes)
         }
     }
 
@@ -958,7 +890,6 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
                 state.dialogsBaseline = Int(summary.recordedDialogsCount)
                 state.profilesBaseline = Int(summary.recordedProfilesCount)
                 state.reachabilityBaseline = Int(summary.recordedReachabilityCount)
-                state.prefsBaseline = Int(summary.recordedPrefsCount)
                 state.memoryBaseline = Int(summary.recordedMemoryCount)
                 state.resyncBaseline = summary.resyncRequestCount
                 state.layoutBaseline = summary.layoutUpdateCount
@@ -967,7 +898,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             state.recordedDevToolsStarts.removeAll()
             state.devToolsStopCount = 0
             state.lifecycleTrace.removeAll()
-            state.profileHistoryCache.removeAll()
+            state.clientProfileHistory.removeAll()
+            state.callResponses.removeAll()
             state.dialectCapabilitiesUpdateCount = 0
         }
     }

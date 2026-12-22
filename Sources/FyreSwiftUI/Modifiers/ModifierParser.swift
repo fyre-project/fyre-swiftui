@@ -168,7 +168,7 @@ public final class ModifierParser {
 
     /// Parses pre-split VSS modifier statements independently so each statement hits the
     /// O(1) LRU cache, tagging each modifier with its originating `statementIndex` for
-    /// VSS 1.0 §11 cross-statement context-specific modifier partitioning.
+    /// VSS §11 cross-statement context-specific modifier partitioning.
     public func parse(
         statements: [String],
         resolvingAttributesOf node: FyreNode? = nil
@@ -372,11 +372,11 @@ public final class ModifierParser {
         // One-way `attr(...)` reference support for presentation/search modifiers
         // (e.g. `sheet(isPresented: attr(showSheet), content: :sheet)`,
         // `alert(attr(alertTitle), isPresented: attr(showAlert), actions: :actions)`):
-        // retry keeping top-level untyped `.attr(...)` arguments intact so `NodeAttributeReference(syntax:)`
+        // retry keeping top-level `.attr(...)` arguments intact so `NodeAttributeReference(syntax:)`
         // binds downward reads cleanly while still substituting all other value `.attr(...)` arguments.
         if registry.hasAnyModifier(named: call.name) {
             let attrRefCandidateIndices = call.arguments.indices.filter { idx in
-                if case .attr(_, typeHint: nil, _) = call.arguments[idx].expression {
+                if case .attr = call.arguments[idx].expression {
                     return true
                 }
                 return false
@@ -569,7 +569,7 @@ public final class ModifierParser {
         typeHint: ModifierAttrType?
     ) -> ModifierExpr? {
         switch typeHint {
-        case .string, .url:
+        case .string:
             return .string(rawValue)
 
         case .boolean:
@@ -788,7 +788,7 @@ public final class ModifierParser {
 /// so adding, updating, or removing common visual/animation modifiers (`opacity`, `scaleEffect`,
 /// `rotationEffect`, `offset`, `blur`, `zIndex`) preserves SwiftUI structural view identity
 /// (`@State`, `@FocusState`, scroll position, and animations) without flipping `_ConditionalContent`.
-private struct FyreFastStyleLayer: ViewModifier, Sendable, Equatable {
+private struct FyreFastStyleLayer: ViewModifier {
     var opacity: Double = 1.0
     var scaleX: CGFloat = 1.0
     var scaleY: CGFloat = 1.0
@@ -799,7 +799,9 @@ private struct FyreFastStyleLayer: ViewModifier, Sendable, Equatable {
     var offsetY: CGFloat = 0.0
     var blurRadius: CGFloat = 0.0
     var blurOpaque: Bool = false
-    var zIndex: Double = 0.0
+    var zIndex: Double?
+
+    @Environment(\.fyreGroupZIndex) private var groupZIndex
 
     func body(content: Content) -> some View {
         content
@@ -808,7 +810,7 @@ private struct FyreFastStyleLayer: ViewModifier, Sendable, Equatable {
             .rotationEffect(.degrees(rotationDegrees), anchor: rotationAnchor)
             .offset(x: offsetX, y: offsetY)
             .blur(radius: blurRadius, opaque: blurOpaque)
-            .zIndex(zIndex)
+            .zIndex(zIndex ?? groupZIndex)
     }
 }
 
@@ -1204,7 +1206,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     public let modifiers: [ParsedModifier]
     /// When `true`, context-specific modifiers (`Text`, `Image`, `Shape`) at the start
     /// of later pre-split VSS statements are partitioned ahead of earlier view-only
-    /// statements (VSS 1.0 §11) while strictly preserving intra-statement ordering.
+    /// statements (VSS §11) while strictly preserving intra-statement ordering.
     public let allowsCrossStatementContextPartitioning: Bool
     internal let parseIssues: [ModifierResolutionIssue]
     private let cachedViewModifiers: ModifierCollection
@@ -1342,7 +1344,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
             )
         }
 
-        // VSS 1.0 §11 cross-statement context partitioning:
+        // VSS §11 cross-statement context partitioning:
         // Within each statement (`same statementIndex`), preserve strict barrier ordering.
         // Across statements, lift each later statement's leading direct-text prefix onto
         // `SwiftUI.Text` while preserving relative cascade order among both lifted text
@@ -1436,7 +1438,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     // MARK: - Image Application
 
     /// Splits parsed modifiers into leading image-specific modifiers and trailing generic view modifiers,
-    /// applying VSS 1.0 §11 cross-statement partitioning when `allowsCrossStatementContextPartitioning` is enabled.
+    /// applying VSS §11 cross-statement partitioning when `allowsCrossStatementContextPartitioning` is enabled.
     @MainActor
     internal func splitImageAndViewModifiers(
         node: FyreNode? = nil,
@@ -1464,7 +1466,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
             return (imageMods, ModifierCollection(modifiers: remainingViewModifiers))
         }
 
-        // VSS 1.0 §11 cross-statement context partitioning for Image / AsyncImage.
+        // VSS §11 cross-statement context partitioning for Image / AsyncImage.
         var idx = 0
         let count = modifiers.count
         while idx < count {
@@ -1581,7 +1583,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                 )
             }
         } else {
-            // VSS 1.0 §11 cross-statement context partitioning for Shape:
+            // VSS §11 cross-statement context partitioning for Shape:
             // Reset the per-statement view barrier between statements so leading shape
             // modifiers from later statements lift ahead of earlier view-only modifiers,
             // while keeping `resultView != nil` sticky once a terminal `.fill()`/`.stroke()` runs.

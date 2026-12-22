@@ -25,8 +25,11 @@ struct Table: View {
 
     var body: some View {
         let rows = Self.buildRows(from: node, session: activeSession)
-        TableContent(node: node, rows: rows, columns: buildColumns(rowCount: rows.count))
-            .modifier(FyreScrollContainer(node: node))
+        let columns = buildColumns(rowCount: rows.count)
+        if !columns.isEmpty {
+            TableContent(node: node, rows: rows, columns: columns)
+                .modifier(FyreScrollContainer(node: node))
+        }
     }
 }
 
@@ -195,25 +198,16 @@ private struct SelectableTable: View {
         TableColumnForEach(columns.indices, id: \.self) { columns[$0] }
     }
 
-    @ViewBuilder
     private var plainTable: some View {
-        if !columns.isEmpty {
-            SwiftUI.Table(of: FyreTableRowItem.self) { tableColumns } rows: { tableRows }
-        }
+        SwiftUI.Table(of: FyreTableRowItem.self) { tableColumns } rows: { tableRows }
     }
 
-    @ViewBuilder
     private var singleSelectTable: some View {
-        if !columns.isEmpty {
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { tableColumns } rows: { tableRows }
-        }
+        SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { tableColumns } rows: { tableRows }
     }
 
-    @ViewBuilder
     private var multiSelectTable: some View {
-        if !columns.isEmpty {
-            SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { tableColumns } rows: { tableRows }
-        }
+        SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { tableColumns } rows: { tableRows }
     }
 }
 

@@ -595,7 +595,7 @@ private final class Page {
 
     func edits() async -> [Edit] {
         await inputs().compactMap { input in
-            guard case let .editControl(Self.controlID, .text(text, _, _), revision) = input else { return nil }
+            guard case let .editControl(Self.controlID, .text(text, _, _), revision, _) = input else { return nil }
             return Edit(text, revision: revision)
         }
     }
