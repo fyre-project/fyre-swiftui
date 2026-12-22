@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// Available on iOS 18.1+
 public enum DocumentBrowserContextMenuModifier: @unchecked Sendable {
-    #if os(iOS)
+    #if os(iOS) || os(visionOS)
     case documentBrowserContextMenu(menu: ViewReference)
     #else
     case _unavailable
@@ -17,7 +17,7 @@ extension DocumentBrowserContextMenuModifier: RuntimeViewModifier {
     public static var baseName: String { "documentBrowserContextMenu" }
 
     public init(syntax: ModifierCall) throws {
-        #if os(iOS)
+        #if os(iOS) || os(visionOS)
         // Try .documentBrowserContextMenu(menu: myMenu)
         if syntax.argument(named: "menu") != nil {
             try syntax.validateArguments(allowedLabels: ["menu"], maxUnlabeled: 0, modifier: "DocumentBrowserContextMenuModifier")
@@ -46,7 +46,7 @@ extension DocumentBrowserContextMenuModifier: RuntimeViewModifier {
 
     @ViewBuilder
     public func body(content _content: Content) -> some View {
-        #if os(iOS)
+        #if os(iOS) || os(visionOS)
         DocumentBrowserContextMenuModifierBody(modifier: self, content: _content)
         #else
         _content
@@ -54,7 +54,7 @@ extension DocumentBrowserContextMenuModifier: RuntimeViewModifier {
     }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 private struct DocumentBrowserContextMenuModifierBody<Content: View>: View {
     let modifier: DocumentBrowserContextMenuModifier
     let content: Content
@@ -103,7 +103,7 @@ private struct DocumentBrowserContextMenuModifierBody<Content: View>: View {
         } else {
             switch modifier {
             case .documentBrowserContextMenu(let menu):
-                if #available(iOS 18.1, *) {
+                if #available(iOS 18.1, visionOS 2.1, *) {
                     content.documentBrowserContextMenu { _ in
                         propagated(menu)
                     }

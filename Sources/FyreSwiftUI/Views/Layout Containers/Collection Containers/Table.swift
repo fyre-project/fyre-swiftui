@@ -7,6 +7,8 @@ import Foundation
 import FyreBridge
 import SwiftUI
 
+#if !os(tvOS) && !os(watchOS)
+
 /// A container organized by rows (`<TableRow>`) and columns (`<TableColumn>`).
 ///
 /// Row and column definitions are derived purely from `node.children` with no state mutation
@@ -22,16 +24,11 @@ struct Table: View {
     }
 
     var body: some View {
-        #if !os(tvOS) && !os(watchOS)
         let rows = Self.buildRows(from: node, session: activeSession)
         TableContent(node: node, rows: rows, columns: buildColumns(rowCount: rows.count))
-        #else
-        EmptyView()
-        #endif
     }
 }
 
-#if !os(tvOS) && !os(watchOS)
 private typealias FyreTableColumn = SwiftUI.TableColumn<FyreTableRowItem, Never, FyreTableCellView, SwiftUI.Text>
 
 /// Making a `SelectableTable` reads the selection. `Table` must not do that, or it builds all rows again when the
@@ -276,10 +273,8 @@ private struct SelectableTable: View {
         }
     }
 }
-#endif
 
 extension Table {
-    #if !os(tvOS) && !os(watchOS)
     private func buildColumns(rowCount: Int) -> [FyreTableColumn] {
         let allColumnNodes = Self.resolveColumnNodes(in: node)
 
@@ -346,7 +341,6 @@ extension Table {
             return column
         }
     }
-    #endif
 
     // MARK: - Row & Column Extraction
 
@@ -449,7 +443,6 @@ struct FyreTableRowItem: Identifiable {
     let cells: [FyreNode]
 }
 
-#if !os(tvOS) && !os(watchOS)
 private struct FyreTableCellView: View {
     let cells: [FyreNode]
     let columnIndex: Int

@@ -8,7 +8,7 @@ import SwiftUI
 /// <button modifiers="keyboardShortcut(.cancelAction)">
 /// <button modifiers='keyboardShortcut("s", modifiers: .command)'>
 /// ```
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
 public enum KeyboardShortcutModifier: @unchecked Sendable {
     case shortcut(KeyboardShortcut)
     case keyAndModifiers(KeyEquivalent, EventModifiers)

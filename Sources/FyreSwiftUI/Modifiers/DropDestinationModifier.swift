@@ -3,7 +3,7 @@ import FyreBridge
 import UniformTypeIdentifiers
 
 /// Modifier for handling dropped string content.
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
 public enum DropDestinationModifier: @unchecked Sendable {
     case dropDestination(action: String, isTargeted: String?)
 }

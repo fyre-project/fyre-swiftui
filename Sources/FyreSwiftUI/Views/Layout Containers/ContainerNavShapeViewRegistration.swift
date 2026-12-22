@@ -87,6 +87,7 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "header", "footer"]
             )
         ) { Section(node: $0) }
+        #if !os(tvOS) && !os(watchOS)
         registerView(
             "Table",
             descriptor: FyreElementDescriptor(
@@ -109,6 +110,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "row"
             )
         ) { _ in EmptyView() }
+        #endif
         registerView(
             "Form",
             descriptor: FyreElementDescriptor(

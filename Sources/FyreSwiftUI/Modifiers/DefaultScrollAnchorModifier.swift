@@ -8,7 +8,6 @@ import SwiftUI
 /// <scrollview modifiers="defaultScrollAnchor(.center)">...</scrollview>
 /// <scrollview modifiers="defaultScrollAnchor(.bottom)">...</scrollview>
 /// ```
-#if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 public enum DefaultScrollAnchorModifier: @unchecked Sendable {
     case defaultScrollAnchor(UnitPoint?)
@@ -37,4 +36,3 @@ extension DefaultScrollAnchorModifier: RuntimeViewModifier {
         }
     }
 }
-#endif

@@ -4,7 +4,6 @@ import FyreBridge
 
 /// Modifier for setting the default focused view within a scope.
 /// Coordinates focus state via `FyreTabSession` and `NodeAttributeReference`.
-#if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
 public enum DefaultFocusModifier: @unchecked Sendable {
     case defaultFocus(NodeAttributeReference<String>, String, priority: DefaultFocusEvaluationPriority)
 }
@@ -163,4 +162,3 @@ extension DefaultFocusEvaluationPriority: SyntaxConvertible {
         }
     }
 }
-#endif

@@ -9,7 +9,7 @@ import SwiftUI
 /// <textfield modifiers="textInputAutocapitalization(.sentences)">
 /// <textfield modifiers="textInputAutocapitalization(.characters)">
 /// ```
-#if os(iOS) || os(tvOS) || os(visionOS)
+#if !os(macOS)
 public enum TextInputAutocapitalizationModifier: @unchecked Sendable {
     case textInputAutocapitalization(TextInputAutocapitalization?)
 }

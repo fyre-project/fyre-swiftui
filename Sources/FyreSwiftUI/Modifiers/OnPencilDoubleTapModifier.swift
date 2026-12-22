@@ -3,6 +3,7 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for Apple Pencil double-tap gesture events.
+#if os(iOS) || os(macOS) || os(visionOS)
 public enum OnPencilDoubleTapModifier: @unchecked Sendable {
     case onPencilDoubleTap(perform: String)
 }
@@ -22,17 +23,21 @@ extension OnPencilDoubleTapModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .onPencilDoubleTap(perform: let perform):
-            OnPencilDoubleTapBody(content: _content, eventName: perform)
+            if #available(iOS 17.5, macOS 14.0, visionOS 26.2, *) {
+                OnPencilDoubleTapBody(content: _content, eventName: perform)
+            } else {
+                _content
+            }
         }
     }
 }
 
-#if os(iOS)
 @MainActor
 private enum OnPencilDoubleTapCodec {
     static let jsonEncoder = JSONEncoder()
 }
 
+@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
 private struct OnPencilDoubleTapBody<Content: View>: View {
     @MainActor
     private static var jsonEncoder: JSONEncoder { OnPencilDoubleTapCodec.jsonEncoder }
@@ -60,6 +65,7 @@ private struct OnPencilDoubleTapBody<Content: View>: View {
     }
 }
 
+@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
 private struct PencilDoubleTapValue: Encodable {
     let hoverPose: PencilDoubleTapHoverPoseValue?
 
@@ -68,6 +74,7 @@ private struct PencilDoubleTapValue: Encodable {
     }
 }
 
+@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
 private struct PencilDoubleTapHoverPoseValue: Encodable {
     let location: [String: Double]
     let anchor: [String: Double]
@@ -93,15 +100,6 @@ private struct PencilDoubleTapHoverPoseValue: Encodable {
         self.altitude = Self.finite(pose.altitude.radians)
         self.azimuth = Self.finite(pose.azimuth.radians)
         self.roll = Self.finite(pose.roll.radians)
-    }
-}
-#else
-private struct OnPencilDoubleTapBody<Content: View>: View {
-    let content: Content
-    let eventName: String
-
-    var body: some View {
-        content
     }
 }
 #endif

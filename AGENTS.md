@@ -9,7 +9,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | Target / Folder | Role |
 | --- | --- |
 | `Sources/FyreBridge` | Actor-agnostic protocol and value layer (`FyreEngineHost`, `FyreHostDelegate`, `RenderCommit`, `RenderOp`, `FyreSubtreeNode`, `FyreInputEvent`, `FyreControlState`, `FyreClientProfile`, `LocalVMLParser`, `GeometrySnapshot`, `LocalVMLMockHost`, `ProgrammaticMockHost`). Uses `Sendable` value types and `Synchronization.Mutex` with no `@MainActor` coupling. |
-| `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, `SyntaxConvertible` converters, more than 400 hand-written SwiftUI modifiers, and built-in SwiftUI views. |
+| `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, `SyntaxConvertible` converters, hand-written SwiftUI modifiers, and built-in SwiftUI views. |
 | `Sources/FyreLocation`, `FyreMotion`, `FyreNotifications` | Opt-in capability bridges isolated from core targets so unused privacy-sensitive Apple frameworks are never linked. |
 | `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
@@ -34,6 +34,7 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/build-devices.sh ios                   # Release build for real devices: ios, tvos, watchos, visionos
 ./scripts/benchmark.sh                           # Time limits, on a Mac that has nothing else to do
 ./scripts/xcode-project.sh                       # Write FyreShowcase.xcodeproj again, after a change to project.yml or a new file
+./scripts/swiftui-coverage.py                    # Write the list of SwiftUICoverage.txt again, after a new Xcode
 ./scripts/sync-crane-mock.sh --check             # Check that Vendor holds the engine that its lock file names
 ./scripts/sync-crane-mock.sh --update v0.4.0     # Move to another release of the engine
 ./scripts/tck.sh run                             # Let the conformance kit check this client
@@ -178,7 +179,7 @@ Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in
 
 ## Hand-Maintained Modifiers & `ModifierSyntaxParser`
 
-`FyreSwiftUI` ships **more than 400 hand-written modifiers** parsed by a zero-dependency lexer/parser (`ModifierSyntax.swift` + `ModifierSyntaxParser.swift`). There is no `SwiftSyntax` dependency and no code-generation step.
+`FyreSwiftUI` ships **hand-written modifiers** parsed by a zero-dependency lexer/parser (`ModifierSyntax.swift` + `ModifierSyntaxParser.swift`). There is no `SwiftSyntax` dependency and no code-generation step.
 
 ### Modifier Protocols
 

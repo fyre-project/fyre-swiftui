@@ -19,10 +19,7 @@ extension FyreElementRegistry {
         registerViewModifier(AccessibilityAdjustableActionModifier.self)
         registerViewModifier(AccessibilityChildrenModifier.self)
         registerViewModifier(AccessibilityCustomContentModifier.self)
-        registerViewModifier(AccessibilityDefaultFocusModifier.self)
         registerViewModifier(AccessibilityDirectTouchModifier.self)
-        registerViewModifier(AccessibilityDragPointModifier.self)
-        registerViewModifier(AccessibilityDropPointModifier.self)
         registerViewModifier(AccessibilityElementModifier.self)
         registerViewModifier(AccessibilityHeadingModifier.self)
         registerViewModifier(AccessibilityHiddenModifier.self)
@@ -50,7 +47,6 @@ extension FyreElementRegistry {
         registerViewModifier(AlignmentGuideModifier.self)
         registerViewModifier(AllowsHitTestingModifier.self)
         registerViewModifier(AllowsTighteningModifier.self)
-        registerViewModifier(AlternatingRowBackgroundsModifier.self)
         registerViewModifier(AnimationModifier.self)
         registerViewModifier(AspectRatioModifier.self)
         registerViewModifier(AutocorrectionDisabledModifier.self)
@@ -79,12 +75,9 @@ extension FyreElementRegistry {
         registerViewModifier(ContextMenuModifier.self)
         #endif
         registerViewModifier(ContrastModifier.self)
-        registerViewModifier(ControlGroupStyleModifier.self)
         registerViewModifier(ControlSizeModifier.self)
         registerViewModifier(CornerRadiusModifier.self)
-        registerViewModifier(DatePickerStyleModifier.self)
         registerViewModifier(DeleteDisabledModifier.self)
-        registerViewModifier(DialogIconModifier.self)
         registerViewModifier(DialogSuppressionToggleModifier.self)
         registerViewModifier(DisableAutocorrectionModifier.self)
         registerViewModifier(DisabledModifier.self)
@@ -106,19 +99,14 @@ extension FyreElementRegistry {
         registerViewModifier(FormStyleModifier.self)
         registerViewModifier(FrameModifier.self)
         registerViewModifier(FullScreenCoverModifier.self)
-        registerViewModifier(GaugeStyleModifier.self)
         registerViewModifier(GeometryGroupModifier.self)
         registerViewModifier(GestureModifier.self)
-        registerViewModifier(GlassEffectIDModifier.self)
         registerViewModifier(GlassEffectModifier.self)
-        registerViewModifier(GlassEffectTransitionModifier.self)
-        registerViewModifier(GlassEffectUnionModifier.self)
         registerViewModifier(GrayscaleModifier.self)
         registerViewModifier(GridCellAnchorModifier.self)
         registerViewModifier(GridCellColumnsModifier.self)
         registerViewModifier(GridCellUnsizedAxesModifier.self)
         registerViewModifier(GridColumnAlignmentModifier.self)
-        registerViewModifier(GroupBoxStyleModifier.self)
         registerViewModifier(HeaderProminenceModifier.self)
         registerViewModifier(HelpModifier.self)
         registerViewModifier(HiddenModifier.self)
@@ -148,8 +136,6 @@ extension FyreElementRegistry {
         registerViewModifier(MatchedGeometryEffectModifier.self)
         registerViewModifier(MaterialActiveAppearanceModifier.self)
         registerViewModifier(MenuActionDismissBehaviorModifier.self)
-        registerViewModifier(MenuIndicatorModifier.self)
-        registerViewModifier(MenuStyleModifier.self)
         registerViewModifier(MinimumScaleFactorModifier.self)
         registerViewModifier(MonospacedDigitModifier.self)
         registerViewModifier(MonospacedModifier.self)
@@ -172,9 +158,6 @@ extension FyreElementRegistry {
         registerViewModifier(OnGeometryChangeModifier.self)
         registerViewModifier(OnInsertModifier.self)
         registerViewModifier(OnMoveModifier.self)
-        registerViewModifier(OnPencilDoubleTapModifier.self)
-        registerViewModifier(OnPencilSqueezeModifier.self)
-        registerViewModifier(OnReceiveModifier.self)
         registerViewModifier(OnSubmitModifier.self)
         registerViewModifier(OnTapGestureModifier.self)
         registerViewModifier(OpacityModifier.self)
@@ -204,7 +187,6 @@ extension FyreElementRegistry {
         registerViewModifier(ScaledToFillModifier.self)
         registerViewModifier(ScaledToFitModifier.self)
         registerViewModifier(ScenePaddingModifier.self)
-        registerViewModifier(ScrollContentBackgroundModifier.self)
         registerViewModifier(ScrollDisabledModifier.self)
         registerViewModifier(ScrollIndicatorsFlashModifier.self)
         registerViewModifier(ScrollInputBehaviorModifier.self)
@@ -232,11 +214,9 @@ extension FyreElementRegistry {
         registerViewModifier(TagModifier.self)
         registerViewModifier(TaskModifier.self)
         registerViewModifier(TextCaseModifier.self)
-        registerViewModifier(TextEditorStyleModifier.self)
         registerViewModifier(TextFieldStyleModifier.self)
         registerViewModifier(TextScaleModifier.self)
         registerViewModifier(TextSelectionAffinityModifier.self)
-        registerViewModifier(TextSelectionModifier.self)
         registerViewModifier(TintModifier.self)
         registerViewModifier(ToggleStyleModifier.self)
         registerViewModifier(ToolbarBackgroundModifier.self)
@@ -258,9 +238,6 @@ extension FyreElementRegistry {
         registerViewModifier(UserActivityModifier.self)
         registerViewModifier(ZIndexModifier.self)
 
-        if #available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *) {
-            registerViewModifier(AccessibilityChartDescriptorModifier.self)
-        }
 
         if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
             registerViewModifier(PersistentSystemOverlaysModifier.self)
@@ -288,7 +265,6 @@ extension FyreElementRegistry {
             registerViewModifier(ScrollTargetLayoutModifier.self)
             registerViewModifier(ScrollTransitionModifier.self)
             registerViewModifier(SymbolEffectModifier.self)
-            registerViewModifier(VisualEffectModifier.self)
         }
 
         #if os(visionOS)
@@ -301,9 +277,6 @@ extension FyreElementRegistry {
         }
         #endif
 
-        if #available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, *) {
-            registerViewModifier(DefaultAdaptableTabBarPlacementModifier.self)
-        }
 
         if #available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *) {
             registerViewModifier(MatchedTransitionSourceModifier.self)
@@ -332,8 +305,22 @@ extension FyreElementRegistry {
             registerViewModifier(WritingDirectionModifier.self)
         }
 
-        #if !os(tvOS)
+        registerViewModifier(BackgroundStyleModifier.self)
+        registerViewModifier(ContainerBackgroundModifier.self)
+        registerViewModifier(CoordinateSpaceModifier.self)
+        registerViewModifier(DefaultFocusModifier.self)
+        registerViewModifier(DefaultScrollAnchorModifier.self)
+        registerViewModifier(FocusEffectDisabledModifier.self)
+        registerViewModifier(InteractionActivityTrackingTagModifier.self)
+        registerViewModifier(MenuOrderModifier.self)
         registerViewModifier(OnLongPressGestureModifier.self)
+        registerViewModifier(SpringLoadingBehaviorModifier.self)
+        registerViewModifier(WindowToolbarFullScreenVisibilityModifier.self)
+        if #available(iOS 18.4, macOS 15.4, tvOS 18.4, visionOS 2.4, watchOS 11.4, *) {
+            registerViewModifier(ContentToolbarModifier.self)
+        }
+
+        #if !os(tvOS)
         registerViewModifier(SwipeActionsModifier.self)
         #endif
 
@@ -348,35 +335,81 @@ extension FyreElementRegistry {
         }
         #endif
 
+        #if !os(watchOS)
+        registerViewModifier(ControlGroupStyleModifier.self)
+        registerViewModifier(MenuIndicatorModifier.self)
+        registerViewModifier(MenuStyleModifier.self)
+        #endif
+
+        #if !os(tvOS)
+        registerViewModifier(DatePickerStyleModifier.self)
+        registerViewModifier(GaugeStyleModifier.self)
+        registerViewModifier(ScrollContentBackgroundModifier.self)
+        #endif
+
+        #if !os(tvOS) && !os(watchOS)
+        registerViewModifier(AccessibilityDragPointModifier.self)
+        registerViewModifier(AccessibilityDropPointModifier.self)
+        registerViewModifier(GroupBoxStyleModifier.self)
+        registerViewModifier(TextEditorStyleModifier.self)
+        registerViewModifier(TextSelectionModifier.self)
+        #endif
+
         #if !os(visionOS)
+        registerViewModifier(DialogIconModifier.self)
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+            registerViewModifier(GlassEffectIDModifier.self)
+            registerViewModifier(GlassEffectTransitionModifier.self)
+            registerViewModifier(GlassEffectUnionModifier.self)
+        }
         registerViewModifier(HandGestureShortcutModifier.self)
         registerViewModifier(ScrollDismissesKeyboardModifier.self)
         #endif
 
         #if os(iOS)
+        if #available(iOS 18.0, *) {
+            registerViewModifier(DefaultAdaptableTabBarPlacementModifier.self)
+        }
         registerViewModifier(DefersSystemGesturesModifier.self)
-        registerViewModifier(StatusBarHiddenModifier.self)
         registerViewModifier(TabViewBottomAccessoryModifier.self)
-        if #available(iOS 18.1, *) {
+        #endif
+
+        #if os(iOS) || os(visionOS)
+        registerViewModifier(StatusBarHiddenModifier.self)
+        if #available(iOS 18.1, visionOS 2.1, *) {
             registerViewModifier(DocumentBrowserContextMenuModifier.self)
         }
         #endif
 
-        #if os(iOS) || os(macOS)
+        #if os(iOS) || os(macOS) || os(visionOS)
+        if #available(iOS 17.5, macOS 14.0, visionOS 26.2, *) {
+            registerViewModifier(OnPencilDoubleTapModifier.self)
+            registerViewModifier(OnPencilSqueezeModifier.self)
+        }
+        registerViewModifier(AllowsWindowActivationEventsModifier.self)
         registerViewModifier(DisclosureGroupStyleModifier.self)
         registerViewModifier(DraggableModifier.self)
         registerViewModifier(DropDestinationModifier.self)
-        registerViewModifier(InspectorColumnWidthModifier.self)
+        registerViewModifier(FileDialogBrowserOptionsModifier.self)
+        registerViewModifier(FileDialogURLEnabledModifier.self)
         registerViewModifier(KeyboardShortcutModifier.self)
         registerViewModifier(OnDropModifier.self)
-        if #available(iOS 17.0, macOS 14.0, *) {
-            registerViewModifier(InspectorModifier.self)
-            registerViewModifier(OnKeyPressModifier.self)
-        }
         if #available(iOS 16.0, macOS 26.0, *) {
             registerViewModifier(FindDisabledModifier.self)
             registerViewModifier(FindNavigatorModifier.self)
             registerViewModifier(ReplaceDisabledModifier.self)
+        }
+        #endif
+
+        #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
+        registerViewModifier(OnKeyPressModifier.self)
+        registerViewModifier(SearchScopesModifier.self)
+        #endif
+
+        #if os(iOS) || os(macOS)
+        registerViewModifier(InspectorColumnWidthModifier.self)
+        if #available(iOS 17.0, macOS 14.0, *) {
+            registerViewModifier(InspectorModifier.self)
         }
         if #available(iOS 26.0, macOS 11.0, *) {
             registerViewModifier(NavigationSubtitleModifier.self)
@@ -386,9 +419,6 @@ extension FyreElementRegistry {
         }
         #endif
 
-        #if os(iOS) || os(macOS) || os(tvOS)
-        registerViewModifier(SearchScopesModifier.self)
-        #endif
 
         #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
         if #available(iOS 16.0, macOS 13.0, tvOS 16.0, visionOS 1.0, *) {
@@ -397,22 +427,9 @@ extension FyreElementRegistry {
         #endif
 
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
-        if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            registerViewModifier(BackgroundStyleModifier.self)
-            registerViewModifier(InteractionActivityTrackingTagModifier.self)
-            registerViewModifier(MenuOrderModifier.self)
-        }
         if #available(iOS 17.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-            registerViewModifier(DefaultFocusModifier.self)
-        }
-        if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *) {
-            registerViewModifier(ContainerBackgroundModifier.self)
-            registerViewModifier(CoordinateSpaceModifier.self)
-            registerViewModifier(DefaultScrollAnchorModifier.self)
-            registerViewModifier(FocusEffectDisabledModifier.self)
         }
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            registerViewModifier(ContentToolbarModifier.self)
             registerViewModifier(ScrollEdgeEffectHiddenModifier.self)
             registerViewModifier(ScrollEdgeEffectStyleModifier.self)
         }
@@ -460,22 +477,20 @@ extension FyreElementRegistry {
         if #available(iOS 18.0, macOS 15.0, visionOS 2.4, *) {
             registerViewModifier(WritingToolsBehaviorModifier.self)
         }
-        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
-            registerViewModifier(SearchSelectionModifier.self)
-        }
         #endif
 
-        #if os(iOS) || os(tvOS)
-        registerViewModifier(KeyboardTypeModifier.self)
+
+        #if !os(macOS)
+        registerViewModifier(TextInputAutocapitalizationModifier.self)
         #endif
 
         #if os(iOS) || os(tvOS) || os(visionOS)
         registerViewModifier(AutocapitalizationModifier.self)
+        registerViewModifier(KeyboardTypeModifier.self)
+        registerViewModifier(TextContentTypeModifier.self)
         registerViewModifier(HoverEffectDisabledModifier.self)
         registerViewModifier(ListRowSpacingModifier.self)
         registerViewModifier(NavigationBarItemsModifier.self)
-        registerViewModifier(TextContentTypeModifier.self)
-        registerViewModifier(TextInputAutocapitalizationModifier.self)
         if #available(iOS 13.4, tvOS 16.0, *) {
             registerViewModifier(DefaultHoverEffectModifier.self)
             registerViewModifier(HoverEffectModifier.self)
@@ -486,10 +501,25 @@ extension FyreElementRegistry {
         registerViewModifier(ListSectionSpacingModifier.self)
         #endif
 
+        #if os(iOS) || os(watchOS) || os(visionOS)
+        registerViewModifier(NavigationBarTitleDisplayModeModifier.self)
+        #endif
+
+        #if os(macOS) || os(watchOS)
+        registerViewModifier(DialogSeverityModifier.self)
+        #endif
+
+        #if os(macOS)
+        registerViewModifier(AlternatingRowBackgroundsModifier.self)
+        registerViewModifier(PointerVisibilityModifier.self)
+        if #available(macOS 13.0, *) {
+            registerViewModifier(PresentedWindowStyleModifier.self)
+        }
+        #endif
+
         #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
         registerViewModifier(IndexViewStyleModifier.self)
         registerViewModifier(NavigationBarHiddenModifier.self)
-        registerViewModifier(NavigationBarTitleDisplayModeModifier.self)
         registerViewModifier(NavigationBarTitleModifier.self)
         #endif
 
@@ -505,18 +535,14 @@ extension FyreElementRegistry {
         #endif
 
         #if os(macOS)
-        registerViewModifier(AllowsWindowActivationEventsModifier.self)
         registerViewModifier(DialogPreventsAppTerminationModifier.self)
-        registerViewModifier(DialogSeverityModifier.self)
         registerViewModifier(DismissalConfirmationDialogModifier.self)
-        registerViewModifier(FileDialogBrowserOptionsModifier.self)
         registerViewModifier(HorizontalRadioGroupLayoutModifier.self)
         registerViewModifier(ModifierKeyAlternateModifier.self)
         registerViewModifier(OnCommandModifier.self)
         registerViewModifier(OnDeleteCommandModifier.self)
         registerViewModifier(PresentationPreventsAppTerminationModifier.self)
         registerViewModifier(PresentedWindowToolbarStyleModifier.self)
-        registerViewModifier(SpringLoadingBehaviorModifier.self)
         registerViewModifier(TextInputCompletionModifier.self)
         registerViewModifier(TextInputSuggestionsModifier.self)
         registerViewModifier(TouchBarCustomizationLabelModifier.self)
@@ -526,7 +552,6 @@ extension FyreElementRegistry {
         registerViewModifier(WindowFullScreenBehaviorModifier.self)
         registerViewModifier(WindowMinimizeBehaviorModifier.self)
         registerViewModifier(WindowResizeBehaviorModifier.self)
-        registerViewModifier(WindowToolbarFullScreenVisibilityModifier.self)
         if #available(macOS 13.0, *) {
             registerViewModifier(CopyableModifier.self)
             registerViewModifier(CuttableModifier.self)
@@ -534,7 +559,6 @@ extension FyreElementRegistry {
             registerViewModifier(PasteDestinationModifier.self)
         }
         if #available(macOS 14.0, *) {
-            registerViewModifier(FileDialogURLEnabledModifier.self)
             registerViewModifier(ToolbarItemHiddenModifier.self)
         }
         if #available(macOS 26.0, *) {
@@ -547,20 +571,12 @@ extension FyreElementRegistry {
         registerViewModifier(OnExitCommandModifier.self)
         #endif
 
-        #if os(macOS) || os(tvOS) || os(visionOS)
-        registerViewModifier(PointerVisibilityModifier.self)
-        #endif
 
         #if os(macOS) || os(tvOS) || os(watchOS)
         registerViewModifier(FocusScopeModifier.self)
         registerViewModifier(PrefersDefaultFocusModifier.self)
         #endif
 
-        #if os(macOS) || os(visionOS)
-        if #available(macOS 13.0, visionOS 1.0, *) {
-            registerViewModifier(PresentedWindowStyleModifier.self)
-        }
-        #endif
 
         #if os(tvOS)
         registerViewModifier(OnPlayPauseCommandModifier.self)

@@ -11,7 +11,7 @@ import UIKit
 /// <textfield modifiers="keyboardType(.numberPad)">
 /// <textfield modifiers="keyboardType(.phonePad)">
 /// ```
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
 public enum KeyboardTypeModifier: @unchecked Sendable {
     case keyboardType(UIKeyboardType)
 }

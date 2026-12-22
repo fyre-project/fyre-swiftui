@@ -1,0 +1,633 @@
+# What Apple's SDKs have, and what the client leaves out. CoverageTests compares it with the registry.
+#
+# scripts/swiftui-coverage.py writes the platforms. Run it after a new Xcode arrives. The notes after the bar
+# are written by hand, and a run keeps them. A number after a platform is the first version that has the name.
+#
+# A note says why a name is not registered, for all platforms or for those before the colon:
+# `takes code` (a page cannot give it), `old name`, or `not done yet (#issue)`.
+# `stand-in` marks what the client draws where Apple has nothing, and `own name of the client` what Apple does not have.
+
+[modifiers]
+accentColor                                   ios macos tvos watchos visionos                 | old name
+accessibility                                 ios macos tvos watchos visionos                 | old name
+accessibilityAction                           ios macos tvos watchos visionos
+accessibilityActions                          ios macos tvos watchos visionos
+accessibilityActivationPoint                  ios macos tvos watchos visionos
+accessibilityAddTraits                        ios macos tvos watchos visionos
+accessibilityAdjustableAction                 ios macos tvos watchos visionos
+accessibilityChartDescriptor                  ios macos tvos watchos visionos                 | takes code
+accessibilityChildren                         ios macos tvos watchos visionos
+accessibilityCustomContent                    ios macos tvos watchos visionos
+accessibilityDefaultFocus                     ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#74)
+accessibilityDirectTouch                      ios macos tvos watchos visionos
+accessibilityDragPoint                        ios macos visionos
+accessibilityDropPoint                        ios macos visionos
+accessibilityElement                          ios macos tvos watchos visionos
+accessibilityFocused                          ios macos tvos watchos visionos                 | not done yet (no issue)
+accessibilityHeading                          ios macos tvos watchos visionos
+accessibilityHidden                           ios macos tvos watchos visionos
+accessibilityHint                             ios macos tvos watchos visionos
+accessibilityIdentifier                       ios macos tvos watchos visionos
+accessibilityIgnoresInvertColors              ios macos tvos watchos visionos
+accessibilityInputLabels                      ios macos tvos watchos visionos
+accessibilityLabel                            ios macos tvos watchos visionos
+accessibilityLabeledPair                      ios macos tvos watchos visionos
+accessibilityLinkedGroup                      ios macos tvos watchos visionos
+accessibilityQuickAction                      watchos
+accessibilityRemoveTraits                     ios macos tvos watchos visionos
+accessibilityRepresentation                   ios macos tvos watchos visionos
+accessibilityRespondsToUserInteraction        ios macos tvos watchos visionos
+accessibilityRotor                            ios macos tvos watchos visionos
+accessibilityRotorEntry                       ios macos tvos watchos visionos
+accessibilityScrollAction                     ios macos tvos watchos visionos
+accessibilityScrollStatus                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
+accessibilityShowsLargeContentViewer          ios macos tvos watchos visionos
+accessibilitySortPriority                     ios macos tvos watchos visionos
+accessibilityTextContentType                  ios macos tvos watchos visionos
+accessibilityValue                            ios macos tvos watchos visionos
+accessibilityZoomAction                       ios macos tvos watchos visionos
+actionSheet                                   ios tvos watchos visionos                       | old name
+alert                                         ios macos tvos watchos visionos
+alignmentGuide                                ios macos tvos watchos visionos
+allowedDynamicRange                           ios macos tvos visionos
+allowsHitTesting                              ios macos tvos watchos visionos
+allowsTightening                              ios macos tvos watchos visionos
+allowsWindowActivationEvents                  ios macos visionos
+alternatingRowBackgrounds                     macos
+anchorPreference                              ios macos tvos watchos visionos                 | takes code
+animation                                     ios macos tvos watchos visionos
+antialiased                                   ios macos tvos watchos visionos                 | not done yet (no issue)
+aspectRatio                                   ios macos tvos watchos visionos
+aspectRatio3D                                 visionos:26                                     | not done yet (#74)
+assistiveAccessNavigationIcon                 ios:26 macos:26 tvos:26 watchos:26 visionos:26
+asyncImageURLSession                          ios:27 macos:27 tvos:27 watchos:27 visionos:27  | takes code
+attributedTextFormattingDefinition            ios:26 macos:26 tvos:26 watchos:26 visionos:26  | takes code
+autocapitalization                            ios tvos visionos                               | old name
+autocorrectionDisabled                        ios macos tvos watchos visionos
+background                                    ios macos tvos watchos visionos
+backgroundExtensionEffect                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
+backgroundPreferenceValue                     ios macos tvos watchos visionos                 | takes code
+backgroundStyle                               ios macos tvos watchos visionos
+badge                                         ios macos visionos
+badgeProminence                               ios macos visionos
+baselineOffset                                ios macos tvos watchos visionos
+blendMode                                     ios macos tvos watchos visionos
+blur                                          ios macos tvos watchos visionos
+bold                                          ios macos tvos watchos visionos
+border                                        ios macos tvos watchos visionos
+breakthroughEffect                            visionos:26                                     | not done yet (#74)
+brightness                                    ios macos tvos watchos visionos
+buttonBorderShape                             ios macos tvos watchos visionos
+buttonRepeatBehavior                          ios macos tvos watchos visionos
+buttonSizing                                  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+buttonStyle                                   ios macos tvos watchos visionos
+cameraAnchor                                  visionos                                        | not done yet (no issue)
+clipped                                       ios macos tvos watchos visionos
+clipShape                                     ios macos tvos watchos visionos
+colorEffect                                   ios macos tvos visionos
+colorInvert                                   ios macos tvos watchos visionos
+colorMultiply                                 ios macos tvos watchos visionos
+colorScheme                                   ios macos tvos watchos visionos                 | old name
+compositingGroup                              ios macos tvos watchos visionos
+confirmationDialog                            ios macos tvos watchos visionos
+containerBackground                           ios macos tvos watchos visionos
+containerCornerOffset                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
+containerRelativeFrame                        ios macos tvos watchos visionos
+containerShape                                ios macos tvos watchos visionos
+containerValue                                ios macos tvos watchos visionos                 | takes code
+contentCaptureProtected                       visionos:26
+contentMargins                                ios macos tvos watchos visionos
+contentShape                                  ios macos tvos watchos visionos
+contentToolbar                                ios:18.4 macos:15.4 tvos:18.4 watchos:11.4 visionos:2.4
+contentTransition                             ios macos tvos watchos visionos
+contextMenu                                   ios macos tvos watchos visionos                 | watchos: old name
+continuityDevicePicker                        tvos                                            | not done yet (no issue)
+contrast                                      ios macos tvos watchos visionos
+controlGroupStyle                             ios macos tvos visionos
+controlSize                                   ios macos tvos watchos visionos
+coordinateSpace                               ios macos tvos watchos visionos
+copyable                                      ios:27 macos                                    | ios: not done yet (#74)
+cornerRadius                                  ios macos tvos watchos visionos                 | old name
+customAttribute                               ios macos tvos watchos visionos                 | takes code
+cuttable                                      ios:27 macos                                    | ios: not done yet (#74)
+datePickerStyle                               ios macos watchos visionos
+defaultAdaptableTabBarPlacement               ios
+defaultAppStorage                             ios macos tvos watchos visionos                 | takes code
+defaultFocus                                  ios macos tvos watchos visionos
+defaultHoverEffect                            ios tvos visionos
+defaultScrollAnchor                           ios macos tvos watchos visionos
+defaultTabBarPlacement                        ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#74)
+defaultWheelPickerItemHeight                  watchos
+defersSystemGestures                          ios
+deleteDisabled                                ios macos tvos watchos visionos
+dialogIcon                                    ios macos tvos watchos
+dialogPreventsAppTermination                  macos:15.4
+dialogSeverity                                macos watchos
+dialogSuppressionToggle                       ios macos tvos watchos visionos
+digitalCrownAccessory                         watchos
+digitalCrownRotation                          watchos
+disableAutocorrection                         ios macos tvos watchos visionos                 | old name
+disabled                                      ios macos tvos watchos visionos
+disclosureGroupStyle                          ios macos visionos
+dismissalConfirmationDialog                   ios:27 macos                                    | ios: not done yet (#74)
+distortionEffect                              ios macos tvos visionos
+documentBrowserContextMenu                    ios:18.1 visionos:2.1
+documentLaunchSubtitle                        ios:27                                          | not done yet (#74)
+documentLaunchTitle                           ios:27                                          | not done yet (#74)
+dragConfiguration                             ios:27 macos:26 visionos:27                     | not done yet (#74)
+dragContainer                                 ios:27 macos:26 visionos:27                     | not done yet (#74)
+dragContainerSelection                        ios:27 macos:26 visionos:27                     | not done yet (#74)
+draggable                                     ios macos visionos
+dragPreviewsFormation                         macos:26                                        | not done yet (#74)
+drawingGroup                                  ios macos tvos watchos visionos
+dropConfiguration                             ios:27 macos:26 visionos:27                     | not done yet (#74)
+dropDestination                               ios macos visionos
+dropPreviewsFormation                         macos:26                                        | not done yet (#74)
+dynamicTypeSize                               ios macos tvos watchos visionos
+edgesIgnoringSafeArea                         ios macos tvos watchos visionos                 | old name
+environment                                   ios macos tvos watchos visionos
+environmentObject                             ios macos tvos watchos visionos                 | takes code
+equatable                                     ios macos tvos watchos visionos
+exportableToServices                          macos                                           | not done yet (#73)
+exportsItemProviders                          macos                                           | not done yet (#73)
+fileDialogBrowserOptions                      ios macos visionos
+fileDialogConfirmationLabel                   ios macos visionos
+fileDialogCustomizationID                     ios macos visionos
+fileDialogDefaultDirectory                    ios macos visionos
+fileDialogImportsUnresolvedAliases            ios macos visionos
+fileDialogMessage                             ios macos visionos
+fileDialogURLEnabled                          ios macos visionos
+fileExporter                                  ios macos visionos                              | not done yet (#73)
+fileExporterFilenameLabel                     ios macos visionos
+fileImporter                                  ios macos visionos
+fileMover                                     ios macos visionos
+fill                                          ios macos tvos watchos visionos
+findDisabled                                  ios macos:26 visionos
+findNavigator                                 ios macos:26 visionos
+fixedSize                                     ios macos tvos watchos visionos
+flipsForRightToLeftLayoutDirection            ios macos tvos watchos visionos
+focusable                                     ios macos tvos watchos visionos
+focused                                       ios macos tvos watchos visionos
+focusedObject                                 ios macos tvos watchos visionos                 | takes code
+focusedSceneObject                            ios macos tvos watchos visionos                 | takes code
+focusedSceneValue                             ios macos tvos watchos visionos                 | takes code
+focusedValue                                  ios macos tvos watchos visionos                 | takes code
+focusEffectDisabled                           ios macos tvos watchos visionos
+focusScope                                    macos tvos watchos
+focusSection                                  macos tvos
+font                                          ios macos tvos watchos visionos
+fontDesign                                    ios macos tvos watchos visionos
+fontWeight                                    ios macos tvos watchos visionos
+fontWidth                                     ios macos tvos watchos visionos
+foregroundColor                               ios macos tvos watchos visionos                 | old name
+foregroundStyle                               ios macos tvos watchos visionos
+formStyle                                     ios macos tvos watchos visionos
+frame                                         ios macos tvos watchos visionos
+fullScreenCover                               ios tvos watchos visionos                       | macos: stand-in, a sheet
+gaugeStyle                                    ios macos watchos visionos
+geometryGroup                                 ios macos tvos watchos visionos
+gesture                                       ios macos tvos watchos visionos
+glassBackgroundEffect                         visionos
+glassEffect                                   ios:26 macos:26 tvos:26 watchos:26              | visionos: stand-in, a material
+glassEffectID                                 ios:26 macos:26 tvos:26 watchos:26
+glassEffectTransition                         ios:26 macos:26 tvos:26 watchos:26
+glassEffectUnion                              ios:26 macos:26 tvos:26 watchos:26
+grayscale                                     ios macos tvos watchos visionos
+gridCellAnchor                                ios macos tvos watchos visionos
+gridCellColumns                               ios macos tvos watchos visionos
+gridCellUnsizedAxes                           ios macos tvos watchos visionos
+gridColumnAlignment                           ios macos tvos watchos visionos
+groupBoxStyle                                 ios macos visionos
+handGestureShortcut                           ios macos tvos watchos
+handlesExternalEvents                         ios macos visionos                              | takes code: the app handles its links (#8)
+handPointerBehavior                           visionos                                        | not done yet (no issue)
+headerProminence                              ios macos tvos watchos visionos
+help                                          ios macos tvos watchos visionos
+hidden                                        ios macos tvos watchos visionos
+highPriorityGesture                           ios macos tvos watchos visionos
+horizontalRadioGroupLayout                    macos
+hoverEffect                                   ios tvos visionos
+hoverEffectDisabled                           ios tvos visionos
+hoverEffectGroup                              visionos                                        | not done yet (no issue)
+hueRotation                                   ios macos tvos watchos visionos
+id                                            ios macos tvos watchos visionos
+ignoresSafeArea                               ios macos tvos watchos visionos
+imageScale                                    ios macos tvos watchos visionos
+immersiveEnvironmentPicker                    visionos
+importableFromServices                        macos
+importsItemProviders                          macos                                           | not done yet (#73)
+indexViewStyle                                ios tvos watchos visionos
+inspector                                     ios macos
+inspectorColumnWidth                          ios macos
+interactionActivityTrackingTag                ios macos tvos watchos visionos
+interactiveDismissDisabled                    ios macos tvos watchos visionos
+interpolation                                 ios macos tvos watchos visionos                 | not done yet (no issue)
+intersection                                  ios macos tvos watchos visionos
+invalidatableContent                          ios macos tvos watchos visionos
+italic                                        ios macos tvos watchos visionos
+itemProvider                                  ios macos tvos watchos visionos                 | not done yet (#73)
+kerning                                       ios macos tvos watchos visionos
+keyboardShortcut                              ios macos visionos
+keyboardType                                  ios tvos visionos
+keyframeAnimator                              ios macos tvos watchos visionos
+labeledContentStyle                           ios macos tvos watchos visionos
+labelIconToTitleSpacing                       ios:26 macos:26 tvos:26 watchos:26 visionos:26
+labelReservedIconWidth                        ios:26 macos:26 tvos:26 watchos:26 visionos:26
+labelsHidden                                  ios macos tvos watchos visionos
+labelStyle                                    ios macos tvos watchos visionos
+labelsVisibility                              ios macos tvos watchos visionos
+layerEffect                                   ios macos tvos visionos
+layoutDirectionBehavior                       ios macos tvos watchos visionos
+layoutPriority                                ios macos tvos watchos visionos
+layoutValue                                   ios macos tvos watchos visionos                 | takes code
+lineHeight                                    ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#74)
+lineIntersection                              ios macos tvos watchos visionos
+lineLimit                                     ios macos tvos watchos visionos
+lineSpacing                                   ios macos tvos watchos visionos
+lineSubtraction                               ios macos tvos watchos visionos
+listItemTint                                  ios macos tvos watchos visionos
+listRowBackground                             ios macos tvos watchos visionos
+listRowHoverEffect                            visionos
+listRowHoverEffectDisabled                    visionos
+listRowInsets                                 ios macos tvos watchos visionos
+listRowPlatterColor                           watchos                                         | old name
+listRowSeparator                              ios macos visionos
+listRowSeparatorTint                          ios macos visionos
+listRowSpacing                                ios tvos:27 visionos
+listSectionIndexVisibility                    ios:26 watchos:26 visionos:26
+listSectionMargins                            ios:26 visionos:26
+listSectionSeparator                          ios macos visionos
+listSectionSeparatorTint                      ios macos visionos
+listSectionSpacing                            ios watchos visionos
+listStyle                                     ios macos tvos watchos visionos
+luminanceToAlpha                              ios macos tvos watchos visionos
+manipulable                                   visionos:26                                     | not done yet (#74)
+manipulationGesture                           visionos:26                                     | not done yet (#74)
+mask                                          ios macos tvos watchos visionos
+matchedGeometryEffect                         ios macos tvos watchos visionos
+matchedTransitionSource                       ios macos tvos watchos visionos
+materialActiveAppearance                      ios macos tvos watchos visionos
+menuActionDismissBehavior                     ios macos tvos watchos visionos
+menuButtonStyle                               macos                                           | old name
+menuIndicator                                 ios macos tvos visionos
+menuOrder                                     ios macos tvos watchos visionos
+menuStyle                                     ios macos tvos visionos
+minimumScaleFactor                            ios macos tvos watchos visionos
+modifier                                      ios macos tvos watchos visionos                 | takes code
+modifierKeyAlternate                          macos
+monospaced                                    ios macos tvos watchos visionos
+monospacedDigit                               ios macos tvos watchos visionos
+moveDisabled                                  ios macos tvos watchos visionos
+multilineTextAlignment                        ios macos tvos watchos visionos
+navigationBarBackButtonHidden                 ios macos tvos watchos visionos
+navigationBarHidden                           ios tvos watchos visionos                       | old name
+navigationBarItems                            ios tvos visionos                               | old name
+navigationBarTitle                            ios tvos watchos visionos                       | old name
+navigationBarTitleDisplayMode                 ios watchos visionos
+navigationDestination                         ios macos tvos watchos visionos
+navigationDocument                            ios macos tvos watchos visionos
+navigationLinkIndicatorVisibility             ios macos tvos watchos visionos
+navigationSplitViewColumnWidth                ios macos tvos watchos visionos
+navigationSplitViewStyle                      ios macos tvos watchos visionos
+navigationSubtitle                            ios:26 macos
+navigationTitle                               ios macos tvos watchos visionos
+navigationTransition                          ios macos tvos watchos visionos
+navigationViewStyle                           ios macos tvos watchos visionos                 | old name
+offset                                        ios macos tvos watchos visionos
+onAppear                                      ios macos tvos watchos visionos
+onCameraCaptureEvent                          ios                                             | not done yet (no issue)
+onChange                                      ios macos tvos watchos visionos
+onCommand                                     macos
+onContinueUserActivity                        ios macos tvos watchos visionos                 | takes code: the app handles its links (#8)
+onContinuousHover                             ios macos tvos visionos
+onCopyCommand                                 macos                                           | not done yet (#73)
+onCutCommand                                  macos                                           | not done yet (#73)
+onDelete                                      ios macos tvos watchos visionos
+onDeleteCommand                               macos
+onDisappear                                   ios macos tvos watchos visionos
+onDrag                                        ios macos visionos                              | not done yet (#73)
+onDragSessionUpdated                          ios:27 macos:26 visionos:27                     | not done yet (#74)
+onDrop                                        ios macos visionos
+onDropSessionUpdated                          ios:27 macos:26 visionos:27                     | not done yet (#74)
+onExitCommand                                 macos tvos
+onGeometryChange                              ios macos tvos watchos visionos
+onGeometryChange3D                            visionos                                        | not done yet (no issue)
+onHover                                       ios macos visionos
+onImmersionChange                             visionos                                        | not done yet (no issue)
+onInsert                                      ios macos tvos watchos visionos
+onInteractiveResizeChange                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
+onKeyPress                                    ios macos tvos visionos
+onLongPressGesture                            ios macos tvos watchos visionos
+onLongTouchGesture                            tvos                                            | not done yet (no issue)
+onModifierKeysChanged                         macos                                           | not done yet (no issue)
+onMove                                        ios macos tvos watchos visionos
+onMoveCommand                                 macos tvos                                      | not done yet (no issue)
+onOpenURL                                     ios macos tvos watchos visionos                 | takes code: the app handles its links (#8)
+onPasteCommand                                macos                                           | not done yet (#73)
+onPencilDoubleTap                             ios macos visionos:26.2
+onPencilSqueeze                               ios macos visionos:26.2
+onPlayPauseCommand                            tvos
+onPreferenceChange                            ios macos tvos watchos visionos                 | takes code
+onReceive                                     ios macos tvos watchos visionos                 | takes code
+onScrollGeometryChange                        ios macos tvos watchos visionos
+onScrollPhaseChange                           ios macos tvos watchos visionos
+onScrollTargetVisibilityChange                ios macos tvos watchos visionos
+onScrollVisibilityChange                      ios macos tvos watchos visionos                 | not done yet (no issue)
+onSubmit                                      ios macos tvos watchos visionos
+onTapGesture                                  ios macos tvos watchos visionos
+onVolumeViewpointChange                       visionos
+onWorldRecenter                               visionos:26
+opacity                                       ios macos tvos watchos visionos
+ornament                                      visionos
+overlay                                       ios macos tvos watchos visionos
+overlayPreferenceValue                        ios macos tvos watchos visionos                 | takes code
+padding                                       ios macos tvos watchos visionos
+padding3D                                     visionos                                        | not done yet (no issue)
+pageCommand                                   tvos                                            | not done yet (no issue)
+paletteSelectionEffect                        ios macos visionos
+pasteDestination                              ios:27 macos                                    | ios: not done yet (#74)
+persistentSystemOverlays                      ios macos tvos watchos visionos
+perspectiveRotationEffect                     visionos                                        | not done yet (no issue)
+phaseAnimator                                 ios macos tvos watchos visionos
+pickerStyle                                   ios macos tvos watchos visionos
+pointerStyle                                  macos visionos                                  | not done yet (no issue)
+pointerVisibility                             macos
+popover                                       ios macos visionos                              | tvos watchos: stand-in, a sheet
+position                                      ios macos tvos watchos visionos
+preference                                    ios macos tvos watchos visionos                 | takes code
+preferredColorScheme                          ios macos tvos watchos visionos
+preferredSurroundingsEffect                   visionos                                        | not done yet (no issue)
+preferredWindowClippingMargins                visionos:26                                     | not done yet (#74)
+prefersDefaultFocus                           macos tvos watchos
+presentationBackground                        ios macos tvos watchos visionos
+presentationBackgroundInteraction             ios macos tvos watchos visionos
+presentationBreakthroughEffect                visionos:26                                     | not done yet (#74)
+presentationCompactAdaptation                 ios macos tvos watchos visionos
+presentationContentInteraction                ios macos tvos watchos visionos
+presentationCornerRadius                      ios macos tvos watchos visionos
+presentationDetents                           ios macos tvos watchos visionos
+presentationDragIndicator                     ios macos tvos watchos visionos
+presentationPlacement                         ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#74)
+presentationPreventsAppTermination            macos:15.4
+presentationSizing                            ios macos tvos watchos visionos
+presentedWindowStyle                          macos
+presentedWindowToolbarStyle                   macos
+previewContext                                ios macos tvos watchos visionos                 | takes code
+previewDevice                                 ios macos tvos watchos visionos                 | takes code
+previewDisplayName                            ios macos tvos watchos visionos                 | takes code
+previewInterfaceOrientation                   ios macos tvos watchos visionos                 | takes code
+previewLayout                                 ios macos tvos watchos visionos                 | takes code
+privacySensitive                              ios macos tvos watchos visionos
+progressViewStyle                             ios macos tvos watchos visionos
+projectionEffect                              ios macos tvos watchos visionos
+realityViewCameraControls                     ios macos                                       | not done yet (no issue)
+realityViewLayoutBehavior                     ios:26 macos:26 tvos:26 visionos:26             | not done yet (#74)
+redacted                                      ios macos tvos watchos visionos
+refreshable                                   ios macos tvos watchos visionos
+renameAction                                  ios macos tvos watchos visionos
+renderingMode                                 ios macos tvos watchos visionos                 | not done yet (no issue)
+reorderable                                   ios:27 macos:27 watchos:27 visionos:27          | not done yet (#74)
+reorderContainer                              ios:27 macos:27 watchos:27 visionos:27          | not done yet (#74)
+replaceDisabled                               ios macos:26 visionos
+resizable                                     ios macos tvos watchos visionos
+rotation                                      ios macos tvos watchos visionos
+rotation3DEffect                              ios macos tvos watchos visionos
+rotation3DLayout                              visionos:26                                     | not done yet (#74)
+rotationEffect                                ios macos tvos watchos visionos
+safeAreaBar                                   ios:26 macos:26 tvos:26 watchos:26 visionos:26
+safeAreaInset                                 ios macos tvos watchos visionos
+safeAreaPadding                               ios macos tvos watchos visionos
+saturation                                    ios macos tvos watchos visionos
+scale                                         ios macos tvos watchos visionos
+scaledToFill                                  ios macos tvos watchos visionos
+scaledToFill3D                                visionos:26                                     | not done yet (#74)
+scaledToFit                                   ios macos tvos watchos visionos
+scaledToFit3D                                 visionos:26                                     | not done yet (#74)
+scaleEffect                                   ios macos tvos watchos visionos
+sceneAccessory                                ios:27                                          | not done yet (#74)
+scenePadding                                  ios macos tvos watchos visionos
+scrollBounceBehavior                          ios macos tvos watchos visionos
+scrollClipDisabled                            ios macos tvos watchos visionos
+scrollContentBackground                       ios macos watchos visionos
+scrollDisabled                                ios macos tvos watchos visionos
+scrollDismissesKeyboard                       ios macos tvos watchos
+scrollEdgeEffectHidden                        ios:26 macos:26 tvos:26 watchos:26
+scrollEdgeEffectStyle                         ios:26 macos:26 tvos:26 watchos:26
+scrollIndicators                              ios macos tvos watchos visionos
+scrollIndicatorsFlash                         ios macos tvos watchos visionos
+scrollInputBehavior                           ios macos tvos watchos visionos
+scrollPosition                                ios macos tvos watchos visionos
+scrollTargetBehavior                          ios macos tvos watchos visionos
+scrollTargetLayout                            ios macos tvos watchos visionos
+scrollTransition                              ios macos tvos watchos visionos
+search                                        ios macos tvos watchos visionos                 | own name of the client
+searchable                                    ios macos tvos watchos visionos
+searchCompletion                              ios macos tvos watchos visionos
+searchDictationBehavior                       ios visionos                                    | not done yet (no issue)
+searchFocused                                 ios macos visionos
+searchPresentationToolbarBehavior             ios macos tvos watchos visionos
+searchScopes                                  ios macos tvos visionos
+searchSelection                               ios:26 macos:26 visionos:26                     | not done yet (#74)
+searchSuggestions                             ios macos tvos watchos visionos
+searchToolbarBehavior                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
+sectionActions                                ios macos visionos
+sectionIndexLabel                             ios:26 macos:26 tvos:26 watchos:26 visionos:26
+selectionDisabled                             ios macos tvos watchos visionos
+sensoryFeedback                               ios macos tvos watchos visionos:26
+shadow                                        ios macos tvos watchos visionos
+sheet                                         ios macos tvos watchos visionos
+signInWithAppleButtonStyle                    ios macos tvos watchos visionos
+simultaneousGesture                           ios macos tvos watchos visionos
+size                                          ios macos tvos watchos visionos
+sizeThatFits                                  ios macos tvos watchos visionos                 | takes code
+sliderThumbVisibility                         ios:26 macos:26 watchos:26 visionos:26
+spatialOverlay                                visionos:26                                     | not done yet (#74)
+spatialOverlayPreferenceValue                 visionos:26                                     | takes code
+speechAdjustedPitch                           ios macos tvos watchos visionos
+speechAlwaysIncludesPunctuation               ios macos tvos watchos visionos
+speechAnnouncementsQueued                     ios macos tvos watchos visionos
+speechSpellsOutCharacters                     ios macos tvos watchos visionos
+springLoadingBehavior                         ios macos tvos watchos visionos
+statusBar                                     ios visionos                                    | old name
+statusBarHidden                               ios visionos                                    | old name
+strikethrough                                 ios macos tvos watchos visionos
+stroke                                        ios macos tvos watchos visionos
+strokeBorder                                  ios macos tvos watchos visionos
+submitLabel                                   ios macos tvos watchos visionos
+submitScope                                   ios macos tvos watchos visionos
+subtracting                                   ios macos tvos watchos visionos
+supportedVolumeViewpoints                     visionos
+swipeActions                                  ios macos watchos visionos
+swipeActionsContainer                         ios:27 macos:27 watchos:27 visionos:27          | not done yet (#74)
+symbolColorRenderingMode                      ios:26 macos:26 tvos:26 watchos:26 visionos:26
+symbolEffect                                  ios macos tvos watchos visionos
+symbolEffectsRemoved                          ios macos tvos watchos visionos
+symbolRenderingMode                           ios macos tvos watchos visionos
+symbolVariableValueMode                       ios:26 macos:26 tvos:26 watchos:26 visionos:26
+symbolVariant                                 ios macos tvos watchos visionos
+symmetricDifference                           ios macos tvos watchos visionos
+tabBarMinimizeBehavior                        ios:26 macos:26 tvos:26 watchos:26 visionos:26
+tabItem                                       ios macos tvos watchos visionos
+tableColumnHeaders                            ios macos visionos
+tableStyle                                    ios macos visionos
+tabViewBottomAccessory                        ios:26
+tabViewCustomization                          ios macos visionos
+tabViewSearchActivation                       ios:26 macos:26
+tabViewSidebarBottomBar                       ios macos visionos
+tabViewSidebarFooter                          ios macos tvos:27 visionos
+tabViewSidebarHeader                          ios macos tvos:27 visionos
+tabViewStyle                                  ios macos tvos watchos visionos
+tag                                           ios macos tvos watchos visionos
+task                                          ios macos tvos watchos visionos
+textCase                                      ios macos tvos watchos visionos
+textContentType                               ios macos tvos watchos visionos                 | macos watchos: not done yet (no issue)
+textEditorStyle                               ios macos visionos
+textFieldStyle                                ios macos tvos watchos visionos
+textInputAutocapitalization                   ios tvos watchos visionos
+textInputBorderShape                          ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#74)
+textInputCompletion                           macos
+textInputFormattingControlVisibility          ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#74)
+textInputSuggestions                          macos
+textRenderer                                  ios macos tvos watchos visionos                 | takes code
+textScale                                     ios macos tvos watchos visionos
+textSelection                                 ios macos visionos
+textSelectionAffinity                         ios macos tvos watchos visionos
+textVariant                                   ios macos tvos watchos visionos                 | not done yet (no issue)
+tint                                          ios macos tvos watchos visionos
+toggleStyle                                   ios macos tvos watchos visionos
+toolbar                                       ios macos tvos watchos visionos
+toolbarBackground                             ios macos tvos watchos visionos
+toolbarBackgroundVisibility                   ios macos tvos watchos visionos
+toolbarColorScheme                            ios macos tvos watchos visionos
+toolbarForegroundStyle                        watchos
+toolbarItemHidden                             macos
+toolbarMinimizationBehavior                   ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#74)
+toolbarMinimizationRestoration                ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#74)
+toolbarMinimizationSafeAreaAdjustment         ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#74)
+toolbarOverflowMenu                           ios:27 visionos:27                              | not done yet (#74)
+toolbarRole                                   ios macos tvos watchos visionos
+toolbarTitleDisplayMode                       ios macos tvos watchos visionos
+toolbarTitleMenu                              ios macos tvos watchos visionos
+toolbarVisibility                             ios macos tvos watchos visionos
+touchBar                                      macos                                           | not done yet (no issue)
+touchBarCustomizationLabel                    macos
+touchBarItemPresence                          macos
+touchBarItemPrincipal                         macos
+tracking                                      ios macos tvos watchos visionos
+transaction                                   ios macos tvos watchos visionos                 | takes code
+transform                                     ios macos tvos watchos visionos
+transform3DEffect                             visionos                                        | not done yet (no issue)
+transformAnchorPreference                     ios macos tvos watchos visionos                 | takes code
+transformEffect                               ios macos tvos watchos visionos
+transformEnvironment                          ios macos tvos watchos visionos                 | takes code
+transformPreference                           ios macos tvos watchos visionos                 | takes code
+transition                                    ios macos tvos watchos visionos
+trim                                          ios macos tvos watchos visionos
+truncationMode                                ios macos tvos watchos visionos
+typeSelectEquivalent                          ios macos tvos watchos visionos
+typesettingLanguage                           ios macos tvos watchos visionos
+underline                                     ios macos tvos watchos visionos
+union                                         ios macos tvos watchos visionos
+unredacted                                    ios macos tvos watchos visionos
+upperLimbVisibility                           visionos                                        | not done yet (no issue)
+userActivity                                  ios macos tvos watchos visionos
+visualEffect                                  ios macos tvos watchos visionos                 | takes code
+visualEffect3D                                visionos                                        | takes code
+volumeBaseplateVisibility                     visionos                                        | not done yet (no issue)
+windowDismissBehavior                         macos
+windowFullScreenBehavior                      macos
+windowMinimizeBehavior                        macos
+windowResizeAnchor                            macos:26
+windowResizeBehavior                          macos
+windowToolbarFullScreenVisibility             ios macos tvos watchos visionos
+writingDirection                              ios:26 macos:26 tvos:26 watchos:26 visionos:26
+writingToolsAffordanceVisibility              ios:18.4 macos:15.4 tvos:18.4 watchos:11.4 visionos:2.4
+writingToolsBehavior                          ios macos visionos:2.4
+zIndex                                        ios macos tvos watchos visionos
+
+[elements]
+AngularGradient                               ios macos tvos watchos visionos
+AsyncImage                                    ios macos tvos watchos visionos
+Box                                           visionos                                        | own name of the client
+Button                                        ios macos tvos watchos visionos
+Capsule                                       ios macos tvos watchos visionos
+Circle                                        ios macos tvos watchos visionos
+Color                                         ios macos tvos watchos visionos
+ColorPicker                                   ios macos visionos
+Cone                                          visionos                                        | own name of the client
+ContainerRelativeShape                        ios macos tvos watchos visionos
+ContentUnavailableView                        ios macos tvos watchos visionos
+ControlGroup                                  ios macos tvos visionos                         | watchos: stand-in, a stack
+Cylinder                                      visionos                                        | own name of the client
+DatePicker                                    ios macos watchos visionos
+DisclosureGroup                               ios macos visionos                              | tvos watchos: stand-in, always open
+Divider                                       ios macos tvos watchos visionos
+EditButton                                    ios visionos
+Ellipse                                       ios macos tvos watchos visionos
+EllipticalGradient                            ios macos tvos watchos visionos
+FontFace                                      ios macos tvos watchos visionos                 | own name of the client
+Form                                          ios macos tvos watchos visionos
+Gauge                                         ios macos watchos visionos
+GlassEffectContainer                          ios:26 macos:26 tvos:26 watchos:26              | visionos: stand-in, a group
+Grid                                          ios macos tvos watchos visionos
+GridRow                                       ios macos tvos watchos visionos
+Group                                         ios macos tvos watchos visionos
+GroupBox                                      ios macos visionos                              | tvos watchos: stand-in, a stack
+HSplitView                                    macos                                           | ios tvos watchos visionos: stand-in, an HStack
+HStack                                        ios macos tvos watchos visionos
+Image                                         ios macos tvos watchos visionos
+Label                                         ios macos tvos watchos visionos
+LabeledContent                                ios macos tvos watchos visionos
+LazyHGrid                                     ios macos tvos watchos visionos
+LazyHStack                                    ios macos tvos watchos visionos
+LazyVGrid                                     ios macos tvos watchos visionos
+LazyVStack                                    ios macos tvos watchos visionos
+LinearGradient                                ios macos tvos watchos visionos
+Link                                          ios macos tvos watchos visionos
+List                                          ios macos tvos watchos visionos
+Menu                                          ios macos tvos visionos
+MeshGradient                                  ios macos tvos watchos visionos
+Model3D                                       visionos
+MultiDatePicker                               ios visionos
+NamespaceContext                              ios macos tvos watchos visionos                 | own name of the client
+NavigationLink                                ios macos tvos watchos visionos
+NavigationSplitView                           ios macos tvos watchos visionos
+NavigationStack                               ios macos tvos watchos visionos
+PasteButton                                   ios macos visionos
+Picker                                        ios macos tvos watchos visionos
+ProgressView                                  ios macos tvos watchos visionos
+RadialGradient                                ios macos tvos watchos visionos
+RealityView                                   ios macos tvos:26 visionos                      | ios macos tvos: not done yet (no issue)
+Rectangle                                     ios macos tvos watchos visionos
+RenameButton                                  ios macos tvos watchos visionos
+RoundedRectangle                              ios macos tvos watchos visionos
+ScrollView                                    ios macos tvos watchos visionos
+Section                                       ios macos tvos watchos visionos
+SecureField                                   ios macos tvos watchos visionos
+ShareLink                                     ios macos watchos visionos
+SharePreview                                  ios macos watchos visionos
+SignInWithAppleButton                         ios macos tvos watchos visionos
+Slider                                        ios macos watchos visionos
+Spacer                                        ios macos tvos watchos visionos
+Sphere                                        visionos                                        | own name of the client
+Stepper                                       ios macos watchos visionos
+Tab                                           ios macos tvos watchos visionos
+Table                                         ios macos visionos
+TableColumn                                   ios macos visionos
+TableRow                                      ios macos visionos
+TabSection                                    ios macos tvos watchos visionos
+TabView                                       ios macos tvos watchos visionos
+Text                                          ios macos tvos watchos visionos
+Text3D                                        visionos                                        | own name of the client
+TextEditor                                    ios macos visionos
+TextField                                     ios macos tvos watchos visionos
+TextFieldLink                                 watchos                                         | ios macos tvos visionos: stand-in, a button that asks
+Toggle                                        ios macos tvos watchos visionos
+ToolbarItem                                   ios macos tvos watchos visionos
+ToolbarItemGroup                              ios macos tvos watchos visionos
+ToolbarTitleMenu                              ios macos tvos watchos visionos
+UnevenRoundedRectangle                        ios macos tvos watchos visionos
+ViewThatFits                                  ios macos tvos watchos visionos
+VSplitView                                    macos                                           | ios tvos watchos visionos: stand-in, a VStack
+VStack                                        ios macos tvos watchos visionos
+ZStack                                        ios macos tvos watchos visionos

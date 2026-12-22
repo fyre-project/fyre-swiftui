@@ -1,6 +1,5 @@
 import SwiftUI
 
-#if os(macOS)
 extension WindowToolbarFullScreenVisibility: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "WindowToolbarFullScreenVisibility") else {
@@ -9,10 +8,11 @@ extension WindowToolbarFullScreenVisibility: SyntaxConvertible {
 
         switch name {
         case "automatic": self = .automatic
+        #if os(macOS)
         case "onHover": self = .onHover
         case "visible": self = .visible
+        #endif
         default: return nil
         }
     }
 }
-#endif
