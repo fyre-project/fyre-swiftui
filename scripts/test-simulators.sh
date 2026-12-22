@@ -220,22 +220,36 @@ run_scheme() {
   local log_file="$LOG_DIR/$log_name.log"
   # Xcode opens this. It holds the pictures of the comparisons that failed.
   local results="$LOG_DIR/$log_name.xcresult"
-  rm -rf "$results"
 
   echo "=== [$label] Running $scheme ==="
-  local summary=""
-  if xcodebuild -project "$PROJECT_PATH" \
-      -scheme "$scheme" \
-      -configuration Debug \
-      -destination "$destination" \
-      -derivedDataPath "$DERIVED_DATA" \
-      -resultBundlePath "$results" \
-      -test-timeouts-enabled YES \
-      -collect-test-diagnostics never \
-      CODE_SIGNING_ALLOWED=NO \
-      "$@" \
-      test >"$log_file" 2>&1 &&
-    summary="$(grep -E "$pattern" "$log_file" | tail -n 1 | sed 's/^[[:space:]]*//')"; then
+  local attempt passed=false
+  for attempt in 1 2; do
+    rm -rf "$results"
+    if xcodebuild -project "$PROJECT_PATH" \
+        -scheme "$scheme" \
+        -configuration Debug \
+        -destination "$destination" \
+        -derivedDataPath "$DERIVED_DATA" \
+        -resultBundlePath "$results" \
+        -test-timeouts-enabled YES \
+        -collect-test-diagnostics never \
+        CODE_SIGNING_ALLOWED=NO \
+        "$@" \
+        test >"$log_file" 2>&1; then
+      passed=true
+      break
+    fi
+    # On GitHub, a simulator sometimes does not get the app started. Then no test has run yet.
+    if [[ "$attempt" == 2 ]] || ! grep -q "encountered an error" "$log_file" ||
+        grep -qE "Test run started|Test Suite .* started" "$log_file"; then
+      break
+    fi
+    echo "[$label] The app did not start. Trying once more." >&2
+  done
+
+  local summary
+  if [[ "$passed" == true ]] &&
+      summary="$(grep -E "$pattern" "$log_file" | tail -n 1 | sed 's/^[[:space:]]*//')"; then
     local warnings
     warnings="$(grep -E ": warning:" "$log_file" | grep -vc "appintentsmetadataprocessor" || true)"
     echo "PASS [$label]: $summary (warnings: $warnings)"

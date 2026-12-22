@@ -88,6 +88,7 @@ struct ButtonTests {
         }
     }
 
+    // What an open menu shows, `MenuUITests` checks.
     @Test(arguments: [
         """
         <Menu>
