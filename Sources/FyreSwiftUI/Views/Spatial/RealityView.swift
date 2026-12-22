@@ -154,11 +154,9 @@ struct RealityView: View {
 
         case "Text3D":
             let attrText = child.attributeValue(for: "text")
-            let childText = child.children
-                .filter { $0.kind == .text }
-                .map(\.textValue)
-                .joined()
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let childText = TextView.normalizeTextSegment(
+                child.children.filter { $0.kind == .text }.map(\.textValue).joined()
+            )
             let resolvedText = (attrText?.isEmpty == false ? attrText! : childText)
             let safeText = resolvedText.isEmpty ? "Fyre" : String(resolvedText.prefix(64))
             let depth = clampedFloat(child.attributeValue(for: "depth"), default: 0.012, min: 0.002, max: 0.25)

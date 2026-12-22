@@ -1009,6 +1009,27 @@ struct CoreAndBridgeTests {
         await engine.shutdown()
     }
 
+    @Test("The engine learns about a text outside <Text> as it is drawn")
+    func renderedTextOutsideText() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
+        let text = FyreSubtreeNode(id: 3, kind: .text, textValue: "\n    Save\n    all\n")
+        let button = FyreSubtreeNode(id: 2, kind: .element, tagName: "Button", children: [text])
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [button])),
+        ])
+
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 420, height: 340))
+        defer { window.close() }
+        #expect(await waitUntil { session.geometry.renderedText(for: 3) == "Save all" })
+
+        host.emitOps(tabID: session.id, ops: [.setText(nodeID: 3, text: "\n    Save\n    none\n")])
+        #expect(await waitUntil { session.geometry.renderedText(for: 3) == "Save none" })
+
+        await engine.shutdown()
+    }
+
     /// SwiftUI still measures the tabs that are not showing, so a new window size reaches them too.
     @Test("A node in a hidden tab stays off screen when the window changes size")
     func hiddenTabStaysOffScreenWhenResized() async throws {

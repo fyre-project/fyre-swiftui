@@ -22,14 +22,33 @@ struct TextTests {
         """) {
             Text("Hello, world!")
         }
-        await withKnownIssue("Text outside <Text> keeps the line breaks and spaces around it (#81)") {
-            try await expectMatch("""
-            <Button>
-                Save
-            </Button>
-            """) {
-                Button("Save") {}
-            }
+        try await expectMatch("""
+        <Button>
+            Save
+        </Button>
+        """) {
+            Button("Save") {}
+        }
+    }
+
+    /// The ones in the middle of a text become one space.
+    @Test(arguments: ["Text", "VStack"])
+    func textOnTwoLines(tag: String) async throws {
+        try await expectMatch("""
+        <\(tag)>
+            Hello,
+            world!
+        </\(tag)>
+        """) {
+            Text("Hello, world!")
+        }
+    }
+
+    /// `&#160;` is how a page asks for a space that has to stay.
+    @Test(arguments: ["Text", "VStack"])
+    func nonBreakingSpaces(tag: String) async throws {
+        try await expectMatch("<\(tag)>10&#160;&#160;km</\(tag)>") {
+            Text("10\u{A0}\u{A0}km")
         }
     }
 

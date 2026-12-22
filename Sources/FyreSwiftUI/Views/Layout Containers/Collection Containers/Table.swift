@@ -288,8 +288,8 @@ struct Table: View {
         let columnNodes = allColumnNodes.prefix(10)
 
         return columnNodes.enumerated().map { index, columnNode in
-            let rawLabel = columnNode.attributeValue(for: "title") ?? columnNode.textContent
-            let label = rawLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = columnNode.attributeValue(for: "title")?.trimmingCharacters(in: .whitespacesAndNewlines)
+                ?? TextView.normalizeTextSegment(columnNode.textContent)
             var column = SwiftUI.TableColumn(label) { (row: FyreTableRowItem) in
                 FyreTableCellView(cells: row.cells, columnIndex: index)
             }

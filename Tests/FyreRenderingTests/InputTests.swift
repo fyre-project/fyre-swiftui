@@ -19,6 +19,13 @@ struct InputTests {
         }
     }
 
+    /// Only the text of a page is tidied up, never what somebody typed.
+    @Test func spacesInATextField() async throws {
+        try await expectMatch(#"<TextField value="  Ada   Lovelace">Name</TextField>"#) {
+            TextField("Name", text: .constant("  Ada   Lovelace"))
+        }
+    }
+
     @Test func secureField() async throws {
         try await expectMatch("<SecureField>Password</SecureField>") {
             SecureField("Password", text: .constant(""))
@@ -45,6 +52,9 @@ struct InputTests {
     @Test func textEditor() async throws {
         try await expectMatch(#"<TextEditor value="Some notes" />"#) {
             TextEditor(text: .constant("Some notes"))
+        }
+        try await expectMatch(#"<TextEditor value="  Some&#10;&#10;   notes" />"#) {
+            TextEditor(text: .constant("  Some\n\n   notes"))
         }
     }
 
