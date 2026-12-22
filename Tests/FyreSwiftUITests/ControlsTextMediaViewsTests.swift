@@ -409,6 +409,18 @@ struct ControlsTextMediaViewsTests {
             attributes: ["url": "http://[invalid host"]
         )
         #expect(AsyncImage.resolveURL(for: invalidNode, baseURL: baseURL) == .invalid(raw: "http://[invalid host"))
+
+        let dataURL = try #require(URL(string: "data:image/png;base64,iVBORw0KGgo="))
+        let dataNode = FyreNode(
+            id: 90_604,
+            kind: .element,
+            tagName: "AsyncImage",
+            attributes: ["src": dataURL.absoluteString, "html": "data:text/html;base64,PGI+"]
+        )
+        #expect(AsyncImage.resolveURL(for: dataNode, baseURL: baseURL) == .valid(dataURL))
+        #expect(dataNode.safeImageURL(for: "src") == dataURL)
+        #expect(dataNode.safeImageURL(for: "html") == nil)
+        #expect(dataNode.safeLinkURL(for: "src") == nil)
     }
 
     @Test("Picker recursively unwraps untagged Group and preserves Section structure")

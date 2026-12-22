@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import Testing
 #if canImport(FyreTestSupport)
@@ -7,9 +8,25 @@ import FyreTestSupport
 @MainActor
 @Suite("Images, gauges and empty states", .oneAtATime)
 struct IndicatorTests {
+    /// A PNG of 48 by 32 pixels, half red and half blue.
+    private nonisolated static let picture = """
+    iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAAOElEQVR42u3OMQ0AMAgAMJRwI2JK5j/owAThalIBjX61In+vCCEhISEh\
+    ISEhISEhISEhISGhy9AAPx34akHJey4AAAAASUVORK5CYII=
+    """
+
     @Test func systemImage() async throws {
         try await expectMatch(#"<Image systemName="person.crop.circle.fill" />"#) {
             Image(systemName: "person.crop.circle.fill")
+        }
+    }
+
+    @Test(arguments: [picture, picture.replacingOccurrences(of: "+", with: "%2B").replacingOccurrences(of: "/", with: "%2F")])
+    func imageInItsAddress(base64: String) async throws {
+        let data = try #require(Data(base64Encoded: Self.picture))
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        try await expectMatch(#"<AsyncImage src="data:image/png;base64,\#(base64)" />"#) {
+            Image(decorative: image, scale: 1)
         }
     }
 

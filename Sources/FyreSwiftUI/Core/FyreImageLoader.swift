@@ -6,6 +6,13 @@ import SwiftUI
 import Synchronization
 import FyreBridge
 
+extension URL {
+    /// Whether the address is `data:...`, which holds the content itself.
+    var isDataURL: Bool {
+        scheme?.lowercased() == "data"
+    }
+}
+
 /// Errors raised while fetching or decoding remote images through ``FyreImageLoader``.
 public enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
     case unsupportedScheme(String)
@@ -424,6 +431,7 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
 public final class FyreImageLoader: Sendable {
     private struct CacheEntry: Sendable {
         let image: FyreDecodedImage
+        let byteCost: Int
         var lastAccessTick: UInt64
     }
 
@@ -476,7 +484,7 @@ public final class FyreImageLoader: Sendable {
         state.withLock { $0.entries.count }
     }
 
-    /// Total decoded bitmap bytes currently retained in the in-memory LRU cache.
+    /// Total bytes of decoded bitmaps and `data:` addresses currently retained in the in-memory LRU cache.
     public var cachedByteCount: Int {
         state.withLock { $0.totalBytes }
     }
@@ -518,7 +526,7 @@ public final class FyreImageLoader: Sendable {
         withExtendedLifetime(evicted) {}
     }
 
-    /// Loads, decodes, and caches the image at `url`.
+    /// Loads, decodes, and caches the image at `url`. An image in a `data:` address needs no fetch.
     ///
     /// Concurrent callers for the same `url` share a single underlying fetch + decode task.
     /// Cancelling one caller unblocks only that caller; the underlying fetch is cancelled
@@ -626,6 +634,24 @@ public final class FyreImageLoader: Sendable {
         return FyreDecodedImage(cgImage: decoded)
     }
 
+    /// Returns the bytes of the image in an address like `data:image/png;base64,iVBOR...`.
+    private static func embeddedData(in url: URL) throws -> Data {
+        let address = url.absoluteString
+        guard FyreNode.sanitizedURL(from: address, context: .image) != nil,
+              let comma = address.firstIndex(of: ",")
+        else {
+            throw FyreImageLoadError.unsupportedScheme("data")
+        }
+        // Every image format has control bytes, which an address can only hold as base64.
+        guard address[..<comma].lowercased().hasSuffix(";base64"),
+              let base64 = address[address.index(after: comma)...].removingPercentEncoding,
+              let data = Data(base64Encoded: base64)
+        else {
+            throw FyreImageLoadError.decodeFailed
+        }
+        return data
+    }
+
     // MARK: - Internal Coalescing & LRU Storage
 
     private func acquireOrCreateInFlight(for url: URL) -> (UUID, Task<FyreDecodedImage, any Error>) {
@@ -642,13 +668,15 @@ public final class FyreImageLoader: Sendable {
 
             let task = Task.detached(priority: .userInitiated) { [weak self] () throws -> FyreDecodedImage in
                 do {
-                    let response = try await fetcher.fetchImageData(from: url, maxBytes: config.maxDownloadBytes)
+                    let data = url.isDataURL
+                        ? try Self.embeddedData(in: url)
+                        : try await fetcher.fetchImageData(from: url, maxBytes: config.maxDownloadBytes).data
                     try Task.checkCancellation()
-                    if response.data.count > config.maxDownloadBytes {
+                    if data.count > config.maxDownloadBytes {
                         throw FyreImageLoadError.responseTooLarge(limitBytes: config.maxDownloadBytes)
                     }
                     let decoded = try Self.decodeImage(
-                        from: response.data,
+                        from: data,
                         maxPixelDimension: config.maxPixelDimension
                     )
                     self?.completeInFlight(url: url, entryID: entryID, decoded: decoded)
@@ -708,22 +736,25 @@ public final class FyreImageLoader: Sendable {
         image: FyreDecodedImage,
         state: inout State
     ) -> [CacheEntry] {
+        // The address of an embedded image is as large as its file, and stays in memory too.
+        let addressCost = url.isDataURL ? url.absoluteString.utf8.count : 0
         guard configuration.maxEntries > 0,
               configuration.maxMemoryBytes > 0,
-              image.byteCost <= configuration.maxMemoryBytes else {
+              image.byteCost <= configuration.maxMemoryBytes - addressCost else {
             return []
         }
+        let byteCost = image.byteCost + addressCost
 
         var evicted: [CacheEntry] = []
 
         if let existing = state.entries.removeValue(forKey: url) {
-            state.totalBytes = max(0, state.totalBytes - existing.image.byteCost)
+            state.totalBytes = max(0, state.totalBytes - existing.byteCost)
             evicted.append(existing)
         }
 
         let tick = state.nextTick()
-        state.entries[url] = CacheEntry(image: image, lastAccessTick: tick)
-        state.totalBytes += image.byteCost
+        state.entries[url] = CacheEntry(image: image, byteCost: byteCost, lastAccessTick: tick)
+        state.totalBytes += byteCost
 
         while state.entries.count > configuration.maxEntries
             || state.totalBytes > configuration.maxMemoryBytes
@@ -732,7 +763,7 @@ public final class FyreImageLoader: Sendable {
                   let removed = state.entries.removeValue(forKey: oldestKey) else {
                 break
             }
-            state.totalBytes = max(0, state.totalBytes - removed.image.byteCost)
+            state.totalBytes = max(0, state.totalBytes - removed.byteCost)
             evicted.append(removed)
         }
 
