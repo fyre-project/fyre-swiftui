@@ -72,12 +72,14 @@ public struct FyreDiagnosticEvent: Identifiable, Sendable, Equatable {
         self.hint = hint
     }
 
-    /// Single-line summary suitable for compact banners and pills.
+    /// The message, after the node that it is about.
+    var messageWithNode: String {
+        nodeSummary.map { "\($0): \(message)" } ?? message
+    }
+
+    /// Single-line summary with the code, suitable for compact banners and pills.
     public var compactDescription: String {
-        if let nodeSummary {
-            return "[\(code)] \(nodeSummary): \(message)"
-        }
-        return "[\(code)] \(message)"
+        "[\(code)] \(messageWithNode)"
     }
 
     /// Multi-line developer-friendly console message including the fix hint.
@@ -251,7 +253,7 @@ public enum FyreDiagnostics {
         if let session {
             if deferSessionRecord {
                 session.scheduleDiagnostic(
-                    event.compactDescription,
+                    event.messageWithNode,
                     category: category.rawValue,
                     severity: severity,
                     code: code,
@@ -260,7 +262,7 @@ public enum FyreDiagnostics {
                 )
             } else {
                 session.recordDiagnostic(
-                    event.compactDescription,
+                    event.messageWithNode,
                     category: category.rawValue,
                     severity: severity,
                     code: code,

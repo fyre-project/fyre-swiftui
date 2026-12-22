@@ -1144,6 +1144,22 @@ struct Phase2DeveloperExperienceTests {
         await engine.shutdown()
     }
 
+    @Test("A diagnostic in the list of a tab names its code once")
+    @MainActor
+    func diagnosticNamesItsCodeOnce() async throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let session = try await engine.openTab()
+        let node = FyreNode(id: 7, kind: .element, tagName: "Text")
+        FyreDiagnostics.emit(
+            severity: .warning, category: .view, code: "FYRE-VIEW-001", message: "Broken", node: node, session: session
+        )
+
+        let diagnostic = try #require(session.debugDiagnostics.last)
+        #expect(diagnostic.code == "FYRE-VIEW-001")
+        #expect(diagnostic.message == "<Text#7>: Broken")
+        await engine.shutdown()
+    }
+
     @Test("A highlighted element can have any size", arguments: ["1e300", "-1e300", ".infinity", ".nan"])
     @MainActor
     func highlightsElementOfAnySize(width: String) async throws {
