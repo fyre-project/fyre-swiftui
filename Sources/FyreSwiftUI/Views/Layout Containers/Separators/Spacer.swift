@@ -15,22 +15,11 @@ extension EnvironmentValues {
 struct Spacer: View {
     let node: FyreNode
 
-    @Environment(\.fyreStackAxis) private var stackAxis
-
     private var minLength: CGFloat? {
         FyreNumberParsing.parseNonNegativeCGFloat(node.attributeValue(for: "minLength"))
     }
 
     var body: some View {
-        switch stackAxis {
-        case .horizontal:
-            SwiftUI.Spacer(minLength: minLength)
-                .frame(height: 0)
-        case .vertical:
-            SwiftUI.Spacer(minLength: minLength)
-                .frame(width: 0)
-        case nil:
-            SwiftUI.Spacer(minLength: minLength)
-        }
+        SwiftUI.Spacer(minLength: minLength)
     }
 }
