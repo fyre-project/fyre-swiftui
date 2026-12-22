@@ -860,7 +860,7 @@ public final class FyreFontRegistry: Sendable {
         case .inFlight(let entryID, let task):
             do {
                 let registered = try await withTaskCancellationHandler {
-                    try await task.value
+                    try await task.valueUnlessCancelled
                 } onCancel: {
                     self.releaseInFlightWaiter(for: url, entryID: entryID)
                 }
@@ -868,7 +868,6 @@ public final class FyreFontRegistry: Sendable {
                 bindAlias(for: descriptor, registered: registered)
                 return registered
             } catch {
-                releaseInFlightWaiter(for: url, entryID: entryID)
                 let failedState: FyreFontLoadState = (error is CancellationError)
                     ? .idle
                     : .failed(error.localizedDescription)
