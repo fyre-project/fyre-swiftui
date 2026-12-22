@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swift 6 multiplatform SwiftUI rendering runtime for VML 2.0 (`text/swiftui+vml`) and VSS 1.0 (`text/swiftui+vss`) across **iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
 
