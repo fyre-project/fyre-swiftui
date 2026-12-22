@@ -248,6 +248,16 @@ extension FyreElementRegistry {
                 templateSlots: ["content", "label"]
             )
         ) { _ in EmptyView() }
+        #if os(iOS) || os(macOS)
+        if #available(iOS 26.0, macOS 26.0, *) {
+            registerView(
+                "ToolbarSpacer",
+                descriptor: FyreElementDescriptor(
+                    observedAttributes: ["placement", "sizing"]
+                )
+            ) { _ in EmptyView() }
+        }
+        #endif
         registerView(
             "ToolbarTitleMenu",
             descriptor: FyreElementDescriptor(

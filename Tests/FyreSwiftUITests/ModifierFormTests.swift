@@ -66,6 +66,17 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Sections of tabs")
+    func sections() {
+        guard #available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *) else { return }
+        expectParses("defaultSectionExpansion(.automatic)")
+        expectIssue("defaultSectionExpansion(.open)", naming: "expansion")
+        #if os(iOS) || os(visionOS)
+        expectParses("defaultSectionExpansion(.collapsed)")
+        expectParses("defaultSectionExpansion(.expanded)")
+        #endif
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)

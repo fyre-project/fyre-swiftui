@@ -97,6 +97,7 @@ containerShape                                ios macos tvos watchos visionos
 containerValue                                ios macos tvos watchos visionos                 | takes code
 contentCaptureProtected                       visionos:26
 contentMargins                                ios macos tvos watchos visionos
+contentMarginsRemoved                         ios:27 macos:27 tvos:27 watchos:27 visionos:27
 contentShape                                  ios macos tvos watchos visionos
 contentToolbar                                ios:18.4 macos:15.4 tvos:18.4 watchos:11.4 visionos:2.4
 contentTransition                             ios macos tvos watchos visionos
@@ -116,6 +117,7 @@ defaultAppStorage                             ios macos tvos watchos visionos   
 defaultFocus                                  ios macos tvos watchos visionos
 defaultHoverEffect                            ios tvos visionos
 defaultScrollAnchor                           ios macos tvos watchos visionos
+defaultSectionExpansion                       ios:27 macos:27 tvos:27 watchos:27 visionos:27
 defaultTabBarPlacement                        ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#74)
 defaultWheelPickerItemHeight                  watchos
 defersSystemGestures                          ios
@@ -435,6 +437,7 @@ sectionIndexLabel                             ios:26 macos:26 tvos:26 watchos:26
 selectionDisabled                             ios macos tvos watchos visionos
 sensoryFeedback                               ios macos tvos watchos visionos:26
 shadow                                        ios macos tvos watchos visionos
+sharedBackgroundVisibility                    ios:26 macos:26
 sheet                                         ios macos tvos watchos visionos
 signInWithAppleButtonStyle                    ios macos tvos watchos visionos
 simultaneousGesture                           ios macos tvos watchos visionos
@@ -531,6 +534,7 @@ union                                         ios macos tvos watchos visionos
 unredacted                                    ios macos tvos watchos visionos
 upperLimbVisibility                           visionos                                        | not done yet (#135)
 userActivity                                  ios macos tvos watchos visionos
+visibilityPriority                            ios:27 macos:26.1 tvos:27 watchos:27 visionos:27
 visualEffect                                  ios macos tvos watchos visionos                 | takes code
 visualEffect3D                                visionos                                        | takes code
 volumeBaseplateVisibility                     visionos                                        | not done yet (#135)
@@ -625,6 +629,7 @@ TextFieldLink                                 watchos
 Toggle                                        ios macos tvos watchos visionos
 ToolbarItem                                   ios macos tvos watchos visionos
 ToolbarItemGroup                              ios macos tvos watchos visionos
+ToolbarSpacer                                 ios:26 macos:26
 ToolbarTitleMenu                              ios macos tvos watchos visionos
 UnevenRoundedRectangle                        ios macos tvos watchos visionos
 ViewThatFits                                  ios macos tvos watchos visionos

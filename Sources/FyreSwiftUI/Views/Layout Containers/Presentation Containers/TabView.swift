@@ -168,6 +168,12 @@ struct TabView: View {
 
     @TabContentBuilder<String>
     private func makeTabSection(for sectionNode: FyreNode) -> some TabContent<String> {
+        tabSection(for: sectionNode)
+            .fyreModifiers(sectionNode.elementModifiers(session: activeSession))
+    }
+
+    @TabContentBuilder<String>
+    private func tabSection(for sectionNode: FyreNode) -> some TabContent<String> {
         let sectionTabs = Self.resolveSectionTabNodes(in: sectionNode)
         if sectionNode.hasTemplate("header") {
             SwiftUI.TabSection {
@@ -200,6 +206,7 @@ struct TabView: View {
             .accessibilityLabel(SwiftUI.Text(verbatim: spec.label ?? ""), isEnabled: spec.label != nil)
             .accessibilityHint(SwiftUI.Text(verbatim: spec.hint ?? ""), isEnabled: spec.hint != nil)
             .accessibilityValue(SwiftUI.Text(spec.resolvedValue ?? ""), isEnabled: spec.resolvedValue != nil)
+            .fyreModifiers(tabNode.elementModifiers(session: activeSession))
         #if os(watchOS)
         tab
         #else
@@ -385,6 +392,38 @@ struct TabView: View {
             return .search
         default:
             return nil
+        }
+    }
+}
+
+extension TabContent<String> {
+    /// What the style of a `<Tab>` or `<TabSection>` says about the tab itself.
+    @TabContentBuilder<String>
+    fileprivate func fyreModifiers(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
+        if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            fyreHelp(modifiers).fyreDefaultSectionExpansion(modifiers)
+        } else {
+            self
+        }
+    }
+
+    @available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
+    @TabContentBuilder<String>
+    private func fyreHelp(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
+        if case .help(let text)? = modifiers.last(HelpModifier.self) {
+            help(text)
+        } else {
+            self
+        }
+    }
+
+    @available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
+    @TabContentBuilder<String>
+    private func fyreDefaultSectionExpansion(_ modifiers: [any FyreElementModifier]) -> some TabContent<String> {
+        if case .defaultSectionExpansion(let expansion)? = modifiers.last(DefaultSectionExpansionModifier.self) {
+            defaultSectionExpansion(expansion)
+        } else {
+            self
         }
     }
 }

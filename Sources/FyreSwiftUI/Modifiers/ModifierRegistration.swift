@@ -414,6 +414,19 @@ extension FyreElementRegistry {
         registerViewModifier(SearchScopesModifier.self)
         #endif
 
+        #if os(iOS) || os(macOS)
+        if #available(iOS 26.0, macOS 26.0, *) {
+            registerViewModifier(SharedBackgroundVisibilityModifier.self)
+        }
+        #endif
+        if #available(iOS 27.0, macOS 26.1, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            registerViewModifier(VisibilityPriorityModifier.self)
+        }
+        if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            registerViewModifier(ContentMarginsRemovedModifier.self)
+            registerViewModifier(DefaultSectionExpansionModifier.self)
+        }
+
         #if os(iOS) || os(macOS) || os(visionOS)
         if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
             registerViewModifier(DragConfigurationModifier.self)

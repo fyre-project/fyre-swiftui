@@ -29,3 +29,9 @@ extension HelpModifier: RuntimeViewModifier {
         }
     }
 }
+
+/// From OS 27 a tab and a section of tabs have a help text of their own, not only what they show.
+@available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
+extension HelpModifier: FyreElementModifier {
+    static var tagNames: [String] { ["Tab", "TabSection"] }
+}

@@ -57,7 +57,7 @@ struct FyreViewState: OptionSet {
         "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient", "Divider", "Spacer", "Gauge",
         "ProgressView", "ContentUnavailableView", "FontFace", "Button", "RenameButton", "SignInWithAppleButton",
         "Link", "Toggle", "Tab", "TabSection", "TableColumn", "TableRow",
-        "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu",
+        "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu",
         "vml", "body", "head", "link", "meta", "title", "script", "style",
     ]
 

@@ -484,7 +484,12 @@ struct FyreUnwrappedElementModifier: ViewModifier {
         if parsed.hasIssues {
             FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: activeSession)
         }
-        return parsed.allAsViewModifiers
+        let ofElement = parsed.allAsViewModifiers.modifiers.filter {
+            !(($0.modifier as? any FyreElementModifier).map { type(of: $0).tagNames.contains(node.tagName) } ?? false)
+        }
+        return ofElement.count == parsed.allAsViewModifiers.modifiers.count
+            ? parsed.allAsViewModifiers
+            : ModifierCollection(modifiers: ofElement)
     }
 
     func body(content: Content) -> some View {
