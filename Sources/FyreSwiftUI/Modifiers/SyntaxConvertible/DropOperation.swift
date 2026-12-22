@@ -1,5 +1,6 @@
 import SwiftUI
 
+#if os(iOS) || os(macOS) || os(visionOS)
 extension DropOperation: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "DropOperation") {
@@ -11,3 +12,4 @@ extension DropOperation: SyntaxConvertible {
         }
     }
 }
+#endif

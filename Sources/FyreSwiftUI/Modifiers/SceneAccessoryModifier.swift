@@ -22,9 +22,9 @@ extension SceneAccessoryModifier: RuntimeViewModifier {
         switch self {
         case .sceneAccessory(let slot):
             content.modifier(FyreSlotModifier(slot: slot) { content, shown in
-                content.sceneAccessory {
+                AnyView(content.sceneAccessory {
                     ExternalNonInteractiveAccessory { shown }
-                }
+                })
             })
         }
     }

@@ -3,9 +3,10 @@ import FyreBridge
 
 /// Hands a slot of the page to a modifier of SwiftUI. The slot keeps its node and the session,
 /// also where SwiftUI shows it elsewhere, such as on another screen.
-struct FyreSlotModifier<Modified: View>: ViewModifier {
+struct FyreSlotModifier: ViewModifier {
     let slot: ViewReference
-    let apply: @MainActor (Content, AnyView) -> Modified
+    /// Puts what the slot shows into the modifier of SwiftUI.
+    let apply: @MainActor (Content, AnyView) -> AnyView
 
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?

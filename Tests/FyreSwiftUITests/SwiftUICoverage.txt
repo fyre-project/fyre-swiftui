@@ -58,7 +58,7 @@ anchorPreference                              ios macos tvos watchos visionos   
 animation                                     ios macos tvos watchos visionos
 antialiased                                   ios macos tvos watchos visionos                 | not done yet (#132)
 aspectRatio                                   ios macos tvos watchos visionos
-aspectRatio3D                                 visionos:26                                     | not done yet (#74)
+aspectRatio3D                                 visionos:26
 assistiveAccessNavigationIcon                 ios:26 macos:26 tvos:26 watchos:26 visionos:26
 asyncImageURLSession                          ios:27 macos:27 tvos:27 watchos:27 visionos:27  | takes code
 attributedTextFormattingDefinition            ios:26 macos:26 tvos:26 watchos:26 visionos:26  | takes code
@@ -75,7 +75,7 @@ blendMode                                     ios macos tvos watchos visionos
 blur                                          ios macos tvos watchos visionos
 bold                                          ios macos tvos watchos visionos
 border                                        ios macos tvos watchos visionos
-breakthroughEffect                            visionos:26                                     | not done yet (#74)
+breakthroughEffect                            visionos:26
 brightness                                    ios macos tvos watchos visionos
 buttonBorderShape                             ios macos tvos watchos visionos
 buttonRepeatBehavior                          ios macos tvos watchos visionos
@@ -263,8 +263,8 @@ listSectionSeparatorTint                      ios macos visionos
 listSectionSpacing                            ios watchos visionos
 listStyle                                     ios macos tvos watchos visionos
 luminanceToAlpha                              ios macos tvos watchos visionos
-manipulable                                   visionos:26                                     | not done yet (#74)
-manipulationGesture                           visionos:26                                     | not done yet (#74)
+manipulable                                   visionos:26
+manipulationGesture                           visionos:26
 mask                                          ios macos tvos watchos visionos
 matchedGeometryEffect                         ios macos tvos watchos visionos
 matchedTransitionSource                       ios macos tvos watchos visionos
@@ -359,11 +359,11 @@ position                                      ios macos tvos watchos visionos
 preference                                    ios macos tvos watchos visionos                 | takes code
 preferredColorScheme                          ios macos tvos watchos visionos
 preferredSurroundingsEffect                   visionos                                        | not done yet (#135)
-preferredWindowClippingMargins                visionos:26                                     | not done yet (#74)
+preferredWindowClippingMargins                visionos:26
 prefersDefaultFocus                           macos tvos watchos
 presentationBackground                        ios macos tvos watchos visionos
 presentationBackgroundInteraction             ios macos tvos watchos visionos
-presentationBreakthroughEffect                visionos:26                                     | not done yet (#74)
+presentationBreakthroughEffect                visionos:26
 presentationCompactAdaptation                 ios macos tvos watchos visionos
 presentationContentInteraction                ios macos tvos watchos visionos
 presentationCornerRadius                      ios macos tvos watchos visionos
@@ -394,7 +394,7 @@ replaceDisabled                               ios macos:26 visionos
 resizable                                     ios macos tvos watchos visionos
 rotation                                      ios macos tvos watchos visionos
 rotation3DEffect                              ios macos tvos watchos visionos
-rotation3DLayout                              visionos:26                                     | not done yet (#74)
+rotation3DLayout                              visionos:26
 rotationEffect                                ios macos tvos watchos visionos
 safeAreaBar                                   ios:26 macos:26 tvos:26 watchos:26 visionos:26
 safeAreaInset                                 ios macos tvos watchos visionos
@@ -402,9 +402,9 @@ safeAreaPadding                               ios macos tvos watchos visionos
 saturation                                    ios macos tvos watchos visionos
 scale                                         ios macos tvos watchos visionos
 scaledToFill                                  ios macos tvos watchos visionos
-scaledToFill3D                                visionos:26                                     | not done yet (#74)
+scaledToFill3D                                visionos:26
 scaledToFit                                   ios macos tvos watchos visionos
-scaledToFit3D                                 visionos:26                                     | not done yet (#74)
+scaledToFit3D                                 visionos:26
 scaleEffect                                   ios macos tvos watchos visionos
 sceneAccessory                                ios:27
 scenePadding                                  ios macos tvos watchos visionos
@@ -444,7 +444,7 @@ simultaneousGesture                           ios macos tvos watchos visionos
 size                                          ios macos tvos watchos visionos
 sizeThatFits                                  ios macos tvos watchos visionos                 | takes code
 sliderThumbVisibility                         ios:26 macos:26 watchos:26 visionos:26
-spatialOverlay                                visionos:26                                     | not done yet (#74)
+spatialOverlay                                visionos:26
 spatialOverlayPreferenceValue                 visionos:26                                     | takes code
 speechAdjustedPitch                           ios macos tvos watchos visionos
 speechAlwaysIncludesPunctuation               ios macos tvos watchos visionos

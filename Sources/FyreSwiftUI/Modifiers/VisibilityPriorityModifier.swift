@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Which toolbar items stay when there is no room for all of them:
 /// `<ToolbarItem style="visibilityPriority(.high)">`, or `.low` or `.automatic`.
+/// `.high` and `.low` are only on iOS and macOS.
 @available(iOS 27.0, macOS 26.1, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
 public enum VisibilityPriorityModifier: Sendable {
     case visibilityPriority(ToolbarItemVisibilityPriority)

@@ -34,7 +34,7 @@ struct ModifierFormTests {
         "dragContainer()", "dragContainer(in: cards)", #"draggable(containerItemID: "a")"#,
         #"draggable(containerItemID: "a", containerNamespace: cards)"#, #"dragContainerSelection(["a", "b"])"#,
         #"dragContainerSelection([], containerNamespace: cards)"#, "dragConfiguration(allowMove: true)",
-        "dragConfiguration(allowMove: true, allowDelete: true)", "dropConfiguration(operation: .move)",
+        "dropConfiguration(operation: .move)",
         "onDragSessionUpdated(sessionChanged)", "onDropSessionUpdated(sessionChanged)",
     ])
     func draggingSeveral(style: String) {
@@ -54,6 +54,14 @@ struct ModifierFormTests {
         #if os(iOS) || os(macOS) || os(visionOS)
         guard #available(iOS 27, macOS 26, visionOS 27, *) else { return }
         expectIssue(style, naming: argument)
+        #endif
+    }
+
+    @Test("A drag that may delete")
+    func draggingToDelete() {
+        #if os(macOS)
+        guard #available(macOS 26, *) else { return }
+        expectParses("dragConfiguration(allowMove: true, allowDelete: true)")
         #endif
     }
 
@@ -146,6 +154,33 @@ struct ModifierFormTests {
         #if os(visionOS)
         expectParses("realityViewLayoutBehavior(.fixedSize)")
         expectIssue("realityViewLayoutBehavior(.wide)", naming: "layoutOption")
+        #endif
+    }
+
+    @Test("Views in three dimensions")
+    func spatial() {
+        #if os(visionOS)
+        guard #available(visionOS 26, *) else { return }
+        for style in [
+            "aspectRatio3D(contentMode: .fit)", "aspectRatio3D(Size3D(width: 2, height: 1, depth: 1), contentMode: .fill)",
+            "scaledToFit3D()", "scaledToFill3D()", "rotation3DLayout(.degrees(45), axis: .y)",
+            "rotation3DLayout(.degrees(45), axis: (x: 0, y: 1, z: 0))", "breakthroughEffect(.subtle)",
+            "presentationBreakthroughEffect(.prominent)", "preferredWindowClippingMargins(100)",
+            "preferredWindowClippingMargins([.top, .front], 100)", "spatialOverlay(content: :label)",
+            "spatialOverlay(alignment: .front, content: :label)", "manipulable()",
+            "manipulable(operations: [.translate, .scale], inertia: .low, isEnabled: false, onChanged: moved)",
+            "manipulable(using: handle)", "manipulationGesture(updating: handle, onChanged: moved)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("aspectRatio3D(2, contentMode: .fit)", naming: "aspectRatio")
+        expectIssue("aspectRatio3D()", naming: "contentMode")
+        expectIssue("rotation3DLayout(.degrees(45), axis: .w)", naming: "axis")
+        expectIssue("breakthroughEffect(.loud)", naming: "effect")
+        expectIssue("preferredWindowClippingMargins(.lid, 100)", naming: "edges")
+        expectIssue("spatialOverlay(alignment: .lid, content: :label)", naming: "alignment")
+        expectIssue("manipulable(operations: .bend)", naming: "operations")
+        expectIssue("manipulationGesture()", naming: "updating")
         #endif
     }
 

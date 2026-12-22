@@ -85,6 +85,11 @@ public final class FyreTabSession: Identifiable {
     public let geometry: GeometrySnapshot
     public let navigation: NavigationCoordinator
 
+    #if os(visionOS)
+    /// The states of the manipulation gestures of the page.
+    let manipulations = FyreManipulations()
+
+    #endif
     /// Currently active modal dialog requested by the engine, if any.
     public var activeDialog: FyreDialogRequest?
 
