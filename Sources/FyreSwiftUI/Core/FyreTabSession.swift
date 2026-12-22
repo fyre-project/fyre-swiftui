@@ -849,15 +849,7 @@ public final class FyreTabSession: Identifiable {
                 self?.headFontLoadTasks.removeValue(forKey: taskID)
             }
             guard !Task.isCancelled else { return }
-            do {
-                _ = try await registry.loadFont(descriptor)
-            } catch is CancellationError {
-                return
-            } catch {
-                FyreLoggers.media.warning(
-                    "Head <FontFace> '\(descriptor.family, privacy: .private)' from \(descriptor.sourceURL?.schemeAndHost ?? "<none>", privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
-                )
-            }
+            _ = try? await registry.loadFont(descriptor)
         }
         headFontLoadTasks[taskID] = task
     }

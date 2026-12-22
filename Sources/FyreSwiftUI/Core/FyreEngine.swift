@@ -782,9 +782,6 @@ public final class FyreEngine {
             } catch is CancellationError {
                 return
             } catch {
-                FyreLoggers.media.warning(
-                    "Host @font-face '\(payload.descriptor.family, privacy: .private)' from \(payload.descriptor.sourceURL?.schemeAndHost ?? "<none>", privacy: .public) failed: \(error.localizedDescription, privacy: .private)"
-                )
                 guard targetNodeID != 0, let self else { return }
                 if let session = self.sessionOwningNode(targetNodeID) {
                     if let jsonData = try? JSONSerialization.data(withJSONObject: [

@@ -95,6 +95,8 @@ struct SystemLogTests {
           <head>
             <link rel="stylesheet" type="text/swiftui+vss" href="/main.vss?token=secret"/>
             <FontFace family="secret" src="data:text/plain,secret"/>
+            <FontFace family="secret" src="data:font/ttf;base64,-"/>
+            <FontFace family="secret" src="https://ada:secret@fonts.invalid/secret.ttf?token=secret"/>
           </head>
           <body><Failing id="secret"/></body>
         </vml>
@@ -108,9 +110,13 @@ struct SystemLogTests {
         session.recordDiagnostic("secret", category: "attached")
         FyreRenderContext.detached.recordDiagnostic("secret", category: "detached")
 
-        expectNoSecrets(in: try await log(
-            with: #"<link rel="stylesheet">"#, "Host @font-face", "View builder for '<Failing>'", "[attached]", "[detached]"
-        ))
+        let log = try await log(
+            with: #"<link rel="stylesheet">"#, "[FYRE-FONT-001][media] https://fonts.invalid", "[FYRE-VIEW-001]",
+            "[attached]", "[detached]"
+        )
+        expectNoSecrets(in: log)
+        #expect(log.count { $0.category == "media" } == 3)
+        #expect(log.count { $0.composedMessage.contains("FYRE-VIEW-001") || $0.category == "Registry" } == 1)
 
         await engine.shutdown()
     }
@@ -143,13 +149,15 @@ struct SystemLogTests {
         await engine.shutdown()
     }
 
-    @Test("A font with an address that is not allowed is logged once, without the address")
-    func fonts() async throws {
-        let font = FyreFontFaceDescriptor(family: "secret", sourceURL: URL(string: "data:text/plain,secret"))
-        await #expect(throws: FyreFontRegistrationError.unsupportedScheme("data")) {
-            try await FyreFontRegistry().loadFont(font)
-        }
-        let log = try await log(with: "[FYRE-FONT-001][media] data:")
+    @Test("A font that cannot be loaded is logged once, without its address", arguments: [
+        (nil, .missingSourceURL),
+        ("data:text/plain,secret", .unsupportedScheme("data")),
+        ("data:font/ttf;base64,-", .invalidFontData),
+    ] as [(String?, FyreFontRegistrationError)])
+    func fonts(address: String?, error: FyreFontRegistrationError) async throws {
+        let font = FyreFontFaceDescriptor(family: "secret", sourceURL: address.flatMap(URL.init(string:)))
+        await #expect(throws: error) { try await FyreFontRegistry().loadFont(font) }
+        let log = try await log(with: "[FYRE-FONT-001][media]")
         #expect(log.count { $0.category == "media" } == 1)
         expectNoSecrets(in: log)
     }
