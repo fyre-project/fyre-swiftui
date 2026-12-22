@@ -30,21 +30,39 @@ struct ShapeTests {
         }
     }
 
-    /// `clipShape` and most others read a shape as `AnyShape`, `containerShape` reads it as `AnyInsettableShape`.
     @Test(arguments: [
-        (".rect(cornerRadius: 20)", AnyShape(.rect(cornerRadius: 20))),
-        (".rect(cornerRadius: 20, style: .circular)", AnyShape(.rect(cornerRadius: 20, style: .circular))),
-        (".capsule", AnyShape(.capsule)),
-        (".capsule(style: .circular)", AnyShape(.capsule(style: .circular))),
+        (".circle", "Circle()", AnyShape(Circle())),
+        (".ellipse", "Ellipse()", AnyShape(Ellipse())),
+        (".capsule", "Capsule()", AnyShape(Capsule())),
+        (".capsule(style: .circular)", "Capsule(style: .circular)", AnyShape(Capsule(style: .circular))),
+        (".rect", "Rectangle()", AnyShape(Rectangle())),
+        (".rect(cornerRadius: 20)", "RoundedRectangle(cornerRadius: 20)", AnyShape(RoundedRectangle(cornerRadius: 20))),
+        (
+            ".rect(cornerSize: CGSize(width: 25, height: 15), style: .circular)",
+            "RoundedRectangle(cornerSize: CGSize(width: 25, height: 15), style: .circular)",
+            AnyShape(RoundedRectangle(cornerSize: CGSize(width: 25, height: 15), style: .circular))
+        ),
+        (
+            ".rect(topLeadingRadius: 20, bottomTrailingRadius: 30)",
+            "UnevenRoundedRectangle(topLeadingRadius: 20, bottomTrailingRadius: 30)",
+            AnyShape(UnevenRoundedRectangle(topLeadingRadius: 20, bottomTrailingRadius: 30))
+        ),
+        (".containerRelative", "ContainerRelativeShape()", AnyShape(ContainerRelativeShape())),
     ])
-    func shapeInAStyle(shape: String, expected: AnyShape) async throws {
-        try await expectMatch(#"<Color name="blue" style="clipShape(\#(shape))" />"#, size: size) {
-            Color.blue.clipShape(expected)
-        }
+    func shapeInAStyle(shortForm: String, type: String, expected: AnyShape) async throws {
         try await expectMatch("""
-        <ZStack style="containerShape(\(shape))"><ContainerRelativeShape style="fill(.blue)" /></ZStack>
-        """, size: size) {
-            expected.fill(.blue)
+        <HStack style="containerShape(.rect(cornerRadius: 20))">
+            <Color name="blue" style="clipShape(\(shortForm))" />
+            <Color name="blue" style="clipShape(\(type))" />
+            <Color name="clear" style="background(.blue, in: \(type))" />
+        </HStack>
+        """, size: CGSize(width: 320, height: 60)) {
+            HStack {
+                Color.blue.clipShape(expected)
+                Color.blue.clipShape(expected)
+                Color.clear.background(.blue, in: expected)
+            }
+            .containerShape(.rect(cornerRadius: 20))
         }
     }
 

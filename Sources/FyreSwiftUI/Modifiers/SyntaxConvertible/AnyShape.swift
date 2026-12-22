@@ -1,74 +1,78 @@
 import SwiftUI
 
-extension AnyShape: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
-        guard let shape = Self._parse(syntax: syntax) else { return nil }
-        self = shape
+/// A type-erased InsettableShape that can be parsed from syntax.
+public struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
+    private let _path: @Sendable (CGRect) -> Path
+    private let _inset: @Sendable (CGFloat) -> AnyInsettableShape
+
+    public init<S: InsettableShape>(_ shape: S) {
+        self._path = { rect in shape.path(in: rect) }
+        self._inset = { amount in AnyInsettableShape(shape.inset(by: amount)) }
     }
 
-    private static func _parse(syntax: ModifierExpr) -> AnyShape? {
-        // Handle simple member access (e.g., .circle, .rect)
-        if case .member(let base, let name) = syntax,
-           base == nil {
-            switch name {
-            case "buttonBorder":
-                return AnyShape(.buttonBorder)
-            case "capsule":
-                return AnyShape(.capsule)
-            case "circle":
-                return AnyShape(.circle)
-            case "containerRelative":
-                return AnyShape(.containerRelative)
-            case "ellipse":
-                return AnyShape(.ellipse)
-            case "rect":
-                return AnyShape(.rect)
-            default:
+    public func path(in rect: CGRect) -> Path {
+        _path(rect)
+    }
+
+    public func inset(by amount: CGFloat) -> AnyInsettableShape {
+        _inset(amount)
+    }
+
+    public init?(syntax: ModifierExpr) {
+        guard let shape = ShapeSyntax.shape(from: syntax) else { return nil }
+        self.init(shape)
+    }
+}
+
+extension AnyShape: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        guard let shape = ShapeSyntax.shape(from: syntax) else { return nil }
+        self.init(shape)
+    }
+}
+
+/// Reads a shape in its short form, such as `.circle` or `.rect(cornerRadius: 10)`, or by the name of its type,
+/// such as `Circle()` or `RoundedRectangle(cornerRadius: 10)`.
+private enum ShapeSyntax {
+    static func shape(from syntax: ModifierExpr) -> (any InsettableShape)? {
+        switch syntax {
+        case .member(nil, "buttonBorder"): return ButtonBorderShape.buttonBorder
+        case .member(nil, "capsule"): return Capsule()
+        case .member(nil, "circle"): return Circle()
+        case .member(nil, "containerRelative"): return ContainerRelativeShape()
+        case .member(nil, "ellipse"): return Ellipse()
+        case .member(nil, "rect"): return Rectangle()
+        case .call(let call): return shape(from: call)
+        default: return nil
+        }
+    }
+
+    private static func shape(from call: ModifierCall) -> (any InsettableShape)? {
+        let hasArguments = !call.arguments.isEmpty
+        switch call.callee {
+        case .identifier("Circle") where !hasArguments: return Circle()
+        case .identifier("ContainerRelativeShape") where !hasArguments: return ContainerRelativeShape()
+        case .identifier("Ellipse") where !hasArguments: return Ellipse()
+        case .identifier("Rectangle") where !hasArguments: return Rectangle()
+        case .member(nil, "capsule") where !hasArguments, .identifier("Capsule") where !hasArguments: return Capsule()
+        case .member(nil, "capsule"), .identifier("Capsule"):
+            guard call.arguments.count == 1,
+                  let style = call.argument(named: "style").flatMap({ RoundedCornerStyle(syntax: $0.expression) }) else {
                 return nil
             }
+            return Capsule(style: style)
+        case .member(nil, "rect") where !hasArguments: return Rectangle()
+        case .member(nil, "rect"), .identifier("RoundedRectangle"), .identifier("UnevenRoundedRectangle"):
+            return roundedRectangle(from: call.arguments)
+        default: return nil
         }
-
-        // Handle function calls (e.g., .rect(cornerRadius: 10), .capsule(style: .continuous))
-        if case .call(let functionCall) = syntax,
-           case .member(let base, let functionName) = functionCall.callee,
-           base == nil {
-            switch functionName {
-            case "capsule":
-                // .capsule(style: RoundedCornerStyle)
-                let style: RoundedCornerStyle
-                if let styleArg = functionCall.argument(named: "style") {
-                    guard functionCall.arguments.count == 1,
-                          let parsed = RoundedCornerStyle(syntax: styleArg.expression) else {
-                        return nil
-                    }
-                    style = parsed
-                } else {
-                    guard functionCall.arguments.isEmpty else { return nil }
-                    style = .continuous
-                }
-                return AnyShape(Capsule(style: style))
-
-            case "rect":
-                return parseRect(from: functionCall)
-
-            default:
-                return nil
-            }
-        }
-
-        return nil
     }
 
     private static func parseNonNegativeFiniteRadius(_ arg: ModifierArgument) -> CGFloat? {
         CGFloat(nonNegativeFiniteSyntax: arg.expression)
     }
 
-    private static func parseRect(from functionCall: ModifierCall) -> AnyShape? {
-        let args = functionCall.arguments
-        if args.isEmpty {
-            return AnyShape(.rect)
-        }
-
+    private static func roundedRectangle(from args: [ModifierArgument]) -> (any InsettableShape)? {
         var cornerRadius: CGFloat?
         var cornerSize: CGSize?
         var cornerRadii: RectangleCornerRadii?
@@ -130,15 +134,15 @@ extension AnyShape: SyntaxConvertible {
         let resolvedStyle = style ?? .continuous
 
         if let cornerRadius {
-            return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: resolvedStyle))
+            return RoundedRectangle(cornerRadius: cornerRadius, style: resolvedStyle)
         }
 
         if let cornerSize {
-            return AnyShape(RoundedRectangle(cornerSize: cornerSize, style: resolvedStyle))
+            return RoundedRectangle(cornerSize: cornerSize, style: resolvedStyle)
         }
 
         if let cornerRadii {
-            return AnyShape(UnevenRoundedRectangle(cornerRadii: cornerRadii, style: resolvedStyle))
+            return UnevenRoundedRectangle(cornerRadii: cornerRadii, style: resolvedStyle)
         }
 
         let unevenRadii = RectangleCornerRadii(
@@ -147,6 +151,6 @@ extension AnyShape: SyntaxConvertible {
             bottomTrailing: bottomTrailing ?? 0,
             topTrailing: topTrailing ?? 0
         )
-        return AnyShape(UnevenRoundedRectangle(cornerRadii: unevenRadii, style: resolvedStyle))
+        return UnevenRoundedRectangle(cornerRadii: unevenRadii, style: resolvedStyle)
     }
 }
