@@ -1108,8 +1108,8 @@ struct FyreNodeStoreTests {
         #expect(store.root?.id == 1)
     }
 
-    @Test("setAttribute and removeAttribute synchronize controlState on form controls")
-    func setAttributeAndRemoveAttributeSynchronizeControlState() throws {
+    @Test("The value of a control never comes from an attribute, but its limits do")
+    func attributesLeaveValuesAlone() throws {
         let store = FyreNodeStore()
         let controlsRoot = FyreSubtreeNode(
             id: 1,
@@ -1172,13 +1172,12 @@ struct FyreNodeStoreTests {
             ) == .applied
         )
 
-        #expect(store.node(for: 10)?.controlState == .text(value: "Grace", selectionStart: 3, selectionEnd: 3))
-        #expect(store.node(for: 11)?.controlState == .checked(false))
-        #expect(store.node(for: 12)?.controlState == .numeric(value: 75, min: 0, max: 200, step: 5))
-        #expect(store.node(for: 13)?.controlState == .selection(values: ["b"]))
-        #expect(store.node(for: 14)?.controlState == .checked(true))
+        #expect(store.node(for: 10)?.controlState == .text(value: "Ada", selectionStart: 3, selectionEnd: 3))
+        #expect(store.node(for: 11)?.controlState == .checked(true))
+        #expect(store.node(for: 12)?.controlState == .numeric(value: 50, min: 0, max: 200, step: 5))
+        #expect(store.node(for: 13)?.controlState == .selection(values: ["a"]))
+        #expect(store.node(for: 14)?.controlState == .checked(false))
 
-        // Removing attributes also synchronizes controlState.
         #expect(
             store.apply(
                 RenderCommit(
@@ -1186,15 +1185,53 @@ struct FyreNodeStoreTests {
                     sequence: 3,
                     ops: [
                         .removeAttribute(nodeID: 10, name: "value"),
+                        .removeAttribute(nodeID: 12, name: "max"),
                         .removeAttribute(nodeID: 13, name: "selection"),
-                        .removeAttribute(nodeID: 14, name: "isExpanded"),
                     ]
                 )
             ) == .applied
         )
-        #expect(store.node(for: 10)?.controlState == .text(value: "", selectionStart: nil, selectionEnd: nil))
-        #expect(store.node(for: 13)?.controlState == .selection(values: []))
-        #expect(store.node(for: 14)?.controlState == .checked(false))
+        #expect(store.node(for: 10)?.controlState == .text(value: "Ada", selectionStart: 3, selectionEnd: 3))
+        #expect(store.node(for: 12)?.controlState == .numeric(value: 50, min: 0, max: nil, step: 5))
+        #expect(store.node(for: 13)?.controlState == .selection(values: ["a"]))
+    }
+
+    @Test("A full copy keeps the nodes that the page still has, and lets go of the others")
+    func copyKeepsNodes() throws {
+        func document(_ children: [FyreSubtreeNode]) -> RenderOp {
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: children))
+        }
+        func element(_ id: FyreNodeID, _ tagName: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: tagName, children: children)
+        }
+        let geometry = GeometrySnapshot()
+        let store = FyreNodeStore(geometry: geometry)
+        store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [
+            document([element(2, "VStack", [element(3, "TextField"), element(4, "Divider")]), element(5, "HStack")]),
+            .setFocus(nodeID: 3),
+        ]))
+        let kept = try [1, 2, 3].map { try #require(store.node(for: $0)) }
+        let removed = try [4, 5].map { try #require(store.node(for: $0)) }
+        for id in 1...5 as ClosedRange<FyreNodeID> {
+            geometry.updateNode(id, frame: FyreRect(x: 0, y: 0, width: 1, height: 1), isRendered: true)
+        }
+
+        // The text field moves out of the stack. 6 is new.
+        store.apply(RenderCommit(tabID: 1, sequence: 7, ops: [
+            document([element(3, "TextField"), element(2, "VStack", [element(6, "Divider")])]),
+        ]))
+        #expect(store.root === kept[0])
+        #expect(kept.allSatisfy { store.node(for: $0.id) === $0 })
+        #expect(store.root?.children.map(\.id) == [3, 2])
+        #expect(kept[2].parent === kept[0])
+        #expect(kept[1].children.map(\.id) == [6])
+        #expect(store.focusedNodeID == 3)
+        #expect(removed.allSatisfy { store.node(for: $0.id) == nil && $0.parent == nil })
+        #expect(store.nodeCount == 4)
+        #expect((1...6).filter { geometry.isRendered($0) } == [1, 2, 3])
+
+        store.apply(RenderCommit(tabID: 1, sequence: 8, ops: [document([])]))
+        #expect(store.focusedNodeID == nil)
     }
 
     @Test("Observable nodeCount tracks changes and setFocus rejects missing node IDs")
