@@ -1,16 +1,8 @@
 #!/usr/bin/env bash
+# The conformance tests. The runner in fyre-tck starts this script and names its own fixtures in FYRE_TCK_DIR.
+# Without that, the tests use the copy that comes with them.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-
-export FYRE_TCK_DIR="${FYRE_TCK_DIR:-$(cd "${REPO_ROOT}/.." && pwd)/fyre-tck}"
-
-if [[ ! -f "${FYRE_TCK_DIR}/fixtures/wire/manifest.json" ]]; then
-  echo "error: fyre-tck fixtures not found at ${FYRE_TCK_DIR}/fixtures/wire/manifest.json" >&2
-  exit 1
-fi
-
-echo "==> Running fyre-swiftui TCK adapter against ${FYRE_TCK_DIR}"
-cd "${REPO_ROOT}"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+echo "==> Checking fyre-swiftui against the fixtures in ${FYRE_TCK_DIR:-Tests/FyreTCKTests/fyre-tck}"
 swift test --filter FyreTCKTests

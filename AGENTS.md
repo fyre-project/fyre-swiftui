@@ -16,6 +16,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`) generated from `project.yml` via XcodeGen. |
 | `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
+| `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one release. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
 | `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets. |
 
 ## Build, Test & Showcase Commands
@@ -26,6 +27,8 @@ swift build --target FyreSwiftUI                 # Build a single target
 swift test                                       # Run all SwiftPM unit tests (macOS)
 swift test -c release                            # Run all SwiftPM unit tests in Release mode
 swift test --filter "ModifierParserTests"        # Run a filtered test suite/case
+./scripts/tck.sh run                             # Let the conformance kit check this client
+./scripts/tck.sh sync                            # Copy in the fixtures of the release that the script names
 
 # Run automated simulator unit/hosting tests across all 5 Apple platforms
 ./scripts/test-simulators.sh all                 # macOS + iOS + tvOS + watchOS + visionOS
