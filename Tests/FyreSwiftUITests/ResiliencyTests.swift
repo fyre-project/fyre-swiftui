@@ -523,6 +523,22 @@ struct ResiliencyTests {
         #expect(node.safeURL(for: "badURL", relativeTo: base) == nil)
     }
 
+    @Test("A colon behind the first part of a relative address does not end a scheme", arguments: [
+        ("fonts/a.ttf?v=1:2", "https://fyre.local/fonts/a.ttf?v=1:2"),
+        ("a.png#t=0:10", "https://fyre.local/a.png#t=0:10"),
+        ("photos/12:30.png", "https://fyre.local/photos/12:30.png"),
+        ("1javascript:alert(1)", nil),
+        ("1x:y/a.png", nil),
+    ])
+    func colonsInRelativeAddresses(address: String, expected: String?) {
+        for context in [FyreNode.FyreURLContext.navigation, .link, .image, .font] {
+            let url = FyreNode.sanitizedURL(
+                from: address, relativeTo: URL(string: "https://fyre.local/root"), context: context
+            )
+            #expect(url?.absoluteString == expected)
+        }
+    }
+
     @Test("FyreRenderContext.detached safely no-ops all dispatch helpers")
     func detachedRenderContextSafelyNoOps() {
         let detached = FyreRenderContext.detached

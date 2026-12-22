@@ -806,7 +806,9 @@ public final class FyreFontRegistry: Sendable {
             let payloadString = String(rawString[rawString.index(after: commaIndex)...])
             let decodedData: Data?
             if header.contains(";base64") {
-                decodedData = Data(base64Encoded: payloadString, options: .ignoreUnknownCharacters)
+                decodedData = payloadString.removingPercentEncoding.flatMap {
+                    Data(base64Encoded: $0, options: .ignoreUnknownCharacters)
+                }
             } else {
                 decodedData = payloadString.removingPercentEncoding.map { Data($0.utf8) }
             }

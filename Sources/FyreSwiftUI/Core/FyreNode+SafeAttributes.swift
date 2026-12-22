@@ -532,7 +532,8 @@ extension FyreNode {
         guard let scheme = extractExplicitScheme(from: trimmed) else {
             guard let baseURL,
                   context == .navigation || context == .link || context == .image || context == .font,
-                  !trimmed.contains(":"),
+                  // Only a colon in the first part of an address can end a scheme.
+                  !trimmed.prefix(while: { !"/?#".contains($0) }).contains(":"),
                   !containsPathTraversal(extractPathForTraversalCheck(from: trimmed, hasScheme: false)),
                   let resolved = URL(string: trimmed, relativeTo: baseURL)?.absoluteURL
             else {
