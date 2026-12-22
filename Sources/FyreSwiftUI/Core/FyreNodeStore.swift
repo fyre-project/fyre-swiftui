@@ -50,6 +50,14 @@ public final class FyreNodeStore {
     @ObservationIgnored
     private var paintOrderDirty: Bool = false
 
+    /// Whether the user is composing a word with an input method (IME) in this text control.
+    @ObservationIgnored
+    var isComposing: (FyreNodeID) -> Bool = { _ in false }
+
+    /// New values that wait until that word is finished.
+    @ObservationIgnored
+    private(set) var waitingValues: [FyreNodeID: (state: FyreControlState, revision: UInt64)] = [:]
+
     public init(geometry: GeometrySnapshot? = nil) {
         self.geometry = geometry
     }
@@ -322,6 +330,7 @@ public final class FyreNodeStore {
     public func reset() {
         root?.unlinkSubtreeIteratively()
         nodesByID.removeAll(keepingCapacity: false)
+        waitingValues.removeAll()
         if !navigationStackNodes.isEmpty {
             navigationStackNodes.removeAll(keepingCapacity: false)
         }
@@ -405,20 +414,28 @@ public final class FyreNodeStore {
                 }
             }
 
-            root?.unlinkSubtreeIteratively()
+            let previous = nodesByID
             nodesByID.removeAll(keepingCapacity: true)
             if !navigationStackNodes.isEmpty {
                 navigationStackNodes.removeAll(keepingCapacity: true)
             }
-            geometry?.reset()
-            if focusedNodeID != nil {
-                focusedNodeID = nil
-            }
 
-            let newRoot = FyreNode(subtree: rootSubtree)
+            let newRoot = makeTree(from: rootSubtree, keeping: previous)
+            newRoot.parent = nil
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
             registerSubtree(newRoot, serverSyncRevision: resetSyncRev)
-            root = newRoot
+            if root !== newRoot {
+                root = newRoot
+            }
+
+            let removed = previous.values.filter { nodesByID[$0.id] !== $0 }
+            for node in removed {
+                _ = node.drainRawChildrenForEviction()
+            }
+            geometry?.removeNodes(removed.map(\.id))
+            if let focusedNodeID, nodesByID[focusedNodeID] == nil {
+                self.focusedNodeID = nil
+            }
             paintOrderDirty = true
             shrinkIfNeeded()
 
@@ -485,27 +502,15 @@ public final class FyreNodeStore {
                 return
             }
             _ = node.setAttribute(name, value: value)
-            syncControlStateIfNeeded(
-                for: node,
-                mutatedAttribute: name,
-                isRemoval: false,
-                isServerAuthoritative: true
-            )
+            syncNumericLimits(of: node, attribute: name)
 
         case .removeAttribute(let nodeID, let name):
             guard let node = nodesByID[nodeID] else {
                 Self.logger.debug("removeAttribute ignored: missing node \(nodeID)")
                 return
             }
-            let removed = node.removeAttribute(name)
-            if removed || Self.isControlStateAttribute(name, for: node.controlState) {
-                syncControlStateIfNeeded(
-                    for: node,
-                    mutatedAttribute: name,
-                    isRemoval: true,
-                    isServerAuthoritative: true
-                )
-            }
+            _ = node.removeAttribute(name)
+            syncNumericLimits(of: node, attribute: name)
 
         case .setText(let nodeID, let value):
             guard let node = nodesByID[nodeID] else {
@@ -521,34 +526,7 @@ public final class FyreNodeStore {
                 Self.logger.debug("setControlState ignored: missing node \(nodeID)")
                 return
             }
-            let sanitized = Self.sanitizedControlState(state)
-            if acknowledgedEditRevision == 0 {
-                // Authoritative server override: always apply and synchronize revision watermark.
-                node.acknowledgedEditRevision = node.outboundEditRevision
-                if node.controlState != sanitized {
-                    node.controlState = sanitized
-                }
-                node.bumpServerControlSyncRevision()
-            } else if acknowledgedEditRevision < node.outboundEditRevision {
-                // Stale echo of an earlier local edit: ignore to preserve in-flight text/UTF-16 cursor.
-                return
-            } else {
-                node.acknowledgedEditRevision = acknowledgedEditRevision
-                // Preserve local selection bounds if text matches and server omitted explicit bounds.
-                let reconciled: FyreControlState
-                if case let .text(newValue, nil, nil) = sanitized,
-                   case let .text(curValue, curStart, curEnd) = node.controlState,
-                   newValue == curValue
-                {
-                    reconciled = .text(value: newValue, selectionStart: curStart, selectionEnd: curEnd)
-                } else {
-                    reconciled = sanitized
-                }
-                if node.controlState != reconciled {
-                    node.controlState = reconciled
-                }
-                node.bumpServerControlSyncRevision()
-            }
+            setControlState(state, acknowledging: acknowledgedEditRevision, for: node)
 
         case .setFocus(let nodeID):
             if let targetID = nodeID {
@@ -607,27 +585,94 @@ public final class FyreNodeStore {
         }
     }
 
-    // MARK: - Control-Attribute Synchronization
+    // MARK: - Full Copies of the Page
 
-    private static func isControlStateAttribute(_ name: String, for state: FyreControlState) -> Bool {
-        switch state {
-        case .none:
-            return false
-        case .text:
-            return name == "value" || name == "text"
-        case .checked:
-            return name == "isOn" || name == "checked" || name == "isExpanded"
-        case .numeric:
-            return name == "value" || name == "min" || name == "lowerBound"
-                || name == "max" || name == "upperBound" || name == "step"
-        case .selection:
-            return name == "selection" || name == "value" || name == "values"
-        case .date:
-            return name == "selection" || name == "value" || name == "date"
-        case .multiDate:
-            return name == "selection" || name == "value" || name == "values" || name == "dates"
-        case .color:
-            return name == "selection" || name == "value" || name == "color"
+    /// Builds the tree of a full copy. An element that the page still has keeps its node,
+    /// and with it its view, its focus and the numbers of its edits.
+    private func makeTree(from copy: FyreSubtreeNode, keeping previous: [FyreNodeID: FyreNode]) -> FyreNode {
+        func makeNode(_ copy: FyreSubtreeNode) -> FyreNode {
+            guard let node = previous[copy.id], node.kind == copy.kind, node.tagName == copy.tagName else {
+                return FyreNode(withoutChildren: copy)
+            }
+            update(node, from: copy)
+            return node
+        }
+
+        let newRoot = makeNode(copy)
+        var stack = [(node: newRoot, copies: copy.children)]
+        while let (node, copies) = stack.popLast() {
+            let children = copies.map(makeNode)
+            if !node.rawChildren.elementsEqual(children, by: ===) {
+                node.children = children
+            }
+            for (child, copy) in zip(children, copies) {
+                stack.append((child, copy.children))
+            }
+        }
+        return newRoot
+    }
+
+    private func update(_ node: FyreNode, from copy: FyreSubtreeNode) {
+        if node.textValue != copy.textValue {
+            node.textValue = copy.textValue
+        }
+        if node.attributes != copy.attributes {
+            node.attributes = copy.attributes
+        }
+        if node.interactionStates != copy.interactionStates {
+            node.interactionStates = copy.interactionStates
+        }
+        if node.resolvedStyleStatements != copy.resolvedStyleStatements {
+            node.resolvedStyleStatements = copy.resolvedStyleStatements
+        }
+        // Until the engine has answered the newest edit, the value in the copy can be older than that.
+        if node.acknowledgedEditRevision >= node.outboundEditRevision {
+            setControlState(copy.controlState, acknowledging: node.outboundEditRevision, for: node)
+        }
+    }
+
+    // MARK: - Values of Controls
+
+    /// Takes over a value that the page has set by itself (`revision` 0), or that answers an edit.
+    private func setControlState(_ state: FyreControlState, acknowledging revision: UInt64, for node: FyreNode) {
+        guard revision == 0 || revision >= node.outboundEditRevision else { return }
+        if isComposing(node.id) {
+            if waitingValues.isEmpty { showWaitingValuesLater() }
+            waitingValues[node.id] = (state, revision)
+            return
+        }
+        waitingValues[node.id] = nil
+
+        if revision != 0 {
+            node.acknowledgedEditRevision = revision
+        }
+        var next = Self.sanitizedControlState(state)
+        // The same text without a selection leaves the selection alone.
+        if case .text(let text, nil, nil) = next, case .text(text, _, _) = node.controlState {
+            next = node.controlState
+        }
+        if node.controlState != next {
+            node.controlState = next
+        }
+        node.bumpServerControlSyncRevision()
+    }
+
+    /// Not every system tells when a word is finished, so this keeps asking.
+    private func showWaitingValuesLater() {
+        Task { [weak self] in
+            repeat {
+                try? await Task.sleep(for: .milliseconds(50))
+                self?.showWaitingValues()
+            } while self?.waitingValues.isEmpty == false
+        }
+    }
+
+    private func showWaitingValues() {
+        for (nodeID, value) in waitingValues where !isComposing(nodeID) {
+            waitingValues[nodeID] = nil
+            if let node = nodesByID[nodeID] {
+                setControlState(value.state, acknowledging: value.revision, for: node)
+            }
         }
     }
 
@@ -686,217 +731,25 @@ public final class FyreNodeStore {
         return (safeMin, safeMax)
     }
 
-    private func syncControlStateIfNeeded(
-        for node: FyreNode,
-        mutatedAttribute name: String,
-        isRemoval: Bool,
-        isServerAuthoritative: Bool
-    ) {
-        switch node.controlState {
-        case .none:
+    /// The limits of a slider or stepper change with their attributes. Its value never comes from one.
+    private func syncNumericLimits(of node: FyreNode, attribute name: String) {
+        guard case .numeric(let value, var lower, var upper, var step) = node.controlState else { return }
+        func number(_ names: String...) -> Double? {
+            Self.parseFiniteDouble(names.lazy.compactMap { node.attributeValue(for: $0) }.first)
+        }
+        switch name {
+        case "min", "lowerBound":
+            lower = number(name, "lowerBound", "min")
+        case "max", "upperBound":
+            upper = number(name, "upperBound", "max")
+        case "step":
+            step = number(name)
+        default:
             return
-
-        case .text(_, let selectionStart, let selectionEnd):
-            guard name == "value" || name == "text" else { return }
-            let nextText: String
-            if !isRemoval, let direct = node.attributeValue(for: name) {
-                nextText = direct
-            } else {
-                nextText = node.attributeValue(for: "value") ?? node.attributeValue(for: "text") ?? ""
-            }
-            let bounds = Self.sanitizedSelectionBounds(
-                start: selectionStart,
-                end: selectionEnd,
-                textLength: nextText.utf16.count
-            )
-            let updated: FyreControlState = .text(
-                value: nextText,
-                selectionStart: bounds.start,
-                selectionEnd: bounds.end
-            )
-            if node.controlState != updated {
-                node.controlState = updated
-            }
-            if isServerAuthoritative {
-                node.bumpServerControlSyncRevision()
-            }
-
-        case .checked:
-            guard name == "isOn" || name == "checked" || name == "isExpanded" else { return }
-            let nextChecked: Bool
-            if !isRemoval, let raw = node.attributeValue(for: name) {
-                nextChecked = raw != "false"
-            } else {
-                nextChecked = node.boolAttribute("isOn")
-                    || node.boolAttribute("checked")
-                    || node.boolAttribute("isExpanded")
-            }
-            let updated: FyreControlState = .checked(nextChecked)
-            if node.controlState != updated {
-                node.controlState = updated
-            }
-            if isServerAuthoritative {
-                node.bumpServerControlSyncRevision()
-            }
-
-        case .numeric(let curValue, let curMin, let curMax, let curStep):
-            switch name {
-            case "value":
-                let nextValue: Double
-                if isRemoval {
-                    nextValue = curMin ?? 0
-                } else if let parsed = Self.parseFiniteDouble(node.attributeValue(for: "value")) {
-                    nextValue = parsed
-                } else {
-                    return
-                }
-                let updated: FyreControlState = .numeric(
-                    value: nextValue,
-                    min: curMin,
-                    max: curMax,
-                    step: curStep
-                )
-                if node.controlState != updated {
-                    node.controlState = updated
-                }
-                if isServerAuthoritative {
-                    node.bumpServerControlSyncRevision()
-                }
-
-            case "min", "lowerBound":
-                let raw = (!isRemoval ? node.attributeValue(for: name) : nil)
-                    ?? node.attributeValue(for: "lowerBound")
-                    ?? node.attributeValue(for: "min")
-                let parsedMin = Self.parseFiniteDouble(raw)
-                let bounds = Self.sanitizedNumericBounds(min: parsedMin, max: curMax)
-                let updated: FyreControlState = .numeric(
-                    value: curValue,
-                    min: bounds.min,
-                    max: bounds.max,
-                    step: curStep
-                )
-                if node.controlState != updated {
-                    node.controlState = updated
-                }
-                if isServerAuthoritative {
-                    node.bumpServerControlSyncRevision()
-                }
-
-            case "max", "upperBound":
-                let raw = (!isRemoval ? node.attributeValue(for: name) : nil)
-                    ?? node.attributeValue(for: "upperBound")
-                    ?? node.attributeValue(for: "max")
-                let parsedMax = Self.parseFiniteDouble(raw)
-                let bounds = Self.sanitizedNumericBounds(min: curMin, max: parsedMax)
-                let updated: FyreControlState = .numeric(
-                    value: curValue,
-                    min: bounds.min,
-                    max: bounds.max,
-                    step: curStep
-                )
-                if node.controlState != updated {
-                    node.controlState = updated
-                }
-                if isServerAuthoritative {
-                    node.bumpServerControlSyncRevision()
-                }
-
-            case "step":
-                let parsedStep = Self.parseFiniteDouble(node.attributeValue(for: "step"))
-                let nextStep = parsedStep.flatMap { $0 > 0 ? $0 : nil }
-                let updated: FyreControlState = .numeric(
-                    value: curValue,
-                    min: curMin,
-                    max: curMax,
-                    step: nextStep
-                )
-                if node.controlState != updated {
-                    node.controlState = updated
-                }
-                if isServerAuthoritative {
-                    node.bumpServerControlSyncRevision()
-                }
-
-            default:
-                return
-            }
-
-        case .selection:
-            guard name == "selection" || name == "value" || name == "values" else { return }
-            let nextValues: [String]
-            if name == "values", let rawValues = node.attributeValue(for: "values") {
-                nextValues = Self.parseCommaSeparatedList(rawValues)
-            } else if !isRemoval, let raw = node.attributeValue(for: name) {
-                if raw.isEmpty {
-                    nextValues = []
-                } else if node.boolAttribute("multiple") {
-                    nextValues = Self.parseCommaSeparatedList(raw)
-                } else {
-                    nextValues = [raw]
-                }
-            } else if let rawValues = node.attributeValue(for: "values") {
-                nextValues = Self.parseCommaSeparatedList(rawValues)
-            } else if let single = node.attributeValue(for: "selection") ?? node.attributeValue(for: "value"),
-                      !single.isEmpty
-            {
-                nextValues = node.boolAttribute("multiple") ? Self.parseCommaSeparatedList(single) : [single]
-            } else {
-                nextValues = []
-            }
-            let updated: FyreControlState = .selection(values: nextValues)
-            if node.controlState != updated {
-                node.controlState = updated
-            }
-            if isServerAuthoritative {
-                node.bumpServerControlSyncRevision()
-            }
-
-        case .date:
-            guard name == "selection" || name == "value" || name == "date" else { return }
-            let nextISO = (!isRemoval ? node.attributeValue(for: name) : nil)
-                ?? node.attributeValue(for: "selection")
-                ?? node.attributeValue(for: "value")
-                ?? node.attributeValue(for: "date")
-                ?? ""
-            let updated: FyreControlState = .date(iso8601: nextISO)
-            if node.controlState != updated {
-                node.controlState = updated
-            }
-            if isServerAuthoritative {
-                node.bumpServerControlSyncRevision()
-            }
-
-        case .multiDate:
-            guard name == "selection" || name == "value" || name == "values" || name == "dates" else { return }
-            let raw = (!isRemoval ? node.attributeValue(for: name) : nil)
-                ?? node.attributeValue(for: "selection")
-                ?? node.attributeValue(for: "values")
-                ?? node.attributeValue(for: "value")
-                ?? node.attributeValue(for: "dates")
-                ?? ""
-            let nextValues = Self.parseStringList(raw)
-            let updated: FyreControlState = .multiDate(iso8601Values: nextValues)
-            if node.controlState != updated {
-                node.controlState = updated
-            }
-            if isServerAuthoritative {
-                node.bumpServerControlSyncRevision()
-            }
-
-        case .color:
-            guard name == "selection" || name == "value" || name == "color" else { return }
-            let nextCSS = (!isRemoval ? node.attributeValue(for: name) : nil)
-                ?? node.attributeValue(for: "selection")
-                ?? node.attributeValue(for: "value")
-                ?? node.attributeValue(for: "color")
-                ?? ""
-            let updated: FyreControlState = .color(cssValue: nextCSS)
-            if node.controlState != updated {
-                node.controlState = updated
-            }
-            if isServerAuthoritative {
-                node.bumpServerControlSyncRevision()
-            }
+        }
+        let updated = Self.sanitizedControlState(.numeric(value: value, min: lower, max: upper, step: step))
+        if node.controlState != updated {
+            node.controlState = updated
         }
     }
 
@@ -911,25 +764,6 @@ public final class FyreNodeStore {
             return nil
         }
         return parsed
-    }
-
-    private static func parseCommaSeparatedList(_ raw: String) -> [String] {
-        guard !raw.isEmpty else { return [] }
-        return raw
-            .split(separator: ",", omittingEmptySubsequences: true)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-    }
-
-    private static func parseStringList(_ raw: String) -> [String] {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-        if let data = trimmed.data(using: .utf8),
-           let decoded = try? JSONDecoder().decode([String].self, from: data)
-        {
-            return decoded
-        }
-        return parseCommaSeparatedList(trimmed)
     }
 
     // MARK: - Iterative Subtree Registration & Eviction

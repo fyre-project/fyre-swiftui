@@ -328,8 +328,7 @@ enum FyreControlHelpers {
         let isEdit = draftState.wrappedValue.applyLocalEdit(
             text,
             authoritative: authoritative,
-            isDisabled: isDisabled(node),
-            hasSession: (session ?? fyreContext.session) != nil
+            isDisabled: isDisabled(node)
         )
         guard isEdit else { return }
         editControl(
@@ -394,187 +393,41 @@ enum FyreControlHelpers {
     }
 }
 
-/// Reconciles local text input drafts with server-originated control sync commits so
-/// rapid keystrokes (`"a"` -> `"ab"`) and CJK/IME compositions are never clobbered
-/// while focused, while still ensuring any server-authoritative reset, rollback, or clear
-/// immediately overrides the local draft (including on non-echoing hosts).
-struct FyreTextDraftState: Equatable {
-    private static let maxUnacknowledgedEdits = 4_096
-    static let defaultEchoWindow: Duration = .milliseconds(500)
+/// Changes whenever the page has a text for a text control.
+struct FyrePageText: Equatable {
+    private let text: String
+    private let instanceID: UInt64
+    private let revision: UInt64
 
-    private struct PendingEdit: Equatable {
-        let text: String
-        let sentAt: ContinuousClock.Instant
+    @MainActor
+    init(_ text: String, of node: FyreNode) {
+        self.text = text
+        instanceID = node.instanceID
+        revision = node.serverControlSyncRevision
     }
+}
 
-    var draftText: String = ""
-    var hasLocalDraft: Bool = false
-    var pendingLocalEdits: Int = 0
-    var echoWindow: Duration = FyreTextDraftState.defaultEchoWindow
-    private var pendingEdits: [PendingEdit] = []
-    private(set) var lastSyncedServerRevision: UInt64 = 0
-    private var expectingOptimisticSync: Bool = false
-
-    /// Unacknowledged outbound text edits awaiting host echo.
-    var unacknowledgedEdits: [String] { pendingEdits.map(\.text) }
-
-    /// Unacknowledged outbound text edits awaiting host echo.
-    var recentSentTexts: [String] { unacknowledgedEdits }
+/// What a text control shows: what the user has typed, until the page has another text.
+/// ``FyreNodeStore`` has already dropped the texts that answer an older edit.
+struct FyreTextDraftState: Equatable {
+    private var draftText: String?
 
     func displayedText(authoritative: String) -> String {
-        hasLocalDraft ? draftText : authoritative
+        draftText ?? authoritative
     }
 
-    mutating func syncFromAuthoritative(_ text: String, serverSyncRevision: UInt64? = nil) {
+    mutating func syncFromAuthoritative(_ text: String) {
         draftText = text
-        hasLocalDraft = true
-        pendingLocalEdits = 0
-        pendingEdits.removeAll()
-        if let serverSyncRevision {
-            lastSyncedServerRevision = serverSyncRevision
-        }
-        expectingOptimisticSync = false
-    }
-
-    /// Clears stale pre-focus historical edits when the control gains focus.
-    mutating func handleFocus() {
-        pendingEdits.removeAll()
-        pendingLocalEdits = 0
-        expectingOptimisticSync = false
-    }
-
-    /// Drops unacknowledged edits older than ``echoWindow`` so historical values on
-    /// non-echoing hosts can never swallow a subsequent server-authoritative clear or reset.
-    mutating func pruneExpiredEdits(now: ContinuousClock.Instant = .now) {
-        guard !pendingEdits.isEmpty else { return }
-        let window = echoWindow
-        pendingEdits.removeAll { entry in
-            entry.sentAt.duration(to: now) > window
-        }
-        pendingLocalEdits = pendingEdits.count
     }
 
     /// Records a local edit from SwiftUI `Binding.set`.
     /// Returns `true` when the edit should be dispatched to `session.editControl`.
-    mutating func applyLocalEdit(
-        _ newValue: String,
-        authoritative: String,
-        isDisabled: Bool,
-        hasSession: Bool,
-        now: ContinuousClock.Instant = .now
-    ) -> Bool {
+    mutating func applyLocalEdit(_ newValue: String, authoritative: String, isDisabled: Bool) -> Bool {
         guard !isDisabled else { return false }
         // When the text of the page changes, SwiftUI can write back the text that was there before.
         guard newValue != displayedText(authoritative: authoritative) else { return false }
         draftText = newValue
-        hasLocalDraft = true
-
-        guard hasSession else {
-            pendingLocalEdits = 0
-            pendingEdits.removeAll()
-            expectingOptimisticSync = false
-            return true
-        }
-
-        pruneExpiredEdits(now: now)
-        pendingEdits.append(PendingEdit(text: newValue, sentAt: now))
-        if pendingEdits.count > Self.maxUnacknowledgedEdits {
-            pendingEdits.removeFirst(pendingEdits.count - Self.maxUnacknowledgedEdits)
-        }
-        pendingLocalEdits = pendingEdits.count
-        // FyreTabSession.editControl synchronously mirrors the edit onto node.controlState
-        // without advancing `node.serverControlSyncRevision`.
-        expectingOptimisticSync = (newValue != authoritative)
         return true
-    }
-
-    /// Reconciles an authoritative text observation using `node.serverControlSyncRevision`.
-    mutating func handleAuthoritativeChange(
-        _ updatedText: String,
-        isFocused: Bool,
-        serverSyncRevision: UInt64,
-        now: ContinuousClock.Instant = .now
-    ) {
-        if !isFocused {
-            syncFromAuthoritative(updatedText, serverSyncRevision: serverSyncRevision)
-            return
-        }
-
-        pruneExpiredEdits(now: now)
-
-        if serverSyncRevision == lastSyncedServerRevision {
-            // Local optimistic mirror from `FyreTabSession.editControl` (not a server commit).
-            if expectingOptimisticSync && updatedText == draftText {
-                expectingOptimisticSync = false
-                return
-            }
-            if hasLocalDraft && updatedText == draftText {
-                return
-            }
-            // Detached / direct attribute mutation outside FyreNodeStore with no pending echoes.
-            if pendingEdits.isEmpty {
-                syncFromAuthoritative(updatedText, serverSyncRevision: serverSyncRevision)
-            }
-            return
-        }
-
-        // Server-originated commit arrived (`serverControlSyncRevision` advanced).
-        lastSyncedServerRevision = serverSyncRevision
-        expectingOptimisticSync = false
-
-        if let idx = pendingEdits.firstIndex(where: { $0.text == updatedText }) {
-            // Drain this acknowledged edit and any superseded earlier edits so subsequent
-            // server rollbacks to earlier strings are recognized as authoritative resets.
-            pendingEdits.removeSubrange(...idx)
-            pendingLocalEdits = pendingEdits.count
-            if pendingEdits.isEmpty && updatedText != draftText {
-                draftText = updatedText
-                hasLocalDraft = true
-            }
-            return
-        }
-
-        // Genuine external server reset/rollback/clear while focused.
-        syncFromAuthoritative(updatedText, serverSyncRevision: serverSyncRevision)
-    }
-
-    mutating func handleAuthoritativeChange(
-        _ updatedText: String,
-        isFocused: Bool,
-        now: ContinuousClock.Instant = .now
-    ) {
-        if !isFocused {
-            syncFromAuthoritative(updatedText)
-            return
-        }
-        pruneExpiredEdits(now: now)
-        if expectingOptimisticSync && updatedText == draftText {
-            expectingOptimisticSync = false
-            return
-        }
-        if let idx = pendingEdits.firstIndex(where: { $0.text == updatedText }) {
-            // Stale echoed commit from an earlier local edit — ignore so draft/IME is preserved.
-            pendingEdits.removeSubrange(...idx)
-            pendingLocalEdits = pendingEdits.count
-            return
-        }
-        if updatedText == draftText {
-            pendingEdits.removeAll()
-            pendingLocalEdits = 0
-            return
-        }
-        // Genuine external update while focused (not one of our in-flight echoes).
-        syncFromAuthoritative(updatedText)
-    }
-
-    mutating func handleBlur() {
-        pendingLocalEdits = 0
-        pendingEdits.removeAll()
-        expectingOptimisticSync = false
-    }
-
-    mutating func handleBlur(authoritative: String, serverSyncRevision: UInt64? = nil) {
-        syncFromAuthoritative(authoritative, serverSyncRevision: serverSyncRevision)
     }
 }
 
