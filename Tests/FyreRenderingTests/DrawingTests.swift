@@ -59,6 +59,10 @@ struct DrawingTests {
         #expect(try !drawing(black: .zero, white: 0.95).looksLike(drawing(black: .zero)))
     }
 
+    @Test func aShadeThatNobodySees() throws {
+        #expect(try drawing(black: .zero, white: 250 / 255).looksLike(drawing(black: .zero)))
+    }
+
     @Test func anotherSize() throws {
         #expect(try drawing(black: .zero).difference(from: drawing(black: .zero, width: 10)) == .max)
     }

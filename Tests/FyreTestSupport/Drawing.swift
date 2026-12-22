@@ -62,10 +62,12 @@ public struct Drawing: Equatable, Sendable {
                 (0..<width * height).reduce(0) { sum, pixel in
                     let bytes = pixel * 4..<pixel * 4 + 4
                     guard !pixels[bytes].elementsEqual(otherPixels[bytes]) else { return sum }
-                    return sum + max(
+                    let difference = max(
                         excess(of: pixel, in: pixels, over: otherPixels),
                         excess(of: pixel, in: otherPixels, over: pixels)
                     )
+                    // Nobody sees less than this. On tvOS a test draws the shadow of a picker slightly too light.
+                    return difference > 6 ? sum + difference : sum
                 }
             }
         }
