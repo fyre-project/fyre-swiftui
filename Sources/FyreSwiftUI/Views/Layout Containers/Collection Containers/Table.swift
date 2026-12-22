@@ -16,6 +16,43 @@ struct Table: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
+
+    private var activeSession: FyreTabSession? {
+        session ?? fyreContext.session
+    }
+
+    var body: some View {
+        #if !os(tvOS) && !os(watchOS)
+        let rows = Self.buildRows(from: node, session: activeSession)
+        TableContent(node: node, rows: rows, columns: buildColumns(rowCount: rows.count))
+        #else
+        EmptyView()
+        #endif
+    }
+}
+
+#if !os(tvOS) && !os(watchOS)
+private typealias FyreTableColumn = SwiftUI.TableColumn<FyreTableRowItem, Never, FyreTableCellView, SwiftUI.Text>
+
+/// Making a `SelectableTable` reads the selection. `Table` must not do that, or it builds all rows again when the
+/// selection changes.
+private struct TableContent: View {
+    let node: FyreNode
+    let rows: [FyreTableRowItem]
+    let columns: [FyreTableColumn]
+
+    var body: some View {
+        SelectableTable(node: node, rows: rows, columns: columns)
+    }
+}
+
+private struct SelectableTable: View {
+    let node: FyreNode
+    let rows: [FyreTableRowItem]
+    let columns: [FyreTableColumn]
+
+    @Environment(FyreTabSession.self) private var session: FyreTabSession?
+    @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
     @State private var localSingleSelection: String?
@@ -23,8 +60,10 @@ struct Table: View {
     @State private var hasLocalOverride: Bool = false
     @State private var latchedMultiSelect: Bool
 
-    init(node: FyreNode) {
+    init(node: FyreNode, rows: [FyreTableRowItem], columns: [FyreTableColumn]) {
         self.node = node
+        self.rows = rows
+        self.columns = columns
         let initialValues = List.authoritativeValues(for: node, session: nil)
         self._localSingleSelection = State(initialValue: initialValues?.first)
         self._localMultiSelection = State(initialValue: Set(initialValues ?? []))
@@ -115,19 +154,15 @@ struct Table: View {
     }
 
     var body: some View {
-        #if !os(tvOS) && !os(watchOS)
-        let resolvedRows = Self.buildRows(from: node, session: activeSession)
-        let resolvedColumns = buildColumns(rowCount: resolvedRows.count)
-
         SwiftUI.Group {
             if usesSelection {
                 if allowsMultipleSelection {
-                    multiSelectTable(rows: resolvedRows, columns: resolvedColumns)
+                    multiSelectTable
                 } else {
-                    singleSelectTable(rows: resolvedRows, columns: resolvedColumns)
+                    singleSelectTable
                 }
             } else {
-                plainTable(rows: resolvedRows, columns: resolvedColumns)
+                plainTable
             }
         }
         .onChange(of: node.id) { _, _ in
@@ -149,17 +184,10 @@ struct Table: View {
                 latchedMultiSelect = true
             }
         }
-        #else
-        EmptyView()
-        #endif
     }
 
-    #if !os(tvOS) && !os(watchOS)
     @ViewBuilder
-    private func plainTable(
-        rows: [FyreTableRowItem],
-        columns: [SwiftUI.TableColumn<FyreTableRowItem, Never, FyreTableCellView, SwiftUI.Text>]
-    ) -> some View {
+    private var plainTable: some View {
         switch columns.count {
         case 0:
             EmptyView()
@@ -189,10 +217,7 @@ struct Table: View {
     }
 
     @ViewBuilder
-    private func singleSelectTable(
-        rows: [FyreTableRowItem],
-        columns: [SwiftUI.TableColumn<FyreTableRowItem, Never, FyreTableCellView, SwiftUI.Text>]
-    ) -> some View {
+    private var singleSelectTable: some View {
         switch columns.count {
         case 0:
             EmptyView()
@@ -222,10 +247,7 @@ struct Table: View {
     }
 
     @ViewBuilder
-    private func multiSelectTable(
-        rows: [FyreTableRowItem],
-        columns: [SwiftUI.TableColumn<FyreTableRowItem, Never, FyreTableCellView, SwiftUI.Text>]
-    ) -> some View {
+    private var multiSelectTable: some View {
         switch columns.count {
         case 0:
             EmptyView()
@@ -253,10 +275,12 @@ struct Table: View {
             EmptyView()
         }
     }
+}
+#endif
 
-    private func buildColumns(
-        rowCount: Int
-    ) -> [SwiftUI.TableColumn<FyreTableRowItem, Never, FyreTableCellView, SwiftUI.Text>] {
+extension Table {
+    #if !os(tvOS) && !os(watchOS)
+    private func buildColumns(rowCount: Int) -> [FyreTableColumn] {
         let allColumnNodes = Self.resolveColumnNodes(in: node)
 
         if allColumnNodes.count > 10 {

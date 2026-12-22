@@ -27,7 +27,7 @@ struct LazyVStack: View {
             spacing: spacing,
             pinnedViews: pinnedViews
         ) {
-            node.childrenViews()
+            FyreRows(parent: node, container: FyreRowContainer(axis: .vertical))
         }
     }
 }

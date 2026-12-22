@@ -10,8 +10,7 @@ import FyreTestSupport
 ///
 /// Each row holds a `<Row>` element of the test's own, and two things are counted. A row is *built* when the
 /// body of its `NodeView` runs, which calls the registered builder of `<Row>`. A row is *drawn* when the body
-/// of the element's own view runs. Both have to stay within the limit. A `NodeView` value that is made but
-/// never asked for its body cannot be seen from here, so it is not counted.
+/// of the element's own view runs. Both have to stay within the limit.
 @Suite("Long Lists", .oneAtATime)
 @MainActor
 struct LongListTests {
@@ -19,22 +18,22 @@ struct LongListTests {
     /// The window shows fewer than 20 rows.
     private static let limit = 100
 
-    @Test("<List> builds only the rows near the screen")
-    func list() async throws {
-        let page = try await LongPage(.list, rowCount: Self.rowCount)
+    @Test("<List> builds only the rows near the screen", arguments: [LongPage.Collection.list, .section, .group])
+    fileprivate func list(_ collection: LongPage.Collection) async throws {
+        let page = try await LongPage(collection, rowCount: Self.rowCount)
         defer { page.closeWindow() }
 
         let appeared = try await page.appear()
         #expect(appeared.drawn >= 10)
-        withKnownIssue("<List> builds every row (#54)") {
-            expectFew(appeared, "appearing")
-        }
+        expectFew(appeared, "appearing")
 
         let changed = try await page.changeFirstRow()
         expectFew(changed, "changing a row")
 
         let added = try await page.addRow()
         expectFew(added, "adding a row")
+        // Without building them, SwiftUI can still go through the views of all rows. That takes seconds.
+        #expect(added.time < .milliseconds(500))
 
         let scrolled = try await page.scrollToEnd()
         expectFew(scrolled, "scrolling to the end")
@@ -59,9 +58,7 @@ struct LongListTests {
 
         let selected = try await page.selectRow(3)
         expectFew(selected, "selecting a row")
-        withKnownIssue("<Table> reads all its rows again when the selection changes (#54)") {
-            #expect(!selected.readEveryTableRow, "selecting a row: all \(Self.rowCount) rows were read again")
-        }
+        #expect(!selected.readEveryTableRow, "selecting a row: all \(Self.rowCount) rows were read again")
 
         // SwiftUI's table needs the identity of every row, so adding one may read them all.
         let added = try await page.addRow()
@@ -89,9 +86,7 @@ struct LongListTests {
         expectFew(added, "adding a row")
 
         let scrolled = try await page.scrollToEnd()
-        withKnownIssue("<LazyVStack> builds every row that it scrolls past (#54)") {
-            expectFew(scrolled, "scrolling to the end")
-        }
+        expectFew(scrolled, "scrolling to the end")
 
         await page.engine.shutdown()
     }
@@ -106,6 +101,8 @@ struct LongListTests {
 }
 
 private struct RowCounts {
+    /// The processor time up to the moment when the screen is up to date.
+    let time: Duration
     let built: Int
     let drawn: Int
     /// Whether `<Table>` went through all its rows. That makes no views, so the other counts do not show it.
@@ -145,6 +142,8 @@ private struct CountedRow: View {
 private final class LongPage {
     enum Collection {
         case list, table, lazyVStack
+        /// A `<List>` with a single child that holds the rows.
+        case section, group
     }
 
     private static let size = CGSize(width: 320, height: 400)
@@ -158,7 +157,7 @@ private final class LongPage {
     private var window: HostedWindow<FyreView>?
     private var observer: UUID?
 
-    /// The `<List>`, the `<Table>` or the `<LazyVStack>`.
+    /// The parent of the rows.
     private let collectionID: FyreNodeID = 3
 
     init(_ collection: Collection, rowCount: Int) async throws {
@@ -206,6 +205,8 @@ private final class LongPage {
     func addRow() async throws -> RowCounts {
         let index = rowCount
         rowCount += 1
+        // On a Mac a `<Section>` also has a row for its header.
+        let rowsBefore = tableView?.numberOfRows ?? 0
         return try await count {
             host.emitOps(tabID: session.id, ops: [
                 .insertSubtree(parentID: collectionID, previousSiblingID: outerID(index - 1), node: row(index)),
@@ -213,7 +214,7 @@ private final class LongPage {
             ])
         } until: {
             self.firstRowShows("Added")
-                && (self.collection == .lazyVStack || self.tableView?.numberOfRows == self.rowCount)
+                && (self.collection == .lazyVStack || self.tableView?.numberOfRows == rowsBefore + 1)
         }
     }
 
@@ -247,10 +248,10 @@ private final class LongPage {
         // `<List>` and `<Table>` do not follow scroll commands, so their native table scrolls.
         let table = try #require(tableView)
         return try await count {
-            table.scrollRowToVisible(last)
+            table.scrollRowToVisible(table.numberOfRows - 1)
         } until: {
             self.counter.drawn.contains(self.elementID(last))
-                && NSLocationInRange(last, table.rows(in: table.visibleRect))
+                && NSLocationInRange(table.numberOfRows - 1, table.rows(in: table.visibleRect))
         }
     }
 
@@ -265,15 +266,19 @@ private final class LongPage {
     private func count(_ action: () -> Void, until isDone: @MainActor () -> Bool) async throws -> RowCounts {
         counter.reset()
         FyreDiagnostics.resetDeduplication()
-        action()
-        let happened = await waitUntil {
-            window?.layout()
-            return isDone()
+        var happened = false
+        let time = await processorTime {
+            action()
+            happened = await waitUntil {
+                window?.layout()
+                return isDone()
+            }
         }
         try #require(happened)
         let still = await waitUntilStill { self.counter.built.count + self.counter.drawn.count }
         try #require(still != nil)
         return RowCounts(
+            time: time,
             built: counter.built.count,
             drawn: counter.drawn.count,
             readEveryTableRow: counter.readEveryTableRow
@@ -341,6 +346,10 @@ private final class LongPage {
         switch collection {
         case .list:
             body = FyreSubtreeNode(id: collectionID, kind: .element, tagName: "List", children: rows)
+        case .section, .group:
+            let tagName = collection == .section ? "Section" : "Group"
+            let holder = FyreSubtreeNode(id: collectionID, kind: .element, tagName: tagName, children: rows)
+            body = FyreSubtreeNode(id: 2, kind: .element, tagName: "List", children: [holder])
         case .table:
             let column = FyreSubtreeNode(id: 4, kind: .element, tagName: "TableColumn", attributes: ["title": "Name"])
             body = FyreSubtreeNode(

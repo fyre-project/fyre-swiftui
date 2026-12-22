@@ -49,6 +49,18 @@ public struct NodeView: View {
         "head", "link", "meta", "title", "script", "style",
     ]
 
+    /// Whether `node` is always exactly one view. Measuring the layout of an element makes one view of all it shows.
+    static func isOneView(_ node: FyreNode) -> Bool {
+        switch node.kind {
+        case .element:
+            !structuralContainerTags.contains(node.tagName) && !nonVisualDocumentTags.contains(node.tagName)
+        case .text:
+            true
+        case .document, .documentFragment, .documentType, .comment, .template:
+            false
+        }
+    }
+
     public let node: FyreNode
 
     @Environment(FyreEngine.self) private var engine: FyreEngine?

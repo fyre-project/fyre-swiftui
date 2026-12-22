@@ -1,0 +1,217 @@
+import FyreBridge
+import SwiftUI
+
+/// A `<List>`, a lazy stack or a lazy grid, for the views that are its direct children.
+struct FyreRowContainer: Equatable {
+    /// The direction in which a lazy stack or grid grows.
+    var axis = Axis.vertical
+    /// Whether this is a `<List>` with a selection. Each of its rows needs a tag.
+    var isSelectable = false
+}
+
+extension EnvironmentValues {
+    /// Set for a `<Section>` or `<Group>` that is a direct child of the container, because its children are rows too.
+    @Entry var fyreRowContainer: FyreRowContainer?
+}
+
+/// The children of a `<List>`, `<Section>`, `<Group>`, lazy stack or lazy grid.
+///
+/// A container builds only the rows near the screen if the type of a row says that it is one view. So neighbours that
+/// are one view each share a `ForEach`, and a child that can be more, such as a `<Section>`, gets its own.
+struct FyreRows: View {
+    private let parent: FyreNode
+    private let items: [FyreNode.DisambiguatedChildNode]
+    private let container: FyreRowContainer?
+    private let isEditable: Bool
+
+    @Environment(FyreTabSession.self) private var session: FyreTabSession?
+    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
+    @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreDynamicListActions) private var actions
+
+    /// Without `isEditable`, what people can do with the rows is up to the view around them.
+    init(
+        parent: FyreNode,
+        items: [FyreNode.DisambiguatedChildNode]? = nil,
+        container: FyreRowContainer?,
+        isEditable: Bool = true
+    ) {
+        self.parent = parent
+        self.items = items ?? parent.disambiguatedRenderableNonTemplateChildren()
+        self.container = container
+        self.isEditable = isEditable
+    }
+
+    private var activeModifierParser: ModifierParser? {
+        modifierParser ?? fyreContext.modifierParser ?? (session ?? fyreContext.session)?.engine.modifierParser
+    }
+
+    var body: some View {
+        if let container {
+            ForEach(runs) { run in
+                let children = Array(items[run.range])
+                if case .rows = run.id {
+                    editable(ForEach(children) { row($0, in: container) }, range: run.range)
+                } else {
+                    editable(ForEach(children) { openRow($0.node) }, range: run.range)
+                }
+            }
+        } else {
+            editable(ForEach(items) { openRow($0.node) }, range: items.indices)
+        }
+    }
+
+    /// A child that is one row.
+    @ViewBuilder
+    private func row(_ child: FyreNode.DisambiguatedChildNode, in container: FyreRowContainer) -> some View {
+        let row = tagged(child.node, FyreRow(node: child.node, axis: container.axis))
+        // `NodeView` sets the id too, but there a `ScrollViewReader` only finds it once the row has been built.
+        if case .element(_, let explicitID, _) = child.id {
+            row.id(explicitID)
+        } else {
+            row
+        }
+    }
+
+    /// A child that can be any number of rows.
+    @ViewBuilder
+    private func openRow(_ child: FyreNode) -> some View {
+        let holdsRows = child.kind == .element && (child.tagName == "Section" || child.tagName == "Group")
+        let row = NodeView(node: child)
+            .environment(\.fyreRowContainer, holdsRows ? container : nil)
+            .environment(\.fyreDynamicListActions, FyreDynamicListActions())
+        if holdsRows {
+            row
+        } else {
+            tagged(child, row)
+        }
+    }
+
+    /// A row with the tag that the selection of a `<List>` finds it by, unless its style already sets one.
+    @ViewBuilder
+    private func tagged(_ child: FyreNode, _ row: some View) -> some View {
+        if container?.isSelectable == true,
+           child.attributeValue(for: "tag") != nil || !child.hasExplicitStyleTag(using: activeModifierParser)
+        {
+            row.tag(List.rowTag(for: child))
+        } else {
+            row
+        }
+    }
+
+    // MARK: - Runs
+
+    /// Neighbours that share a `ForEach`.
+    private struct Run: Identifiable {
+        enum ID: Hashable {
+            /// Children that are one view each. The number counts these runs, so that they keep their state when a
+            /// `<Section>` comes or goes in front of them.
+            case rows(Int)
+            /// A child that can be any number of views.
+            case child(FyreRenderID)
+            case all
+        }
+
+        let id: ID
+        let range: Range<Int>
+    }
+
+    private var runs: [Run] {
+        var runs: [Run] = []
+        var rowRuns = 0
+        var start = 0
+        while start < items.count {
+            let end = items[start...].firstIndex { !NodeView.isOneView($0.node) } ?? items.count
+            if start < end {
+                runs.append(Run(id: .rows(rowRuns), range: start..<end))
+                rowRuns += 1
+            }
+            if end < items.count {
+                runs.append(Run(id: .child(items[end].id), range: end..<end + 1))
+            }
+            start = end + 1
+        }
+        // People can only move rows inside a `ForEach`, and only drop something on an empty list if it has one.
+        if runs.isEmpty || (runs.count > 1 && actions.onMove?.ownerNodeID == parent.id) {
+            return [Run(id: .all, range: items.indices)]
+        }
+        return runs
+    }
+
+    // MARK: - Deleting, moving and inserting
+
+    private var canEdit: Bool {
+        !parent.isDisabled && !isFrozenSnapshot && !fyreContext.isFrozenSnapshot
+    }
+
+    private var deleteAction: FyreDynamicListActions.DeleteAction? {
+        actions.onDelete.flatMap { $0.ownerNodeID == parent.id && canEdit ? $0 : nil }
+    }
+
+    private var moveAction: FyreDynamicListActions.MoveAction? {
+        actions.onMove.flatMap { $0.ownerNodeID == parent.id && canEdit ? $0 : nil }
+    }
+
+    private var insertAction: FyreDynamicListActions.InsertAction? {
+        actions.onInsert.flatMap { $0.ownerNodeID == parent.id && canEdit && !$0.contentTypes.isEmpty ? $0 : nil }
+    }
+
+    /// Lets people delete, move and insert `rows`, which are the children in `range`.
+    @ViewBuilder
+    private func editable(_ rows: some DynamicViewContent, range: Range<Int>) -> some View {
+        let editableRows = rows
+            .onDelete(perform: deleteAction.map { action in
+                { offsets in
+                    // In a `<Group>`, SwiftUI counts from the start of the group.
+                    let indices = offsets.map { min(range.lowerBound + $0, range.upperBound - 1) }
+                    dispatch(action.eventName, detail: ["indices": indices])
+                }
+            })
+            .onMove(perform: moveAction.map { action in
+                { source, destination in
+                    dispatch(action.eventName, detail: ["fromOffsets": Array(source), "toOffset": destination])
+                }
+            })
+        if !isEditable {
+            rows
+        } else if let insertAction {
+            editableRows.onInsert(of: insertAction.contentTypes) { index, providers in
+                dispatch(
+                    insertAction.eventName,
+                    detail: ["index": range.lowerBound + index, "providerCount": providers.count]
+                )
+            }
+        } else {
+            editableRows
+        }
+    }
+
+    private func dispatch(_ eventName: String, detail: [String: Any]) {
+        guard canEdit else { return }
+        FyreControlHelpers.dispatchCustomEvent(
+            parent,
+            name: eventName,
+            detail: detail,
+            session: session,
+            fyreContext: fyreContext,
+            isFrozenSnapshot: isFrozenSnapshot
+        )
+    }
+}
+
+/// A row whose type says that it is one view.
+private struct FyreRow: View {
+    let node: FyreNode
+    let axis: Axis
+
+    var body: some View {
+        // The stack is the one view. SwiftUI looks inside when the row is near the screen.
+        let stack = axis == .horizontal ? AnyLayout(HStackLayout()) : AnyLayout(VStackLayout())
+        stack {
+            NodeView(node: node)
+                .environment(\.fyreRowContainer, nil)
+                .environment(\.fyreDynamicListActions, FyreDynamicListActions())
+        }
+    }
+}

@@ -57,7 +57,87 @@ struct CollectionTests {
         }
     }
 
+    @Test func rowsBetweenGroupsAndSections() async throws {
+        try await expectMatch("""
+        <List>
+            <Text>0</Text>
+            <Group>
+                <Text>1</Text>
+                <Text>2</Text>
+            </Group>
+            <Text>3</Text>
+            <Section>
+                <Text template="header">Header</Text>
+                <Text>4</Text>
+                <Text>5</Text>
+            </Section>
+        </List>
+        """, size: CGSize(width: 320, height: 320)) {
+            List {
+                Text("0")
+                Group {
+                    Text("1")
+                    Text("2")
+                }
+                Text("3")
+                Section {
+                    Text("4")
+                    Text("5")
+                } header: {
+                    Text("Header")
+                }
+            }
+        }
+    }
+
+    @Test func spacersInLazyStacks() async throws {
+        try await expectMatch("""
+        <VStack>
+            <LazyVStack><Text>0</Text><Spacer minLength="30" /><Text>1</Text></LazyVStack>
+            <LazyHStack><Text>0</Text><Spacer minLength="30" /><Text>1</Text></LazyHStack>
+        </VStack>
+        """) {
+            VStack {
+                LazyVStack {
+                    Text("0")
+                    Spacer(minLength: 30)
+                    Text("1")
+                }
+                LazyHStack {
+                    Text("0")
+                    Spacer(minLength: 30)
+                    Text("1")
+                }
+            }
+        }
+    }
+
     #if !os(tvOS)
+    @Test func groupHidesSeparators() async throws {
+        try await expectMatch("""
+        <List>
+            <Text>0</Text>
+            <Group style="listRowSeparator(.hidden)">
+                <Text>1</Text>
+                <Text>2</Text>
+            </Group>
+            <Text>3</Text>
+            <Text>4</Text>
+        </List>
+        """) {
+            List {
+                Text("0")
+                Group {
+                    Text("1")
+                    Text("2")
+                }
+                .listRowSeparator(.hidden)
+                Text("3")
+                Text("4")
+            }
+        }
+    }
+
     private struct Item: Identifiable {
         let id: Int
         var a: String { "A\(id)" }
