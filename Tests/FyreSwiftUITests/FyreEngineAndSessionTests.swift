@@ -1210,7 +1210,7 @@ struct FyreEngineAndSessionTests {
         #expect(await waitUntil { session.navigation.activeSheet != nil } == true)
 
         // A sheet is a window of its own, which expectMatch does not see.
-        let expectedSheet = await drawingOfSheet(
+        let expectedDrawing = await drawingOfSheet(
             over: SwiftUI.Color.clear.sheet(isPresented: .constant(true)) {
                 SwiftUI.NavigationStack {
                     SwiftUI.VStack {
@@ -1221,32 +1221,27 @@ struct FyreEngineAndSessionTests {
             },
             size: size
         )
-        let sheet = await drawingOfSheet(over: FyreView(session: session), size: size)
-        let difference = try #require(sheet).difference(from: try #require(expectedSheet))
-        #expect(difference < 0.0001)
+        let expectedSheet = try #require(expectedDrawing)
+        let sheet = await drawingOfSheet(over: FyreView(session: session), size: size, expected: expectedSheet)
+        #expect(sheet?.looksLike(expectedSheet) == true)
 
         await engine.shutdown()
     }
 
     /// What the sheet of `view` draws once it has stopped changing.
-    private func drawingOfSheet(over view: some View, size: CGSize) async -> Drawing? {
+    private func drawingOfSheet(over view: some View, size: CGSize, expected: Drawing? = nil) async -> Drawing? {
         let window = HostedWindow(view, size: size)
         defer {
             window.window.attachedSheet.map(window.window.endSheet)
             window.close()
         }
-        var last: Drawing?
-        var unchanged = 0
-        _ = await waitUntil {
+        let drawing = await settledDrawing(expected: expected) {
             guard let content = window.window.attachedSheet?.contentView,
-                  let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return false }
+                  let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return nil }
             content.cacheDisplay(in: content.bounds, to: bitmap)
-            let drawing = bitmap.cgImage.flatMap(Drawing.init)
-            unchanged = drawing == last ? unchanged + 1 : 0
-            last = drawing
-            return unchanged >= 5
+            return bitmap.cgImage.flatMap(Drawing.init)
         }
-        return last?.isBlank == false ? last : nil
+        return drawing?.isBlank == false ? drawing : nil
     }
 
     // MARK: - Weak Session Lifecycle, Coalesced Start, FIFO Pump, Dialog Queue & Snapshot Preservation

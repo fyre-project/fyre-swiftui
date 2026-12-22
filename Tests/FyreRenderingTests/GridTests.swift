@@ -66,19 +66,25 @@ struct GridTests {
         GridItem(.adaptive(minimum: 10)),
     ]
 
+    /// The first cells fill their tracks. The small ones next to a larger one show how the tracks are aligned.
+    private static let cells = String(repeating: "<Rectangle />", count: 8)
+        + String(repeating: #"<Rectangle style="frame(width: 4, height: 4)" />"#, count: 7)
+        + #"<Rectangle style="frame(width: 14, height: 14)" />"#
+
+    @ViewBuilder private static var expectedCells: some View {
+        ForEach(0..<8) { _ in Rectangle() }
+        ForEach(0..<7) { _ in Rectangle().frame(width: 4, height: 4) }
+        Rectangle().frame(width: 14, height: 14)
+    }
+
     @Test func lazyVGrid() async throws {
         try await expectMatch("""
         <LazyVGrid columns='\(Self.tracks)'>
-            <Rectangle /><Rectangle /><Rectangle /><Rectangle /><Rectangle /><Rectangle />
+            \(Self.cells)
         </LazyVGrid>
         """) {
             LazyVGrid(columns: Self.gridItems) {
-                Rectangle()
-                Rectangle()
-                Rectangle()
-                Rectangle()
-                Rectangle()
-                Rectangle()
+                Self.expectedCells
             }
         }
     }
@@ -104,16 +110,11 @@ struct GridTests {
     @Test func lazyHGrid() async throws {
         try await expectMatch("""
         <LazyHGrid rows='\(Self.tracks)'>
-            <Rectangle /><Rectangle /><Rectangle /><Rectangle /><Rectangle /><Rectangle />
+            \(Self.cells)
         </LazyHGrid>
         """) {
             LazyHGrid(rows: Self.gridItems) {
-                Rectangle()
-                Rectangle()
-                Rectangle()
-                Rectangle()
-                Rectangle()
-                Rectangle()
+                Self.expectedCells
             }
         }
     }

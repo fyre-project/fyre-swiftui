@@ -78,23 +78,32 @@ struct GroupTests {
         }
     }
 
-    @Test(arguments: [
-        """
-        <DisclosureGroup>
+    /// The automatic style does not show the label.
+    @Test func controlGroupAsMenu() async throws {
+        try await expectMatch("""
+        <ControlGroup style="controlGroupStyle(.menu)">
+            <Text template="label">Label</Text>
+            <Button>Action</Button>
+        </ControlGroup>
+        """) {
+            ControlGroup {
+                Button("Action") {}
+            } label: {
+                Text("Label")
+            }
+            .controlGroupStyle(.menu)
+        }
+    }
+
+    @Test(arguments: ["<Text>Content</Text>", #"<Text template="content">Content</Text>"#], [false, true])
+    func disclosureGroup(content: String, isExpanded: Bool) async throws {
+        try await expectMatch("""
+        <DisclosureGroup isExpanded="\(isExpanded)">
             <Text template="label">Expandable Section</Text>
-            Content
+            \(content)
         </DisclosureGroup>
-        """,
-        """
-        <DisclosureGroup>
-            <Text template="label">Expandable Section</Text>
-            <Text template="content">Content</Text>
-        </DisclosureGroup>
-        """,
-    ])
-    func disclosureGroup(vml: String) async throws {
-        try await expectMatch(vml) {
-            DisclosureGroup {
+        """) {
+            DisclosureGroup(isExpanded: .constant(isExpanded)) {
                 Text("Content")
             } label: {
                 Text("Expandable Section")

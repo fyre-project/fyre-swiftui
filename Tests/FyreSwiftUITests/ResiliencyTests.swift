@@ -68,7 +68,7 @@ private struct DisabledEnvProbeView: View {
 
     var body: some View {
         let _ = recorder.recordEnabled(nodeID: node.id, isEnabled: isEnabled)
-        SwiftUI.Text("Probe \(node.id)")
+        SwiftUI.Text(verbatim: "Probe \(node.id)")
     }
 }
 
@@ -550,7 +550,9 @@ struct ResiliencyTests {
     @Test("Failed navigation from an already-loaded screen keeps root interactive with a dismissible error banner")
     func failedNavigationKeepsExistingScreenInteractive() async throws {
         let host = LocalVMLMockHost()
-        host.registerRoute("/home", vml: "<VStack><Text>Home Screen</Text></VStack>")
+        host.registerRoute("/home", vml: """
+        <VStack style="frame(maxWidth: .infinity, maxHeight: .infinity)"><Text>Home Screen</Text></VStack>
+        """)
 
         let engine = FyreEngine(host: host, registry: .standard())
         let homeURL = try #require(URL(string: "https://fyre.local/home"))
@@ -568,14 +570,12 @@ struct ResiliencyTests {
         let errorMessage = try #require(session.lastNavigationError)
         // Without this, a debug build draws the diagnostics pill over the page.
         session.clearDiagnostics()
-        await withKnownIssue("The error banner is laid out over the page's content, not at the top of the screen") {
-            await expectMatch(FyreView(session: session), size: CGSize(width: 500, height: 400)) {
-                SwiftUI.VStack {
-                    SwiftUI.Text("Home Screen")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .top) { Self.errorBanner(errorMessage) }
+        await expectMatch(FyreView(session: session), size: CGSize(width: 500, height: 400)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Home Screen")
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) { Self.errorBanner(errorMessage) }
         }
 
         // Dismissing clears the banner while keeping the loaded page alive.

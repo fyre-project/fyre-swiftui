@@ -524,12 +524,14 @@ struct FyreShowcaseSimulatorTests {
             #expect(controller.activeSession === initialSession)
 
             state.sizeClass = .compact
-            #expect(await waitUntil { state.shownSizeClass == .compact })
+            let isCompact = await waitUntil { state.shownSizeClass == .compact }
+            #expect(isCompact)
             await SimulatorTestSupport.settle(initialSession)
             #expect(controller.activeSession === initialSession)
 
             state.sizeClass = .regular
-            #expect(await waitUntil { state.shownSizeClass == .regular })
+            let isRegular = await waitUntil { state.shownSizeClass == .regular }
+            #expect(isRegular)
             await SimulatorTestSupport.settle(initialSession)
             #expect(controller.activeSession === initialSession)
             #expect(initialSession.debugDiagnostics.isEmpty)
@@ -628,7 +630,8 @@ struct FyreShowcaseSimulatorTests {
         ) {
             let sheetBtn = try #require(SimulatorTestSupport.findNode(id: "btn-nav-sheet", in: navSession.store.root))
             navSession.activate(sheetBtn.id)
-            #expect(await waitUntil { navSession.navigation.activeSheet != nil } == true)
+            let hasSheet = await waitUntil { navSession.navigation.activeSheet != nil }
+            #expect(hasSheet)
             await SimulatorTestSupport.settle(navSession)
             #expect(navSession.debugDiagnostics.isEmpty)
         }

@@ -192,10 +192,12 @@ struct TypingTests {
     @Test("A correction to a text that was typed before shows", arguments: TextControl.allCases, [4, 0] as [UInt64])
     func showsCorrectionsToEarlierText(control: TextControl, revision: UInt64) async throws {
         let page = try await Page(control)
+        let start = ContinuousClock.now
         await page.type("abcd")
         await page.answer("abc", to: revision)
         // On a busy machine the answer can come so late that the field accepts it.
-        withKnownIssue("For half a second after typing, a text typed before is ignored (#56)", isIntermittent: true) {
+        let isLate = start.duration(to: .now) > .milliseconds(500)
+        withKnownIssue("For half a second after typing, a text typed before is ignored (#56)", isIntermittent: isLate) {
             #expect(page.text == "abc")
         }
         await page.close()

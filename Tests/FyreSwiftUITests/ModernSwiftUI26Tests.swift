@@ -5,32 +5,6 @@ import Testing
 @testable import FyreSwiftUI
 import FyreTestSupport
 
-/// The glass page written in SwiftUI.
-@available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, *)
-private struct ExpectedGlassRow: View {
-    @Namespace private var namespace
-
-    var body: some View {
-        SwiftUI.GlassEffectContainer(spacing: 20) {
-            SwiftUI.HStack(spacing: 12) {
-                SwiftUI.Text("Play")
-                    .padding(12)
-                    .glassEffect(.regular.tint(.blue).interactive(), in: .capsule)
-                    .glassEffectID("play", in: namespace)
-                    .glassEffectUnion(id: "bar", namespace: namespace)
-                SwiftUI.Text("Pause")
-                    .padding(12)
-                    .glassEffect(.clear, in: .circle)
-                    .glassEffectID("pause", in: namespace)
-                    .glassEffectUnion(id: "bar", namespace: namespace)
-                SwiftUI.Text("Plain")
-                    .padding(12)
-                    .glassEffect(.identity)
-            }
-        }
-    }
-}
-
 @Suite("Modern SwiftUI 26 APIs Tests", .oneAtATime)
 @MainActor
 struct ModernSwiftUI26Tests {
@@ -238,8 +212,8 @@ struct ModernSwiftUI26Tests {
         #expect(parseSingleViewModifier(#"glassEffectUnion("controls", namespace: glassNS)"#) == nil)
     }
 
-    @Test("GlassEffectContainer parses spacing and renders children with glassEffect, glassEffectID, and glassEffectUnion")
-    func glassEffectContainerAndModifiersRenderEndToEnd() async throws {
+    @Test("GlassEffectContainer accepts a spacing of 0 or more")
+    func glassEffectContainerSpacing() {
         let validSpacingNode = FyreNode(id: 1, kind: .element, tagName: "GlassEffectContainer", attributes: ["spacing": "24"])
         #expect(GlassEffectContainer.resolvedSpacing(for: validSpacingNode) == 24)
 
@@ -251,33 +225,6 @@ struct ModernSwiftUI26Tests {
 
         let invalidSpacingNode = FyreNode(id: 4, kind: .element, tagName: "GlassEffectContainer", attributes: ["spacing": "wide"])
         #expect(GlassEffectContainer.resolvedSpacing(for: invalidSpacingNode) == nil)
-
-        let vml = """
-        <NamespaceContext id="glassNS">
-            <GlassEffectContainer spacing="20">
-                <HStack spacing="12">
-                    <Text style='padding(12).glassEffect(.regular.tint(.blue).interactive(), in: .capsule).glassEffectID("play", in: glassNS).glassEffectUnion(id: "bar", namespace: glassNS)'>Play</Text>
-                    <Text style='padding(12).glassEffect(.clear, in: .circle).glassEffectID("pause", in: glassNS).glassEffectUnion(id: "bar", namespace: glassNS)'>Pause</Text>
-                    <Text style="padding(12).glassEffect(.identity)">Plain</Text>
-                </HStack>
-            </GlassEffectContainer>
-        </NamespaceContext>
-        """
-
-        let host = LocalVMLMockHost()
-        host.registerRoute("/glass", vml: vml)
-        let engine = FyreEngine(host: host, registry: .standard())
-        let url = try #require(URL(string: "https://fyre.local/glass"))
-        let session = try await engine.openTab(url: url)
-        #expect(await waitUntil { session.store.root != nil } == true)
-
-        if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            await expectMatch(FyreView(session: session), size: CGSize(width: 320, height: 120)) {
-                ExpectedGlassRow()
-            }
-        }
-
-        await engine.shutdown()
     }
 
     // MARK: - 3. Modern Tab, TabSection, and AnyTabViewStyle

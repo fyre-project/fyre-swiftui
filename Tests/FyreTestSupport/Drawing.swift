@@ -38,30 +38,37 @@ public struct Drawing: Equatable, Sendable {
         pixels.dropFirst(4) == pixels.dropLast(4)
     }
 
-    /// The share of pixels that look different, from 0 to 1. Drawings of a different size differ completely.
+    /// Whether both look the same.
+    public func looksLike(_ other: Drawing) -> Bool {
+        // Text that sits a fraction of a pixel to the side reaches 200. "Savc" in place of "Save" reaches 3,800.
+        difference(from: other) <= 500
+    }
+
+    /// How far the colors of both drawings are apart, summed up over all pixels.
     ///
-    /// The same view can sit a fraction of a pixel to the side, which changes the edges of its text. So a pixel only
-    /// looks different when its color is not in the range of the nine pixels around the same place in the other drawing.
-    public func difference(from other: Drawing) -> Double {
+    /// The same view can sit a fraction of a pixel to the side, which changes the edges of its text. So a color only
+    /// counts as far as it lies outside the colors of the nine pixels around the same place in the other drawing.
+    public func difference(from other: Drawing) -> Int {
         guard self != other else { return 0 }
-        guard width == other.width, height == other.height else { return 1 }
-        let differing = pixels.withUnsafeBytes { pixels in
+        guard width == other.width, height == other.height else { return .max }
+        return pixels.withUnsafeBytes { pixels in
             other.pixels.withUnsafeBytes { otherPixels in
-                (0..<width * height).count { pixel in
+                (0..<width * height).reduce(0) { sum, pixel in
                     let bytes = pixel * 4..<pixel * 4 + 4
-                    guard !pixels[bytes].elementsEqual(otherPixels[bytes]) else { return false }
-                    return standsOut(pixel, of: pixels, in: otherPixels) || standsOut(pixel, of: otherPixels, in: pixels)
+                    guard !pixels[bytes].elementsEqual(otherPixels[bytes]) else { return sum }
+                    return sum + max(
+                        excess(of: pixel, in: pixels, over: otherPixels),
+                        excess(of: pixel, in: otherPixels, over: pixels)
+                    )
                 }
             }
         }
-        return Double(differing) / Double(width * height)
     }
 
-    private func standsOut(_ pixel: Int, of pixels: UnsafeRawBufferPointer, in other: UnsafeRawBufferPointer) -> Bool {
+    private func excess(of pixel: Int, in pixels: UnsafeRawBufferPointer, over other: UnsafeRawBufferPointer) -> Int {
         let (y, x) = pixel.quotientAndRemainder(dividingBy: width)
-        // Nobody can see a difference of 8 or less. Red, green, blue and alpha go up to 255.
-        let invisible = 8
-        return (0..<4).contains { channel in
+        var excess = 0
+        for channel in 0..<4 {
             var lowest = 255
             var highest = 0
             for y in max(y - 1, 0)...min(y + 1, height - 1) {
@@ -71,8 +78,10 @@ public struct Drawing: Equatable, Sendable {
                     highest = max(highest, neighbor)
                 }
             }
-            return !(lowest - invisible...highest + invisible).contains(Int(pixels[pixel * 4 + channel]))
+            let color = Int(pixels[pixel * 4 + channel])
+            excess = max(excess, lowest - color, color - highest)
         }
+        return excess
     }
 
     /// The drawing as a PNG file, to attach to a failed test.

@@ -55,16 +55,19 @@ struct ButtonTests {
         }
     }
 
+    // On iOS and tvOS, SwiftUI draws a link like a button.
     @Test func link() async throws {
-        await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
+        try await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
             try await expectMatch(#"<Link destination="https://apple.com">Hello, world!</Link>"#) {
                 Link("Hello, world!", destination: URL(string: "https://apple.com")!)
             }
+        } when: {
+            isMacOS || isVisionOS
         }
     }
 
     @Test func linkWithSeveralViews() async throws {
-        await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
+        try await withKnownIssue("<Link> is a button that opens the page in the app (#22)") {
             try await expectMatch("""
             <Link destination="https://apple.com">
                 <HStack>
@@ -80,6 +83,8 @@ struct ButtonTests {
                     }
                 }
             }
+        } when: {
+            isMacOS || isVisionOS
         }
     }
 

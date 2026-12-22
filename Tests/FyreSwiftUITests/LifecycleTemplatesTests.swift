@@ -895,7 +895,7 @@ struct LifecycleTemplatesTests {
                 </VStack>
               </head>
               <body>
-                <VStack>
+                <VStack style="frame(maxWidth: .infinity, maxHeight: .infinity)">
                   <Text id="notes-body">Saved Notes Body</Text>
                 </VStack>
               </body>
@@ -973,14 +973,12 @@ struct LifecycleTemplatesTests {
 
         // The saved page stays visible below the banner.
         Self.dismissDiagnostics(of: session)
-        await withKnownIssue("Lifecycle overlays are only as large as the page body, not the view") {
-            await expectMatch(FyreView(session: session), size: size) {
-                SwiftUI.VStack {
-                    SwiftUI.Text("Saved Notes Body")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .top) { overlayBanner }
+        await expectMatch(FyreView(session: session), size: size) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Saved Notes Body")
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) { overlayBanner }
         }
 
         // Switch disconnected template to presentation="replace" and verify rendering + store preservation.
@@ -1015,9 +1013,7 @@ struct LifecycleTemplatesTests {
 
         // Nothing of the saved page shows through.
         Self.dismissDiagnostics(of: session)
-        await withKnownIssue("A replace template only covers the page body, not the view") {
-            await expectMatch(FyreView(session: session), size: size) { replaceScreen }
-        }
+        await expectMatch(FyreView(session: session), size: size) { replaceScreen }
         #expect(session.store.root === preservedRoot)
 
         // Connectivity returns: handleReconnect(autoReloadOnReconnect: false) MUST still retry /settings!
@@ -1356,7 +1352,7 @@ struct LifecycleTemplatesTests {
                 </VStack>
               </head>
               <body>
-                <VStack>
+                <VStack style="frame(maxWidth: .infinity, maxHeight: .infinity)">
                   <Text id="feed-item">Live Feed Item</Text>
                 </VStack>
               </body>
@@ -1395,16 +1391,14 @@ struct LifecycleTemplatesTests {
         #expect(session.store.lastSequence == liveSequence)
 
         // The overlay names the reason and the live page stays visible below it.
-        await withKnownIssue("Lifecycle overlays are only as large as the page body, not the view") {
-            await expectMatch(FyreView(session: session), size: CGSize(width: 380, height: 240)) {
-                SwiftUI.VStack {
-                    SwiftUI.Text("Live Feed Item")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .top) {
-                    Self.banner {
-                        SwiftUI.Text("Socket closed")
-                    }
+        await expectMatch(FyreView(session: session), size: CGSize(width: 380, height: 240)) {
+            SwiftUI.VStack {
+                SwiftUI.Text("Live Feed Item")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) {
+                Self.banner {
+                    SwiftUI.Text("Socket closed")
                 }
             }
         }
@@ -1430,6 +1424,44 @@ struct LifecycleTemplatesTests {
         #expect(reachedError == true)
         #expect(session.lastNavigationFailure == transportFailure)
         #expect(session.store.root === liveRoot)
+
+        await engine.shutdown()
+    }
+
+    @Test("A disconnected screen is as large as the window, even over a page with one word", arguments: ["overlay", "replace"])
+    @MainActor
+    func disconnectedScreenCoversTheWindow(presentation: String) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/short", vml: """
+        <vml>
+          <head>
+            <VStack template="disconnected" presentation="\(presentation)">
+              <Text context="errorMessage">Offline</Text>
+            </VStack>
+          </head>
+          <body>
+            <Text>Page</Text>
+          </body>
+        </vml>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://live.example.com/short"))
+        #expect(await waitUntil { session.hasRenderedBody && session.connectionState == .connected })
+        host.simulateConnectionState(tabID: session.id, state: .disconnected(reason: "Socket closed"))
+        #expect(await waitUntil { session.connectionState == .disconnected(reason: "Socket closed") })
+
+        let message = SwiftUI.Text("Socket closed")
+        await withKnownIssue("Offline and error screens are only as large as the page's content (#OVERLAY)") {
+            await expectMatch(FyreView(session: session)) {
+                if presentation == "replace" {
+                    Self.fullScreen { message }
+                } else {
+                    SwiftUI.Text("Page")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .top) { Self.banner { message } }
+                }
+            }
+        }
 
         await engine.shutdown()
     }

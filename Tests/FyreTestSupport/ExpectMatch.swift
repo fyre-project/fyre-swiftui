@@ -8,7 +8,7 @@ import FyreSwiftUI
 /// Checks that `view` looks the same as `expected`, in light and in dark.
 ///
 /// Each of them gets a window of `size`. If they differ, both drawings are attached to the test.
-/// `swift test --attachments-path <folder>` saves them.
+/// `swift test --attachments-path <folder>` saves them, if the folder exists.
 @MainActor
 public func expectMatch(
     _ view: some View,
@@ -17,18 +17,16 @@ public func expectMatch(
     @ViewBuilder expected: () -> some View
 ) async {
     for (mode, colorScheme) in [("light", ColorScheme.light), ("dark", .dark)] {
-        let expected = await settledDrawing(of: expected(), size: size, colorScheme: colorScheme)
-        let actual = await settledDrawing(of: view, size: size, colorScheme: colorScheme) { $0 == expected }
+        let expected = await drawing(of: expected(), size: size, colorScheme: colorScheme)
+        let actual = await drawing(of: view, size: size, colorScheme: colorScheme, expected: expected)
         guard let expected, let actual, !expected.isBlank else {
             Issue.record("There is nothing to compare in \(mode) mode", sourceLocation: sourceLocation)
             continue
         }
-        let difference = actual.difference(from: expected)
-        // One pixel in 10,000 can be a little darker or lighter where text sits a fraction of a pixel to the side.
-        let isMatch = difference < 0.0001
+        let isMatch = actual.looksLike(expected)
         #expect(
             isMatch,
-            "\(difference.formatted(.percent.precision(.fractionLength(2)))) of the pixels differ in \(mode) mode",
+            "The drawings differ by \(actual.difference(from: expected)) in \(mode) mode",
             sourceLocation: sourceLocation
         )
         if !isMatch {
@@ -57,13 +55,40 @@ public func expectMatch(
     await engine.shutdown()
 }
 
-/// What `view` draws when it has stopped changing, or as soon as `isExpected` says so.
+/// What `draw` returns when it has stopped changing.
+///
+/// A drawing that looks like `expected` has to stay that way for a moment. One that does not yet gets more time.
 @MainActor
-private func settledDrawing(
+public func settledDrawing(expected: Drawing? = nil, draw: @MainActor () -> Drawing?) async -> Drawing? {
+    var last: Drawing?
+    var unchanged = 0
+    var stillSince = ContinuousClock.now
+    var patience = Duration.zero
+    _ = await waitUntil {
+        guard let drawing = draw() else { return false }
+        guard drawing != last else {
+            unchanged += 1
+            return unchanged >= 5 && stillSince.duration(to: .now) >= patience
+        }
+        last = drawing
+        unchanged = 0
+        stillSince = .now
+        patience = switch expected.map(drawing.looksLike) {
+        case nil: .milliseconds(100)
+        case true?: .milliseconds(250)
+        case false?: .seconds(1)
+        }
+        return false
+    }
+    return last
+}
+
+@MainActor
+private func drawing(
     of view: some View,
     size: CGSize,
     colorScheme: ColorScheme,
-    isExpected: (Drawing) -> Bool = { _ in false }
+    expected: Drawing? = nil
 ) async -> Drawing? {
     // SwiftUI moves a view with an effect, such as a rotation, to the nearest whole pixel. Every element of a page has
     // one and the expected views have none. Made to believe that pixels are this small, it hardly moves them.
@@ -72,6 +97,8 @@ private func settledDrawing(
         view
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .environment(\.displayScale, displayScale)
+            // On macOS the window of a test is not active, where every button is grey.
+            .environment(\.appearsActive, true)
             .withSharpEdges(),
         size: size,
         colorScheme: colorScheme
@@ -83,15 +110,7 @@ private func settledDrawing(
     // Sooner or later the first button would get the focus, and grow.
     window.window.isUserInteractionEnabled = false
     #endif
-    var last: Drawing?
-    var unchanged = 0
-    _ = await waitUntil {
-        guard window.hasAppeared, let drawing = window.draw() else { return false }
-        unchanged = drawing == last ? unchanged + 1 : 0
-        last = drawing
-        return unchanged >= 5 || isExpected(drawing)
-    }
-    return last
+    return await settledDrawing(expected: expected) { window.hasAppeared ? window.draw() : nil }
 }
 
 extension View {

@@ -444,6 +444,14 @@ struct Phase2ImageLoaderTests {
         #expect(loaded == true)
         #expect(session.debugDiagnostics.isEmpty)
 
+        let banner = try #require(NSImage(data: png))
+        await expectMatch(FyreView(session: session)) {
+            SwiftUI.VStack {
+                SwiftUI.Image(nsImage: banner).resizable().frame(width: 24, height: 24)
+                SwiftUI.Text("Fallback")
+            }
+        }
+
         await engine.shutdown()
     }
     #endif
