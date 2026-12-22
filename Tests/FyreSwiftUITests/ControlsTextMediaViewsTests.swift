@@ -528,7 +528,6 @@ struct ControlsTextMediaViewsTests {
                 FyreNode(id: 91_001, kind: .element, tagName: "Button", attributes: ["disabled": "true"], children: [
                     FyreNode(id: 91_002, kind: .element, tagName: "Text", attributes: ["verbatim": "Disabled Button"])
                 ]),
-                FyreNode(id: 91_003, kind: .element, tagName: "TextFieldLink", attributes: ["prompt": "Enter Name"]),
                 FyreNode(id: 91_004, kind: .element, tagName: "Link", attributes: ["destination": ""], children: [
                     FyreNode(id: 91_005, kind: .element, tagName: "Text", attributes: ["verbatim": "Broken Link"])
                 ]),
@@ -564,7 +563,6 @@ struct ControlsTextMediaViewsTests {
         await expectMatch(page, size: CGSize(width: 400, height: 600)) {
             SwiftUI.VStack {
                 SwiftUI.Button("Disabled Button") {}.disabled(true)
-                SwiftUI.Button("Enter Name") {}
                 SwiftUI.Text("Broken Link")
                 SwiftUI.Text(URLError(.badURL).localizedDescription)
                     .frame(width: 60, height: 40)

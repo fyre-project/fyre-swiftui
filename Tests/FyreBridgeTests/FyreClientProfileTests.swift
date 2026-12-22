@@ -95,7 +95,8 @@ struct FyreClientProfileTests {
                 colorScheme: .dark,
                 locale: "en-US",
                 timeZone: "America/New_York"
-            )
+            ),
+            tabID: 0
         )
 
         let tabID = try await host.createTab(initialURL: URL(string: "fyre://test/device"), geometry: GeometrySnapshot())
@@ -112,7 +113,8 @@ struct FyreClientProfileTests {
                 osVersion: "27.0",
                 orientation: .portrait,
                 colorScheme: .light
-            )
+            ),
+            tabID: tabID
         )
         await host.reload(tabID: tabID)
 

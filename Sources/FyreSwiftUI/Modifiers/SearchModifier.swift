@@ -9,6 +9,7 @@ public enum SearchModifier: @unchecked Sendable {
 
 extension SearchModifier: RuntimeViewModifier {
     public static var baseName: String { "search" }
+    public static var attributeReferences: [String] { ["text"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(

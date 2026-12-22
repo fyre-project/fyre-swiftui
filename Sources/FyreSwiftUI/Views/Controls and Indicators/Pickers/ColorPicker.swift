@@ -6,6 +6,8 @@
 import SwiftUI
 import FyreBridge
 
+#if os(iOS) || os(macOS) || os(visionOS)
+
 /// Presents a system color picker when tapped.
 ///
 /// ## Attributes
@@ -67,15 +69,12 @@ struct ColorPicker: View {
     }
 
     var body: some View {
-        #if os(iOS) || os(macOS) || os(visionOS)
         SwiftUI.ColorPicker(
             selection: color,
             supportsOpacity: supportsOpacity
         ) {
             node.childrenViews()
         }
-        #else
-        EmptyView()
-        #endif
     }
 }
+#endif

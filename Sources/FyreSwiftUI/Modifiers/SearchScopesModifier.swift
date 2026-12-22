@@ -3,7 +3,7 @@ import FyreBridge
 
 /// Modifier for adding search scope filtering to searchable views using unidirectional `attr(name)`
 /// reads and upward `"change"` DOM events.
-#if os(iOS) || os(macOS) || os(tvOS)
+#if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
 @MainActor
 public enum SearchScopesModifier: @unchecked Sendable {
     /// searchScopes(attr(selection), scopes: :scopes)
@@ -16,6 +16,7 @@ public enum SearchScopesModifier: @unchecked Sendable {
 
 extension SearchScopesModifier: RuntimeViewModifier {
     public static var baseName: String { "searchScopes" }
+    public static var attributeReferences: [String] { ["0"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(

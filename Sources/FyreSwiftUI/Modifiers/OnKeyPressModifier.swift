@@ -2,7 +2,7 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling key press events on focusable views.
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS) || os(tvOS)
 @available(iOS 17.0, macOS 14.0, *)
 public enum OnKeyPressModifier: @unchecked Sendable {
     case onKeyPress(key: KeyEquivalent, action: String)

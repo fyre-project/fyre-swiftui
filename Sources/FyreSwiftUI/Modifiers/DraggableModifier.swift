@@ -22,7 +22,7 @@ import UniformTypeIdentifiers
 /// // Access the payload from the element's data attribute
 /// element.dataset.dragPayload = "custom-payload";
 /// ```
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
 public enum DraggableModifier: @unchecked Sendable {
     case draggable(payload: String, preview: ViewReference?)
 }

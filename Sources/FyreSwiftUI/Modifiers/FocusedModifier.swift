@@ -11,6 +11,7 @@ public enum FocusedModifier: @unchecked Sendable {
 
 extension FocusedModifier: RuntimeViewModifier {
     public static var baseName: String { "focused" }
+    public static var attributeReferences: [String] { ["0"] }
 
     public init(syntax: ModifierCall) throws {
         var errors: [Error] = []

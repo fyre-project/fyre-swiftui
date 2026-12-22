@@ -43,7 +43,7 @@ private final class SpyHostDelegate: FyreHostDelegate, Sendable {
         state.withLock { $0.dialogs.append(request) }
     }
 
-    func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {
+    func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
         state.withLock { $0.consoleMessages.append(ConsoleMessage(level: level, message: message)) }
     }
 
@@ -214,9 +214,9 @@ struct ProgrammaticMockHostTests {
         await host.setCSSEnv(tabID: tabID, env: cssEnv)
         #expect(host.cssEnv(for: tabID) == cssEnv)
 
-        let darkPrefs = FyreUserPreferences(colorScheme: .dark, reducedMotion: true, highContrast: false)
-        await host.setPreferences(darkPrefs)
-        #expect(host.preferencesHistory == [darkPrefs])
+        let dark = FyreClientProfile(target: .macos, osVersion: "27.0", colorScheme: .dark, reducedMotion: true)
+        await host.setClientProfile(dark, tabID: tabID)
+        #expect(host.clientProfileHistory == [.init(tabID: tabID, profile: dark)])
 
         await host.notifyMemoryPressure(.warning)
         await host.notifyMemoryPressure(.critical)
@@ -239,7 +239,7 @@ struct ProgrammaticMockHostTests {
         #expect(host.recordedDialogResponses.isEmpty)
         #expect(host.resyncRequestCount == 0)
         #expect(host.layoutUpdateCount == 0)
-        #expect(host.preferencesHistory.isEmpty)
+        #expect(host.clientProfileHistory.isEmpty)
         #expect(host.memoryPressureEvents.isEmpty)
         #expect(host.flushStorageCount == 0)
         // Tabs and capabilities survive resetRecordings.
@@ -306,7 +306,7 @@ struct ProgrammaticMockHostTests {
             func hostDidEmitNavigation(_ event: FyreNavigationEvent) {}
             func hostDidRequestDialog(_ request: FyreDialogRequest) {}
 
-            func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {
+            func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
                 state.withLock { state in
                     state.activeDepth += 1
                     state.maxActiveDepth = max(state.maxActiveDepth, state.activeDepth)
@@ -563,8 +563,12 @@ struct ProgrammaticMockHostTests {
 
             func start() async throws { try await inner.start() }
             func shutdown() async { await inner.shutdown() }
-            func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
-                try await inner.createTab(initialURL: initialURL, geometry: geometry)
+            func createTab(
+                initialURL: URL?,
+                profile: FyreClientProfile?,
+                geometry: GeometrySnapshot
+            ) async throws -> FyreTabID {
+                try await inner.createTab(initialURL: initialURL, profile: profile, geometry: geometry)
             }
             func closeTab(_ tabID: FyreTabID) async { await inner.closeTab(tabID) }
             func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
@@ -583,11 +587,11 @@ struct ProgrammaticMockHostTests {
             func requestResync(tabID: FyreTabID) async {}
             func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {}
             func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {}
+            func respondToCall(id: UInt64, response: FyreCallResponse) async {}
             func notifyLayoutUpdated(tabID: FyreTabID) async {}
             func setVisibility(tabID: FyreTabID, visible: Bool) async {}
             func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
             func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
-            func setPreferences(_ preferences: FyreUserPreferences) async {}
             func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {}
             func flushStorage() async {}
             func registerCapability(_ provider: any FyreCapabilityProvider) async {}
@@ -652,7 +656,7 @@ struct ProgrammaticMockHostTests {
 
             func hostDidEmitNavigation(_ event: FyreNavigationEvent) {}
             func hostDidRequestDialog(_ request: FyreDialogRequest) {}
-            func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {}
+            func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {}
             func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String) {}
         }
 
@@ -705,7 +709,7 @@ struct ProgrammaticMockHostTests {
         // Post-shutdown host-scoped operations must also be no-ops.
         await host.shutdown()
         await host.respondToDialog(requestID: 51, response: .dismissed)
-        await host.setPreferences(FyreUserPreferences(colorScheme: .dark))
+        await host.setClientProfile(.currentSystemDefault(), tabID: 0)
         await host.notifyMemoryPressure(.critical)
         await host.flushStorage()
         await host.registerCapability(MockClipboardCapability())
@@ -713,7 +717,7 @@ struct ProgrammaticMockHostTests {
         host.emitConsole(level: .error, message: "Ignored after shutdown")
 
         #expect(host.recordedDialogResponses.isEmpty)
-        #expect(host.preferencesHistory.isEmpty)
+        #expect(host.clientProfileHistory.isEmpty)
         #expect(host.memoryPressureEvents.isEmpty)
         #expect(host.flushStorageCount == 0)
         #expect(host.registeredCapabilities.isEmpty)

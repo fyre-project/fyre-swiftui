@@ -296,7 +296,7 @@ private final class ListPage {
     /// What people have selected, in order.
     var selected: [String] {
         host.recordedInputs.flatMap {
-            guard case .editControl(_, .selection(let values), _) = $0.event else { return [String]() }
+            guard case .editControl(_, .selection(let values), _, _) = $0.event else { return [String]() }
             return values
         }
     }
@@ -311,7 +311,7 @@ private final class ListPage {
     /// The details of the events that the page would get, in order.
     var eventDetails: [String] {
         host.recordedInputs.compactMap {
-            guard case .customEvent(_, _, let detail) = $0.event else { return nil }
+            guard case .customEvent(_, _, let detail, _) = $0.event else { return nil }
             return detail
         }
     }

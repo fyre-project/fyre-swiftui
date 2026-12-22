@@ -7,7 +7,6 @@ import SwiftUI
 /// <vstack modifiers="containerBackground(.blue, for: .automatic)">...</vstack>
 /// <vstack modifiers="containerBackground(for: .automatic, content: bgContent)">...</vstack>
 /// ```
-#if os(iOS) || os(tvOS) || os(macOS) || os(watchOS)
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 public enum ContainerBackgroundModifier: @unchecked Sendable {
     case containerBackgroundStyle(AnyShapeStyle, for: ContainerBackgroundPlacement)
@@ -101,4 +100,3 @@ private struct ContainerBackgroundSlotBody<Content: View>: View {
         }
     }
 }
-#endif

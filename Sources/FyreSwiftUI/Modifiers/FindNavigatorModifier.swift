@@ -3,7 +3,7 @@ import FyreBridge
 
 /// Modifier for programmatically presenting the find and replace interface
 /// using unidirectional `attr(name)` reads and standard upward `"dismiss"`/`"change"` events.
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
 @available(iOS 16.0, macOS 26.0, *)
 @MainActor
 public enum FindNavigatorModifier: @unchecked Sendable {
@@ -13,6 +13,7 @@ public enum FindNavigatorModifier: @unchecked Sendable {
 @available(iOS 16.0, macOS 26.0, *)
 extension FindNavigatorModifier: RuntimeViewModifier {
     public static var baseName: String { "findNavigator" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["isPresented"], maxUnlabeled: 0, modifier: "FindNavigatorModifier")

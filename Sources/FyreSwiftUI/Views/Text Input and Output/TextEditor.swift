@@ -6,6 +6,8 @@
 import SwiftUI
 import FyreBridge
 
+#if os(iOS) || os(macOS) || os(visionOS)
+
 /// A multi-line, long-form text editor with optional rich Markdown editing on OS 26+.
 ///
 /// ## Attributes
@@ -30,9 +32,7 @@ struct TextEditor: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    #if os(iOS) || os(macOS) || os(visionOS)
     @Environment(\.fontResolutionContext) private var fontResolutionContext
-    #endif
     @FocusState private var isFocused: Bool
     @State private var draftState = FyreTextDraftState()
     @State private var richDraft: AttributedString
@@ -73,7 +73,6 @@ struct TextEditor: View {
         )
     }
 
-    #if os(iOS) || os(macOS) || os(visionOS)
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private var richTextBinding: Binding<AttributedString> {
         Binding(
@@ -93,7 +92,6 @@ struct TextEditor: View {
             }
         )
     }
-    #endif
 
     private func applyPlainLocalEdit(_ newValue: String) {
         FyreControlHelpers.editText(
@@ -115,7 +113,6 @@ struct TextEditor: View {
         }
     }
 
-    #if os(iOS) || os(macOS) || os(visionOS)
     @ViewBuilder
     private var editorView: some View {
         if isRichTextMode, #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
@@ -134,10 +131,8 @@ struct TextEditor: View {
         )
         .equatable()
     }
-    #endif
 
     var body: some View {
-        #if os(iOS) || os(macOS) || os(visionOS)
         editorView
             .focused($isFocused)
             .onAppear {
@@ -190,9 +185,6 @@ struct TextEditor: View {
                     isFocused = shouldFocus
                 }
             }
-        #else
-        EmptyView()
-        #endif
     }
 
     // MARK: - Rich Text / Markdown Helpers
@@ -339,3 +331,4 @@ struct TextEditor: View {
         return leading + result + trailing
     }
 }
+#endif

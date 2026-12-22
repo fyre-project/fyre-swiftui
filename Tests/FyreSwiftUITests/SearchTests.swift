@@ -227,7 +227,7 @@ private final class SearchPage {
         let last = FyreInputEvent.customEvent(nodeID: Self.listID, name: "last", detailJSON: nil)
         #expect(await waitUntil { self.host.recordedInputs.last?.event == last })
         return host.recordedInputs.compactMap { input in
-            guard case .customEvent(Self.listID, name, let detail?) = input.event else { return nil }
+            guard case .customEvent(Self.listID, name, let detail?, _) = input.event else { return nil }
             let object = try? JSONSerialization.jsonObject(with: Data(detail.utf8)) as? [String: Any]
             return (object?["value"]).map { $0 as? String ?? ($0 as? Bool == true ? "true" : "false") }
         }

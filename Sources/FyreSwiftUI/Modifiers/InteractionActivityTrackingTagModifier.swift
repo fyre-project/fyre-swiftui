@@ -6,7 +6,6 @@ import SwiftUI
 /// ```html
 /// <button modifiers='interactionActivityTrackingTag("myButton")'>Click me</button>
 /// ```
-#if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 public enum InteractionActivityTrackingTagModifier: @unchecked Sendable {
     case interactionActivityTrackingTag(String)
@@ -32,4 +31,3 @@ extension InteractionActivityTrackingTagModifier: RuntimeViewModifier {
         }
     }
 }
-#endif

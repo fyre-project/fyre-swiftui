@@ -487,9 +487,13 @@ struct ModifiersAndViewsTests {
         // inside a VStack with session/node environment propagated.
         var presentationStyles = [
             "sheet(isPresented: attr(showSheet), content: slotContent)",
-            "popover(isPresented: attr(showPopover), content: slotContent)",
-            "fullScreenCover(isPresented: attr(showCover), content: slotContent)",
         ]
+        #if !os(tvOS) && !os(watchOS)
+        presentationStyles.append("popover(isPresented: attr(showPopover), content: slotContent)")
+        #endif
+        #if !os(macOS)
+        presentationStyles.append("fullScreenCover(isPresented: attr(showCover), content: slotContent)")
+        #endif
         #if !os(watchOS)
         presentationStyles.append("contextMenu(menuItems: slotContent)")
         #endif
@@ -678,7 +682,7 @@ struct ModifiersAndViewsTests {
 
         func recordedEvents() -> [String] {
             host.recordedInputs.map { recorded in
-                if case .customEvent(_, let name, _) = recorded.event { name } else { "\(recorded.event)" }
+                if case .customEvent(_, let name, _, _) = recorded.event { name } else { "\(recorded.event)" }
             }
         }
 
@@ -1211,12 +1215,14 @@ struct ModifiersAndViewsTests {
             ("onTapGesture", "onTapGesture(count: 1, perform: tapEvent)", [:]),
             ("onAppear", "onAppear(perform: appearEvent)", [:]),
             ("refreshable", "refreshable(action: refreshEvent)", [:]),
-            ("fullScreenCover", "fullScreenCover(isPresented: attr(showCover), content: slot)", ["showCover": "false"]),
             ("navigationDestination", "navigationDestination(for: String.self, destination: slot)", [:]),
             ("matchedGeometryEffect", #"matchedGeometryEffect(id: "heroCard", in: heroNS)"#, [:]),
             ("transition", "transition(.opacity)", [:]),
             ("focusable", "focusable(true)", [:]),
         ]
+        #if !os(macOS)
+        cases.append(("fullScreenCover", "fullScreenCover(isPresented: attr(showCover), content: slot)", ["showCover": "false"]))
+        #endif
         #if !os(watchOS)
         cases.append(("contextMenu", "contextMenu(menuItems: slot)", [:]))
         #endif

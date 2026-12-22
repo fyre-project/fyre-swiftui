@@ -3,6 +3,7 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for Apple Pencil squeeze gesture events.
+#if os(iOS) || os(macOS) || os(visionOS)
 public enum OnPencilSqueezeModifier: @unchecked Sendable {
     case onPencilSqueeze(perform: String)
 }
@@ -22,17 +23,21 @@ extension OnPencilSqueezeModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .onPencilSqueeze(perform: let perform):
-            OnPencilSqueezeBody(content: _content, eventName: perform)
+            if #available(iOS 17.5, macOS 14.0, visionOS 26.2, *) {
+                OnPencilSqueezeBody(content: _content, eventName: perform)
+            } else {
+                _content
+            }
         }
     }
 }
 
-#if os(iOS)
 @MainActor
 private enum OnPencilSqueezeCodec {
     static let jsonEncoder = JSONEncoder()
 }
 
+@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
 private struct OnPencilSqueezeBody<Content: View>: View {
     private static var throttleInterval: Duration { .milliseconds(33) }
     @MainActor
@@ -126,6 +131,7 @@ private struct OnPencilSqueezeBody<Content: View>: View {
     }
 }
 
+@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
 private struct PencilSqueezeGesturePhaseValue: Encodable, Equatable, Sendable {
     let phase: String
     let hoverPose: PencilHoverPoseValue?
@@ -145,6 +151,7 @@ private struct PencilSqueezeGesturePhaseValue: Encodable, Equatable, Sendable {
     }
 }
 
+@available(iOS 17.5, macOS 14.0, visionOS 26.2, *)
 private struct PencilHoverPoseValue: Encodable, Equatable, Sendable {
     let location: [String: Double]
     let anchor: [String: Double]
@@ -171,15 +178,6 @@ private struct PencilHoverPoseValue: Encodable, Equatable, Sendable {
         self.altitude = Self.quantize(pose.altitude.radians)
         self.azimuth = Self.quantize(pose.azimuth.radians)
         self.roll = Self.quantize(pose.roll.radians)
-    }
-}
-#else
-private struct OnPencilSqueezeBody<Content: View>: View {
-    let content: Content
-    let eventName: String
-
-    var body: some View {
-        content
     }
 }
 #endif

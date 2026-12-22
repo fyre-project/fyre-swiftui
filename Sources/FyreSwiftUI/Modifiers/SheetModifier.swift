@@ -9,6 +9,7 @@ public enum SheetModifier: @unchecked Sendable {
 
 extension SheetModifier: RuntimeViewModifier {
     public static var baseName: String { "sheet" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(

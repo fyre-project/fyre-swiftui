@@ -7,6 +7,8 @@ import SwiftUI
 import CoreTransferable
 import FyreBridge
 
+#if !os(tvOS)
+
 /// Opens a system share sheet when tapped.
 ///
 /// ## Attributes
@@ -91,7 +93,6 @@ struct ShareLink: View {
     }
 
     var body: some View {
-        #if !os(tvOS)
         let buckets = bucketChildren()
         let useDefaultLabel = buckets.labels.isEmpty
         let subjectText = subject.map(SwiftUI.Text.init)
@@ -287,12 +288,8 @@ struct ShareLink: View {
                 }
             }
         }
-        #else
-        EmptyView()
-        #endif
     }
 
-    #if !os(tvOS)
     @ViewBuilder
     private func singleItemShareLinkWithPreview<T: Transferable>(
         item: T,
@@ -394,7 +391,6 @@ struct ShareLink: View {
             }
         }
     }
-    #endif
 
     private static let disallowedShareSchemes: Set<String> = [
         "file", "javascript", "data", "blob", "vbscript", "intent", "content", "about",
@@ -544,3 +540,4 @@ struct ShareLink: View {
         }
     }
 }
+#endif

@@ -247,10 +247,10 @@ struct DialogTests {
 
 /// What a style can open.
 enum Layer: String, CaseIterable {
-    case sheet, fullScreenCover, popover, inspector, alert, confirmationDialog
+    case sheet, popover, inspector, alert, confirmationDialog
 
     /// Those with a window of their own that other things can open in.
-    static let withContent: [Layer] = [.sheet, .fullScreenCover, .popover]
+    static let withContent: [Layer] = [.sheet, .popover]
 
     var style: String {
         switch self {
@@ -360,7 +360,7 @@ private final class Page {
 
     var hasHeardDismiss: Bool {
         host.recordedInputs.contains {
-            if case .customEvent(_, name: "dismiss", _) = $0.event { true } else { false }
+            if case .customEvent(_, name: "dismiss", _, _) = $0.event { true } else { false }
         }
     }
 
@@ -462,7 +462,7 @@ private final class WaitingHost: FyreEngineHost {
 
     func start() async throws {}
     func shutdown() async {}
-    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID { 1 }
+    func createTab(initialURL: URL?, profile: FyreClientProfile?, geometry: GeometrySnapshot) async throws -> FyreTabID { 1 }
     func navigate(tabID: FyreTabID, url: URL) async {}
     func reload(tabID: FyreTabID) async {}
     func goBack(tabID: FyreTabID) async {}
@@ -472,8 +472,7 @@ private final class WaitingHost: FyreEngineHost {
     func setVisibility(tabID: FyreTabID, visible: Bool) async {}
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
-    func setClientProfile(_ profile: FyreClientProfile) async {}
-    func setPreferences(_ preferences: FyreUserPreferences) async {}
+    func respondToCall(id: UInt64, response: FyreCallResponse) async {}
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {}
     func flushStorage() async {}
     func registerCapability(_ provider: any FyreCapabilityProvider) async {}

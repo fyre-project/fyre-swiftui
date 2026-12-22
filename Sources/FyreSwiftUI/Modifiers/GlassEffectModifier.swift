@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Applies a Liquid Glass effect on iOS/macOS/tvOS/watchOS 26+, degrading gracefully
-/// to a translucent material background (or passthrough for `.identity`) on earlier OS
-/// versions and visionOS.
+#if !os(visionOS)
+
+/// Applies a Liquid Glass effect. Only on iOS/macOS/tvOS/watchOS 26+.
 public enum GlassEffectModifier: @unchecked Sendable {
     public enum BaseStyle: String, Sendable, Equatable {
         case regular
@@ -103,7 +103,6 @@ public enum GlassEffectModifier: @unchecked Sendable {
             return resolved
         }
 
-        #if !os(visionOS)
         @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
         public func makeSwiftUIGlass() -> SwiftUI.Glass {
             var glass: SwiftUI.Glass
@@ -126,7 +125,6 @@ public enum GlassEffectModifier: @unchecked Sendable {
             }
             return glass
         }
-        #endif
     }
 
     case glassEffect(Spec, in: AnyShape?)
@@ -166,7 +164,6 @@ extension GlassEffectModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .glassEffect(let spec, in: let shape):
-            #if !os(visionOS)
             if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
                 let glass = spec.makeSwiftUIGlass()
                 if let shape {
@@ -175,22 +172,10 @@ extension GlassEffectModifier: RuntimeViewModifier {
                     _content.glassEffect(glass)
                 }
             } else {
-                fallbackBody(content: _content, spec: spec, shape: shape)
+                _content
             }
-            #else
-            fallbackBody(content: _content, spec: spec, shape: shape)
-            #endif
         }
     }
 
-    @ViewBuilder
-    internal func fallbackBody<V: View>(content: V, spec: Spec, shape: AnyShape?) -> some View {
-        switch spec.base {
-        case .identity:
-            content
-        case .regular, .clear:
-            let fallbackShape = shape ?? AnyShape(Capsule())
-            content.background(.regularMaterial, in: fallbackShape)
-        }
-    }
 }
+#endif

@@ -6,7 +6,6 @@ import SwiftUI
 /// ```html
 /// <scrollview modifiers="coordinateSpace(.scrollView)">...</scrollview>
 /// ```
-#if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 public enum CoordinateSpaceModifier: @unchecked Sendable {
     case coordinateSpace(NamedCoordinateSpace)
@@ -32,4 +31,3 @@ extension CoordinateSpaceModifier: RuntimeViewModifier {
         }
     }
 }
-#endif

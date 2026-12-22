@@ -7,7 +7,7 @@ import SwiftUI
 /// <texteditor modifiers="findDisabled()">...</texteditor>
 /// <texteditor modifiers="findDisabled(true)">...</texteditor>
 /// ```
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
 @available(iOS 16.0, macOS 26.0, *)
 public enum FindDisabledModifier: @unchecked Sendable {
     case findDisabled(Bool)

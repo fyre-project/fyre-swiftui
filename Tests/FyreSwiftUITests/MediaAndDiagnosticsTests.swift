@@ -901,6 +901,7 @@ struct Phase2FontRegistryTests {
 
         let regularRegistered = try await registry.registerFontFace(
             FyreFontFacePayload(
+                tabID: 1,
                 descriptor: FyreFontFaceDescriptor(family: "AlphaFamily", weight: .regular, style: .normal),
                 data: regularData,
                 fileExtension: "ttf"
@@ -908,6 +909,7 @@ struct Phase2FontRegistryTests {
         )
         let boldRegistered = try await registry.registerFontFace(
             FyreFontFacePayload(
+                tabID: 1,
                 descriptor: FyreFontFaceDescriptor(family: "AlphaFamily", weight: .bold, style: .normal),
                 data: boldData,
                 fileExtension: "ttf"
@@ -915,6 +917,7 @@ struct Phase2FontRegistryTests {
         )
         let italicRegistered = try await registry.registerFontFace(
             FyreFontFacePayload(
+                tabID: 1,
                 descriptor: FyreFontFaceDescriptor(family: "AlphaFamily", weight: .regular, style: .italic),
                 data: italicData,
                 fileExtension: "ttf"
@@ -994,11 +997,12 @@ struct Phase2FontRegistryTests {
             cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: cacheDir)
         )
         let engine = FyreEngine(host: host, registry: .standard(), fontRegistry: customRegistry)
-        try await engine.start()
+        let firstTab = try await engine.openTab()
 
         // 1. Host-pushed @font-face (Crane delivery path) registers automatically on engine.fontRegistry.
         host.emitFontFace(
             FyreFontFacePayload(
+                tabID: firstTab.id,
                 descriptor: FyreFontFaceDescriptor(family: "CranePushedFont", weight: .bold, style: .normal),
                 data: sampleData,
                 fileExtension: "ttf"
@@ -1066,7 +1070,7 @@ struct Phase2FontRegistryTests {
 
 @Suite("DX: Unified Logging, DevTools Lifecycle & Highlight Overlay", .oneAtATime)
 struct Phase2DeveloperExperienceTests {
-    @Test("FyreLoggers uses unified dev.fyre.crane subsystem and console .error emits FYRE-CONSOLE-001")
+    @Test("FyreLoggers uses unified dev.fyre.crane subsystem and console warnings and errors emit FYRE-CONSOLE-001")
     @MainActor
     func unifiedLoggingAndConsoleErrorDiagnostics() async throws {
         #expect(FyreLoggers.subsystem == "dev.fyre.crane")
@@ -1083,18 +1087,14 @@ struct Phase2DeveloperExperienceTests {
         host.emitConsole(level: .warning, message: "Regular warning log")
         host.emitConsole(level: .error, message: "Uncaught ReferenceError: phx is not defined")
 
-        let received = await waitUntil {
-            observed.contains { $0.code == "FYRE-CONSOLE-001" }
-        }
-        #expect(received == true)
-        let consoleErrors = observed.filter { $0.code == "FYRE-CONSOLE-001" }
-        #expect(consoleErrors.count == 1)
-        #expect(consoleErrors.first?.category == .console)
-        #expect(consoleErrors.first?.severity == .error)
-        #expect(consoleErrors.first?.message.contains("Uncaught ReferenceError") == true)
+        #expect(await waitUntil { observed.contains { $0.severity == .error } })
+        let messages = observed.filter { $0.code == "FYRE-CONSOLE-001" }
+        #expect(messages.map(\.category) == [.console, .console])
+        #expect(messages.map(\.severity) == [.warning, .error])
+        #expect(messages.map(\.message) == ["Regular warning log", "Uncaught ReferenceError: phx is not defined"])
 
         #if DEBUG
-        #expect(engine.consoleDiagnostics.count == 1)
+        #expect(engine.consoleDiagnostics.map(\.message) == messages.map(\.message))
         #expect(engine.consoleDiagnosticsRevision >= 1)
         engine.clearConsoleDiagnostics()
         #expect(engine.consoleDiagnostics.isEmpty)

@@ -3,13 +3,14 @@ import FyreBridge
 import UniformTypeIdentifiers
 
 /// Modifier for handling dropped content using the `onDrop` API with `UTType` arrays.
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
 public enum OnDropModifier: @unchecked Sendable {
     case onDrop(of: [UTType], isTargeted: String?, perform: String)
 }
 
 extension OnDropModifier: RuntimeViewModifier {
     public static var baseName: String { "onDrop" }
+    public static var attributeReferences: [String] { ["isTargeted"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(

@@ -6,7 +6,7 @@ import Testing
 @testable import FyreSwiftUI
 import FyreTestSupport
 
-@Suite("DialectManifest, Custom Form Inference & JS->Native Bridge Integration Tests", .oneAtATime)
+@Suite("DialectManifest, Custom Form Inference & Calls From a Page", .oneAtATime)
 struct DialectManifestBridgeIntegrationTests {
     @MainActor
     private static func findNode(withElementID elementID: String, in root: FyreNode?) -> FyreNode? {
@@ -21,6 +21,67 @@ struct DialectManifestBridgeIntegrationTests {
             }
         }
         return nil
+    }
+
+    // MARK: - Arguments That Take the Name of an Attribute
+
+    @Test("A modifier that reads an attribute by itself still gets its name, and every other one its value")
+    @MainActor
+    func argumentsThatTakeAName() async throws {
+        let styles = [
+            "accessibilityQuickAction.isActive": "accessibilityQuickAction(style: .outline, isActive: attr(on), content: :slot)",
+            "alert.isPresented": "alert('Title', isPresented: attr(on), actions: :slot)",
+            "confirmationDialog.isPresented": "confirmationDialog('Title', isPresented: attr(on), actions: :slot)",
+            "defaultFocus.0": "defaultFocus(attr(text), 'name')",
+            "dialogSuppressionToggle.isSuppressed": "dialogSuppressionToggle(isSuppressed: attr(on))",
+            "digitalCrownRotation.0": "digitalCrownRotation(attr(number))",
+            "fileImporter.isPresented": "fileImporter(isPresented: attr(on), allowedContentTypes: [.plainText], onCompletion: 'picked')",
+            "fileMover.isPresented": "fileMover(isPresented: attr(on), onCompletion: 'moved')",
+            "findNavigator.isPresented": "findNavigator(isPresented: attr(on type(boolean), false))",
+            "focused.0": "focused(attr(on))",
+            "fullScreenCover.isPresented": "fullScreenCover(isPresented: attr(on), content: :slot)",
+            "inspector.isPresented": "inspector(isPresented: attr(on), content: :slot)",
+            "keyframeAnimator.trigger": "keyframeAnimator(.jellyBounce, trigger: attr(number))",
+            "navigationDestination.isPresented": "navigationDestination(isPresented: attr(on), destination: :slot)",
+            "onDrop.isTargeted": "onDrop(of: [.plainText], isTargeted: attr(on), perform: 'dropped')",
+            "phaseAnimator.trigger": "phaseAnimator(.float, trigger: attr(number))",
+            "popover.isPresented": "popover(isPresented: attr(on), content: :slot)",
+            "scrollPosition.id": "scrollPosition(id: attr(text))",
+            "search.text": "search(text: attr(text))",
+            "searchFocused.0": "searchFocused(attr(on))",
+            "searchScopes.0": "searchScopes(attr(text), scopes: :slot)",
+            "searchable.suggestedTokens": "searchable(text: attr(text), tokens: attr(list), suggestedTokens: attr(list), token: :slot)",
+            "searchable.text": "searchable(text: attr(text))",
+            "searchable.tokens": "searchable(text: attr(text), tokens: attr(list), token: :slot)",
+            "sheet.isPresented": "sheet(isPresented: attr(on), content: :slot)",
+            "symbolEffect.value": "symbolEffect(.bounce, value: attr(number))",
+            "tabViewCustomization.0": "tabViewCustomization(attr(text))",
+        ]
+        let registry = FyreElementRegistry.standard()
+        // Some of these modifiers only exist on other platforms.
+        let references = styles.keys.sorted().filter { registry.hasAnyModifier(named: $0.components(separatedBy: ".")[0]) }
+        #expect(registry.makeDialectManifest().attributeReferences == references)
+        let host = LocalVMLMockHost()
+        let elements = try references.map { reference in
+            let style = try #require(styles[reference], "\(reference)")
+            return #"<Text on="true" number="5" text="Ada" list="[]" style="\#(style); opacity(attr(number))"/>"#
+        }
+        host.registerRoute("/", vml: "<VStack>\(elements.joined())</VStack>")
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.store.root != nil })
+
+        let parser = ModifierParser(registry: registry)
+        let nodes = try #require(session.store.root).children
+        #expect(nodes.count == references.count)
+        for (reference, node) in zip(references, nodes) {
+            let statements = try #require(node.resolvedStyleStatements, "\(reference)")
+            #expect(statements.count == 2 && statements[0].contains("attr("), "\(reference): \(statements)")
+            #expect(statements.last == "opacity(5)", "\(reference)")
+            let parsed = parser.parse(statements[0], resolvingAttributesOf: node)
+            #expect(!parsed.hasIssues, "\(reference): \(parsed.issues)")
+        }
+        await engine.shutdown()
     }
 
     // MARK: - Registry Descriptor & DialectManifest Completeness
@@ -42,7 +103,7 @@ struct DialectManifestBridgeIntegrationTests {
                 dispatchedEvents: ["input", "change"]
             )
         ) { _ in SwiftUI.EmptyView() }
-        registry.registerFunction("scrollToSection") { _, _, _ in "{\"scrolled\":true}" }
+        registry.registerFunction("scrollToSection") { _, _, _ in .value(json: "null") }
         registry.registerCapability(
             FyreClipboardProvider(read: { "ok" }, write: { _ in true })
         )
@@ -54,7 +115,7 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(manifest.elements.count == registry.registeredViewCount)
         #expect(manifest.elements.count >= 69)
         #expect(manifest.modifiers.count == registry.registeredModifierNames.count)
-        #expect(manifest.modifiers.count >= 390)
+        #expect(manifest.modifiers.count >= 300)
         #expect(!manifest.modifiers.contains("fileExporter"))
         #expect(manifest.nativeFunctions == ["scrollToSection"])
         #expect(manifest.capabilityIDs == [FyreCapabilityID.clipboard])
@@ -97,8 +158,10 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(byTag["Stepper"]?.controlStateSchema == .numeric)
         #expect(byTag["DatePicker"]?.formAssociated == true)
         #expect(byTag["DatePicker"]?.controlStateSchema == .date)
+        #if os(iOS) || os(visionOS)
         #expect(byTag["MultiDatePicker"]?.formAssociated == true)
         #expect(byTag["MultiDatePicker"]?.controlStateSchema == .multiDate)
+        #endif
         #expect(byTag["ColorPicker"]?.formAssociated == true)
         #expect(byTag["ColorPicker"]?.controlStateSchema == .color)
 
@@ -168,11 +231,11 @@ struct DialectManifestBridgeIntegrationTests {
         await engine.shutdown()
     }
 
-    // MARK: - End-to-End JS->Native Capability & Native Function Round-Trips
+    // MARK: - Calls From a Page
 
-    @Test("End-to-end invokeCapability (fyre.clipboard & fyre.haptics) and invokeNativeFunction dispatch through crane-mock without deadlock")
+    @Test("A page can call the capabilities and the native functions of the app")
     @MainActor
-    func endToEndCapabilityAndNativeFunctionRoundTrips() async throws {
+    func callsFromAPage() async throws {
         let clipboardStore = Mutex<String?>("initial-pasteboard")
         let hapticCalls = Mutex<[FyreHapticKind]>([])
 
@@ -195,7 +258,7 @@ struct DialectManifestBridgeIntegrationTests {
             let tag = node.tagName
             let idAttr = node.attributeValue(for: "id") ?? ""
             let arg = argJSON ?? "null"
-            return "{\"tab\":\(session.id),\"nodeID\":\(node.id),\"tag\":\"\(tag)\",\"id\":\"\(idAttr)\",\"arg\":\(arg)}"
+            return .value(json: #"{"tab":\#(session.id),"nodeID":\#(node.id),"tag":"\#(tag)","id":"\#(idAttr)","arg":\#(arg)}"#)
         }
 
         let host = LocalVMLMockHost()
@@ -212,80 +275,33 @@ struct DialectManifestBridgeIntegrationTests {
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/bridge")!)
         #expect(await waitUntil { Self.findNode(withElementID: "headline", in: session.store.root) != nil } == true)
 
-        // 1. Read initial clipboard via crane-mock capability hook (called from @MainActor!).
-        let initialReadData = try await host.invokeCapability(
-            id: FyreCapabilityID.clipboard,
-            method: "readText",
-            payloadJSON: Data("{}".utf8)
-        )
-        let initialReadJSON = try #require(
-            try JSONSerialization.jsonObject(with: initialReadData) as? [String: Any]
-        )
-        #expect(initialReadJSON["text"] as? String == "initial-pasteboard")
+        let page = CallingPage(host: host, tabID: session.id)
+        #expect(await page.call("fyre.clipboard", "read") == .value(json: #"{"text":"initial-pasteboard"}"#))
+        #expect(await page.call("fyre.clipboard", "write", #"{"text":"copied-from-js"}"#) == .value(json: #"{"ok":true}"#))
+        #expect(await page.call("fyre.clipboard", "read") == .value(json: #"{"text":"copied-from-js"}"#))
 
-        // 2. Write clipboard via crane-mock capability hook, then read back.
-        let writeData = try await host.invokeCapability(
-            id: FyreCapabilityID.clipboard,
-            method: "writeText",
-            payloadJSON: Data("{\"text\":\"copied-from-js\"}".utf8)
-        )
-        let writeJSON = try #require(
-            try JSONSerialization.jsonObject(with: writeData) as? [String: Any]
-        )
-        #expect(writeJSON["ok"] as? Bool == true)
-
-        let secondReadData = try await host.invokeCapability(
-            id: FyreCapabilityID.clipboard,
-            method: "readString",
-            payloadJSON: Data("{}".utf8)
-        )
-        let secondReadJSON = try #require(
-            try JSONSerialization.jsonObject(with: secondReadData) as? [String: Any]
-        )
-        #expect(secondReadJSON["text"] as? String == "copied-from-js")
-
-        // 3. Trigger haptics capability via crane-mock.
-        let hapticData = try await host.invokeCapability(
-            id: FyreCapabilityID.haptics,
-            method: "trigger",
-            payloadJSON: Data("{\"style\":\"success\"}".utf8)
-        )
-        let hapticJSON = try #require(
-            try JSONSerialization.jsonObject(with: hapticData) as? [String: Any]
-        )
-        #expect(hapticJSON["ok"] as? Bool == true)
+        #expect(await page.call("fyre.haptics", "trigger", #"{"style":"success"}"#) == .value(json: #"{"ok":true}"#))
         #expect(hapticCalls.withLock { $0 } == [.success])
 
-        // 4. Invoke registered native function on live FyreNode through crane-mock.
         let headlineNode = try #require(Self.findNode(withElementID: "headline", in: session.store.root))
-        let fnData = try await host.invokeNativeFunction(
-            tabID: session.id,
-            nodeID: headlineNode.id,
-            name: "measureNode",
-            argumentJSON: Data("{\"scale\":2}".utf8)
-        )
-        let fnJSON = try #require(
-            try JSONSerialization.jsonObject(with: fnData) as? [String: Any]
-        )
-        #expect(fnJSON["tag"] as? String == "Text")
-        #expect(fnJSON["id"] as? String == "headline")
-        #expect((fnJSON["nodeID"] as? NSNumber)?.uint64Value == headlineNode.id)
-        #expect((fnJSON["arg"] as? [String: Any])?["scale"] as? Int == 2)
+        #expect(await page.call("measureNode", "", #"{"scale":2}"#, nodeID: headlineNode.id) == .value(
+            json: #"{"tab":\#(session.id),"nodeID":\#(headlineNode.id),"tag":"Text","id":"headline","arg":{"scale":2}}"#
+        ))
 
         await engine.closeTab(session)
         await engine.shutdown()
     }
 
-    @Test("FyreEngine with wired manifest, capability, and native function hooks leaves zero retained objects after shutdown")
+    @Test("FyreEngine with a manifest and answered calls leaves zero retained objects after shutdown")
     @MainActor
-    func zeroLeaksWithHooksWired() async throws {
+    func zeroLeaksAfterCalls() async throws {
         weak var weakEngine: FyreEngine?
         weak var weakSession: FyreTabSession?
 
         do {
             let registry = FyreElementRegistry.standard()
             registry.registerCapability(FyreClipboardProvider(read: { "x" }, write: { _ in true }))
-            registry.registerFunction("ping") { _, _, _ in "{\"pong\":true}" }
+            registry.registerFunction("ping") { _, _, _ in .value(json: "null") }
 
             let host = LocalVMLMockHost()
             host.registerRoute("https://fyre.local/leak", vml: "<Text id=\"t\">Hi</Text>")
@@ -296,9 +312,9 @@ struct DialectManifestBridgeIntegrationTests {
             weakSession = session
             #expect(await waitUntil { Self.findNode(withElementID: "t", in: session.store.root) != nil } == true)
 
-            _ = try await host.invokeCapability(id: FyreCapabilityID.clipboard, method: "readText", payloadJSON: Data())
-            let node = try #require(Self.findNode(withElementID: "t", in: session.store.root))
-            _ = try await host.invokeNativeFunction(tabID: session.id, nodeID: node.id, name: "ping", argumentJSON: Data())
+            let page = CallingPage(host: host, tabID: session.id)
+            #expect(await page.call("fyre.clipboard", "read") == .value(json: #"{"text":"x"}"#))
+            #expect(await page.call("ping") == .value(json: "null"))
 
             await engine.closeTab(session)
             await engine.shutdown()

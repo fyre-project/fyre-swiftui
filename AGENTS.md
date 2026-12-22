@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swift 6 multiplatform SwiftUI rendering runtime for VML 2.0 (`text/swiftui+vml`) and VSS 1.0 (`text/swiftui+vss`) across **iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
+Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swift 6 multiplatform SwiftUI rendering runtime for VML (`text/swiftui+vml`) and VSS (`text/swiftui+vss`) across **iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
 
 ## Package Architecture
 
@@ -9,7 +9,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | Target / Folder | Role |
 | --- | --- |
 | `Sources/FyreBridge` | Actor-agnostic protocol and value layer (`FyreEngineHost`, `FyreHostDelegate`, `RenderCommit`, `RenderOp`, `FyreSubtreeNode`, `FyreInputEvent`, `FyreControlState`, `FyreClientProfile`, `LocalVMLParser`, `GeometrySnapshot`, `LocalVMLMockHost`, `ProgrammaticMockHost`). Uses `Sendable` value types and `Synchronization.Mutex` with no `@MainActor` coupling. |
-| `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, `SyntaxConvertible` converters, more than 400 hand-written SwiftUI modifiers, and built-in SwiftUI views. |
+| `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, `SyntaxConvertible` converters, hand-written SwiftUI modifiers, and built-in SwiftUI views. |
 | `Sources/FyreLocation`, `FyreMotion`, `FyreNotifications` | Opt-in capability bridges isolated from core targets so unused privacy-sensitive Apple frameworks are never linked. |
 | `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
@@ -34,6 +34,7 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/build-devices.sh ios                   # Release build for real devices: ios, tvos, watchos, visionos
 ./scripts/benchmark.sh                           # Time limits, on a Mac that has nothing else to do
 ./scripts/xcode-project.sh                       # Write FyreShowcase.xcodeproj again, after a change to project.yml or a new file
+./scripts/swiftui-coverage.py                    # Write the list of SwiftUICoverage.txt again, after a new Xcode
 ./scripts/sync-crane-mock.sh --check             # Check that Vendor holds the engine that its lock file names
 ./scripts/sync-crane-mock.sh --update            # Move to the newest commit of the engine
 ./scripts/tck.sh run                             # Let the conformance kit check this client
@@ -178,7 +179,7 @@ Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in
 
 ## Hand-Maintained Modifiers & `ModifierSyntaxParser`
 
-`FyreSwiftUI` ships **more than 400 hand-written modifiers** parsed by a zero-dependency lexer/parser (`ModifierSyntax.swift` + `ModifierSyntaxParser.swift`). There is no `SwiftSyntax` dependency and no code-generation step.
+`FyreSwiftUI` ships **hand-written modifiers** parsed by a zero-dependency lexer/parser (`ModifierSyntax.swift` + `ModifierSyntaxParser.swift`). There is no `SwiftSyntax` dependency and no code-generation step.
 
 ### Modifier Protocols
 
@@ -219,7 +220,8 @@ public protocol RuntimeShapeModifier {
 1. Create `Sources/FyreSwiftUI/Modifiers/<Name>Modifier.swift` conforming to `RuntimeViewModifier` (and `RuntimeTextModifier` / `RuntimeImageModifier` / `RuntimeShapeModifier` where applicable).
 2. Validate arguments strictly using `syntax.validateArguments(allowedLabels:maxUnlabeled:modifier:)`, `syntax.unlabeledArgument(at:)`, and `syntax.argument(named:)`. Guard numeric parameters against `NaN` / `±.infinity` before forwarding to SwiftUI or CoreGraphics.
 3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`.
-4. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
+4. List the arguments that read an attribute by themselves (`NodeAttributeReference`) in `attributeReferences`, or the engine puts the value there and not the name.
+5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
 
 ### Modifiers That Come and Go
 
@@ -248,7 +250,7 @@ Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `Asy
 
 ## Unidirectional Attribute Reads (`NodeAttributeReference`)
 
-Fyre enforces strict unidirectional data flow (`client-spec` v1.2.0 §7.4). Two-way `$`-prefixed bindings and client-side DOM attribute mutations are forbidden (`FYRE-MOD-004`).
+Fyre enforces strict unidirectional data flow (`client-spec` §7.4). Two-way `$`-prefixed bindings and client-side DOM attribute mutations are forbidden (`FYRE-MOD-004`).
 
 Modifiers whose underlying SwiftUI API accepts a `Binding<T>` (such as `alert(isPresented:)`, `sheet(isPresented:)`, `confirmationDialog(isPresented:)`, `popover(isPresented:)`, `searchable(text:)`) use `NodeAttributeReference<Value>` parsed from one-way `attr(name)` syntax:
 
