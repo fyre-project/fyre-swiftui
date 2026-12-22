@@ -1608,14 +1608,9 @@ public final class FyreTabSession: Identifiable {
         animated: Bool = false
     ) {
         guard !isInvalidated, x.isFinite, y.isFinite else { return }
-        nextScrollCommandID &+= 1
-        if nextScrollCommandID == 0 { nextScrollCommandID = 1 }
-        let command = FyreScrollCommand(
-            id: nextScrollCommandID,
-            target: .offset(containerNodeID: containerNodeID, x: max(0, x), y: max(0, y)),
-            animated: animated && !engine.currentClientProfile.reducedMotion
+        waitForContainer(
+            makeScrollCommand(.offset(containerNodeID: containerNodeID, x: max(0, x), y: max(0, y)), animated: animated)
         )
-        enqueueScrollCommand(command)
     }
 
     /// Dispatches a programmatic `scrollIntoView` command to every scroll container around `nodeID`.
@@ -1625,19 +1620,25 @@ public final class FyreTabSession: Identifiable {
         animated: Bool = false
     ) {
         guard !isInvalidated else { return }
+        waitForContainer(makeScrollCommand(.node(nodeID: nodeID, anchor: anchor), animated: animated))
+    }
+
+    /// Scrolls until `row` is the first one on screen. What is around `container` stays where it is.
+    func scroll(_ container: FyreNode, toRow row: FyreNode) {
+        guard !isInvalidated else { return }
+        pass(makeScrollCommand(.node(nodeID: row.id, anchor: .top), animated: false), to: container)
+    }
+
+    private func makeScrollCommand(_ target: FyreScrollCommand.Target, animated: Bool) -> FyreScrollCommand {
         nextScrollCommandID &+= 1
         if nextScrollCommandID == 0 { nextScrollCommandID = 1 }
         let command = FyreScrollCommand(
             id: nextScrollCommandID,
-            target: .node(nodeID: nodeID, anchor: anchor),
+            target: target,
             animated: animated && !engine.currentClientProfile.reducedMotion
         )
-        enqueueScrollCommand(command)
-    }
-
-    private func enqueueScrollCommand(_ command: FyreScrollCommand) {
         latestScrollCommand = command
-        waitForContainer(command)
+        return command
     }
 
     private func waitForContainer(_ command: FyreScrollCommand) {

@@ -32,6 +32,9 @@ struct FyreScrollContainer: ViewModifier {
                 .onScrollGeometryChange(for: FyreScrollMetrics.self, of: FyreScrollMetrics.init) { _, metrics in
                     report(metrics)
                 }
+                .onScrollGeometryChange(for: Double.self) { $0.contentInsets.top } action: { _, inset in
+                    node.topInset = inset
+                }
                 .onScrollPhaseChange { oldPhase, newPhase in
                     guard newPhase != .animating else { return }
                     if oldPhase == .animating, newPhase == .idle { correction?() }
@@ -41,7 +44,10 @@ struct FyreScrollContainer: ViewModifier {
                 .onChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
                 #if os(macOS)
                 .environment(\.fyreTableScroll, tableScroll)
-                .onChange(of: tableScroll.metrics) { _, metrics in metrics.map(report) }
+                .onChange(of: tableScroll.metrics) { _, metrics in
+                    node.topInset = tableScroll.topInset
+                    metrics.map(report)
+                }
                 #endif
         }
     }
@@ -163,6 +169,27 @@ extension FyreNode {
             }
         }
         return containers
+    }
+
+    /// The first row of this list, table or form that no bar covers. Headers do not count, because they can stay on
+    /// screen while their rows scroll.
+    var firstRowOnScreen: FyreNode? {
+        guard let top = lastReportedFrame.map({ $0.y + topInset }) else { return nil }
+        func isOnScreen(_ node: FyreNode) -> Bool {
+            guard node.lastReportedIsRendered, let frame = node.lastReportedFrame else { return false }
+            return frame.y + frame.height > top + 1
+        }
+        var stack = Array(children.reversed())
+        while let node = stack.popLast() {
+            if node.templateName == "header" || node.templateName == "footer" { continue }
+            if isOnScreen(node) || (node.tagName == "TableRow" && node.children.contains(where: isOnScreen)) {
+                return node
+            }
+            if !NodeView.isOneView(node) {
+                stack.append(contentsOf: node.children.reversed())
+            }
+        }
+        return nil
     }
 
     /// The elements from `ancestor` down to this one, without `ancestor`.

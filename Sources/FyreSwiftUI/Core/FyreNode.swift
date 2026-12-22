@@ -316,6 +316,10 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var lastReportedIsRendered: Bool = false
 
+    /// How much a bar or the header of a table covers at the top of this scroll container.
+    @ObservationIgnored
+    var topInset: Double = 0
+
     /// Last inherited + explicit `zIndex` base order reported for this node.
     @ObservationIgnored
     var lastReportedZOrderBase: Int = 0
