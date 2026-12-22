@@ -262,6 +262,56 @@ struct UserActionTests {
         await page.close()
     }
 
+    @Test("Answering an alert or a dialog closes it for the user", arguments: ["alert", "confirmationDialog"])
+    func closesDialog(layer: String) async throws {
+        let page = try await Page(element(
+            "VStack",
+            attributes: ["open": "true"],
+            style: "\(layer)(\"Title\", isPresented: attr(open), actions: :actions)",
+            children: [element("Button", id: 20, attributes: ["template": "actions"], text: "Fine")]
+        ))
+        func button() -> NSButton? {
+            NSApp.windows.lazy.filter(\.isVisible).compactMap { Page.button("Fine", in: $0) }.first
+        }
+        #expect(await waitUntil { button() != nil })
+        button()?.performClick(nil)
+        let messages = await page.messages { $0.count >= 2 }
+        #expect(messages.sorted() == ["activate", "dismiss 10 user"])
+        await page.close()
+    }
+
+    @Test("Closing the search field is from the user")
+    func closesSearch() async throws {
+        let page = try await Page(element(
+            "NavigationStack",
+            children: [element("VStack", id: 20, attributes: ["q": ""], style: "searchable(text: attr(q))")]
+        ))
+        #expect(await waitUntil { page.view(NSSearchField.self) != nil })
+        let field = try #require(page.view(NSSearchField.self))
+        page.window.window.makeFirstResponder(field)
+        await page.type("a")
+        await page.press(.escape)
+        await page.settle()
+        page.leave()
+        let messages = await page.messages { $0.contains("dismiss 20 user") }
+        #expect(messages.filter { $0.hasPrefix("dismiss") } == ["dismiss 20 user"], "\(messages)")
+        await page.close()
+    }
+
+    @Test("Return in the search field submits")
+    func submitsSearch() async throws {
+        let page = try await Page(element("NavigationStack", children: [
+            element("VStack", id: 20, attributes: ["q": ""], style: "searchable(text: attr(q)).onSubmit(of: .search)")
+        ]))
+        #expect(await waitUntil { page.view(NSSearchField.self) != nil })
+        page.window.window.makeFirstResponder(page.view(NSSearchField.self))
+        await page.type("a")
+        await page.press(.return)
+        let expected = ["input 20 user", "submit 20 user"]
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+    }
+
     // MARK: Events from modifiers
 
     @Test("An event that the user has not caused says so", arguments: [
@@ -359,6 +409,15 @@ private final class Page {
         while !views.isEmpty {
             let view = views.removeFirst()
             if let view = view as? View { return view }
+            views += view.subviews
+        }
+        return nil
+    }
+
+    static func button(_ title: String, in window: NSWindow) -> NSButton? {
+        var views = [window.contentView].compactMap(\.self)
+        while let view = views.popLast() {
+            if let button = view as? NSButton, button.title == title { return button }
             views += view.subviews
         }
         return nil

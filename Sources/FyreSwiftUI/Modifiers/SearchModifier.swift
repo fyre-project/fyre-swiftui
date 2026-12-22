@@ -56,13 +56,14 @@ private struct SearchModifierBody<Content: View>: View {
         let activeSession = session ?? fyreContext.session
 
         if let activeNode, let activeSession {
+            let searched = content.reportingSearchEnd(to: activeSession, of: activeNode, isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot)
             SearchText(
                 attribute: text,
                 node: activeNode,
                 session: activeSession,
                 isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
             ) { text in
-                content.searchable(text: text)
+                searched.searchable(text: text)
             }
         } else {
             content

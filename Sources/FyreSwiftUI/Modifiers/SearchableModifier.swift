@@ -102,6 +102,7 @@ private struct SearchableModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession {
+            let searched = content.reportingSearchEnd(to: activeSession, of: activeNode, isFrozen: frozen)
             SearchText(
                 attribute: text,
                 node: activeNode,
@@ -109,9 +110,9 @@ private struct SearchableModifierBody<Content: View>: View {
                 isFrozen: frozen
             ) { textBinding in
                 if let prompt {
-                    content.searchable(text: textBinding, placement: placement, prompt: prompt)
+                    searched.searchable(text: textBinding, placement: placement, prompt: prompt)
                 } else {
-                    content.searchable(text: textBinding, placement: placement)
+                    searched.searchable(text: textBinding, placement: placement)
                 }
             }
         } else {
@@ -224,6 +225,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession {
+            let searched = content.reportingSearchEnd(to: activeSession, of: activeNode, isFrozen: frozen)
             SearchText(
                 attribute: text,
                 node: activeNode,
@@ -237,7 +239,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                     let suggestedBinding = parseTokensBinding(suggestedTokens, node: activeNode, session: activeSession, frozen: frozen)
 
                     if let prompt {
-                        content.searchable(
+                        searched.searchable(
                             text: textBinding,
                             tokens: tokensBinding,
                             suggestedTokens: suggestedBinding,
@@ -247,7 +249,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                             renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
                         }
                     } else {
-                        content.searchable(
+                        searched.searchable(
                             text: textBinding,
                             tokens: tokensBinding,
                             suggestedTokens: suggestedBinding,
@@ -258,7 +260,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                     }
                 } else {
                     if let prompt {
-                        content.searchable(
+                        searched.searchable(
                             text: textBinding,
                             tokens: tokensBinding,
                             placement: placement,
@@ -267,7 +269,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                             renderToken(token, node: activeNode, session: activeSession, namespace: activeNamespace)
                         }
                     } else {
-                        content.searchable(
+                        searched.searchable(
                             text: textBinding,
                             tokens: tokensBinding,
                             placement: placement
@@ -278,9 +280,9 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                 }
                 #else
                 if let prompt {
-                    content.searchable(text: textBinding, placement: placement, prompt: prompt)
+                    searched.searchable(text: textBinding, placement: placement, prompt: prompt)
                 } else {
-                    content.searchable(text: textBinding, placement: placement)
+                    searched.searchable(text: textBinding, placement: placement)
                 }
                 #endif
             }
