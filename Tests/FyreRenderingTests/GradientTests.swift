@@ -122,6 +122,61 @@ struct GradientTests {
         }
     }
 
+    /// Each of them fills a `<Rectangle>`.
+    @Test func inAStyle() async throws {
+        let gradient = Gradient(colors: colors)
+        try await expectFill(".linearGradient(Gradient(colors: [.red, .blue]), startPoint: .top, endPoint: .bottom)") {
+            .init(.linearGradient(gradient, startPoint: .top, endPoint: .bottom))
+        }
+        try await expectFill(".radialGradient(Gradient(colors: [.red, .blue]), center: .leading, startRadius: 10, endRadius: 60)") {
+            .init(.radialGradient(gradient, center: .leading, startRadius: 10, endRadius: 60))
+        }
+        try await expectFill("""
+        .angularGradient(Gradient(colors: [.red, .blue]), center: .center, startAngle: .degrees(30), endAngle: .degrees(200))
+        """) {
+            .init(.angularGradient(gradient, center: .center, startAngle: .degrees(30), endAngle: .degrees(200)))
+        }
+        try await expectFill(".conicGradient(Gradient(colors: [.red, .blue]), center: .top, angle: .degrees(45))") {
+            .init(.conicGradient(gradient, center: .top, angle: .degrees(45)))
+        }
+        try await expectFill("""
+        .ellipticalGradient(.init(stops: [.init(color: .red, location: 0.2), .init(color: .blue, location: 0.6)]))
+        """) {
+            .init(.ellipticalGradient(Gradient(stops: stops)))
+        }
+    }
+
+    @Test func ofAColorInAStyle() async throws {
+        try await expectFill(".red.gradient") {
+            .init(.red.gradient)
+        }
+        try await expectFill(".linearGradient(Color.red.opacity(0.8).gradient, startPoint: .leading, endPoint: .trailing)") {
+            .init(.linearGradient(Color.red.opacity(0.8).gradient, startPoint: .leading, endPoint: .trailing))
+        }
+        try await expectFill(".radialGradient(.red.gradient, center: .leading, startRadius: 10, endRadius: 60)") {
+            .init(.radialGradient(Color.red.gradient, center: .leading, startRadius: 10, endRadius: 60))
+        }
+        try await expectFill(".angularGradient(.red.gradient, startAngle: .degrees(30), endAngle: .degrees(200))") {
+            .init(.angularGradient(Color.red.gradient, startAngle: .degrees(30), endAngle: .degrees(200)))
+        }
+        try await expectFill(".conicGradient(.red.gradient, center: .top)") {
+            .init(.conicGradient(Color.red.gradient, center: .top))
+        }
+        try await expectFill(".ellipticalGradient(AnyGradient(Gradient(colors: [.red, .blue])))") {
+            .init(.ellipticalGradient(AnyGradient(Gradient(colors: colors))))
+        }
+    }
+
+    private func expectFill(
+        _ style: String,
+        sourceLocation: SourceLocation = #_sourceLocation,
+        expected: () -> AnyShapeStyle
+    ) async throws {
+        try await expectMatch(#"<Rectangle style="fill(\#(style))" />"#, size: size, sourceLocation: sourceLocation) {
+            Rectangle().fill(expected())
+        }
+    }
+
     @Test func modifiersAndBackground() async throws {
         try await expectMatch("""
         <Text style="padding(20).background(content: :sky)">

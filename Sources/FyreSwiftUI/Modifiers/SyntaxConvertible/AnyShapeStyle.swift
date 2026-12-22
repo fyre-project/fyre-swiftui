@@ -146,6 +146,11 @@ extension AnyShapeStyle: SyntaxConvertible {
             return AnyShapeStyle(color)
         }
 
+        // `.red.gradient`
+        if let gradient = AnyGradient(syntax: syntax) {
+            return AnyShapeStyle(gradient)
+        }
+
         // Materials (implicit `.regularMaterial` or qualified `Material.regularMaterial`)
         if let name = syntax.memberName(allowingBase: "Material") {
             switch name {
@@ -248,14 +253,12 @@ extension AnyShapeStyle: SyntaxConvertible {
             endPoint = .trailing
         }
 
-        if let colorsArg = functionCall.argument(named: "colors"),
-           let colors = parseColorArray(colorsArg.expression) {
-            return AnyShapeStyle(LinearGradient(colors: colors, startPoint: startPoint, endPoint: endPoint))
+        if let gradient = parseGradientArgument(functionCall) {
+            return AnyShapeStyle(LinearGradient(gradient: gradient, startPoint: startPoint, endPoint: endPoint))
         }
 
-        if let stopsArg = functionCall.argument(named: "stops"),
-           let stops = parseStopsArray(stopsArg.expression) {
-            return AnyShapeStyle(LinearGradient(stops: stops, startPoint: startPoint, endPoint: endPoint))
+        if let gradient = parseAnyGradientArgument(functionCall) {
+            return AnyShapeStyle(.linearGradient(gradient, startPoint: startPoint, endPoint: endPoint))
         }
 
         return nil
@@ -286,14 +289,12 @@ extension AnyShapeStyle: SyntaxConvertible {
             endRadius = 100
         }
 
-        if let colorsArg = functionCall.argument(named: "colors"),
-           let colors = parseColorArray(colorsArg.expression) {
-            return AnyShapeStyle(RadialGradient(colors: colors, center: center, startRadius: startRadius, endRadius: endRadius))
+        if let gradient = parseGradientArgument(functionCall) {
+            return AnyShapeStyle(RadialGradient(gradient: gradient, center: center, startRadius: startRadius, endRadius: endRadius))
         }
 
-        if let stopsArg = functionCall.argument(named: "stops"),
-           let stops = parseStopsArray(stopsArg.expression) {
-            return AnyShapeStyle(RadialGradient(stops: stops, center: center, startRadius: startRadius, endRadius: endRadius))
+        if let gradient = parseAnyGradientArgument(functionCall) {
+            return AnyShapeStyle(.radialGradient(gradient, center: center, startRadius: startRadius, endRadius: endRadius))
         }
 
         return nil
@@ -324,14 +325,12 @@ extension AnyShapeStyle: SyntaxConvertible {
             endAngle = .degrees(360)
         }
 
-        if let colorsArg = functionCall.argument(named: "colors"),
-           let colors = parseColorArray(colorsArg.expression) {
-            return AnyShapeStyle(AngularGradient(colors: colors, center: center, startAngle: startAngle, endAngle: endAngle))
+        if let gradient = parseGradientArgument(functionCall) {
+            return AnyShapeStyle(AngularGradient(gradient: gradient, center: center, startAngle: startAngle, endAngle: endAngle))
         }
 
-        if let stopsArg = functionCall.argument(named: "stops"),
-           let stops = parseStopsArray(stopsArg.expression) {
-            return AnyShapeStyle(AngularGradient(stops: stops, center: center, startAngle: startAngle, endAngle: endAngle))
+        if let gradient = parseAnyGradientArgument(functionCall) {
+            return AnyShapeStyle(.angularGradient(gradient, center: center, startAngle: startAngle, endAngle: endAngle))
         }
 
         return nil
@@ -354,14 +353,12 @@ extension AnyShapeStyle: SyntaxConvertible {
             angle = .zero
         }
 
-        if let colorsArg = functionCall.argument(named: "colors"),
-           let colors = parseColorArray(colorsArg.expression) {
-            return AnyShapeStyle(AngularGradient(colors: colors, center: center, angle: angle))
+        if let gradient = parseGradientArgument(functionCall) {
+            return AnyShapeStyle(AngularGradient(gradient: gradient, center: center, angle: angle))
         }
 
-        if let stopsArg = functionCall.argument(named: "stops"),
-           let stops = parseStopsArray(stopsArg.expression) {
-            return AnyShapeStyle(AngularGradient(stops: stops, center: center, angle: angle))
+        if let gradient = parseAnyGradientArgument(functionCall) {
+            return AnyShapeStyle(.conicGradient(gradient, center: center, angle: angle))
         }
 
         return nil
@@ -392,48 +389,28 @@ extension AnyShapeStyle: SyntaxConvertible {
             endRadiusFraction = 0.5
         }
 
-        if let colorsArg = functionCall.argument(named: "colors"),
-           let colors = parseColorArray(colorsArg.expression) {
-            return AnyShapeStyle(EllipticalGradient(colors: colors, center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction))
+        if let gradient = parseGradientArgument(functionCall) {
+            return AnyShapeStyle(EllipticalGradient(gradient: gradient, center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction))
         }
 
-        if let stopsArg = functionCall.argument(named: "stops"),
-           let stops = parseStopsArray(stopsArg.expression) {
-            return AnyShapeStyle(EllipticalGradient(stops: stops, center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction))
+        if let gradient = parseAnyGradientArgument(functionCall) {
+            return AnyShapeStyle(.ellipticalGradient(gradient, center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction))
         }
 
         return nil
     }
 
-    // MARK: - Array Parsing Helpers
+    // MARK: - Colors of a Gradient
 
-    private static func parseColorArray(_ syntax: ModifierExpr) -> [Color]? {
-        guard case .array(let elements) = syntax else {
-            return nil
-        }
-
-        var colors: [Color] = []
-        for element in elements {
-            guard let color = Color(syntax: element) else {
-                return nil
-            }
-            colors.append(color)
-        }
-        return colors
+    /// Reads `Gradient(...)`, `colors: [...]` or `stops: [...]`.
+    private static func parseGradientArgument(_ functionCall: ModifierCall) -> Gradient? {
+        functionCall.unlabeledArgument(at: 0).flatMap { Gradient(syntax: $0.expression) }
+            ?? functionCall.argument(named: "colors").flatMap { [Color](syntax: $0.expression) }.map(Gradient.init(colors:))
+            ?? functionCall.argument(named: "stops").flatMap { [Gradient.Stop](syntax: $0.expression) }.map(Gradient.init(stops:))
     }
 
-    private static func parseStopsArray(_ syntax: ModifierExpr) -> [Gradient.Stop]? {
-        guard case .array(let elements) = syntax else {
-            return nil
-        }
-
-        var stops: [Gradient.Stop] = []
-        for element in elements {
-            guard let stop = Gradient.Stop(syntax: element) else {
-                return nil
-            }
-            stops.append(stop)
-        }
-        return stops
+    /// Reads a gradient that a color makes, such as `.red.gradient`.
+    private static func parseAnyGradientArgument(_ functionCall: ModifierCall) -> AnyGradient? {
+        functionCall.unlabeledArgument(at: 0).flatMap { AnyGradient(syntax: $0.expression) }
     }
 }
