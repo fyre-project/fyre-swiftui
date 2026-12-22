@@ -52,6 +52,21 @@ struct ShapeTests {
         }
     }
 
+    @Test func containerRelativeShape() async throws {
+        try await expectMatch("""
+        <ZStack style="containerShape(.rect(cornerRadius: 20, style: .continuous))">
+            <ContainerRelativeShape style="fill(.blue)" />
+            <ContainerRelativeShape style="strokeBorder(.red, lineWidth: 4).padding(8)" />
+        </ZStack>
+        """, size: size) {
+            ZStack {
+                ContainerRelativeShape().fill(.blue)
+                ContainerRelativeShape().strokeBorder(.red, lineWidth: 4).padding(8)
+            }
+            .containerShape(.rect(cornerRadius: 20, style: .continuous))
+        }
+    }
+
     @Test func fillStrokeAndTrim() async throws {
         try await expectMatch(
             #"<Circle style="trim(from: 0, to: 0.72).stroke(.blue, lineWidth: 8).padding(10)" />"#,

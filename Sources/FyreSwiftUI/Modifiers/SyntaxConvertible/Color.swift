@@ -65,18 +65,8 @@ extension Color: SyntaxConvertible {
                 guard fraction == nil, let parsed = Double(finiteSyntax: arg.expression) else { return nil }
                 fraction = parsed
             case "in":
-                guard colorSpace == nil,
-                      let spaceName = arg.expression.memberName(allowingBases: ["Gradient.ColorSpace", "ColorSpace"]) else {
-                    return nil
-                }
-                switch spaceName {
-                case "perceptual":
-                    colorSpace = .perceptual
-                case "device":
-                    colorSpace = .device
-                default:
-                    return nil
-                }
+                guard colorSpace == nil, let parsed = Gradient.ColorSpace(syntax: arg.expression) else { return nil }
+                colorSpace = parsed
             default:
                 return nil
             }

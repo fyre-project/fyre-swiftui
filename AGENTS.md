@@ -9,7 +9,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | Target / Folder | Role |
 | --- | --- |
 | `Sources/FyreBridge` | Actor-agnostic protocol and value layer (`FyreEngineHost`, `FyreHostDelegate`, `RenderCommit`, `RenderOp`, `FyreSubtreeNode`, `FyreInputEvent`, `FyreControlState`, `FyreClientProfile`, `LocalVMLParser`, `LocalVSSEngine`, `GeometrySnapshot`, `LocalVMLMockHost`, `ProgrammaticMockHost`). Uses `Sendable` value types and `Synchronization.Mutex` with no `@MainActor` coupling. |
-| `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, 140 `SyntaxConvertible` converters, 431 hand-maintained SwiftUI modifiers, and built-in SwiftUI views. |
+| `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, 143 `SyntaxConvertible` converters, 432 hand-maintained SwiftUI modifiers, and built-in SwiftUI views. |
 | `Sources/FyreLocation`, `FyreMotion`, `FyreNotifications` | Opt-in capability bridges isolated from core targets so unused privacy-sensitive Apple frameworks are never linked. |
 | `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
@@ -177,7 +177,7 @@ Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in
 
 ## Hand-Maintained Modifiers & `ModifierSyntaxParser`
 
-`FyreSwiftUI` ships **431 hand-maintained modifiers** parsed by a zero-dependency lexer/parser (`ModifierSyntax.swift` + `ModifierSyntaxParser.swift`). There is no `SwiftSyntax` dependency and no code-generation step.
+`FyreSwiftUI` ships **432 hand-maintained modifiers** parsed by a zero-dependency lexer/parser (`ModifierSyntax.swift` + `ModifierSyntaxParser.swift`). There is no `SwiftSyntax` dependency and no code-generation step.
 
 ### Modifier Protocols
 
@@ -222,7 +222,7 @@ public protocol RuntimeShapeModifier {
 
 ### Context-Specific Modifiers
 
-Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `AsyncImage`, and the 6 `Shape` primitives `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Ellipse`, `UnevenRoundedRectangle`) handle their own `style` chain so context-specific modifiers run before generic `ViewModifier`s:
+Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `AsyncImage`, and the 7 `Shape` primitives `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Ellipse`, `UnevenRoundedRectangle`, `ContainerRelativeShape`) handle their own `style` chain so context-specific modifiers run before generic `ViewModifier`s:
 
 ```xml
 <!-- Text modifiers first, then generic View modifiers -->

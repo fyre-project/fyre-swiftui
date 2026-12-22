@@ -16,6 +16,7 @@ import SwiftUI
 /// - `Capsule`
 /// - `Ellipse`
 /// - `UnevenRoundedRectangle`
+/// - `ContainerRelativeShape`: the shape that `containerShape` gives to a view around it. It has no attributes.
 struct ShapeView: View {
     let node: FyreNode
 
@@ -45,6 +46,8 @@ struct ShapeView: View {
             render(SwiftUI.Ellipse())
         case "UnevenRoundedRectangle":
             render(SwiftUI.UnevenRoundedRectangle(fyreNode: node, session: activeSession))
+        case "ContainerRelativeShape":
+            render(SwiftUI.ContainerRelativeShape())
         default:
             render(SwiftUI.Rectangle())
         }
