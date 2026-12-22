@@ -333,6 +333,46 @@ struct Phase2ImageLoaderTests {
         #expect(loader.cachedEntryCount == 0)
     }
 
+    @Test("An image in a data address needs no fetcher and has the limits of any other image")
+    func imageInDataAddress() async throws {
+        func address(of png: Data) throws -> URL {
+            try #require(URL(string: "data:image/png;base64,\(png.base64EncodedString())"))
+        }
+        let png = try MediaTestFixtures.makePNGData(width: 32, height: 16)
+        let fetcher = StubImageFetcher()
+        let loader = FyreImageLoader(
+            fetcher: fetcher,
+            configuration: FyreImageLoaderConfiguration(
+                maxEntries: 8,
+                maxMemoryBytes: 1024 * 1024,
+                maxDownloadBytes: png.count,
+                maxPixelDimension: 16
+            )
+        )
+
+        let url = try address(of: png)
+        let image = try await loader.loadImage(from: url)
+        #expect(image.pixelWidth == 16)
+        #expect(image.pixelHeight == 8)
+        #expect(fetcher.totalFetchCount == 0)
+        #expect(loader.cachedImage(for: url) != nil)
+        #expect(loader.cachedByteCount == image.byteCost + url.absoluteString.utf8.count)
+
+        let tooManyBytes = try address(of: png + [0])
+        await #expect(throws: FyreImageLoadError.responseTooLarge(limitBytes: png.count)) {
+            _ = try await loader.loadImage(from: tooManyBytes)
+        }
+        let tooManyPixels = try address(of: MediaTestFixtures.makePNGData(width: 4097, height: 1))
+        await #expect(throws: FyreImageLoadError.decodeFailed) {
+            _ = try await FyreImageLoader(fetcher: fetcher).loadImage(from: tooManyPixels)
+        }
+        let page = try #require(URL(string: "data:text/html;base64,PGI+"))
+        await #expect(throws: FyreImageLoadError.unsupportedScheme("data")) {
+            _ = try await loader.loadImage(from: page)
+        }
+        #expect(loader.cachedEntryCount == 1)
+    }
+
     @Test("Custom-configured FyreDefaultImageFetcher and FyreDefaultFontFetcher deallocate cleanly with zero URLSession delegate retain cycle")
     @MainActor
     func customFetchersDeallocateWithoutRetainCycle() async {
@@ -451,6 +491,41 @@ struct Phase2ImageLoaderTests {
                 SwiftUI.Text("Fallback")
             }
         }
+
+        await engine.shutdown()
+    }
+
+    @Test("A data address that shows no image leads to the failure view and one short diagnostic", arguments: [
+        "data:text/html;base64,PGI+",
+        "data:image/png,hello",
+        "data:image/png;base64,bm90IGFuIGltYWdl",
+        "data:image/png;base64,\(Data(count: 4096).base64EncodedString())",
+    ])
+    @MainActor
+    func unusableDataAddress(address: String) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: """
+        <AsyncImage src="\(address)"><Text template="phase.failure">Fallback</Text></AsyncImage>
+        """)
+        let configuration = FyreImageLoaderConfiguration(
+            maxEntries: 8,
+            maxMemoryBytes: 1024 * 1024,
+            maxDownloadBytes: 1024,
+            maxPixelDimension: 1024
+        )
+        let engine = FyreEngine(host: host, imageLoader: FyreImageLoader(configuration: configuration))
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 240))
+        #expect(await waitUntil { !session.debugDiagnostics.isEmpty })
+        #expect(session.debugDiagnostics.map(\.code) == ["FYRE-ATTR-001"])
+        #expect(session.debugDiagnostics.allSatisfy { $0.message.count < 500 })
+        window.close()
+
+        // A diagnostic would lie on top of the page.
+        session.clearDiagnostics()
+        await expectMatch(FyreView(session: session)) { SwiftUI.Text("Fallback") }
+        #expect(session.debugDiagnostics.isEmpty)
 
         await engine.shutdown()
     }

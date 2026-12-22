@@ -9,7 +9,8 @@ import FyreBridge
 /// Displays an image asynchronously loaded from a URL with context-specific `Image` modifiers.
 ///
 /// ## Attributes
-/// * `url` / `src` - Image URL to load (absolute or relative to the active tab URL).
+/// * `url` / `src` - Image URL to load (absolute or relative to the active tab URL), or the image itself
+///   as `data:image/png;base64,...`.
 /// * `scale` - Display scale (defaults to `1.0`).
 /// * `image` - When used inside a `phase.success` template, renders the loaded `Image`.
 /// * `error` - When used inside a `phase.failure` template, renders the error message.
@@ -196,6 +197,26 @@ struct AsyncImage: View {
         }
     }
 
+    private func reportUnusableURL(_ address: String, reason: String) {
+        FyreDiagnostics.emit(
+            severity: .warning,
+            category: .attribute,
+            code: "FYRE-ATTR-001",
+            message: "Cannot show image URL \"\(address.prefix(200))\" on <AsyncImage> — rendering failure fallback. \(reason)",
+            hint: "Provide a valid http or https URL, or an image as data:image/png;base64,..., in 'url' or 'src'.",
+            node: node,
+            session: activeSession,
+            dedupeKey: "asyncimage-url:\(node.id):\(address.hashValue)",
+            deferSessionRecord: true
+        )
+    }
+
+    /// A `data:` address holds the image itself, so a failure is a mistake in the page and not in the network.
+    private func reportUnusableDataURL(_ url: URL?, error: any Error) {
+        guard let url, url.isDataURL else { return }
+        reportUnusableURL(url.absoluteString, reason: error.localizedDescription)
+    }
+
     @ViewBuilder
     private func asyncImageContent(
         resolvedURL: ResolvedURL,
@@ -205,17 +226,7 @@ struct AsyncImage: View {
     ) -> some View {
         switch resolvedURL {
         case let .invalid(raw):
-            let _ = FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
-                message: "Invalid or disallowed image URL \"\(raw)\" on <AsyncImage> (allowed schemes: http, https) — rendering failure fallback.",
-                hint: "Provide a valid http or https URL in 'url' or 'src'.",
-                node: node,
-                session: activeSession,
-                dedupeKey: "asyncimage-url:\(node.id):\(raw)",
-                deferSessionRecord: true
-            )
+            let _ = reportUnusableURL(raw, reason: "The URL is invalid or disallowed.")
             let error = URLError(.badURL)
             SwiftUI.Group {
                 if !templates.failure.isEmpty {
@@ -262,6 +273,7 @@ struct AsyncImage: View {
                             }
                         }
                     case let .failure(error):
+                        let _ = reportUnusableDataURL(targetURL, error: error)
                         if !templates.failure.isEmpty {
                             ForEach(FyreNode.disambiguatedChildren(templates.failure)) { item in
                                 NodeView(node: item.node)

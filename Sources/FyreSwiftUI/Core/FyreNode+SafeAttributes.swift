@@ -334,8 +334,8 @@ extension FyreNode {
     /// Allowed URL schemes for `<ShareLink>` and `fyre.share` URL items (`http`, `https`).
     public nonisolated static let shareLinkAllowedURLSchemes: Set<String> = ["http", "https"]
 
-    /// Allowed URL schemes for remote images such as `<AsyncImage>` (`http`, `https`).
-    public nonisolated static let remoteImageAllowedURLSchemes: Set<String> = ["http", "https"]
+    /// Allowed URL schemes for images such as `<AsyncImage>` (`http`, `https`, and `data` for an image in its address).
+    public nonisolated static let remoteImageAllowedURLSchemes: Set<String> = ["http", "https", "data"]
 
     /// Canonical font filename extension allowlist (`ttf`, `otf`, `woff2`, `ttc`).
     public nonisolated static let allowedFontExtensions: Set<String> = ["ttf", "otf", "woff2", "ttc"]
@@ -603,10 +603,10 @@ extension FyreNode {
 
     /// Parses and validates a raw URL string against `allowedSchemes` without emitting diagnostics.
     ///
-    /// Rejects dangerous schemes (`file:`, `javascript:`, `vbscript:`, `intent:`, `content:`, `data:`),
-    /// control bytes (`\r`, `\n`, `\0`, `%00`, `%0d`, `%0a`), malformed `:javascript:`, protocol-relative
-    /// `//`, path traversal (`..`, `%2e%2e`), schemeless URLs, `http`/`https` URLs with empty hosts,
-    /// and `mailto`/`tel`/`sms` URLs with empty payloads.
+    /// Rejects dangerous schemes (`file:`, `javascript:`, `vbscript:`, `intent:`, `content:`), `data:`
+    /// addresses of anything but an image, control bytes (`\r`, `\n`, `\0`, `%00`, `%0d`, `%0a`),
+    /// malformed `:javascript:`, protocol-relative `//`, path traversal (`..`, `%2e%2e`), schemeless URLs,
+    /// `http`/`https` URLs with empty hosts, and `mailto`/`tel`/`sms` URLs with empty payloads.
     public nonisolated static func sanitizedURL(
         from raw: String,
         relativeTo baseURL: URL? = nil,
@@ -616,6 +616,10 @@ extension FyreNode {
         let trimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: " "))
         guard !trimmed.isEmpty else { return nil }
         guard !trimmed.hasPrefix(":"), !trimmed.hasPrefix("//") else { return nil }
+
+        if extractExplicitScheme(from: trimmed) == "data" {
+            return allowedSchemes.contains("data") ? sanitizedURL(from: trimmed, context: .image) : nil
+        }
 
         let candidate: URL?
         if let baseURL,
@@ -730,7 +734,7 @@ extension FyreNode {
         safeURL(for: name, relativeTo: baseURL, allowedSchemes: Self.shareLinkAllowedURLSchemes, session: session)
     }
 
-    /// Parses an `<AsyncImage>` URL attribute using ``remoteImageAllowedURLSchemes`` (`http`, `https`).
+    /// Parses an `<AsyncImage>` URL attribute using ``remoteImageAllowedURLSchemes`` (`http`, `https`, `data`).
     public func safeImageURL(
         for name: String,
         relativeTo baseURL: URL? = nil,
