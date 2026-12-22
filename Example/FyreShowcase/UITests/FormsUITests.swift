@@ -7,27 +7,26 @@ final class FormsUITests: ShowcaseUITestCase {
         expect(field, \.text, "Fyre SwiftUI")
 
         focusAtEnd(field)
-        field.typeText(" 2030")
+        type(" 2030", into: field)
         expectField(field, and: "Display Name", toShow: "Fyre SwiftUI 2030", in: app)
 
-        // One Backspace only: of two in a row, the second is sometimes lost.
         focusAtEnd(field)
-        field.typeText(XCUIKeyboardKey.delete.rawValue)
-        expectField(field, and: "Display Name", toShow: "Fyre SwiftUI 203", in: app)
+        type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2), into: field)
+        expectField(field, and: "Display Name", toShow: "Fyre SwiftUI 20", in: app)
 
-        // Eleven steps to the left of the end is just after "Fyre ".
+        // Ten steps to the left of the end is just after "Fyre ".
         focusAtEnd(field)
-        for _ in 1...11 {
+        for _ in 1...10 {
             field.typeKey(.leftArrow, modifierFlags: [])
         }
-        field.typeText("7")
-        expectField(field, and: "Display Name", toShow: "Fyre 7SwiftUI 203", in: app)
+        type("77", into: field)
+        expectField(field, and: "Display Name", toShow: "Fyre 77SwiftUI 20", in: app)
 
         focusAtEnd(field)
         expect(field, \.hasKeyboardFocus, true)
         field.typeText("\n")
         expect(field, \.hasKeyboardFocus, false)
-        expectField(field, and: "Display Name", toShow: "Fyre 7SwiftUI 203", in: app)
+        expectField(field, and: "Display Name", toShow: "Fyre 77SwiftUI 20", in: app)
     }
 
     func testTypingInTheSecureField() {
@@ -36,7 +35,7 @@ final class FormsUITests: ShowcaseUITestCase {
         expectToExist(field)
 
         field.tap()
-        field.typeText("abc123")
+        type("abc123", into: field)
         expect(field, \.text, String(repeating: "•", count: 6))
         scroll(.down, to: value(nextTo: "Passphrase", in: app), in: app)
         expect(value(nextTo: "Passphrase", in: app), \.label, "6 chars")
@@ -68,6 +67,17 @@ final class FormsUITests: ShowcaseUITestCase {
             expect(stepper, \.label, "Batch Size: \(batchSize)")
             scroll(.down, to: value(nextTo: "Batch Size", in: app), in: app)
             expect(value(nextTo: "Batch Size", in: app), \.label, batchSize)
+        }
+    }
+
+    /// Types one key and waits for the field to change before the next. Of keys that follow each
+    /// other at once, one is sometimes lost.
+    private func type(_ keys: String, into field: XCUIElement) {
+        for key in keys {
+            let before = field.text ?? ""
+            field.typeText(String(key))
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: field)
+            wait(for: [changed], timeout: timeout)
         }
     }
 
