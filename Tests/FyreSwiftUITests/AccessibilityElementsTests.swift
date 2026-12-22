@@ -9,6 +9,178 @@ import FyreTestSupport
 @MainActor
 @Suite("Accessibility elements", .oneAtATime)
 struct AccessibilityElementsTests {
+    // MARK: Roles and states
+
+    @Test("aria-checked is the state of a toggle", arguments: ["checkbox", "radio", "switch"], ["true", "false", "mixed"])
+    func checked(role: String, state: String) async throws {
+        let page = try await Page("""
+        <HStack role="\(role)" aria-checked="\(state)"><Image systemName="star" /><Text>Wifi</Text></HStack>
+        """)
+        let sources = Binding.constant([state != "false", state == "true"])
+        let toggle = SwiftUI.Toggle("Wifi", sources: sources, isOn: \.self)
+        if role == "switch" {
+            // A real switch on a Mac is an AppKit view next to its label. This makes one element of both.
+            await page.expect(toggle.toggleStyle(.button))
+        } else {
+            await page.expect(toggle.toggleStyle(.checkbox))
+        }
+        await page.close()
+    }
+
+    @Test("VoiceOver presses the button inside a checkbox, and clicks where the page listens for taps")
+    func pressCheckbox() async throws {
+        let page = try await Page("""
+        <VStack>
+            <HStack role="checkbox"><Button><Text>Wifi</Text></Button></HStack>
+            <HStack role="checkbox" style="onTapGesture(perform: flip)"><Text>Music</Text></HStack>
+        </VStack>
+        """)
+        #expect(await waitUntil { page.elements.count == 2 })
+        // An element that says no gets a click in its middle.
+        #expect(page.elements.map { $0.press() } == [true, false])
+        await page.close()
+    }
+
+    @Test("An element with one of these roles is one element with the text inside as its label", arguments: [
+        ("button", .isButton), ("menuitem", .isButton), ("tab", .isButton), ("link", .isLink), ("img", .isImage),
+    ] as [(String, AccessibilityTraits)])
+    func oneElement(role: String, trait: AccessibilityTraits) async throws {
+        let page = try await Page("""
+        <VStack>
+            <HStack role="\(role)"><Image systemName="star" /><Text>One</Text><Text>Two</Text></HStack>
+            <HStack role="\(role)" aria-label="Three" aria-disabled="true"><Text>Four</Text></HStack>
+        </VStack>
+        """)
+        await page.expect(SwiftUI.VStack {
+            SwiftUI.HStack { SwiftUI.Image(systemName: "star"); SwiftUI.Text("One"); SwiftUI.Text("Two") }
+                .accessibilityElement(children: .combine).accessibilityAddTraits(trait)
+            SwiftUI.Text("Four")
+                .accessibilityElement(children: .combine).accessibilityAddTraits(trait)
+                .accessibilityLabel("Three").disabled(true)
+        })
+        #expect(page.elements.map(\.label) == ["One, Two", "Three"])
+        await page.close()
+    }
+
+    @Test("aria-disabled disables an element and everything inside it")
+    func disabled() async throws {
+        let page = try await Page("""
+        <VStack aria-disabled="true"><Text>Text</Text><Button><Text>Button</Text></Button><Toggle isOn="true">Toggle</Toggle></VStack>
+        """)
+        await page.expect(SwiftUI.VStack {
+            SwiftUI.Text("Text")
+            SwiftUI.Button("Button") {}
+            SwiftUI.Toggle("Toggle", isOn: .constant(true))
+        }.disabled(true))
+        await page.close()
+    }
+
+    @Test("A landmark keeps its children apart", arguments: [
+        "banner", "complementary", "contentinfo", "form", "group", "list", "listitem", "main", "navigation", "region",
+        "search", "tabpanel", "toolbar",
+    ])
+    func landmark(role: String) async throws {
+        let page = try await Page("""
+        <VStack role="\(role)" aria-label="Shop"><Text>One</Text><Button><Text>Two</Text></Button></VStack>
+        """)
+        await page.expect(SwiftUI.VStack { SwiftUI.Text("One"); SwiftUI.Button("Two") {} }
+            .accessibilityElement(children: .contain).accessibilityLabel("Shop"))
+        await page.close()
+    }
+
+    @Test("These roles change nothing about the element or what it holds", arguments: [
+        "alert", "status", "textbox", "none", "presentation",
+    ])
+    func rolesWithoutTrait(role: String) async throws {
+        let page = try await Page("""
+        <VStack role="\(role)"><Image systemName="star" /><Button><Text>Undo</Text></Button><TextField value="Ada" /></VStack>
+        """)
+        await page.expect(SwiftUI.VStack {
+            SwiftUI.Image(systemName: "star")
+            SwiftUI.Button("Undo") {}
+            SwiftUI.TextField("", text: .constant("Ada"))
+        })
+        await page.close()
+    }
+
+    @Test("An image without a role is hidden", arguments: ["none", "presentation"])
+    func decorativeImage(role: String) async throws {
+        let page = try await Page("""
+        <HStack><Image systemName="star" role="\(role)" /><Text>Wifi</Text></HStack>
+        """)
+        await page.expect(SwiftUI.Text("Wifi"))
+        await page.close()
+    }
+
+    @Test("The role of a button is that of SwiftUI", arguments: ["destructive", "cancel", "link", "none"])
+    func buttonRole(role: String) async throws {
+        let page = try await Page("<Button role='\(role)'><Text>Delete</Text></Button>")
+        await page.expect(SwiftUI.Button("Delete") {})
+        await page.close()
+    }
+
+    @Test("A control keeps its own state when its role is written out")
+    func controlWithRole() async throws {
+        let page = try await Page("""
+        <VStack><Toggle role="checkbox" isOn="true">Wifi</Toggle><Slider role="slider" value="0.5" /></VStack>
+        """)
+        await page.expect(SwiftUI.VStack {
+            SwiftUI.Toggle("Wifi", isOn: .constant(true))
+            SwiftUI.Slider(value: .constant(0.5))
+        })
+        await page.close()
+    }
+
+    @Test("A range is a percentage in the format of the user", arguments: [
+        ("en", "3", "1", "5", "50%"), ("fr", "3", "1", "5", "50\u{A0}%"), ("tr", "45", "0", "100", "%45"),
+        ("en", "150", "0", "100", "100%"), ("en", "-1e300", "0", "100", "0%"), ("en", "nan", "0", "100", "nan"),
+        ("en", "7", "", "", "7"),
+    ])
+    func percentage(locale: String, now: String, min: String, max: String, expected: String) async throws {
+        let page = try await Page("""
+        <Text aria-valuenow="\(now)" aria-valuemin="\(min)" aria-valuemax="\(max)">Volume</Text>
+        """, in: { $0.environment(\.locale, Locale(identifier: locale)) })
+        #expect(await waitUntil { page.elements.first?.value != nil })
+        #expect(page.elements.map(\.value) == [expected])
+        await page.close()
+    }
+
+    @Test("A slider and a progress bar are one element with their value", arguments: ["slider", "progressbar"])
+    func range(role: String) async throws {
+        let page = try await Page("""
+        <HStack role="\(role)" aria-valuenow="3" aria-valuemin="1" aria-valuemax="5"><Text>Sent</Text><Text>files</Text></HStack>
+        """)
+        let row = SwiftUI.HStack { SwiftUI.Text("Sent"); SwiftUI.Text("files") }
+        if role == "progressbar" {
+            await page.expect(SwiftUI.ProgressView(value: 0.5) { row }.accessibilityElement(children: .combine)
+                .accessibilityLabel("Sent, files").accessibilityValue("50%"))
+        } else {
+            await page.expect(row.accessibilityElement(children: .combine).accessibilityValue("50%"))
+        }
+        await page.close()
+    }
+
+    @Test("aria-expanded is said in the language of the user", arguments: [
+        ("en", "true", "Expanded"), ("fr", "false", "Réduit"), ("pt-BR", "false", "Recolhido"), ("de", "true", "Ausgeklappt"),
+    ])
+    func expanded(locale: String, state: String, expected: String) async throws {
+        let page = try await Page("""
+        <HStack role="button" aria-expanded="\(state)"><Text>More</Text></HStack>
+        """, in: { $0.environment(\.locale, Locale(identifier: locale)) })
+        #expect(await waitUntil { page.elements.first?.value != nil })
+        #expect(page.elements.map(\.value) == [expected])
+        await page.close()
+    }
+
+    @Test("aria-expanded leaves the text in a field alone")
+    func expandedField() async throws {
+        let page = try await Page("""
+        <VStack aria-expanded="true"><TextField value="Ada" aria-expanded="true" /></VStack>
+        """)
+        await page.expect(SwiftUI.TextField("", text: .constant("Ada")))
+        await page.close()
+    }
+
     // MARK: Elements that SwiftUI does not show as a view
 
     @Test("A toolbar item has its label and its position")
@@ -36,7 +208,7 @@ struct AccessibilityElementsTests {
     func toolbarItemGroup() async throws {
         let page = try await Page("""
         <Text style="toolbar(content: actions)">Body
-            <ToolbarItemGroup template="actions" id="item" aria-label="Format" disabled="true">
+            <ToolbarItemGroup template="actions" id="item" aria-label="Format" aria-disabled="true">
                 <Button><Text>Bold</Text></Button><Button><Text>Italic</Text></Button>
             </ToolbarItemGroup>
         </Text>
@@ -95,7 +267,7 @@ struct AccessibilityElementsTests {
         let page = try await Page("""
         <Table selection="">
             <TableColumn title="Name" /><TableColumn title="City" />
-            <TableRow id="row" aria-label="Ada from London" disabled="true">
+            <TableRow id="row" aria-label="Ada from London" aria-disabled="true">
                 <Text>Ada</Text><Text>London</Text>
             </TableRow>
             <TableRow aria-hidden="true"><Text>Bob</Text><Text>Paris</Text></TableRow>
