@@ -14,6 +14,8 @@ struct FyreScrollContainer: ViewModifier {
     @State private var lastCommandID: UInt64 = 0
     /// Repeats the last scroll. The next command stops it.
     @State private var repetition: Task<Void, Never>?
+    /// Scrolls to the exact place after an animation. A lazy stack only guesses how high the rows on the way are.
+    @State private var correction: (() -> Void)?
     #if os(macOS)
     @State private var tableScroll = FyreTableScroll()
     #endif
@@ -30,11 +32,22 @@ struct FyreScrollContainer: ViewModifier {
                 .onScrollGeometryChange(for: FyreScrollMetrics.self, of: FyreScrollMetrics.init) { _, metrics in
                     report(metrics)
                 }
+                .onScrollGeometryChange(for: Double.self) { $0.contentInsets.top } action: { _, inset in
+                    node.topInset = inset
+                }
+                .onScrollPhaseChange { oldPhase, newPhase in
+                    guard newPhase != .animating else { return }
+                    if oldPhase == .animating, newPhase == .idle { correction?() }
+                    correction = nil
+                }
                 .onAppear { carryOutCommands(with: proxy) }
                 .onChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
                 #if os(macOS)
                 .environment(\.fyreTableScroll, tableScroll)
-                .onChange(of: tableScroll.metrics) { _, metrics in metrics.map(report) }
+                .onChange(of: tableScroll.metrics) { _, metrics in
+                    node.topInset = tableScroll.topInset
+                    metrics.map(report)
+                }
                 #endif
         }
     }
@@ -57,6 +70,7 @@ struct FyreScrollContainer: ViewModifier {
         for command in liveSession.takeScrollCommands(for: node) where command.id > lastCommandID {
             lastCommandID = command.id
             repetition?.cancel()
+            correction = nil
             let animation: Animation? = command.animated ? .default : nil
             switch command.target {
             case let .offset(_, x, y):
@@ -93,6 +107,7 @@ struct FyreScrollContainer: ViewModifier {
             }
         }
         scroll()
+        if animation != nil { correction = scroll }
         // Once the row has been built, its height and what is inside it are known.
         repetition = Task {
             for _ in 0..<2 {
@@ -154,6 +169,27 @@ extension FyreNode {
             }
         }
         return containers
+    }
+
+    /// The first row of this list, table or form that no bar covers. Headers do not count, because they can stay on
+    /// screen while their rows scroll.
+    var firstRowOnScreen: FyreNode? {
+        guard let top = lastReportedFrame.map({ $0.y + topInset }) else { return nil }
+        func isOnScreen(_ node: FyreNode) -> Bool {
+            guard node.lastReportedIsRendered, let frame = node.lastReportedFrame else { return false }
+            return frame.y + frame.height > top + 1
+        }
+        var stack = Array(children.reversed())
+        while let node = stack.popLast() {
+            if node.templateName == "header" || node.templateName == "footer" { continue }
+            if isOnScreen(node) || (node.tagName == "TableRow" && node.children.contains(where: isOnScreen)) {
+                return node
+            }
+            if !NodeView.isOneView(node) {
+                stack.append(contentsOf: node.children.reversed())
+            }
+        }
+        return nil
     }
 
     /// The elements from `ancestor` down to this one, without `ancestor`.

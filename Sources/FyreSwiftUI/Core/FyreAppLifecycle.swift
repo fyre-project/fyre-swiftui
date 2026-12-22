@@ -650,10 +650,13 @@ extension View {
 public struct FyreSavedScrollOffset: Codable, Sendable, Equatable, Hashable {
     public var x: Double
     public var y: Double
+    /// The first row on screen, for a list, table or form. SwiftUI cannot scroll all of them to a position.
+    public var row: String?
 
-    public init(x: Double, y: Double) {
+    public init(x: Double, y: Double, row: String? = nil) {
         self.x = x.isFinite ? max(0, x) : 0
         self.y = y.isFinite ? max(0, y) : 0
+        self.row = row
     }
 
     #if canImport(CoreGraphics)
@@ -669,6 +672,7 @@ public struct FyreSavedScrollOffset: Codable, Sendable, Equatable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case x
         case y
+        case row
     }
 
     public init(from decoder: any Decoder) throws {
@@ -685,6 +689,7 @@ public struct FyreSavedScrollOffset: Codable, Sendable, Equatable, Hashable {
         }
         self.x = max(0, decodedX)
         self.y = max(0, decodedY)
+        self.row = try container.decodeIfPresent(String.self, forKey: .row)
     }
 }
 
@@ -835,12 +840,16 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
         if let root = session.store.root {
             var stack: [FyreNode] = [root]
             while let node = stack.popLast(), offsets.count < Self.maxCapturedScrollContainers {
-                if node.kind == .element && node.tagName == "ScrollView",
+                if node.isScrollContainer,
                    let metrics = session.geometry.scrollPosition(for: node.id),
                    metrics.offsetX > 0 || metrics.offsetY > 0
                 {
-                    let key = scrollContainerKey(for: node)
-                    offsets[key] = FyreSavedScrollOffset(x: metrics.offsetX, y: metrics.offsetY)
+                    let row = node.tagName == "ScrollView" ? nil : node.firstRowOnScreen
+                    offsets[elementKey(for: node)] = FyreSavedScrollOffset(
+                        x: metrics.offsetX,
+                        y: metrics.offsetY,
+                        row: row.map(elementKey)
+                    )
                 }
                 if !node.children.isEmpty {
                     for child in node.children.reversed() {
@@ -867,7 +876,7 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
     }
 
     @MainActor
-    static func scrollContainerKey(for node: FyreNode) -> String {
+    static func elementKey(for node: FyreNode) -> String {
         if let explicitID = node.explicitID, !explicitID.isEmpty {
             return "id:\(explicitID)"
         }
@@ -956,17 +965,16 @@ public final class FyreSessionStateRestorer {
         return restored
     }
 
-    /// Applies any pending restored scroll offsets once matching `<ScrollView>` nodes are mounted.
+    /// Applies any pending restored scroll offsets once the matching elements have arrived.
     public func applyPendingScrollOffsetsIfPossible(to session: FyreTabSession) {
         guard !pendingScrollOffsets.isEmpty, let root = session.store.root else { return }
 
         var matchedKeys: [String] = []
         var stack: [FyreNode] = [root]
         while let node = stack.popLast() {
-            if node.kind == .element && node.tagName == "ScrollView" {
-                let key = FyreRestorableSessionState.scrollContainerKey(for: node)
-                if let saved = pendingScrollOffsets[key] {
-                    session.scrollTo(containerNodeID: node.id, x: saved.x, y: saved.y, animated: false)
+            if node.isScrollContainer {
+                let key = FyreRestorableSessionState.elementKey(for: node)
+                if let saved = pendingScrollOffsets[key], restore(saved, of: node, in: session) {
                     matchedKeys.append(key)
                 }
             }
@@ -980,6 +988,23 @@ public final class FyreSessionStateRestorer {
         for key in matchedKeys {
             pendingScrollOffsets.removeValue(forKey: key)
         }
+    }
+
+    /// Returns `false` if the row has not arrived yet.
+    private func restore(_ saved: FyreSavedScrollOffset, of container: FyreNode, in session: FyreTabSession) -> Bool {
+        guard let rowKey = saved.row else {
+            session.scrollTo(containerNodeID: container.id, x: saved.x, y: saved.y, animated: false)
+            return true
+        }
+        var stack = container.children
+        while let node = stack.popLast() {
+            if FyreRestorableSessionState.elementKey(for: node) == rowKey {
+                session.scroll(container, toRow: node)
+                return true
+            }
+            stack.append(contentsOf: node.children)
+        }
+        return false
     }
 
     /// Extracts a restorable URL from an incoming `NSUserActivity` (from Handoff or Spotlight)
