@@ -23,3 +23,14 @@ extension SymbolVariableValueModeModifier: RuntimeViewModifier {
         }
     }
 }
+
+/// On an `<Image>` the result stays an image, so that `resizable()` can follow, as in SwiftUI.
+@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
+extension SymbolVariableValueModeModifier: RuntimeImageModifier {
+    public func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
+        switch self {
+        case .symbolVariableValueMode(let mode):
+            content.symbolVariableValueMode(mode)
+        }
+    }
+}

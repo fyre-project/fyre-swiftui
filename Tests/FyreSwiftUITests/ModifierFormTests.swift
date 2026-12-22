@@ -119,6 +119,36 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Lines and text controls", arguments: [
+        "lineHeight(.tight)", "lineHeight(AttributedString.LineHeight.loose)", "lineHeight(.multiple(factor: 1.5))",
+        "lineHeight(.exact(points: 20))", "lineHeight(.leading(increase: 4))", "lineHeight(nil)",
+        "textInputFormattingControlVisibility(.hidden, for: .all)",
+        "textInputFormattingControlVisibility(.visible, for: [.all, .default])",
+    ])
+    func lines(style: String) {
+        guard #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) else { return }
+        expectParses(style)
+    }
+
+    @Test("Lines and text controls, wrong", arguments: [
+        ("lineHeight(.huge)", "lineHeight"), ("lineHeight(.multiple(2))", "lineHeight"), ("lineHeight()", "lineHeight"),
+        ("textInputFormattingControlVisibility(.off, for: .all)", "visibility"),
+        ("textInputFormattingControlVisibility(.hidden, for: .lid)", "for"),
+        ("textInputFormattingControlVisibility(.hidden)", "for"),
+    ])
+    func wrongLines(style: String, argument: String) {
+        guard #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) else { return }
+        expectIssue(style, naming: argument)
+    }
+
+    @Test("The layout of a reality view")
+    func realityViewLayout() {
+        #if os(visionOS)
+        expectParses("realityViewLayoutBehavior(.fixedSize)")
+        expectIssue("realityViewLayoutBehavior(.wide)", naming: "layoutOption")
+        #endif
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)

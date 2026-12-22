@@ -295,7 +295,9 @@ extension FyreElementRegistry {
             registerViewModifier(SearchToolbarBehaviorModifier.self)
             registerViewModifier(SectionIndexLabelModifier.self)
             registerViewModifier(SymbolColorRenderingModeModifier.self)
+            registerImageModifier(SymbolColorRenderingModeModifier.self)
             registerViewModifier(SymbolVariableValueModeModifier.self)
+            registerImageModifier(SymbolVariableValueModeModifier.self)
             registerViewModifier(TabBarMinimizeBehaviorModifier.self)
             registerViewModifier(WritingDirectionModifier.self)
         }
@@ -412,6 +414,17 @@ extension FyreElementRegistry {
         #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
         registerViewModifier(OnKeyPressModifier.self)
         registerViewModifier(SearchScopesModifier.self)
+        #endif
+
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
+            registerViewModifier(LineHeightModifier.self)
+            registerViewModifier(TextInputFormattingControlVisibilityModifier.self)
+        }
+
+        #if os(visionOS)
+        if #available(visionOS 26.0, *) {
+            registerViewModifier(RealityViewLayoutBehaviorModifier.self)
+        }
         #endif
 
         #if os(iOS) || os(macOS)

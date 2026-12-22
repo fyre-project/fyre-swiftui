@@ -242,7 +242,7 @@ layerEffect                                   ios macos tvos visionos
 layoutDirectionBehavior                       ios macos tvos watchos visionos
 layoutPriority                                ios macos tvos watchos visionos
 layoutValue                                   ios macos tvos watchos visionos                 | takes code
-lineHeight                                    ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#74)
+lineHeight                                    ios:26 macos:26 tvos:26 watchos:26 visionos:26
 lineIntersection                              ios macos tvos watchos visionos
 lineLimit                                     ios macos tvos watchos visionos
 lineSpacing                                   ios macos tvos watchos visionos
@@ -383,7 +383,7 @@ privacySensitive                              ios macos tvos watchos visionos
 progressViewStyle                             ios macos tvos watchos visionos
 projectionEffect                              ios macos tvos watchos visionos
 realityViewCameraControls                     ios macos                                       | not done yet (#136)
-realityViewLayoutBehavior                     ios:26 macos:26 tvos:26 visionos:26             | not done yet (#74)
+realityViewLayoutBehavior                     ios:26 macos:26 tvos:26 visionos:26             | ios macos tvos: not done yet (#136)
 redacted                                      ios macos tvos watchos visionos
 refreshable                                   ios macos tvos watchos visionos
 renameAction                                  ios macos tvos watchos visionos
@@ -489,7 +489,7 @@ textFieldStyle                                ios macos tvos watchos visionos
 textInputAutocapitalization                   ios tvos watchos visionos
 textInputBorderShape                          ios:27 macos:27 tvos:27 watchos:27 visionos:27
 textInputCompletion                           macos
-textInputFormattingControlVisibility          ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#74)
+textInputFormattingControlVisibility          ios:26 macos:26 tvos:26 watchos:26 visionos:26
 textInputSuggestions                          macos
 textRenderer                                  ios macos tvos watchos visionos                 | takes code
 textScale                                     ios macos tvos watchos visionos
