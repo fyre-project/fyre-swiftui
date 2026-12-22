@@ -9,6 +9,7 @@ import FyreTestSupport
 /// Moves the mouse over a page, and over the same gesture written in SwiftUI.
 ///
 /// The app of the tests is never active. There, a gesture only gets a click with `allowsWindowActivationEvents`.
+/// SwiftUI misses a long press if its time is over before the busy Mac gets to it. So it must not be too short.
 @MainActor
 @Suite("Gestures", .oneAtATime)
 struct GestureTests {
@@ -16,10 +17,10 @@ struct GestureTests {
 
     @Test("A gesture inside another one calls back like in SwiftUI")
     func sequenced() async throws {
-        let style = "gesture(LongPressGesture(minimumDuration: 0.01).onEnded(pressed).sequenced(before: DragGesture().onEnded(rowMoved)))"
+        let style = "gesture(LongPressGesture(minimumDuration: 0.3).onEnded(pressed).sequenced(before: DragGesture().onEnded(rowMoved)))"
         var distance = 0.0
         let stock = await names { log in
-            LongPressGesture(minimumDuration: 0.01).onEnded { _ in log("pressed") }
+            LongPressGesture(minimumDuration: 0.3).onEnded { _ in log("pressed") }
                 .sequenced(before: DragGesture().onEnded {
                     distance = $0.translation.width
                     log("rowMoved")
@@ -41,11 +42,11 @@ struct GestureTests {
     func simultaneous() async throws {
         let style = """
         gesture(DragGesture().onChanged(moving).onEnded(moved).simultaneously(with: \
-        LongPressGesture(minimumDuration: 0.01).onEnded(pressed)))
+        LongPressGesture(minimumDuration: 0.3).onEnded(pressed)))
         """
         let stock = await names { log in
             DragGesture().onChanged { _ in log("moving") }.onEnded { _ in log("moved") }
-                .simultaneously(with: LongPressGesture(minimumDuration: 0.01).onEnded { _ in log("pressed") })
+                .simultaneously(with: LongPressGesture(minimumDuration: 0.3).onEnded { _ in log("pressed") })
         } mouse: {
             await $0.drag()
         }
