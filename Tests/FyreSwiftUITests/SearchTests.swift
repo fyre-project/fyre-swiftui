@@ -74,6 +74,25 @@ struct SearchTests {
         await page.close()
     }
 
+    @Test("A new text waits until the user has finished a word", arguments: SearchModifiers.allCases, [true, false])
+    func waitsForComposition(modifier: SearchModifiers, isFirstWord: Bool) async throws {
+        let page = try await SearchPage(modifier)
+        if !isFirstWord { await page.press("a", "b") }
+        await page.compose("か")
+        await page.answer("page")
+        #expect(page.text == (isFirstWord ? "か" : "abか"))
+        #expect(page.isComposing)
+
+        // An empty text cancels the word.
+        if isFirstWord { await page.compose("") } else { await page.insert("仮") }
+        #expect(await waitUntil { page.text == "page" })
+        #expect(await page.sentTexts() == (isFirstWord ? [] : ["a", "ab", "ab仮"]))
+
+        await page.press("!")
+        #expect(page.text == "page!")
+        await page.close()
+    }
+
     @Test("Return keeps what the user has typed", arguments: SearchModifiers.allCases)
     func staysAfterReturn(modifier: SearchModifiers) async throws {
         let page = try await SearchPage(modifier)
@@ -110,6 +129,7 @@ enum SearchModifiers: String, CaseIterable {
 private final class SearchPage {
     private static let listID: FyreNodeID = 2
     private static let textID: FyreNodeID = 3
+    private static let atTheCursor = NSRange(location: NSNotFound, length: 0)
 
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine
@@ -167,12 +187,19 @@ private final class SearchPage {
     /// An input method shows what it is composing.
     func compose(_ text: String) async {
         let end = NSRange(location: text.utf16.count, length: 0)
-        let atTheCursor = NSRange(location: NSNotFound, length: 0)
-        (field?.currentEditor() as? NSTextView)?.setMarkedText(text, selectedRange: end, replacementRange: atTheCursor)
+        editor?.setMarkedText(text, selectedRange: end, replacementRange: Self.atTheCursor)
         await settle()
     }
 
-    var isComposing: Bool { (field?.currentEditor() as? NSTextView)?.hasMarkedText() == true }
+    /// An input method inserts what it has composed.
+    func insert(_ text: String) async {
+        editor?.insertText(text, replacementRange: Self.atTheCursor)
+        await settle()
+    }
+
+    var isComposing: Bool { editor?.hasMarkedText() == true }
+
+    private var editor: NSTextView? { field?.currentEditor() as? NSTextView }
 
     func leave() {
         window.window.makeFirstResponder(nil)
