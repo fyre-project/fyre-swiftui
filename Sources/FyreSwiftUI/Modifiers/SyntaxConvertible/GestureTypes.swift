@@ -893,6 +893,6 @@ extension ParsedGesture {
     @MainActor
     private func dispatchEvent(_ eventName: String?, node: FyreNode, session: FyreTabSession, detail: [String: Any]) {
         guard let eventName else { return }
-        session.dispatchCustomEvent(node.id, name: eventName, detail: detail)
+        session.dispatchCustomEvent(node.id, name: eventName, detail: detail, isFromUser: true)
     }
 }

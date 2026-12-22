@@ -1095,6 +1095,7 @@ private struct ShowcaseRouteDetailView: View {
 
 @MainActor
 private struct CopySourceButton: View {
+    let clipboard: any FyreClipboardCapability
     let sourceProvider: @MainActor () -> String
 
     @State private var copied: Bool = false
@@ -1102,10 +1103,10 @@ private struct CopySourceButton: View {
 
     var body: some View {
         Button {
-            copySource(sourceProvider())
-            copied = true
             copiedResetTask?.cancel()
             copiedResetTask = Task { @MainActor in
+                guard (try? await clipboard.writeString(sourceProvider())) == true else { return }
+                copied = true
                 try? await Task.sleep(for: .seconds(1.5))
                 guard !Task.isCancelled else { return }
                 copied = false
@@ -1119,15 +1120,6 @@ private struct CopySourceButton: View {
             copiedResetTask?.cancel()
             copiedResetTask = nil
         }
-    }
-
-    private func copySource(_ text: String) {
-        #if os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #elseif os(iOS) || os(visionOS)
-        UIPasteboard.general.string = text
-        #endif
     }
 }
 
@@ -1343,7 +1335,10 @@ private struct VMLSourceInspectorView: View {
                 Spacer()
 
                 #if os(macOS) || os(iOS) || os(visionOS)
-                CopySourceButton(sourceProvider: { controller.vmlSource(for: route) })
+                if let clipboard = controller.engine.registry.capability(for: FyreCapabilityID.clipboard)
+                    as? any FyreClipboardCapability {
+                    CopySourceButton(clipboard: clipboard, sourceProvider: { controller.vmlSource(for: route) })
+                }
                 #endif
 
                 if let onDismiss {

@@ -35,6 +35,7 @@ public enum NavigationDestinationModifier: @unchecked Sendable {
 
 extension NavigationDestinationModifier: RuntimeViewModifier {
     public static var baseName: String { "navigationDestination" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         var errors: [Error] = []

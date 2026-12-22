@@ -47,7 +47,7 @@ private struct ManipulationGestureBody<Content: View>: View {
     let eventName: String?
     let content: Content
 
-    private let events = FyreEventSender()
+    private let events = FyreEventSender(isFromUser: true)
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @State private var state = Manipulable.GestureState()
     @State private var last: String?

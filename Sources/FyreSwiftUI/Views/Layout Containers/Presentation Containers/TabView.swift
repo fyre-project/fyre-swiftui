@@ -14,7 +14,6 @@ struct TabView: View {
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
@@ -29,10 +28,6 @@ struct TabView: View {
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
-    }
-
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? activeSession?.engine.modifierParser
     }
 
     private var tabEntries: [FyreNode] {
@@ -145,13 +140,8 @@ struct TabView: View {
             let _ = diagnoseDuplicateTabValues(in: children)
             SwiftUI.TabView(selection: selectionBinding) {
                 ForEach(FyreNode.disambiguatedChildren(children)) { item in
-                    let child = item.node
-                    if child.attributeValue(for: "value") == nil && child.hasExplicitStyleTag(using: activeModifierParser) {
-                        NodeView(node: child)
-                    } else {
-                        NodeView(node: child)
-                            .tag(Self.tabValue(for: child))
-                    }
+                    NodeView(node: item.node)
+                        .tag(Self.tabValue(for: item.node))
                 }
             }
         }
@@ -372,14 +362,14 @@ struct TabView: View {
 
     @MainActor
     static func tabValue(for tabNode: FyreNode) -> String {
+        if let styleTag = tabNode.explicitStyleStringTag(), !styleTag.isEmpty {
+            return styleTag
+        }
         if let explicitValue = tabNode.attributeValue(for: "value") {
             return explicitValue
         }
         if let explicitID = tabNode.explicitID, !explicitID.isEmpty {
             return explicitID
-        }
-        if let styleTag = tabNode.explicitStyleStringTag(), !styleTag.isEmpty {
-            return styleTag
         }
         return String(tabNode.id)
     }

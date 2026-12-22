@@ -235,7 +235,8 @@ public final class FyreNodeStore {
 
         for op in commit.ops {
             switch op {
-            case .resetDocument(let rootSubtree):
+            case .resetDocument(let document):
+                let rootSubtree = document.root
                 var incomingIDs: Set<FyreNodeID> = []
                 var parents: [FyreNodeID: FyreNodeID?] = [rootSubtree.id: nil]
                 var childrenMap: [FyreNodeID: [FyreNodeID]] = [:]
@@ -397,7 +398,8 @@ public final class FyreNodeStore {
 
     private func applyOp(_ op: RenderOp, styleTable: [String]) {
         switch op {
-        case .resetDocument(let rootSubtree):
+        case .resetDocument(let document):
+            let rootSubtree = document.root
             // Validate ID uniqueness inside incoming root before tearing down current live state.
             var incomingIDs: Set<FyreNodeID> = []
             var validationStack: [FyreSubtreeNode] = [rootSubtree]
@@ -501,7 +503,6 @@ public final class FyreNodeStore {
                 return
             }
             _ = node.setAttribute(name, value: value)
-            syncNumericLimits(of: node, attribute: name)
 
         case .removeAttribute(let nodeID, let name):
             guard let node = nodesByID[nodeID] else {
@@ -509,7 +510,6 @@ public final class FyreNodeStore {
                 return
             }
             _ = node.removeAttribute(name)
-            syncNumericLimits(of: node, attribute: name)
 
         case .setText(let nodeID, let value):
             guard let node = nodesByID[nodeID] else {
@@ -529,12 +529,13 @@ public final class FyreNodeStore {
 
         case .setFocus(let nodeID):
             if let targetID = nodeID {
-                guard nodesByID[targetID] != nil else {
+                guard let node = nodesByID[targetID] else {
                     Self.logger.debug("setFocus ignored: missing node \(targetID)")
                     return
                 }
                 if focusedNodeID != targetID {
                     focusedNodeID = targetID
+                    node.hasHadFocus = true
                 }
             } else if focusedNodeID != nil {
                 focusedNodeID = nil
@@ -652,6 +653,8 @@ public final class FyreNodeStore {
             next = node.controlState
         }
         if node.controlState != next {
+            // A text that the page sets by itself is not one that the user has changed.
+            if revision == 0 { node.textBeforeEdit = nil }
             node.controlState = next
         }
         node.bumpServerControlSyncRevision()
@@ -729,41 +732,6 @@ public final class FyreNodeStore {
             return (orderedLo, orderedHi)
         }
         return (safeMin, safeMax)
-    }
-
-    /// The limits of a slider or stepper change with their attributes. Its value never comes from one.
-    private func syncNumericLimits(of node: FyreNode, attribute name: String) {
-        guard case .numeric(let value, var lower, var upper, var step) = node.controlState else { return }
-        func number(_ names: String...) -> Double? {
-            Self.parseFiniteDouble(names.lazy.compactMap { node.attributeValue(for: $0) }.first)
-        }
-        switch name {
-        case "min", "lowerBound":
-            lower = number(name, "lowerBound", "min")
-        case "max", "upperBound":
-            upper = number(name, "upperBound", "max")
-        case "step":
-            step = number(name)
-        default:
-            return
-        }
-        let updated = Self.sanitizedControlState(.numeric(value: value, min: lower, max: upper, step: step))
-        if node.controlState != updated {
-            node.controlState = updated
-        }
-    }
-
-    private static func parseFiniteDouble(_ raw: String?) -> Double? {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty,
-              !trimmed.contains("x"),
-              !trimmed.contains("X"),
-              let parsed = Double(trimmed),
-              parsed.isFinite
-        else {
-            return nil
-        }
-        return parsed
     }
 
     // MARK: - Iterative Subtree Registration & Eviction

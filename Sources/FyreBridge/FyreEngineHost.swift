@@ -13,24 +13,35 @@ public enum FyreCapabilityID {
 }
 
 /// Base protocol for host-provided native capabilities exposed to the engine.
+///
+/// Any method can throw a ``FyreCallError``, for example if the user has refused. The page gets any other error as an
+/// `OperationError`.
 public protocol FyreCapabilityProvider: Sendable {
     var capabilityID: String { get }
+    /// Whether this device and this app can do it at all. If not, registering it does nothing.
+    var isAvailable: Bool { get }
+}
+
+public extension FyreCapabilityProvider {
+    var isAvailable: Bool { true }
 }
 
 /// Clipboard read/write capability.
 public protocol FyreClipboardCapability: FyreCapabilityProvider {
-    func readString() async -> String?
-    func writeString(_ value: String) async -> Bool
+    func readString() async throws -> String?
+    func writeString(_ value: String) async throws -> Bool
 }
 
 /// Native file picker capability.
 public protocol FyreFilePickerCapability: FyreCapabilityProvider {
-    func pickFiles(accept: [String], multiple: Bool) async -> [URL]
+    /// Returns no files if the user has changed their mind.
+    func pickFiles(accept: [String], multiple: Bool) async throws -> [URL]
 }
 
 /// System share sheet capability.
 public protocol FyreShareCapability: FyreCapabilityProvider {
-    func share(title: String?, text: String?, url: URL?) async -> Bool
+    /// Returns `false` if the user has changed their mind.
+    func share(title: String?, text: String?, url: URL?) async throws -> Bool
 }
 
 /// Geographic coordinates returned by ``FyreGeolocationCapability``.
@@ -64,18 +75,29 @@ public struct FyreGeolocationCoordinates: Sendable, Equatable {
 
 /// Device geolocation capability.
 public protocol FyreGeolocationCapability: FyreCapabilityProvider {
-    func requestCurrentPosition() async -> FyreGeolocationCoordinates?
+    /// `timeout` is how long to wait for a position once the user has allowed it, or `nil` if the page does not say.
+    func requestCurrentPosition(highAccuracy: Bool, timeout: Duration?) async throws -> FyreGeolocationCoordinates
+}
+
+/// Whether the user lets the app post notifications.
+public enum FyreNotificationPermission: String, Sendable, Equatable {
+    case granted
+    case denied
+    /// The user has not decided yet.
+    case undetermined
 }
 
 /// Local notification capability.
 public protocol FyreNotificationCapability: FyreCapabilityProvider {
-    func requestPermission() async -> Bool
-    func post(title: String, body: String) async
+    func requestPermission() async throws -> FyreNotificationPermission
+    /// Replaces an earlier notification with the same `id`. Returns `false` if nobody gets to see it, because the app
+    /// is in front and shows no notifications then.
+    func post(id: String, title: String, body: String) async throws -> Bool
 }
 
 /// Tactile haptics feedback capability.
 public protocol FyreHapticsCapability: FyreCapabilityProvider {
-    func trigger(kind: String) async
+    func trigger(kind: String) async throws
 }
 
 /// Instantaneous device motion & orientation sample returned by ``FyreMotionCapability``.
@@ -118,7 +140,7 @@ public struct FyreDeviceMotionSnapshot: Sendable, Equatable {
 
 /// Device motion & orientation capability (`DeviceMotionEvent` / `DeviceOrientationEvent`).
 public protocol FyreMotionCapability: FyreCapabilityProvider {
-    func requestCurrentMotion() async -> FyreDeviceMotionSnapshot?
+    func requestCurrentMotion() async throws -> FyreDeviceMotionSnapshot
 }
 
 /// Raw image payload fetched by a ``FyreImageResourceFetcher``.
@@ -218,18 +240,28 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidEmitCommit(_ commit: RenderCommit)
     func hostDidEmitNavigation(_ event: FyreNavigationEvent)
     func hostDidRequestDialog(_ request: FyreDialogRequest)
-    func hostDidEmitConsole(level: FyreConsoleLevel, message: String)
+    /// `tabID` is `0` if no page has caused the message.
+    func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String)
     func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String)
     func hostDidFailNavigation(tabID: FyreTabID, failure: FyreNavigationFailure)
     func hostDidChangeConnectionState(tabID: FyreTabID, state: FyreConnectionState)
     func hostDidDeclareFontFace(_ payload: FyreFontFacePayload)
-    func hostDidReceiveDocumentEnvelope(tabID: FyreTabID, url: URL, envelope: FyreVMLEnvelope)
+    func hostDidRequestOpenURL(_ request: FyreOpenURLRequest)
+    /// A page calls the app. Answer with ``FyreEngineHost/respondToCall(id:response:)``, exactly once.
+    func hostDidRequestCall(_ call: FyreCall)
+    /// The engine wants to know where the elements of a tab are. Answer with
+    /// ``FyreEngineHost/notifyLayoutUpdated(tabID:)`` once the ``GeometrySnapshot`` is up to date.
+    func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode)
 }
 
 public extension FyreHostDelegate {
     func hostDidDeclareFontFace(_ payload: FyreFontFacePayload) {}
 
-    func hostDidReceiveDocumentEnvelope(tabID: FyreTabID, url: URL, envelope: FyreVMLEnvelope) {}
+    func hostDidRequestOpenURL(_ request: FyreOpenURLRequest) {}
+
+    func hostDidRequestCall(_ call: FyreCall) {}
+
+    func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {}
 
     func hostDidChangeConnectionState(tabID: FyreTabID, state: FyreConnectionState) {}
 
@@ -238,8 +270,7 @@ public extension FyreHostDelegate {
     }
 }
 
-/// Errors raised by ``FyreEngineHost`` bridge invocations (manifest registration, capability calls,
-/// native function calls, and DevTools lifecycle).
+/// Errors raised by ``FyreEngineHost`` bridge invocations (manifest registration and DevTools lifecycle).
 public enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvertible {
     case unsupported
     case hostShutDown
@@ -269,21 +300,6 @@ public enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvert
     }
 }
 
-/// Asynchronous JS-to-Native host capability invocation hook registered on a ``FyreEngineHost``.
-public typealias FyreCapabilityInvokeHook = @Sendable (
-    _ capabilityID: String,
-    _ method: String,
-    _ payloadJSON: Data
-) async -> Data
-
-/// Asynchronous JS-to-Native runtime/element native function invocation hook registered on a ``FyreEngineHost``.
-public typealias FyreNativeFunctionInvokeHook = @Sendable (
-    _ tabID: FyreTabID,
-    _ nodeID: FyreNodeID,
-    _ name: String,
-    _ argumentJSON: Data
-) async -> Data
-
 /// Primary engine host abstraction bridging native UI sessions to either a real engine or mock host.
 public protocol FyreEngineHost: AnyObject, Sendable {
     var delegate: (any FyreHostDelegate)? { get set }
@@ -303,7 +319,16 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// Stops any active DevTools / MCP server cleanly before ``shutdown()``.
     func stopDevTools() async
 
-    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID
+    /// The app's own sites, such as `https://app.example`. The engine loads no other site into a tab.
+    func setSites(_ sites: [String]) async
+
+    /// Opens a tab whose first request already says what its window looks like. Without a profile, the tab gets
+    /// the default one.
+    func createTab(
+        initialURL: URL?,
+        profile: FyreClientProfile?,
+        geometry: GeometrySnapshot
+    ) async throws -> FyreTabID
     func closeTab(_ tabID: FyreTabID) async
 
     func navigate(tabID: FyreTabID, url: URL) async
@@ -315,39 +340,26 @@ public protocol FyreEngineHost: AnyObject, Sendable {
 
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async
+    func respondToCall(id: UInt64, response: FyreCallResponse) async
 
     func notifyLayoutUpdated(tabID: FyreTabID) async
     func setVisibility(tabID: FyreTabID, visible: Bool) async
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async
-    func setPreferences(_ preferences: FyreUserPreferences) async
-    /// Updates the client's live platform/environment profile serialized into the
-    /// HTTP `Accept: text/swiftui+vml; ...` header for subsequent requests and runtime sync.
-    func setClientProfile(_ profile: FyreClientProfile) async
+    /// Says what the window of a tab looks like now. The media queries of the tab and the `Accept` header of its
+    /// requests come from this. Tab `0` stands for all tabs that open later.
+    func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async
     /// Reports device network reachability updates to the engine
     /// (forwarded by Crane to `navigator.onLine` and `window` `online`/`offline` events).
     func setNetworkReachability(_ reachability: FyreReachabilityState) async
     /// Publishes the native renderer's dialect capability manifest for O(1) local
-    /// VSS `@supports (...)` evaluation and memoized signature probes (VSS 1.0 §9.3).
+    /// VSS `@supports (...)` evaluation and memoized signature probes (VSS §9.3).
     func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async
     /// Registers the complete dialect manifest (custom elements, control-state schemas,
     /// modifiers, native functions, and capability IDs) with the engine host.
     func registerDialectManifest(_ manifest: FyreDialectManifest) async throws
     /// Queries the currently registered dialect manifest from the engine host, if supported.
     func queryDialectManifest() async -> FyreDialectManifest?
-    /// Installs or clears the JS-to-Native host capability invocation hook.
-    func setCapabilityInvokeHook(_ hook: FyreCapabilityInvokeHook?) async
-    /// Invokes a registered host capability through the engine's JS-to-Native bridge.
-    func invokeCapability(id: String, method: String, payloadJSON: Data) async throws -> Data
-    /// Installs or clears the JS-to-Native native function invocation hook.
-    func setNativeFunctionInvokeHook(_ hook: FyreNativeFunctionInvokeHook?) async
-    /// Invokes a registered native function through the engine's JS-to-Native bridge.
-    func invokeNativeFunction(
-        tabID: FyreTabID,
-        nodeID: FyreNodeID,
-        name: String,
-        argumentJSON: Data
-    ) async throws -> Data
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async
     func flushStorage() async
 
@@ -363,7 +375,14 @@ public extension FyreEngineHost {
 
     func stopDevTools() async {}
 
-    func setClientProfile(_ profile: FyreClientProfile) async {}
+    func setSites(_ sites: [String]) async {}
+
+    /// Opens a tab with the default profile.
+    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
+        try await createTab(initialURL: initialURL, profile: nil, geometry: geometry)
+    }
+
+    func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async {}
 
     func setNetworkReachability(_ reachability: FyreReachabilityState) async {}
 
@@ -372,23 +391,6 @@ public extension FyreEngineHost {
     func registerDialectManifest(_ manifest: FyreDialectManifest) async throws {}
 
     func queryDialectManifest() async -> FyreDialectManifest? { nil }
-
-    func setCapabilityInvokeHook(_ hook: FyreCapabilityInvokeHook?) async {}
-
-    func invokeCapability(id: String, method: String, payloadJSON: Data) async throws -> Data {
-        throw FyreHostBridgeError.unsupported
-    }
-
-    func setNativeFunctionInvokeHook(_ hook: FyreNativeFunctionInvokeHook?) async {}
-
-    func invokeNativeFunction(
-        tabID: FyreTabID,
-        nodeID: FyreNodeID,
-        name: String,
-        argumentJSON: Data
-    ) async throws -> Data {
-        throw FyreHostBridgeError.unsupported
-    }
 
     /// Traverses session history by `delta` steps (negative for back, positive for forward).
     ///

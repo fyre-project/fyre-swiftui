@@ -460,8 +460,7 @@ extension FyreNode {
     }
 
     /// Returns `true` when effective styles (pre-resolved VSS statements or inline `style`)
-    /// declare a parsed `tag(...)` view modifier so enclosing containers
-    /// (`Picker`, `List`, `Section`, `Group`, `TabView`) do not overwrite it.
+    /// declare a parsed `tag(...)` view modifier. A `<Group>` or `<Section>` with one is an option of its own.
     @MainActor
     func hasExplicitStyleTag(using parser: ModifierParser? = nil) -> Bool {
         guard mayContainStyleTag else { return false }
@@ -471,22 +470,17 @@ extension FyreNode {
     }
 
     /// Extracts the string tag declared via effective styles (pre-resolved VSS statements
-    /// or inline `style="tag(...)"`), if any.
+    /// or inline `style="tag(...)"`), if any. The first one, because for SwiftUI the innermost tag counts.
     @MainActor
     func explicitStyleStringTag(using parser: ModifierParser? = nil) -> String? {
         guard mayContainStyleTag else { return nil }
         let parsed = parser?.parse(for: self)
             ?? ModifierParser.parseStatic(for: self)
-        var resolved: String?
         for entry in parsed.modifiers {
             if case .tag(let value, _) = entry.viewModifier?.modifier as? TagModifier {
-                if let str = value.base as? String {
-                    resolved = str
-                } else {
-                    resolved = String(describing: value.base)
-                }
+                return value.base as? String ?? String(describing: value.base)
             }
         }
-        return resolved
+        return nil
     }
 }

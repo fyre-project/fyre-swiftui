@@ -11,6 +11,7 @@ public enum DialogSuppressionToggleModifier: @unchecked Sendable {
 
 extension DialogSuppressionToggleModifier: RuntimeViewModifier {
     public static var baseName: String { "dialogSuppressionToggle" }
+    public static var attributeReferences: [String] { ["isSuppressed"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["isSuppressed"], maxUnlabeled: 1, modifier: "DialogSuppressionToggleModifier")

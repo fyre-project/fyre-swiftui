@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swift 6 multiplatform SwiftUI rendering runtime for VML 2.0 (`text/swiftui+vml`) and VSS 1.0 (`text/swiftui+vss`) across **iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
+Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swift 6 multiplatform SwiftUI rendering runtime for VML (`text/swiftui+vml`) and VSS (`text/swiftui+vss`) across **iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
 
 ## Package Architecture
 
@@ -220,7 +220,8 @@ public protocol RuntimeShapeModifier {
 1. Create `Sources/FyreSwiftUI/Modifiers/<Name>Modifier.swift` conforming to `RuntimeViewModifier` (and `RuntimeTextModifier` / `RuntimeImageModifier` / `RuntimeShapeModifier` where applicable).
 2. Validate arguments strictly using `syntax.validateArguments(allowedLabels:maxUnlabeled:modifier:)`, `syntax.unlabeledArgument(at:)`, and `syntax.argument(named:)`. Guard numeric parameters against `NaN` / `±.infinity` before forwarding to SwiftUI or CoreGraphics.
 3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`.
-4. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
+4. List the arguments that read an attribute by themselves (`NodeAttributeReference`) in `attributeReferences`, or the engine puts the value there and not the name.
+5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
 
 ### Modifiers That Come and Go
 
@@ -249,7 +250,7 @@ Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `Asy
 
 ## Unidirectional Attribute Reads (`NodeAttributeReference`)
 
-Fyre enforces strict unidirectional data flow (`client-spec` v1.2.0 §7.4). Two-way `$`-prefixed bindings and client-side DOM attribute mutations are forbidden (`FYRE-MOD-004`).
+Fyre enforces strict unidirectional data flow (`client-spec` §7.4). Two-way `$`-prefixed bindings and client-side DOM attribute mutations are forbidden (`FYRE-MOD-004`).
 
 Modifiers whose underlying SwiftUI API accepts a `Binding<T>` (such as `alert(isPresented:)`, `sheet(isPresented:)`, `confirmationDialog(isPresented:)`, `popover(isPresented:)`, `searchable(text:)`) use `NodeAttributeReference<Value>` parsed from one-way `attr(name)` syntax:
 
@@ -280,6 +281,8 @@ Modifiers taking SwiftUI closures (`onTapGesture(perform:)`, `onLongPressGesture
 </List>
 ```
 
+Pass `isFromUser: true` only for an event that follows directly from a tap, a gesture, a key, a menu item or a drop. It lets the page open a file picker or the browser.
+
 Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozenSnapshot)` is `true` so frozen swipe-back navigation snapshots never emit duplicate events against the live tab.
 
 ## Diagnostics & Fault Isolation (`FyreDiagnostics`)
@@ -290,6 +293,7 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 - `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds).
 - `FYRE-VIEW-001`: Throwing view builder isolated with children fallback.
 - `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization / input from a stale node, or from an offline, loading or error screen.
+- `FYRE-CALL-001`: Refused a call from a page, because it needs a tap or the site is not one of the app's own.
 - `FYRE-NAV-003`: Navigation route failure surfaced via a non-blocking banner with Retry/Dismiss. Also a deep link or saved session that was refused, without a banner.
 
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.

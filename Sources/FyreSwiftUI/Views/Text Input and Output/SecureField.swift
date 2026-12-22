@@ -28,6 +28,11 @@ struct SecureField: View {
         FyreControlHelpers.isDisabled(node)
     }
 
+    private func submit() {
+        guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
+        activeSession?.submit(node.id, isField: true)
+    }
+
     private var prompt: String? {
         node.attributeValue(for: "prompt")
     }
@@ -75,6 +80,7 @@ struct SecureField: View {
         }
         .equatable()
         .focused($isFocused)
+        .onSubmit(submit)
         .onAppear {
             draftState.syncFromAuthoritative(currentText)
             let shouldFocus = !isDisabled && activeSession?.store.focusedNodeID == node.id
@@ -103,6 +109,7 @@ struct SecureField: View {
                 }
             } else {
                 let targetNodeID = node.id
+                activeSession.finishTextEdit(targetNodeID)
                 Task { @MainActor in
                     if !isFocused && activeSession.pendingFocusNodeID == targetNodeID {
                         activeSession.setFocus(nil)

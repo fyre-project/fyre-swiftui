@@ -10,6 +10,7 @@ public enum OnDropModifier: @unchecked Sendable {
 
 extension OnDropModifier: RuntimeViewModifier {
     public static var baseName: String { "onDrop" }
+    public static var attributeReferences: [String] { ["isTargeted"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
@@ -135,7 +136,8 @@ private struct OnDropModifierBody<Content: View>: View {
                 detail: [
                     "location": ["x": x.isFinite ? x : 0, "y": y.isFinite ? y : 0],
                     "providerCount": providers.count
-                ]
+                ],
+                isFromUser: true
             )
             return true
         }

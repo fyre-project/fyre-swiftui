@@ -31,6 +31,7 @@ public enum FyreDiagnosticCategory: String, Sendable, CaseIterable {
     case environment
     case platform
     case bridge
+    case capability
     case commit
     case event
     case console

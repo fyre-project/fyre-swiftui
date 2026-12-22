@@ -56,7 +56,7 @@ allowsWindowActivationEvents                  ios macos visionos
 alternatingRowBackgrounds                     macos
 anchorPreference                              ios macos tvos watchos visionos                 | takes code
 animation                                     ios macos tvos watchos visionos
-antialiased                                   ios macos tvos watchos visionos                 | not done yet (#132)
+antialiased                                   ios macos tvos watchos visionos
 aspectRatio                                   ios macos tvos watchos visionos
 aspectRatio3D                                 visionos:26
 assistiveAccessNavigationIcon                 ios:26 macos:26 tvos:26 watchos:26 visionos:26
@@ -223,7 +223,7 @@ inspector                                     ios macos
 inspectorColumnWidth                          ios macos
 interactionActivityTrackingTag                ios macos tvos watchos visionos
 interactiveDismissDisabled                    ios macos tvos watchos visionos
-interpolation                                 ios macos tvos watchos visionos                 | not done yet (#132)
+interpolation                                 ios macos tvos watchos visionos
 intersection                                  ios macos tvos watchos visionos
 invalidatableContent                          ios macos tvos watchos visionos
 italic                                        ios macos tvos watchos visionos
@@ -387,7 +387,7 @@ realityViewLayoutBehavior                     ios:26 macos:26 tvos:26 visionos:2
 redacted                                      ios macos tvos watchos visionos
 refreshable                                   ios macos tvos watchos visionos
 renameAction                                  ios macos tvos watchos visionos
-renderingMode                                 ios macos tvos watchos visionos                 | not done yet (#132)
+renderingMode                                 ios macos tvos watchos visionos
 reorderable                                   ios:27 macos:27 watchos:27 visionos:27
 reorderContainer                              ios:27 macos:27 watchos:27 visionos:27
 replaceDisabled                               ios macos:26 visionos
@@ -425,11 +425,11 @@ scrollTransition                              ios macos tvos watchos visionos
 search                                        ios macos tvos watchos visionos                 | own name of the client
 searchable                                    ios macos tvos watchos visionos
 searchCompletion                              ios macos tvos watchos visionos
-searchDictationBehavior                       ios visionos                                    | not done yet (#133)
+searchDictationBehavior                       ios visionos
 searchFocused                                 ios macos visionos
 searchPresentationToolbarBehavior             ios macos tvos watchos visionos
 searchScopes                                  ios macos tvos visionos
-searchSelection                               ios:26 macos:26 visionos:26                     | not done yet (#74)
+searchSelection                               ios:26 macos:26 visionos:26                     | not done yet (#144)
 searchSuggestions                             ios macos tvos watchos visionos
 searchToolbarBehavior                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
 sectionActions                                ios macos visionos
@@ -483,7 +483,7 @@ tabViewStyle                                  ios macos tvos watchos visionos
 tag                                           ios macos tvos watchos visionos
 task                                          ios macos tvos watchos visionos
 textCase                                      ios macos tvos watchos visionos
-textContentType                               ios macos tvos watchos visionos                 | macos watchos: not done yet (#133)
+textContentType                               ios macos tvos watchos visionos
 textEditorStyle                               ios macos visionos
 textFieldStyle                                ios macos tvos watchos visionos
 textInputAutocapitalization                   ios tvos watchos visionos
@@ -495,7 +495,7 @@ textRenderer                                  ios macos tvos watchos visionos   
 textScale                                     ios macos tvos watchos visionos
 textSelection                                 ios macos visionos
 textSelectionAffinity                         ios macos tvos watchos visionos
-textVariant                                   ios macos tvos watchos visionos                 | not done yet (#132)
+textVariant                                   ios macos tvos watchos visionos
 tint                                          ios macos tvos watchos visionos
 toggleStyle                                   ios macos tvos watchos visionos
 toolbar                                       ios macos tvos watchos visionos

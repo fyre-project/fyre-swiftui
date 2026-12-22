@@ -91,7 +91,7 @@ private enum UnidirectionalEventJSON {
 
 /// Strictly unidirectional attribute reference parsed exclusively from one-way `attr(name)` syntax.
 ///
-/// Two-way `$`-prefixed binding syntax is forbidden in Fyre (`client-spec` v1.2.0 §7.4).
+/// Two-way `$`-prefixed binding syntax is forbidden in Fyre (`client-spec` §7.4).
 /// SwiftUI modifiers whose native API takes a `Binding<Value>` (such as `.sheet(isPresented:)`,
 /// `.fullScreenCover(isPresented:)`, `.alert(isPresented:)`, and `.searchable(text:)`) wrap a
 /// ``NodeAttributeReference`` into a one-way `Binding` whose getter reads authoritative state from
@@ -143,7 +143,8 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
                 session.dispatchCustomEvent(
                     node.id,
                     name: newValue ? "change" : "dismiss",
-                    detailJSON: detailJSON
+                    detailJSON: detailJSON,
+                    isFromUser: true
                 )
             }
         )
@@ -165,7 +166,8 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode,
-        session: FyreTabSession
+        session: FyreTabSession,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == Bool {
         let _ = node.attributes[self.attributeName]
         let attributeName = self.attributeName
@@ -177,7 +179,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
             set: { newValue in
                 guard node.boolAttribute(attributeName) != newValue else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, bool: newValue)
-                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON)
+                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
             }
         )
     }
@@ -185,12 +187,13 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode?,
-        session: FyreTabSession?
+        session: FyreTabSession?,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == Bool {
         guard let node, let session else {
             return .constant(false)
         }
-        return changeBinding(node: node, session: session)
+        return changeBinding(node: node, session: session, isFromUser: isFromUser)
     }
 
     /// Creates a unidirectional SwiftUI `Binding<String>` for search/text-input modifiers that
@@ -219,7 +222,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     func sendInput(_ text: String, node: FyreNode, session: FyreTabSession) where Value == String {
         let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, string: text)
-        session.dispatchCustomEvent(node.id, name: "input", detailJSON: detailJSON)
+        session.dispatchCustomEvent(node.id, name: "input", detailJSON: detailJSON, isFromUser: true)
     }
 
     @MainActor
@@ -238,7 +241,8 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode,
-        session: FyreTabSession
+        session: FyreTabSession,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == String {
         let _ = node.attributes[self.attributeName]
         let attributeName = self.attributeName
@@ -251,7 +255,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
                 let current = node.attributeValue(for: attributeName) ?? ""
                 guard current != newValue else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, string: newValue)
-                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON)
+                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
             }
         )
     }
@@ -259,12 +263,13 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode?,
-        session: FyreTabSession?
+        session: FyreTabSession?,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == String {
         guard let node, let session else {
             return .constant("")
         }
-        return changeBinding(node: node, session: session)
+        return changeBinding(node: node, session: session, isFromUser: isFromUser)
     }
 
     /// Creates a unidirectional SwiftUI `Binding<String?>` that dispatches `"change"` upward
@@ -272,7 +277,8 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode,
-        session: FyreTabSession
+        session: FyreTabSession,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == String? {
         let _ = node.attributes[self.attributeName]
         let attributeName = self.attributeName
@@ -284,7 +290,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
             set: { newValue in
                 guard node.attributeValue(for: attributeName) != newValue else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, optionalString: newValue)
-                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON)
+                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
             }
         )
     }
@@ -292,12 +298,13 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode?,
-        session: FyreTabSession?
+        session: FyreTabSession?,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == String? {
         guard let node, let session else {
             return .constant(nil)
         }
-        return changeBinding(node: node, session: session)
+        return changeBinding(node: node, session: session, isFromUser: isFromUser)
     }
 
     /// Creates a unidirectional SwiftUI `Binding<Double>` that dispatches `"change"` upward
@@ -305,7 +312,8 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode,
-        session: FyreTabSession
+        session: FyreTabSession,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == Double {
         let _ = node.attributes[self.attributeName]
         let attributeName = self.attributeName
@@ -322,7 +330,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
             set: { newValue in
                 guard newValue.isFinite else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, double: newValue)
-                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON)
+                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
             }
         )
     }
@@ -330,12 +338,13 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode?,
-        session: FyreTabSession?
+        session: FyreTabSession?,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == Double {
         guard let node, let session else {
             return .constant(0)
         }
-        return changeBinding(node: node, session: session)
+        return changeBinding(node: node, session: session, isFromUser: isFromUser)
     }
 
     /// Creates a unidirectional SwiftUI `Binding<Int>` that dispatches `"change"` upward
@@ -343,7 +352,8 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode,
-        session: FyreTabSession
+        session: FyreTabSession,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == Int {
         let _ = node.attributes[self.attributeName]
         let attributeName = self.attributeName
@@ -354,7 +364,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
             },
             set: { newValue in
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, int: newValue)
-                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON)
+                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
             }
         )
     }
@@ -362,12 +372,13 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     @MainActor
     public func changeBinding(
         node: FyreNode?,
-        session: FyreTabSession?
+        session: FyreTabSession?,
+        isFromUser: Bool = true
     ) -> Binding<Value> where Value == Int {
         guard let node, let session else {
             return .constant(0)
         }
-        return changeBinding(node: node, session: session)
+        return changeBinding(node: node, session: session, isFromUser: isFromUser)
     }
 
     static func encodeRawJSONEventDetail(attribute: String, rawJSON: String) -> String {

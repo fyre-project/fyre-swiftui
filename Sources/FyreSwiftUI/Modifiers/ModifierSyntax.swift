@@ -1,7 +1,6 @@
 import Foundation
 
-/// Supported CSS-style type hints for `attr(name type(<type>))` expressions inside `style="..."`
-/// (VSS 1.1.0 unified 10 types: string, number, integer, length, angle, color, url, boolean, ident, `*`).
+/// Supported type hints for `attr(name type(type))` expressions, which can also have brackets as in CSS: `type(<type>)`.
 public enum ModifierAttrType: String, Sendable, Equatable, Hashable, CaseIterable {
     case string
     case number
@@ -9,7 +8,6 @@ public enum ModifierAttrType: String, Sendable, Equatable, Hashable, CaseIterabl
     case length
     case angle
     case color
-    case url
     case boolean
     case ident
     case any = "*"

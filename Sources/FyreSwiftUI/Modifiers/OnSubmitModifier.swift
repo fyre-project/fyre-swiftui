@@ -52,7 +52,7 @@ private struct OnSubmitModifierBody<Content: View>: View {
 
         content.onSubmit(of: triggers) {
             guard !frozen, let activeNode, let activeSession else { return }
-            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}")
+            activeSession.submit(activeNode.id, name: eventName)
         }
     }
 }

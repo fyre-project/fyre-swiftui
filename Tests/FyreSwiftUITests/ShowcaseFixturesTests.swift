@@ -734,6 +734,33 @@ struct ShowcaseFixturesTests {
         await controller.shutdown()
     }
 
+    @Test("The Copy button next to the source of a page goes through fyre.clipboard")
+    func copySource() async throws {
+        let copied = Mutex<String?>(nil)
+        let controller = ShowcaseController(usesDiskCache: false)
+        controller.engine.registry.registerCapability(FyreClipboardProvider(
+            read: { nil },
+            write: { text in
+                copied.withLock { $0 = text }
+                return true
+            }
+        ))
+        controller.selectedRoute = .counter
+        controller.showVMLInspector = true
+        await controller.ensureStartedAndOpenActive()
+        let window = HostedWindow(ShowcaseRootView(controller: controller), size: CGSize(width: 960, height: 700))
+        defer { window.close() }
+
+        var button: AccessibilityElement?
+        try await waitUntil {
+            button = window.accessibilityElements.flatMap(\.all).first { $0.label == "Copy" }
+            return button != nil
+        }
+        #expect(button?.press() == true)
+        try await waitUntil { copied.withLock { $0 } == controller.vmlSource(for: .counter) }
+        await controller.shutdown()
+    }
+
     @Test("Lifecycle & PWA showcase exercises Tier 1 remote <head>, offline PWA cache, HTTP 503, Tier 3 cold offline install, and auto-online restore")
     func lifecycleAndPWAShowcaseFlowWorksEndToEnd() async throws {
         let controller = ShowcaseController(usesDiskCache: false)
@@ -965,8 +992,8 @@ struct ShowcaseFixturesTests {
         host.delegate = received
         ShowcaseFixtures.registerAllRoutes(on: host)
         await host.setDialectCapabilities(FyreElementRegistry.standard().makeDialectCapabilities())
-        await host.setClientProfile(FyreClientProfile(target: target, osVersion: "18.0", colorScheme: .dark))
-        let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
+        let profile = FyreClientProfile(target: target, osVersion: "18.0", colorScheme: .dark)
+        let tabID = try await host.createTab(initialURL: nil, profile: profile, geometry: GeometrySnapshot())
         host.loadVML(vml, into: tabID, url: URL(string: "https://showcase.fyre.local/styles"))
 
         let root = try #require(host.currentRoot(for: tabID))
@@ -990,7 +1017,7 @@ struct ShowcaseFixturesTests {
             fonts.withLock { $0.append(payload.descriptor.family) }
         }
 
-        func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {
+        func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {
             console.withLock { $0.append(message) }
         }
 

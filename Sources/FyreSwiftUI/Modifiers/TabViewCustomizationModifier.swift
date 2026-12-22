@@ -15,6 +15,7 @@ public struct TabViewCustomizationState: @unchecked Sendable {}
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension TabViewCustomizationModifier: RuntimeViewModifier {
     public static var baseName: String { "tabViewCustomization" }
+    public static var attributeReferences: [String] { ["0"] }
 
     public init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)
@@ -78,7 +79,8 @@ private struct TabViewCustomizationModifierBody: View {
                     activeSession.dispatchCustomEvent(
                         activeNode.id,
                         name: "change",
-                        detail: ["attribute": attrRef.attributeName]
+                        detail: ["attribute": attrRef.attributeName],
+                        isFromUser: true
                     )
                 }
         case .customizationNone:

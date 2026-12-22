@@ -8,13 +8,13 @@
 
 # Fyre SwiftUI
 
-A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML 2.0 (`text/swiftui+vml`)** and **View Style Sheets (`text/swiftui+vss` & `text/vss`)** across **iOS 18+, iPadOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
+A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML (`text/swiftui+vml`)** and **View Style Sheets (`text/swiftui+vss` & `text/vss`)** across **iOS 18+, iPadOS 18+, macOS 15+, tvOS 18+, watchOS 11+, and visionOS 2+**.
 
 ## Highlights
 
 - **Zero External Dependencies** — Pure Swift 6 (`swift-tools-version: 6.4`) built exclusively on Apple platform frameworks (`SwiftUI`, `Observation`, `Synchronization`, `Foundation`, `CoreText`, `os`).
 - **6 Apple Device Families** — Tailored layouts, platform guards, and RFC 9110 `Accept: text/swiftui+vml` environment negotiation across iPhone, iPad, Mac, Apple TV, Apple Watch, and Apple Vision Pro.
-- **Full VSS 1.0 Core Stylesheets** — Supports `<link rel="stylesheet">`, inline `<style>`, `@import`, `@layer`, `@media`, `@supports`, `&` nesting, inheritable `--custom-properties` (`var()`), `attr()`, `reset;`, and interned `RenderCommit.styleTable` diffs.
+- **Full VSS Core Stylesheets** — Supports `<link rel="stylesheet">`, inline `<style>`, `@import`, `@layer`, `@media`, `@supports`, `&` nesting, inheritable `--custom-properties` (`var()`), `attr()`, `reset;`, and interned `RenderCommit.styleTable` diffs.
 - **Atomic Tree Diffing** — `FyreNodeStore` applies sequenced `RenderCommit` / `RenderOp` batches (`resetDocument`, `insertSubtree`, `removeSubtree`, `setAttribute`, `removeAttribute`, `setText`, `setControlState`, `setInteractionStates`, `setFocus`, `setInternedStyles`) with fine-grained `@Observable` SwiftUI invalidation.
 - **Zero-Dependency Modifier Parser** — `ModifierSyntaxParser` and LRU-cached `ModifierParser` parse native SwiftUI `style="..."` chains into **SwiftUI modifiers** for generic `View`, `Text`, `Image`, and `Shape` contexts, backed by `SyntaxConvertible` type converters.
 - **Remote Web Fonts, Animations & Media** — Runtime `@font-face` / `<FontFace>` loading via `CoreText` (`FyreFontRegistry`), `FyreImageLoader` + `AsyncImage`, and declarative SwiftUI animation primitives (`KeyframeAnimator`, `PhaseAnimator`, springs, transitions).
@@ -53,7 +53,7 @@ Version numbers follow [semantic versioning](https://semver.org), but there are 
 
 - **Until 1.0, every version may break your code or change how a page looks.** Once 0.1.0 is released, depend on `.upToNextMinor(from: "0.1.0")`. SwiftPM's `from: "0.1.0"` would also accept 0.2.0.
 - **You need Swift 6.4 (Xcode 27) or later** and iOS 18, macOS 15, tvOS 18, watchOS 11 or visionOS 2 as the oldest system. A version that needs more than the one before it counts as a breaking change.
-- **It follows** VML 2.1.0, VSS 1.1.0 and version 1.2.0 of the Fyre Client Specification.
+- **It follows** VML 2.2.0, VSS 1.2.0 and client-spec 2.0.0.
 
 ## Quick Start
 
@@ -199,10 +199,24 @@ VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style
 
 A style names its own events. Modifiers skip the names that the client and the engine use themselves, such as `click` or `submit`, so that a style cannot press a button. A modifier of your app reads a name with `FyreEventName` to keep the same rule.
 
+### Calls From a Page to the App
+
+Every engine lets its pages use `fyre.clipboard`, `fyre.filePicker`, `fyre.share` and `fyre.haptics`, where the device has them. An app can leave one out, add one that asks the user for permission, and add functions of its own:
+
+```swift
+engine.registry.unregisterCapability(id: FyreCapabilityID.clipboard)
+engine.registry.registerCapability(FyreLocationProvider()) // import FyreLocation
+engine.registry.registerFunction("deleteDraft") { call in try await drafts.delete(id: call.argument(as: Int.self)) }
+```
+
+The script of a page calls the function with `await fyre.call("deleteDraft", 5)`. In `call`, the function also finds the site, the address, the element and whether the user has just tapped. To refuse, it throws an error such as `FyreCallError(.notAllowed, "Tap Delete first.")`.
+
+Reading and writing the clipboard, picking a file, sharing, and asking for permission to post notifications only work right after a tap. `FyreLocationProvider` needs `NSLocationWhenInUseUsageDescription` in the `Info.plist` of the app.
+
 ## Specifications & Contributor Guide
 
-- [VML 2.0 Specification](https://github.com/fyre-project/vml-spec) — View Markup Language (VML) 2.0 Specification
-- [VSS 1.0 Specification](https://github.com/fyre-project/vss-spec) — View Style Sheets (VSS) 1.0 Specification
+- [VML Specification](https://github.com/fyre-project/vml-spec) — View Markup Language
+- [VSS Specification](https://github.com/fyre-project/vss-spec) — View Style Sheets
 - [crane-mock](https://github.com/fyre-project/crane-mock) — The engine that stands in for the real Crane (`CCraneMock`). `Vendor/CraneMock.lock` names the commit in this repository, and `./scripts/sync-crane-mock.sh` installs, checks or updates it.
 - [Fyre Client Specification & Skill](https://github.com/fyre-project/client-spec) — Cross-platform Fyre Client Specification
 - [CONTRIBUTING.md](CONTRIBUTING.md) — How to report a bug, the checks every change has to pass, files that come from elsewhere, and how to release a version

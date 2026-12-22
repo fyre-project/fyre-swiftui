@@ -46,9 +46,9 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
 public final class FyreElementRegistry {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "Registry")
 
-    /// The 9 exact lowercase VML 2.1.0 reserved document envelope tags (`vml`, `head`, `body`,
+    /// The 9 exact lowercase VML reserved document envelope tags (`vml`, `head`, `body`,
     /// `title`, `meta`, `link`, `script`, `style`, `template`) that dialect registries MUST NOT
-    /// shadow (`client-spec` v1.2.0). PascalCase component tags such as `<Link>` and `<Title>`
+    /// shadow (`client-spec`). PascalCase component tags such as `<Link>` and `<Title>`
     /// remain completely valid and distinct.
     public static let reservedEnvelopeTags: Set<String> = [
         "vml", "head", "body", "title", "meta", "link", "script", "style", "template",
@@ -60,7 +60,6 @@ public final class FyreElementRegistry {
     public typealias TextModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeTextModifier
     public typealias ImageModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeImageModifier
     public typealias ShapeModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeShapeModifier
-    public typealias NativeFunctionHandler = @MainActor (FyreTabSession, FyreNode, String?) async -> String?
     private typealias OffMainSyntaxValidator = @Sendable (ModifierCall) -> Bool
 
     /// Result of attempting to render a registered view for a ``FyreNode``.
@@ -81,13 +80,16 @@ public final class FyreElementRegistry {
     private var viewBuilders: [String: ThrowingViewBuilderClosure] = [:]
     private var lowercasedViewTags: [String: String] = [:]
     private var contextSpecificModifierTags: Set<String> = []
+    /// The elements that are always exactly one view.
+    private var oneViewTags: Set<String> = []
     private var elementDescriptors: [String: FyreElementDescriptor] = [:]
     private var viewModifiers: [String: [RegisteredFactory<ViewModifierFactory>]] = [:]
     private var textModifiers: [String: [RegisteredFactory<TextModifierFactory>]] = [:]
     private var imageModifiers: [String: [RegisteredFactory<ImageModifierFactory>]] = [:]
     private var shapeModifiers: [String: [RegisteredFactory<ShapeModifierFactory>]] = [:]
+    private var attributeReferences: Set<String> = []
     private var syntaxValidators: [String: [RegisteredFactory<OffMainSyntaxValidator>]] = [:]
-    private var nativeFunctions: [String: NativeFunctionHandler] = [:]
+    private var nativeFunctions: [String: @MainActor (FyrePageCall) async throws -> (any Encodable)?] = [:]
     private var capabilities: [String: any FyreCapabilityProvider] = [:]
     /// The engines to tell about capabilities that come or go.
     private let engines = NSHashTable<FyreEngine>.weakObjects()
@@ -163,6 +165,7 @@ public final class FyreElementRegistry {
         }
         guard canRegister("element '<\(tagName)>'") else { return }
         viewBuilders[tagName] = builder
+        oneViewTags.remove(tagName)
         lowercasedViewTags[tagName.lowercased()] = tagName
         if contextSpecificModifiers {
             contextSpecificModifierTags.insert(tagName)
@@ -190,9 +193,13 @@ public final class FyreElementRegistry {
         ) { node in
             AnyView(try make(node))
         }
+        noteOneView(V.self, for: tagName)
     }
 
     /// Registers a view builder closure for an exact case-sensitive tag name.
+    ///
+    /// Prefer ``registerView(_:contextSpecificModifiers:descriptor:_:)``. An `AnyView` can hold any number of views, so
+    /// a `<List>` has to build every row with such an element at once to count its rows.
     public func registerView(
         _ tagName: String,
         contextSpecificModifiers: Bool = false,
@@ -222,6 +229,17 @@ public final class FyreElementRegistry {
         ) { node in
             AnyView(make(node))
         }
+        noteOneView(V.self, for: tagName)
+    }
+
+    private func noteOneView<V: View>(_ type: V.Type, for tagName: String) {
+        // A reserved tag, or one that came too late, has no builder.
+        if viewBuilders[tagName] != nil, type.isOneView { oneViewTags.insert(tagName) }
+    }
+
+    /// Whether the element `tagName` is always exactly one view. A list builds its rows only near the screen if so.
+    func isOneView(_ tagName: String) -> Bool {
+        oneViewTags.contains(tagName)
     }
 
     /// Returns the ``FyreElementDescriptor`` metadata registered for `tagName`, if any.
@@ -321,6 +339,7 @@ public final class FyreElementRegistry {
             AnyRuntimeViewModifier(try M(syntax: syntax))
         })
         viewModifiers[M.baseName] = list
+        attributeReferences.formUnion(M.attributeReferences.map { "\(M.baseName).\($0)" })
         registerSyntaxValidator(name: M.baseName, typeID: typeID) { syntax in
             (try? M(syntax: syntax)) != nil
         }
@@ -497,31 +516,54 @@ public final class FyreElementRegistry {
 
     // MARK: - Native Functions
 
-    /// Registers a native function callable from the runtime for a given name.
-    public func registerFunction(_ name: String, handler: @escaping NativeFunctionHandler) {
+    /// Registers a function that a page calls with `fyre.call("name", argument)`, or as a method of an element.
+    ///
+    /// ```swift
+    /// registry.registerFunction("deleteDraft") { call in
+    ///     let draft = try call.argument(as: Draft.self)
+    ///     guard call.hasUserActivation else { throw FyreCallError(.notAllowed, "Tap Delete first.") }
+    ///     return try await drafts.delete(draft)
+    /// }
+    /// ```
+    ///
+    /// The page gets the result as JSON, or `Data` as an `ArrayBuffer`. Throw a ``FyreCallError`` to refuse a call.
+    /// The page gets any other error as an `OperationError`. If the tab closes first, the task is cancelled.
+    public func registerFunction<Result: Encodable>(
+        _ name: String,
+        handler: @escaping @MainActor (FyrePageCall) async throws -> Result
+    ) {
         guard canRegister("function '\(name)'") else { return }
-        nativeFunctions[name] = handler
+        nativeFunctions[name] = { try await handler($0) }
     }
 
-    /// Invokes a registered native function if present.
-    public func invokeFunction(
-        _ name: String,
-        session: FyreTabSession,
-        node: FyreNode,
-        argumentJSON: String?
-    ) async -> String? {
-        guard let handler = nativeFunctions[name] else {
-            Self.logger.warning("No registered native function named '\(name)'")
+    /// Registers a function that returns nothing. The page gets `null` when it is done.
+    public func registerFunction(_ name: String, handler: @escaping @MainActor (FyrePageCall) async throws -> Void) {
+        guard canRegister("function '\(name)'") else { return }
+        nativeFunctions[name] = {
+            try await handler($0)
             return nil
         }
-        return await handler(session, node, argumentJSON)
+    }
+
+    /// Runs a registered native function.
+    func invokeFunction(_ name: String, _ call: FyrePageCall) async throws -> FyreCallResponse {
+        guard let handler = nativeFunctions[name] else {
+            throw FyreCallError(.notFound, "The app has no function '\(name)'.")
+        }
+        return try await FyrePageJSON.response(handler(call))
     }
 
     // MARK: - Capabilities
 
     /// Registers a host capability provider keyed by its capability identifier. Pages can use it at once.
+    ///
+    /// Does nothing where the provider does not work, such as `FyreMotionProvider` on a Mac.
     public func registerCapability(_ provider: any FyreCapabilityProvider) {
         let id = provider.capabilityID
+        guard provider.isAvailable else {
+            Self.logger.info("Did not register \(id, privacy: .public), because it does not work here.")
+            return
+        }
         capabilities[id] = provider
         for engine in engines.allObjects { engine.capabilityChanged(id: id) }
     }
@@ -595,7 +637,7 @@ public final class FyreElementRegistry {
 
     /// Builds a sendable ``FyreDialectCapabilities`` manifest reflecting this registry's
     /// registered elements, modifiers, and a deadlock-free signature probe closure for
-    /// VSS 1.0 `@supports (...)` evaluation (§9.3).
+    /// VSS `@supports (...)` evaluation (§9.3).
     public func makeDialectCapabilities() -> FyreDialectCapabilities {
         makeDialectCapabilities(nativeLiquidGlassAvailable: Self.isNativeLiquidGlassAvailable)
     }
@@ -693,6 +735,7 @@ public final class FyreElementRegistry {
             vssMediaType: resolvedVSSMediaType,
             elements: elements,
             modifiers: registeredModifierNames.sorted(),
+            attributeReferences: attributeReferences.sorted(),
             nativeFunctions: nativeFunctions.keys.sorted(),
             capabilityIDs: capabilities.keys.sorted()
         )
@@ -740,36 +783,9 @@ public final class FyreElementRegistry {
         nativeLiquidGlassAvailable: Bool = isNativeLiquidGlassAvailable
     ) -> Bool {
         switch call.name {
-        case "tabViewStyle":
-            if call.arguments.count == 1,
-               call.arguments[0].label == nil,
-               let tabStyle = AnyTabViewStyle(syntax: call.arguments[0].expression)
-            {
-                return isTabViewStyleAvailableOnCurrentPlatform(tabStyle)
-            }
-            return true
         case "glassEffect", "glassEffectID", "glassEffectTransition", "glassEffectUnion":
             return nativeLiquidGlassAvailable
         default:
-            return true
-        }
-    }
-
-    private nonisolated static func isTabViewStyleAvailableOnCurrentPlatform(
-        _ tabStyle: AnyTabViewStyle
-    ) -> Bool {
-        switch tabStyle.style {
-        case .sidebarAdaptable, .tabBarOnly:
-            #if os(watchOS)
-            return false
-            #else
-            if #available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, *) {
-                return true
-            } else {
-                return false
-            }
-            #endif
-        case .automatic, .page, .verticalPage, .grouped:
             return true
         }
     }
@@ -786,12 +802,16 @@ public final class FyreElementRegistry {
 
     // MARK: - Standard Registry
 
-    /// Creates a registry populated with all built-in SwiftUI views and modifiers.
+    /// Creates a registry with all built-in SwiftUI views and modifiers, and with the capabilities that need no
+    /// permission: clipboard, file picker, share and haptics, where the platform has them.
+    ///
+    /// To leave one out, call ``unregisterCapability(id:)``.
     public static func standard() -> FyreElementRegistry {
         let registry = FyreElementRegistry()
         registry.registerBuiltInControlTextImageViews()
         registry.registerBuiltInContainerNavShapeViews()
         registry.registerBuiltInModifiers()
+        registry.registerBuiltInCapabilities()
         return registry
     }
 }

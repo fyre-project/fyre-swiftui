@@ -28,6 +28,7 @@ struct PasteButton: View {
                     node,
                     name: "paste",
                     detail: ["strings": strings],
+                    isFromUser: true,
                     session: session,
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot

@@ -44,7 +44,7 @@ private final class RichBridgeDelegate: FyreHostDelegate, Sendable {
     }
 
     func hostDidRequestDialog(_ request: FyreDialogRequest) {}
-    func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {}
+    func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {}
 
     func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String) {
         state.withLock {
@@ -80,7 +80,7 @@ private final class LegacyOnlyDelegate: FyreHostDelegate, Sendable {
     func hostDidEmitCommit(_ commit: RenderCommit) {}
     func hostDidEmitNavigation(_ event: FyreNavigationEvent) {}
     func hostDidRequestDialog(_ request: FyreDialogRequest) {}
-    func hostDidEmitConsole(level: FyreConsoleLevel, message: String) {}
+    func hostDidEmitConsole(tabID: FyreTabID, level: FyreConsoleLevel, message: String) {}
 
     func hostDidFailNavigation(tabID: FyreTabID, url: URL, errorDescription: String) {
         failuresStorage.withLock {

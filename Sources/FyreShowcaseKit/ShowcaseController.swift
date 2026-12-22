@@ -633,7 +633,7 @@ public final class ShowcaseController {
         }
 
         let profileBox = self.clientProfileStreamBox
-        host.onClientProfileChanged { _, profile in
+        host.onClientProfileChanged { _, _, profile in
             profileBox.yield(profile)
         }
     }
@@ -1050,7 +1050,7 @@ public final class ShowcaseController {
             }
             await handleActivation(elementID: elementID, tabID: tabID, session: session)
 
-        case let .editControl(nodeID, controlState, _):
+        case let .editControl(nodeID, controlState, _, _):
             guard let element = session.store.node(for: nodeID),
                   let elementID = element.explicitID ?? element.attributes["id"]
             else {
@@ -1063,7 +1063,7 @@ public final class ShowcaseController {
                 session: session
             )
 
-        case let .customEvent(nodeID, name, detailJSON):
+        case let .customEvent(nodeID, name, detailJSON, _):
             guard let element = session.store.node(for: nodeID),
                   let elementID = element.explicitID ?? element.attributes["id"]
             else {
@@ -2996,8 +2996,8 @@ public final class ShowcaseController {
             return nil
         }
         let loadedRootID: FyreNodeID?
-        if case let .resetDocument(root) = commit.ops.first {
-            loadedRootID = root.id
+        if case let .resetDocument(document) = commit.ops.first {
+            loadedRootID = document.root.id
         } else {
             loadedRootID = nil
         }

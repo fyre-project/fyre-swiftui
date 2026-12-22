@@ -25,7 +25,7 @@ struct DragSessionTests {
 
         var events: [(name: String, detail: String)] {
             host.recordedInputs.compactMap {
-                guard case .customEvent(_, let name, let detail) = $0.event else { return nil }
+                guard case .customEvent(_, let name, let detail, _) = $0.event else { return nil }
                 return (name, detail ?? "")
             }
         }

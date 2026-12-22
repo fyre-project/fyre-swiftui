@@ -11,6 +11,7 @@ public enum InspectorModifier: @unchecked Sendable {
 @available(iOS 17.0, macOS 14.0, *)
 extension InspectorModifier: RuntimeViewModifier {
     public static var baseName: String { "inspector" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS)

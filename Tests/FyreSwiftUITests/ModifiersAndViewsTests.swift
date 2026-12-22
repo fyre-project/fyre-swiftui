@@ -674,15 +674,15 @@ struct ModifiersAndViewsTests {
 
         FyreControlHelpers.activate(node, session: session, fyreContext: liveContext, isFrozenSnapshot: true)
         FyreControlHelpers.editControl(node, state: .checked(true), session: session, fyreContext: liveContext, isFrozenSnapshot: true)
-        FyreControlHelpers.dispatchCustomEvent(node, name: "tap", detail: [:], session: session, fyreContext: liveContext, isFrozenSnapshot: true)
+        FyreControlHelpers.dispatchCustomEvent(node, name: "tap", detail: [:], isFromUser: true, session: session, fyreContext: liveContext, isFrozenSnapshot: true)
         FyreControlHelpers.navigate(node, to: URL(string: "https://fyre.dev/next")!, session: session, fyreContext: liveContext, isFrozenSnapshot: true)
 
         FyreControlHelpers.activate(node, session: session, fyreContext: frozenContext, isFrozenSnapshot: false)
-        FyreControlHelpers.dispatchCustomEvent(node, name: "tap", detail: [:], session: session, fyreContext: frozenContext, isFrozenSnapshot: false)
+        FyreControlHelpers.dispatchCustomEvent(node, name: "tap", detail: [:], isFromUser: true, session: session, fyreContext: frozenContext, isFrozenSnapshot: false)
 
         func recordedEvents() -> [String] {
             host.recordedInputs.map { recorded in
-                if case .customEvent(_, let name, _) = recorded.event { name } else { "\(recorded.event)" }
+                if case .customEvent(_, let name, _, _) = recorded.event { name } else { "\(recorded.event)" }
             }
         }
 

@@ -66,7 +66,8 @@ private struct OnKeyPressModifierBody<Content: View>: View {
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: eventName,
-                detail: ["key": keyDescription]
+                detail: ["key": keyDescription],
+                isFromUser: true
             )
             return .handled
         }

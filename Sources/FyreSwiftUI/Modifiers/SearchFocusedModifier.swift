@@ -14,6 +14,7 @@ public enum SearchFocusedModifier: @unchecked Sendable {
 @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 extension SearchFocusedModifier: RuntimeViewModifier {
     public static var baseName: String { "searchFocused" }
+    public static var attributeReferences: [String] { ["0"] }
 
     public init(syntax: ModifierCall) throws {
         if let equalsArg = syntax.argument(named: "equals") {

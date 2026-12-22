@@ -175,6 +175,9 @@ struct List: View {
 
     @MainActor
     static func rowTag(for child: FyreNode) -> String {
+        if let styleTag = child.explicitStyleStringTag(), !styleTag.isEmpty {
+            return styleTag
+        }
         if let tag = child.attributeValue(for: "tag"), !tag.isEmpty {
             return tag
         }
@@ -183,9 +186,6 @@ struct List: View {
         }
         if let id = child.explicitID, !id.isEmpty {
             return id
-        }
-        if let styleTag = child.explicitStyleStringTag(), !styleTag.isEmpty {
-            return styleTag
         }
         return String(child.id)
     }

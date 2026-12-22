@@ -10,6 +10,30 @@ import FyreTestSupport
 private struct RegistryTestError: Error {}
 private struct RegistryOverrideError: Error {}
 
+private struct OneText: View {
+    var body: some View { SwiftUI.Text("One").padding().onAppear {} }
+}
+
+private struct SeveralTexts: View {
+    var body: some View {
+        SwiftUI.Text("One")
+        SwiftUI.Text("Two")
+    }
+}
+
+private struct MaybeText: View {
+    var body: some View { if Bool.random() { SwiftUI.Text("One") } }
+}
+
+private struct OneOfTwo: View {
+    var body: some View { if Bool.random() { OneText() } else { SwiftUI.VStack { SeveralTexts() } } }
+}
+
+private struct Tree: View {
+    var depth = 0
+    var body: some View { if depth > 3 { SwiftUI.Text("Leaf") } else { Tree(depth: depth + 1) } }
+}
+
 @MainActor
 private struct ThrowingBaseViewModifier: RuntimeViewModifier {
     static var baseName: String { "dualThrowMod" }
@@ -140,6 +164,23 @@ private struct RegistryMockCapability: FyreCapabilityProvider {
 @MainActor
 struct FyreElementRegistryTests {
     // MARK: - Standard Built-In VML View Registration
+
+    @Test("The type of an element tells whether it is one view")
+    func oneView() {
+        let registry = FyreElementRegistry()
+        registry.registerView("OneText") { _ in OneText() }
+        registry.registerView("OneOfTwo") { _ in OneOfTwo() }
+        registry.registerView("SeveralTexts") { _ in SeveralTexts() }
+        registry.registerView("MaybeText") { _ in MaybeText() }
+        registry.registerView("Erased") { _ in AnyView(OneText()) }
+        // Its type has no end.
+        registry.registerView("Tree") { _ in Tree() }
+        let tags = ["OneText", "OneOfTwo", "SeveralTexts", "MaybeText", "Erased", "Tree"]
+        #expect(tags.filter(registry.isOneView) == ["OneText", "OneOfTwo"])
+
+        registry.registerView("OneText") { _ in SeveralTexts() }
+        #expect(!registry.isOneView("OneText"))
+    }
 
     @Test("standard() registers built-in layout, container, navigation, and color VML views")
     func standardRegistryRegistersBuiltInLayoutAndNavViews() {
@@ -458,62 +499,17 @@ struct FyreElementRegistryTests {
 
     // MARK: - Native Functions
 
-    @Test("Native function registration and invocation passes session, node, and argumentJSON")
-    func nativeFunctionRegistrationAndInvocation() async throws {
+    @Test("Registering a function again replaces it")
+    func nativeFunctionOverride() async throws {
         let registry = FyreElementRegistry()
-        var capturedNodeID: FyreNodeID?
-        var capturedArg: String?
-
-        registry.registerFunction("scrollToTop") { session, node, argJSON in
-            capturedNodeID = node.id
-            capturedArg = argJSON
-            return #"{"tab":\#(session.id),"ok":true}"#
-        }
-
-        let host = ProgrammaticMockHost()
-        let engine = FyreEngine(host: host, registry: registry)
+        registry.registerFunction("measure") { _ in 1 }
+        registry.registerFunction("measure") { _ in 2 }
+        let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
         let session = try await engine.openTab()
-        let node = FyreNode(id: 55, kind: .element, tagName: "ScrollView")
 
-        let output = await registry.invokeFunction(
-            "scrollToTop",
-            session: session,
-            node: node,
-            argumentJSON: #"{"animated":true}"#
-        )
-
-        #expect(capturedNodeID == 55)
-        #expect(capturedArg == #"{"animated":true}"#)
-        #expect(output == #"{"tab":\#(session.id),"ok":true}"#)
-
-        let nilArgOutput = await registry.invokeFunction(
-            "scrollToTop",
-            session: session,
-            node: node,
-            argumentJSON: nil
-        )
-        #expect(capturedArg == nil)
-        #expect(nilArgOutput != nil)
-
-        await engine.shutdown()
-    }
-
-    @Test("Native function override replaces handler and unregistered lookup returns nil")
-    func nativeFunctionOverrideAndUnregisteredFallback() async throws {
-        let registry = FyreElementRegistry()
-        registry.registerFunction("measure") { _, _, _ in "v1" }
-        registry.registerFunction("measure") { _, _, _ in "v2" }
-
-        let host = ProgrammaticMockHost()
-        let engine = FyreEngine(host: host, registry: registry)
-        let session = try await engine.openTab()
-        let node = FyreNode(id: 1, kind: .element, tagName: "VStack")
-
-        let result = await registry.invokeFunction("measure", session: session, node: node, argumentJSON: nil)
-        #expect(result == "v2")
-
-        let missing = await registry.invokeFunction("doesNotExist", session: session, node: node, argumentJSON: nil)
-        #expect(missing == nil)
+        let call = FyreCall(id: 1, tabID: session.id, origin: "https://app.example", url: URL(string: "https://app.example/")!, target: "measure")
+        #expect(await engine.response(to: call) == .value(json: "2"))
+        #expect(registry.registeredFunctionNames == ["measure"])
 
         await engine.shutdown()
     }
@@ -661,7 +657,7 @@ struct FyreElementRegistryTests {
     @Test("After start(), views, modifiers and functions change nothing and report one error each")
     func registeringAfterStart() async throws {
         let registry = FyreElementRegistry()
-        registry.registerFunction("measure") { _, _, _ in nil }
+        registry.registerFunction("measure") { _ in }
         let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
         try await engine.start()
         let manifest = registry.makeDialectManifest()
@@ -672,7 +668,7 @@ struct FyreElementRegistryTests {
             registry.registerTextModifier(CustomTextModifierA.self)
             registry.registerImageModifier(CustomImageModifierA.self)
             registry.registerShapeModifier(CustomShapeModifierA.self)
-            registry.registerFunction("scrollToTop") { _, _, _ in nil }
+            registry.registerFunction("scrollToTop") { _ in }
         }
 
         #expect(registry.makeDialectManifest() == manifest)

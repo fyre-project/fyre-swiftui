@@ -54,7 +54,7 @@ private struct ManipulableBody<Content: View>: View {
     let eventName: String?
     let content: Content
 
-    private let events = FyreEventSender()
+    private let events = FyreEventSender(isFromUser: true)
     @State private var last: String?
 
     var body: some View {

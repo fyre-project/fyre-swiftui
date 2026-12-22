@@ -87,6 +87,19 @@ private final class LifecycleMockFontFetcher: FyreFontResourceFetcher, Sendable 
     }
 }
 
+private extension FyreLifecycleTemplate {
+    /// All texts on the screen.
+    var text: String {
+        var texts: [String] = []
+        var nodes = [subtree]
+        while let node = nodes.popLast() {
+            texts.append(node.textValue)
+            nodes += node.children.reversed()
+        }
+        return texts.joined(separator: "\n")
+    }
+}
+
 // MARK: - Lifecycle Templates & PWA Offline UX Test Suite
 
 @Suite("VML §3.1/§3.3 Lifecycle Templates, 4-Tier Cascade & PWA Offline UX", .oneAtATime)
@@ -117,6 +130,14 @@ struct LifecycleTemplatesTests {
 
     private static func makeBundledTemplateSet() throws -> FyreLifecycleTemplateSet {
         try FyreLifecycleTemplateSet(vml: bundledLifecycleVML, source: .bundled)
+    }
+
+    /// A screen as it is written in a file.
+    private static func savedScreen(_ kind: FyreLifecycleTemplateKind, text: String) -> String {
+        let root = FyreSubtreeNode(id: 1, kind: .element, tagName: "Text", children: [
+            FyreSubtreeNode(id: 2, kind: .text, textValue: text),
+        ])
+        return FyreWireCodec.encodeLifecycleTemplate(.init(kind: kind, root: root)).base64EncodedString()
     }
 
     private static func makeIsolatedTempDirectory(label: String = "lifecycle") throws -> URL {
@@ -300,8 +321,8 @@ struct LifecycleTemplatesTests {
         let resolvedDisconnected = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
         #expect(resolvedLaunch.source == .bundled)
         #expect(resolvedDisconnected.source == .bundled)
-        #expect(resolvedLaunch.vml.contains("Bundled Launch"))
-        #expect(resolvedDisconnected.vml.contains("Bundled Offline"))
+        #expect(resolvedLaunch.text.contains("Bundled Launch"))
+        #expect(resolvedDisconnected.text.contains("Bundled Offline"))
 
         var observedDiagnostics: [FyreDiagnosticEvent] = []
         let diagToken = FyreDiagnostics.addObserver { observedDiagnostics.append($0) }
@@ -381,9 +402,9 @@ struct LifecycleTemplatesTests {
 
     // MARK: - 2. First Online Connect Overrides Bundled Templates & Extracts <FontFace> + <link rel="stylesheet">
 
-    @Test("2. First online connect overrides bundled templates (Tier 1 live remote head), extracts FontFace/link stylesheet, and never renders head inline")
+    @Test("2. First online connect overrides bundled templates (Tier 1 live remote head), loads FontFace, and never renders head inline")
     @MainActor
-    func firstOnlineConnectOverridesBundledHeadTemplatesExtractsFontFaceAndStyleURLs() async throws {
+    func firstOnlineConnectOverridesBundledHeadTemplatesAndLoadsFontFace() async throws {
         let tempDir = try Self.makeIsolatedTempDirectory(label: "tier1-live-head")
         let fontCacheDir = tempDir.appendingPathComponent("fonts", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
@@ -449,22 +470,13 @@ struct LifecycleTemplatesTests {
         #expect(loaded == true)
         #expect(session.hasRenderedBody == true)
         #expect(session.connectionState == .connected)
-        #expect(session.headStyleURLs == ["/styles/main.vss", "/styles/tokens.vss"])
         #expect(session.activeOrigin == origin)
 
-        // Verify structured <head> extraction for <link rel="stylesheet">, <FontFace>, and lifecycle templates
-        // (both via raw DOM store extraction and via crane-mock v0.3.0 parseEnvelope).
         var rawNextID: FyreNodeID = 1
         let rawDocument = try LocalVMLParser.parse(remoteDocumentVML, startingNodeID: &rawNextID)
         let rawStore = FyreNodeStore()
         #expect(rawStore.apply(RenderCommit(tabID: session.id, sequence: 1, ops: [.resetDocument(root: rawDocument)])) == .applied)
         let rawRoot = try #require(rawStore.root)
-        let extracted = FyreLifecycleTemplateSet.extractHead(from: rawRoot, baseURL: homeURL)
-        #expect(extracted.hasHeadElement == true)
-        #expect(extracted.styleURLs == ["/styles/main.vss", "/styles/tokens.vss"])
-        #expect(extracted.fontFaces.count == 1)
-        #expect(extracted.fontFaces.first?.family == "HeadFont")
-        #expect(extracted.fontFaces.first?.sourceURL == fontURL)
 
         // Wait for asynchronous <FontFace> load dispatch against mock fetcher (zero live network).
         let fetchedFont = await waitUntil {
@@ -480,16 +492,16 @@ struct LifecycleTemplatesTests {
 
         #expect(liveLaunch.source == .liveRemoteHead)
         #expect(liveLaunch.presentation == .automatic)
-        #expect(liveLaunch.vml.contains("Remote Launch Splash"))
+        #expect(liveLaunch.text.contains("Remote Launch Splash"))
         #expect(liveLaunch.subtree.attributes["template"] == nil)
 
         #expect(liveDisconnected.source == .liveRemoteHead)
         #expect(liveDisconnected.presentation == .overlay)
-        #expect(liveDisconnected.vml.contains("Remote Offline Overlay"))
+        #expect(liveDisconnected.text.contains("Remote Offline Overlay"))
 
         #expect(liveError.source == .liveRemoteHead)
         #expect(liveError.presentation == .replace)
-        #expect(liveError.vml.contains("Remote Error Page"))
+        #expect(liveError.text.contains("Remote Error Page"))
 
         // Non-overridden kinds remain on Tier 3 bundled fallback.
         #expect(unchangedConnecting.source == .bundled)
@@ -599,23 +611,14 @@ struct LifecycleTemplatesTests {
         let slotsLoaded = await waitUntil { session.hasRenderedBody && session.connectionState == .connected }
         #expect(slotsLoaded == true)
 
-        var slotsRawID: FyreNodeID = 1
-        let slotsRawDoc = try LocalVMLParser.parse(bodySlotVML, startingNodeID: &slotsRawID)
-        let slotsRawStore = FyreNodeStore()
-        #expect(slotsRawStore.apply(RenderCommit(tabID: session.id, sequence: 1, ops: [.resetDocument(root: slotsRawDoc)])) == .applied)
-        let root = try #require(slotsRawStore.root)
-        let extraction = FyreLifecycleTemplateSet.extractHead(from: root, baseURL: slotsURL)
-        #expect(extraction.hasHeadElement == true)
-        #expect(extraction.templates.isEmpty == true)
-
         let errorTemplate = try #require(engine.lifecycleTemplates.template(for: .error, origin: origin))
         let disconnectedTemplate = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
         #expect(errorTemplate.source == .bundled)
         #expect(disconnectedTemplate.source == .bundled)
-        #expect(errorTemplate.vml.contains("Bundled Error Fallback"))
-        #expect(disconnectedTemplate.vml.contains("Bundled Offline"))
+        #expect(errorTemplate.text.contains("Bundled Error Fallback"))
+        #expect(disconnectedTemplate.text.contains("Bundled Offline"))
 
-        // Also check live extractHead on nestedHeadVML and noHeadVML.
+        // The same for nestedHeadVML and noHeadVML.
         host.registerRoute("/nested", vml: nestedHeadVML)
         host.registerRoute("/nohead", vml: noHeadVML)
 
@@ -624,8 +627,6 @@ struct LifecycleTemplatesTests {
             Self.collectTextValues(in: session.store.root).contains("Body Content")
         }
         #expect(nestedLoaded == true)
-        let nestedRoot = try #require(session.store.root)
-        #expect(FyreLifecycleTemplateSet.extractHead(from: nestedRoot).templates.isEmpty == true)
         #expect(engine.lifecycleTemplates.template(for: .error, origin: origin)?.source == .bundled)
 
         session.navigate(to: try #require(URL(string: "https://slots.example.com/nohead")))
@@ -633,10 +634,6 @@ struct LifecycleTemplatesTests {
             Self.collectTextValues(in: session.store.root).contains("No Head Element")
         }
         #expect(noHeadLoaded == true)
-        let noHeadRoot = try #require(session.store.root)
-        let noHeadExtraction = FyreLifecycleTemplateSet.extractHead(from: noHeadRoot)
-        #expect(noHeadExtraction.hasHeadElement == false)
-        #expect(noHeadExtraction.templates.isEmpty == true)
         #expect(engine.lifecycleTemplates.template(for: .error, origin: origin)?.source == .bundled)
 
         await engine.shutdown()
@@ -704,15 +701,15 @@ struct LifecycleTemplatesTests {
 
         #expect(cachedDisconnected.source == .cachedRemoteHead)
         #expect(cachedDisconnected.presentation == .overlay)
-        #expect(cachedDisconnected.vml.contains("Server Updated Offline v2"))
-        #expect(!cachedDisconnected.vml.contains("Bundled Offline"))
+        #expect(cachedDisconnected.text.contains("Server Updated Offline v2"))
+        #expect(!cachedDisconnected.text.contains("Bundled Offline"))
 
         #expect(cachedLaunch.source == .cachedRemoteHead)
-        #expect(cachedLaunch.vml.contains("Server Updated Launch v2"))
+        #expect(cachedLaunch.text.contains("Server Updated Launch v2"))
 
         #expect(cachedError.source == .cachedRemoteHead)
         #expect(cachedError.presentation == .replace)
-        #expect(cachedError.vml.contains("Server Updated Error v2"))
+        #expect(cachedError.text.contains("Server Updated Error v2"))
 
         // Kind never published by remote <head> still resolves cleanly from .bundled.
         #expect(fallbackConnecting.source == .bundled)
@@ -733,7 +730,7 @@ struct LifecycleTemplatesTests {
         engine2.lifecycleTemplates.clearCachedTemplates(forOrigin: origin)
         let revertedDisconnected = try #require(engine2.lifecycleTemplates.template(for: .disconnected, origin: origin))
         #expect(revertedDisconnected.source == .bundled)
-        #expect(revertedDisconnected.vml.contains("Bundled Offline"))
+        #expect(revertedDisconnected.text.contains("Bundled Offline"))
 
         await engine2.lifecycleTemplates.flushPersistence()
         #expect(!FileManager.default.fileExists(atPath: expectedCacheFile.path))
@@ -1496,7 +1493,7 @@ struct LifecycleTemplatesTests {
           "origin": "\(wrongVersionOrigin)",
           "schemaVersion": 99,
           "templates": {
-            "disconnected": "<VStack template=\\"disconnected\\"><Text>Poisoned Schema</Text></VStack>"
+            "disconnected": "\(Self.savedScreen(.disconnected, text: "Poisoned Schema"))"
           },
           "updatedAt": 0
         }
@@ -1511,7 +1508,7 @@ struct LifecycleTemplatesTests {
           "origin": "https://attacker.example.com",
           "schemaVersion": 1,
           "templates": {
-            "disconnected": "<VStack template=\\"disconnected\\"><Text>Cross Origin Spoof</Text></VStack>"
+            "disconnected": "\(Self.savedScreen(.disconnected, text: "Cross Origin Spoof"))"
           },
           "updatedAt": 0
         }
@@ -1527,7 +1524,7 @@ struct LifecycleTemplatesTests {
           "origin": "\(oversizedOrigin)",
           "schemaVersion": 1,
           "templates": {
-            "disconnected": "<VStack template=\\"disconnected\\"><Text>\(hugePadding)</Text></VStack>"
+            "disconnected": "\(Self.savedScreen(.disconnected, text: hugePadding))"
           },
           "updatedAt": 0
         }
@@ -1541,7 +1538,7 @@ struct LifecycleTemplatesTests {
         let directoryFile = FyreLifecycleTemplateStore.cacheFileURL(forOrigin: directoryOrigin, in: tempDir)
         try FileManager.default.createDirectory(at: directoryFile, withIntermediateDirectories: true)
 
-        // 6. Partially corrupt VML inside valid schema v1 JSON: malformed entry ignored, valid sibling kept.
+        // 6. One corrupt screen inside a valid file: it is ignored, and its valid sibling is kept.
         let partialOrigin = "https://partial.example.com"
         let partialFile = FyreLifecycleTemplateStore.cacheFileURL(forOrigin: partialOrigin, in: tempDir)
         let partialJSON = """
@@ -1549,8 +1546,8 @@ struct LifecycleTemplatesTests {
           "origin": "\(partialOrigin)",
           "schemaVersion": 1,
           "templates": {
-            "disconnected": "<VStack template=\\"disconnected\\"><Unclosed>",
-            "error": "<VStack template=\\"error\\"><Text>Valid Cached Error</Text></VStack>"
+            "disconnected": "\(Self.savedScreen(.disconnected, text: "Cut off").dropLast(8))",
+            "error": "\(Self.savedScreen(.error, text: "Valid Cached Error"))"
           },
           "updatedAt": 0
         }
@@ -1567,7 +1564,7 @@ struct LifecycleTemplatesTests {
             store.preloadOrigin(hostileOrigin)
             let resolved = try #require(store.template(for: .disconnected, origin: hostileOrigin))
             #expect(resolved.source == .bundled)
-            #expect(resolved.vml.contains("Bundled Offline"))
+            #expect(resolved.text.contains("Bundled Offline"))
         }
 
         // Partial recovery: malformed disconnected falls back to .bundled while valid error loads from .cachedRemoteHead.
@@ -1576,7 +1573,7 @@ struct LifecycleTemplatesTests {
         let partialError = try #require(store.template(for: .error, origin: partialOrigin))
         #expect(partialDisconnected.source == .bundled)
         #expect(partialError.source == .cachedRemoteHead)
-        #expect(partialError.vml.contains("Valid Cached Error"))
+        #expect(partialError.text.contains("Valid Cached Error"))
 
         // Verify originKey normalization edge cases.
         #expect(

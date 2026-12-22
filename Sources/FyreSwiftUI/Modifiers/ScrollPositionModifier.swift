@@ -15,6 +15,7 @@ public enum ScrollPositionModifier: @unchecked Sendable {
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ScrollPositionModifier: RuntimeViewModifier {
     public static var baseName: String { "scrollPosition" }
+    public static var attributeReferences: [String] { ["id"] }
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
@@ -69,12 +70,12 @@ private struct ScrollPositionModifierBody: View {
             case .idOnly(let id):
                 let binding = frozen
                     ? Binding<String?>(get: { activeNode.attributeValue(for: id.attributeName) }, set: { _ in })
-                    : id.changeBinding(node: activeNode, session: activeSession)
+                    : id.changeBinding(node: activeNode, session: activeSession, isFromUser: false)
                 content.scrollPosition(id: binding)
             case .idAnchor(let id, let anchor):
                 let binding = frozen
                     ? Binding<String?>(get: { activeNode.attributeValue(for: id.attributeName) }, set: { _ in })
-                    : id.changeBinding(node: activeNode, session: activeSession)
+                    : id.changeBinding(node: activeNode, session: activeSession, isFromUser: false)
                 content.scrollPosition(id: binding, anchor: anchor)
             }
         } else {

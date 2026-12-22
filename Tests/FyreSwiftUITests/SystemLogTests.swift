@@ -111,7 +111,7 @@ struct SystemLogTests {
         FyreRenderContext.detached.recordDiagnostic("secret", category: "detached")
 
         let log = try await log(
-            with: #"<link rel="stylesheet">"#, "[FYRE-FONT-001][media] https://fonts.invalid", "[FYRE-VIEW-001]",
+            with: "[FYRE-FONT-001][media] https://fonts.invalid", "[FYRE-VIEW-001]",
             "[attached]", "[detached]"
         )
         expectNoSecrets(in: log)

@@ -41,7 +41,7 @@ private struct ReorderContainerBody<Content: View>: View {
     let isEnabled: Bool
     let content: Content
 
-    private let events = FyreEventSender()
+    private let events = FyreEventSender(isFromUser: true)
 
     var body: some View {
         let send = events.send

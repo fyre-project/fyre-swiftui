@@ -118,7 +118,8 @@ struct TextView: View {
         let resolvedSession = activeSession
         let fontRegistry = activeFontRegistry
         let resolved = buildText(using: parser, session: resolvedSession, fontRegistry: fontRegistry)
-        let (styledText, viewModifiers, shouldHideForBlockDisplay): (SwiftUI.Text, ModifierCollection, Bool) = {
+        let (styledText, viewModifiers, shouldHideForBlockDisplay, usesSizeDependentVariant):
+            (SwiftUI.Text, ModifierCollection, Bool, Bool) = {
             if node.hasEffectiveStyle {
                 let parsed = parser?.parse(for: node)
                     ?? ModifierParser.parseStatic(for: node)
@@ -127,13 +128,13 @@ struct TextView: View {
                 }
                 return parsed.applyToTextWithFontDisplay(resolved.text, fontRegistry: fontRegistry)
             } else {
-                return (resolved.text, .empty, false)
+                return (resolved.text, .empty, false, false)
             }
         }()
 
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
-        styledText
+        Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
             .opacity(shouldHideForBlockDisplay ? 0 : 1)
             .modifier(viewModifiers)
             .environment(\.openURL, OpenURLAction { url in
@@ -166,6 +167,15 @@ struct TextView: View {
             .onChange(of: node.instanceID) { _, _ in
                 reportRenderedText(resolved.plainText, session: resolvedSession)
             }
+    }
+
+    @ViewBuilder
+    private static func variant(of text: SwiftUI.Text, sizeDependent: Bool) -> some View {
+        if sizeDependent {
+            text.textVariant(.sizeDependent)
+        } else {
+            text
+        }
     }
 
     private func reportRenderedText(_ text: String, session: FyreTabSession?) {
