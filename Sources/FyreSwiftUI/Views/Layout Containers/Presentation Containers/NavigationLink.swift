@@ -103,11 +103,9 @@ struct NavigationLink: View {
             SwiftUI.NavigationLink {
                 if let activeSession {
                     node.childrenViews(in: "destination")
-                        .environment(\.fyreStackAxis, nil)
                         .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
                 } else {
                     node.childrenViews(in: "destination")
-                        .environment(\.fyreStackAxis, nil)
                 }
             } label: {
                 labelView
@@ -134,7 +132,6 @@ struct NavigationLink: View {
                 EmptyView()
             }
         }
-        .environment(\.fyreStackAxis, nil)
     }
 
     @MainActor

@@ -56,7 +56,6 @@ private struct TabViewBottomAccessoryHost<Content: View>: View {
             accessoryContent
                 .environment(activeNode)
                 .environment(\.fyreContext, boundContext)
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

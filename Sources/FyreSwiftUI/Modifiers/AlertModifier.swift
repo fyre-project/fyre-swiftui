@@ -82,7 +82,6 @@ private struct AlertModifierBody: View {
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                         .environment(\.fyreContext, resolvedContext)
                         .environment(\.fyreIsFrozenSnapshot, false)
-                        .environment(\.fyreStackAxis, nil)
                 }
             case .titleIsPresentedActionsMessage(let title, let isPresented, let actions, let message):
                 content.alert(title, isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) {
@@ -91,14 +90,12 @@ private struct AlertModifierBody: View {
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                         .environment(\.fyreContext, resolvedContext)
                         .environment(\.fyreIsFrozenSnapshot, false)
-                        .environment(\.fyreStackAxis, nil)
                 } message: {
                     message
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                         .environment(\.fyreContext, resolvedContext)
                         .environment(\.fyreIsFrozenSnapshot, false)
-                        .environment(\.fyreStackAxis, nil)
                 }
             }
         } else {

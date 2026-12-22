@@ -65,7 +65,6 @@ private struct SearchSuggestionsHost<Content: View>: View {
             suggestions
                 .environment(activeNode)
                 .environment(\.fyreContext, boundContext)
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

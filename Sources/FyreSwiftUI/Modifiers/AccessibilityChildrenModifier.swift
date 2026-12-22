@@ -20,7 +20,7 @@ extension AccessibilityChildrenModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .accessibilityChildren(children: let children):
-            _content.accessibilityChildren(children: { children.environment(\.fyreStackAxis, nil) })
+            _content.accessibilityChildren(children: { children })
         }
     }
 }

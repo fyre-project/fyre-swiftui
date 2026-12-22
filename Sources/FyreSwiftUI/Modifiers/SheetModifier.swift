@@ -73,7 +73,6 @@ private struct SheetModifierBody: View {
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
                 content.sheet(isPresented: binding) {
                     sheetContent
-                        .environment(\.fyreStackAxis, nil)
                         .environment(\.fyreContext, boundContext)
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)

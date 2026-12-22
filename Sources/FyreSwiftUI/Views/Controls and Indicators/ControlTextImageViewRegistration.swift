@@ -585,7 +585,6 @@ struct FyreUnwrappedElementModifier: ViewModifier {
         }
 
         content
-            .environment(\.fyreStackAxis, nil)
             .modifier(modifierCollection)
             .disabled(node.isDisabled)
             .environment(node)

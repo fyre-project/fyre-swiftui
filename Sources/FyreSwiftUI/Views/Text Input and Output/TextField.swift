@@ -236,7 +236,6 @@ struct TextField: View {
 
     private var label: some View {
         node.childrenViews()
-            .environment(\.fyreStackAxis, nil)
     }
 
     // MARK: - Binding Helpers

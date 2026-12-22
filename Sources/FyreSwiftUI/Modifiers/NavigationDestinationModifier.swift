@@ -141,7 +141,6 @@ private struct NavigationDestinationForValueBody<Content: View>: View {
                 // Set the navigation value on the destination's environment
                 destination
                     .environment(\.navigationValue, value)
-                    .environment(\.fyreStackAxis, nil)
                     .environment(\.fyreContext, boundContext)
                     .environment(activeNode)
                     .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
@@ -180,7 +179,6 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
             let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
             content.navigationDestination(isPresented: binding) {
                 destination
-                    .environment(\.fyreStackAxis, nil)
                     .environment(\.fyreContext, boundContext)
                     .environment(activeNode)
                     .fyreSessionEnvironment(activeSession, namespace: activeNamespace)

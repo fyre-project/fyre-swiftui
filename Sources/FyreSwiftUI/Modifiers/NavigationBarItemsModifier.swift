@@ -91,12 +91,10 @@ private struct NavigationBarItemsModifierBody: View {
                 content.navigationBarItems(
                     leading: leading
                         .environment(activeNode)
-                        .environment(\.fyreContext, boundContext)
-                        .environment(\.fyreStackAxis, nil),
+                        .environment(\.fyreContext, boundContext),
                     trailing: trailing
                         .environment(activeNode)
                         .environment(\.fyreContext, boundContext)
-                        .environment(\.fyreStackAxis, nil)
                 )
             } else {
                 content
@@ -108,7 +106,6 @@ private struct NavigationBarItemsModifierBody: View {
                     leading: leading
                         .environment(activeNode)
                         .environment(\.fyreContext, boundContext)
-                        .environment(\.fyreStackAxis, nil)
                 )
             } else {
                 content
@@ -120,7 +117,6 @@ private struct NavigationBarItemsModifierBody: View {
                     trailing: trailing
                         .environment(activeNode)
                         .environment(\.fyreContext, boundContext)
-                        .environment(\.fyreStackAxis, nil)
                 )
             } else {
                 content

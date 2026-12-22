@@ -120,11 +120,9 @@ public struct NodeView: View {
         case "body":
             if let explicitID = node.explicitID, !explicitID.isEmpty {
                 node.childrenViews()
-                    .environment(\.fyreStackAxis, nil)
                     .id(explicitID)
             } else {
                 node.childrenViews()
-                    .environment(\.fyreStackAxis, nil)
             }
         case "NavigationStack":
             // Never wrap <NavigationStack> in `.id(explicitID)` — toggling or changing
@@ -494,24 +492,44 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
         )
     }
 
-    private func trackedBase(_ content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGRect.self) { proxy in
+    /// `onGeometryChange` costs half as much as a `GeometryReader`. But it makes a spacer forget the direction of its
+    /// stack, and then the spacer grows downwards in an `HStack` too.
+    @ViewBuilder
+    private func measured(_ content: Content) -> some View {
+        if node.tagName == "Spacer" {
+            content.background {
+                GeometryReader { proxy in
+                    Color.clear.onChange(of: proxy.frame(in: .global), initial: true) { _, newFrame in
+                        frameChanged(to: newFrame)
+                    }
+                }
+            }
+        } else {
+            content.onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
             } action: { newFrame in
-                guard let rect = Self.sanitizedRect(from: newFrame) else {
-                    return
-                }
-                let box = resolvedStateBox()
-                if box.isDisappeared {
-                    // Cache latest frame for future `.onAppear` without resurrecting
-                    // an offscreen or disappearing view as `isRendered: true`.
-                    box.lastFrame = rect
-                    box.hasReportedFrame = true
-                    return
-                }
-                reportCurrentFrame(rect, box: box)
+                frameChanged(to: newFrame)
             }
+        }
+    }
+
+    private func frameChanged(to newFrame: CGRect) {
+        guard let rect = Self.sanitizedRect(from: newFrame) else {
+            return
+        }
+        let box = resolvedStateBox()
+        if box.isDisappeared {
+            // Cache latest frame for future `.onAppear` without resurrecting
+            // an offscreen or disappearing view as `isRendered: true`.
+            box.lastFrame = rect
+            box.hasReportedFrame = true
+            return
+        }
+        reportCurrentFrame(rect, box: box)
+    }
+
+    private func trackedBase(_ content: Content) -> some View {
+        measured(content)
             .onAppear {
                 let box = resolvedStateBox()
                 let wasDisappeared = box.isDisappeared

@@ -577,7 +577,7 @@ struct ModifiersAndViewsTests {
         )
 
         // 3. Presentation modifiers (contextMenu, inspector, sheet, popover, fullScreenCover) parse & render cleanly
-        // inside a VStack (where fyreStackAxis is .vertical) with session/node environment propagated.
+        // inside a VStack with session/node environment propagated.
         var presentationStyles = [
             "sheet(isPresented: attr(showSheet), content: slotContent)",
             "popover(isPresented: attr(showPopover), content: slotContent)",
@@ -621,7 +621,6 @@ struct ModifiersAndViewsTests {
                     .environment(engine)
                     .environment(engine.modifierParser)
                     .environment(\.fyreContext, FyreRenderContext(session: session, engine: engine, node: target))
-                    .environment(\.fyreStackAxis, .vertical)
                     .frame(width: 240, height: 120),
                 size: CGSize(width: 240, height: 120)
             )
@@ -631,7 +630,6 @@ struct ModifiersAndViewsTests {
                 SwiftUI.Text("Context-Only Host")
                     .modifier(parsed.allAsViewModifiers)
                     .environment(\.fyreContext, FyreRenderContext(session: session, engine: engine, node: target))
-                    .environment(\.fyreStackAxis, .vertical)
                     .frame(width: 240, height: 80),
                 size: CGSize(width: 240, height: 80)
             )

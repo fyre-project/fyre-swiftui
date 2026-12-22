@@ -82,7 +82,6 @@ private struct PopoverModifierBody: View {
                 #if os(tvOS) || os(watchOS)
                 content.sheet(isPresented: binding) {
                     popoverContent
-                        .environment(\.fyreStackAxis, nil)
                         .environment(\.fyreContext, boundContext)
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
@@ -90,7 +89,6 @@ private struct PopoverModifierBody: View {
                 #else
                 content.popover(isPresented: binding) {
                     popoverContent
-                        .environment(\.fyreStackAxis, nil)
                         .environment(\.fyreContext, boundContext)
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)

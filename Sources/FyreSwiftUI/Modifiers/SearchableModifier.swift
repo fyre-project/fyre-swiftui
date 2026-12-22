@@ -223,7 +223,6 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
         if let templateName = tokenTemplate.reference, node.hasTemplate(templateName) {
             tokenTemplate
                 .environment(\.searchToken, token)
-                .environment(\.fyreStackAxis, nil)
                 .environment(\.fyreContext, boundContext)
                 .environment(node)
                 .fyreSessionEnvironment(session, namespace: namespace)

@@ -426,7 +426,6 @@ struct ShareLink: View {
         ForEach(FyreNode.disambiguatedChildren(nodes)) { item in
             NodeView(node: item.node)
         }
-        .environment(\.fyreStackAxis, nil)
     }
 
     enum PreviewBranch<Item: Hashable> {

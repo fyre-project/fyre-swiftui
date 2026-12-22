@@ -62,23 +62,19 @@ private struct ImmersiveEnvironmentPickerModifierBody<Content: View>: View {
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                         .environment(\.fyreContext, resolvedContext)
                         .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
-                        .environment(\.fyreStackAxis, nil)
                 } else if let activeNode {
                     pickerContent
                         .environment(activeNode)
                         .environment(\.fyreContext, fyreContext.withNode(activeNode).withFrozenSnapshot(effectiveFrozen))
                         .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
-                        .environment(\.fyreStackAxis, nil)
                 } else if let activeSession {
                     pickerContent
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                         .environment(\.fyreContext, FyreRenderContext(session: activeSession, namespace: activeNamespace, isFrozenSnapshot: effectiveFrozen))
                         .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
-                        .environment(\.fyreStackAxis, nil)
                 } else {
                     pickerContent
                         .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
-                        .environment(\.fyreStackAxis, nil)
                 }
             }
         }

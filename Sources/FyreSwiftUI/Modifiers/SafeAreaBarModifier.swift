@@ -135,7 +135,6 @@ private struct SafeAreaBarModifierBody: View {
                         barContent
                             .environment(activeNode)
                             .environment(\.fyreContext, boundContext)
-                            .environment(\.fyreStackAxis, nil)
                     }
                 } else {
                     content
@@ -155,7 +154,6 @@ private struct SafeAreaBarModifierBody: View {
                         barContent
                             .environment(activeNode)
                             .environment(\.fyreContext, boundContext)
-                            .environment(\.fyreStackAxis, nil)
                     }
                 } else {
                     content

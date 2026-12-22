@@ -125,23 +125,19 @@ private struct DismissalConfirmationDialogModifierBody<Content: View>: View {
                 .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                 .environment(\.fyreContext, resolvedContext)
                 .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
-                .environment(\.fyreStackAxis, nil)
         } else if let activeNode {
             viewRef
                 .environment(activeNode)
                 .environment(\.fyreContext, fyreContext.withNode(activeNode).withFrozenSnapshot(effectiveFrozen))
                 .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
-                .environment(\.fyreStackAxis, nil)
         } else if let activeSession {
             viewRef
                 .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                 .environment(\.fyreContext, FyreRenderContext(session: activeSession, namespace: activeNamespace, isFrozenSnapshot: effectiveFrozen))
                 .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
-                .environment(\.fyreStackAxis, nil)
         } else {
             viewRef
                 .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
-                .environment(\.fyreStackAxis, nil)
         }
     }
 

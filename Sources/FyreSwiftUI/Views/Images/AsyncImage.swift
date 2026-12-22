@@ -222,7 +222,6 @@ struct AsyncImage: View {
                     ForEach(FyreNode.disambiguatedChildren(templates.failure)) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 } else {
                     SwiftUI.Text(verbatim: error.localizedDescription)
                 }
@@ -249,7 +248,6 @@ struct AsyncImage: View {
                             ForEach(FyreNode.disambiguatedChildren(templates.empty)) { item in
                                 NodeView(node: item.node)
                             }
-                            .environment(\.fyreStackAxis, nil)
                         } else {
                             SwiftUI.ProgressView().progressViewStyle(.circular)
                         }
@@ -258,7 +256,6 @@ struct AsyncImage: View {
                             ForEach(FyreNode.disambiguatedChildren(templates.success)) { item in
                                 NodeView(node: item.node)
                             }
-                            .environment(\.fyreStackAxis, nil)
                         } else {
                             imageModifiers.reduce(image) { current, mod in
                                 mod.imageBody(content: current)
@@ -269,7 +266,6 @@ struct AsyncImage: View {
                             ForEach(FyreNode.disambiguatedChildren(templates.failure)) { item in
                                 NodeView(node: item.node)
                             }
-                            .environment(\.fyreStackAxis, nil)
                         } else {
                             SwiftUI.Text(verbatim: error.localizedDescription)
                         }

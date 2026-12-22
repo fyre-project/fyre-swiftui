@@ -78,7 +78,6 @@ struct ContentUnavailableView: View {
                     ForEach(FyreNode.disambiguatedChildren(buckets.actions)) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 }
             case (true, true):
                 SwiftUI.ContentUnavailableView {
@@ -89,7 +88,6 @@ struct ContentUnavailableView: View {
                     ForEach(FyreNode.disambiguatedChildren(buckets.actions)) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 }
             }
         }
@@ -122,7 +120,6 @@ struct ContentUnavailableView: View {
                 ForEach(disambiguated) { item in
                     NodeView(node: item.node)
                 }
-                .environment(\.fyreStackAxis, nil)
             } icon: {
                 SwiftUI.Image(image)
             }
@@ -131,7 +128,6 @@ struct ContentUnavailableView: View {
                 ForEach(disambiguated) { item in
                     NodeView(node: item.node)
                 }
-                .environment(\.fyreStackAxis, nil)
             } icon: {
                 SwiftUI.Image(systemName: systemImage)
             }
@@ -139,7 +135,6 @@ struct ContentUnavailableView: View {
             ForEach(disambiguated) { item in
                 NodeView(node: item.node)
             }
-            .environment(\.fyreStackAxis, nil)
         }
     }
 
@@ -151,7 +146,6 @@ struct ContentUnavailableView: View {
             ForEach(FyreNode.disambiguatedChildren(descriptionNodes)) { item in
                 NodeView(node: item.node)
             }
-            .environment(\.fyreStackAxis, nil)
         }
     }
 }

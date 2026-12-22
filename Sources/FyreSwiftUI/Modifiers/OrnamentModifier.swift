@@ -101,13 +101,11 @@ private struct OrnamentModifierBody: View {
             content.ornament(visibility: visibility, attachmentAnchor: attachmentAnchor, contentAlignment: alignment3D) {
                 if let activeSession {
                     ornamentContent
-                        .environment(\.fyreStackAxis, nil)
                         .environment(\.fyreContext, boundContext)
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                 } else {
                     ornamentContent
-                        .environment(\.fyreStackAxis, nil)
                         .environment(\.fyreContext, boundContext)
                         .environment(activeNode)
                 }

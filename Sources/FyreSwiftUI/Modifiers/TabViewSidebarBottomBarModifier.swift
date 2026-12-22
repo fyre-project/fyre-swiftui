@@ -60,7 +60,6 @@ private struct TabViewSidebarBottomBarHost<Content: View>: View {
             barContent
                 .environment(activeNode)
                 .environment(\.fyreContext, boundContext)
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

@@ -14,25 +14,20 @@ struct ControlGroup: View {
         if node.hasTemplate("label") {
             SwiftUI.ControlGroup {
                 node.childrenViews(in: "content", default: true)
-                    .environment(\.fyreStackAxis, nil)
             } label: {
                 node.childrenViews(in: "label")
-                    .environment(\.fyreStackAxis, nil)
             }
         } else {
             SwiftUI.ControlGroup {
                 node.childrenViews(in: "content", default: true)
-                    .environment(\.fyreStackAxis, nil)
             }
         }
         #else
         SwiftUI.VStack(alignment: .leading) {
             if node.hasTemplate("label") {
                 node.childrenViews(in: "label")
-                    .environment(\.fyreStackAxis, nil)
             }
             node.childrenViews(in: "content", default: true)
-                .environment(\.fyreStackAxis, nil)
         }
         #endif
     }

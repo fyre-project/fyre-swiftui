@@ -144,7 +144,6 @@ private struct NavigationTitleViewBody<Content: View>: View {
             titleView
                 .environment(activeNode)
                 .environment(\.fyreContext, boundContext)
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

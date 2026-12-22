@@ -23,7 +23,6 @@ struct VStack: View {
             spacing: spacing
         ) {
             node.childrenViews()
-                .environment(\.fyreStackAxis, .vertical)
         }
     }
 }

@@ -24,7 +24,7 @@ extension ModifierKeyAlternateModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .modifierKeyAlternate(let value0, let value1):
-            _content.modifierKeyAlternate(value0, { value1.environment(\.fyreStackAxis, nil) })
+            _content.modifierKeyAlternate(value0, { value1 })
         }
     }
 }

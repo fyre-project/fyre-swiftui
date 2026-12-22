@@ -104,7 +104,6 @@ private struct SearchScopesModifierBody: View {
                         : selection.changeBinding(node: activeNode, session: activeSession)
                     content.searchScopes(binding) {
                         scopes
-                            .environment(\.fyreStackAxis, nil)
                             .environment(\.fyreContext, boundContext)
                             .environment(activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
@@ -119,7 +118,6 @@ private struct SearchScopesModifierBody: View {
                         : selection.changeBinding(node: activeNode, session: activeSession)
                     content.searchScopes(binding, activation: activation) {
                         scopes
-                            .environment(\.fyreStackAxis, nil)
                             .environment(\.fyreContext, boundContext)
                             .environment(activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)

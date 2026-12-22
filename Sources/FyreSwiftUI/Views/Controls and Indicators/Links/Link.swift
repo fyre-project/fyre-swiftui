@@ -62,7 +62,6 @@ struct Link: View {
             if shouldOpenExternally(url: url), url.scheme != nil {
                 SwiftUI.Link(destination: url) {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             } else {
                 SwiftUI.Button {
@@ -76,7 +75,6 @@ struct Link: View {
                     )
                 } label: {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             }
         } else {
@@ -96,7 +94,6 @@ struct Link: View {
             }
             SwiftUI.Group {
                 node.childrenViews()
-                    .environment(\.fyreStackAxis, nil)
             }
         }
     }

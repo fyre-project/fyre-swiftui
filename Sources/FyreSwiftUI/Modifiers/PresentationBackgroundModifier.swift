@@ -85,7 +85,6 @@ private struct PresentationBackgroundContentHost<Content: View>: View {
             backgroundContent
                 .environment(activeNode)
                 .environment(\.fyreContext, boundContext)
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

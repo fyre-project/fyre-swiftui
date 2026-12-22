@@ -301,19 +301,16 @@ struct Slider: View {
                             ForEach(labelItems) { item in
                                 NodeView(node: item.node)
                             }
-                            .environment(\.fyreStackAxis, nil)
                         },
                         minimumValueLabel: {
                             ForEach(minItems) { item in
                                 NodeView(node: item.node)
                             }
-                            .environment(\.fyreStackAxis, nil)
                         },
                         maximumValueLabel: {
                             ForEach(maxItems) { item in
                                 NodeView(node: item.node)
                             }
-                            .environment(\.fyreStackAxis, nil)
                         },
                         onEditingChanged: handleEditingChanged
                     )
@@ -327,7 +324,6 @@ struct Slider: View {
                         ForEach(labelItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     }
                 }
             } else {
@@ -339,19 +335,16 @@ struct Slider: View {
                             ForEach(labelItems) { item in
                                 NodeView(node: item.node)
                             }
-                            .environment(\.fyreStackAxis, nil)
                         },
                         minimumValueLabel: {
                             ForEach(minItems) { item in
                                 NodeView(node: item.node)
                             }
-                            .environment(\.fyreStackAxis, nil)
                         },
                         maximumValueLabel: {
                             ForEach(maxItems) { item in
                                 NodeView(node: item.node)
                             }
-                            .environment(\.fyreStackAxis, nil)
                         },
                         onEditingChanged: handleEditingChanged
                     )
@@ -364,7 +357,6 @@ struct Slider: View {
                         ForEach(labelItems) { item in
                             NodeView(node: item.node)
                         }
-                        .environment(\.fyreStackAxis, nil)
                     }
                 }
             }

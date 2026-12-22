@@ -87,10 +87,8 @@ struct NavigationSplitView: View {
                         node.childrenViews()
                     }
                 }
-                .environment(\.fyreStackAxis, nil)
             } content: {
                 node.childrenViews(in: "content")
-                    .environment(\.fyreStackAxis, nil)
             } detail: {
                 SwiftUI.Group {
                     if hasDetail {
@@ -101,7 +99,6 @@ struct NavigationSplitView: View {
                         EmptyView()
                     }
                 }
-                .environment(\.fyreStackAxis, nil)
             }
         } else if hasSidebar || hasDetail {
             // 2-column layout with explicit template slots
@@ -113,7 +110,6 @@ struct NavigationSplitView: View {
                         node.childrenViews()
                     }
                 }
-                .environment(\.fyreStackAxis, nil)
             } detail: {
                 SwiftUI.Group {
                     if hasDetail {
@@ -122,7 +118,6 @@ struct NavigationSplitView: View {
                         node.childrenViews()
                     }
                 }
-                .environment(\.fyreStackAxis, nil)
             }
         } else {
             // Graceful fallback when template slots are omitted: assign positional renderable children
@@ -130,28 +125,22 @@ struct NavigationSplitView: View {
             if children.count >= 3 {
                 SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
                     NodeView(node: children[0])
-                        .environment(\.fyreStackAxis, nil)
                 } content: {
                     NodeView(node: children[1])
-                        .environment(\.fyreStackAxis, nil)
                 } detail: {
                     ForEach(FyreNode.disambiguatedChildren(Array(children.dropFirst(2)))) { item in
                         NodeView(node: item.node)
                     }
-                    .environment(\.fyreStackAxis, nil)
                 }
             } else if children.count == 2 {
                 SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
                     NodeView(node: children[0])
-                        .environment(\.fyreStackAxis, nil)
                 } detail: {
                     NodeView(node: children[1])
-                        .environment(\.fyreStackAxis, nil)
                 }
             } else if let first = children.first {
                 SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
                     NodeView(node: first)
-                        .environment(\.fyreStackAxis, nil)
                 } detail: {
                     EmptyView()
                 }

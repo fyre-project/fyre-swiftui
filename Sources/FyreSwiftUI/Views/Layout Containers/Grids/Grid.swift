@@ -28,7 +28,6 @@ struct Grid: View {
             verticalSpacing: verticalSpacing
         ) {
             node.childrenViews()
-                .environment(\.fyreStackAxis, .vertical)
         }
     }
 }

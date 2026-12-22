@@ -20,7 +20,7 @@ extension AccessibilityRepresentationModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .accessibilityRepresentation(representation: let representation):
-            _content.accessibilityRepresentation(representation: { representation.environment(\.fyreStackAxis, nil) })
+            _content.accessibilityRepresentation(representation: { representation })
         }
     }
 }

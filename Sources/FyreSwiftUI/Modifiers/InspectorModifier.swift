@@ -67,7 +67,6 @@ private struct InspectorModifierBody: View {
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                         .environment(\.fyreContext, resolvedContext)
                         .environment(\.fyreIsFrozenSnapshot, false)
-                        .environment(\.fyreStackAxis, nil)
                 }
             }
         } else {

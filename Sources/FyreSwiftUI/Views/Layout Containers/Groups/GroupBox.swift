@@ -21,20 +21,16 @@ struct GroupBox: View {
         if let title {
             SwiftUI.GroupBox(title) {
                 node.childrenViews(in: "content", default: true)
-                    .environment(\.fyreStackAxis, nil)
             }
         } else if node.hasTemplate("label") {
             SwiftUI.GroupBox {
                 node.childrenViews(in: "content", default: true)
-                    .environment(\.fyreStackAxis, nil)
             } label: {
                 node.childrenViews(in: "label")
-                    .environment(\.fyreStackAxis, nil)
             }
         } else {
             SwiftUI.GroupBox {
                 node.childrenViews(in: "content", default: true)
-                    .environment(\.fyreStackAxis, nil)
             }
         }
         #else
@@ -44,10 +40,8 @@ struct GroupBox: View {
                     .font(.headline)
             } else if node.hasTemplate("label") {
                 node.childrenViews(in: "label")
-                    .environment(\.fyreStackAxis, nil)
             }
             node.childrenViews(in: "content", default: true)
-                .environment(\.fyreStackAxis, nil)
         }
         #endif
     }

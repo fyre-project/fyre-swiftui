@@ -216,7 +216,6 @@ struct Stepper: View {
         SwiftUI.Stepper(
             label: {
                 node.childrenViews()
-                    .environment(\.fyreStackAxis, nil)
             },
             onIncrement: onIncrement,
             onDecrement: onDecrement,

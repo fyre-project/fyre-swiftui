@@ -28,7 +28,6 @@ struct LazyHStack: View {
             pinnedViews: pinnedViews
         ) {
             node.childrenViews()
-                .environment(\.fyreStackAxis, .horizontal)
         }
     }
 }

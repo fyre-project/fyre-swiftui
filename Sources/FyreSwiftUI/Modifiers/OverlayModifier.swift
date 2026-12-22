@@ -121,8 +121,7 @@ private struct OverlayViewReferenceHost<Content: View>: View {
             content.overlay(
                 overlayContent
                     .environment(activeNode)
-                    .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreStackAxis, nil),
+                    .environment(\.fyreContext, boundContext),
                 alignment: alignment
             )
         } else {
@@ -130,7 +129,6 @@ private struct OverlayViewReferenceHost<Content: View>: View {
                 overlayContent
                     .environment(activeNode)
                     .environment(\.fyreContext, boundContext)
-                    .environment(\.fyreStackAxis, nil)
             }
         }
     }

@@ -76,19 +76,17 @@ struct LayoutTests {
     }
 
     @Test func spacer() async throws {
-        await withKnownIssue("<Spacer> does not grow in an <HStack> (#79)") {
-            try await expectMatch("""
-            <HStack>
-                <Text>A</Text>
-                <Spacer />
-                <Text>B</Text>
-            </HStack>
-            """) {
-                HStack {
-                    Text("A")
-                    Spacer()
-                    Text("B")
-                }
+        try await expectMatch("""
+        <HStack>
+            <Text>A</Text>
+            <Spacer />
+            <Text>B</Text>
+        </HStack>
+        """) {
+            HStack {
+                Text("A")
+                Spacer()
+                Text("B")
             }
         }
         try await expectMatch("""
@@ -102,6 +100,57 @@ struct LayoutTests {
                 Text("A")
                 Spacer()
                 Text("B")
+            }
+        }
+    }
+
+    /// A spacer gets what the others leave, but never less than its smallest length.
+    @Test func spacerNextToAViewThatGrows() async throws {
+        try await expectMatch("""
+        <VStack>
+            <HStack>
+                <Rectangle />
+                <Spacer minLength="40" />
+                <Text>B</Text>
+            </HStack>
+            <Spacer minLength="60" />
+            <Rectangle />
+        </VStack>
+        """) {
+            VStack {
+                HStack {
+                    Rectangle()
+                    Spacer(minLength: 40)
+                    Text("B")
+                }
+                Spacer(minLength: 60)
+                Rectangle()
+            }
+        }
+    }
+
+    @Test func spacerInsideAGroupAndWithAStyle() async throws {
+        try await expectMatch("""
+        <HStack>
+            <Group>
+                <Text>A</Text>
+                <Spacer style="frame(height: 30).background(.red)" />
+            </Group>
+            <VStack>
+                <Text>B</Text>
+                <Spacer style="frame(maxWidth: 20).background(.blue)" />
+            </VStack>
+        </HStack>
+        """) {
+            HStack {
+                Group {
+                    Text("A")
+                    Spacer().frame(height: 30).background(.red)
+                }
+                VStack {
+                    Text("B")
+                    Spacer().frame(maxWidth: 20).background(.blue)
+                }
             }
         }
     }

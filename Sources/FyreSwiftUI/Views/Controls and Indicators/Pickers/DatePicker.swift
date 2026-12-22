@@ -154,22 +154,18 @@ struct DatePicker: View {
             if let lower = bounds.lower, let upper = bounds.upper {
                 SwiftUI.DatePicker(selection: selection, in: lower...upper, displayedComponents: datePickerComponents) {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             } else if let lower = bounds.lower {
                 SwiftUI.DatePicker(selection: selection, in: lower..., displayedComponents: datePickerComponents) {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             } else if let upper = bounds.upper {
                 SwiftUI.DatePicker(selection: selection, in: ...upper, displayedComponents: datePickerComponents) {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             } else {
                 SwiftUI.DatePicker(selection: selection, displayedComponents: datePickerComponents) {
                     node.childrenViews()
-                        .environment(\.fyreStackAxis, nil)
                 }
             }
         }

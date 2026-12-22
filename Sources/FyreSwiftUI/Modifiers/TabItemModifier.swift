@@ -61,7 +61,6 @@ private struct TabItemHost<Content: View>: View {
             label
                 .environment(activeNode)
                 .environment(\.fyreContext, boundContext)
-                .environment(\.fyreStackAxis, nil)
         }
     }
 }

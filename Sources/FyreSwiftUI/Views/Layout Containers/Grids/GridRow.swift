@@ -16,7 +16,6 @@ struct GridRow: View {
     var body: some View {
         SwiftUI.GridRow(alignment: alignment) {
             node.childrenViews()
-                .environment(\.fyreStackAxis, .horizontal)
         }
     }
 }

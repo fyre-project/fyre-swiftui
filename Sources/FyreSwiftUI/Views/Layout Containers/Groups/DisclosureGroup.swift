@@ -64,10 +64,8 @@ struct DisclosureGroup: View {
         #if !os(tvOS) && !os(watchOS)
         SwiftUI.DisclosureGroup(isExpanded: isExpandedBinding) {
             node.childrenViews(in: "content", default: true)
-                .environment(\.fyreStackAxis, nil)
         } label: {
             node.childrenViews(in: "label")
-                .environment(\.fyreStackAxis, nil)
         }
         .onChange(of: authoritativeExpanded) { _, newValue in
             hasLocalOverride = false
@@ -79,10 +77,8 @@ struct DisclosureGroup: View {
         SwiftUI.VStack(alignment: .leading) {
             if node.hasTemplate("label") {
                 node.childrenViews(in: "label")
-                    .environment(\.fyreStackAxis, nil)
             }
             node.childrenViews(in: "content", default: true)
-                .environment(\.fyreStackAxis, nil)
         }
         #endif
     }
