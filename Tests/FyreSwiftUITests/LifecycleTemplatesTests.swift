@@ -71,7 +71,7 @@ private final class LifecycleMockFontFetcher: FyreFontResourceFetcher, Sendable 
         state.withLock { $0.fetchCounts[url] ?? 0 }
     }
 
-    func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
         let responseResult: Result<FyreFontFetchResponse, any Error>? = state.withLock { state in
             state.fetchCounts[url, default: 0] += 1
             return state.responses[url]

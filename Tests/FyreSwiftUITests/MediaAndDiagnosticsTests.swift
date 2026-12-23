@@ -98,7 +98,7 @@ private final class StubImageFetcher: FyreImageResourceFetcher, Sendable {
         state.withLock { $0.responses[url] = result }
     }
 
-    func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
+    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
         let result: Result<FyreImageFetchResponse, any Error>? = state.withLock { state in
             state.totalFetchCount += 1
             state.fetchCounts[url, default: 0] += 1
@@ -154,12 +154,12 @@ struct Phase2ImageLoaderTests {
         let fetcher = FyreDefaultImageFetcher()
         let fileURL = URL(fileURLWithPath: "/etc/hosts")
         await #expect(throws: FyreImageLoadError.unsupportedScheme("file")) {
-            _ = try await fetcher.fetchImageData(from: fileURL, maxBytes: 1024)
+            _ = try await fetcher.fetchImageData(from: fileURL, for: nil, maxBytes: 1024)
         }
 
         let jsURL = URL(string: "javascript:alert(1)")!
         await #expect(throws: FyreImageLoadError.unsupportedScheme("javascript")) {
-            _ = try await fetcher.fetchImageData(from: jsURL, maxBytes: 1024)
+            _ = try await fetcher.fetchImageData(from: jsURL, for: nil, maxBytes: 1024)
         }
     }
 
@@ -645,7 +645,7 @@ struct Phase2FontRegistryTests {
             cont?.resume()
         }
 
-        func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+        func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
             let (isGated, result): (Bool, Result<FyreFontFetchResponse, any Error>?) = state.withLock { state in
                 state.fetchCounts[url, default: 0] += 1
                 return (state.gated, state.responses[url])

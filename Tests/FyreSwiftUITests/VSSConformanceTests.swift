@@ -29,7 +29,7 @@ private final class VSSMockFontFetcher: FyreFontResourceFetcher, Sendable {
         state.withLock { $0.fetchCounts[url] ?? 0 }
     }
 
-    func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
         let responseResult: Result<FyreFontFetchResponse, any Error>? = state.withLock { state in
             state.fetchCounts[url, default: 0] += 1
             return state.responses[url]
@@ -61,7 +61,7 @@ private final class VSSMockImageFetcher: FyreImageResourceFetcher, Sendable {
         state.withLock { $0.fetchCounts[url] ?? 0 }
     }
 
-    func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
+    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
         let result: Result<FyreImageFetchResponse, any Error>? = state.withLock { state in
             state.fetchCounts[url, default: 0] += 1
             return state.responses[url]

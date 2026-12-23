@@ -2,7 +2,7 @@ import Foundation
 import Network
 import Synchronization
 import Testing
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// What images and fonts do on the network, with a real connection.
@@ -12,10 +12,24 @@ struct DownloadTests {
     enum Kind: CaseIterable {
         case image, font
 
-        func download(from url: URL) async throws {
+        /// With `names`, these are the only servers in the world.
+        func download(from url: URL, for page: URL?, names: [String: [String]]? = nil) async throws {
+            let lookup = names.map { names in FyreNameLookup { names[$0] ?? [] } } ?? .system
             switch self {
-            case .image: _ = try await FyreDefaultImageFetcher().fetchImageData(from: url, maxBytes: 100)
-            case .font: _ = try await FyreDefaultFontFetcher().fetchFontData(from: url, maxBytes: 100)
+            case .image:
+                _ = try await FyreDefaultImageFetcher(configuration: .fyreDownloads, names: lookup)
+                    .fetchImageData(from: url, for: page, maxBytes: 100)
+            case .font:
+                _ = try await FyreDefaultFontFetcher(configuration: .fyreDownloads, names: lookup)
+                    .fetchFontData(from: url, for: page, maxBytes: 100)
+            }
+        }
+
+        /// The error that says that a page may not load from an address.
+        var refusal: String {
+            switch self {
+            case .image: "\(FyreImageLoadError.refusedAddress)"
+            case .font: "\(FyreFontRegistrationError.refusedAddress)"
             }
         }
     }
@@ -30,8 +44,8 @@ struct DownloadTests {
         HTTPCookieStorage.shared.setCookie(cookie)
         defer { HTTPCookieStorage.shared.deleteCookie(cookie) }
 
-        try await kind.download(from: server.url.appending(path: "first"))
-        try await kind.download(from: server.url.appending(path: "second"))
+        try await kind.download(from: server.url.appending(path: "first"), for: server.url)
+        try await kind.download(from: server.url.appending(path: "second"), for: server.url)
 
         #expect(server.requests.count == 2)
         #expect(server.requests.filter { $0.lowercased().contains("cookie:") } == [])
@@ -49,17 +63,79 @@ struct DownloadTests {
             "/twice": "/away",
             "/file": "file:///etc/hosts",
             "/data": "data:image/png;base64,AA==",
+            "/router": "https://router.example/reboot.png",
         ])
         defer { server.stop() }
+        let names = ["router.example": ["192.168.1.1"]]
 
-        try await kind.download(from: server.url.appending(path: "moved"))
+        try await kind.download(from: server.url.appending(path: "moved"), for: server.url, names: names)
         #expect(server.paths == ["/moved", "/other"])
-        for path in ["away", "twice", "file", "data"] {
-            await #expect(throws: (any Error).self, "\(path)") {
-                try await kind.download(from: server.url.appending(path: path))
+        for path in ["away", "twice", "data", "router"] {
+            let error = await #expect(throws: (any Error).self, "\(path)") {
+                try await kind.download(from: server.url.appending(path: path), for: server.url, names: names)
             }
+            #expect(error.map { "\($0)" } == kind.refusal, "\(path)")
+        }
+        // The system already refuses this one by itself.
+        await #expect(throws: (any Error).self) {
+            try await kind.download(from: server.url.appending(path: "file"), for: server.url, names: names)
         }
         #expect(target.paths == [])
+    }
+
+    @Test("A page loads nothing from a server whose name leads into the network of the user", arguments: Kind.allCases, [
+        ["192.168.1.1"], ["203.0.113.7", "10.0.0.1"], ["127.0.0.1"], ["::1"], ["fd00::1"], ["fe80::1%en0"],
+        ["::ffff:192.168.1.1"],
+    ])
+    func checksNames(kind: Kind, addresses: [String]) async throws {
+        let url = try #require(URL(string: "https://router.example/reboot.png"))
+        for page in [URL(string: "https://app.example/"), nil] {
+            let error = await #expect(throws: (any Error).self) {
+                try await kind.download(from: url, for: page, names: ["router.example": addresses])
+            }
+            #expect(error.map { "\($0)" } == kind.refusal)
+        }
+    }
+
+    @Test("A page loads from its own server, and from one on the Internet", arguments: Kind.allCases)
+    func allowsNames(kind: Kind) async throws {
+        let server = try await LocalServer()
+        defer { server.stop() }
+        try await kind.download(from: server.url, for: server.url, names: ["127.0.0.1": ["127.0.0.1"]])
+        // Nothing can stand in for a real server on the Internet, so this one only says that it is there.
+        let page = URL(string: "https://app.example/")
+        try await kind.download(from: server.url, for: page, names: ["127.0.0.1": ["203.0.113.7", "2001:db8::7"]])
+        // A proxy can know a name that the system does not.
+        try await kind.download(from: server.url, for: page, names: [:])
+        #expect(server.paths.count == 3)
+    }
+
+    @Test("All images from one server share a question about its name")
+    func asksOnce() async {
+        let questions = Mutex(0)
+        let (answer, answering) = AsyncStream<Never>.makeStream()
+        let names = FyreNameLookup { _ in
+            questions.withLock { $0 += 1 }
+            for await _ in answer {}
+            return ["203.0.113.7"]
+        }
+        var waiting = 0
+        let images = (1...100).map { _ in
+            Task {
+                waiting += 1
+                return await names.addresses(of: "cdn.example")
+            }
+        }
+        #expect(await waitUntil { waiting == 100 })
+        answering.finish()
+        for image in images { #expect(await image.value == ["203.0.113.7"]) }
+        #expect(questions.withLock(\.self) == 1)
+    }
+
+    @Test("The system says where a name leads")
+    func asksTheSystem() async {
+        #expect(await FyreNameLookup.system.addresses(of: "localhost").contains("127.0.0.1"))
+        #expect(await FyreNameLookup.system.addresses(of: "192.168.1.1") == ["192.168.1.1"])
     }
 }
 

@@ -251,7 +251,18 @@ extension FyreNode {
     /// A page loads nothing from the network of the user, unless it comes from the same host itself.
     private nonisolated static func isAllowedHost(of url: URL, on page: URL?) -> Bool {
         guard let host = url.host() else { return false }
-        return !isLocal(host) || host == page.flatMap { resolvedURL($0.absoluteString, relativeTo: nil) }?.host()
+        return !isLocal(host) || isHost(host, of: page)
+    }
+
+    /// Like the check of the address, but also asks where the name of the host leads.
+    nonisolated static func canLoad(from url: URL, on page: URL?, names: FyreNameLookup) async -> Bool {
+        guard let host = url.host() else { return false }
+        if isHost(host, of: page) { return true }
+        return await !names.addresses(of: host).contains(where: isLocal)
+    }
+
+    private nonisolated static func isHost(_ host: String, of page: URL?) -> Bool {
+        host == page.flatMap { resolvedURL($0.absoluteString, relativeTo: nil) }?.host()
     }
 
     /// Whether a page comes over http from this computer, as during development.
@@ -270,6 +281,20 @@ extension FyreNode {
             }
         }
         return ipv6.map { $0.isAny || $0.isLoopback || $0.isLinkLocal || $0.isUniqueLocal } ?? false
+    }
+}
+
+extension URLRequest {
+    /// The request that follows a redirect to this one, or `nil` if the page may not load from there.
+    func checkedRedirect(
+        on page: URL?, context: FyreNode.FyreURLContext, names: FyreNameLookup
+    ) async -> URLRequest? {
+        guard let address = url?.absoluteString,
+              let target = FyreNode.sanitizedURL(from: address, relativeTo: page, context: context),
+              target.isWebsite, await FyreNode.canLoad(from: target, on: page, names: names) else { return nil }
+        var request = self
+        request.url = target
+        return request
     }
 }
 

@@ -775,7 +775,7 @@ public final class FyreEngine {
             var detail = ["family": payload.descriptor.family]
             do {
                 guard let checked = try self?.checked(payload, for: session) else { return }
-                let font = try await fontRegistry.registerFontFace(checked)
+                let font = try await fontRegistry.registerFontFace(checked, for: session?.pageURL)
                 event = "load"
                 detail["postScriptName"] = font.postScriptNames.first ?? ""
             } catch is CancellationError {

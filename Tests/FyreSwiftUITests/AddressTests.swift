@@ -158,6 +158,8 @@ struct AddressTests {
             "https://app.example/logo.png", "https://cdn.example/a.png",
             "https://app.example/styled.ttf", "https://app.example/written.ttf",
         ])
+        // Its own server may be in the network of the user.
+        #expect(downloads.pages == [Self.page])
         let isReported = await waitUntil { Self.refusals(in: session) == 6 }
         #expect(isReported, "\(session.debugDiagnostics.map(\.message))")
         window.close()
@@ -168,21 +170,25 @@ struct AddressTests {
         session.debugDiagnostics.count { $0.code == "FYRE-ATTR-001" }
     }
 
-    /// Answers every download with the same bytes, and remembers the addresses.
+    /// Answers every download with the same bytes, and remembers the addresses and the pages that asked.
     private final class Downloads: FyreImageResourceFetcher, FyreFontResourceFetcher {
         private let bytes: Data
         private let requested = Mutex<Set<String>>([])
+        private let asking = Mutex<Set<URL?>>([])
 
         var addresses: Set<String> { requested.withLock(\.self) }
+        var pages: Set<URL?> { asking.withLock(\.self) }
 
         init(_ bytes: Data) { self.bytes = bytes }
 
-        func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
+            asking.withLock { _ = $0.insert(page) }
             requested.withLock { _ = $0.insert(url.absoluteString) }
             return FyreImageFetchResponse(data: bytes, mimeType: "image/png", statusCode: 200)
         }
 
-        func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+        func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
+            asking.withLock { _ = $0.insert(page) }
             requested.withLock { _ = $0.insert(url.absoluteString) }
             return FyreFontFetchResponse(data: bytes, mimeType: "font/ttf", statusCode: 200)
         }

@@ -157,7 +157,9 @@ public struct FyreImageFetchResponse: Sendable, Equatable {
 /// authenticated network stack (cookies, TLS trust store, proxies); otherwise
 /// `FyreSwiftUI` falls back to its built-in `URLSession` fetcher.
 public protocol FyreImageResourceFetcher: Sendable {
-    func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse
+    /// `page` is the address of the page that shows the image. The address of the image has passed the check for it. Only
+    /// the fetcher can refuse a server whose name leads into the network of the user, unless it is the one of the page.
+    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse
 }
 
 /// Raw font payload fetched by a ``FyreFontResourceFetcher``.
@@ -181,7 +183,9 @@ public struct FyreFontFetchResponse: Sendable, Equatable {
 /// HTTP stack (and WOFF/WOFF2 decoder); otherwise `FyreSwiftUI` falls back to its built-in
 /// `URLSession` streaming fetcher.
 public protocol FyreFontResourceFetcher: Sendable {
-    func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse
+    /// `page` is the address of the page that uses the font. As for an image, the fetcher refuses a server whose name
+    /// leads into the network of the user, unless it is the one of the page.
+    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse
 }
 
 /// Configuration for starting an embedded DevTools / MCP server in development builds.

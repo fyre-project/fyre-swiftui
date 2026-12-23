@@ -154,7 +154,7 @@ public struct FyreFontCacheConfiguration: Sendable, Equatable {
 /// Default `URLSession`-backed ``FyreFontResourceFetcher`` enforcing `http`/`https` allowlisting
 /// (including across redirects), HTTP 2xx validation, streaming byte caps, and prompt task cancellation.
 public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
-    private static let sharedClient = StreamingClient(configuration: .fyreDownloads, ownsSession: false)
+    private static let sharedClient = StreamingClient(configuration: .fyreDownloads, ownsSession: false, names: .system)
 
     private let client: StreamingClient
     private let ownsClient: Bool
@@ -166,8 +166,12 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
         self.ownsClient = false
     }
 
-    public init(configuration: URLSessionConfiguration) {
-        self.client = StreamingClient(configuration: configuration, ownsSession: true)
+    public convenience init(configuration: URLSessionConfiguration) {
+        self.init(configuration: configuration, names: .system)
+    }
+
+    init(configuration: URLSessionConfiguration, names: FyreNameLookup) {
+        self.client = StreamingClient(configuration: configuration, ownsSession: true, names: names)
         self.ownsClient = true
     }
 
@@ -184,14 +188,14 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
         client.invalidate()
     }
 
-    public func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+    public func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
         guard url.isWebsite else {
             throw FyreFontRegistrationError.unsupportedScheme(url.scheme?.lowercased() ?? "")
         }
         guard maxBytes > 0 else {
             throw FyreFontRegistrationError.dataTooLarge(limitBytes: 0)
         }
-        return try await client.fetch(url: url, maxBytes: maxBytes)
+        return try await client.fetch(url: url, for: page, maxBytes: maxBytes)
     }
 
     /// Weak-referencing `URLSessionDataDelegate` trampoline that breaks the strong
@@ -253,6 +257,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
 
     private final class StreamingClient: @unchecked Sendable {
         private struct ActiveTransfer {
+            let page: URL?
             let maxBytes: Int
             var statusCode: Int?
             var mimeType: String?
@@ -265,9 +270,11 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
         private let lock = Mutex<[Int: ActiveTransfer]>([:])
         private let ownsSession: Bool
         private let session: URLSession
+        private let names: FyreNameLookup
 
-        init(configuration: URLSessionConfiguration, ownsSession: Bool) {
+        init(configuration: URLSessionConfiguration, ownsSession: Bool, names: FyreNameLookup) {
             self.ownsSession = ownsSession
+            self.names = names
             let trampoline = DelegateTrampoline()
             // Without a queue the session makes a serial one. Only that keeps the pieces of a download in order.
             self.session = URLSession(configuration: configuration, delegate: trampoline, delegateQueue: nil)
@@ -286,7 +293,8 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             handleSessionInvalidated()
         }
 
-        func fetch(url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+        func fetch(url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
+            guard await FyreNode.canLoad(from: url, on: page, names: names) else { throw FyreFontRegistrationError.refusedAddress }
             try Task.checkCancellation()
 
             var request = URLRequest(url: url)
@@ -304,6 +312,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
                             return true
                         }
                         transfers[taskID] = ActiveTransfer(
+                            page: page,
                             maxBytes: maxBytes,
                             continuation: continuation
                         )
@@ -335,23 +344,17 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             newRequest request: URLRequest,
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
-            // The first address has passed the check for its page, so it can stand in for the page.
-            let page = task.originalRequest?.url
-            guard let address = request.url?.absoluteString,
-                  let target = FyreNode.sanitizedURL(from: address, relativeTo: page, context: .font),
-                  target.isWebsite
-            else {
-                lock.withLock { transfers in
-                    guard var entry = transfers[task.taskIdentifier] else { return }
-                    entry.failure = FyreFontRegistrationError.refusedAddress
-                    transfers[task.taskIdentifier] = entry
+            // Without a page, the app itself has asked for the first address.
+            let page = lock.withLock { $0[task.taskIdentifier]?.page } ?? task.originalRequest?.url
+            Task { [self] in
+                let next = await request.checkedRedirect(on: page, context: .font, names: names)
+                if next == nil {
+                    lock.withLock { $0[task.taskIdentifier]?.failure = FyreFontRegistrationError.refusedAddress }
+                    // Otherwise the redirect itself counts as the answer.
+                    task.cancel()
                 }
-                completionHandler(nil)
-                return
+                completionHandler(next)
             }
-            var request = request
-            request.url = target
-            completionHandler(request)
         }
 
         func handleResponse(
@@ -757,7 +760,7 @@ public final class FyreFontRegistry: Sendable {
     /// - If `payload.data` is `nil`, downloads `payload.descriptor.sourceURL` via the configured
     ///   ``FyreFontResourceFetcher`` with persistent disk caching and in-flight coalescing.
     @discardableResult
-    public func registerFontFace(_ payload: FyreFontFacePayload) async throws -> FyreRegisteredFont {
+    public func registerFontFace(_ payload: FyreFontFacePayload, for page: URL? = nil) async throws -> FyreRegisteredFont {
         if let data = payload.data {
             let ext = payload.fileExtension
                 ?? payload.descriptor.sourceURL?.pathExtension
@@ -766,7 +769,7 @@ public final class FyreFontRegistry: Sendable {
             bindAlias(for: payload.descriptor, registered: registered)
             return registered
         }
-        return try await loadFont(payload.descriptor, fileExtension: payload.fileExtension)
+        return try await loadFont(payload.descriptor, for: page, fileExtension: payload.fileExtension)
     }
 
     /// Loads a remote `https://` font (or validated `data:font/...;base64,...` URI)
@@ -776,9 +779,13 @@ public final class FyreFontRegistry: Sendable {
     ///
     /// Rejects `file://` and all other local/unsafe schemes so untrusted VML/VSS `@font-face`
     /// rules cannot read arbitrary local files; use ``registerFont(at:)`` for trusted bundled fonts.
+    ///
+    /// `page` is the address of the page that uses the font. Without it, no name of a server may lead into the network of
+    /// the user.
     @discardableResult
     public func loadFont(
         _ descriptor: FyreFontFaceDescriptor,
+        for page: URL? = nil,
         fileExtension: String? = nil
     ) async throws -> FyreRegisteredFont {
         guard let url = descriptor.sourceURL else {
@@ -843,7 +850,7 @@ public final class FyreFontRegistry: Sendable {
             notifyFamiliesChanged([normalizedFamily])
         }
 
-        switch acquireOrCreateInFlightLoad(url: url, preferredExtension: fileExtension) {
+        switch acquireOrCreateInFlightLoad(url: url, page: page, preferredExtension: fileExtension) {
         case .alreadyRegistered(let existing):
             bindAlias(for: descriptor, registered: existing)
             endLoadingState(for: normalizedFamily, display: descriptor.display)
@@ -1051,6 +1058,7 @@ public final class FyreFontRegistry: Sendable {
 
     private func acquireOrCreateInFlightLoad(
         url: URL,
+        page: URL?,
         preferredExtension: String?
     ) -> AcquiredFontLoad {
         state.withLock { state in
@@ -1071,7 +1079,7 @@ public final class FyreFontRegistry: Sendable {
             let task = Task.detached(priority: .userInitiated) { [weak self] () throws -> FyreRegisteredFont in
                 guard let self else { throw CancellationError() }
                 do {
-                    let response = try await self.fetchFontData(from: url, maxBytes: maxBytes)
+                    let response = try await self.fetchFontData(from: url, for: page, maxBytes: maxBytes)
                     try Task.checkCancellation()
                     try self.validateFontData(response.data)
 
@@ -1110,9 +1118,9 @@ public final class FyreFontRegistry: Sendable {
         }
     }
 
-    private func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+    private func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
         do {
-            return try await fetcher.fetchFontData(from: url, maxBytes: maxBytes)
+            return try await fetcher.fetchFontData(from: url, for: page, maxBytes: maxBytes)
         } catch {
             if !Task.isCancelled {
                 reportFailure(
