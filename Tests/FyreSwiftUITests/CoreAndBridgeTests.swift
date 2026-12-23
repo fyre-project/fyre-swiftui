@@ -1421,7 +1421,7 @@ struct CoreAndBridgeTests {
         #expect(await waitUntil { host.resyncRequestCount == 1 } == true)
 
         // Resync resetDocument arrives (seq 6) with "Post-Resync" — must NOT stash "Pre-Gap" in pendingOutgoingSnapshot!
-        let resyncRoot = FyreSubtreeNode(id: 10, kind: .document, children: [FyreSubtreeNode(id: 11, kind: .text, textValue: "Post-Resync")])
+        let resyncRoot = FyreSubtreeNode(id: 1, kind: .document, children: [FyreSubtreeNode(id: 2, kind: .text, textValue: "Post-Resync")])
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: resyncRoot)], sequence: 6)
         #expect(await waitUntil { session.store.lastSequence == 6 } == true)
 

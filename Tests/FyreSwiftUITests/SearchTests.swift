@@ -128,6 +128,17 @@ struct SearchTests {
         await page.close()
     }
 
+    @Test("Without the attribute, the fallback says which text is selected")
+    func selectsFallback() async throws {
+        guard #available(macOS 26, *) else { return }
+        let page = try await SearchPage(.searchable, style: "searchSelection(attr(picked, '[1,3]'))")
+        await page.answer("hello", picking: "[0,2]")
+        #expect(await waitUntil { page.selection == NSRange(location: 0, length: 2) }, "\(String(describing: page.selection))")
+        await page.pick(nil)
+        #expect(await waitUntil { page.selection == NSRange(location: 1, length: 2) }, "\(String(describing: page.selection))")
+        await page.close()
+    }
+
     @Test("The page hears what the user selects in the search field", arguments: SearchModifiers.searchableOnes)
     func reportsSearchSelection(modifier: SearchModifiers) async throws {
         guard #available(macOS 26, *) else { return }
@@ -294,8 +305,11 @@ private final class SearchPage {
     var selection: NSRange? { editor?.selectedRange() }
 
     /// The page says which part of the text is selected.
-    func pick(_ positions: String) async {
-        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: Self.listID, name: "picked", value: positions)])
+    func pick(_ positions: String?) async {
+        host.emitOps(tabID: session.id, ops: [
+            positions.map { .setAttribute(nodeID: Self.listID, name: "picked", value: $0) }
+                ?? .removeAttribute(nodeID: Self.listID, name: "picked"),
+        ])
         await settle()
     }
 

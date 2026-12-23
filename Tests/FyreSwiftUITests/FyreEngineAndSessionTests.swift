@@ -485,6 +485,39 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
+    @Test("A full copy with the same root is the same page, and one with another root is a new page")
+    func rootTellsWhichPageItIs() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
+        func page(_ id: FyreNodeID, _ text: String) -> RenderOp {
+            let text = FyreSubtreeNode(id: id + 1, kind: .text, textValue: text)
+            return .resetDocument(root: FyreSubtreeNode(id: id, kind: .document, children: [text]))
+        }
+        func navigation(_ kind: FyreNavigationKind, to index: Int) -> FyreNavigationEvent {
+            let url = URL(string: "https://app.example/\(index)")!
+            return FyreNavigationEvent(tabID: session.id, kind: kind, url: url, entryIndex: index, entryKey: "page \(index)")
+        }
+        host.emitOps(tabID: session.id, ops: [page(1, "One")], sequence: 1)
+        host.emitNavigation(navigation(.committed, to: 0))
+        #expect(await waitUntil { session.navigation.rootEntry?.id == "page 0" })
+        let files = session.pageFiles
+
+        // Nobody has asked for this copy.
+        host.emitOps(tabID: session.id, ops: [page(1, "One again")], sequence: 2)
+        #expect(await waitUntil { session.store.lastSequence == 2 })
+        #expect(session.pageFiles === files)
+
+        // The user goes on to another page while the tab waits for a copy of the first one.
+        host.emitOps(tabID: session.id, ops: [.setText(nodeID: 2, text: "Too early")], sequence: 4)
+        host.emitOps(tabID: session.id, ops: [page(10, "Two")], sequence: 5)
+        host.emitNavigation(navigation(.committed, to: 1))
+        #expect(await waitUntil { session.navigation.path.last?.id == "page 1" })
+        #expect(session.pageFiles !== files)
+        #expect(session.navigation.snapshot(for: "page 0")?.toFyreNode().textContent == "One again")
+        await engine.shutdown()
+    }
+
     @Test("While the tab waits for a copy, a failed navigation and a broken copy lead to no other request")
     func oneGapLeadsToOneRequest() async throws {
         let host = ProgrammaticMockHost()

@@ -281,6 +281,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     var sleep: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
 
+    /// The files of the page that the tab shows now.
+    @ObservationIgnored
+    private(set) var pageFiles = FyrePageFiles()
+
     /// Watchdog delay before flagging a SwiftUI sheet or pop transition that never materialized. A page that zooms
     /// back takes almost a second.
     @ObservationIgnored
@@ -428,6 +432,7 @@ public final class FyreTabSession: Identifiable {
         latestPendingCSSEnv = nil
         lastSentCSSEnv = nil
         lastHoverStateByNode.removeAll(keepingCapacity: false)
+        pageFiles = FyrePageFiles()
         if pendingFocusNodeID != nil {
             pendingFocusNodeID = nil
         }
@@ -530,10 +535,11 @@ public final class FyreTabSession: Identifiable {
         let isWaitingForCopy = copyRetry != nil
         // Until the copy arrives, nothing else fits the page.
         guard isNewCopy || !isWaitingForCopy else { return }
+        // A copy of the same page has the same root, whether the tab has asked for it or not.
+        let isNewPage = isNewCopy && commit.rootID != store.root?.id
 
         var candidateOutgoing: (key: String, snapshot: FyreNodeSnapshot)?
-        if isNewCopy,
-           !isWaitingForCopy,
+        if isNewPage,
            navigation.maxSnapshots > 0,
            navigation.rootEntry != nil,
            let previousRoot = store.root,
@@ -555,6 +561,7 @@ public final class FyreTabSession: Identifiable {
             if isNewCopy {
                 fontsOfElements = fontsOfElements.filter { store.node(for: $0.key) != nil }
                 lastHoverStateByNode.removeAll(keepingCapacity: true)
+                stopWaitingForCopy()
                 if latestScrollCommand != nil {
                     latestScrollCommand = nil
                 }
@@ -568,10 +575,8 @@ public final class FyreTabSession: Identifiable {
                 }
                 #endif
             }
-            if isWaitingForCopy {
-                stopWaitingForCopy()
-                pendingOutgoingSnapshot = nil
-            } else if let candidateOutgoing {
+            if isNewPage {
+                pageFiles = FyrePageFiles()
                 pendingOutgoingSnapshot = candidateOutgoing
             }
             // Note: do NOT clear `pendingOutgoingSnapshot` on intervening incremental commits

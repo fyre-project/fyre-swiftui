@@ -22,6 +22,7 @@ DEBUG_ONLY=(
 )
 
 # An app that needs one of these adds FyreLocation, FyreMotion or FyreNotifications, or links it itself.
+# PhotosUI is not one of them: its photo picker runs outside of the app and needs no permission.
 PRIVACY_FRAMEWORKS="CoreLocation|CoreMotion|UserNotifications|AVFoundation|Contacts|Photos"
 
 work_dir="$(mktemp -d)"

@@ -214,7 +214,7 @@ If a restored window can open first, name all your sites. A site needs `https`. 
 
 ### Calls From a Page to the App
 
-Every engine lets its pages use `fyre.clipboard`, `fyre.filePicker`, `fyre.share` and `fyre.haptics`, where the device has them. An app can leave one out, add one that asks the user for permission, and add functions of its own:
+Every engine lets its pages use `fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share` and `fyre.haptics`, where the device has them. An app can leave one out, add one that asks the user for permission, and add functions of its own:
 
 ```swift
 engine.registry.unregisterCapability(id: FyreCapabilityID.clipboard)
@@ -224,7 +224,19 @@ engine.registry.registerFunction("deleteDraft") { call in try await drafts.delet
 
 The script of a page calls the function with `await fyre.call("deleteDraft", 5)`. In `call`, the function also finds the site, the address, the element and whether the user has just tapped. To refuse, it throws an error such as `FyreCallError(.notAllowed, "Tap Delete first.")`.
 
-Reading and writing the clipboard, picking a file, sharing, and asking for permission to post notifications only work right after a tap. `FyreLocationProvider` needs `NSLocationWhenInUseUsageDescription` in the `Info.plist` of the app.
+Reading and writing the clipboard, picking and saving a file, sharing, and asking for permission to post notifications only work right after a tap. `FyreLocationProvider` needs `NSLocationWhenInUseUsageDescription` in the `Info.plist` of the app.
+
+### Files
+
+A page gets a file when the user picks one, or drops or pastes one on an element with `dropDestination`, `onDrop` or `pasteDestination`. It learns the name, the type and the size, but never where the file is. It can read the file until the tab goes on to another page.
+
+```js
+const { files } = await fyre.filePicker.pick({ accept: ["image/*"], multiple: true, source: "photos" });
+area.addEventListener("dropped", ({ detail }) => upload(detail.files, detail.text));
+await fyre.files.save({ name: "report.csv", text: "a,b" }); // The user chooses where.
+```
+
+None of this needs a permission, also not the photos. The modifiers `fileImporter`, `fileExporter` and `fileMover` open the same dialogs when an attribute of the page says so. If the app leaves out `fyre.filePicker`, `fyre.files` goes with it: these modifiers do nothing, and drops and pastes only bring texts.
 
 ## Specifications & Contributor Guide
 
