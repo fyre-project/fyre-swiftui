@@ -1,16 +1,11 @@
 import SwiftUI
 import UniformTypeIdentifiers
-import FyreBridge
 
-/// Modifier for presenting a system file import interface.
-@MainActor
+/// Lets the user choose files, and gives them to the page. It needs `fyre.filePicker`.
+///
+/// A page writes `fileImporter(isPresented: attr(choosing), allowedContentTypes: [.pdf], onCompletion: chosen)`.
 public enum FileImporterModifier: @unchecked Sendable {
-    case singleSelection(
-        isPresented: NodeAttributeReference<Bool>,
-        allowedContentTypes: [UTType],
-        onCompletion: String
-    )
-    case multipleSelection(
+    case fileImporter(
         isPresented: NodeAttributeReference<Bool>,
         allowedContentTypes: [UTType],
         allowsMultipleSelection: Bool,
@@ -24,122 +19,62 @@ extension FileImporterModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)
+        let modifier = "FileImporterModifier"
         try syntax.validateArguments(
             allowedLabels: ["isPresented", "allowedContentTypes", "allowsMultipleSelection", "onCompletion"],
             maxUnlabeled: 0,
-            modifier: "FileImporterModifier"
+            modifier: modifier
         )
         guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
-            throw ModifierParseError.missingRequiredArgument(modifier: "FileImporterModifier", argument: "isPresented")
+            throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "isPresented")
         }
         guard let allowedContentTypes = syntax.argument(named: "allowedContentTypes").flatMap({ [UTType](syntax: $0.expression) }) else {
-            throw ModifierParseError.missingRequiredArgument(modifier: "FileImporterModifier", argument: "allowedContentTypes")
+            throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "allowedContentTypes")
         }
-
-        let onCompletion = try syntax.argument(named: "onCompletion").map {
-            try FyreEventName($0, modifier: "FileImporterModifier").rawValue
-        } ?? "fileImportCompleted"
-
-        if let multipleArg = syntax.argument(named: "allowsMultipleSelection") {
-            guard let allowsMultipleSelection = Bool(syntax: multipleArg.expression) else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "FileImporterModifier",
-                    argument: "allowsMultipleSelection",
-                    reason: "could not parse '\(multipleArg.expression.boundedDescription())' as Bool"
-                )
-            }
-            self = .multipleSelection(
-                isPresented: isPresented,
-                allowedContentTypes: allowedContentTypes,
-                allowsMultipleSelection: allowsMultipleSelection,
-                onCompletion: onCompletion
-            )
-            return
-        }
-
-        self = .singleSelection(
+        self = .fileImporter(
             isPresented: isPresented,
             allowedContentTypes: allowedContentTypes,
-            onCompletion: onCompletion
+            allowsMultipleSelection: try syntax.parseOptionalArgument(named: "allowsMultipleSelection", modifier: modifier) ?? false,
+            onCompletion: try syntax.argument(named: "onCompletion").map {
+                try FyreEventName($0, modifier: modifier).rawValue
+            } ?? "fileImportCompleted"
         )
         #else
         throw ModifierParseError.noMatchingVariant(modifier: "FileImporterModifier", errors: [])
         #endif
     }
 
-    @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    public func body(content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
-        FileImporterModifierBody(modifier: self, content: _content)
+        FileImporterModifierBody(modifier: self, content: content)
         #else
-        _content
+        content
         #endif
     }
 }
 
 #if os(iOS) || os(macOS) || os(visionOS)
-private struct FileImporterModifierBody: View {
+private struct FileImporterModifierBody<Content: View>: View {
     let modifier: FileImporterModifier
-    let content: FileImporterModifier.Content
+    let content: Content
 
-    @Environment(FyreNode.self) private var node: FyreNode?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-
-    private var activeNode: FyreNode? { node ?? fyreContext.node }
-    private var activeSession: FyreTabSession? { session ?? fyreContext.session }
-    private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
+    private let target = FyreTransferTarget()
 
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let element = target.element, element.allowsFileDialog(of: "fileImporter") {
             switch modifier {
-            case .singleSelection(let isPresented, let allowedContentTypes, let onCompletion):
+            case .fileImporter(let isPresented, let allowedContentTypes, let allowsMultipleSelection, let onCompletion):
                 content.fileImporter(
-                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
-                    allowedContentTypes: allowedContentTypes
-                ) { result in
-                    guard !effectiveFrozen else { return }
-                    dispatchCompletionEvent(result: result.map { [$0] }, eventName: onCompletion, isSingleSelection: true, node: activeNode, session: activeSession)
-                }
-
-            case .multipleSelection(let isPresented, let allowedContentTypes, let allowsMultipleSelection, let onCompletion):
-                content.fileImporter(
-                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
+                    isPresented: isPresented.presentationBinding(node: element.node, session: element.session),
                     allowedContentTypes: allowedContentTypes,
                     allowsMultipleSelection: allowsMultipleSelection
                 ) { result in
-                    guard !effectiveFrozen else { return }
-                    dispatchCompletionEvent(result: result, eventName: onCompletion, isSingleSelection: !allowsMultipleSelection, node: activeNode, session: activeSession)
+                    let files = (try? result.get())?.compactMap(FyreUserFile.init).map(element.files.add)
+                    element.send(FyreTransferDetail(files: files ?? [], success: files != nil), as: onCompletion)
                 }
             }
         } else {
             content
-        }
-    }
-
-    private func dispatchCompletionEvent(result: Result<[URL], Error>, eventName: String, isSingleSelection: Bool, node: FyreNode, session: FyreTabSession) {
-        switch result {
-        case .success(let urls):
-            let urlStrings = urls.map(\.absoluteString)
-            var detail: [String: Any] = [
-                "success": true,
-                "urls": urlStrings
-            ]
-            if isSingleSelection, let firstURL = urlStrings.first {
-                detail["url"] = firstURL
-            }
-            session.dispatchCustomEvent(node.id, name: eventName, detail: detail)
-
-        case .failure(let error):
-            session.dispatchCustomEvent(
-                node.id,
-                name: eventName,
-                detail: [
-                    "success": false,
-                    "error": error.localizedDescription
-                ]
-            )
         }
     }
 }

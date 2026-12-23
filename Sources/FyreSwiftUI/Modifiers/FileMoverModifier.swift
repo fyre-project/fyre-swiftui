@@ -1,12 +1,13 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for presenting a system file move interface.
-@MainActor
+/// Lets the user move a file that the page has got. It needs `fyre.filePicker`.
+///
+/// `file` is the `id` of the file: `fileMover(isPresented: attr(moving), file: attr(draft), onCompletion: moved)`.
 public enum FileMoverModifier: @unchecked Sendable {
     case fileMover(
         isPresented: NodeAttributeReference<Bool>,
-        file: URL?,
+        file: String?,
         onCompletion: String
     )
 }
@@ -25,86 +26,56 @@ extension FileMoverModifier: RuntimeViewModifier {
         guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FileMoverModifier", argument: "isPresented")
         }
-
-        let file: URL? = try syntax.parseOptionalArgument(named: "file", modifier: "FileMoverModifier")
-
-        let onCompletion = try syntax.argument(named: "onCompletion").map {
-            try FyreEventName($0, modifier: "FileMoverModifier").rawValue
-        } ?? "fileMoveCompleted"
-
         self = .fileMover(
             isPresented: isPresented,
-            file: file,
-            onCompletion: onCompletion
+            file: try syntax.parseOptionalArgument(named: "file", modifier: "FileMoverModifier"),
+            onCompletion: try syntax.argument(named: "onCompletion").map {
+                try FyreEventName($0, modifier: "FileMoverModifier").rawValue
+            } ?? "fileMoveCompleted"
         )
         #else
         throw ModifierParseError.noMatchingVariant(modifier: "FileMoverModifier", errors: [])
         #endif
     }
 
-    @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    public func body(content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
-        FileMoverModifierBody(modifier: self, content: _content)
+        FileMoverModifierBody(modifier: self, content: content)
         #else
-        _content
+        content
         #endif
     }
 }
 
 #if os(iOS) || os(macOS) || os(visionOS)
-private struct FileMoverModifierBody: View {
+private struct FileMoverModifierBody<Content: View>: View {
     let modifier: FileMoverModifier
-    let content: FileMoverModifier.Content
+    let content: Content
 
-    @Environment(FyreNode.self) private var node: FyreNode?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-
-    private var activeNode: FyreNode? { node ?? fyreContext.node }
-    private var activeSession: FyreTabSession? { session ?? fyreContext.session }
-    private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
+    private let target = FyreTransferTarget()
 
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let element = target.element, element.allowsFileDialog(of: "fileMover") {
             switch modifier {
-            case .fileMover(let isPresented, let file, let onCompletion):
+            case .fileMover(let isPresented, let id, let onCompletion):
                 content.fileMover(
-                    isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession),
-                    file: file
+                    isPresented: isPresented.presentationBinding(node: element.node, session: element.session),
+                    file: id.flatMap { element.files[$0]?.url }
                 ) { result in
-                    guard !effectiveFrozen else { return }
-                    dispatchCompletionEvent(result: result, eventName: onCompletion, node: activeNode, session: activeSession)
+                    element.finishMove(of: id, to: try? result.get(), as: onCompletion)
                 }
             }
         } else {
             content
         }
     }
+}
 
-    private func dispatchCompletionEvent(result: Result<URL, Error>, eventName: String, node: FyreNode, session: FyreTabSession) {
-        switch result {
-        case .success(let url):
-            session.dispatchCustomEvent(
-                node.id,
-                name: eventName,
-                detail: [
-                    "success": true,
-                    "url": url.absoluteString
-                ]
-            )
-
-        case .failure(let error):
-            session.dispatchCustomEvent(
-                node.id,
-                name: eventName,
-                detail: [
-                    "success": false,
-                    "error": error.localizedDescription
-                ]
-            )
-        }
+extension FyreTransferElement {
+    /// The page keeps the file under the same ID. `place` is `nil` if the file could not be moved.
+    func finishMove(of id: String?, to place: URL?, as event: String) {
+        if let id, let place { files[id] = FyreUserFile(place) }
+        send(success: place != nil, as: event)
     }
 }
 #endif

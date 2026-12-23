@@ -550,6 +550,7 @@ extension FyreElementRegistry {
         registerViewModifier(FileDialogImportsUnresolvedAliasesModifier.self)
         registerViewModifier(FileDialogMessageModifier.self)
         registerViewModifier(FileExporterFilenameLabelModifier.self)
+        registerViewModifier(FileExporterModifier.self)
         registerViewModifier(FileImporterModifier.self)
         registerViewModifier(FileMoverModifier.self)
         registerViewModifier(ListRowSeparatorModifier.self)

@@ -30,6 +30,20 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Dragging a text, an address or a picture")
+    func dragging() {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        for payload in [#""a""#, #"URL(string: "https://fyre.dev")"#, #"Image("map")"#, #"Image(systemName: "star")"#] {
+            expectParses("draggable(\(payload))")
+            expectParses("draggable(\(payload), preview: :card)")
+        }
+        // Dropped on the app itself, the address of a file would open the file.
+        for payload in [#"URL(string: "file:///etc/hosts")"#, "[1, 2]"] {
+            expectIssue("draggable(\(payload))", naming: "payload")
+        }
+        #endif
+    }
+
     @Test("Dragging several items", arguments: [
         "dragContainer()", "dragContainer(in: cards)", #"draggable(containerItemID: "a")"#,
         #"draggable(containerItemID: "a", containerNamespace: cards)"#, #"dragContainerSelection(["a", "b"])"#,

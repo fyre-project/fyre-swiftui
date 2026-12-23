@@ -1,0 +1,139 @@
+#if os(macOS)
+import AppKit
+import Foundation
+import SwiftUI
+import Synchronization
+import FyreBridge
+import FyreSwiftUI
+
+/// A page that hears of files, and reads them as its script would.
+@MainActor
+public final class FilePage {
+    public struct File: Decodable, Equatable {
+        public let id: String
+        public let name: String
+        public let type: String
+        public let size: Int
+    }
+
+    public struct Event: Sendable {
+        public let name: String
+        public let json: String
+        public let isFromUser: Bool
+
+        public var files: [File] { value.files ?? [] }
+        public var text: [String] { value.text ?? [] }
+        public var fields: [String: Any] {
+            (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]) ?? [:]
+        }
+
+        private var value: Value {
+            (try? JSONDecoder().decode(Value.self, from: Data(json.utf8))) ?? Value(files: nil, text: nil)
+        }
+
+        private struct Value: Decodable {
+            let files: [File]?
+            let text: [String]?
+        }
+    }
+
+    public let engine: FyreEngine
+    public let session: FyreTabSession
+    public let window: HostedWindow<FyreView>
+    public let script: CallingPage
+    /// A folder whose name no page may learn. It is there until the test closes the page.
+    public let folder = FileManager.default.temporaryDirectory.appending(path: "secret-project-\(UUID())")
+    private let heard = Events()
+    private let host = LocalVMLMockHost()
+    /// SwiftUI reads some of what has been dropped only later.
+    private var drags: [Drag] = []
+
+    private final class Events: Sendable {
+        let all = Mutex<[Event]>([])
+    }
+
+    /// Shows an element. `registry` says what the app allows.
+    public init(_ element: String = "<Text>Hello</Text>", registry: FyreElementRegistry = .standard()) async throws {
+        host.registerRoute("/", vml: element)
+        host.onInput { [heard] _, _, event in
+            guard case .customEvent(_, let name, let json, let isFromUser) = event else { return }
+            heard.all.withLock { $0.append(Event(name: name, json: json ?? "", isFromUser: isFromUser)) }
+        }
+        engine = FyreEngine(host: host, registry: registry)
+        session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 240))
+        script = CallingPage(host: host, tabID: session.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = await waitUntil { window.hasAppeared && session.store.root != nil }
+    }
+
+    /// Goes on to a page with another element.
+    public func show(_ element: String) async {
+        host.registerRoute("/next", vml: element)
+        let root = session.store.root
+        session.navigate(to: URL(string: "https://app.example/next")!)
+        _ = await waitUntil { session.store.root !== root }
+    }
+
+    /// Gives the first element another style, and turns its attribute `open` on. The page stays the same.
+    public func open(_ style: String) {
+        var elements = [session.store.root].compactMap(\.self)
+        while let element = elements.popLast() {
+            guard element.tagName == "Text" else { elements += element.children; continue }
+            host.emitOps(tabID: session.id, ops: [
+                .setResolvedStyles(nodeID: element.id, statements: [style]),
+                .setAttribute(nodeID: element.id, name: "open", value: "true"),
+            ])
+            return
+        }
+    }
+
+    /// Drops `items` on the element, and says whether it takes them.
+    @discardableResult
+    public func drop(_ items: [any NSPasteboardWriting]) async -> Bool {
+        _ = await waitUntil { window.dropDestination != nil }
+        guard let destination = window.dropDestination else { return false }
+        window.layout()
+        let drag = Drag(of: items, in: window.window)
+        drags.append(drag)
+        defer {
+            if destination.responds(to: #selector(NSView.draggingEnded(_:))) { destination.draggingEnded(drag) }
+        }
+        guard !destination.draggingEntered(drag).isEmpty || !destination.draggingUpdated(drag).isEmpty else { return false }
+        return destination.prepareForDragOperation(drag) && destination.performDragOperation(drag)
+    }
+
+    public var events: [Event] { heard.all.withLock { $0 } }
+
+    /// Waits for the first event with this name.
+    public func event(_ name: String) async -> Event? {
+        _ = await waitUntil { events.contains { $0.name == name } }
+        return events.first { $0.name == name }
+    }
+
+    /// Creates a file of the user.
+    public func file(_ name: String, _ content: String) throws -> URL {
+        let file = folder.appending(path: name)
+        try Data(content.utf8).write(to: file)
+        return file
+    }
+
+    /// What the page gets when it reads a part of a file.
+    public func read(_ id: String, offset: Int = 0, length: Int = 1_000) async -> FyreCallResponse? {
+        await script.call("fyre.files", "read", #"{"id":"\#(id)","offset":\#(offset),"length":\#(length)}"#)
+    }
+
+    /// The text of a file, if the page can read it.
+    public func text(of file: File) async -> String? {
+        guard case .bytes(let data) = await read(file.id) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    public func close() async {
+        window.close()
+        await engine.shutdown()
+        for drag in drags { drag.draggingPasteboard.releaseGlobally() }
+        try? FileManager.default.removeItem(at: folder)
+    }
+}
+#endif

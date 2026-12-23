@@ -38,6 +38,7 @@ struct DialectManifestBridgeIntegrationTests {
             "defaultFocus.0": "defaultFocus(attr(text), 'name')",
             "dialogSuppressionToggle.isSuppressed": "dialogSuppressionToggle(isSuppressed: attr(on))",
             "digitalCrownRotation.0": "digitalCrownRotation(attr(number))",
+            "fileExporter.isPresented": "fileExporter(isPresented: attr(on), item: 'a', onCompletion: 'saved')",
             "fileImporter.isPresented": "fileImporter(isPresented: attr(on), allowedContentTypes: [.plainText], onCompletion: 'picked')",
             "fileMover.isPresented": "fileMover(isPresented: attr(on), onCompletion: 'moved')",
             "findNavigator.isPresented": "findNavigator(isPresented: attr(on type(boolean), false))",
@@ -183,10 +184,11 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(manifest.elements.count >= 69)
         #expect(manifest.modifiers.count == registry.registeredModifierNames.count)
         #expect(manifest.modifiers.count >= 300)
-        #expect(!manifest.modifiers.contains("fileExporter"))
+        #expect(manifest.modifiers.contains("fileExporter"))
         #expect(manifest.nativeFunctions == ["scrollToSection"])
         #expect(manifest.capabilityIDs == [
-            FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.haptics, FyreCapabilityID.share,
+            FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.haptics,
+            FyreCapabilityID.share,
         ])
 
         let byTag = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })

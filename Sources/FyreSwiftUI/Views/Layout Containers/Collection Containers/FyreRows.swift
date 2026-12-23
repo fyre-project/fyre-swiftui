@@ -240,9 +240,11 @@ struct FyreRows: View {
             rows
         } else if let insertAction {
             editableRows.onInsert(of: insertAction.contentTypes) { index, providers in
-                dispatch(
-                    insertAction.eventName,
-                    detail: ["index": firstIndex + index, "providerCount": providers.count]
+                guard canEdit, let session = session ?? fyreContext.session else { return }
+                FyreTransferElement(node: parent, session: session).receive(
+                    providers.map { [$0] },
+                    as: insertAction.eventName,
+                    adding: FyreTransferDetail(index: firstIndex + index)
                 )
             }
         } else {

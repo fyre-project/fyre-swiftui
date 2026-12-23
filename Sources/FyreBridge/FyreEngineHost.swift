@@ -5,6 +5,7 @@ import Foundation
 public enum FyreCapabilityID {
     public static let clipboard = "fyre.clipboard"
     public static let filePicker = "fyre.filePicker"
+    public static let files = "fyre.files"
     public static let share = "fyre.share"
     public static let haptics = "fyre.haptics"
     public static let geolocation = "fyre.geolocation"
@@ -30,12 +31,6 @@ public extension FyreCapabilityProvider {
 public protocol FyreClipboardCapability: FyreCapabilityProvider {
     func readString() async throws -> String?
     func writeString(_ value: String) async throws -> Bool
-}
-
-/// Native file picker capability.
-public protocol FyreFilePickerCapability: FyreCapabilityProvider {
-    /// Returns no files if the user has changed their mind.
-    func pickFiles(accept: [String], multiple: Bool) async throws -> [URL]
 }
 
 /// System share sheet capability.
