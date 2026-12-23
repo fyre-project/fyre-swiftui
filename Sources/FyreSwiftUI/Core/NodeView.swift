@@ -22,6 +22,8 @@ extension View {
         namespace: Namespace.ID? = nil
     ) -> some View {
         self
+            // What opens above a stack is no longer in it.
+            .environment(\.fyreStackID, nil)
             .environment(session)
             .environment(session.engine)
             .environment(session.engine.modifierParser)
@@ -109,6 +111,9 @@ public struct NodeView: View {
 
     public var body: some View {
         switch node.kind {
+        case .element where node.isHidden:
+            // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
+            EmptyView()
         case .element:
             elementBody
         case .text:

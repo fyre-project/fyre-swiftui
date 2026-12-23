@@ -1,56 +1,73 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// FileExporter modifier - NOT IMPLEMENTED
+/// Lets the user save a text of the page as a file. It needs `fyre.filePicker`.
 ///
-/// This modifier cannot be reasonably implemented in the FyreSwiftUI runtime template system because:
-///
-/// 1. **Document type requirement**: SwiftUI's `fileExporter` requires a `document` or `item` parameter that must be:
-///    - A concrete type conforming to `FileDocument` or `ReferenceFileDocument` (for document variants)
-///    - A concrete type conforming to `Transferable` (for item variants)
-///
-/// 2. **Data source problem**: The document/item provides the actual data to export through protocol methods
-///    like `fileWrapper(configuration:)`. This data must come from the Swift app, not from HTML attributes.
-///
-/// 3. **Generic type constraints**: The generic parameters `D`, `C`, `T` in the SwiftUI API refer to document
-///    types that cannot be resolved at parse time since they require compile-time protocol conformance.
-///
-/// **Alternative approaches for file export functionality:**
-/// - Use JavaScript's File API or download APIs directly
-/// - Implement a custom native bridge that handles file export with specific document types
-/// - Use `ShareLink` modifier for sharing content (simpler and more feasible)
-///
-/// See also: FileImporterModifier (similar issues, but theoretically more feasible since it just returns URLs)
-@MainActor
+/// A page writes `fileExporter(isPresented: attr(saving), item: attr(report), contentTypes: [.commaSeparatedText],
+/// defaultFilename: "report.csv", onCompletion: saved)`. For anything but a text, it calls `fyre.files.save(…)`.
+#if os(iOS) || os(macOS) || os(visionOS)
 public enum FileExporterModifier: @unchecked Sendable {
-    // No cases - modifier is not implemented
-    case notImplemented
+    case fileExporter(
+        isPresented: NodeAttributeReference<Bool>,
+        item: String?,
+        contentTypes: [UTType],
+        defaultFilename: String?,
+        onCompletion: String
+    )
 }
 
 extension FileExporterModifier: RuntimeViewModifier {
     public static var baseName: String { "fileExporter" }
+    public static var attributeReferences: [String] { ["isPresented"] }
 
     public init(syntax: ModifierCall) throws {
-        throw ModifierParseError.noMatchingVariant(
-            modifier: "FileExporterModifier",
-            errors: [FileExporterError.notImplemented]
+        let modifier = "FileExporterModifier"
+        try syntax.validateArguments(
+            allowedLabels: ["isPresented", "item", "contentTypes", "defaultFilename", "onCompletion"],
+            maxUnlabeled: 0,
+            modifier: modifier
+        )
+        guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
+            throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "isPresented")
+        }
+        self = .fileExporter(
+            isPresented: isPresented,
+            item: try syntax.parseOptionalArgument(named: "item", modifier: modifier),
+            contentTypes: try syntax.parseOptionalArgument(named: "contentTypes", modifier: modifier) ?? [.plainText],
+            defaultFilename: try syntax.parseOptionalArgument(named: "defaultFilename", modifier: modifier),
+            onCompletion: try syntax.argument(named: "onCompletion").map {
+                try FyreEventName($0, modifier: modifier).rawValue
+            } ?? "fileExportCompleted"
         )
     }
 
-    @ViewBuilder
-    public func body(content _content: Content) -> some View {
-        // This should never be called since init always throws
-        _content
+    public func body(content: Content) -> some View {
+        FileExporterModifierBody(modifier: self, content: content)
     }
 }
 
-private enum FileExporterError: Error, LocalizedError {
-    case notImplemented
+private struct FileExporterModifierBody<Content: View>: View {
+    let modifier: FileExporterModifier
+    let content: Content
 
-    var errorDescription: String? {
-        """
-        fileExporter is not implemented. This modifier requires a concrete document type \
-        conforming to FileDocument, ReferenceFileDocument, or Transferable, which cannot \
-        be provided through HTML attributes. Consider using ShareLink or JavaScript file APIs instead.
-        """
+    private let target = FyreTransferTarget()
+
+    var body: some View {
+        if let element = target.element, element.allowsFileDialog(of: "fileExporter") {
+            switch modifier {
+            case .fileExporter(let isPresented, let item, let contentTypes, let defaultFilename, let onCompletion):
+                content.fileExporter(
+                    isPresented: element.isPresented(isPresented),
+                    document: item.map { FyreSavedDocument(data: Data($0.utf8)) },
+                    contentTypes: contentTypes,
+                    defaultFilename: defaultFilename.map(FyreUserFile.lastPart)
+                ) { result in
+                    element.send(success: (try? result.get()) != nil, as: onCompletion)
+                }
+            }
+        } else {
+            content
+        }
     }
 }
+#endif

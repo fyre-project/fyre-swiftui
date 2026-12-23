@@ -718,7 +718,9 @@ struct FyreShowcaseSimulatorTests {
         #elseif os(watchOS)
         let expected: Set = [FyreCapabilityID.haptics]
         #else
-        var expected: Set = [FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.share]
+        var expected: Set = [
+            FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.share,
+        ]
         #if os(macOS)
         expected.insert(FyreCapabilityID.haptics)
         #else
@@ -840,3 +842,47 @@ struct FyreShowcaseSimulatorTests {
         await controller.shutdown()
     }
 }
+
+#if os(visionOS)
+@MainActor
+@Suite("Geometry in space", .oneAtATime)
+struct GeometryChange3DTests {
+    @Test("onGeometryChange3D sends at most one event in 33 ms, and the last value always")
+    func limit() async throws {
+        func style(_ width: Int) -> String {
+            "frame(width: \(width), height: 40).onGeometryChange3D(action: moved)"
+        }
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
+                FyreSubtreeNode(id: 2, kind: .element, tagName: "Color", attributes: ["style": style(20)]),
+            ])),
+        ])
+        var widths: [Double] {
+            host.recordedInputs.compactMap { input in
+                guard case let .customEvent(2, "moved", detail?, _) = input.event,
+                      let object = try? JSONSerialization.jsonObject(with: Data(detail.utf8)) as? [String: Double]
+                else { return nil }
+                return object["width"]
+            }
+        }
+
+        let start = ContinuousClock.now
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
+        defer { window.close() }
+        #expect(await waitUntil { widths.last == 20 })
+        for width in 21...80 {
+            host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 2, name: "style", value: style(width))])
+            // Not a wait: it spaces out the changes, so that several come within 33 ms.
+            // swiftlint:disable:next fixed_wait
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let isLastSent = await waitUntil { widths.last == 80 }
+        #expect(isLastSent, "\(widths)")
+        #expect(widths.count <= Int(start.duration(to: .now) / .milliseconds(33)) + 2, "\(widths)")
+        await engine.shutdown()
+    }
+}
+#endif

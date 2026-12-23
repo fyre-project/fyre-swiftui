@@ -57,24 +57,28 @@ private struct InspectorModifierBody: View {
     private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
 
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let activeNode, let activeSession {
             let resolvedContext = fyreContext.isAttached
-                ? fyreContext.withNode(activeNode).withFrozenSnapshot(false)
-                : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
+                ? fyreContext.withNode(activeNode).withFrozenSnapshot(effectiveFrozen)
+                : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: effectiveFrozen)
             switch modifier {
             case .isPresented(let isPresented, let inspectorContent):
                 let binding = isPresented.presentationBinding(node: activeNode, session: activeSession)
-                content.inspector(isPresented: binding) {
-                    let opened = inspectorContent
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
-                    // A narrow window shows the inspector as a sheet. A wide one shows it as a part of the page.
-                    if horizontalSizeClass == .compact {
-                        opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
-                    } else {
-                        opened
+                // As a part of the page, it stays open behind another page. As a sheet, it makes room for it.
+                let isSheet = horizontalSizeClass == .compact
+                FyreStylePresentation(isPresented: isSheet && effectiveFrozen ? .constant(false) : binding.readOnly(effectiveFrozen)) { binding in
+                    content.inspector(isPresented: binding) {
+                        let opened = inspectorContent
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
+                        // A narrow window shows the inspector as a sheet. A wide one shows it as a part of the page.
+                        if isSheet {
+                            opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                        } else {
+                            opened
+                        }
                     }
                 }
             }

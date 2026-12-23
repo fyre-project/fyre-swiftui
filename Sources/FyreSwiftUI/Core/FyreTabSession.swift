@@ -288,6 +288,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     var sleep: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
 
+    /// The files of the page that the tab shows now.
+    @ObservationIgnored
+    private(set) var pageFiles = FyrePageFiles()
+
     /// Watchdog delay before flagging a SwiftUI sheet or pop transition that never materialized. A page that zooms
     /// back takes almost a second.
     @ObservationIgnored
@@ -311,7 +315,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Whether this session belongs to an offline, loading or error screen instead of a tab.
     @ObservationIgnored
-    private var isLifecycleScreen: Bool = false
+    private(set) var isLifecycleScreen: Bool = false
 
     /// Which addresses an image can have. An offline, loading or error screen loads nothing from the network.
     var imageContext: FyreNode.FyreURLContext { isLifecycleScreen ? .embeddedImage : .image }
@@ -436,6 +440,8 @@ public final class FyreTabSession: Identifiable {
         latestPendingCSSEnv = nil
         lastSentCSSEnv = nil
         lastHoverStateByNode.removeAll(keepingCapacity: false)
+        pageFiles = FyrePageFiles()
+        navigation.dropFiles()
         if pendingFocusNodeID != nil {
             pendingFocusNodeID = nil
         }
@@ -533,11 +539,12 @@ public final class FyreTabSession: Identifiable {
     func receiveCommit(_ commit: RenderCommit) {
         guard !isInvalidated else { return }
 
-        let isNewCopy = commit.rootOfCopy != nil && FyreNodeStore.isNewer(commit.sequence, than: store.lastSequence)
-        let isNewPage = isNewCopy && commit.rootOfCopy != store.root?.id
+        let isNewCopy = commit.isFullCopy && FyreNodeStore.isNewer(commit.sequence, than: store.lastSequence)
         let isWaitingForCopy = copyRetry != nil
         // Until the copy arrives, nothing else fits the page.
         guard isNewCopy || !isWaitingForCopy else { return }
+        // A copy of the same page has the same root, whether the tab has asked for it or not.
+        let isNewPage = isNewCopy && commit.rootID != store.root?.id
 
         if isNewPage, !isNewPageWaiting { returnToPage() }
         let previousRoot = store.root
@@ -546,7 +553,12 @@ public final class FyreTabSession: Identifiable {
             guard case let .removeNode(nodeID) = op else { return nil }
             return store.node(for: nodeID)?.enclosingElementWithoutView
         }
-        let result = store.apply(commit)
+        let result = animated(as: commit) {
+            let result = store.apply(commit)
+            // The page that the user has come back to shows what has changed in the same animation.
+            if result == .applied, !isNewPage, !isNewPageWaiting { returnToPage() }
+            return result
+        }
         switch result {
         case .applied:
             for node in shrunkElements where store.node(for: node.id) === node {
@@ -555,6 +567,7 @@ public final class FyreTabSession: Identifiable {
             if isNewCopy {
                 fontsOfElements = fontsOfElements.filter { store.node(for: $0.key) != nil }
                 lastHoverStateByNode.removeAll(keepingCapacity: true)
+                stopWaitingForCopy()
                 if latestScrollCommand != nil {
                     latestScrollCommand = nil
                 }
@@ -568,15 +581,14 @@ public final class FyreTabSession: Identifiable {
                 }
                 #endif
             }
-            if isWaitingForCopy {
-                stopWaitingForCopy()
-            }
-            if isNewPage, let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
-                navigation.cover(previousRoot)
-                isNewPageWaiting = true
-                waitForEngine { $0.showNewPage() }
-            } else if !isNewPageWaiting {
-                returnToPage()
+            if isNewPage {
+                let previousFiles = pageFiles
+                pageFiles = FyrePageFiles()
+                if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
+                    navigation.cover(previousRoot, files: previousFiles)
+                    isNewPageWaiting = true
+                    waitForEngine { $0.showNewPage() }
+                }
             }
 
             // Keep `pendingFocusNodeID` synced when server updates focus, or removes the node
@@ -750,7 +762,10 @@ public final class FyreTabSession: Identifiable {
         // A script that hears of the way back often changes the address first, and the page later.
         if !isNewPageWaiting, event.kind != .sameDocumentReplace { returnToPage() }
         let previousPathEntries = navigation.path
-        navigation.handleNavigationEvent(event) { isNewPageWaiting ? nil : store.leaveNodes() }
+        navigation.handleNavigationEvent(event) {
+            // It is still the same document, so both pages have the same files.
+            isNewPageWaiting ? nil : store.leaveNodes().map { ($0, pageFiles) }
+        }
         if isNewPageWaiting {
             isNewPageWaiting = false
             returnToPage()
@@ -769,6 +784,8 @@ public final class FyreTabSession: Identifiable {
         endOfWait = nil
         guard let page = navigation.uncover() else { return }
         store.root?.takeViews(from: page.root)
+        keepOpenedViews(of: page.root)
+        pageFiles = page.files
     }
 
     /// Shows a new page without its navigation event.
@@ -1209,10 +1226,22 @@ public final class FyreTabSession: Identifiable {
     func finishTextEdit(_ nodeID: FyreNodeID) {
         guard let node = store.node(for: nodeID), let before = node.textHashBeforeEdit else { return }
         node.textHashBeforeEdit = nil
-        let text = node.typedText
-        if text.hashValue != before {
-            editControl(nodeID, state: .text(value: text), isFinal: true)
+        if node.typedText.hashValue != before {
+            editControl(nodeID, state: node.controlState, isFinal: true)
         }
+    }
+
+    /// Tells the page what the user has selected in a text control. That is no edit, so it gets no number.
+    func reportSelection(_ positions: Range<Int>, in node: FyreNode) {
+        node.controlState = .text(
+            value: node.typedText, selectionStart: positions.lowerBound, selectionEnd: positions.upperBound
+        )
+        dispatchCustomEvent(
+            node.id,
+            name: "selectionchange",
+            detailJSON: #"{"selectionStart":\#(positions.lowerBound),"selectionEnd":\#(positions.upperBound)}"#,
+            isFromUser: true
+        )
     }
 
     /// Sends `submit` for a text field, or the event of an `onSubmit` modifier.

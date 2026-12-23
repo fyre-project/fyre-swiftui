@@ -893,6 +893,19 @@ struct FyreNodeStoreTests {
         #expect(other.children.map(\.viewID) == [32])
     }
 
+    /// The user can have moved the cursor since the engine has heard of it.
+    @Test("A text that is still the same keeps what the user has selected in it", arguments: [("Ada", false), ("Eve", true)])
+    func selectionOfKeptField(text: String, hasNewSelection: Bool) {
+        func field(_ id: FyreNodeID, _ text: String) -> FyreNode {
+            let state = FyreControlState.text(value: text, selectionStart: 0, selectionEnd: 3)
+            return FyreNode(id: id, kind: .element, tagName: "TextField", controlState: state)
+        }
+        let node = field(2, text)
+        #expect(node.hasNewSelection)
+        node.takeViews(from: field(1, "Ada"))
+        #expect(node.hasNewSelection == hasNewSelection)
+    }
+
     @Test("A page with a stack at the same place keeps the views around it", arguments: [
         ("<TabView><Tab><NavigationStack /></Tab></TabView>", "<TabView><Tab><NavigationStack /></Tab></TabView>", true),
         ("<NavigationStack id='a' />", "<NavigationStack id='a' />", true),

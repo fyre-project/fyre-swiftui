@@ -64,31 +64,46 @@ struct NavigationStack: View {
     }
 }
 
-/// Hosts `SwiftUI.NavigationStack` bound directly via `@Bindable` to
-/// `NavigationCoordinator.path`.
+/// Hosts `SwiftUI.NavigationStack` with the pages of `NavigationCoordinator.path`, and the views that they have opened.
 private struct AttachedNavigationStackView: View {
     let session: FyreTabSession
-    @Bindable var navigation: NavigationCoordinator
+    let navigation: NavigationCoordinator
     let preferredStackID: String?
     let fallbackNode: FyreNode
     let fyreNamespace: Namespace.ID?
 
     var body: some View {
-        SwiftUI.NavigationStack(path: $navigation.path) {
+        let stackID = fallbackNode.viewID
+        // Read here, so that SwiftUI follows it.
+        let _ = session.stackItems(in: stackID)
+        let items = Binding(
+            get: { session.stackItems(in: stackID) },
+            set: { session.setStackItems($0, in: stackID) }
+        )
+        SwiftUI.NavigationStack(path: items) {
             NavigationPageView(
                 session: session,
                 entry: navigation.rootEntry,
                 preferredStackID: preferredStackID,
                 enclosingNode: fallbackNode
             )
+            .environment(\.fyreStackID, stackID)
             .fyreSessionEnvironment(session, namespace: fyreNamespace)
             .environment(\.fyreInsideCoordinatedNavigationStack, true)
-            .navigationDestination(for: NavigationCoordinator.StackEntry.self) { entry in
-                NavigationDestinationContentView(
-                    entry: entry,
-                    preferredStackID: preferredStackID,
-                    fallbackNode: fallbackNode
-                )
+            .navigationDestination(for: FyreStackItem.self) { item in
+                SwiftUI.Group {
+                    switch item {
+                    case .page(let entry):
+                        NavigationDestinationContentView(
+                            entry: entry,
+                            preferredStackID: preferredStackID,
+                            fallbackNode: fallbackNode
+                        )
+                    case .view(let id):
+                        FyreOpenedViewContent(id: id, session: session)
+                    }
+                }
+                .environment(\.fyreStackID, stackID)
                 .fyreSessionEnvironment(session, namespace: fyreNamespace)
                 .environment(\.fyreInsideCoordinatedNavigationStack, true)
             }
@@ -110,7 +125,7 @@ private struct NavigationPageView: View {
         let page = session.page(for: entry)
         SwiftUI.Group {
             if let root = page.root {
-                if let stack = page.navigationStacks.navigationStack(id: preferredStackID) {
+                if let stack = stack(of: page) {
                     NavigationStackChildren(node: stack, isEnclosing: stack === enclosingNode)
                 } else {
                     NodeView(node: root).id(root.viewID)
@@ -120,6 +135,12 @@ private struct NavigationPageView: View {
             }
         }
         .modifier(FrozenPage(isFrozen: page.isFrozen))
+    }
+
+    /// The stack whose children the page shows. While a hidden stack goes away, it must not show what is in another one.
+    private func stack(of page: FyreShownPage) -> FyreNode? {
+        if enclosingNode.isInHiddenElement, enclosingNode.root === page.root { return enclosingNode }
+        return page.navigationStacks.navigationStack(id: preferredStackID)
     }
 }
 

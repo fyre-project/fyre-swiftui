@@ -25,42 +25,48 @@ struct DialectManifestBridgeIntegrationTests {
 
     // MARK: - Arguments That Take the Name of an Attribute
 
+    /// For every argument that takes the name of an attribute, a style that uses it.
+    static let stylesWithAttributes = [
+        "accessibilityDefaultFocus.0": "accessibilityDefaultFocus(attr(text), 'name')",
+        "accessibilityFocused.0": "accessibilityFocused(attr(on))",
+        "accessibilityQuickAction.isActive": "accessibilityQuickAction(style: .outline, isActive: attr(on), content: :slot)",
+        "alert.isPresented": "alert('Title', isPresented: attr(on), actions: :slot)",
+        "confirmationDialog.isPresented": "confirmationDialog('Title', isPresented: attr(on), actions: :slot)",
+        "continuityDevicePicker.isPresented": "continuityDevicePicker(isPresented: attr(on))",
+        "defaultFocus.0": "defaultFocus(attr(text), 'name')",
+        "dialogSuppressionToggle.isSuppressed": "dialogSuppressionToggle(isSuppressed: attr(on))",
+        "digitalCrownRotation.0": "digitalCrownRotation(attr(number))",
+        "fileExporter.isPresented": "fileExporter(isPresented: attr(on), item: 'a', onCompletion: 'saved')",
+        "fileImporter.isPresented": "fileImporter(isPresented: attr(on), allowedContentTypes: [.plainText], onCompletion: 'picked')",
+        "fileMover.isPresented": "fileMover(isPresented: attr(on), onCompletion: 'moved')",
+        "findNavigator.isPresented": "findNavigator(isPresented: attr(on type(boolean), false))",
+        "focused.0": "focused(attr(on))",
+        "fullScreenCover.isPresented": "fullScreenCover(isPresented: attr(on), content: :slot)",
+        "inspector.isPresented": "inspector(isPresented: attr(on), content: :slot)",
+        "keyframeAnimator.trigger": "keyframeAnimator(.jellyBounce, trigger: attr(number))",
+        "navigationDestination.isPresented": "navigationDestination(isPresented: attr(on), destination: :slot)",
+        "onDrop.isTargeted": "onDrop(of: [.plainText], isTargeted: attr(on), perform: 'dropped')",
+        "pageCommand.value": "pageCommand(value: attr(number), in: 0...9)",
+        "phaseAnimator.trigger": "phaseAnimator(.float, trigger: attr(number))",
+        "popover.isPresented": "popover(isPresented: attr(on), content: :slot)",
+        "scrollPosition.id": "scrollPosition(id: attr(text))",
+        "search.text": "search(text: attr(text))",
+        "searchFocused.0": "searchFocused(attr(on))",
+        "searchScopes.0": "searchScopes(attr(text), scopes: :slot)",
+        "searchSelection.0": "searchSelection(attr(list))",
+        "searchable.suggestedTokens": "searchable(text: attr(text), tokens: attr(list), suggestedTokens: attr(list), token: :slot)",
+        "searchable.text": "searchable(text: attr(text))",
+        "searchable.tokens": "searchable(text: attr(text), tokens: attr(list), token: :slot)",
+        "sheet.isPresented": "sheet(isPresented: attr(on), content: :slot)",
+        "symbolEffect.isActive": "symbolEffect(.bounce, isActive: attr(on))",
+        "symbolEffect.value": "symbolEffect(.bounce, value: attr(number))",
+        "tabViewCustomization.0": "tabViewCustomization(attr(text))",
+    ]
+
     @Test("A modifier that reads an attribute by itself still gets its name, and every other one its value")
     @MainActor
     func argumentsThatTakeAName() async throws {
-        let styles = [
-            "accessibilityQuickAction.isActive": "accessibilityQuickAction(style: .outline, isActive: attr(on), content: :slot)",
-            "alert.isPresented": "alert('Title', isPresented: attr(on), actions: :slot)",
-            "confirmationDialog.isPresented": "confirmationDialog('Title', isPresented: attr(on), actions: :slot)",
-            "continuityDevicePicker.isPresented": "continuityDevicePicker(isPresented: attr(on))",
-            "defaultFocus.0": "defaultFocus(attr(text), 'name')",
-            "dialogSuppressionToggle.isSuppressed": "dialogSuppressionToggle(isSuppressed: attr(on))",
-            "digitalCrownRotation.0": "digitalCrownRotation(attr(number))",
-            "fileImporter.isPresented": "fileImporter(isPresented: attr(on), allowedContentTypes: [.plainText], onCompletion: 'picked')",
-            "fileMover.isPresented": "fileMover(isPresented: attr(on), onCompletion: 'moved')",
-            "findNavigator.isPresented": "findNavigator(isPresented: attr(on type(boolean), false))",
-            "focused.0": "focused(attr(on))",
-            "fullScreenCover.isPresented": "fullScreenCover(isPresented: attr(on), content: :slot)",
-            "inspector.isPresented": "inspector(isPresented: attr(on), content: :slot)",
-            "keyframeAnimator.trigger": "keyframeAnimator(.jellyBounce, trigger: attr(number))",
-            "navigationDestination.isPresented": "navigationDestination(isPresented: attr(on), destination: :slot)",
-            "onDrop.isTargeted": "onDrop(of: [.plainText], isTargeted: attr(on), perform: 'dropped')",
-            "pageCommand.value": "pageCommand(value: attr(number), in: 0...9)",
-            "phaseAnimator.trigger": "phaseAnimator(.float, trigger: attr(number))",
-            "popover.isPresented": "popover(isPresented: attr(on), content: :slot)",
-            "scrollPosition.id": "scrollPosition(id: attr(text))",
-            "search.text": "search(text: attr(text))",
-            "searchFocused.0": "searchFocused(attr(on))",
-            "searchScopes.0": "searchScopes(attr(text), scopes: :slot)",
-            "searchSelection.0": "searchSelection(attr(list))",
-            "searchable.suggestedTokens": "searchable(text: attr(text), tokens: attr(list), suggestedTokens: attr(list), token: :slot)",
-            "searchable.text": "searchable(text: attr(text))",
-            "searchable.tokens": "searchable(text: attr(text), tokens: attr(list), token: :slot)",
-            "sheet.isPresented": "sheet(isPresented: attr(on), content: :slot)",
-            "symbolEffect.isActive": "symbolEffect(.bounce, isActive: attr(on))",
-            "symbolEffect.value": "symbolEffect(.bounce, value: attr(number))",
-            "tabViewCustomization.0": "tabViewCustomization(attr(text))",
-        ]
+        let styles = Self.stylesWithAttributes
         let registry = FyreElementRegistry.standard()
         // Some of these modifiers only exist on other platforms.
         let references = styles.keys.sorted().filter { registry.hasAnyModifier(named: $0.components(separatedBy: ".")[0]) }
@@ -86,6 +92,67 @@ struct DialectManifestBridgeIntegrationTests {
             #expect(!parsed.hasIssues, "\(reference): \(parsed.issues)")
         }
         await engine.shutdown()
+    }
+
+    /// The test above only knows the arguments that somebody has listed.
+    @Test("Every modifier that reads an attribute by itself lists exactly the arguments that it reads")
+    @MainActor
+    func sourcesListTheirReferences() throws {
+        let modifiers = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Sources/FyreSwiftUI/Modifiers")
+        let argument = /syntax\.(?:argument\(named: "(\w+)"\)|unlabeledArgument\(at: (\d+)\))/
+        let variable = /let (\w+) = syntax\.(?:argument\(named: "(\w+)"\)|unlabeledArgument\(at: (\d+)\))/
+        let read = /NodeAttributeReference<.+?>\(syntax: (\$0|\w+)\.expression\)|case \.attr\(.+\) = (\w+)\.expression/
+        let list = /static var attributeReferences: \[String\] \{ \[(.+)\] \}/
+        var count = 0
+        for file in try FileManager.default.contentsOfDirectory(at: modifiers, includingPropertiesForKeys: nil)
+        where file.lastPathComponent.hasSuffix("Modifier.swift") && file.lastPathComponent != "RuntimeViewModifier.swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            let names = source.matches(of: variable).map { (String($0.1), String($0.2 ?? $0.3 ?? "")) }
+            let labels = Dictionary(names) { first, _ in first }
+            let arguments = try source.matches(of: read).map { match in
+                let name = String(match.1 ?? match.2 ?? "")
+                // A closure reads the argument that it was called on.
+                let last = source[..<match.range.lowerBound].matches(of: argument).last
+                let label = name == "$0" ? last.map { String($0.1 ?? $0.2 ?? "") } : labels[name]
+                return try #require(label, "\(file.lastPathComponent): \(match.0)")
+            }
+            let listed = source.firstMatch(of: list)?.1.matches(of: /\w+/).map { String($0.0) } ?? []
+            #expect(Set(arguments) == Set(listed), "\(file.lastPathComponent)")
+            count += listed.isEmpty ? 0 : 1
+        }
+        #expect(count >= 26)
+    }
+
+    @Test("A modifier of the app can read an attribute by itself, too", arguments: [false, true])
+    @MainActor
+    func appModifierTakesAName(isInStylesheet: Bool) async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerViewModifier(AppModifier.self)
+        #expect(registry.makeDialectManifest().attributeReferences.contains("appModifier.isOn"))
+        let host = LocalVMLMockHost()
+        let style = "appModifier(isOn: attr(on, false), size: attr(size))"
+        let page = isInStylesheet
+            ? #"<vml><head><style type="text/swiftui+vss">Text { \#(style); }</style></head><body><Text on="1" size="5"/></body></vml>"#
+            : #"<vml><body><Text on="1" size="5" style="\#(style)"/></body></vml>"#
+        host.registerRoute("/", vml: page)
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.store.root != nil })
+        var node = try #require(session.store.root)
+        while node.tagName != "Text", let next = node.children.last { node = next }
+        #expect(node.resolvedStyleStatements == ["appModifier(isOn: attr(on, false), size: 5)"])
+        await engine.shutdown()
+    }
+
+    private struct AppModifier: RuntimeViewModifier {
+        nonisolated static var baseName: String { "appModifier" }
+        nonisolated static var attributeReferences: [String] { ["isOn"] }
+
+        nonisolated init(syntax: ModifierCall) throws {}
+
+        func body(content: Content) -> some View { content }
     }
 
     // MARK: - Registry Descriptor & DialectManifest Completeness
@@ -120,10 +187,11 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(manifest.elements.count >= 69)
         #expect(manifest.modifiers.count == registry.registeredModifierNames.count)
         #expect(manifest.modifiers.count >= 300)
-        #expect(!manifest.modifiers.contains("fileExporter"))
+        #expect(manifest.modifiers.contains("fileExporter"))
         #expect(manifest.nativeFunctions == ["scrollToSection"])
         #expect(manifest.capabilityIDs == [
-            FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.haptics, FyreCapabilityID.share,
+            FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.haptics,
+            FyreCapabilityID.share,
         ])
 
         let byTag = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })

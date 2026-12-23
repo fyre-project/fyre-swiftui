@@ -1,8 +1,7 @@
 import SwiftUI
-import FyreBridge
 import UniformTypeIdentifiers
 
-/// Modifier for handling dropped content using the `onDrop` API with `UTType` arrays.
+/// Gives the page the files and texts that people drop on an element.
 #if os(iOS) || os(macOS) || os(visionOS)
 public enum OnDropModifier: @unchecked Sendable {
     case onDrop(of: [UTType], isTargeted: String?, perform: String)
@@ -98,70 +97,8 @@ extension OnDropModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .onDrop(let supportedTypes, let isTargeted, let perform):
-            OnDropModifierBody(
-                supportedTypes: supportedTypes,
-                performEvent: perform,
-                isTargetedEvent: isTargeted,
-                content: _content
-            )
+            FyreDropTarget(content: _content, types: supportedTypes, event: perform, isTargetedEvent: isTargeted)
         }
-    }
-}
-
-private struct OnDropModifierBody<Content: View>: View {
-    let supportedTypes: [UTType]
-    let performEvent: String
-    let isTargetedEvent: String?
-    let content: Content
-
-    @Environment(FyreNode.self) private var node: FyreNode?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-
-    @State private var isTargeted = false
-
-    var body: some View {
-        let activeNode = node ?? fyreContext.node
-        let activeSession = session ?? fyreContext.session
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-
-        content.onDrop(of: supportedTypes, isTargeted: makeIsTargetedBinding(activeNode: activeNode, activeSession: activeSession, frozen: frozen)) { providers, location in
-            guard !frozen, let activeNode, let activeSession else { return false }
-            let x = Double(location.x)
-            let y = Double(location.y)
-            activeSession.dispatchCustomEvent(
-                activeNode.id,
-                name: performEvent,
-                detail: [
-                    "location": ["x": x.isFinite ? x : 0, "y": y.isFinite ? y : 0],
-                    "providerCount": providers.count
-                ],
-                isFromUser: true
-            )
-            return true
-        }
-    }
-
-    private func makeIsTargetedBinding(
-        activeNode: FyreNode?,
-        activeSession: FyreTabSession?,
-        frozen: Bool
-    ) -> Binding<Bool>? {
-        guard let isTargetedEvent else { return nil }
-        return Binding(
-            get: { isTargeted },
-            set: { newValue in
-                guard isTargeted != newValue else { return }
-                isTargeted = newValue
-                guard !frozen, let activeNode, let activeSession else { return }
-                activeSession.dispatchCustomEvent(
-                    activeNode.id,
-                    name: isTargetedEvent,
-                    detail: ["isTargeted": newValue]
-                )
-            }
-        )
     }
 }
 #endif

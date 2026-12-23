@@ -15,18 +15,6 @@ import FyreBridge
 /// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing on iOS/macOS/visionOS 26+
 /// * `format` — set `format="markdown"` to opt in to rich Markdown editing on iOS/macOS/visionOS 26+
 struct TextEditor: View {
-    private struct MarkdownRunStyle: Equatable {
-        var isBold: Bool = false
-        var isItalic: Bool = false
-        var isCode: Bool = false
-        var isStrikethrough: Bool = false
-        var link: URL?
-
-        var hasFormatting: Bool {
-            isBold || isItalic || isCode || isStrikethrough || link != nil
-        }
-    }
-
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
@@ -37,6 +25,7 @@ struct TextEditor: View {
     @State private var draftState = FyreTextDraftState()
     @State private var richDraft: AttributedString
     @State private var richDraftSourceMarkdown: String
+    private var selection = PageTextSelection()
 
     init(node: FyreNode) {
         self.node = node
@@ -68,7 +57,7 @@ struct TextEditor: View {
                 draftState.displayedText(authoritative: currentText)
             },
             set: { newValue in
-                applyPlainLocalEdit(newValue)
+                applyLocalEdit(newValue, selection: KeyboardFocus.selection(in: newValue))
             }
         )
     }
@@ -86,17 +75,21 @@ struct TextEditor: View {
             set: { newAttributed in
                 guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
                 richDraft = newAttributed
-                let markdown = Self.markdown(from: newAttributed, fontContext: fontResolutionContext)
-                richDraftSourceMarkdown = markdown
-                applyPlainLocalEdit(markdown)
+                let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
+                richDraftSourceMarkdown = markdown.text
+                applyLocalEdit(
+                    markdown.text,
+                    selection: KeyboardFocus.selection(in: String(newAttributed.characters)).map(markdown.positions(of:))
+                )
             }
         )
     }
 
-    private func applyPlainLocalEdit(_ newValue: String) {
+    private func applyLocalEdit(_ newValue: String, selection: Range<Int>?) {
         FyreControlHelpers.editText(
             node,
             text: newValue,
+            selection: selection,
             authoritative: currentText,
             draftState: $draftState,
             session: session,
@@ -116,15 +109,71 @@ struct TextEditor: View {
     @ViewBuilder
     private var editorView: some View {
         if isRichTextMode, #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
-            steady(richTextBinding.wrappedValue) { SwiftUI.TextEditor(text: richTextBinding) }
+            steady(richTextBinding.wrappedValue) {
+                SwiftUI.TextEditor(text: richTextBinding, selection: richSelectionBinding)
+            }
         } else {
-            steady(textBinding.wrappedValue) { SwiftUI.TextEditor(text: textBinding) }
+            steady(textBinding.wrappedValue) {
+                SwiftUI.TextEditor(
+                    text: textBinding,
+                    selection: selection.binding(TextSelection.self) { reportSelection() }
+                )
+            }
         }
+    }
+
+    @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
+    private var richSelectionBinding: Binding<AttributedTextSelection> {
+        let binding = selection.binding(AttributedTextSelection.self) { reportSelection() }
+        return Binding(
+            get: { binding.wrappedValue ?? AttributedTextSelection() },
+            set: { binding.wrappedValue = $0 }
+        )
+    }
+
+    private var isRichEditor: Bool {
+        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) { isRichTextMode } else { false }
+    }
+
+    /// The Markdown of the rich text. There is none if the page writes its Markdown in another way than this client, so
+    /// that the positions in it are not known.
+    private var richMarkdown: MarkdownText? {
+        let markdown = MarkdownText(richDraft, fontContext: fontResolutionContext)
+        return markdown.text == richDraftSourceMarkdown ? markdown : nil
+    }
+
+    private func showPageText() {
+        let oldText = draftState.displayedText(authoritative: currentText)
+        draftState.syncFromAuthoritative(currentText)
+        syncRichDraftIfNeeded(for: currentText)
+        selection.pageChanged(node, from: oldText, isFocused: isFocused) { positions in
+            guard isRichEditor else { return TextSelection(positions, in: currentText) }
+            guard #available(iOS 26.0, macOS 26.0, visionOS 26.0, *),
+                  let shown = richMarkdown?.characters(at: positions),
+                  let range = Range<AttributedString.Index>(NSRange(shown), in: richDraft) else { return nil }
+            return range.isEmpty
+                ? AttributedTextSelection(insertionPoint: range.lowerBound)
+                : AttributedTextSelection(range: range)
+        }
+    }
+
+    private func reportSelection() {
+        let text = draftState.displayedText(authoritative: currentText)
+        guard !isFrozenSnapshot, !fyreContext.isFrozenSnapshot, text == currentText else { return }
+        // In a rich text editor, the positions of the page are those in its Markdown.
+        let markdown = isRichEditor ? richMarkdown : nil
+        guard !isRichEditor || markdown != nil else { return }
+        let known = node.selectedPositions.map { markdown?.characters(at: $0) ?? $0 }
+        guard let selected = PageTextSelection.newSelection(
+            in: isRichEditor ? String(richDraft.characters) : text, known: known, of: node, session: activeSession
+        ) else { return }
+        activeSession?.reportSelection(markdown?.positions(of: selected) ?? selected, in: node)
     }
 
     private func steady(_ text: some Equatable, editor: @escaping () -> SwiftUI.TextEditor) -> some View {
         SteadyTextControl(
             text: text,
+            selection: selection.revision,
             instanceID: node.instanceID,
             isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot,
             control: editor
@@ -136,14 +185,14 @@ struct TextEditor: View {
         editorView
             .focused($isFocused)
             .onAppear {
-                draftState.syncFromAuthoritative(currentText)
-                syncRichDraftIfNeeded(for: currentText)
+                showPageText()
                 let shouldFocus = !isDisabled && activeSession?.store.focusedNodeID == node.id
                 if isFocused != shouldFocus {
                     isFocused = shouldFocus
                 }
             }
             .onChange(of: isRichTextMode) { _, nowRich in
+                selection.reset()
                 if nowRich {
                     let displayed = draftState.displayedText(authoritative: currentText)
                     richDraft = Self.attributedString(fromMarkdown: displayed)
@@ -151,8 +200,7 @@ struct TextEditor: View {
                 }
             }
             .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
-                draftState.syncFromAuthoritative(currentText)
-                syncRichDraftIfNeeded(for: currentText)
+                showPageText()
             }
             .onChange(of: isDisabled) { _, disabled in
                 if disabled && isFocused {
@@ -223,109 +271,8 @@ struct TextEditor: View {
         return AttributedString(markdown)
     }
 
-    static func markdown(
-        from attributed: AttributedString,
-        fontContext: Font.Context? = nil
-    ) -> String {
-        guard !attributed.characters.isEmpty else { return "" }
-
-        var segments: [(text: String, style: MarkdownRunStyle)] = []
-        for run in attributed.runs {
-            let runText = String(attributed[run.range].characters)
-            guard !runText.isEmpty else { continue }
-
-            let intent = run.inlinePresentationIntent ?? []
-            var style = MarkdownRunStyle(
-                isBold: intent.contains(.stronglyEmphasized),
-                isItalic: intent.contains(.emphasized),
-                isCode: intent.contains(.code),
-                isStrikethrough: intent.contains(.strikethrough) || run.strikethroughStyle != nil,
-                link: run.link
-            )
-
-            if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *),
-               let font = run.font,
-               let fontContext
-            {
-                let resolved = font.resolve(in: fontContext)
-                if resolved.isBold { style.isBold = true }
-                if resolved.isItalic { style.isItalic = true }
-                if resolved.isMonospaced { style.isCode = true }
-            }
-
-            if let lastIndex = segments.indices.last, segments[lastIndex].style == style {
-                segments[lastIndex].text.append(runText)
-            } else {
-                segments.append((text: runText, style: style))
-            }
-        }
-
-        var output = ""
-        for segment in segments {
-            output.append(wrapStyledSegment(segment.text, style: segment.style))
-        }
-        return output
-    }
-
-    private static func wrapStyledSegment(_ text: String, style: MarkdownRunStyle) -> String {
-        guard !text.isEmpty, style.hasFormatting else { return text }
-
-        if text.contains("\n") {
-            let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-            return lines.map { wrapSingleLineSegment(String($0), style: style) }.joined(separator: "\n")
-        }
-        return wrapSingleLineSegment(text, style: style)
-    }
-
-    private static func wrapSingleLineSegment(_ text: String, style: MarkdownRunStyle) -> String {
-        guard !text.isEmpty else { return text }
-
-        let scalars = text.unicodeScalars
-        var start = scalars.startIndex
-        while start < scalars.endIndex && (scalars[start] == " " || scalars[start] == "\t") {
-            start = scalars.index(after: start)
-        }
-        var end = scalars.endIndex
-        while end > start {
-            let prev = scalars.index(before: end)
-            if scalars[prev] == " " || scalars[prev] == "\t" {
-                end = prev
-            } else {
-                break
-            }
-        }
-
-        guard start < end else {
-            return text
-        }
-
-        let leading = String(scalars[scalars.startIndex..<start])
-        let core = String(scalars[start..<end])
-        let trailing = String(scalars[end..<scalars.endIndex])
-
-        var result = core
-        if style.isCode {
-            if result.contains("`") {
-                let needsPadding = result.hasPrefix("`") || result.hasSuffix("`")
-                result = needsPadding ? "`` \(result) ``" : "``\(result)``"
-            } else {
-                result = "`\(result)`"
-            }
-        }
-        if style.isBold && style.isItalic {
-            result = "***\(result)***"
-        } else if style.isBold {
-            result = "**\(result)**"
-        } else if style.isItalic {
-            result = "*\(result)*"
-        }
-        if style.isStrikethrough {
-            result = "~~\(result)~~"
-        }
-        if let link = style.link {
-            result = "[\(result)](\(link.absoluteString))"
-        }
-        return leading + result + trailing
+    static func markdown(from attributed: AttributedString, fontContext: Font.Context? = nil) -> String {
+        MarkdownText(attributed, fontContext: fontContext).text
     }
 }
 #endif

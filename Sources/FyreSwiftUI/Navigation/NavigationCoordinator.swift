@@ -71,8 +71,7 @@ public final class NavigationCoordinator {
 
     /// The address of the page with `node`.
     func pageURL(of node: FyreNode) -> URL? {
-        let root = node.root
-        return coveredPages.first { $0.root === root }?.url ?? enginePageURL
+        coveredPage(with: node)?.url ?? enginePageURL
     }
 
     /// Currently presented modal sheet entry, if any.
@@ -113,6 +112,11 @@ public final class NavigationCoordinator {
 
     /// The pages that the user can come back to. The one that was covered last is at the end.
     private var coveredPages: [FyreCoveredPage] = []
+
+    /// The views that pages have opened in front of themselves, in the order in which that happened.
+    var openedViews: [FyreOpenedView] = []
+
+    var coveredRoots: [FyreNode] { coveredPages.map(\.root) }
 
     /// How many covered pages the client keeps.
     public var coveredPageCount: Int { coveredPages.count }
@@ -180,14 +184,14 @@ public final class NavigationCoordinator {
 
     /// Processes a navigation event of the engine, and keeps the page with `currentRoot`, which the user leaves.
     public func handleNavigationEvent(_ event: FyreNavigationEvent, currentRoot: FyreNode?) {
-        handleNavigationEvent(event) { currentRoot }
+        handleNavigationEvent(event) { currentRoot.map { ($0, FyrePageFiles()) } }
     }
 
     /// Processes a navigation event of the engine.
     ///
     /// `leavePage` returns the page that the user leaves, if that has not been ``cover(_:)``ed yet. Nothing calls it if
     /// the user stays on the page, or cannot come back to it.
-    func handleNavigationEvent(_ event: FyreNavigationEvent, leavePage: () -> FyreNode?) {
+    func handleNavigationEvent(_ event: FyreNavigationEvent, leavePage: () -> (root: FyreNode, files: FyrePageFiles)?) {
         isApplyingEngineNavigation = true
         defer { isApplyingEngineNavigation = false }
 
@@ -214,9 +218,9 @@ public final class NavigationCoordinator {
         let isReplacement = event.kind == .sameDocumentReplace
             || event.presentationHint == .replace || event.presentationHint == .popToRoot
         if !isReplacement, maxCoveredPages > 0, let key = activeCommittedEntryKey ?? activeEntryKey,
-           key != resolvedEntryKey, let root = leavePage()
+           key != resolvedEntryKey, let page = leavePage()
         {
-            cover(root)
+            cover(page.root, files: page.files)
         }
         let isKnown = coveredPages.contains { $0.entryKey == resolvedEntryKey }
             || ([rootEntry, activeSheet, activeFullScreenCover] + path).contains { $0?.id == resolvedEntryKey }
@@ -351,12 +355,20 @@ public final class NavigationCoordinator {
         coveredPages.first { $0.entryKey == entryKey }
     }
 
-    /// Keeps the nodes of the page that the engine has shown so far, because another page covers it.
-    func cover(_ root: FyreNode) {
+    /// The covered page with `node`.
+    func coveredPage(with node: FyreNode) -> FyreCoveredPage? {
+        let root = node.root
+        return coveredPages.first { $0.root === root }
+    }
+
+    /// Keeps the page that the engine has shown so far, because another one covers it.
+    func cover(_ root: FyreNode, files: FyrePageFiles) {
         guard maxCoveredPages > 0, let key = activeCommittedEntryKey ?? activeEntryKey else { return }
         coveredPages.removeAll { $0.entryKey == key }
         coveredPages.append(
-            FyreCoveredPage(entryKey: key, entryIndex: committedEntryIndex, url: enginePageURL, root: root)
+            FyreCoveredPage(
+                entryKey: key, entryIndex: committedEntryIndex, url: enginePageURL, files: files, root: root
+            )
         )
         dropOldestPages()
     }
@@ -373,6 +385,11 @@ public final class NavigationCoordinator {
         coveredPages.removeAll { !shown.contains($0.entryKey) }
     }
 
+    /// Lets go of the files of all covered pages.
+    func dropFiles() {
+        for index in coveredPages.indices { coveredPages[index].files = FyrePageFiles() }
+    }
+
     /// Resets all navigation stack state, active modals, and covered pages.
     public func reset() {
         isApplyingEngineNavigation = true
@@ -387,6 +404,7 @@ public final class NavigationCoordinator {
         committedEntryIndex = 0
         stackBeforePop = nil
         coveredPages.removeAll()
+        openedViews.removeAll()
     }
 
     // MARK: - Private Transition Helpers

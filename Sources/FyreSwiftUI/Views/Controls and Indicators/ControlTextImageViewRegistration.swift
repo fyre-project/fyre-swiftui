@@ -20,7 +20,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "button",
                 dispatchedEvents: ["click"]
             )
-        ) { EditButton(node: $0) }
+        ) { node in SystemControl(node: node) { EditButton(node: node) } }
         #endif
         #if os(iOS) || os(macOS) || os(visionOS)
         registerView(
@@ -30,13 +30,13 @@ extension FyreElementRegistry {
                 defaultAriaRole: "button",
                 dispatchedEvents: ["paste"]
             )
-        ) { PasteButton(node: $0) }
+        ) { node in SystemControl(node: node) { PasteButton(node: node) } }
         #endif
         // Has no attributes. It does what `renameAction` says, on the button or a view around it.
         registerView(
             "RenameButton",
             descriptor: FyreElementDescriptor(defaultAriaRole: "button")
-        ) { _ in SwiftUI.RenameButton() }
+        ) { node in SystemControl(node: node) { SwiftUI.RenameButton() } }
         registerView(
             "SignInWithAppleButton",
             descriptor: FyreElementDescriptor(
@@ -44,7 +44,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "button",
                 dispatchedEvents: ["success", "failure"]
             )
-        ) { SignInWithAppleButtonView(node: $0) }
+        ) { node in SystemControl(node: node) { SignInWithAppleButtonView(node: node) } }
         registerView(
             "ContentUnavailableView",
             descriptor: FyreElementDescriptor(
@@ -90,7 +90,7 @@ extension FyreElementRegistry {
                 templateSlots: ["label"],
                 dispatchedEvents: ["click"]
             )
-        ) { ShareLink(node: $0) }
+        ) { node in SystemControl(node: node) { ShareLink(node: node) } }
         registerView(
             "SharePreview",
             descriptor: FyreElementDescriptor(
@@ -110,7 +110,7 @@ extension FyreElementRegistry {
                 jsProperties: ["value"],
                 dispatchedEvents: ["input", "change"]
             )
-        ) { TextFieldLink(node: $0) }
+        ) { node in SystemControl(node: node) { TextFieldLink(node: node) } }
         #endif
         #if !os(watchOS)
         registerView(
@@ -238,11 +238,19 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .text,
                 defaultAriaRole: "textbox",
-                jsProperties: ["value"],
+                jsProperties: ["value", "selectionStart", "selectionEnd"],
                 jsMethods: ["focus", "blur"],
-                dispatchedEvents: ["input", "change", "focus", "blur"]
+                dispatchedEvents: ["input", "change", "selectionchange", "focus", "blur"]
             )
         ) { TextEditor(node: $0) }
+        #endif
+        // SwiftUI has no selection of a text field on Apple TV and Apple Watch, and none of a `<SecureField>` anywhere.
+        #if os(tvOS) || os(watchOS)
+        let selectionProperties: [String] = []
+        let selectionEvents: [String] = []
+        #else
+        let selectionProperties = ["selectionStart", "selectionEnd"]
+        let selectionEvents = ["selectionchange"]
         #endif
         registerView(
             "TextField",
@@ -251,9 +259,9 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .text,
                 defaultAriaRole: "textbox",
-                jsProperties: ["value", "selectionStart", "selectionEnd"],
+                jsProperties: ["value"] + selectionProperties,
                 jsMethods: ["focus", "blur"],
-                dispatchedEvents: ["input", "change", "submit", "focus", "blur"]
+                dispatchedEvents: ["input", "change", "submit", "focus", "blur"] + selectionEvents
             )
         ) { TextField(node: $0) }
         registerView(
@@ -341,6 +349,7 @@ enum FyreControlHelpers {
     static func editText(
         _ node: FyreNode,
         text: String,
+        selection: Range<Int>? = nil,
         authoritative: String,
         draftState: Binding<FyreTextDraftState>,
         session: FyreTabSession?,
@@ -356,7 +365,7 @@ enum FyreControlHelpers {
         guard isEdit else { return }
         editControl(
             node,
-            state: .text(value: text),
+            state: .text(value: text, selectionStart: selection?.lowerBound, selectionEnd: selection?.upperBound),
             isFinal: false,
             session: session,
             fyreContext: fyreContext,

@@ -206,4 +206,39 @@ struct AccessibilityBridgeTests {
         await engine.shutdown()
     }
     #endif
+
+    // VoiceOver does not run in a test, so SwiftUI never moves its focus here. This checks what goes to SwiftUI and what
+    // comes back from it.
+    @Test("A page moves VoiceOver with an attribute, and hears where the user moves it")
+    @MainActor
+    func voiceOverFocus() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "Text", attributes: ["focus": "name"])),
+        ])
+        #expect(await waitUntil { session.store.root != nil })
+        let node = try #require(session.store.root)
+
+        let reference = NodeAttributeReference<String?>(attributeName: "focus")
+        let focus = reference.focusBinding(equals: "error", node: node, session: session)
+        #expect(focus.wrappedValue == nil)
+        // The user leaves another element. This one has nothing to tell.
+        focus.wrappedValue = nil
+        focus.wrappedValue = "error"
+        #expect(node.attributes["focus"] == "name")
+
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 1, name: "focus", value: "error")])
+        #expect(await waitUntil { focus.wrappedValue == "error" })
+        // VoiceOver has gone where the page wanted it. That is no news.
+        focus.wrappedValue = "error"
+        focus.wrappedValue = nil
+
+        #expect(await waitUntil { host.recordedInputs.count == 2 })
+        #expect(host.recordedInputs.map(\.event) == [#""error""#, "null"].map {
+            .customEvent(nodeID: 1, name: "change", detailJSON: #"{"attribute":"focus","value":\#($0)}"#)
+        })
+        await engine.shutdown()
+    }
 }

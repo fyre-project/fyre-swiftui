@@ -37,6 +37,10 @@ struct LongListTests {
         // Without building them, SwiftUI can still go through the views of all rows. That takes seconds.
         #expect(added.time < .milliseconds(500))
 
+        let hidden = try await page.hideRow()
+        expectFew(hidden, "hiding a row")
+        #expect(hidden.time < .milliseconds(500))
+
         let scrolled = try await page.scrollToEnd()
         expectFew(scrolled, "scrolling to the end")
 
@@ -237,6 +241,19 @@ private final class LongPage {
         } until: {
             self.firstRowShows("Added")
                 && (self.collection == .lazyVStack || self.tableView?.numberOfRows == rowsBefore + 1)
+        }
+    }
+
+    /// Hides a row that is on the screen.
+    func hideRow() async throws -> RowCounts {
+        let rowsBefore = tableView?.numberOfRows ?? 0
+        return try await count {
+            host.emitOps(tabID: session.id, ops: [
+                .setAttribute(nodeID: outerID(3), name: "hidden", value: ""),
+                relabelFirstRow("Hidden"),
+            ])
+        } until: {
+            self.firstRowShows("Hidden") && self.tableView?.numberOfRows == rowsBefore - 1
         }
     }
 

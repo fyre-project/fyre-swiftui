@@ -90,7 +90,7 @@ struct Picker: View {
     private func bucketChildren() -> (content: [FyreNode], label: [FyreNode]) {
         var content: [FyreNode] = []
         var label: [FyreNode] = []
-        for child in node.children where child.isRenderableInContainer {
+        for child in node.renderableChildren {
             switch child.templateName {
             case nil, "content":
                 content.append(child)
@@ -136,7 +136,7 @@ struct Picker: View {
                 var sectionContent: [FyreNode] = []
                 var header: [FyreNode] = []
                 var footer: [FyreNode] = []
-                for sectionChild in child.children where sectionChild.isRenderableInContainer {
+                for sectionChild in child.renderableChildren {
                     switch sectionChild.templateName {
                     case nil, "content":
                         sectionContent.append(sectionChild)

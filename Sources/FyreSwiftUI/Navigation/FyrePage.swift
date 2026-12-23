@@ -7,15 +7,20 @@ struct FyreCoveredPage {
     let entryKey: String
     let entryIndex: Int
     let url: URL?
+    /// The page gets them back when the user returns.
+    var files: FyrePageFiles
     let root: FyreNode
     /// In the order of the document.
     let navigationStacks: [FyreNode]
 
     /// Nobody can type in a covered page, so it forgets its passwords. The engine still has them.
-    init(entryKey: String, entryIndex: Int = 0, url: URL? = nil, root: FyreNode) {
+    init(
+        entryKey: String, entryIndex: Int = 0, url: URL? = nil, files: FyrePageFiles = FyrePageFiles(), root: FyreNode
+    ) {
         self.entryKey = entryKey
         self.entryIndex = entryIndex
         self.url = url
+        self.files = files
         self.root = root
         var navigationStacks: [FyreNode] = []
         var stack = [root]
@@ -33,6 +38,7 @@ struct FyreCoveredPage {
 struct FyreShownPage {
     /// `nil` if the page has to come from the engine first.
     let root: FyreNode?
+    /// Without those that are hidden.
     let navigationStacks: [FyreNode]
     /// Whether nobody can use the page, because another one covers it or because the engine is not there yet.
     let isFrozen: Bool
@@ -40,15 +46,23 @@ struct FyreShownPage {
 
 extension FyreTabSession {
     func page(for entry: NavigationCoordinator.StackEntry?) -> FyreShownPage {
+        func shown(_ root: FyreNode?, _ stacks: [FyreNode], isFrozen: Bool) -> FyreShownPage {
+            FyreShownPage(root: root, navigationStacks: stacks.filter { !$0.isInHiddenElement }, isFrozen: isFrozen)
+        }
         if let page = entry.flatMap({ navigation.coveredPage(for: $0.id) }) {
-            return FyreShownPage(root: page.root, navigationStacks: page.navigationStacks, isFrozen: true)
+            return shown(page.root, page.navigationStacks, isFrozen: true)
         }
         let isFrozen = entry != navigation.topEntry
         let committedKey = navigation.activeCommittedEntryKey
         guard entry == nil || committedKey == nil || committedKey == entry?.id else {
-            return FyreShownPage(root: nil, navigationStacks: [], isFrozen: true)
+            return shown(nil, [], isFrozen: true)
         }
-        return FyreShownPage(root: store.root, navigationStacks: store.navigationStackNodes, isFrozen: isFrozen)
+        return shown(store.root, store.navigationStackNodes, isFrozen: isFrozen)
+    }
+
+    /// The files of the page with `node`.
+    func files(ofPageWith node: FyreNode) -> FyrePageFiles {
+        navigation.coveredPage(with: node)?.files ?? pageFiles
     }
 }
 

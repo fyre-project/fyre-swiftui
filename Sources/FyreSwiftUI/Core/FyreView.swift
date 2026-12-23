@@ -1058,7 +1058,7 @@ struct FyreStylePresentation<Content: View>: View {
             set: { newValue in
                 if !newValue, isPresented.wrappedValue {
                     isClosed = true
-                    Self.reset($isClosed, whenReopened: isPresented)
+                    whenReopened({ isPresented.wrappedValue }, perform: { isClosed = false })
                 }
                 isPresented.wrappedValue = newValue
             }
@@ -1072,19 +1072,18 @@ struct FyreStylePresentation<Content: View>: View {
         }
         .onDisappear { host?.openAlerts.remove(id) }
     }
+}
 
-    /// SwiftUI may never see that the attribute was away, so this looks at the old value before each change.
-    private static func reset(_ isClosed: Binding<Bool>, whenReopened isPresented: Binding<Bool>) {
-        withObservationTracking {
-            _ = isPresented.wrappedValue
-        } onChange: {
-            MainActor.assumeIsolated {
-                if isPresented.wrappedValue {
-                    reset(isClosed, whenReopened: isPresented)
-                } else {
-                    isClosed.wrappedValue = false
-                }
-            }
+/// Runs `action` once, when the page opens something again that the user has closed.
+///
+/// SwiftUI may never see that the attribute was away, so this looks at the old value before each change.
+@MainActor
+func whenReopened(_ isPresented: @escaping @MainActor () -> Bool, perform action: @escaping @MainActor () -> Void) {
+    withObservationTracking {
+        _ = isPresented()
+    } onChange: {
+        MainActor.assumeIsolated {
+            if isPresented() { whenReopened(isPresented, perform: action) } else { action() }
         }
     }
 }

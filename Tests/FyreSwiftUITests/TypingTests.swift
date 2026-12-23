@@ -70,8 +70,8 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("Moving the cursor sends nothing", arguments: TextControl.allCases)
-    func movesTheCursorSilently(control: TextControl) async throws {
+    @Test("Moving the cursor is no edit", arguments: TextControl.allCases)
+    func movesTheCursorWithoutEdit(control: TextControl) async throws {
         let page = try await Page(control)
         await page.type("ab")
         await page.press(.leftArrow)
@@ -85,6 +85,145 @@ struct TypingTests {
             Edit("ab", revision: 2),
             Edit("acb", revision: 3),
         ])
+        await page.close()
+    }
+
+    @Test("The page hears what the user selects, and where the cursor is after a key", arguments: TextControl.withSelection)
+    func reportsSelection(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("a👍🏽c")
+        #expect(await page.editSelections() == [0..<1, 0..<5, 0..<6].map { $0.upperBound..<$0.upperBound })
+        #expect(await page.selectionEvents() == [])
+
+        await page.select(1..<5)
+        await page.press(.leftArrow)
+        #expect(await page.selectionEvents() == [1..<5, 1..<1])
+        #expect(await page.edits().count == 3)
+
+        await page.type("b")
+        #expect(page.text == "ab👍🏽c")
+        #expect(await page.editSelections().last == 2..<2)
+        #expect(await page.selectionEvents().count == 2)
+        // The edit ends with the text and the selection that the page knows.
+        page.leave()
+        #expect(await waitUntil { page.isFocusGone })
+        #expect(await page.edits().last == Edit("ab👍🏽c", revision: 5))
+        #expect(await page.editSelections().last == 2..<2)
+        #expect(await page.selectionEvents().count == 2)
+        await page.close()
+    }
+
+    @Test("The page selects everything, and the user types over it", arguments: TextControl.withSelection)
+    func typesOverSelection(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.answer("12.50 €", to: 0)
+        #expect(page.selection == NSRange(location: 7, length: 0))
+
+        await page.answer("12.50 €", to: 0, selecting: 0..<7)
+        #expect(page.selection == NSRange(location: 0, length: 7))
+        await page.press("9", "9")
+        #expect(page.text == "99")
+        #expect(await page.edits() == [Edit("9", revision: 1), Edit("99", revision: 2)])
+        // What the page has selected is not news to it.
+        #expect(await page.selectionEvents() == [])
+        await page.close()
+    }
+
+    @Test("The page puts the cursor in the middle, also together with a new text", arguments: TextControl.withSelection)
+    func putsCursorInTheMiddle(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ad")
+        await page.answer("ad", to: 0, selecting: 1..<1)
+        await page.type("b")
+        #expect(page.text == "abd")
+
+        await page.answer("Hi 👍🏽 all", to: 0, selecting: 3..<7)
+        #expect(page.text == "Hi 👍🏽 all")
+        #expect(page.selection == NSRange(location: 3, length: 4))
+        // A correction can move it, too.
+        await page.type("x")
+        await page.answer("Hi y all", to: 4, selecting: 4..<4)
+        #expect(page.selection == NSRange(location: 4, length: 0))
+        await page.type("!")
+        #expect(page.text == "Hi y! all")
+        #expect(await page.selectionEvents() == [])
+        await page.close()
+    }
+
+    @Test("The same selection again moves the cursor back", arguments: TextControl.withSelection)
+    func selectsAgain(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.answer("abcd", to: 0, selecting: 0..<4)
+        await page.select(2..<2)
+        await page.answer("abcd", to: 0, selecting: 0..<4)
+        #expect(page.selection == NSRange(location: 0, length: 4))
+        await page.close()
+    }
+
+    @Test("The page focuses a control and selects its text at once", arguments: TextControl.withSelection)
+    func selectsWithFocus(control: TextControl) async throws {
+        let page = try await Page(control, hasFocus: false)
+        await page.answer("abcd", to: 0, selecting: 1..<3, focuses: true)
+        #expect(await waitUntil { page.selection == NSRange(location: 1, length: 2) })
+        await page.type("x")
+        #expect(page.text == "axd")
+        #expect(await page.selectionEvents() == [])
+        await page.close()
+    }
+
+    @Test("An answer to an edit does not move the cursor back", arguments: TextControl.withSelection)
+    func keepsCursorAfterAnswer(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("abcd")
+        await page.select(1..<2)
+
+        await page.answer("abc", to: 3, selecting: 3..<3)
+        await page.answer("abcd", to: 4, selecting: 4..<4)
+        #expect(page.selection == NSRange(location: 1, length: 1))
+        // The page has the cursor at the end, so it hears that the user moves there.
+        await page.select(4..<4)
+        #expect(await page.selectionEvents() == [1..<2, 4..<4])
+        await page.copy(text: "abcd", selecting: 0..<1)
+        #expect(page.selection == NSRange(location: 4, length: 0))
+        await page.close()
+    }
+
+    @Test("A selection leaves a composition alone", arguments: [TextControl.textField, .verticalTextField, .textEditor])
+    func selectsAfterComposition(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        await page.compose("か")
+        await page.answer("ab", to: 0, selecting: 0..<1)
+        #expect(page.composition == "か")
+        #expect(page.selection == NSRange(location: 3, length: 0))
+        #expect(await page.selectionEvents() == [])
+
+        await page.compose("")
+        #expect(await waitUntil { page.selection == NSRange(location: 0, length: 1) })
+        await page.close()
+    }
+
+    @Test("In a rich text editor, the positions are those in the Markdown")
+    func selectsInMarkdown() async throws {
+        let page = try await Page(.richTextEditor)
+        await page.answer("a **bold** 👍🏽", to: 0, selecting: 4..<8)
+        #expect(page.text == "a bold 👍🏽")
+        #expect(page.selection == NSRange(location: 2, length: 4))
+
+        await page.select(3..<5)
+        await page.select(7..<11)
+        await page.select(0..<11)
+        #expect(await page.selectionEvents() == [5..<7, 11..<15, 0..<15])
+        await page.close()
+    }
+
+    @Test("A secure field says nothing about its selection")
+    func keepsSelectionOfPassword() async throws {
+        let page = try await Page(.secureField)
+        await page.type("ab")
+        await page.press(.leftArrow)
+        #expect(await page.selectionEvents() == [])
+        #expect(await page.editSelections() == [nil, nil])
         await page.close()
     }
 
@@ -191,8 +330,7 @@ struct TypingTests {
         #expect(page.text == "during")
 
         await page.type("!")
-        // SwiftUI's rich text editor leaves the cursor behind the third letter.
-        #expect(page.text == (control == .richTextEditor ? "dur!ing" : "during!"))
+        #expect(page.text == "during!")
         await page.close()
     }
 
@@ -394,9 +532,12 @@ struct TypingTests {
 
 enum TextControl: String, CaseIterable {
     case textField = "TextField"
+    case verticalTextField = "TextField axis"
     case secureField = "SecureField"
     case textEditor = "TextEditor"
     case richTextEditor = "TextEditor rich"
+
+    static let withSelection = allCases.filter { $0 != .secureField }
 }
 
 private struct Edit: Equatable {
@@ -450,7 +591,7 @@ private final class Page {
             controlState: FyreControlState = .none
         ) -> FyreSubtreeNode {
             let words = name.split(separator: " ").map(String.init)
-            var attributes = Dictionary(uniqueKeysWithValues: words.dropFirst().map { ($0, "true") })
+            var attributes = Dictionary(uniqueKeysWithValues: words.dropFirst().map { ($0, $0 == "axis" ? "vertical" : "true") })
             attributes["style"] = styles[id] ?? ""
             return FyreSubtreeNode(
                 id: id,
@@ -543,6 +684,12 @@ private final class Page {
         for character in text { await press(KeyEquivalent(character)) }
     }
 
+    /// The user selects a part of the text.
+    func select(_ positions: Range<Int>) async {
+        editor?.setSelectedRange(NSRange(positions))
+        await settle()
+    }
+
     /// An input method shows what it is composing. An empty text cancels that.
     func compose(_ text: String) async {
         let end = NSRange(location: text.utf16.count, length: 0)
@@ -559,14 +706,19 @@ private final class Page {
     // MARK: What the engine does
 
     /// The engine answers an edit. With revision 0 it sets the text by itself.
-    func answer(_ text: String, to revision: UInt64) async {
-        change([setText(text, revision)])
+    func answer(
+        _ text: String, to revision: UInt64, selecting positions: Range<Int>? = nil, focuses: Bool = false
+    ) async {
+        change([setText(text, revision, positions)] + (focuses ? [.setFocus(nodeID: Self.controlID)] : []))
         await settle()
     }
 
     /// The engine sends the whole page again, and with it the answer to the newest edit that it knows.
-    func copy(text: String, answering revision: UInt64? = nil) async {
-        let document = Self.document(control, styles: styles, controlState: .text(value: text))
+    func copy(text: String, selecting positions: Range<Int>? = nil, answering revision: UInt64? = nil) async {
+        let state = FyreControlState.text(
+            value: text, selectionStart: positions?.lowerBound, selectionEnd: positions?.upperBound
+        )
+        let document = Self.document(control, styles: styles, controlState: state)
         change([document] + (revision.map { [setText(text, $0)] } ?? []))
         await settle()
     }
@@ -574,8 +726,12 @@ private final class Page {
     /// Whether a new value waits until the user has composed a word.
     var hasWaitingValue: Bool { !session.store.waitingValues.isEmpty }
 
-    private func setText(_ text: String, _ revision: UInt64) -> RenderOp {
-        .setControlState(nodeID: Self.controlID, state: .text(value: text), acknowledgedEditRevision: revision)
+    private func setText(_ text: String, _ revision: UInt64, _ positions: Range<Int>? = nil) -> RenderOp {
+        .setControlState(
+            nodeID: Self.controlID,
+            state: .text(value: text, selectionStart: positions?.lowerBound, selectionEnd: positions?.upperBound),
+            acknowledgedEditRevision: revision
+        )
     }
 
     @discardableResult
@@ -603,8 +759,28 @@ private final class Page {
         }
     }
 
+    /// The selection that came with each edit.
+    func editSelections() async -> [Range<Int>?] {
+        await inputs().compactMap { input in
+            guard case let .editControl(Self.controlID, .text(_, start, end), _, _) = input else { return nil }
+            return .some(start.flatMap { start in end.map { start..<$0 } })
+        }
+    }
+
     func customEvents() async -> [FyreInputEvent] {
-        await inputs().filter { if case .customEvent = $0 { true } else { false } }
+        await inputs().filter {
+            if case .customEvent(_, let name, _, _) = $0 { name != "selectionchange" } else { false }
+        }
+    }
+
+    /// What the page has heard about the selection.
+    func selectionEvents() async -> [Range<Int>] {
+        await inputs().compactMap { input in
+            guard case .customEvent(Self.controlID, "selectionchange", let detail?, true) = input,
+                  let positions = try? JSONDecoder().decode([String: Int].self, from: Data(detail.utf8)),
+                  let start = positions["selectionStart"], let end = positions["selectionEnd"] else { return nil }
+            return start..<end
+        }
     }
 
     private func inputs() async -> [FyreInputEvent] {

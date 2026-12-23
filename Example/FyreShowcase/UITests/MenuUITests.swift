@@ -6,7 +6,8 @@ final class MenuUITests: ShowcaseUITestCase {
         let menu = app.buttons["Choose Action"]
         scroll(.down, to: menu, in: app)
         menu.tap()
-        // The menu has a "Delete" too, but so does the page behind it.
+        // The menu has a "Delete" too, but so does the page behind it. "Duplicate" has the style `accessibilityFocused`,
+        // with which SwiftUI would leave it out (#131).
         for action in ["Share", "Duplicate", "Archive"] {
             expectToExist(app.buttons[action])
         }

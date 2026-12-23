@@ -3,10 +3,12 @@ import Observation
 import FyreBridge
 
 extension RenderCommit {
-    /// The root of a full copy of the page. Such a commit needs no other one before it.
-    var rootOfCopy: FyreNodeID? {
+    /// The root of the page, if this is a full copy of it. A full copy needs no commit before it.
+    var rootID: FyreNodeID? {
         if case .resetDocument(let document) = ops.first { document.root.id } else { nil }
     }
+
+    var isFullCopy: Bool { rootID != nil }
 }
 
 /// Owns the authoritative, reactive ``FyreNode`` tree for a single tab session
@@ -75,8 +77,9 @@ public final class FyreNodeStore {
     ///   `<NavigationStack>` whose trimmed explicit `id` matches `preferredID`, falling back
     ///   only to an anonymous `<NavigationStack>` (never one declaring a different `id`).
     /// - When `preferredID` is `nil` or empty, returns the first `<NavigationStack>` in document order.
+    /// - A hidden `<NavigationStack>` does not count.
     public func navigationStackNode(id preferredID: String? = nil) -> FyreNode? {
-        navigationStackNodes.navigationStack(id: preferredID)
+        navigationStackNodes.filter { !$0.isInHiddenElement }.navigationStack(id: preferredID)
     }
 
     /// Computes the next expected non-zero commit sequence (wrapping `UInt64.max -> 1`).
@@ -109,7 +112,7 @@ public final class FyreNodeStore {
         guard Self.isNewer(commit.sequence, than: lastSequence) else {
             return .ignoredDuplicate
         }
-        guard commit.rootOfCopy != nil || commit.sequence == expectedSequence else {
+        guard commit.isFullCopy || commit.sequence == expectedSequence else {
             return .sequenceGap(expected: expectedSequence, received: commit.sequence)
         }
 
@@ -220,7 +223,7 @@ public final class FyreNodeStore {
         case .resetDocument(let document):
             let previous = nodesByID
             let isNewPage = document.root.id != root?.id
-            let previousStack = navigationStackNodes.first
+            let previousStack = navigationStackNode()
             nodesByID.removeAll(keepingCapacity: true)
             if !navigationStackNodes.isEmpty {
                 navigationStackNodes.removeAll(keepingCapacity: true)
@@ -231,7 +234,7 @@ public final class FyreNodeStore {
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
             registerSubtree(newRoot, serverSyncRevision: resetSyncRev)
             if isNewPage, let previousStack {
-                navigationStackNodes.first?.takeViewsOfAncestors(from: previousStack)
+                navigationStackNode()?.takeViewsOfAncestors(from: previousStack)
             }
             if root !== newRoot {
                 root = newRoot
@@ -360,7 +363,10 @@ public final class FyreNodeStore {
         }
         // Until the engine has answered the newest edit, the value in the copy can be older than that.
         if node.acknowledgedEditRevision >= node.outboundEditRevision {
-            setControlState(copy.controlState, acknowledging: node.outboundEditRevision, for: node)
+            var state = copy.controlState
+            // The page has not just selected what the copy says. The user can have moved the cursor since.
+            if case .text(node.typedText, _, _) = state { state = .text(value: node.typedText) }
+            setControlState(state, acknowledging: node.outboundEditRevision, for: node)
         }
     }
 
@@ -380,9 +386,14 @@ public final class FyreNodeStore {
             node.acknowledgedEditRevision = revision
         }
         var next = Self.sanitizedControlState(state)
-        // The same text without a selection leaves the selection alone.
-        if case .text(let text, nil, nil) = next, case .text(text, _, _) = node.controlState {
-            next = node.controlState
+        if case .text(let text, let start, let end) = next {
+            if case .text(text, _, _) = node.controlState, revision != 0 || (start == nil && end == nil) {
+                // The answer to an edit leaves the selection alone if it does not change the text. The user can have
+                // moved the cursor since.
+                next = node.controlState
+            } else {
+                node.hasNewSelection = start != nil || end != nil
+            }
         }
         if node.controlState != next {
             // A text that the page sets by itself is not one that the user has changed.

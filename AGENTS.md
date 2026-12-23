@@ -178,6 +178,8 @@ struct Toggle: View {
 
 Read true and false with `presenceBool(for:)` where being there is enough (`disabled`, `checked`), and with `explicitBool(for:)` where the page has to say it (`isOn`, `showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
+An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
+
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 
 ## Hand-Maintained Modifiers & `ModifierSyntaxParser`
@@ -225,6 +227,7 @@ public protocol RuntimeShapeModifier {
 3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`.
 4. List the arguments that read an attribute by themselves (`NodeAttributeReference`) in `attributeReferences`, or the engine puts the value there and not the name.
 5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
+6. If the modifier talks to the system by itself, and not only through the session, register it as `SystemModifier<…>`. Put such a control into a `SystemControl`. Both do nothing on an offline, loading or error screen (`SystemAccess.swift`).
 
 ### Modifiers That Come and Go
 
@@ -296,10 +299,12 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 - `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds), or an address that is not allowed.
 - `FYRE-VIEW-001`: Throwing view builder isolated with children fallback.
 - `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization / input from a stale node, or from an offline, loading or error screen.
-- `FYRE-CALL-001`: Refused a call from a page, because it needs a tap or the site is not one of the app's own.
+- `FYRE-CALL-001`: Refused a call from a page, because it needs a tap or the site is not one of the app's own. Also a modifier that opens a dialog for files in an app without `fyre.filePicker`.
 - `FYRE-NAV-003`: Navigation route failure surfaced via a non-blocking banner with Retry/Dismiss. Also a deep link or saved session that was refused, without a banner.
 - `FYRE-NAV-004`: A page wanted to leave the app without a tap, or the app has named a site that cannot be its own.
 
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
+
+Only `FyreUserFile` knows where a file of the user is. Give files to a page with `FyrePageFiles`, and send neither an address nor the text of an error, which can name a folder.
 
 Passwords, a `nonce`, the `content` of a `<meta>` and the value of a hidden field go nowhere but to their field and to the engine. Whatever copies, saves or shows an element leaves them out with `FyreSecrets.hide`.

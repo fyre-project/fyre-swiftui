@@ -3,7 +3,6 @@ import Spatial
 
 #if os(visionOS)
 
-@available(visionOS 26.0, *)
 extension Size3D: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
         guard let call = syntax.callValue,
@@ -16,7 +15,6 @@ extension Size3D: SyntaxConvertible {
     }
 }
 
-@available(visionOS 26.0, *)
 extension RotationAxis3D: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "RotationAxis3D") {
@@ -25,6 +23,80 @@ extension RotationAxis3D: SyntaxConvertible {
         case "z": self = .z
         default: return nil
         }
+    }
+}
+
+extension EdgeInsets3D: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        let edges = ["top", "leading", "bottom", "trailing", "front", "back"]
+        guard let numbers = syntax.numbers(of: "EdgeInsets3D", labels: edges) else { return nil }
+        self.init(
+            top: numbers["top"] ?? 0, leading: numbers["leading"] ?? 0, bottom: numbers["bottom"] ?? 0,
+            trailing: numbers["trailing"] ?? 0, front: numbers["front"] ?? 0, back: numbers["back"] ?? 0
+        )
+    }
+}
+
+extension Vector3D: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        guard let numbers = syntax.numbers(of: "Vector3D", labels: ["x", "y", "z"]) else { return nil }
+        self.init(x: numbers["x"] ?? 0, y: numbers["y"] ?? 0, z: numbers["z"] ?? 0)
+    }
+}
+
+extension Rotation3D: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        guard let call = syntax.callValue, call.isInitializerCall(for: "Rotation3D"),
+              call.arguments.map(\.label) == ["angle", "axis"],
+              let angle = Angle(syntax: call.arguments[0].expression), angle.degrees.isFinite,
+              let axis = RotationAxis3D(syntax: call.arguments[1].expression)
+        else { return nil }
+        self.init(angle: Angle2D(degrees: angle.degrees), axis: axis)
+    }
+}
+
+/// `AffineTransform3D(scale:rotation:translation:)`, where each argument can be left out, or `.identity`.
+extension AffineTransform3D: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        if syntax.memberName(allowingBase: "AffineTransform3D") == "identity" {
+            self = .identity
+            return
+        }
+        guard let call = syntax.callValue, call.isInitializerCall(for: "AffineTransform3D") else { return nil }
+        var scale = Size3D(width: 1, height: 1, depth: 1)
+        var rotation = Rotation3D.identity
+        var translation = Vector3D.zero
+        for argument in call.arguments {
+            switch argument.label {
+            case "scale":
+                guard let value = Size3D(syntax: argument.expression) else { return nil }
+                scale = value
+            case "rotation":
+                guard let value = Rotation3D(syntax: argument.expression) else { return nil }
+                rotation = value
+            case "translation":
+                guard let value = Vector3D(syntax: argument.expression) else { return nil }
+                translation = value
+            default:
+                return nil
+            }
+        }
+        self.init(scale: scale, rotation: rotation, translation: translation)
+    }
+}
+
+extension ModifierExpr {
+    /// The numbers of an initializer such as `Vector3D(x: 1, z: 2)`, by their label.
+    fileprivate func numbers(of type: String, labels: [String]) -> [String: Double]? {
+        guard let call = callValue, call.isInitializerCall(for: type) else { return nil }
+        var numbers: [String: Double] = [:]
+        for argument in call.arguments {
+            guard let label = argument.label, labels.contains(label), numbers[label] == nil,
+                  let number = Double(syntax: argument.expression), number.isFinite
+            else { return nil }
+            numbers[label] = number
+        }
+        return numbers
     }
 }
 
@@ -41,7 +113,6 @@ extension BreakthroughEffect: SyntaxConvertible {
     }
 }
 
-@available(visionOS 26.0, *)
 extension Edge3D.Set: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {

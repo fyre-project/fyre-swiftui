@@ -30,6 +30,20 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Dragging a text, an address or a picture")
+    func dragging() {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        for payload in [#""a""#, #"URL(string: "https://fyre.dev")"#, #"Image("map")"#, #"Image(systemName: "star")"#] {
+            expectParses("draggable(\(payload))")
+            expectParses("draggable(\(payload), preview: :card)")
+        }
+        // Dropped on the app itself, the address of a file would open the file.
+        for payload in [#"URL(string: "file:///etc/hosts")"#, "[1, 2]"] {
+            expectIssue("draggable(\(payload))", naming: "payload")
+        }
+        #endif
+    }
+
     @Test("Dragging several items", arguments: [
         "dragContainer()", "dragContainer(in: cards)", #"draggable(containerItemID: "a")"#,
         #"draggable(containerItemID: "a", containerNamespace: cards)"#, #"dragContainerSelection(["a", "b"])"#,
@@ -151,9 +165,21 @@ struct ModifierFormTests {
 
     @Test("The layout of a reality view")
     func realityViewLayout() {
-        #if os(visionOS)
+        #if !os(watchOS)
+        guard #available(iOS 26, macOS 26, tvOS 26, visionOS 26, *) else { return }
         expectParses("realityViewLayoutBehavior(.fixedSize)")
         expectIssue("realityViewLayoutBehavior(.wide)", naming: "layoutOption")
+        #endif
+    }
+
+    @Test("Turning the camera of a reality view")
+    func realityViewCameraControls() {
+        #if os(iOS) || os(macOS)
+        for controls in ["none", "orbit", "pan", "tilt", "dolly"] {
+            expectParses("realityViewCameraControls(.\(controls))")
+        }
+        expectIssue("realityViewCameraControls(.spin)", naming: "controls")
+        expectIssue("realityViewCameraControls()", naming: "controls")
         #endif
     }
 
@@ -181,6 +207,65 @@ struct ModifierFormTests {
         expectIssue("spatialOverlay(alignment: .lid, content: :label)", naming: "alignment")
         expectIssue("manipulable(operations: .bend)", naming: "operations")
         expectIssue("manipulationGesture()", naming: "updating")
+        #endif
+    }
+
+    @Test("Vision Pro: layout and drawing in space")
+    func layoutInSpace() {
+        #if os(visionOS)
+        for style in [
+            "padding3D()", "padding3D(20)", "padding3D(.front)", "padding3D([.front, .back], 20)",
+            "padding3D(EdgeInsets3D(front: 20, back: 10))",
+            "perspectiveRotationEffect(.degrees(45), axis: (x: 0, y: 1, z: 0))",
+            "perspectiveRotationEffect(.degrees(45), axis: (0, 1, 0), anchor: .top, anchorZ: 4, perspective: 0.5)",
+            "transform3DEffect(.identity)", "transform3DEffect(AffineTransform3D(translation: Vector3D(z: 20)))",
+            "transform3DEffect(AffineTransform3D(scale: Size3D(width: 2, height: 1, depth: 1), "
+                + "rotation: Rotation3D(angle: .degrees(30), axis: .y)))",
+            "onGeometryChange3D()", "onGeometryChange3D(action: moved)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("padding3D(.lid, 2)", naming: "edges")
+        expectIssue("padding3D(.front, .wide)", naming: "length")
+        expectIssue("perspectiveRotationEffect(.degrees(45))", naming: "axis")
+        expectIssue("transform3DEffect(.turned)", naming: "transform")
+        expectIssue("onGeometryChange3D(action: click)", naming: "action")
+        #endif
+    }
+
+    @Test("Vision Pro: hands and eyes")
+    func handsAndEyes() {
+        #if os(visionOS)
+        for style in [
+            "handPointerBehavior(.drawing)", "handPointerBehavior(.inactive)", "handPointerBehavior(nil)",
+            "upperLimbVisibility(.hidden)", "hoverEffectGroup()", "hoverEffectGroup(in: cards)",
+            #"hoverEffectGroup(id: "card", in: cards, behavior: .followsGroup)"#,
+        ] {
+            expectParses(style)
+        }
+        expectIssue("handPointerBehavior(.writing)", naming: "behavior")
+        expectIssue("upperLimbVisibility(.gone)", naming: "visibility")
+        expectIssue("hoverEffectGroup(id: 3, in: cards)", naming: "id")
+        expectIssue(#"hoverEffectGroup(id: "card")"#, naming: "in")
+        expectIssue("hoverEffectGroup(in: cards, behavior: .leads)", naming: "behavior")
+        #endif
+    }
+
+    @Test("Vision Pro: the space around a window")
+    func aroundTheWindow() {
+        #if os(visionOS)
+        for style in [
+            "cameraAnchor()", "cameraAnchor(isActive: false)", "onImmersionChange(immersed)",
+            "onImmersionChange(initial: false, action: immersed)", "preferredSurroundingsEffect(.dark)",
+            "preferredSurroundingsEffect(.dim(intensity: 0.5))", "preferredSurroundingsEffect(.colorMultiply(.red))",
+            "preferredSurroundingsEffect(nil)", "volumeBaseplateVisibility(.hidden)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("cameraAnchor(isActive: 2)", naming: "isActive")
+        expectIssue("onImmersionChange(click)", naming: "event name")
+        expectIssue("preferredSurroundingsEffect(.black)", naming: "effect")
+        expectIssue("volumeBaseplateVisibility(.gone)", naming: "visibility")
         #endif
     }
 
@@ -237,6 +322,32 @@ struct ModifierFormTests {
         expectParses(style)
         expectIssue("searchSelection(3)", naming: "selection")
         #endif
+    }
+
+    @Test("The focus of VoiceOver", arguments: [
+        "accessibilityFocused(attr(isFocused))", #"accessibilityFocused(attr(focus), equals: "error")"#,
+        "accessibilityFocused(attr(focus), equals: .error)", "accessibilityFocused(attr(isFocused), technologies: .voiceOver)",
+        "accessibilityFocused(attr(focus), equals: .error, technologies: [.voiceOver, .switchControl])",
+    ])
+    func voiceOverFocus(style: String) {
+        expectParses(style)
+    }
+
+    @Test("The focus of VoiceOver, wrong", arguments: [
+        ("accessibilityFocused(true)", "binding"), ("accessibilityFocused(attr(focus), equals: [1])", "equals"),
+        ("accessibilityFocused(attr(isFocused), technologies: .braille)", "technologies"),
+    ])
+    func wrongVoiceOverFocus(style: String, argument: String) {
+        expectIssue(style, naming: argument)
+    }
+
+    @Test("Where VoiceOver starts")
+    func defaultVoiceOverFocus() {
+        guard #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) else { return }
+        expectParses(#"accessibilityDefaultFocus(attr(focus), "error")"#)
+        expectParses("accessibilityDefaultFocus(attr(focus), .error)")
+        expectIssue("accessibilityDefaultFocus(attr(focus))", naming: "value")
+        expectIssue("accessibilityDefaultFocus(.error, .error)", naming: "binding")
     }
 
     @Test("The pointer of visionOS")

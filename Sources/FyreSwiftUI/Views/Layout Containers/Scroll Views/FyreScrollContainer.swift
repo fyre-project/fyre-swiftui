@@ -67,7 +67,7 @@ struct FyreScrollContainer: ViewModifier {
         node.topInset = position.topInset
         guard let liveSession, liveSession.store.node(for: node.id) === node else { return }
         // For a form that does not scroll, SwiftUI reports the position of a scroll view inside it.
-        if node.tagName == "Form", !formScrolls, node.children.contains(where: { !$0.outermostScrollContainers.isEmpty }) {
+        if node.tagName == "Form", !formScrolls, node.shownChildren.contains(where: { !$0.outermostScrollContainers.isEmpty }) {
             return
         }
         liveSession.geometry.updateScroll(node.id, metrics: position.metrics)
@@ -194,7 +194,7 @@ extension FyreNode {
             if node.isScrollContainer {
                 containers.append(node)
             } else {
-                stack.append(contentsOf: node.children.reversed())
+                stack.append(contentsOf: node.shownChildren.reversed())
             }
         }
         return containers

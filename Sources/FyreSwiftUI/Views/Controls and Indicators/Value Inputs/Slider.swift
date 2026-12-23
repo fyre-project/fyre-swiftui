@@ -282,7 +282,7 @@ struct Slider: View {
         var label: [FyreNode] = []
         var minLabel: [FyreNode] = []
         var maxLabel: [FyreNode] = []
-        for child in node.children where child.isRenderableInContainer {
+        for child in node.renderableChildren {
             switch child.templateName {
             case nil, "label":
                 label.append(child)

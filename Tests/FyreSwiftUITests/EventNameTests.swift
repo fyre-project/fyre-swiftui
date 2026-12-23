@@ -11,7 +11,7 @@ import FyreTestSupport
 struct EventNameTests {
 
     /// Every modifier of the Mac that takes the name of an event. `§` stands for the name.
-    private static var styles: [String] {
+    static var styles: [String] {
         var styles = everySystem
         if #available(macOS 26, *) {
             styles += ["onDragSessionUpdated(§)", "onDropSessionUpdated(§)"]
@@ -58,6 +58,7 @@ struct EventNameTests {
         "gesture(LongPressGesture().sequenced(before: DragGesture().onEnded(§)))",
         "gesture(DragGesture().onChanged(§).simultaneously(with: TapGesture()))",
         "fileImporter(isPresented: attr(shown), allowedContentTypes: [.plainText], onCompletion: §)",
+        "fileExporter(isPresented: attr(shown), item: 'a', onCompletion: §)",
         "fileMover(isPresented: attr(shown), onCompletion: §)",
         "onHover(perform: §)",
         "onKeyPress(.return, action: §)",
@@ -99,7 +100,7 @@ struct EventNameTests {
         let reserved = [
             "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
             "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
-            "load", "error", "scroll", "wheel", "select", "copy", "cut", "paste", "drop",
+            "load", "error", "scroll", "wheel", "select", "selectionchange", "copy", "cut", "paste", "drop",
             "key", "keyPress", "mouseUp", "pointerDown", "touchstart", "drag", "dragEnd",
             "compositionend", "CLICK", "DragEnd"
         ]
@@ -148,6 +149,7 @@ struct EventNameTests {
             .appending(path: "Sources/FyreSwiftUI/Modifiers")
         // These only ever send `change`, to say what the user did to a control.
         let fixedNames = [
+            "AccessibilityDefaultFocusModifier", "AccessibilityFocusedModifier",
             "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier", "SearchSelectionModifier",
             "SearchableModifier", "TabViewCustomizationModifier"
         ]

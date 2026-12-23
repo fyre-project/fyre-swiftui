@@ -23,6 +23,22 @@ enum KeyboardFocus {
         #endif
     }
 
+    /// What is selected in the control that the user is typing into, if it shows `text`. The positions count in UTF-16.
+    static func selection(in text: String) -> Range<Int>? {
+        #if os(macOS)
+        let editors = editors.filter { $0.string == text }
+        return (editors.first { $0.window?.isKeyWindow == true } ?? editors.first).flatMap { Range($0.selectedRange()) }
+        #elseif os(iOS) || os(visionOS)
+        guard let input = UIResponder.current as? any UITextInput, let selected = input.selectedTextRange,
+              let all = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument),
+              input.text(in: all) == text else { return nil }
+        let start = input.offset(from: input.beginningOfDocument, to: selected.start)
+        return start..<start + input.offset(from: selected.start, to: selected.end)
+        #else
+        return nil
+        #endif
+    }
+
     #if !os(tvOS) && !os(watchOS)
     /// Whether the user is in a search field.
     static var isInSearchField: Bool {

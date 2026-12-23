@@ -37,6 +37,27 @@ struct AnimationModifiersTests {
         }
     }
 
+    @Test("An update with an unknown animation is reported and applied without it", arguments: [
+        (".linear(duration: 0.5).delay(1)", false),
+        ("nil", false),
+        (".wobbly", true),
+        (".bouncy, value: step", true),
+        ("", true),
+    ])
+    func animationOfAnUpdate(animation: String, isUnknown: Bool) async throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let session = try await engine.openTab()
+        let root = FyreSubtreeNode(id: 1, kind: .element, tagName: "Text")
+        let events = await captureDiagnostics {
+            session.receiveCommit(
+                RenderCommit(tabID: session.id, sequence: 1, animation: animation, ops: [.resetDocument(root: root)])
+            )
+        }
+        #expect(events.map(\.code) == (isUnknown ? ["FYRE-MOD-002"] : []))
+        #expect(session.store.root?.tagName == "Text")
+        await engine.shutdown()
+    }
+
     @Test("Parses ContentTransition.numericText and rich AnyTransition combinations")
     func parsesNumericTextAndRichTransitions() {
         let parser = ModifierParser(registry: .standard())
@@ -128,11 +149,11 @@ struct AnimationModifiersTests {
             ).calls.first
         )
         let modifier = try KeyframeAnimatorModifier(syntax: customCall)
-        guard case .customTriggered(let steps, let triggerAttr) = modifier else {
+        guard case .customTriggered(let steps, let trigger) = modifier else {
             Issue.record("Expected .customTriggered, got \(modifier)")
             return
         }
-        #expect(triggerAttr == "tick")
+        #expect(trigger.attributeName == "tick")
         #expect(steps.count == 3)
         #expect(steps[0].offsetX == 16)
         #expect(steps[0].curve == .move)
@@ -241,11 +262,11 @@ struct AnimationModifiersTests {
             ).calls.first
         )
         let modifier = try PhaseAnimatorModifier(syntax: call)
-        guard case .customTriggered(let phases, let triggerAttr) = modifier else {
+        guard case .customTriggered(let phases, let trigger) = modifier else {
             Issue.record("Expected .customTriggered, got \(modifier)")
             return
         }
-        #expect(triggerAttr == "step")
+        #expect(trigger.attributeName == "step")
         #expect(phases.count == 2)
         #expect(phases[0].opacity == 1.0) // clamped from 1.5
         #expect(phases[0].animation == .default)
@@ -575,9 +596,9 @@ struct AnimationModifiersTests {
 
         // 2. Hero card expand & collapse morphs via atomic removeNode + insertSubtree
         try await activateAndWait("btn-anim-hero-toggle")
-        #expect(findNode("anim-hero-stage")?.attributes["heroExpanded"] == "true")
+        #expect(findNode("anim-hero-card")?.tagName == "VStack")
         try await activateAndWait("btn-anim-hero-toggle")
-        #expect(findNode("anim-hero-stage")?.attributes["heroExpanded"] == "false")
+        #expect(findNode("anim-hero-card")?.tagName == "HStack")
 
         // 3. Spring race + staggered wave
         try await activateAndWait("btn-anim-race")

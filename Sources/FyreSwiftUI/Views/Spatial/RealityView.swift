@@ -3,12 +3,18 @@
 //  FyreSwiftUI
 //
 
-#if os(visionOS)
+#if !os(watchOS)
 import Foundation
 import RealityKit
 import SwiftUI
-import UIKit
 import FyreBridge
+
+#if os(visionOS)
+private typealias SceneContent = RealityViewContent
+#else
+@available(tvOS 26.0, *)
+private typealias SceneContent = RealityViewCameraContent
+#endif
 
 /// Declarative 3D entity specification derived from child VML elements inside `<RealityView>`.
 private struct FyreSpatialEntitySpec: Equatable, Sendable {
@@ -50,6 +56,7 @@ private struct FyreSpatialEntitySpec: Equatable, Sendable {
         }
     }
 
+    #if !os(macOS)
     var traits: UIAccessibilityTraits {
         var traits: UIAccessibilityTraits = switch accessibility.role {
         case "button", "menuitem", "tab": .button
@@ -63,6 +70,7 @@ private struct FyreSpatialEntitySpec: Equatable, Sendable {
         if isDisabled { traits.insert(.notEnabled) }
         return traits
     }
+    #endif
 
     var materialNeedsRebuildComparisonKey: MaterialKey {
         MaterialKey(red: red, green: green, blue: blue, alpha: alpha, metallic: metallic, roughness: roughness)
@@ -84,7 +92,7 @@ private struct FyreSpatialSpecComponent: Component {
     var spec: FyreSpatialEntitySpec
 }
 
-/// Renders declarative 3D RealityKit scenes directly from VML child shape primitives on visionOS.
+/// Renders declarative 3D RealityKit scenes directly from VML child shape primitives.
 ///
 /// ## Supported 3D Child Elements
 /// * `<Box width="0.16" height="0.16" depth="0.16" cornerRadius="0.02" color="#38BDF8" metallic="true" roughness="0.2" x="0" y="0" z="0" rotationX="0" rotationY="30" rotationZ="0" scale="1" />`
@@ -93,8 +101,9 @@ private struct FyreSpatialSpecComponent: Component {
 /// * `<Cone height="0.18" radius="0.07" color="#22C55E" ... />`
 /// * `<Text3D text="Fyre" depth="0.012" fontSize="0.045" color="#FFFFFF" ... />`
 ///
-/// Spatial taps on any interactive child entity dispatch `FyreTabSession.activate(_:)` for that
-/// child element's `FyreNodeID`.
+/// A tap or click on any interactive child entity dispatches `FyreTabSession.activate(_:)` for that
+/// child element's `FyreNodeID`. Apple TV has no way to point at an entity.
+@available(tvOS 26.0, *)
 @MainActor
 struct RealityView: View {
     let node: FyreNode
@@ -112,7 +121,7 @@ struct RealityView: View {
 
     private var childEntityNodes: [(node: FyreNode, spec: FyreSpatialEntitySpec)] {
         var collected: [(FyreNode, FyreSpatialEntitySpec)] = []
-        collectEntities(from: node.children, into: &collected)
+        collectEntities(from: node.shownChildren, into: &collected)
         return collected
     }
 
@@ -122,13 +131,14 @@ struct RealityView: View {
         let nodesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.node.id, $0.node) })
 
         RealityKit.RealityView { content in
-            Self.syncEntities(specs: specs, in: content)
+            Self.syncEntities(specs: specs, in: &content)
             _ = content.subscribe(to: AccessibilityEvents.Activate.self) { event in
                 activatedEntity = event.entity.name
             }
         } update: { content in
-            Self.syncEntities(specs: specs, in: content)
+            Self.syncEntities(specs: specs, in: &content)
         }
+        #if !os(tvOS)
         .gesture(
             SpatialTapGesture()
                 .targetedToAnyEntity()
@@ -136,6 +146,7 @@ struct RealityView: View {
                     activate(value.entity.name, in: nodesByID)
                 }
         )
+        #endif
         .onChange(of: activatedEntity) { _, name in
             guard let name else { return }
             activate(name, in: nodesByID)
@@ -160,7 +171,7 @@ struct RealityView: View {
         for child in children {
             guard child.kind == .element else { continue }
             if child.tagName == "Group" {
-                collectEntities(from: child.children, into: &output)
+                collectEntities(from: child.shownChildren, into: &output)
                 continue
             }
             if let spec = Self.makeSpec(for: child) {
@@ -248,7 +259,7 @@ struct RealityView: View {
         )
     }
 
-    private static func syncEntities(specs: [FyreSpatialEntitySpec], in content: RealityViewContent) {
+    private static func syncEntities(specs: [FyreSpatialEntitySpec], in content: inout SceneContent) {
         var existingByName: [String: ModelEntity] = [:]
         for entity in content.entities {
             if let modelEntity = entity as? ModelEntity {
@@ -343,7 +354,9 @@ struct RealityView: View {
         component.isAccessibilityElement = spec.label != nil && spec.accessibility.hidden != true
         component.label = spec.label.map { "\($0)" }
         component.value = spec.value
+        #if !os(macOS)
         component.traits = spec.traits
+        #endif
         component.systemActions = spec.interactive ? .activate : []
         return component
     }
@@ -371,7 +384,7 @@ struct RealityView: View {
     }
 
     private static func makeMaterial(for spec: FyreSpatialEntitySpec) -> SimpleMaterial {
-        let color = UIColor(red: spec.red, green: spec.green, blue: spec.blue, alpha: spec.alpha)
+        let color = SimpleMaterial.Color(red: spec.red, green: spec.green, blue: spec.blue, alpha: spec.alpha)
         return SimpleMaterial(
             color: color,
             roughness: .float(spec.roughness),
@@ -396,6 +409,7 @@ struct RealityView: View {
     }
 }
 
+#if os(visionOS)
 /// Loads and displays a 3D USDZ / Reality asset asynchronously on visionOS.
 ///
 /// ## Attributes
@@ -489,4 +503,5 @@ struct Model3D: View {
         }
     }
 }
+#endif
 #endif

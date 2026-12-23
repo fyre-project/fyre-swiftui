@@ -30,14 +30,14 @@ extension SearchSelectionModifier: RuntimeViewModifier {
     public func body(content: Content) -> some View {
         switch self {
         case .searchSelection(let selection):
-            SearchSelectionBody(attribute: selection.attributeName, content: content)
+            SearchSelectionBody(attribute: selection, content: content)
         }
     }
 }
 
 @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 private struct SearchSelectionBody<Content: View>: View {
-    let attribute: String
+    let attribute: NodeAttributeReference<[Int]>
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?

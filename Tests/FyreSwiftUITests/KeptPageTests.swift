@@ -352,6 +352,218 @@ struct KeptPageTests {
         await tab.close()
     }
 
+    @Test("A view that the page has opened stays open while a page or a sheet covers it", arguments: [false, true])
+    func openedView(isSheet: Bool) async throws {
+        let home = TestTab.Markup.stack("""
+        <VStack open="true" style="navigationDestination(isPresented: attr(open), destination: :inside)">
+            <Text>Home</Text>
+            <VStack template="inside">\(Change.none.page(.vStack))</VStack>
+        </VStack>
+        """)
+        let tab = try await TestTab(home)
+        #expect(await waitUntil { tab.scrollViews.count == 1 })
+        await tab.settle()
+        let scrollView = try #require(tab.scrollViews.first)
+        let jumps = tab.scroll(scrollView, to: 1500)
+
+        if isSheet {
+            try tab.show(.plain("<Text>Sheet</Text>"), key: "next", index: 1, hint: .sheet)
+            #expect(await waitUntil { tab.window.window.sheets.count == 1 })
+        } else {
+            try tab.show(.stack("<Text>Detail</Text>"), key: "next", index: 1)
+            #expect(await waitUntil { tab.isTopOfStack("next") && tab.scrollViews.isEmpty })
+        }
+        await tab.settle()
+        try tab.show(home, key: "home", index: 0)
+        #expect(await waitUntil { tab.isTopOfStack("home") && tab.scrollViews.first === scrollView })
+        await tab.settle()
+        #expect(tab.scrollViews.map(ObjectIdentifier.init) == [ObjectIdentifier(scrollView)])
+        #expect(jumps.positions.isEmpty)
+        // Nobody has closed it.
+        #expect(!tab.host.recordedInputs.contains { if case .customEvent(_, "dismiss", _, _) = $0.event { true } else { false } })
+        await tab.close()
+    }
+
+    @Test("When the user goes back past a view that the page has opened, the page hears it, and can open it again")
+    func closedView() async throws {
+        func home(_ open: String) -> TestTab.Markup {
+            .stack("""
+            <VStack open="\(open)" style="navigationDestination(isPresented: attr(open), destination: :inside)">
+                <Text>Home</Text><Text template="inside">Inside</Text>
+            </VStack>
+            """)
+        }
+        let tab = try await TestTab(home("true"))
+        func views() -> Int {
+            tab.stackItems.count { if case .view = $0 { true } else { false } }
+        }
+        func dismissals() -> [FyreNodeID] {
+            tab.host.recordedInputs.compactMap { if case .customEvent(let id, "dismiss", _, _) = $0.event { id } else { nil } }
+        }
+        #expect(await waitUntil { views() == 1 })
+        try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("detail") && tab.stackItems.count == 2 })
+
+        // The menu of the back button goes straight to the first page, which cannot hear anything yet.
+        tab.session.setStackItems([], in: try #require(tab.stackID))
+        #expect(await waitUntil { tab.session.navigation.path.isEmpty && views() == 0 })
+        #expect(dismissals().isEmpty)
+        try tab.show(home("true"), key: "home", index: 0)
+        #expect(await waitUntil { !dismissals().isEmpty })
+        let node = try #require(tab.node { $0.tagName == "VStack" })
+        #expect(dismissals() == [node.id])
+        #expect(views() == 0)
+
+        // Nobody sees that the attribute was away.
+        tab.send([
+            .setAttribute(nodeID: node.id, name: "open", value: "false"),
+            .setAttribute(nodeID: node.id, name: "open", value: "true"),
+        ])
+        #expect(await waitUntil { views() == 1 })
+        tab.session.setStackItems([], in: try #require(tab.stackID))
+        #expect(await waitUntil { dismissals() == [node.id, node.id] })
+        #expect(views() == 0)
+        // The page takes the element away, and with it the view.
+        tab.send([
+            .setAttribute(nodeID: node.id, name: "open", value: "false"),
+            .setAttribute(nodeID: node.id, name: "open", value: "true"),
+        ])
+        #expect(await waitUntil { views() == 1 })
+        tab.send([.removeNode(nodeID: node.id)])
+        #expect(await waitUntil { views() == 0 })
+        await tab.close()
+    }
+
+    @Test("An inspector stays open behind a sheet")
+    func inspector() async throws {
+        let home = TestTab.Markup.stack("""
+        <VStack open="true" style="inspector(isPresented: attr(open), content: :inside)">
+            <Text>Home</Text>
+            <VStack template="inside">\(Change.none.page(.vStack))</VStack>
+        </VStack>
+        """)
+        let tab = try await TestTab(home)
+        #expect(await waitUntil { tab.scrollViews.count == 1 })
+        await tab.settle()
+        let scrollView = try #require(tab.scrollViews.first)
+        let jumps = tab.scroll(scrollView, to: 1500)
+        try tab.show(.plain("<Text>Sheet</Text>"), key: "next", index: 1, hint: .sheet)
+        #expect(await waitUntil { tab.window.window.sheets.count == 1 })
+        await tab.settle()
+        try tab.show(home, key: "home", index: 0)
+        #expect(await waitUntil { tab.isTopOfStack("home") && tab.window.window.sheets.isEmpty })
+        await tab.settle()
+        #expect(tab.scrollViews.map(ObjectIdentifier.init) == [ObjectIdentifier(scrollView)])
+        #expect(jumps.positions.isEmpty)
+        await tab.close()
+    }
+
+    @Test("A page opens one view after the other, or one from inside the other")
+    func severalOpenedViews() async throws {
+        let style = "navigationDestination(isPresented: attr(open), destination: :inside)"
+        let tab = try await TestTab(.stack("""
+        <VStack>
+            <VStack id="a" open="true" style="\(style)"><Text template="inside">A</Text></VStack>
+            <VStack id="b" style="\(style)">
+                <VStack template="inside" id="c" style="\(style)"><Text>B</Text><Text template="inside">C</Text></VStack>
+            </VStack>
+        </VStack>
+        """))
+        func ids() -> [String?] {
+            tab.stackItems.map { item in
+                guard case .view(let id) = item else { return nil }
+                return tab.session.navigation.openedViews.first { $0.id == id }?.node.explicitID
+            }
+        }
+        func set(_ id: String, _ isOpen: Bool) throws {
+            let node = try #require(tab.node { $0.explicitID == id })
+            tab.send([.setAttribute(nodeID: node.id, name: "open", value: "\(isOpen)")])
+        }
+        #expect(await waitUntil { ids() == ["a"] })
+        try set("a", false)
+        #expect(await waitUntil { ids() == [] })
+        await tab.settle()
+        try set("b", true)
+        #expect(await waitUntil { ids() == ["b"] })
+        await tab.settle()
+        try set("c", true)
+        #expect(await waitUntil { ids() == ["b", "c"] })
+        await tab.settle()
+        try set("b", false)
+        #expect(await waitUntil { ids() == [] })
+        await tab.close()
+    }
+
+    @Test("Only the stack with the element shows what it opens")
+    func openedViewOfOneStack() async throws {
+        let tab = try await TestTab(.plain("""
+        <HStack>
+            <NavigationStack id="a">
+                <VStack open="true" style="navigationDestination(isPresented: attr(open), destination: :inside)">
+                    <Text>One</Text><Text template="inside">Inside</Text>
+                </VStack>
+            </NavigationStack>
+            <NavigationStack id="b"><Text>Two</Text></NavigationStack>
+        </HStack>
+        """))
+        let stacks = ["a", "b"].compactMap { id in tab.node { $0.explicitID == id }?.viewID }
+        #expect(await waitUntil { stacks.map { tab.session.stackItems(in: $0).count } == [1, 0] })
+        await tab.close()
+    }
+
+    @Test("A page gets its files back, and both states of a document share them")
+    func files() async throws {
+        let tab = try await TestTab(.stack("<Text>Home</Text>"))
+        let files = tab.session.pageFiles
+        let node = try #require(tab.node { $0.tagName == "Text" })
+
+        tab.event(.sameDocumentPush, key: "state", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("state") })
+        #expect(tab.session.pageFiles === files)
+
+        try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 2)
+        #expect(await waitUntil { tab.isTopOfStack("detail") })
+        #expect(tab.session.pageFiles !== files)
+        #expect(tab.session.files(ofPageWith: node) === files)
+
+        try tab.show(.stack("<Text>Home</Text>"), key: "state", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("state") })
+        #expect(tab.session.pageFiles === files)
+        await tab.close()
+    }
+
+    @Test("What a script changes on the page that the user has come back to is animated")
+    func animatedReturn() async throws {
+        let tab = try await TestTab(.stack("<Rectangle style='fill(.red).frame(width: 40, height: 40).offset(x: 0)' />"))
+        tab.engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "15.0", reducedMotion: false))
+        tab.event(.sameDocumentPush, key: "detail", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("detail") && tab.session.hasMountedDestination })
+        // The second in which the script has to answer never ends.
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        tab.session.sleep = { _ in for await _ in stream { break } }
+        tab.event(.sameDocumentTraverse, key: "home", index: 0)
+        #expect(await waitUntil { tab.isTopOfStack("home") && !tab.session.hasMountedDestination })
+        var last = await settledDrawing { tab.window.draw() }
+
+        let box = try #require(tab.node { $0.tagName == "Rectangle" })
+        _ = tab.host.emitOps(tabID: tab.session.id, ops: [
+            .setAttribute(nodeID: box.id, name: "style", value: "fill(.red).frame(width: 40, height: 40).offset(x: 80)")
+        ], animation: ".linear(duration: 1)")
+        var pictures = 0
+        _ = await waitUntilStill {
+            let picture = tab.window.draw()
+            if picture != last {
+                last = picture
+                pictures += 1
+            }
+            return pictures > 0 ? min(pictures, 3) : nil
+        }
+        #expect(pictures > 1)
+        #expect(!tab.session.page(for: tab.session.navigation.rootEntry).isFrozen)
+        continuation.finish()
+        await tab.close()
+    }
+
     // MARK: - Failures
 
     @Test("When going back fails, the page is there again and can be used")
@@ -524,6 +736,11 @@ private final class TestTab {
     }
 
     var scrollViews: [NSScrollView] { window.all(NSScrollView.self) }
+
+    var stackID: FyreNodeID? { session.store.navigationStackNode()?.viewID }
+
+    /// What the native stack shows in front of its first page.
+    var stackItems: [FyreStackItem] { stackID.map(session.stackItems) ?? [] }
 
     /// Returns every position that the scroll view has from now on, if it is another one.
     func scroll(_ scrollView: NSScrollView, to y: CGFloat) -> Jumps {

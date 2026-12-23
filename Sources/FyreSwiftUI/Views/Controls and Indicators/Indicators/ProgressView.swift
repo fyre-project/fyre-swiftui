@@ -124,7 +124,7 @@ struct ProgressView: View {
     private func bucketChildren() -> (label: [FyreNode], currentValue: [FyreNode]) {
         var label: [FyreNode] = []
         var currentValue: [FyreNode] = []
-        for child in node.children where child.isRenderableInContainer {
+        for child in node.renderableChildren {
             switch child.templateName {
             case nil, "label":
                 label.append(child)

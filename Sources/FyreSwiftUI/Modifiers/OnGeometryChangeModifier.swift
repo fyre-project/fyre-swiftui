@@ -55,121 +55,49 @@ extension OnGeometryChangeModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 private struct OnGeometryChangeModifierBody<Content: View>: View {
-    private static var throttleInterval: Duration { .milliseconds(33) }
-
     let property: GeometryProperty
     let eventName: String
     let content: Content
 
-    @Environment(FyreNode.self) private var node: FyreNode?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    private var events = ThrottledEventSender()
 
-    @State private var lastDispatchTime: ContinuousClock.Instant?
-    @State private var lastDispatchedPayload: QuantizedPayload?
-    @State private var pendingTrailingTask: Task<Void, Never>?
+    init(property: GeometryProperty, eventName: String, content: Content) {
+        self.property = property
+        self.eventName = eventName
+        self.content = content
+    }
 
     var body: some View {
-        let nodeID = isFrozenSnapshot || fyreContext.isFrozenSnapshot ? nil : (node ?? fyreContext.node)?.id
-        let activeSession = session ?? fyreContext.session
-
-        content.onGeometryChange(for: QuantizedPayload?.self) { [property] proxy in
-            nodeID.map { QuantizedPayload(property, of: proxy, nodeID: $0) }
-        } action: { payload in
-            if let payload, let activeSession { emitThrottled(payload: payload, session: activeSession) }
-        }
-        .onDisappear {
-            pendingTrailingTask?.cancel()
-            pendingTrailingTask = nil
-        }
-    }
-
-    private func emitThrottled(payload: QuantizedPayload, session: FyreTabSession) {
-        if payload == lastDispatchedPayload, pendingTrailingTask == nil {
-            return
-        }
-
-        let now = ContinuousClock.now
-        if let lastTime = lastDispatchTime {
-            let elapsed = lastTime.duration(to: now)
-            if elapsed < Self.throttleInterval {
-                let remaining = max(Duration.milliseconds(1), Self.throttleInterval - elapsed)
-                pendingTrailingTask?.cancel()
-                pendingTrailingTask = Task { @MainActor in
-                    do {
-                        try await Task.sleep(for: remaining)
-                    } catch {
-                        return
-                    }
-                    guard !Task.isCancelled else { return }
-                    pendingTrailingTask = nil
-                    guard payload != lastDispatchedPayload else { return }
-                    lastDispatchTime = ContinuousClock.now
-                    lastDispatchedPayload = payload
-                    dispatch(payload: payload, session: session)
-                }
-                return
+        let send = events.send
+        let nodeID = events.nodeID
+        content
+            .onGeometryChange(for: ThrottledEventSender.Report?.self) { [property] proxy in
+                nodeID.map { .init(nodeID: $0, detail: property.detail(of: proxy)) }
+            } action: { report in
+                if let report { send(eventName, report) }
             }
-        }
-
-        pendingTrailingTask?.cancel()
-        pendingTrailingTask = nil
-        lastDispatchTime = now
-        lastDispatchedPayload = payload
-        dispatch(payload: payload, session: session)
-    }
-
-    private func dispatch(payload: QuantizedPayload, session: FyreTabSession) {
-        let detail: [String: Any] = switch property {
-        case .size:
-            ["width": payload.a, "height": payload.b]
-        case .frame:
-            ["x": payload.a, "y": payload.b, "width": payload.c, "height": payload.d]
-        case .origin:
-            ["x": payload.a, "y": payload.b]
-        case .safeAreaInsets:
-            ["top": payload.a, "leading": payload.b, "bottom": payload.c, "trailing": payload.d]
-        }
-        session.dispatchCustomEvent(payload.nodeID, name: eventName, detail: detail)
+            .onDisappear { events.cancel() }
     }
 }
 
-private struct QuantizedPayload: Equatable, Sendable {
-    /// Another node belongs to a page that knows nothing yet.
-    let nodeID: FyreNodeID
-    let a: Double
-    let b: Double
-    var c = 0.0
-    var d = 0.0
-
-    init(_ property: GeometryProperty, of proxy: GeometryProxy, nodeID: FyreNodeID) {
-        self.nodeID = nodeID
-        // Quantize to 0.5pt to coalesce sub-pixel layout jitter while remaining accurate.
-        func quantize(_ value: CGFloat) -> Double {
-            value.isFinite ? (Double(value) * 2.0).rounded() / 2.0 : 0
-        }
-        // Reading it makes SwiftUI follow every scroll.
-        var frame: CGRect { proxy.frame(in: .global) }
-        switch property {
+private extension GeometryProperty {
+    /// Rounded to half points, so that the layout cannot send an event for a change that nobody sees.
+    func detail(of proxy: GeometryProxy) -> [String: Double] {
+        let detail: [String: CGFloat]
+        switch self {
         case .size:
-            a = quantize(proxy.size.width)
-            b = quantize(proxy.size.height)
+            detail = ["width": proxy.size.width, "height": proxy.size.height]
         case .frame:
-            a = quantize(frame.origin.x)
-            b = quantize(frame.origin.y)
-            c = quantize(frame.width)
-            d = quantize(frame.height)
+            let frame = proxy.frame(in: .global)
+            detail = ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height]
         case .origin:
-            a = quantize(frame.origin.x)
-            b = quantize(frame.origin.y)
+            let origin = proxy.frame(in: .global).origin
+            detail = ["x": origin.x, "y": origin.y]
         case .safeAreaInsets:
-            a = quantize(proxy.safeAreaInsets.top)
-            b = quantize(proxy.safeAreaInsets.leading)
-            c = quantize(proxy.safeAreaInsets.bottom)
-            d = quantize(proxy.safeAreaInsets.trailing)
+            let insets = proxy.safeAreaInsets
+            detail = ["top": insets.top, "leading": insets.leading, "bottom": insets.bottom, "trailing": insets.trailing]
         }
+        return detail.mapValues { $0.isFinite ? (Double($0) * 2).rounded() / 2 : 0 }
     }
 }
