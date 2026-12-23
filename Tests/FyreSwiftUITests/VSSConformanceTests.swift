@@ -306,7 +306,7 @@ struct VSSConformanceTests {
         #expect(probe("foregroundStyle(.blue)") == true)
         #expect(probe("foregroundStyle()") == false)
         #expect(probe("fileExporter()") == false)
-        #expect(!caps.supportedModifiers.contains("fileExporter"))
+        #expect(!caps.supportedModifiers.contains("anchorPreference"))
         #expect(probe("glassEffect()") == FyreElementRegistry.isNativeLiquidGlassAvailable)
         #expect(probe("tabViewStyle(.automatic)") == true)
         #expect(probe("vssCacheProbe()") == true)
@@ -415,7 +415,7 @@ struct VSSConformanceTests {
 
     // MARK: - 2. NodeStore Pre-Split & Interned Style Application
 
-    @Test("FyreNodeStore applies resetDocument resolvedStyleStatements, setResolvedStyles, setInternedStyles (with bounds safety), and preserves them across frozenSnapshot()/toFyreNode()")
+    @Test("FyreNodeStore applies resetDocument resolvedStyleStatements, setResolvedStyles, setInternedStyles, and preserves them across frozenSnapshot()/toFyreNode()")
     @MainActor
     func nodeStorePreSplitAndInternedStyleApplication() throws {
         let store = FyreNodeStore()
@@ -487,18 +487,22 @@ struct VSSConformanceTests {
         let snapshot2 = vstack.frozenSnapshot()
         #expect(snapshot1 != snapshot2)
 
-        // .setInternedStyles with RenderCommit.styleTable + out-of-bounds index safety (negative & >= count skipped)
-        let internedCommit = RenderCommit(
-            tabID: 1,
-            sequence: 3,
-            ops: [
-                .setInternedStyles(nodeID: 2, indices: [0, 2]),
-                .setInternedStyles(nodeID: 3, indices: [-1, 1, 99, 2]),
-                .setInternedStyles(nodeID: 9999, indices: [0]),
-            ],
-            styleTable: ["padding(24)", "bold()", "opacity(0.9)"]
-        )
-        #expect(store.apply(internedCommit) == .applied)
+        // .setInternedStyles takes its statements from RenderCommit.styleTable. An index outside of it changes nothing.
+        func internedCommit(_ indices: [Int]) -> RenderCommit {
+            RenderCommit(
+                tabID: 1,
+                sequence: 3,
+                ops: [
+                    .setInternedStyles(nodeID: 2, indices: [0, 2]),
+                    .setInternedStyles(nodeID: 3, indices: indices),
+                ],
+                styleTable: ["padding(24)", "bold()", "opacity(0.9)"]
+            )
+        }
+        #expect(store.apply(internedCommit([1, 3])) == .invalidBatch(reason: "the style table has no entry 3"))
+        #expect(store.apply(internedCommit([-1])) == .invalidBatch(reason: "the style table has no entry -1"))
+        #expect(vstack.resolvedStyleStatements == ["padding(8)"])
+        #expect(store.apply(internedCommit([1, 2])) == .applied)
         #expect(vstack.resolvedStyleStatements == ["padding(24)", "opacity(0.9)"])
         #expect(textNode.resolvedStyleStatements == ["bold()", "opacity(0.9)"])
 

@@ -128,11 +128,11 @@ struct AnimationModifiersTests {
             ).calls.first
         )
         let modifier = try KeyframeAnimatorModifier(syntax: customCall)
-        guard case .customTriggered(let steps, let triggerAttr) = modifier else {
+        guard case .customTriggered(let steps, let trigger) = modifier else {
             Issue.record("Expected .customTriggered, got \(modifier)")
             return
         }
-        #expect(triggerAttr == "tick")
+        #expect(trigger.attributeName == "tick")
         #expect(steps.count == 3)
         #expect(steps[0].offsetX == 16)
         #expect(steps[0].curve == .move)
@@ -241,11 +241,11 @@ struct AnimationModifiersTests {
             ).calls.first
         )
         let modifier = try PhaseAnimatorModifier(syntax: call)
-        guard case .customTriggered(let phases, let triggerAttr) = modifier else {
+        guard case .customTriggered(let phases, let trigger) = modifier else {
             Issue.record("Expected .customTriggered, got \(modifier)")
             return
         }
-        #expect(triggerAttr == "step")
+        #expect(trigger.attributeName == "step")
         #expect(phases.count == 2)
         #expect(phases[0].opacity == 1.0) // clamped from 1.5
         #expect(phases[0].animation == .default)

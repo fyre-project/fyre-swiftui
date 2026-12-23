@@ -85,6 +85,29 @@ struct ReduceMotionTests {
         #expect(pictures > 2)
     }
 
+    @Test("An attribute that gets the value of its fallback starts nothing", arguments: [
+        "symbolEffect(.bounce, value: attr(step, 1))",
+        "phaseAnimator(.heartbeat, trigger: attr(step, 1))",
+        "phaseAnimator(phases: [phase(), phase(offsetY: 40)], trigger: attr(step, 1))",
+        "keyframeAnimator(.shakeError, trigger: attr(step, 1))",
+        "keyframeAnimator(keyframes: [keyframe(offsetY: 40), keyframe(offsetY: 0)], trigger: attr(step, 1))",
+    ])
+    func fallback(animator: String) async throws {
+        let style = "\(Self.bell).\(animator)"
+        for (step, moves) in [("1", false), ("2", true)] {
+            let pictures = try await pictures(
+                of: #"<Image id="it" systemName="bell.fill" style="foregroundStyle(.black).\#(style)" />"#,
+                reduceMotion: false
+            ) { id in
+                [
+                    .setAttribute(nodeID: id, name: "step", value: step),
+                    .setAttribute(nodeID: id, name: "style", value: "foregroundStyle(.red).\(style)"),
+                ]
+            }
+            #expect((pictures > 2) == moves, "\(step)")
+        }
+    }
+
     @Test("A script scrolls without an animation")
     func scrolling() async throws {
         let rows = (0..<50).map { #"<Text style="frame(height: 20)">Row \#($0)</Text>"# }.joined()

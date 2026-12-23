@@ -11,16 +11,6 @@ import FyreTestSupport
 extension FyreTCKTests {
     // MARK: - Calls From a Page
 
-    /// Calls that the client does not answer correctly yet.
-    private static func knownProblem(with testCase: Fixture) throws -> Comment? {
-        let call = try testCase.object("call")
-        let isRefused = try testCase.object("expected").optional("diagnostic") == "FYRE-CALL-001"
-        if !isRefused, ["fyre.files", "fyre.filePicker"].contains(try call.string("target")) {
-            return try call.string("method") == "list" ? nil : "A page cannot work with files (#73)"
-        }
-        return nil
-    }
-
     @Test("Each call from a page gets the one answer that the kit expects")
     @MainActor
     func pageCalls() async throws {
@@ -29,20 +19,14 @@ extension FyreTCKTests {
 
         let cases = try fixture.objects("cases")
         #expect(cases.count == 54)
-        for testCase in cases {
-            let problem = try Self.knownProblem(with: testCase)
-            try await withKnownIssue(problem) {
-                try await makeCall(testCase)
-            } when: {
-                problem != nil
-            }
-        }
+        for testCase in cases { try await makeCall(testCase) }
     }
 
     @MainActor
     private func makeCall(_ testCase: Fixture) async throws {
         let id = try testCase.string("id")
-        let nativeCode = NativeCode(try testCase.optional("native_code", as: [String: Any].self).map(Fixture.init))
+        let nativeCode = try NativeCode(testCase.optional("native_code", as: [String: Any].self).map(Fixture.init))
+        defer { nativeCode.removeFiles() }
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: nativeCode.makeRegistry())
         engine.additionalSites = ["https://shop.example:8443"]
@@ -56,13 +40,25 @@ extension FyreTCKTests {
         var diagnostics: [String] = []
         let observer = FyreDiagnostics.addObserver { diagnostics.append($0.code) }
         defer { FyreDiagnostics.removeObserver(observer) }
-        host.emitCall(try testCase.object("call").call(id: 1, tabID: session.id))
-        #expect(await waitUntil { !host.recordedCallResponses.isEmpty }, "\(id)")
+        #expect(await waitUntil { session.store.root != nil }, "\(id)")
+        session.pageFiles["k3v9x1"] = nativeCode.fileOfPage.flatMap(FyreUserFile.init)
+        let call = try testCase.object("call").call(id: 1, tabID: session.id)
+        host.emitCall(call)
+        let hasAnswer = await waitUntil {
+            if let dialog = engine.filePickerCoordinator.activeRequest {
+                engine.filePickerCoordinator.completeRequest(id: dialog.id, with: .success(nativeCode.answerOfUser()))
+            }
+            return !host.recordedCallResponses.isEmpty
+        }
+        #expect(hasAnswer, "\(id)")
         #expect(host.recordedCallResponses.map(\.callID) == [1], "\(id)")
 
         let expected = try testCase.object("expected")
         #expect(try diagnostics == [expected.optional("diagnostic")].compactMap(\.self), "\(id)")
-        #expect(nativeCode.hasRun == (try expected.bool("native_code_runs")), "\(id)")
+        // The client reads a file by itself.
+        if call.method != "read" || call.target != FyreCapabilityID.files {
+            #expect(nativeCode.hasRun == (try expected.bool("native_code_runs")), "\(id)")
+        }
         let response = try expected.object("response")
         switch host.recordedCallResponses.first?.response {
         case .value(let json) where try response.int("tag") == 0:
@@ -78,8 +74,15 @@ extension FyreTCKTests {
         await engine.shutdown()
     }
 
-    /// An answer can say more than the kit expects. The time of a position is that of the real clock.
+    /// An answer can say more than the kit expects. The time of a position is that of the real clock, and the client
+    /// makes up the ID of a file.
     private static func isAnswer(_ value: Any, to expected: Any?) -> Bool {
+        if let files = value as? [[String: Any]], let expected = expected as? [[String: Any]] {
+            return files.count == expected.count && zip(files, expected).allSatisfy { file, expected in
+                file.filter { $0.key != "id" } as NSDictionary == expected.filter { $0.key != "id" } as NSDictionary
+                    && UUID(uuidString: file["id"] as? String ?? "") != nil
+            }
+        }
         guard let value = value as? [String: Any], let expected = expected as? [String: Any] else {
             return (value as? NSObject) == (expected as? NSObject)
         }
@@ -93,14 +96,10 @@ extension FyreTCKTests {
     @Test("The client names the capabilities as the kit does")
     func capabilityIDs() throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("capabilities/schemas.json"))
-        var ids = try fixture.strings("canonical_ids")
-        withKnownIssue("A page cannot read or save files (#73)") {
-            #expect(!ids.contains("fyre.files"))
-        }
-        ids.removeAll { $0 == "fyre.files" }
-        #expect(ids == [
+        #expect(try fixture.strings("canonical_ids") == [
             FyreCapabilityID.clipboard,
             FyreCapabilityID.filePicker,
+            FyreCapabilityID.files,
             FyreCapabilityID.share,
             FyreCapabilityID.haptics,
             FyreCapabilityID.geolocation,
@@ -110,26 +109,51 @@ extension FyreTCKTests {
     }
 
     @Test("A page reads and saves files, and never learns where they are")
+    @MainActor
     func files() async throws {
         let calls = try Fixture(contentsOf: Self.fixtures("calls/page_calls.json"))
         let schemas = try Fixture(contentsOf: Self.fixtures("capabilities/schemas.json"))
-        #expect(try calls.objects("file_reads").count == 7)
-        #expect(try calls.objects("saved_names").count == 5)
-        #expect(try schemas.objects("file_answers").count == 17)
-        let file = try #require(URL(string: "https://fyre.dev/draft.pdf"))
-        let answer = try await FyreEngine.dispatchCapability(FilePickerDouble(file: file), method: "pick", argumentJSON: "{}")
-        guard case .value(let json) = answer else { Issue.record("\(answer)"); return }
-        let picked = Fixture(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] ?? [:])
-        let record = try #require(try picked.objects("files").first)
-        let fields = try schemas.object("file_record").object("fields")
-        let files = await FyreElementRegistry.standard().capability(for: "fyre.files")
-        withKnownIssue("A page cannot read or save files, and gets their addresses (#73)") {
-            #expect(Set(record.fields.keys) == Set(fields.fields.keys))
-            #expect(files != nil)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-tck-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let reads = try calls.objects("file_reads")
+        #expect(reads.count == 7)
+        for read in reads {
+            let address = folder.appending(path: "draft.pdf")
+            try Data(count: read.int("size")).write(to: address)
+            for file in [try #require(FyreUserFile(address)), try FyreUserFile(copyOf: address)] {
+                let part = try await file.read(offset: read.int("offset"), length: read.int("length"))
+                #expect(try part.count == read.int("returned_bytes"), "\(read.fields)")
+            }
+        }
+
+        let names = try calls.objects("saved_names")
+        #expect(names.count == 5)
+        for name in names {
+            let file = FyreSavedFile(name: try name.string("name"), mimeType: nil, data: Data())
+            #expect(try file?.name == name.string("used_name"))
+        }
+
+        let answers = try schemas.objects("file_answers")
+        #expect(answers.count == 17)
+        let fields = try Set(schemas.object("file_record").object("fields").fields.keys)
+        for answer in answers {
+            // What the client says about a file with this name, which can be a whole path.
+            for expected in try answer.object("answer").objects("files") {
+                let path = folder.appending(path: try expected.string("name"))
+                let record = FyrePageFiles().add(try #require(FyreUserFile(path)))
+                let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(record))
+                let sent = Fixture(try #require(encoded as? [String: Any]))
+                #expect(Set(sent.fields.keys) == fields)
+                #expect(try !sent.string("name").contains(/[\/\\]/) && !sent.string("id").contains("/"))
+                if try answer.bool("valid") { #expect(try sent.string("name") == expected.string("name")) }
+            }
         }
     }
 
     @Test("Capabilities refuse what the kit forbids")
+    @MainActor
     func capabilityRules() async throws {
         func answer(_ provider: any FyreCapabilityProvider, _ method: String, _ argument: String = "{}") async throws -> Fixture {
             let answer = try await FyreEngine.dispatchCapability(provider, method: method, argumentJSON: argument)
@@ -141,11 +165,18 @@ extension FyreTCKTests {
         }
         let schemas = try Fixture(contentsOf: Self.fixtures("capabilities/schemas.json")).object("capabilities")
 
-        let picker = FilePickerDouble(file: nil)
+        let host = LocalVMLMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let page = CallingPage(host: host, tabID: session.id)
         for method in try schemas.object("fyre.filePicker").strings("forbidden_methods") {
-            #expect(await error(picker, method) == .notFound, "\(method)")
+            guard case .error(let error) = await page.call("fyre.filePicker", method) else {
+                Issue.record("\(method) has worked")
+                continue
+            }
+            #expect(error.name == .notFound, "\(method)")
         }
-        #expect(try await answer(picker, "pick").bool("cancelled"))
+        await engine.shutdown()
 
         let share = FyreShareProvider(share: { _, _, _ in true })
         for scheme in try schemas.object("fyre.share").strings("url_forbidden_schemes") {
@@ -175,13 +206,6 @@ extension FyreTCKTests {
     }
 }
 
-private struct FilePickerDouble: FyreFilePickerCapability {
-    let capabilityID = FyreCapabilityID.filePicker
-    let file: URL?
-    var onPick: @Sendable () -> Void = {}
-    func pickFiles(accept: [String], multiple: Bool) async -> [URL] { onPick(); return [file].compactMap(\.self) }
-}
-
 private struct NotificationCenterDouble: FyreNotificationCenterClient {
     var onRequest: @Sendable () -> Void = {}
     func permission() async -> FyreNotificationPermission { .granted }
@@ -189,22 +213,44 @@ private struct NotificationCenterDouble: FyreNotificationCenterClient {
     func scheduleNotification(identifier: String, title: String, body: String) async throws -> Bool { onRequest(); return true }
 }
 
-/// The native functions and capabilities of the app in the kit. They do what a case says, and note that they have run.
+/// The native functions and capabilities of the app in the kit, and its user. They do what a case says, and note that
+/// they have run.
 private final class NativeCode: Sendable {
     private let run = Mutex(false)
     private let returnedJSON: Data?
     private let returnedBytes: Data?
     private let refuses: Bool
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-tck-\(UUID())")
+    /// The file that the page already has.
+    let fileOfPage: URL?
 
     var hasRun: Bool { run.withLock { $0 } }
 
-    init(_ fixture: Fixture?) {
+    init(_ fixture: Fixture?) throws {
         returnedJSON = (fixture?.fields["returns"]).flatMap {
             try? JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed)
         }
         returnedBytes = try? fixture?.bytes("returns_bytes")
         refuses = fixture?.has("refuses") == true
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        fileOfPage = fixture?.has("does_not_know_the_file") == true ? nil : folder.appending(path: "draft.pdf")
+        if let returnedBytes, let fileOfPage { try returnedBytes.write(to: fileOfPage) }
     }
+
+    /// What the user does in a dialog.
+    func answerOfUser() -> FyreFilePickerRequest.Answer {
+        note()
+        if (try? returned.bool("saved")) == false { return .cancelled }
+        let files = (try? returned.objects("files")) ?? []
+        return .files(files.compactMap { file in
+            guard let name = try? file.string("name"), let size = try? file.int("size") else { return nil }
+            let address = folder.appending(path: name)
+            try? Data(count: size).write(to: address)
+            return address
+        })
+    }
+
+    func removeFiles() { try? FileManager.default.removeItem(at: folder) }
 
     private var returned: Fixture {
         let object = returnedJSON.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -239,7 +285,6 @@ private final class NativeCode: Sendable {
             read: { [self] in note(); return try? returned.optional("text") },
             write: { [self] _ in note(); return true }
         ))
-        registry.registerCapability(FilePickerDouble(file: URL(filePath: "/a.png"), onPick: { [self] in note() }))
         registry.registerCapability(FyreShareProvider(share: { [self] _, _, _ in note(); return true }))
         registry.registerCapability(FyreHapticsProvider(perform: { [self] _ in note() }))
         registry.registerCapability(FyreNotificationProvider(client: NotificationCenterDouble(onRequest: { [self] in note() })))

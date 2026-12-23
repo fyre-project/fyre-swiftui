@@ -5,6 +5,7 @@ import Foundation
 public enum FyreCapabilityID {
     public static let clipboard = "fyre.clipboard"
     public static let filePicker = "fyre.filePicker"
+    public static let files = "fyre.files"
     public static let share = "fyre.share"
     public static let haptics = "fyre.haptics"
     public static let geolocation = "fyre.geolocation"
@@ -30,12 +31,6 @@ public extension FyreCapabilityProvider {
 public protocol FyreClipboardCapability: FyreCapabilityProvider {
     func readString() async throws -> String?
     func writeString(_ value: String) async throws -> Bool
-}
-
-/// Native file picker capability.
-public protocol FyreFilePickerCapability: FyreCapabilityProvider {
-    /// Returns no files if the user has changed their mind.
-    func pickFiles(accept: [String], multiple: Bool) async throws -> [URL]
 }
 
 /// System share sheet capability.
@@ -238,6 +233,8 @@ public struct FyreDevToolsInfo: Sendable, Equatable {
 /// Receives asynchronous render, navigation, dialog, console, and font-face events from a ``FyreEngineHost``.
 public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidEmitCommit(_ commit: RenderCommit)
+    /// The next commit of this tab could not be read. The tab needs a full copy of its page.
+    func hostDidFailToReadCommit(tabID: FyreTabID)
     func hostDidEmitNavigation(_ event: FyreNavigationEvent)
     func hostDidRequestDialog(_ request: FyreDialogRequest)
     /// `tabID` is `0` if no page has caused the message.
@@ -255,6 +252,8 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
 }
 
 public extension FyreHostDelegate {
+    func hostDidFailToReadCommit(tabID: FyreTabID) {}
+
     func hostDidDeclareFontFace(_ payload: FyreFontFacePayload) {}
 
     func hostDidRequestOpenURL(_ request: FyreOpenURLRequest) {}

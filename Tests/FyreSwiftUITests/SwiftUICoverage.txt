@@ -150,8 +150,8 @@ edgesIgnoringSafeArea                         ios macos tvos watchos visionos   
 environment                                   ios macos tvos watchos visionos
 environmentObject                             ios macos tvos watchos visionos                 | takes code
 equatable                                     ios macos tvos watchos visionos
-exportableToServices                          macos                                           | not done yet (#73)
-exportsItemProviders                          macos                                           | not done yet (#73)
+exportableToServices                          macos                                           | not done yet (#165)
+exportsItemProviders                          macos                                           | not done yet (#165)
 fileDialogBrowserOptions                      ios macos visionos
 fileDialogConfirmationLabel                   ios macos visionos
 fileDialogCustomizationID                     ios macos visionos
@@ -159,7 +159,7 @@ fileDialogDefaultDirectory                    ios macos visionos
 fileDialogImportsUnresolvedAliases            ios macos visionos
 fileDialogMessage                             ios macos visionos
 fileDialogURLEnabled                          ios macos visionos
-fileExporter                                  ios macos visionos                              | not done yet (#73)
+fileExporter                                  ios macos visionos
 fileExporterFilenameLabel                     ios macos visionos
 fileImporter                                  ios macos visionos
 fileMover                                     ios macos visionos
@@ -217,7 +217,7 @@ ignoresSafeArea                               ios macos tvos watchos visionos
 imageScale                                    ios macos tvos watchos visionos
 immersiveEnvironmentPicker                    visionos
 importableFromServices                        macos
-importsItemProviders                          macos                                           | not done yet (#73)
+importsItemProviders                          macos                                           | not done yet (#165)
 indexViewStyle                                ios tvos watchos visionos
 inspector                                     ios macos
 inspectorColumnWidth                          ios macos
@@ -227,7 +227,7 @@ interpolation                                 ios macos tvos watchos visionos
 intersection                                  ios macos tvos watchos visionos
 invalidatableContent                          ios macos tvos watchos visionos
 italic                                        ios macos tvos watchos visionos
-itemProvider                                  ios macos tvos watchos visionos                 | not done yet (#73)
+itemProvider                                  ios macos tvos watchos visionos                 | not done yet (#165)
 kerning                                       ios macos tvos watchos visionos
 keyboardShortcut                              ios macos visionos
 keyboardType                                  ios tvos visionos
@@ -302,12 +302,12 @@ onChange                                      ios macos tvos watchos visionos
 onCommand                                     macos
 onContinueUserActivity                        ios macos tvos watchos visionos                 | takes code: the app handles its links (#8)
 onContinuousHover                             ios macos tvos visionos
-onCopyCommand                                 macos                                           | not done yet (#73)
-onCutCommand                                  macos                                           | not done yet (#73)
+onCopyCommand                                 macos                                           | not done yet (#165)
+onCutCommand                                  macos                                           | not done yet (#165)
 onDelete                                      ios macos tvos watchos visionos
 onDeleteCommand                               macos
 onDisappear                                   ios macos tvos watchos visionos
-onDrag                                        ios macos visionos                              | not done yet (#73)
+onDrag                                        ios macos visionos                              | not done yet (#165)
 onDragSessionUpdated                          ios:27 macos:26 visionos:27
 onDrop                                        ios macos visionos
 onDropSessionUpdated                          ios:27 macos:26 visionos:27
@@ -325,7 +325,7 @@ onModifierKeysChanged                         macos
 onMove                                        ios macos tvos watchos visionos
 onMoveCommand                                 macos tvos
 onOpenURL                                     ios macos tvos watchos visionos                 | takes code: the app handles its links (#8)
-onPasteCommand                                macos                                           | not done yet (#73)
+onPasteCommand                                macos                                           | not done yet (#165)
 onPencilDoubleTap                             ios macos visionos:26.2
 onPencilSqueeze                               ios macos visionos:26.2
 onPlayPauseCommand                            tvos

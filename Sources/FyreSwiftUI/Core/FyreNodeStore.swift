@@ -1,26 +1,30 @@
 import Foundation
 import Observation
-import os
 import FyreBridge
+
+extension RenderCommit {
+    /// The root of the page, if this is a full copy of it. A full copy needs no commit before it.
+    var rootID: FyreNodeID? {
+        if case .resetDocument(let document) = ops.first { document.root.id } else { nil }
+    }
+
+    var isFullCopy: Bool { rootID != nil }
+}
 
 /// Owns the authoritative, reactive ``FyreNode`` tree for a single tab session
 /// and applies atomic ``RenderCommit`` batches from the engine.
 @Observable
 @MainActor
 public final class FyreNodeStore {
-    private static let logger = Logger(subsystem: "FyreSwiftUI", category: "NodeStore")
-
     /// Result of applying a ``RenderCommit`` batch.
     public enum ApplyResult: Sendable, Equatable {
         /// All operations in the commit were validated and applied atomically.
         case applied
-        /// Commit repeated the exact `lastSequence` and was ignored idempotently without mutation.
+        /// A commit with this number, or a newer one, has already been applied. Nothing changes.
         case ignoredDuplicate
-        /// Commit sequence was zero, non-contiguous, or a stale `.resetDocument` replay.
+        /// The number is zero, or at least one commit before this one is missing. Nothing changes.
         case sequenceGap(expected: UInt64, received: UInt64)
-        /// One or more operations in the commit violated tree invariants (duplicate node ID,
-        /// live-tree ID collision, or ancestor cycle); the entire batch was rolled back with
-        /// zero live mutation.
+        /// An operation names something that does not exist, or adds a node that is there already. Nothing changes.
         case invalidBatch(reason: String)
     }
 
@@ -96,77 +100,37 @@ public final class FyreNodeStore {
         seq == UInt64.max ? 1 : seq &+ 1
     }
 
-    /// Returns whether `received` is a valid, strictly newer sequence than `last` on the
-    /// non-zero modular ring `1...UInt64.max` (rejecting `0`).
-    static func isFreshResetSequence(_ received: UInt64, after last: UInt64) -> Bool {
-        guard received != 0 else { return false }
-        guard last != 0 else { return true }
-        guard received != last else { return false }
-        let forwardDistance: UInt64
-        if received > last {
-            forwardDistance = received - last
-        } else {
-            forwardDistance = (UInt64.max - last) &+ received
-        }
-        return forwardDistance < (UInt64.max / 2)
+    /// Whether `sequence` comes after the last applied number.
+    static func isNewer(_ sequence: UInt64, than last: UInt64) -> Bool {
+        sequence > last || (sequence == 1 && last == UInt64.max)
     }
 
     /// Applies all operations in `commit` atomically on the main actor.
     ///
     /// - Rejects reserved `sequence == 0` with `.sequenceGap` and zero mutation.
-    /// - Ignores duplicate `sequence == lastSequence` idempotently with `.ignoredDuplicate`.
-    /// - Enforces monotonic non-zero sequence continuity (`commit.sequence == nextSequence(after: lastSequence)`,
-    ///   wrapping `UInt64.max -> 1`), unless the first operation in `commit.ops` is `.resetDocument`
-    ///   with a wrap-aware newer non-zero sequence.
-    /// - Stages and validates every operation in `commit.ops` BEFORE mutating any live node:
-    ///   intra-subtree duplicate IDs, live-tree ID collisions, and ancestor cycles abort the
-    ///   entire commit atomically with `.invalidBatch` and zero state mutation.
+    /// - Ignores a number that has already been applied, with `.ignoredDuplicate`.
+    /// - Takes a full copy of the page with any newer number. Every other commit needs the next one,
+    ///   `nextSequence(after: lastSequence)`.
+    /// - Checks every operation before it applies the first one. If one of them is not possible, the result is
+    ///   `.invalidBatch`, and nothing changes.
     @discardableResult
     public func apply(_ commit: RenderCommit) -> ApplyResult {
         let signpost = FyreSignposts.beginInterval("ApplyCommit")
         defer { FyreSignposts.endInterval("ApplyCommit", signpost) }
 
-        let startsWithReset: Bool
-        if case .resetDocument = commit.ops.first {
-            startsWithReset = true
-        } else {
-            startsWithReset = false
-        }
-
         let expectedSequence = Self.nextSequence(after: lastSequence)
         guard commit.sequence != 0 else {
-            Self.logger.warning(
-                "RenderCommit with reserved sequence 0 rejected: expected \(expectedSequence)"
-            )
             return .sequenceGap(expected: expectedSequence, received: 0)
         }
-
-        if lastSequence != 0 && commit.sequence == lastSequence {
-            Self.logger.debug(
-                "Duplicate RenderCommit sequence \(commit.sequence) ignored idempotently"
-            )
+        guard Self.isNewer(commit.sequence, than: lastSequence) else {
             return .ignoredDuplicate
         }
-
-        if startsWithReset {
-            if !Self.isFreshResetSequence(commit.sequence, after: lastSequence) {
-                Self.logger.warning(
-                    "Stale resetDocument RenderCommit rejected: lastSequence \(self.lastSequence), received \(commit.sequence)"
-                )
-                return .sequenceGap(expected: expectedSequence, received: commit.sequence)
-            }
-        } else if commit.sequence != expectedSequence {
-            Self.logger.warning(
-                "RenderCommit sequence gap: expected \(expectedSequence), received \(commit.sequence)"
-            )
+        guard commit.isFullCopy || commit.sequence == expectedSequence else {
             return .sequenceGap(expected: expectedSequence, received: commit.sequence)
         }
 
-        if let validationFailure = validateCommitAtomically(commit) {
-            Self.logger.warning(
-                "RenderCommit sequence \(commit.sequence) rejected atomically: \(validationFailure, privacy: .public)"
-            )
-            return .invalidBatch(reason: validationFailure)
+        if let problem = CommitCheck.problem(with: commit, on: nodesByID) {
+            return .invalidBatch(reason: problem)
         }
 
         var index = 0
@@ -190,141 +154,6 @@ public final class FyreNodeStore {
 
         lastSequence = commit.sequence
         return .applied
-    }
-
-    /// Pre-validates structural invariants across every operation in `commit.ops` before any
-    /// live node is mutated, guaranteeing all-or-nothing batch atomicity.
-    private func validateCommitAtomically(_ commit: RenderCommit) -> String? {
-        var stagedReset = false
-        var stagedAdded: Set<FyreNodeID> = []
-        var stagedRemoved: Set<FyreNodeID> = []
-        var stagedParents: [FyreNodeID: FyreNodeID?] = [:]
-        var stagedChildren: [FyreNodeID: [FyreNodeID]] = [:]
-
-        func exists(_ id: FyreNodeID) -> Bool {
-            if stagedAdded.contains(id) { return true }
-            if stagedReset || stagedRemoved.contains(id) { return false }
-            return nodesByID[id] != nil
-        }
-
-        func parentOf(_ id: FyreNodeID) -> FyreNodeID? {
-            if let entry = stagedParents[id] { return entry }
-            if stagedReset || stagedRemoved.contains(id) { return nil }
-            return nodesByID[id]?.parent?.id
-        }
-
-        func removeStagedSubtree(_ rootID: FyreNodeID) {
-            var stack: [FyreNodeID] = [rootID]
-            while let current = stack.popLast() {
-                if stagedAdded.remove(current) != nil {
-                    stagedParents.removeValue(forKey: current)
-                    if let kids = stagedChildren.removeValue(forKey: current), !kids.isEmpty {
-                        stack.append(contentsOf: kids)
-                    }
-                    stagedRemoved.insert(current)
-                } else if !stagedReset, stagedRemoved.insert(current).inserted, let live = nodesByID[current] {
-                    stagedParents.removeValue(forKey: current)
-                    if !live.rawChildren.isEmpty {
-                        for child in live.rawChildren {
-                            stack.append(child.id)
-                        }
-                    }
-                }
-            }
-        }
-
-        for op in commit.ops {
-            switch op {
-            case .resetDocument(let document):
-                let rootSubtree = document.root
-                var incomingIDs: Set<FyreNodeID> = []
-                var parents: [FyreNodeID: FyreNodeID?] = [rootSubtree.id: nil]
-                var childrenMap: [FyreNodeID: [FyreNodeID]] = [:]
-                var stack: [FyreSubtreeNode] = [rootSubtree]
-                while let current = stack.popLast() {
-                    guard incomingIDs.insert(current.id).inserted else {
-                        return "duplicate node ID \(current.id) inside resetDocument"
-                    }
-                    let kids = current.children
-                    if !kids.isEmpty {
-                        var childIDs: [FyreNodeID] = []
-                        childIDs.reserveCapacity(kids.count)
-                        for child in kids {
-                            childIDs.append(child.id)
-                            parents[child.id] = current.id
-                            stack.append(child)
-                        }
-                        childrenMap[current.id] = childIDs
-                    }
-                }
-                stagedReset = true
-                stagedRemoved.removeAll(keepingCapacity: true)
-                stagedAdded = incomingIDs
-                stagedParents = parents
-                stagedChildren = childrenMap
-
-            case .insertSubtree(let parentID, _, let subtree):
-                guard exists(parentID) else {
-                    continue
-                }
-                var subtreeIDs: Set<FyreNodeID> = []
-                var newParents: [FyreNodeID: FyreNodeID?] = [subtree.id: parentID]
-                var newChildren: [FyreNodeID: [FyreNodeID]] = [:]
-                var stack: [FyreSubtreeNode] = [subtree]
-                while let current = stack.popLast() {
-                    guard subtreeIDs.insert(current.id).inserted else {
-                        return "duplicate node ID \(current.id) inside insertSubtree"
-                    }
-                    if exists(current.id) {
-                        return "node ID \(current.id) collides with an existing live node"
-                    }
-                    let kids = current.children
-                    if !kids.isEmpty {
-                        var childIDs: [FyreNodeID] = []
-                        childIDs.reserveCapacity(kids.count)
-                        for child in kids {
-                            childIDs.append(child.id)
-                            newParents[child.id] = current.id
-                            stack.append(child)
-                        }
-                        newChildren[current.id] = childIDs
-                    }
-                }
-                var ancestor: FyreNodeID? = parentID
-                var visitedAncestors = 0
-                while let currentAncestor = ancestor {
-                    if subtreeIDs.contains(currentAncestor) {
-                        return "insertSubtree introduces an ancestor cycle on node \(currentAncestor)"
-                    }
-                    visitedAncestors += 1
-                    if visitedAncestors > 100_000 {
-                        return "ancestor cycle detected while validating insertSubtree"
-                    }
-                    ancestor = parentOf(currentAncestor)
-                }
-                for id in subtreeIDs {
-                    stagedRemoved.remove(id)
-                    stagedAdded.insert(id)
-                }
-                for (id, p) in newParents {
-                    stagedParents[id] = p
-                }
-                for (id, kids) in newChildren {
-                    stagedChildren[id] = kids
-                }
-                stagedChildren[parentID, default: []].append(subtree.id)
-
-            case .removeNode(let nodeID):
-                if exists(nodeID) {
-                    removeStagedSubtree(nodeID)
-                }
-
-            default:
-                break
-            }
-        }
-
-        return nil
     }
 
     /// Clears all nodes, focus state, sequence tracking, and associated geometry.
@@ -390,39 +219,16 @@ public final class FyreNodeStore {
 
     // MARK: - Individual Operation Application
 
-    private enum InsertPosition {
-        case prepend
-        case afterSibling(FyreNodeID)
-        case append
-    }
-
     private func applyOp(_ op: RenderOp, styleTable: [String]) {
         switch op {
         case .resetDocument(let document):
-            let rootSubtree = document.root
-            // Validate ID uniqueness inside incoming root before tearing down current live state.
-            var incomingIDs: Set<FyreNodeID> = []
-            var validationStack: [FyreSubtreeNode] = [rootSubtree]
-            while let current = validationStack.popLast() {
-                guard incomingIDs.insert(current.id).inserted else {
-                    Self.logger.warning(
-                        "resetDocument ignored: duplicate node ID \(current.id) inside incoming document rooted at \(rootSubtree.id)"
-                    )
-                    return
-                }
-                let children = current.children
-                if !children.isEmpty {
-                    validationStack.append(contentsOf: children)
-                }
-            }
-
             let previous = nodesByID
             nodesByID.removeAll(keepingCapacity: true)
             if !navigationStackNodes.isEmpty {
                 navigationStackNodes.removeAll(keepingCapacity: true)
             }
 
-            let newRoot = makeTree(from: rootSubtree, keeping: previous)
+            let newRoot = makeTree(from: document.root, keeping: previous)
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
             registerSubtree(newRoot, serverSyncRevision: resetSyncRev)
             if root !== newRoot {
@@ -441,48 +247,15 @@ public final class FyreNodeStore {
             shrinkIfNeeded()
 
         case .insertSubtree(let parentID, let previousSiblingID, let subtree):
-            guard let parent = nodesByID[parentID] else {
-                Self.logger.warning("insertSubtree ignored: missing parent \(parentID)")
-                return
-            }
-
-            let insertPosition: InsertPosition
-            if let previousSiblingID {
-                let rawKids = parent.rawChildren
-                if let last = rawKids.last, last.id == previousSiblingID {
-                    insertPosition = .append
-                } else if rawKids.contains(where: { $0.id == previousSiblingID }) {
-                    insertPosition = .afterSibling(previousSiblingID)
-                } else {
-                    Self.logger.warning(
-                        "insertSubtree: previousSiblingID \(previousSiblingID) not found under parent \(parentID); appending"
-                    )
-                    insertPosition = .append
-                }
-            } else {
-                // `previousSiblingID == nil` inserts at index 0 (prepend).
-                insertPosition = .prepend
-            }
+            guard let parent = nodesByID[parentID] else { return }
 
             let hadNavigationStacks = !navigationStackNodes.isEmpty
             let previousStackCount = navigationStackNodes.count
             let newNode = FyreNode(subtree: subtree, parent: parent)
             registerSubtree(newNode, serverSyncRevision: nil)
 
-            switch insertPosition {
-            case .prepend:
-                parent.children.insert(newNode, at: 0)
-            case .afterSibling(let anchorID):
-                if parent.rawChildren.last?.id == anchorID {
-                    parent.children.append(newNode)
-                } else if let siblingIndex = parent.rawChildren.lastIndex(where: { $0.id == anchorID }) {
-                    parent.children.insert(newNode, at: siblingIndex + 1)
-                } else {
-                    parent.children.append(newNode)
-                }
-            case .append:
-                parent.children.append(newNode)
-            }
+            let previousIndex = previousSiblingID.flatMap { id in parent.rawChildren.lastIndex { $0.id == id } }
+            parent.children.insert(newNode, at: previousIndex.map { $0 + 1 } ?? 0)
             newNode.parent = parent
             paintOrderDirty = true
 
@@ -492,61 +265,34 @@ public final class FyreNodeStore {
             }
 
         case .removeNode(let nodeID):
-            guard let node = nodesByID[nodeID] else {
-                return
+            if let node = nodesByID[nodeID] {
+                detachAndEvictSubtree(node)
             }
-            detachAndEvictSubtree(node)
 
         case .setAttribute(let nodeID, let name, let value):
-            guard let node = nodesByID[nodeID] else {
-                Self.logger.debug("setAttribute ignored: missing node \(nodeID)")
-                return
-            }
-            _ = node.setAttribute(name, value: value)
+            _ = nodesByID[nodeID]?.setAttribute(name, value: value)
 
         case .removeAttribute(let nodeID, let name):
-            guard let node = nodesByID[nodeID] else {
-                Self.logger.debug("removeAttribute ignored: missing node \(nodeID)")
-                return
-            }
-            _ = node.removeAttribute(name)
+            _ = nodesByID[nodeID]?.removeAttribute(name)
 
         case .setText(let nodeID, let value):
-            guard let node = nodesByID[nodeID] else {
-                Self.logger.debug("setText ignored: missing node \(nodeID)")
-                return
-            }
-            if node.textValue != value {
+            if let node = nodesByID[nodeID], node.textValue != value {
                 node.textValue = value
             }
 
         case .setControlState(let nodeID, let state, let acknowledgedEditRevision):
-            guard let node = nodesByID[nodeID] else {
-                Self.logger.debug("setControlState ignored: missing node \(nodeID)")
-                return
+            if let node = nodesByID[nodeID] {
+                setControlState(state, acknowledging: acknowledgedEditRevision, for: node)
             }
-            setControlState(state, acknowledging: acknowledgedEditRevision, for: node)
 
         case .setFocus(let nodeID):
-            if let targetID = nodeID {
-                guard let node = nodesByID[targetID] else {
-                    Self.logger.debug("setFocus ignored: missing node \(targetID)")
-                    return
-                }
-                if focusedNodeID != targetID {
-                    focusedNodeID = targetID
-                    node.hasHadFocus = true
-                }
-            } else if focusedNodeID != nil {
-                focusedNodeID = nil
+            if focusedNodeID != nodeID {
+                focusedNodeID = nodeID
+                nodeID.flatMap { nodesByID[$0] }?.hasHadFocus = true
             }
 
         case .setInteractionStates(let nodeID, let states):
-            guard let node = nodesByID[nodeID] else {
-                Self.logger.debug("setInteractionStates ignored: missing node \(nodeID)")
-                return
-            }
-            if node.interactionStates != states {
+            if let node = nodesByID[nodeID], node.interactionStates != states {
                 node.interactionStates = states
             }
 
@@ -555,31 +301,13 @@ public final class FyreNodeStore {
             break
 
         case .setResolvedStyles(let nodeID, let statements):
-            guard let node = nodesByID[nodeID] else {
-                Self.logger.debug("setResolvedStyles ignored: missing node \(nodeID)")
-                return
-            }
-            if node.resolvedStyleStatements != statements {
+            if let node = nodesByID[nodeID], node.resolvedStyleStatements != statements {
                 node.resolvedStyleStatements = statements
             }
 
         case .setInternedStyles(let nodeID, let indices):
-            guard let node = nodesByID[nodeID] else {
-                Self.logger.debug("setInternedStyles ignored: missing node \(nodeID)")
-                return
-            }
-            var resolved: [String] = []
-            resolved.reserveCapacity(indices.count)
-            for idx in indices {
-                if idx >= 0 && idx < styleTable.count {
-                    resolved.append(styleTable[idx])
-                } else {
-                    Self.logger.warning(
-                        "setInternedStyles on node \(nodeID): out-of-bounds styleTable index \(idx) (table size \(styleTable.count)) — skipped"
-                    )
-                }
-            }
-            if node.resolvedStyleStatements != resolved {
+            let resolved = indices.map { styleTable[$0] }
+            if let node = nodesByID[nodeID], node.resolvedStyleStatements != resolved {
                 node.resolvedStyleStatements = resolved
             }
         }
