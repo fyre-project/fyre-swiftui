@@ -89,6 +89,67 @@ struct DialectManifestBridgeIntegrationTests {
         await engine.shutdown()
     }
 
+    /// The test above only knows the arguments that somebody has listed.
+    @Test("Every modifier that reads an attribute by itself lists exactly the arguments that it reads")
+    @MainActor
+    func sourcesListTheirReferences() throws {
+        let modifiers = URL(filePath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Sources/FyreSwiftUI/Modifiers")
+        let argument = /syntax\.(?:argument\(named: "(\w+)"\)|unlabeledArgument\(at: (\d+)\))/
+        let variable = /let (\w+) = syntax\.(?:argument\(named: "(\w+)"\)|unlabeledArgument\(at: (\d+)\))/
+        let read = /NodeAttributeReference<.+?>\(syntax: (\$0|\w+)\.expression\)|case \.attr\(.+\) = (\w+)\.expression/
+        let list = /static var attributeReferences: \[String\] \{ \[(.+)\] \}/
+        var count = 0
+        for file in try FileManager.default.contentsOfDirectory(at: modifiers, includingPropertiesForKeys: nil)
+        where file.lastPathComponent.hasSuffix("Modifier.swift") && file.lastPathComponent != "RuntimeViewModifier.swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            let names = source.matches(of: variable).map { (String($0.1), String($0.2 ?? $0.3 ?? "")) }
+            let labels = Dictionary(names) { first, _ in first }
+            let arguments = try source.matches(of: read).map { match in
+                let name = String(match.1 ?? match.2 ?? "")
+                // A closure reads the argument that it was called on.
+                let last = source[..<match.range.lowerBound].matches(of: argument).last
+                let label = name == "$0" ? last.map { String($0.1 ?? $0.2 ?? "") } : labels[name]
+                return try #require(label, "\(file.lastPathComponent): \(match.0)")
+            }
+            let listed = source.firstMatch(of: list)?.1.matches(of: /\w+/).map { String($0.0) } ?? []
+            #expect(Set(arguments) == Set(listed), "\(file.lastPathComponent)")
+            count += listed.isEmpty ? 0 : 1
+        }
+        #expect(count >= 26)
+    }
+
+    @Test("A modifier of the app can read an attribute by itself, too", arguments: [false, true])
+    @MainActor
+    func appModifierTakesAName(isInStylesheet: Bool) async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerViewModifier(AppModifier.self)
+        #expect(registry.makeDialectManifest().attributeReferences.contains("appModifier.isOn"))
+        let host = LocalVMLMockHost()
+        let style = "appModifier(isOn: attr(on, false), size: attr(size))"
+        let page = isInStylesheet
+            ? #"<vml><head><style type="text/swiftui+vss">Text { \#(style); }</style></head><body><Text on="1" size="5"/></body></vml>"#
+            : #"<vml><body><Text on="1" size="5" style="\#(style)"/></body></vml>"#
+        host.registerRoute("/", vml: page)
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.store.root != nil })
+        var node = try #require(session.store.root)
+        while node.tagName != "Text", let next = node.children.last { node = next }
+        #expect(node.resolvedStyleStatements == ["appModifier(isOn: attr(on, false), size: 5)"])
+        await engine.shutdown()
+    }
+
+    private struct AppModifier: RuntimeViewModifier {
+        nonisolated static var baseName: String { "appModifier" }
+        nonisolated static var attributeReferences: [String] { ["isOn"] }
+
+        nonisolated init(syntax: ModifierCall) throws {}
+
+        func body(content: Content) -> some View { content }
+    }
+
     // MARK: - Registry Descriptor & DialectManifest Completeness
 
     @Test("FyreElementRegistry.standard().makeDialectManifest() captures all built-in elements, rich descriptors, modifiers, functions, and capabilities")

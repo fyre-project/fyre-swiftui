@@ -26,7 +26,7 @@ public enum SymbolEffectModifier: @unchecked Sendable {
     /// Indefinite effect controlled by a static Bool literal (`isActive: true` / `isActive: false`)
     case effectOptionsStaticActive(AnySymbolEffect, options: SymbolEffectOptions, isActive: Bool)
     /// Discrete effect triggered by value attribute changes
-    case effectOptionsValue(AnySymbolEffect, options: SymbolEffectOptions, valueAttribute: String)
+    case effectOptionsValue(AnySymbolEffect, options: SymbolEffectOptions, value: NodeAttributeReference<String>)
     /// Simple indefinite effect (always active)
     case effectOptions(AnySymbolEffect, options: SymbolEffectOptions)
 }
@@ -88,10 +88,10 @@ extension SymbolEffectModifier: RuntimeViewModifier {
             // Check for value: attribute trigger
             if let valueArg {
                 if let ref = NodeAttributeReference<String>(syntax: valueArg.expression) {
-                    self = .effectOptionsValue(effect, options: options, valueAttribute: ref.attributeName)
+                    self = .effectOptionsValue(effect, options: options, value: ref)
                     return
                 } else if let attributeName = valueArg.expression.identifierName {
-                    self = .effectOptionsValue(effect, options: options, valueAttribute: attributeName)
+                    self = .effectOptionsValue(effect, options: options, value: NodeAttributeReference(attributeName: attributeName))
                     return
                 } else {
                     throw ModifierParseError.invalidArgumentValue(
@@ -119,8 +119,8 @@ extension SymbolEffectModifier: RuntimeViewModifier {
             SymbolEffectIsActiveBody(effect: effect, options: options, isActive: isActive, content: _content)
         case .effectOptionsStaticActive(let effect, let options, let isActive):
             SymbolEffectActiveBody(effect: effect, options: options, isActive: isActive, content: _content)
-        case .effectOptionsValue(let effect, let options, let valueAttribute):
-            SymbolEffectValueBody(effect: effect, options: options, attributeName: valueAttribute, content: _content)
+        case .effectOptionsValue(let effect, let options, let value):
+            SymbolEffectValueBody(effect: effect, options: options, value: value, content: _content)
         case .effectOptions(let effect, let options):
             SymbolEffectActiveBody(effect: effect, options: options, isActive: true, content: _content)
         }
@@ -172,7 +172,7 @@ private struct SymbolEffectActiveBody<Content: View>: View {
 private struct SymbolEffectValueBody<Content: View>: View {
     let effect: AnySymbolEffect
     let options: SymbolEffectOptions
-    let attributeName: String
+    let value: NodeAttributeReference<String>
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -183,9 +183,8 @@ private struct SymbolEffectValueBody<Content: View>: View {
         let activeNode = node ?? fyreContext.node
         if let activeNode {
             let isStill = reduceMotion && effect.keepsMoving
-            let value = activeNode.attributes[attributeName] ?? ""
             // The effect runs when the value changes, so with Reduce Motion it gets one that never does.
-            effect.applyDiscrete(to: content, options: options, value: isStill ? "" : value)
+            effect.applyDiscrete(to: content, options: options, value: isStill ? "" : value.text(on: activeNode) ?? "")
         } else {
             content
         }
