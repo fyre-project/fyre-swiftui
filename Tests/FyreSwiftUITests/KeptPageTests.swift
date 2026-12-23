@@ -378,12 +378,12 @@ struct KeptPageTests {
         try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 1)
         #expect(await waitUntil { tab.isTopOfStack("detail") })
         let detail = try #require(tab.node { $0.tagName == "Text" })
-        #expect(tab.session.navigation.pageURL(of: node) == url)
-        #expect(tab.session.navigation.pageURL(of: detail)?.path == "/detail")
+        #expect(tab.session.pageURL(of: node) == url)
+        #expect(tab.session.pageURL(of: detail)?.path == "/detail")
         // The page that slides away keeps its address, too.
         tab.session.navigation.path = []
-        #expect(tab.session.navigation.pageURL(of: node) == url)
-        #expect(tab.session.navigation.pageURL(of: detail)?.path == "/detail")
+        #expect(tab.session.pageURL(of: node) == url)
+        #expect(tab.session.pageURL(of: detail)?.path == "/detail")
         await tab.close()
     }
 

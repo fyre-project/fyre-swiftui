@@ -211,6 +211,15 @@ struct SearchTests {
         await page.close()
     }
 
+    @Test("The page hears the keys in its search field", arguments: SearchModifiers.allCases)
+    func hearsKeys(modifier: SearchModifiers) async throws {
+        let page = try await SearchPage(modifier)
+        page.window.send(.keyDown, typing: "a")
+        #expect(await page.sentTexts() == ["a"])
+        #expect(page.pressedKeys == ["a"])
+        await page.close()
+    }
+
     @Test("A page can still listen for the focus of its search field")
     func leavesFocusToThePage() async throws {
         let page = try await SearchPage(.searchable, style: "searchFocused(attr(focused))")
@@ -244,7 +253,7 @@ private final class SearchPage {
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
-    private let window: HostedWindow<AnyView>
+    let window: HostedWindow<AnyView>
     private var changes = 0
 
     init(_ modifier: SearchModifiers, style: String? = nil) async throws {
@@ -342,6 +351,11 @@ private final class SearchPage {
             host.emitOps(tabID: session.id, ops: [.setText(nodeID: Self.textID + 1, text: text)])
             #expect(await waitUntil { self.session.geometry.renderedText(for: Self.textID) == text })
         }
+    }
+
+    /// The keys that the page has heard going down.
+    var pressedKeys: [String] {
+        host.recordedInputs.compactMap { if case .key(_, let key, _, true, _) = $0.event { key } else { nil } }
     }
 
     var selection: NSRange? { editor?.selectedRange() }

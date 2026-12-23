@@ -292,6 +292,10 @@ extension ShowcaseFixtures {
                 <Text template="label">Accent Color</Text>
                 <Text id="sync-colorpicker" template="content" style="font(.callout).monospaced().foregroundStyle(.secondary)">\(formsInitialColorHex)</Text>
             </LabeledContent>
+            <LabeledContent>
+                <Text template="label">Last Key</Text>
+                <Text id="sync-key" template="content" style="font(.callout).monospaced().foregroundStyle(.secondary)">none</Text>
+            </LabeledContent>
         </Section>
 
         <Section>

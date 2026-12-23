@@ -8,9 +8,13 @@ final class FyreModelLoader {
     /// The scan of one object in full detail has about 100 MB, as Apple says about Object Capture.
     nonisolated static let maxBytes = 200 * 1024 * 1024
 
+    private struct Shown {
+        weak var model: FyreModel?
+    }
+
     private let fetcher: any FyreImageResourceFetcher
-    /// Elements that show the same model share it.
-    private let models = NSMapTable<NSURL, FyreModel>.strongToWeakObjects()
+    /// Elements that show the same model on pages of the same origin share it.
+    private var models: [FyreDownload: Shown] = [:]
 
     init(fetcher: any FyreImageResourceFetcher = FyreDefaultImageFetcher(configuration: .fyreModelDownloads)) {
         self.fetcher = fetcher
@@ -18,9 +22,11 @@ final class FyreModelLoader {
 
     /// Starts to load a model. `page` is the address of the page that shows it.
     func model(at url: URL, for page: URL?) -> FyreModel {
-        if let model = models.object(forKey: url as NSURL) { return model }
+        let download = FyreDownload(url, for: page)
+        if let model = models[download]?.model { return model }
+        models = models.filter { $0.value.model != nil }
         let model = FyreModel(url: url, page: page, fetcher: fetcher)
-        models.setObject(model, forKey: url as NSURL)
+        models[download] = Shown(model: model)
         return model
     }
 }

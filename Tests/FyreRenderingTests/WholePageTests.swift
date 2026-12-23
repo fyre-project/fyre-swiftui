@@ -65,7 +65,7 @@ struct WholePageTests {
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 600))
         defer { window.close() }
         #expect(await settledDrawing { window.hasAppeared ? window.draw() : nil } != nil)
-        #expect(await waitUntil { engine.fontRegistry.isRegistered(familyName: "BrandSans") })
+        #expect(await waitUntil { engine.fontRegistry.isRegistered(familyName: "BrandSans", on: Self.address) })
         #expect(fonts.addresses == ["https://fyre.local/fonts/BrandSans-Bold.ttf"])
         await Task { @MainActor in }.value
 
@@ -80,6 +80,37 @@ struct WholePageTests {
         let warnings = events.filter { $0.severity != .info && !$0.message.contains(missing) }
         #expect(warnings.isEmpty, "\(warnings.map(\.compactDescription))")
         await engine.shutdown()
+    }
+
+    @Test("`bold()` on a stack takes the bold file of a font that the page has loaded")
+    func boldFile() async throws {
+        func address(_ file: Data) -> String { "data:font/ttf;base64,\(file.base64EncodedString())" }
+        let regular = BoxFont.file(width: 1000)
+        let bold = BoxFont.file(isBold: true)
+        // SwiftUI finds them by the names in the files.
+        let registry = FyreFontRegistry()
+        try registry.registerFont(data: regular)
+        try registry.registerFont(data: bold)
+        defer { registry.unregisterAll() }
+        try await expectMatch("""
+        <vml>
+            <head>
+                <FontFace family="Brand" src="\(address(regular))"/>
+                <FontFace family="Brand" weight="bold" src="\(address(bold))"/>
+            </head>
+            <body><VStack>
+                <HStack style="bold()"><Text style='font(.custom("Brand", size: 40)).background(.blue)'>A</Text></HStack>
+                <VStack style='font(.custom("Brand", size: 40))'><Text style="bold().background(.blue)">A</Text></VStack>
+                <Text style='font(.custom("Brand", size: 40)).background(.blue)'>A</Text>
+            </VStack></body>
+        </vml>
+        """) {
+            VStack {
+                HStack { Text("A").font(.custom("Qeorgia", size: 40)).background(.blue) }.bold()
+                VStack { Text("A").bold().background(.blue) }.font(.custom("Qeorgia", size: 40))
+                Text("A").font(.custom("Qeorgia", size: 40)).background(.blue)
+            }
+        }
     }
 
     /// The content of `<style>` and `<script>` is raw text, so nothing in it needs escaping.
@@ -107,10 +138,12 @@ struct WholePageTests {
             fontRegistry: FyreFontRegistry(fetcher: fonts, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)),
             lifecycleTemplateStore: FyreLifecycleTemplateStore(cacheDirectory: nil)
         )
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/login"))
+        let session = try await engine.openTab(url: Self.address)
         #expect(await waitUntil { session.hasRenderedBody })
         return (engine, session, fonts)
     }
+
+    private static let address = URL(string: "https://fyre.local/login")
 
     /// The example in section 16.1, word for word.
     private static let page = #"""

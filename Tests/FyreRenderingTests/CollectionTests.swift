@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+import FyreSwiftUI
 #if canImport(FyreTestSupport)
 import FyreTestSupport
 #endif
@@ -169,7 +170,99 @@ struct CollectionTests {
         }
     }
 
+    /// A `<List>` builds its rows in another way when it is long.
+    private nonisolated static let rowsBehind = [0, 500]
+
+    private func texts(_ count: Int) -> String {
+        String(repeating: "<Text>Text</Text>", count: count)
+    }
+
+    @Test(arguments: rowsBehind)
+    func rowStylesInSwiftCode(rowsBehind: Int) async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Red") { _ in Text("Red").listRowBackground(Color.red) }
+        registry.registerView("Blue") { _ in BlueRow() }
+        registry.registerView("Inset") { _ in
+            Text("Inset").listRowInsets(EdgeInsets(top: 20, leading: 60, bottom: 5, trailing: 0))
+        }
+        registry.registerView("Plain") { _ in Text("Plain").listRowBackground(nil as Color?) }
+        registry.registerView("Tinted") { _ in Label("Tinted", systemImage: "star").listItemTint(.red) }
+        try await expectMatch("""
+        <List>
+            <Red />
+            <Text>Text</Text>
+            <Red style="listRowBackground(.green)" />
+            <Group style="listRowBackground(.orange)"><Blue /><Inset /><Plain /></Group>
+            <Section><Inset /></Section>
+            <Tinted />
+            \(texts(rowsBehind))
+        </List>
+        """, registry: registry, size: CGSize(width: 320, height: 400)) {
+            List {
+                Text("Red").listRowBackground(Color.red)
+                Text("Text")
+                Text("Red").listRowBackground(Color.red).listRowBackground(Color.green)
+                Group {
+                    BlueRow()
+                    Text("Inset").listRowInsets(EdgeInsets(top: 20, leading: 60, bottom: 5, trailing: 0))
+                    Text("Plain").listRowBackground(nil as Color?)
+                }
+                .listRowBackground(Color.orange)
+                Section {
+                    Text("Inset").listRowInsets(EdgeInsets(top: 20, leading: 60, bottom: 5, trailing: 0))
+                }
+                Label("Tinted", systemImage: "star").listItemTint(.red)
+                ForEach(0..<rowsBehind, id: \.self) { _ in Text("Text") }
+            }
+        }
+    }
+
+    @Test(arguments: rowsBehind)
+    func rowInsetsOfOneEdgeInSwiftCode(rowsBehind: Int) async throws {
+        guard #available(iOS 26, macOS 26, tvOS 26, visionOS 26, *) else { return }
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Leading") { _ in Text("Leading").listRowInsets(.leading, 60) }
+        registry.registerView("Both") { _ in
+            Text("Both").listRowInsets(EdgeInsets(top: 20, leading: 5, bottom: 5, trailing: 0)).listRowInsets(.leading, 60)
+        }
+        try await expectMatch("""
+        <List><Leading /><Both /><Text>Text</Text>\(texts(rowsBehind))</List>
+        """, registry: registry) {
+            List {
+                Text("Leading").listRowInsets(.leading, 60)
+                Text("Both").listRowInsets(EdgeInsets(top: 20, leading: 5, bottom: 5, trailing: 0)).listRowInsets(.leading, 60)
+                Text("Text")
+                ForEach(0..<rowsBehind, id: \.self) { _ in Text("Text") }
+            }
+        }
+    }
+
     #if !os(tvOS)
+    @Test(arguments: rowsBehind)
+    func rowSeparatorsAndBadgesInSwiftCode(rowsBehind: Int) async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Hidden") { _ in Text("Hidden").listRowSeparator(.hidden) }
+        registry.registerView("Tint") { _ in Text("Tint").listRowSeparatorTint(.red) }
+        registry.registerView("Both") { _ in
+            Text("Both").listRowSeparator(.hidden, edges: .bottom).listRowSeparatorTint(.blue, edges: .top)
+        }
+        registry.registerView("Badge") { _ in Text("Badge").badge(4) }
+        try await expectMatch("""
+        <List><Text>0</Text><Hidden /><Text>1</Text><Tint /><Both /><Badge /><Text>2</Text>\(texts(rowsBehind))</List>
+        """, registry: registry) {
+            List {
+                Text("0")
+                Text("Hidden").listRowSeparator(.hidden)
+                Text("1")
+                Text("Tint").listRowSeparatorTint(.red)
+                Text("Both").listRowSeparator(.hidden, edges: .bottom).listRowSeparatorTint(.blue, edges: .top)
+                Text("Badge").badge(4)
+                Text("2")
+                ForEach(0..<rowsBehind, id: \.self) { _ in Text("Text") }
+            }
+        }
+    }
+
     @Test func rowSeparatorsAndBadges() async throws {
         try await expectMatch("""
         <List>
@@ -280,4 +373,16 @@ struct CollectionTests {
         }
     }
     #endif
+}
+
+private struct BlueRow: View {
+    var body: some View {
+        HStack { Text("Blue") }.modifier(BlueBackground())
+    }
+}
+
+private struct BlueBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        content.listRowBackground(Color.blue)
+    }
 }

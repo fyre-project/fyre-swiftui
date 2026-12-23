@@ -1,4 +1,6 @@
+import SwiftUI
 import Testing
+import FyreBridge
 import FyreSwiftUI
 #if canImport(FyreTestSupport)
 import FyreTestSupport
@@ -410,6 +412,38 @@ struct ModifierFormTests {
         expectIssue(style, naming: argument)
         #endif
     }
+
+    @Test("A title that the user can edit")
+    func editableTitle() {
+        expectParses("navigationTitle(editing: attr(title))")
+        expectIssue(#"navigationTitle(editing: "Draft")"#, naming: "editing")
+        expectIssue(#"navigationTitle("Draft", editing: attr(title))"#, naming: "editing")
+    }
+
+    #if os(macOS)
+    @Test("A window shows the title that the user can edit")
+    func editableTitleOfWindow() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        var nextID: FyreNodeID = 1
+        let page = #"<Text title="Draft" style="navigationTitle(editing: attr(title))">Text</Text>"#
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: try LocalVMLParser.parse(page, startingNodeID: &nextID)),
+        ])
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 240))
+        defer { window.close() }
+        window.hosting.sceneBridgingOptions = .title
+        let isShown = await waitUntil { window.window.title == "Draft" }
+        #expect(isShown)
+
+        let text = try #require(session.store.root?.children.first { $0.tagName == "Text" })
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: text.id, name: "title", value: "Final")])
+        let hasChanged = await waitUntil { window.window.title == "Final" }
+        #expect(hasChanged)
+        await engine.shutdown()
+    }
+    #endif
 
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)

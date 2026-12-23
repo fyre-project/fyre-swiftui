@@ -1,0 +1,462 @@
+//
+//  PageKeyboard.swift
+//  FyreSwiftUI
+//
+
+import FyreBridge
+import SwiftUI
+
+/// Goes around the page, and around everything that it opens above itself.
+struct PageKeyboardModifier: ViewModifier {
+    let session: FyreTabSession
+    /// Whether this is the page, and not something above it.
+    var isPage = false
+    /// Whether nobody can use the page now: another one or an offline screen covers it, or the next one is on its way.
+    var isCovered = false
+
+    #if os(iOS) || os(macOS) || os(visionOS)
+    @State private var place = PageKeyboard.Place()
+    @FocusState private var hasFocus: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($hasFocus)
+            .onChange(of: hasFocus) { place.hasFocus = hasFocus }
+            .onChange(of: isCovered, initial: true) { place.isCovered = isCovered }
+            .background { PageAnchor(session: session, place: place, isPage: isPage) }
+    }
+    #else
+    func body(content: Content) -> some View { content }
+    #endif
+}
+
+#if os(iOS) || os(macOS) || os(visionOS)
+/// Tells the page which keys the user presses, and which word the user composes with an input method (IME).
+///
+/// As in a browser, the page hears a key before a control uses it. Here it cannot stop a key.
+@MainActor
+final class PageKeyboard {
+    #if os(macOS)
+    typealias TextInput = NSTextView
+    typealias PlatformResponder = NSResponder
+    typealias PlatformView = NSView
+    typealias PlatformWindow = NSWindow
+    #else
+    typealias TextInput = any UITextInput
+    typealias PlatformResponder = UIResponder
+    typealias PlatformView = UIView
+    typealias PlatformWindow = UIWindow
+    #endif
+
+    /// The page, or something that it has opened above itself, or its search field.
+    final class Place {
+        /// Whether something in it has the focus. SwiftUI does not count the search field, and on iOS nothing in a list.
+        var hasFocus = false
+        /// Whether the user is in the search field.
+        var isSearching = false
+        /// Whether nobody can use it now.
+        var isCovered = false
+    }
+
+    private struct Composition {
+        let nodeID: FyreNodeID
+        let control: ObjectIdentifier
+        /// The text around the word stays the same while the user composes it.
+        let surroundings: Surroundings
+        var word = ""
+    }
+
+    /// How much text is in front of a word or of the cursor, and how much behind it, in UTF-16.
+    fileprivate struct Surroundings {
+        let before: Int
+        let after: Int
+    }
+
+    /// The views behind the page that are in a window.
+    private let anchors = NSHashTable<AnchorView>.weakObjects()
+    private weak var session: FyreTabSession?
+    /// The keys that the page takes for pressed.
+    private var pressedKeys: Set<Int> = []
+    private var composition: Composition?
+    private var observers: [any NSObjectProtocol] = []
+    #if os(macOS)
+    private var monitor: Any?
+    /// Where the cursor was before the user began a word.
+    private var cursor: (control: ObjectIdentifier, surroundings: Surroundings)?
+    #endif
+
+    init(session: FyreTabSession) {
+        self.session = session
+    }
+
+    private func add(_ anchor: AnchorView) {
+        // On an offline, loading or error screen, keys and words stay there.
+        guard let session, !session.isLifecycleScreen else { return }
+        if anchor.isPage { session.window = anchor.window }
+        if observers.isEmpty { listen() }
+        anchors.add(anchor)
+    }
+
+    private func remove(_ anchor: AnchorView) {
+        anchors.remove(anchor)
+        if anchors.allObjects.isEmpty { stopListening() }
+    }
+
+    private func listen() {
+        #if os(macOS)
+        // AppKit asks it before the menus, the shortcuts and the controls, and they all still get the event.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
+            self?.report(event)
+            return event
+        }
+        observe([NSText.didBeginEditingNotification]) { keyboard, control in
+            // The text is still as it was before the first word.
+            if keyboard.composition == nil { keyboard.rememberCursor(in: control) }
+        }
+        observe([NSTextView.didChangeSelectionNotification]) { $0.reportComposition(in: $1) }
+        observe([NSText.didEndEditingNotification]) { keyboard, control in
+            // A text field only finishes the word after this.
+            Task { keyboard.finishComposition(in: control) }
+        }
+        #else
+        observe([UITextField.textDidChangeNotification, UITextView.textDidChangeNotification]) {
+            $0.reportComposition(in: $1)
+        }
+        observe([UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification]) {
+            $0.finishComposition(in: $1)
+        }
+        #endif
+    }
+
+    private func observe(
+        _ names: [Notification.Name], _ report: @escaping @MainActor (PageKeyboard, TextInput) -> Void
+    ) {
+        observers += names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] in
+                let control = $0.object as? TextInput
+                MainActor.assumeIsolated {
+                    if let self, let control { report(self, control) }
+                }
+            }
+        }
+    }
+
+    private func stopListening() {
+        #if os(macOS)
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+        #endif
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        pressedKeys = []
+        composition = nil
+    }
+
+    // MARK: - Keys
+
+    /// `isHeard` says whether the page has the keyboard. It hears that a key goes up if it has heard that it went down,
+    /// so the last letter of a password does not get out when the user already holds the Tab key.
+    private func report(
+        _ keyCode: Int, typing typed: String, isDown: Bool, modifiers: FyreKeyModifiers, isHeard: Bool
+    ) {
+        let wasPressed = pressedKeys.remove(keyCode) != nil
+        guard let session, isDown ? isHeard : wasPressed else { return }
+        if isDown { pressedKeys.insert(keyCode) }
+        let code = KeyNames.code(of: keyCode)
+        session.dispatchKey(
+            session.pendingFocusNodeID.flatMap(session.store.node(for:))?.id,
+            key: KeyNames.key(typing: typed, code: code),
+            code: code,
+            isDown: isDown,
+            modifiers: modifiers
+        )
+    }
+
+    /// Whether the focus is in the page, or nowhere, and not in the app around the page. The page does not hear what goes
+    /// into a secure field.
+    private func hasKeyboard(in window: PlatformWindow?, focused: PlatformResponder?) -> Bool {
+        let input = focused as? TextInput
+        guard input?.isSecure != true else { return false }
+        if let input, input.isSearchField {
+            // It is in the toolbar, which has a window of its own in full screen.
+            return anchors.allObjects.contains(where: \.place.isSearching) && KeyboardFocus.textInput(in: session) === input
+        }
+        let anchors = anchors(in: window)
+        guard !anchors.isEmpty else { return false }
+        // Without a focus, a key goes to the window, to the view around everything or to the sheet at the top.
+        let isNowhere = focused === window
+            || (focused as? PlatformView).map { view in anchors.contains { $0.isDescendant(of: view) } } == true
+        return isNowhere || anchors.contains(where: \.place.hasFocus)
+            || input != nil && session?.focusedTextControlID != nil
+    }
+
+    /// What the user can use of the page in a window. That is nothing if the window belongs to the app around the page,
+    /// as a sheet of the app above the page does.
+    private func anchors(in window: PlatformWindow?) -> [AnchorView] {
+        anchors.allObjects.filter { $0.window === window && !$0.place.isCovered }
+    }
+
+    // MARK: - Composed words
+
+    /// Before an edit reaches the page. It can have a word that is not finished yet, and SwiftUI writes the text of some
+    /// controls before the system says that it has changed.
+    func reportComposition() {
+        if let control = KeyboardFocus.textInput(in: session) { reportComposition(in: control) }
+    }
+
+    private func reportComposition(in control: TextInput) {
+        guard control.isComposing else {
+            finishComposition(in: control)
+            #if os(macOS)
+            rememberCursor(in: control)
+            #endif
+            return
+        }
+        if composition?.control != ObjectIdentifier(control) {
+            guard !control.isSecure, !control.isSearchField, !anchors(in: control.window).isEmpty,
+                  let nodeID = session?.focusedTextControlID,
+                  let surroundings = surroundingsOfNewWord(in: control) else { return }
+            composition = Composition(nodeID: nodeID, control: ObjectIdentifier(control), surroundings: surroundings)
+        }
+        guard let known = composition else { return }
+        let word = text(in: control, between: known.surroundings)
+        if word.isEmpty {
+            // The user has canceled it, or the control writes it again as finished text.
+            Task { if !control.isComposing { finishComposition(in: control) } }
+        } else if word != known.word {
+            if known.word.isEmpty { session?.dispatchIME(known.nodeID, phase: .start, text: "") }
+            composition?.word = word
+            session?.dispatchIME(known.nodeID, phase: .update, text: word)
+        }
+    }
+
+    private func finishComposition(in control: TextInput) {
+        guard let known = composition, known.control == ObjectIdentifier(control) else { return }
+        composition = nil
+        let word = text(in: control, between: known.surroundings)
+        if !known.word.isEmpty { session?.dispatchIME(known.nodeID, phase: word.isEmpty ? .cancel : .end, text: word) }
+    }
+
+    private func text(in control: TextInput, between surroundings: Surroundings) -> String {
+        let text = control.shownText.utf16
+        return String(decoding: text.dropFirst(surroundings.before).dropLast(surroundings.after), as: UTF16.self)
+    }
+}
+#endif
+
+#if os(macOS)
+/// An invisible view behind the page, or behind something above it, that tells the tab in which window that is.
+struct PageAnchor: NSViewRepresentable {
+    let session: FyreTabSession
+    let place: PageKeyboard.Place
+    var isPage = false
+
+    func makeNSView(context: Context) -> PageKeyboard.AnchorView {
+        PageKeyboard.AnchorView(keyboard: session.keyboard, place: place, isPage: isPage)
+    }
+
+    func updateNSView(_ view: PageKeyboard.AnchorView, context: Context) {}
+}
+
+extension PageKeyboard {
+    final class AnchorView: NSView {
+        let place: Place
+        let isPage: Bool
+        private weak var keyboard: PageKeyboard?
+
+        init(keyboard: PageKeyboard, place: Place, isPage: Bool) {
+            self.keyboard = keyboard
+            self.place = place
+            self.isPage = isPage
+            super.init(frame: .zero)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { keyboard?.remove(self) } else { keyboard?.add(self) }
+        }
+    }
+}
+
+extension PageKeyboard {
+    private static let flags: [(name: String, flag: NSEvent.ModifierFlags)] = [
+        ("Shift", .shift), ("Control", .control), ("Alt", .option), ("Meta", .command), ("CapsLock", .capsLock),
+        ("Fn", .function),
+    ]
+
+    private func report(_ event: NSEvent) {
+        let keyCode = Int(event.keyCode)
+        let isDown: Bool
+        var typed = ""
+        if event.type == .flagsChanged {
+            let code = KeyNames.code(of: keyCode)
+            guard let flag = Self.flags.first(where: { code.hasPrefix($0.name) })?.flag else { return }
+            // While both Shift keys are down, one that goes up leaves the flag as it is.
+            isDown = event.modifierFlags.contains(flag) && !pressedKeys.contains(keyCode)
+        } else {
+            isDown = event.type == .keyDown
+            let modifiers = event.modifierFlags.intersection([.shift, .option, .capsLock])
+            typed = event.modifierFlags.isDisjoint(with: [.control, .command])
+                ? event.characters ?? ""
+                : event.characters(byApplyingModifiers: modifiers) ?? ""
+        }
+        var modifiers = FyreKeyModifiers(event.modifierFlags)
+        if event.type == .keyDown, event.isARepeat { modifiers.insert(.repeat) }
+        let isHeard = hasKeyboard(in: event.window, focused: event.window?.firstResponder)
+        report(keyCode, typing: typed, isDown: isDown, modifiers: modifiers, isHeard: isHeard)
+    }
+
+    private func rememberCursor(in control: NSTextView) {
+        cursor = (ObjectIdentifier(control), control.surroundingsOfSelection)
+    }
+
+    /// While a word begins, `markedRange` is not up to date yet.
+    private func surroundingsOfNewWord(in control: NSTextView) -> Surroundings? {
+        cursor.flatMap { $0.control == ObjectIdentifier(control) ? $0.surroundings : nil }
+    }
+}
+
+private extension FyreKeyModifiers {
+    init(_ flags: NSEvent.ModifierFlags) {
+        self = []
+        if flags.contains(.shift) { insert(.shift) }
+        if flags.contains(.control) { insert(.control) }
+        if flags.contains(.option) { insert(.option) }
+        if flags.contains(.command) { insert(.command) }
+    }
+}
+
+private extension NSTextView {
+    /// An `NSTextField` borrows a text view, and is its delegate.
+    var isSecure: Bool { delegate is NSSecureTextField }
+    var isSearchField: Bool { delegate is NSSearchField }
+
+    var isComposing: Bool { hasMarkedText() }
+    var shownText: String { string }
+
+    var surroundingsOfSelection: PageKeyboard.Surroundings {
+        let selection = selectedRange()
+        return .init(before: selection.location, after: string.utf16.count - NSMaxRange(selection))
+    }
+}
+#elseif os(iOS) || os(visionOS)
+/// An invisible view behind the page, or behind something above it, that tells the tab in which window that is.
+struct PageAnchor: UIViewRepresentable {
+    let session: FyreTabSession
+    let place: PageKeyboard.Place
+    var isPage = false
+
+    func makeUIView(context: Context) -> PageKeyboard.AnchorView {
+        PageKeyboard.AnchorView(keyboard: session.keyboard, place: place, isPage: isPage)
+    }
+
+    func updateUIView(_ view: PageKeyboard.AnchorView, context: Context) {}
+}
+
+extension PageKeyboard {
+    final class AnchorView: UIView {
+        let place: Place
+        let isPage: Bool
+        private weak var keyboard: PageKeyboard?
+        private lazy var recognizer = KeyRecognizer { [weak self] press, isDown in
+            if let self { keyboard?.report(press, isDown: isDown, seenBy: self) }
+        }
+
+        init(keyboard: PageKeyboard, place: Place, isPage: Bool) {
+            self.keyboard = keyboard
+            self.place = place
+            self.isPage = isPage
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            recognizer.view?.removeGestureRecognizer(recognizer)
+            window?.addGestureRecognizer(recognizer)
+            if window == nil { keyboard?.remove(self) } else { keyboard?.add(self) }
+        }
+    }
+
+    /// Sees the keys of a hardware keyboard in its window before the view with the focus does. It recognizes nothing,
+    /// so that view gets them, too.
+    private final class KeyRecognizer: UIGestureRecognizer {
+        private let report: (UIPress, _ isDown: Bool) -> Void
+
+        init(report: @escaping (UIPress, _ isDown: Bool) -> Void) {
+            self.report = report
+            super.init(target: nil, action: nil)
+            cancelsTouchesInView = false
+            delaysTouchesEnded = false
+            allowedTouchTypes = []
+            // UIKit does not document these numbers. The type of a key is 2000 more than its `UIKeyboardHIDUsage`.
+            allowedPressTypes = (2000...2231).map(NSNumber.init(value:))
+        }
+
+        override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+            for press in presses { report(press, true) }
+        }
+
+        override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+            for press in presses { report(press, false) }
+        }
+
+        override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+            pressesEnded(presses, with: event)
+        }
+    }
+
+    private func report(_ press: UIPress, isDown: Bool, seenBy anchor: AnchorView) {
+        // Every anchor in the window sees the key.
+        guard let key = press.key, anchors.allObjects.first(where: { $0.window === press.window }) === anchor else { return }
+        var typed = key.characters
+        if !key.modifierFlags.isDisjoint(with: [.control, .command]) {
+            typed = key.modifierFlags.contains(.shift)
+                ? key.charactersIgnoringModifiers.uppercased()
+                : key.charactersIgnoringModifiers
+        }
+        report(
+            key.keyCode.rawValue,
+            typing: typed,
+            isDown: isDown,
+            modifiers: FyreKeyModifiers(key.modifierFlags),
+            isHeard: hasKeyboard(in: press.window, focused: press.responder)
+        )
+    }
+
+    private func surroundingsOfNewWord(in control: TextInput) -> Surroundings? {
+        guard let word = control.markedTextRange else { return nil }
+        return Surroundings(
+            before: control.offset(from: control.beginningOfDocument, to: word.start),
+            after: control.offset(from: word.end, to: control.endOfDocument)
+        )
+    }
+}
+
+private extension FyreKeyModifiers {
+    init(_ flags: UIKeyModifierFlags) {
+        self = []
+        if flags.contains(.shift) { insert(.shift) }
+        if flags.contains(.control) { insert(.control) }
+        if flags.contains(.alternate) { insert(.option) }
+        if flags.contains(.command) { insert(.command) }
+    }
+}
+
+private extension UITextInput {
+    var window: UIWindow? { (self as? UIView)?.window }
+    var isSecure: Bool { isSecureTextEntry == true }
+    var isSearchField: Bool { self is UISearchTextField }
+    var isComposing: Bool { markedTextRange != nil }
+
+    var shownText: String {
+        textRange(from: beginningOfDocument, to: endOfDocument).flatMap(text(in:)) ?? ""
+    }
+}
+#endif

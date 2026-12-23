@@ -460,19 +460,19 @@ struct Model3D: View {
 
     var body: some View {
         let named = node.attributeValue(for: "named")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseURL = FyreControlHelpers.pageURL(of: node, in: activeSession)
+        let page = FyreControlHelpers.pageURL(of: node, in: activeSession)
         let context = activeSession?.imageContext ?? .image
-        if let url = node.safeURL(for: "url", relativeTo: baseURL, context: context, session: activeSession)
-            ?? node.safeURL(for: "src", relativeTo: baseURL, context: context, session: activeSession)
+        if let url = node.safeURL(for: "url", relativeTo: page, context: context, session: activeSession)
+            ?? node.safeURL(for: "src", relativeTo: page, context: context, session: activeSession)
         {
             DownloadedModel3D(
                 url: url,
-                page: baseURL,
+                page: page,
                 loader: activeSession?.engine.modelLoader ?? Self.detachedLoader,
                 onFailure: { report($0, of: url) },
                 content: renderPhase
             )
-            .id(url)
+            .id(FyreDownload(url, for: page))
         } else if let named, !named.isEmpty {
             RealityKit.Model3D(named: named) { phase in
                 renderPhase(phase)
