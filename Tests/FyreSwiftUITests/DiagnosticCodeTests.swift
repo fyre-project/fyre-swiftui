@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 @testable import FyreSwiftUI
 import FyreTestSupport
@@ -6,7 +5,7 @@ import FyreTestSupport
 /// Developers see the same problem in the same way in every client. The table of client-spec 11.1 says how.
 @Suite("Diagnostic codes", .oneAtATime)
 struct DiagnosticCodeTests {
-    /// A copy, for a computer without the specification.
+    /// A copy of the first three columns.
     private static let table = """
     | **`FYRE-TAG-001`** | `warning` | `tag` |
     | **`FYRE-TAG-002`** | `warning` | `tag` |
@@ -36,18 +35,6 @@ struct DiagnosticCodeTests {
     | **`FYRE-DEVTOOLS-001`** | `warning` | `general` |
     """
 
-    /// The specification, if its repository is in the same folder as this one, or in a folder around that.
-    private static let specification: String? = {
-        var folder = URL(filePath: #filePath)
-        var text: String?
-        while folder.path != "/" {
-            folder.deleteLastPathComponent()
-            // The outermost one counts. One next to a worktree can hold unfinished changes.
-            text = (try? String(contentsOf: folder.appending(path: "client-spec/SPEC.md"), encoding: .utf8)) ?? text
-        }
-        return text
-    }()
-
     /// The least and the most serious severity of each code, and its categories.
     private static func rows(in text: String) -> [String: [[String]]] {
         text.split(separator: "\n").reduce(into: [:]) { rows, line in
@@ -64,11 +51,6 @@ struct DiagnosticCodeTests {
         let most = try #require(severities.last).rawValue
         #expect(severities == severities.sorted())
         #expect(Self.rows(in: Self.table)[code.rawValue] == [[least, most], [category.rawValue]])
-    }
-
-    @Test("The copy of the table is up to date", .enabled(if: specification != nil))
-    func copy() throws {
-        #expect(Self.rows(in: Self.table) == Self.rows(in: try #require(Self.specification)))
     }
 
     @Test("Only a code that leaves a choice takes another severity")

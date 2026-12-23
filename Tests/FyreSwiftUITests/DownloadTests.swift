@@ -110,6 +110,22 @@ struct DownloadTests {
         #expect(server.paths.count == 3)
     }
 
+    /// A company often has its pages on one server and its images on another, both in its own network.
+    @Test("A page from the network of the user loads from there, too", arguments: Kind.allCases, [
+        (["10.0.0.5"], ["10.0.0.9"], true), (["fd00::5"], ["192.168.1.9"], true), (["127.0.0.1"], ["10.0.0.9"], true),
+        (["127.0.0.1"], ["::1"], true), (["10.0.0.5"], ["127.0.0.1"], false), (["10.0.0.5", "203.0.113.7"], ["10.0.0.9"], false),
+        ([], ["10.0.0.9"], false),
+    ])
+    func allowsNamesInCompany(kind: Kind, _ addresses: (page: [String], server: [String], isAllowed: Bool)) async throws {
+        let server = try await LocalServer()
+        defer { server.stop() }
+        let page = URL(string: "https://app.example/")
+        try? await kind.download(
+            from: server.url, for: page, names: ["app.example": addresses.page, "127.0.0.1": addresses.server]
+        )
+        #expect(server.paths.count == (addresses.isAllowed ? 1 : 0))
+    }
+
     @Test("All images from one server share a question about its name")
     func asksOnce() async {
         let questions = Mutex(0)

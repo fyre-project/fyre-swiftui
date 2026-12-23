@@ -246,19 +246,23 @@ extension FyreNode {
 
     /// A page loads nothing from the network of the user, unless it comes from the same host itself.
     private nonisolated static func isAllowedHost(of url: URL, on page: URL?) -> Bool {
-        guard let host = url.host() else { return false }
-        return !isLocal(host) || isHost(host, of: page)
+        guard let target = url.host() else { return false }
+        return Place(target) == .internet || target == host(of: page)
     }
 
-    /// Like the check of the address, but also asks where the name of the host leads.
+    /// Like the check of the address, but also asks where the name of the host leads. A page whose own server is in the
+    /// network of the user loads from there, too: a company can have its pages on one server and its images on another.
     nonisolated static func canLoad(from url: URL, on page: URL?, names: FyreNameLookup) async -> Bool {
-        guard let host = url.host() else { return false }
-        if isHost(host, of: page) { return true }
-        return await !names.addresses(of: host).contains(where: isLocal)
+        guard let target = url.host() else { return false }
+        let own = host(of: page)
+        if target == own { return true }
+        guard let place = await names.addresses(of: target).map(Place.init).max(), place > .internet else { return true }
+        guard let own, let ownPlace = await names.addresses(of: own).map(Place.init).min() else { return false }
+        return place <= ownPlace
     }
 
-    private nonisolated static func isHost(_ host: String, of page: URL?) -> Bool {
-        host == page.flatMap { resolvedURL($0.absoluteString, relativeTo: nil) }?.host()
+    private nonisolated static func host(of page: URL?) -> String? {
+        page.flatMap { resolvedURL($0.absoluteString, relativeTo: nil) }?.host()
     }
 
     /// Whether a page comes over http from this computer, as during development.
@@ -266,17 +270,33 @@ extension FyreNode {
         page.flatMap { site(of: $0.absoluteString) }?.hasPrefix("http:") == true
     }
 
-    private nonisolated static func isLocal(_ host: String) -> Bool {
-        let name = host.hasSuffix(".") ? String(host.dropLast()) : host
-        if name == "localhost" || name.hasSuffix(".localhost") { return true }
-        let ipv6 = IPv6Address(host)
-        if let address = IPv4Address(host) ?? ipv6?.asIPv4 {
-            return switch (address.rawValue[0], address.rawValue[1]) {
-            case (0, _), (10, _), (127, _), (169, 254), (172, 16...31), (192, 168): true
-            default: false
+    /// Where a host is, from far away to very near. A page may not load from a place that is nearer than its own.
+    private nonisolated enum Place: Comparable {
+        case internet
+        /// The network of the user.
+        case network
+        /// The computer of the user.
+        case computer
+
+        init(_ host: String) {
+            let name = host.hasSuffix(".") ? String(host.dropLast()) : host
+            let ipv6 = IPv6Address(host)
+            if name == "localhost" || name.hasSuffix(".localhost") {
+                self = .computer
+            } else if let address = IPv4Address(host) ?? ipv6?.asIPv4 {
+                self = switch (address.rawValue[0], address.rawValue[1]) {
+                case (0, _), (127, _): .computer
+                case (10, _), (169, 254), (172, 16...31), (192, 168): .network
+                default: .internet
+                }
+            } else if let ipv6, ipv6.isAny || ipv6.isLoopback {
+                self = .computer
+            } else if let ipv6, ipv6.isLinkLocal || ipv6.isUniqueLocal {
+                self = .network
+            } else {
+                self = .internet
             }
         }
-        return ipv6.map { $0.isAny || $0.isLoopback || $0.isLinkLocal || $0.isUniqueLocal } ?? false
     }
 }
 
