@@ -9,6 +9,7 @@ struct SearchText<Field: View>: View {
     let isFrozen: Bool
     @ViewBuilder let field: (Binding<String>) -> Field
 
+    @Environment(\.searchSelection) private var selectionSource
     @State private var draft = SearchDraft()
     /// Whether the page has a new text that waits until the user has finished a word.
     @State private var hasWaitingText = false
@@ -38,7 +39,7 @@ struct SearchText<Field: View>: View {
     }
 
     var body: some View {
-        field(text)
+        selecting(field(text))
             .onChange(of: pageText, initial: true) { showPageText() }
             .task(id: hasWaitingText) {
                 while hasWaitingText {
@@ -54,6 +55,23 @@ struct SearchText<Field: View>: View {
                 }
             }
             #endif
+    }
+
+    /// Adds what `searchSelection` asks for. SwiftUI takes it after `searchable`.
+    @ViewBuilder
+    private func selecting(_ searchable: Field) -> some View {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *), let selectionSource {
+            searchable.modifier(SearchSelectionField(
+                source: selectionSource, session: session, isFrozen: isFrozen,
+                text: { draft.text ?? pageText }, hasTyped: { draft.hasTyped($0) }
+            ))
+        } else {
+            searchable
+        }
+        #else
+        searchable
+        #endif
     }
 
     private func showPageText() {
@@ -95,6 +113,108 @@ private struct SearchCloser: View {
 }
 #endif
 
+/// The attribute that says which part of the search text is selected, and the element with `searchSelection`.
+struct SearchSelectionSource {
+    let node: FyreNode
+    let attribute: String
+}
+
+extension EnvironmentValues {
+    @Entry var searchSelection: SearchSelectionSource?
+}
+
+#if os(iOS) || os(macOS) || os(visionOS)
+/// Selects what the attribute says, and tells the page what else the user selects.
+@available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
+private struct SearchSelectionField: ViewModifier {
+    let source: SearchSelectionSource
+    let session: FyreTabSession
+    let isFrozen: Bool
+    /// What the field shows. It is asked for late, so that a new text of the same update counts.
+    let text: @MainActor () -> String
+    let hasTyped: @MainActor (String) -> Bool
+
+    @State private var selection: TextSelection?
+    /// The positions that the field and the page last agreed on.
+    @State private var known: [Int]?
+    /// What the user has selected since entering the field. The page's answer to an older one changes nothing.
+    @State private var picked: Set<[Int]> = []
+    /// The value of the attribute that has been shown.
+    @State private var shownValue: String?
+    /// The text that the positions in `known` belong to.
+    @State private var knownText: String?
+
+    private var pageValue: String? {
+        source.node.attributeValue(for: source.attribute)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .searchSelection($selection)
+            .onChange(of: pageValue, initial: true) {
+                Task { showPageSelection() }
+            }
+            .onChange(of: selection) { report() }
+    }
+
+    private func showPageSelection() {
+        shownValue = pageValue
+        guard let data = pageValue?.data(using: .utf8),
+              let positions = try? JSONDecoder().decode([Int].self, from: data),
+              positions.count == 2, positions[0] >= 0, positions[0] <= positions[1] else {
+            return
+        }
+        if !KeyboardFocus.isInSearchField {
+            picked = []
+        } else if picked.contains(positions) || KeyboardFocus.isComposing {
+            return
+        }
+        let text = text()
+        let clamped = positions.map { min($0, text.utf16.count) }
+        let start = String.Index(utf16Offset: clamped[0], in: text)
+        let end = String.Index(utf16Offset: clamped[1], in: text)
+        known = clamped
+        knownText = text
+        selection = start == end ? TextSelection(insertionPoint: start) : TextSelection(range: start..<end)
+        #if os(macOS)
+        KeyboardFocus.selectInSearchField(NSRange(location: clamped[0], length: clamped[1] - clamped[0]), of: text)
+        #endif
+    }
+
+    private func report() {
+        // Outside the field, nothing that changes the selection comes from the user. A new selection of the page
+        // may still be on its way: what a new text of the same update does to the old one does not count.
+        guard !isFrozen, KeyboardFocus.isInSearchField, pageValue == shownValue, let selection else { return }
+        let range: Range<String.Index>?
+        switch selection.indices {
+        case .selection(let selected): range = selected
+        case .multiSelection(let selected): range = selected.ranges.first
+        @unknown default: range = nil
+        }
+        guard let range else { return }
+        let text = text()
+        let positions = [range.lowerBound, range.upperBound].map { min($0, text.endIndex).utf16Offset(in: text) }
+        guard positions != known else { return }
+        // A new text of the page moves the cursor to its end. That is not the doing of the user.
+        let isAtEnd = positions == [text.utf16.count, text.utf16.count]
+        let isFromUser = !isAtEnd || text == knownText || hasTyped(text)
+        known = positions
+        knownText = text
+        if isFromUser {
+            picked.insert(positions)
+        }
+        session.dispatchCustomEvent(
+            source.node.id,
+            name: "change",
+            detailJSON: NodeAttributeReference<[Int]>.encodeRawJSONEventDetail(
+                attribute: source.attribute, rawJSON: "[\(positions[0]),\(positions[1])]"
+            ),
+            isFromUser: isFromUser
+        )
+    }
+}
+#endif
+
 /// What the user has typed since entering a search field.
 /// An attribute has no edit numbers, so a text that was typed before counts as the answer to an older edit.
 private struct SearchDraft {
@@ -104,6 +224,10 @@ private struct SearchDraft {
 
     init(text: String? = nil) {
         self.text = text
+    }
+
+    func hasTyped(_ text: String) -> Bool {
+        typedTexts.contains(text)
     }
 
     mutating func type(_ newText: String) {

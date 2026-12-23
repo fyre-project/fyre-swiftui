@@ -32,3 +32,15 @@ extension AllowedDynamicRangeModifier: RuntimeViewModifier {
         #endif
     }
 }
+
+#if !os(watchOS)
+/// On an `<Image>` the result stays an image, so that `resizable()` can follow, as in SwiftUI.
+extension AllowedDynamicRangeModifier: RuntimeImageModifier {
+    public func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
+        switch self {
+        case .allowedDynamicRange(let range):
+            content.allowedDynamicRange(range)
+        }
+    }
+}
+#endif
