@@ -56,7 +56,7 @@ struct SecureField: View {
                     node,
                     text: newValue,
                     authoritative: currentText,
-                    draftState: $draftState,
+                    draftState: draftState,
                     session: session,
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot

@@ -890,15 +890,19 @@ struct FyreShowcaseSimulatorTests {
 @Suite("Composed words", .oneAtATime)
 struct ComposedWordTests {
     // The words that an input method composes, without an input method. SwiftUI on iOS sends them before they are finished.
-    @Test("The page hears which word the user composes, and when", arguments: ["TextField", "TextEditor"])
-    func reportsWords(control: String) async throws {
+    @Test("The page hears which word the user composes, and when", arguments: [
+        ("TextField", [:]), ("TextEditor", [:]), ("TextEditor", ["rich": "true"]),
+    ] as [(String, [String: String])])
+    func reportsWords(control: String, attributes: [String: String]) async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
                 FyreSubtreeNode(id: 3, kind: .element, tagName: "Form", children: [
-                    FyreSubtreeNode(id: 2, kind: .element, tagName: control, controlState: .text(value: "ab")),
+                    FyreSubtreeNode(
+                        id: 2, kind: .element, tagName: control, attributes: attributes, controlState: .text(value: "ab")
+                    ),
                 ]),
             ])),
             .setFocus(nodeID: 2),
@@ -914,9 +918,8 @@ struct ComposedWordTests {
             return nil
         }
         #expect(await waitUntil { focusedInput != nil && session.pendingFocusNodeID == 2 })
+        // The user begins at once, while SwiftUI still updates the row of the form.
         let input = try #require(focusedInput)
-        // The form still moves while the keyboard appears.
-        #expect(await waitUntilStill { (input as? UIView).map { $0.convert($0.bounds, to: nil) } } != nil)
         input.selectedTextRange = input.position(from: input.beginningOfDocument, offset: 1)
             .flatMap { input.textRange(from: $0, to: $0) }
 

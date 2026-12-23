@@ -273,7 +273,7 @@ struct TextField: View {
                     node,
                     text: formatted,
                     authoritative: currentText,
-                    draftState: $draftState,
+                    draftState: draftState,
                     session: session,
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot
@@ -293,7 +293,7 @@ struct TextField: View {
                     text: newValue,
                     selection: KeyboardFocus.selection(in: newValue, of: activeSession),
                     authoritative: currentText,
-                    draftState: $draftState,
+                    draftState: draftState,
                     session: session,
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot

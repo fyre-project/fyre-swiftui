@@ -351,13 +351,13 @@ enum FyreControlHelpers {
         text: String,
         selection: Range<Int>? = nil,
         authoritative: String,
-        draftState: Binding<FyreTextDraftState>,
+        draftState: FyreTextDraftState,
         session: FyreTabSession?,
         fyreContext: FyreRenderContext,
         isFrozenSnapshot: Bool
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
-        let isEdit = draftState.wrappedValue.applyLocalEdit(
+        let isEdit = draftState.applyLocalEdit(
             text,
             authoritative: authoritative,
             isDisabled: isDisabled(node)
@@ -478,20 +478,25 @@ struct FyrePageText: Equatable {
 
 /// What a text control shows: what the user has typed, until the page has another text.
 /// ``FyreNodeStore`` has already dropped the texts that answer an older edit.
-struct FyreTextDraftState: Equatable {
+///
+/// It is an object, because the views in a row of a form or a list can update before the view that the row comes from. A
+/// `State` then still gives them the text from before, and SwiftUI would take back what the user has just typed.
+@MainActor
+@Observable
+final class FyreTextDraftState {
     private(set) var draftText: String?
 
     func displayedText(authoritative: String) -> String {
         draftText ?? authoritative
     }
 
-    mutating func syncFromAuthoritative(_ text: String) {
+    func syncFromAuthoritative(_ text: String) {
         draftText = text
     }
 
     /// Records a local edit from SwiftUI `Binding.set`.
     /// Returns `true` when the edit should be dispatched to `session.editControl`.
-    mutating func applyLocalEdit(_ newValue: String, authoritative: String, isDisabled: Bool) -> Bool {
+    func applyLocalEdit(_ newValue: String, authoritative: String, isDisabled: Bool) -> Bool {
         guard !isDisabled else { return false }
         // When the text of the page changes, SwiftUI can write back the text that was there before.
         guard newValue != displayedText(authoritative: authoritative) else { return false }

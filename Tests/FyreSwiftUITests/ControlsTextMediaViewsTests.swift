@@ -169,7 +169,7 @@ struct ControlsTextMediaViewsTests {
 
     @Test("Only a new text in a control that is not disabled is an edit")
     func textDraftStateTellsEdits() {
-        var state = FyreTextDraftState()
+        let state = FyreTextDraftState()
         #expect(state.applyLocalEdit("page", authoritative: "page", isDisabled: false) == false)
         #expect(state.applyLocalEdit("typed", authoritative: "page", isDisabled: true) == false)
         #expect(state.displayedText(authoritative: "page") == "page")
