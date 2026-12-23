@@ -17,6 +17,7 @@
 		22D1E9C7244A727A21CA37C2 /* FyreShowcaseSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8D8E7823454953695217357 /* FyreShowcaseSimulatorTests.swift */; };
 		29670A1B23EBBED5EC307678 /* GlassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 873A0AD3FCD9F2D2902E733C /* GlassTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		29CF455604D604FD02D95351 /* GridTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36526D1CC0F0BC3171714762 /* GridTests.swift */; platformFilters = (ios, tvos, xros, ); };
+		29D1C264EBD052A1C88640A0 /* WholePageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F0FC3CF0EC9FBFD9E4BEC1 /* WholePageTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		3043746728BE93EAE1F521A8 /* ExpectMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5BF1FDA6A21454815B7E2D9 /* ExpectMatch.swift */; };
 		33F16D23033D70F921E0D6AE /* FyreBridge in Frameworks */ = {isa = PBXBuildFile; productRef = AF7ACA0D180A018BD53249C2 /* FyreBridge */; };
 		343C4B3CF6696E1C33F92D70 /* FyreSwiftUI in Frameworks */ = {isa = PBXBuildFile; productRef = 43AAFFCD457AFEE2865DBFBB /* FyreSwiftUI */; };
@@ -107,6 +108,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		01F0FC3CF0EC9FBFD9E4BEC1 /* WholePageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WholePageTests.swift; sourceTree = "<group>"; };
 		046A859B11B2F227B0596B1A /* Drawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drawing.swift; sourceTree = "<group>"; };
 		064186184A01A66208E245BB /* AccessibilityElement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityElement.swift; sourceTree = "<group>"; };
 		0DF1D7308FD23EB6D74C9CEE /* FyreShowcaseWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FyreShowcaseWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -259,6 +261,7 @@
 				8BC65A1A4E754454E82FB03F /* TextContentTypeTests.swift */,
 				FD7D9075242BD90E4C78305D /* TextInputShapeTests.swift */,
 				53CC7589A8432D14A0BA4EE6 /* TextTests.swift */,
+				01F0FC3CF0EC9FBFD9E4BEC1 /* WholePageTests.swift */,
 			);
 			path = FyreRenderingTests;
 			sourceTree = "<group>";
@@ -572,6 +575,7 @@
 				1C4FAAD45BBAB90BD0E883B6 /* TextInputShapeTests.swift in Sources */,
 				63454C49F17D1406F7689981 /* TextTests.swift in Sources */,
 				DBF46D4B87F2AB654FCE19B1 /* WaitUntil.swift in Sources */,
+				29D1C264EBD052A1C88640A0 /* WholePageTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
