@@ -557,9 +557,7 @@ struct VSSConformanceTests {
             )
             let parsed = parser.parse(for: node)
             #expect(!parsed.hasIssues)
-            #expect(parsed.allowsCrossStatementContextPartitioning == true)
             #expect(parsed.modifiers.map(\.name) == ["padding", "vssCacheProbe", "opacity"])
-            #expect(parsed.modifiers.map(\.statementIndex) == [0, 1, 2])
 
             let spy = try #require(parsed.modifiers[1].viewModifier?.modifier as? VSSCacheProbeModifier)
             probeInstanceIDs.insert(spy.instanceID)
@@ -581,7 +579,7 @@ struct VSSConformanceTests {
         #expect(parser.cacheCount == 4)
     }
 
-    // MARK: - 4. VSS §11 SwiftUI Cross-Statement Context-Specific Modifier Partitioning
+    // MARK: - 4. VSS §11 The Modifiers of a Text, an Image or a Shape Come First
 
     /// The dashboard page of the end-to-end test, written in SwiftUI.
     @MainActor
@@ -617,9 +615,9 @@ struct VSSConformanceTests {
         .opacity(0.98)
     }
 
-    @Test("§11 Cross-statement partitioning on <Text> applies bold() + italic() to Text and padding(8) as ViewModifier with ZERO FYRE-MOD-003 warnings")
+    @Test("§11 bold() and italic() belong to <Text> and come before padding(8), in one chain or in several statements")
     @MainActor
-    func section11TextCrossStatementPartitioningAndNegativeGuard() async throws {
+    func section11TextModifiersComeFirst() async throws {
         var diagnostics: [FyreDiagnosticEvent] = []
         let token = FyreDiagnostics.addObserver { diagnostics.append($0) }
         defer { FyreDiagnostics.removeObserver(token) }
@@ -631,9 +629,6 @@ struct VSSConformanceTests {
         let session = try await engine.openTab()
         let parser = engine.modifierParser
 
-        // Positive case 1: separate pre-split statements `["padding(8)", "bold()", "italic()"]`.
-        // Cross-statement partitioning lifts bold() + italic() directly onto SwiftUI.Text while
-        // keeping padding(8) as the sole ViewModifier with ZERO FYRE-MOD-003 warnings.
         let textNode = FyreNode(
             id: 10,
             kind: .element,
@@ -642,12 +637,12 @@ struct VSSConformanceTests {
             children: [FyreNode(id: 11, kind: .text, textValue: "Partitioned Text")]
         )
         let parsed = parser.parse(for: textNode)
-        #expect(parsed.allowsCrossStatementContextPartitioning == true)
-        #expect(!parsed.hasIssues)
-
-        let (_, viewMods) = parsed.applyToText(SwiftUI.Text("Partitioned Text"))
-        #expect(viewMods.modifiers.count == 1)
-        #expect(viewMods.modifiers.first?.modifier is PaddingModifier)
+        for parsed in [parsed, parser.parse("padding(8).bold().italic()"), parser.parse("bold().padding(8).italic()")] {
+            #expect(!parsed.hasIssues)
+            let (_, viewMods) = parsed.applyToText(SwiftUI.Text("Partitioned Text"))
+            #expect(viewMods.modifiers.count == 1)
+            #expect(viewMods.modifiers.first?.modifier is PaddingModifier)
+        }
 
         // The live NodeView draws like SwiftUI and reports ZERO FYRE-MOD-003 warnings.
         await expectMatch(NodeView(node: textNode).fyreSessionEnvironment(session), size: CGSize(width: 200, height: 60)) {
@@ -660,74 +655,24 @@ struct VSSConformanceTests {
         #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
         #expect(session.debugDiagnostics.isEmpty)
 
-        // Positive case 2: strict Text-only modifier (no RuntimeViewModifier conformance) in a later statement
-        // is lifted onto SwiftUI.Text and executed with ZERO FYRE-MOD-003 warnings.
-        VSSShapeOrderSession.withRecorder { spyToken, recorder in
-            let parsedTextOnly = parser.parse(statements: [
-                "padding(8)",
-                #"vssTextOnly("\#(spyToken)")"#,
-            ])
-            let (_, liftedViewMods) = parsedTextOnly.applyToText(SwiftUI.Text("Text Only Lifted"))
-            #expect(liftedViewMods.modifiers.count == 1)
-            #expect(liftedViewMods.modifiers.first?.modifier is PaddingModifier)
-            #expect(recorder.events == ["text:only"])
+        // A modifier that only exists for a text runs, too, wherever it is written.
+        for style in [["padding(8)", "vssTextOnly(§)"], ["padding(8).vssTextOnly(§)"], ["opacity(0.9)", "padding(8).vssTextOnly(§)"]] {
+            VSSShapeOrderSession.withRecorder { spyToken, recorder in
+                let parsed = parser.parse(statements: style.map { $0.replacing("§", with: "\"\(spyToken)\"") })
+                let (_, viewMods) = parsed.applyToText(SwiftUI.Text("Text Only"))
+                #expect(viewMods.modifiers.last?.modifier is PaddingModifier)
+                #expect(recorder.events == ["text:only"])
+            }
         }
         await Task.yield()
         #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
 
-        // Negative guard 1 (§11 strict intra-statement ordering for built-in dual Text/View modifiers):
-        // A SINGLE statement `"padding(8).bold()"` does NOT lift bold() onto SwiftUI.Text!
-        let singleStmtNode = FyreNode(
-            id: 12,
-            kind: .element,
-            tagName: "Text",
-            resolvedStyleStatements: ["padding(8).bold()"],
-            children: [FyreNode(id: 13, kind: .text, textValue: "Single Statement")]
-        )
-        let singleStmtParsed = parser.parse(for: singleStmtNode)
-        #expect(singleStmtParsed.allowsCrossStatementContextPartitioning == false)
-        let (_, singleStmtViewMods) = singleStmtParsed.applyToText(SwiftUI.Text("Single Statement"))
-        #expect(singleStmtViewMods.modifiers.count == 2)
-        #expect(singleStmtViewMods.modifiers[0].modifier is PaddingModifier)
-        #expect(singleStmtViewMods.modifiers[1].modifier is BoldModifier)
-
-        // Negative guard 2 (§11 strict intra-statement ordering for Text-only modifiers):
-        // A SINGLE statement `"padding(8).vssTextOnly(...)"` MUST emit FYRE-MOD-003 and skip vssTextOnly!
-        VSSShapeOrderSession.withRecorder { spyToken, recorder in
-            let badSingleParsed = parser.parse(#"padding(8).vssTextOnly("\#(spyToken)")"#)
-            let (_, badViewMods) = badSingleParsed.applyToText(SwiftUI.Text("Bad Single Statement"))
-            #expect(badViewMods.modifiers.count == 1)
-            #expect(recorder.events.isEmpty)
-        }
-        let sawSingleStmtMod003 = await waitUntil {
-            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("vssTextOnly") }
-        }
-        #expect(sawSingleStmtMod003 == true)
-
-        // Negative guard 3: intra-statement violation INSIDE a multi-statement array STILL emits FYRE-MOD-003 and skips!
-        diagnostics.removeAll()
-        FyreDiagnostics.resetDeduplication()
-        VSSShapeOrderSession.withRecorder { spyToken, recorder in
-            let mixedStatements = parser.parse(statements: [
-                "opacity(0.9)",
-                #"padding(8).vssTextOnly("\#(spyToken)")"#,
-            ])
-            #expect(mixedStatements.allowsCrossStatementContextPartitioning == true)
-            let (_, mixedViewMods) = mixedStatements.applyToText(SwiftUI.Text("Mixed"))
-            #expect(mixedViewMods.modifiers.count == 2)
-            #expect(recorder.events.isEmpty)
-        }
-        let sawMixedMod003 = await waitUntil {
-            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("vssTextOnly") }
-        }
-        #expect(sawMixedMod003 == true)
-
         await engine.shutdown()
     }
 
-    @Test("§11 Cross-statement partitioning on <Image> and <AsyncImage> applies resizable() to Image and frame(...) as ViewModifier with ZERO FYRE-MOD-003 warnings")
+    @Test("§11 resizable() belongs to <Image> and <AsyncImage> and comes before frame(...), in one chain or in several statements")
     @MainActor
-    func section11ImageAndAsyncImagePartitioningAndNegativeGuard() async throws {
+    func section11ImageModifiersComeFirst() async throws {
         var diagnostics: [FyreDiagnosticEvent] = []
         let token = FyreDiagnostics.addObserver { diagnostics.append($0) }
         defer { FyreDiagnostics.removeObserver(token) }
@@ -803,42 +748,21 @@ struct VSSConformanceTests {
         await Task.yield()
         #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
 
-        // 3. Negative guard: single statement `"frame(width: 48, height: 48).resizable()"` MUST emit FYRE-MOD-003!
-        let badImageParsed = parser.parse("frame(width: 48, height: 48).resizable()")
-        let badSplit = badImageParsed.splitImageAndViewModifiers(
-            node: imageNode,
-            session: session,
-            elementName: "<Image>"
-        )
-        #expect(badSplit.imageModifiers.isEmpty)
-        #expect(badSplit.viewModifiers.modifiers.count == 1)
-        let sawResizableMod003 = await waitUntil {
-            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("resizable") }
+        // 3. One chain gives the same.
+        for style in [["frame(width: 48, height: 48).resizable()"], ["opacity(0.9)", "frame(width: 48, height: 48).resizable()"]] {
+            let split = parser.parse(statements: style).splitImageAndViewModifiers()
+            #expect(split.imageModifiers.count == 1)
+            #expect(split.viewModifiers.modifiers.last?.modifier is FrameModifier)
         }
-        #expect(sawResizableMod003 == true)
-
-        // 4. Negative guard: intra-statement violation INSIDE a multi-statement array ALSO emits FYRE-MOD-003!
-        diagnostics.removeAll()
-        FyreDiagnostics.resetDeduplication()
-        let badMultiImageParsed = parser.parse(statements: ["opacity(0.9)", "frame(width: 48, height: 48).resizable()"])
-        let badMultiSplit = badMultiImageParsed.splitImageAndViewModifiers(
-            node: imageNode,
-            session: session,
-            elementName: "<Image>"
-        )
-        #expect(badMultiSplit.imageModifiers.isEmpty)
-        #expect(badMultiSplit.viewModifiers.modifiers.count == 2)
-        let sawMultiResizableMod003 = await waitUntil {
-            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("resizable") }
-        }
-        #expect(sawMultiResizableMod003 == true)
+        await Task.yield()
+        #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
 
         await engine.shutdown()
     }
 
-    @Test("§11 Cross-statement partitioning on <Circle> applies fill(.blue) to Shape and padding(6) as ViewModifier with ZERO FYRE-MOD-003 warnings")
+    @Test("§11 fill(.blue) belongs to <Circle> and comes before padding(6), in one chain or in several statements")
     @MainActor
-    func section11ShapePartitioningAndNegativeGuard() async throws {
+    func section11ShapeModifiersComeFirst() async throws {
         var diagnostics: [FyreDiagnosticEvent] = []
         let token = FyreDiagnostics.addObserver { diagnostics.append($0) }
         defer { FyreDiagnostics.removeObserver(token) }
@@ -871,32 +795,19 @@ struct VSSConformanceTests {
         #expect(recorder.events.dropFirst(3).allSatisfy { $0 == "view:applied" })
         #expect(diagnostics.isEmpty)
 
-        // 2. Real <Circle> node with `["padding(6)", "fill(.blue)"]` via NodeView.
-        let circleNode = FyreNode(
-            id: 30,
-            kind: .element,
-            tagName: "Circle",
-            resolvedStyleStatements: ["padding(6)", "fill(.blue)"]
-        )
-        await expectMatch(NodeView(node: circleNode).fyreSessionEnvironment(session), size: CGSize(width: 60, height: 60)) {
-            SwiftUI.Circle()
-                .fill(SwiftUI.Color.blue)
-                .padding(6)
+        // 2. Real <Circle> node via NodeView.
+        for style in [["padding(6)", "fill(.blue)"], ["padding(6).fill(.blue)"]] {
+            let circleNode = FyreNode(id: 30, kind: .element, tagName: "Circle", resolvedStyleStatements: style)
+            await expectMatch(NodeView(node: circleNode).fyreSessionEnvironment(session), size: CGSize(width: 60, height: 60)) {
+                SwiftUI.Circle()
+                    .fill(SwiftUI.Color.blue)
+                    .padding(6)
+            }
         }
         await Task.yield()
         #expect(diagnostics.filter { $0.code == "FYRE-MOD-003" }.isEmpty)
 
-        // 3. Negative guard: single statement `"padding(6).fill(.blue)"` MUST emit FYRE-MOD-003!
-        let badShapeParsed = parser.parse("padding(6).fill(.blue)")
-        _ = badShapeParsed.applyToShape(SwiftUI.Circle())
-        let sawFillMod003 = await waitUntil {
-            diagnostics.contains { $0.code == "FYRE-MOD-003" && $0.message.contains("fill") }
-        }
-        #expect(sawFillMod003 == true)
-
-        // 4. Terminal shape barrier stays sticky across statements (`fill` converts Shape -> View, so later `trim` warns).
-        diagnostics.removeAll()
-        FyreDiagnostics.resetDeduplication()
+        // 3. `fill` turns the shape into a view, so a later `trim` cannot work.
         let postTerminalParsed = parser.parse(statements: ["fill(.blue)", "trim(from: 0, to: 0.5)"])
         _ = postTerminalParsed.applyToShape(SwiftUI.Circle())
         let sawTrimMod003 = await waitUntil {

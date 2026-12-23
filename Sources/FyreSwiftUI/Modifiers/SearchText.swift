@@ -24,7 +24,7 @@ struct SearchText<Field: View>: View {
     }
 
     private var pageText: String {
-        node.attributeValue(for: attribute.attributeName) ?? ""
+        attribute.text(on: node) ?? ""
     }
 
     private var text: Binding<String> {

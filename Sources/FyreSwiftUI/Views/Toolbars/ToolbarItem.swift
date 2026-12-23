@@ -319,7 +319,7 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
     }
 
     private var alwaysAvailable: Bool {
-        node.boolAttribute("alwaysAvailable")
+        node.explicitBool(for: "alwaysAvailable", session: session) ?? false
     }
 
     private var customizationBehavior: ToolbarCustomizationBehavior {

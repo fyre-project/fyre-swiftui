@@ -167,7 +167,7 @@ struct EventNameTests {
                 #expect(FyreEventName(syntax: .identifier(String(match.1))) != nil, "\(file.lastPathComponent): \(match.1)")
             }
             let type = file.deletingPathExtension().lastPathComponent
-            let sends = ["dispatchCustomEvent", "FyreDynamicListActions.", "FyreEventSender()"].contains(where: source.contains)
+            let sends = ["dispatchCustomEvent", "FyreDynamicListActions.", "FyreEventSender("].contains(where: source.contains)
             guard type.hasSuffix("Modifier"), sends, !(fixedNames + namelessNames).contains(type) else { continue }
             let name = type.dropLast("Modifier".count)
             let baseName = name.prefix(1).lowercased() + name.dropFirst()

@@ -19,14 +19,14 @@ extension AnimationModifier: RuntimeViewModifier {
         if expr.isNil {
             return "nil"
         }
-        if let boolVal = Bool(syntax: expr) {
-            return "bool:\(boolVal)"
-        }
         if let intVal = Int(syntax: expr) {
             return "int:\(intVal)"
         }
         if let doubleVal = Double(finiteSyntax: expr) {
             return "double:\(doubleVal)"
+        }
+        if let boolVal = Bool(syntax: expr) {
+            return "bool:\(boolVal)"
         }
         if let stringVal = String(syntax: expr) {
             return "string:\(stringVal)"

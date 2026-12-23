@@ -57,6 +57,7 @@ struct DialectManifestBridgeIntegrationTests {
             "searchable.text": "searchable(text: attr(text))",
             "searchable.tokens": "searchable(text: attr(text), tokens: attr(list), token: :slot)",
             "sheet.isPresented": "sheet(isPresented: attr(on), content: :slot)",
+            "symbolEffect.isActive": "symbolEffect(.bounce, isActive: attr(on))",
             "symbolEffect.value": "symbolEffect(.bounce, value: attr(number))",
             "tabViewCustomization.0": "tabViewCustomization(attr(text))",
         ]

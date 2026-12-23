@@ -51,10 +51,10 @@ struct ReduceMotionTests {
         }
     }
 
-    @Test("A symbol gets its new size at once")
-    func scaleEffect() async throws {
+    @Test("A symbol gets its new size at once", arguments: ["", #"on="false""#, #"on="0""#, #"on="maybe""#])
+    func scaleEffect(attribute: String) async throws {
         let style = "\(Self.bell).symbolEffect(.scale.up, isActive: attr(on))"
-        try await expectNoMotion(#"<Image id="it" systemName="bell.fill" on="false" style="\#(style)" />"#) { id in
+        try await expectNoMotion(#"<Image id="it" systemName="bell.fill" \#(attribute) style="\#(style)" />"#) { id in
             [.setAttribute(nodeID: id, name: "on", value: "true")]
         }
     }

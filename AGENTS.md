@@ -152,9 +152,9 @@ struct Toggle: View {
             return value
         }
         if node.attributeValue(for: "isOn") != nil {
-            return node.boolAttribute("isOn")
+            return node.explicitBool(for: "isOn") ?? false
         }
-        return node.boolAttribute("checked")
+        return node.presenceBool(for: "checked")
     }
 
     private var isOn: Binding<Bool> {
@@ -175,6 +175,8 @@ struct Toggle: View {
     }
 }
 ```
+
+Read true and false with `presenceBool(for:)` where being there is enough (`disabled`, `checked`), and with `explicitBool(for:)` where the page has to say it (`isOn`, `showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 
@@ -234,11 +236,11 @@ SwiftUI builds a view again when the modifiers around it are of other types than
 
 ### Context-Specific Modifiers
 
-Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `AsyncImage`, and the 7 `Shape` primitives `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Ellipse`, `UnevenRoundedRectangle`, `ContainerRelativeShape`) handle their own `style` chain so context-specific modifiers run before generic `ViewModifier`s:
+Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `AsyncImage`, and the 7 `Shape` primitives `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Ellipse`, `UnevenRoundedRectangle`, `ContainerRelativeShape`) handle their own `style`: the modifiers of their type run first, wherever they are written, and then all others. Each group keeps its order (VSS 11):
 
 ```xml
-<!-- Text modifiers first, then generic View modifiers -->
-<Text style="font(.title).bold().padding(10).background(.blue)">
+<!-- The same as font(.title).bold().padding(10).background(.blue) -->
+<Text style="font(.title).padding(10).bold().background(.blue)">
     Hello World
 </Text>
 
@@ -290,7 +292,7 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 
 `FyreSwiftUI` degrades gracefully on malformed VML rather than crashing the host app, emitting structured diagnostics (`FyreDiagnostics.emit(...)`) with stable error codes:
 - `FYRE-TAG-001` / `FYRE-TAG-002`: Unregistered tag / casing mismatch suggestion.
-- `FYRE-MOD-001`..`004`: Unknown modifier, invalid argument, context ordering violation, or syntax/budget error.
+- `FYRE-MOD-001`..`004`: Unknown modifier, invalid argument, modifier of another type of element, or syntax/budget error.
 - `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds), or an address that is not allowed.
 - `FYRE-VIEW-001`: Throwing view builder isolated with children fallback.
 - `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization / input from a stale node, or from an offline, loading or error screen.

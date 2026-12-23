@@ -38,7 +38,7 @@ struct List: View {
         }
         return node.attributes["selection"] != nil
             || node.attributes["selectionMode"] != nil
-            || node.boolAttribute("allowsMultipleSelection")
+            || node.explicitBool(for: "allowsMultipleSelection") == true
     }
 
     private var allowsMultipleSelection: Bool {
@@ -202,12 +202,7 @@ struct List: View {
                 break
             }
         }
-        if let rawAllow = node.attributeValue(for: "allowsMultipleSelection")?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        {
-            return rawAllow != "false"
-        }
-        return nil
+        return node.explicitBool(for: "allowsMultipleSelection")
     }
 
     @MainActor

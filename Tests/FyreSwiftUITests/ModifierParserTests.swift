@@ -181,20 +181,16 @@ struct ModifierParserTests {
         #expect(multiLine.allAsViewModifiers.modifiers.count == 3)
     }
 
-    // MARK: - Context-Specific Barriers
+    // MARK: - Modifiers of a Text, an Image or a Shape
 
-    @Test("applyToText applies text modifiers up to first non-text barrier and moves remaining to viewModifiers")
-    func applyToTextAppliesTextModifiersUpToViewBarrier() {
+    @Test("applyToText applies all text modifiers and moves the others to viewModifiers")
+    func applyToTextAppliesAllTextModifiers() {
         let parser = makeStandardParser()
-        let parsed = parser.parse("font(.largeTitle).bold().italic().padding(16).foregroundStyle(.blue)")
+        let parsed = parser.parse("font(.largeTitle).padding(16).bold().opacity(0.5).foregroundStyle(.blue)")
 
         let result = parsed.applyToText(SwiftUI.Text("Hello"))
 
-        // font, bold, italic apply directly to Text; padding triggers barrier;
-        // padding + trailing foregroundStyle (even though foregroundStyle has a textModifier) must be viewModifiers.
-        #expect(result.viewModifiers.modifiers.count == 2)
-        #expect(result.viewModifiers.modifiers[0].modifier is PaddingModifier)
-        #expect(result.viewModifiers.modifiers[1].modifier is ForegroundStyleModifier)
+        #expect(result.viewModifiers.modifiers.map { type(of: $0.modifier).baseName } == ["padding", "opacity"])
     }
 
     @Test("applyToText leaves viewModifiers empty when all modifiers are text-compatible")
@@ -206,20 +202,8 @@ struct ModifierParserTests {
         #expect(result.viewModifiers.modifiers.isEmpty)
     }
 
-    @Test("applyToText puts all modifiers into viewModifiers when the first modifier is view-only")
-    func applyToTextWithImmediateBarrierPutsAllInViewModifiers() {
-        let parser = makeStandardParser()
-        let parsed = parser.parse("padding(8).bold().foregroundStyle(.red)")
-
-        let result = parsed.applyToText(SwiftUI.Text("BarrierFirst"))
-        #expect(result.viewModifiers.modifiers.count == 3)
-        #expect(result.viewModifiers.modifiers[0].modifier is PaddingModifier)
-        #expect(result.viewModifiers.modifiers[1].modifier is BoldModifier)
-        #expect(result.viewModifiers.modifiers[2].modifier is ForegroundStyleModifier)
-    }
-
-    @Test("applyToImage applies image modifiers up to view modifier barrier")
-    func applyToImageAppliesImageModifiersUpToViewBarrier() {
+    @Test("applyToImage applies image modifiers and moves the others to viewModifiers")
+    func applyToImageAppliesImageModifiers() {
         let parser = makeStandardParser()
         let parsed = parser.parse("resizable().aspectRatio(contentMode: .fit).padding(8)")
 
@@ -233,20 +217,17 @@ struct ModifierParserTests {
         #expect(result.viewModifiers.modifiers[1].modifier is PaddingModifier)
     }
 
-    @Test("applyToImage handles pure image modifiers and image modifiers appearing after view barrier")
-    func applyToImageWithOnlyResizableAndPostBarrierResizable() {
+    @Test("applyToImage handles image modifiers alone and after a view modifier")
+    func applyToImageWithResizableAloneAndAfterPadding() {
         let parser = makeStandardParser()
 
         let pureImage = parser.parse("resizable()")
         let pureResult = pureImage.applyToImage(SwiftUI.Image(systemName: "heart"))
         #expect(pureResult.viewModifiers.modifiers.isEmpty)
 
-        // Once padding hits the barrier, resizable() has no ViewModifier conformance and is safely skipped.
-        let postBarrier = parser.parse("padding(4).resizable().opacity(0.5)")
-        let postResult = postBarrier.applyToImage(SwiftUI.Image(systemName: "heart"))
-        #expect(postResult.viewModifiers.modifiers.count == 2)
-        #expect(postResult.viewModifiers.modifiers[0].modifier is PaddingModifier)
-        #expect(postResult.viewModifiers.modifiers[1].modifier is OpacityModifier)
+        let split = parser.parse("padding(4).resizable().opacity(0.5)").splitImageAndViewModifiers()
+        #expect(split.imageModifiers.count == 1)
+        #expect(split.viewModifiers.modifiers.map { type(of: $0.modifier).baseName } == ["padding", "opacity"])
     }
 
     @Test("applyToShape chains shape modifiers through fill/stroke into generic view modifiers")
@@ -268,8 +249,8 @@ struct ModifierParserTests {
         _ = stroked.applyToShape(SwiftUI.Rectangle())
     }
 
-    @Test("applyToShape enforces terminal view barrier and skips subsequent shape-only modifiers")
-    func applyToShapeEnforcesTerminalBarrierWithSpyModifiers() {
+    @Test("applyToShape skips shape modifiers after the one that turns the shape into a view")
+    func applyToShapeSkipsShapeModifiersAfterTheTerminalOne() {
         ShapeSpySession.withRecorder { token, recorder in
             let registry = FyreElementRegistry()
             registry.registerShapeModifier(ShapeSpyChainModifier.self)
@@ -857,8 +838,8 @@ struct ModifierParserTests {
         #expect(error.localizedDescription.contains("length"))
     }
 
-    @Test("Unknown modifiers do not trip text or image modifier barriers")
-    func unknownModifierDoesNotTripTextOrImageBarrier() {
+    @Test("Unknown modifiers do not change what a text or an image applies by itself")
+    func unknownModifierLeavesTextAndImageModifiers() {
         let parser = makeStandardParser()
 
         let imageParsed = parser.parse("unknownImageMod().resizable().padding(8)")
@@ -883,7 +864,7 @@ struct ModifierParserTests {
         let mod1 = try #require(chainedBinding.modifiers.first?.viewModifier?.modifier as? SymbolEffectModifier)
         if case let .effectOptionsIsActive(effect, _, attr) = mod1 {
             #expect(effect == .bounceUp)
-            #expect(attr == "isActive")
+            #expect(attr.attributeName == "isActive")
         } else {
             Issue.record("Expected SymbolEffectModifier.effectOptionsIsActive(.bounceUp, isActive), got \(mod1)")
         }

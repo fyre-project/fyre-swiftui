@@ -318,20 +318,37 @@ extension ModifierExpr {
 }
 
 extension String: SyntaxConvertible {
+    /// Reads a text in quotes, or a number, `true` or `false` as it is written (VSS 8.3).
     public init?(syntax: ModifierExpr) {
-        guard case .string(let value, _) = syntax else {
+        switch syntax {
+        case .string(let value, _):
+            self = value
+        case .integer(_, let raw), .float(_, let raw):
+            self = raw
+        case .prefix(let sign, .integer(_, let raw)) where ["+", "-"].contains(sign),
+             .prefix(let sign, .float(_, let raw)) where ["+", "-"].contains(sign):
+            self = sign + raw
+        case .bool(let value):
+            self = value ? "true" : "false"
+        default:
             return nil
         }
-        self = value
     }
 }
 
 extension Bool: SyntaxConvertible {
+    /// Reads `true` and `false`, and `1` and `0` like them (VSS 8.3).
     public init?(syntax: ModifierExpr) {
-        guard case .bool(let value) = syntax else {
+        switch syntax {
+        case .bool(let value):
+            self = value
+        case .integer(1, _):
+            self = true
+        case .integer(0, _):
+            self = false
+        default:
             return nil
         }
-        self = value
     }
 }
 

@@ -346,6 +346,11 @@ public final class FyreElementRegistry {
         modifierGeneration &+= 1
     }
 
+    /// Whether an argument takes the name of an attribute, not its value. `argument` is its label, or its index.
+    func takesAttributeName(_ argument: String, of modifier: String) -> Bool {
+        attributeReferences.contains("\(modifier).\(argument)")
+    }
+
     /// Registers a ``RuntimeTextModifier`` indexed by its `baseName`.
     public func registerTextModifier<M: RuntimeTextModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
