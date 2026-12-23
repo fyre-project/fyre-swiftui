@@ -69,6 +69,42 @@ struct NavigationTransitionTests {
         await engine.shutdown()
     }
 
+    /// The transition is on the stack of the sheet, and so on the whole sheet.
+    @Test(arguments: [FyrePresentationHint.sheet, .fullScreenCover])
+    func zoomToAStackAbove(hint: FyrePresentationHint) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute(photosURL.path, vml: "<NavigationStack><VStack>\(photo)</VStack></NavigationStack>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: photosURL)
+        #expect(await waitUntil { session.hasRenderedBody })
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 402, height: 874))
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared })
+        let above = { window.window.rootViewController?.presentedViewController }
+        var card: CGRect?
+        // A busy machine can miss the whole animation.
+        for _ in 1...8 where card == nil {
+            host.loadVML(
+                """
+                <NavigationStack style='navigationTransition(.zoom(sourceID: "p1", in: photos))'><Rectangle /></NavigationStack>
+                """,
+                into: session.id,
+                url: photoURL,
+                presentationHint: hint
+            )
+            let hasOpened = await waitUntil {
+                card = card ?? growingCard(in: window.window)
+                return above()?.isBeingPresented == false
+            }
+            try #require(hasOpened)
+            session.goBack()
+            let hasClosed = await waitUntil { above() == nil }
+            try #require(hasClosed)
+        }
+        #expect(try #require(card).midY < 400, "The page does not come out of the photo: \(String(describing: card))")
+        await engine.shutdown()
+    }
+
     /// SwiftUI only uses it for sheets and covers. A page that is pushed slides in as usual.
     @Test func crossFade() async throws {
         guard #available(iOS 27, *) else { return }

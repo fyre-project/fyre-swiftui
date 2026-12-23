@@ -86,8 +86,7 @@ struct TabView: View {
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot
                 )
-                node.shownTab = newValue
-                activeSession?.useInnerStack(inTabsOf: node)
+                activeSession?.userHasChosen(tab: newValue, of: node)
             }
         )
     }

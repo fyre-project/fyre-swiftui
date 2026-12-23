@@ -6,8 +6,10 @@
 import FyreBridge
 import SwiftUI
 
-/// A `<NavigationStack>` further inside of a page, for example in a tab, or the one of a sheet. The outermost one of any
-/// other page stands for the stack that the client keeps around every page, ``ClientNavigationStack``.
+/// A `<NavigationStack>` inside of a page, for example in a tab, or the one of a sheet.
+///
+/// The outermost one of any other page is only a name for the stack that the client keeps around every page. So it shows its
+/// children, and its style applies to this page.
 struct NavigationStack: View {
     let node: FyreNode
 
@@ -15,9 +17,12 @@ struct NavigationStack: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreStackID) private var stackID
+    @Environment(\.fyreClientStack) private var clientStack
 
     var body: some View {
-        if let session = session ?? fyreContext.session, session.isInStackOfApp == true, stackID != nil {
+        if node.viewID == clientStack {
+            node.childrenViews()
+        } else if let session = session ?? fyreContext.session, session.isInStackOfApp == true, stackID != nil {
             // All pages open in the stack of the app.
             node.childrenViews()
         } else if let session = session ?? fyreContext.session {
@@ -40,6 +45,11 @@ struct NavigationStack: View {
             node.childrenViews()
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The ``FyreNode/viewID`` of the outermost `<NavigationStack>` of a page.
+    @Entry var fyreClientStack: FyreNodeID?
 }
 
 /// A native stack with the pages of the tab and the views that they have opened.
@@ -166,30 +176,14 @@ struct ClientPageView: View {
     var body: some View {
         let page = entry.map(session.shownPage(at:)) ?? session.page(for: nil)
         SwiftUI.Group {
-            if let stack = page.clientStack {
-                ClientStackContent(node: stack).id(stack.viewID)
-            } else if let root = page.root {
+            if let root = page.root {
                 NodeView(node: root).id(root.viewID)
             } else {
                 SwiftUI.Color.clear
             }
         }
+        .environment(\.fyreClientStack, page.clientStack?.viewID)
         .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks.isEmpty))
-    }
-}
-
-/// The children of the outermost `<NavigationStack>` of a page. Its style applies to them, and not to other pages.
-private struct ClientStackContent: View {
-    let node: FyreNode
-
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
-
-    var body: some View {
-        let modifiers = modifierParser?.parse(for: node).allAsViewModifiers ?? .empty
-        node.childrenViews()
-            .modifier(modifiers.keeping(node.stateToKeep))
-            .disabled(node.isDisabled)
-            .environment(node)
     }
 }
 
@@ -223,10 +217,8 @@ struct FyreNavigationModalContentView: View {
     var body: some View {
         let page = session.shownPage(at: entry)
         SwiftUI.Group {
-            if let stack = page.clientStack {
-                NodeView(node: stack).id(stack.viewID)
-            } else if let root = page.root {
-                if page.containers.isEmpty {
+            if let root = page.root {
+                if page.navigationStacks.allSatisfy({ !$0.isInPlace }), !page.standsAlone(isFirst: true) {
                     CoordinatedNavigationStack(
                         session: session, id: .client(above: entry.id), fyreNamespace: fyreNamespace
                     ) {

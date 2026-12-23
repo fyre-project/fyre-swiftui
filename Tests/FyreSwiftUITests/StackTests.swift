@@ -235,6 +235,21 @@ struct StackTests {
         await site.close()
     }
 
+    @Test("A stack in something that the page opens is not one of the page")
+    func stackInSheetOfStyle() async throws {
+        let site = try await Site(["/": """
+        <NavigationStack>
+            <VStack open="true" style="sheet(isPresented: attr(open), content: :form).navigationTitle('Page')">
+                <TextField prompt="Page"/>
+                <NavigationStack template="form">\(Self.screen("Form"))</NavigationStack>
+            </VStack>
+        </NavigationStack>
+        """])
+        #expect(await waitUntil { site.sheetFields == ["Form"] && site.title == "Page" })
+        #expect(site.session.layers.map(\.id) == [.stack(above: nil)])
+        await site.close()
+    }
+
     // MARK: - Pages with Stacks of Their Own
 
     @Test("A page with tabs has a back button, too, if it is not the first one")

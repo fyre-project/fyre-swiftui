@@ -92,10 +92,10 @@ extension FyreTabSession {
 
 extension FyreShownPage {
     /// The outermost element, if that is a `<NavigationStack>`. It stands for the stack that the client keeps around every
-    /// page.
+    /// page. A `<NamespaceContext>` around it shows nothing itself.
     var clientStack: FyreNode? {
         guard var node = root else { return nil }
-        while node.kind != .element || ["vml", "body"].contains(node.tagName) {
+        while node.kind != .element || ["vml", "body", "NamespaceContext"].contains(node.tagName) {
             let children = node.renderableChildren
             guard children.count == 1 else { return nil }
             node = children[0]
@@ -105,10 +105,22 @@ extension FyreShownPage {
 
     var navigationStacks: [FyreNode] { containers.filter { $0.tagName == "NavigationStack" } }
 
-    /// The `<NavigationStack>`s further inside.
+    /// The `<NavigationStack>`s further inside, without those in what the page opens, such as a sheet.
     var innerStacks: [FyreNode] {
         let clientStack = clientStack
-        return navigationStacks.filter { $0 !== clientStack }
+        return navigationStacks.filter { $0 !== clientStack && $0.isInPlace }
+    }
+
+    /// Whether no other native stack can have the page, because it has stacks or columns of its own.
+    ///
+    /// Tabs count too if there is no page to go back to: then they look as in an app that starts with them.
+    func standsAlone(isFirst: Bool) -> Bool {
+        if !innerStacks.isEmpty { return true }
+        return containers.contains { container in
+            let isAlone = container.tagName == "NavigationSplitView"
+                || container.tagName == "TabView" && isFirst && clientStack == nil
+            return isAlone && container.isInPlace
+        }
     }
 
     func innerStack(_ id: FyreNodeID) -> FyreNode? { navigationStacks.first { $0.viewID == id } }
@@ -144,9 +156,14 @@ extension FyreNode {
     }
 }
 
-private extension FyreNode {
+extension FyreNode {
     /// This element and all around it.
     var ancestors: some Sequence<FyreNode> { sequence(first: self, next: \.parent) }
+
+    /// Whether the page shows this element where it is, and not in a sheet, a popover or a view that it opens.
+    var isInPlace: Bool {
+        !ancestors.contains { $0.templateName != nil && !["NavigationSplitView", "Tab"].contains($0.parent?.tagName) }
+    }
 
     /// The tags around an element, and the values of the tabs.
     var place: [String] {

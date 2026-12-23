@@ -53,16 +53,9 @@ extension FyreTabSession {
         return layers
     }
 
-    /// Whether a page has stacks or columns of its own. Tabs do too if there is no page to go back to: then they look as in
-    /// an app that starts with them.
     private func standsAlone(_ entry: NavigationCoordinator.StackEntry?, isFirst: Bool) -> Bool {
         if isInStackOfApp == true { return false }
-        let page = entry.map(shownPage(at:)) ?? page(for: nil)
-        if !page.innerStacks.isEmpty { return true }
-        return page.containers.contains { container in
-            container.tagName == "NavigationSplitView"
-                || container.tagName == "TabView" && isFirst && page.clientStack == nil
-        }
+        return (entry.map(shownPage(at:)) ?? page(for: nil)).standsAlone(isFirst: isFirst)
     }
 
     /// Leaves a page that stands alone.

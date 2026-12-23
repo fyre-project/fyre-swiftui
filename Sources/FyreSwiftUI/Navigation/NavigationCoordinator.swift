@@ -520,9 +520,7 @@ public final class NavigationCoordinator {
     }
 
     /// Forgets the stacks that show only what the page around them has inside of them.
-    func dropEmptyInnerStacks(keeping: (FyreInnerStack) -> Bool = { _ in true }) {
-        innerStacks.removeAll { $0.path.isEmpty || !keeping($0) }
-    }
+    func dropEmptyInnerStacks() { innerStacks.removeAll(where: \.path.isEmpty) }
 
     // MARK: - Covered Pages
 

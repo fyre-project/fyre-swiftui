@@ -863,9 +863,12 @@ public final class FyreTabSession: Identifiable {
 
     /// The user has chosen another tab. If another page has left the one in the stack of that tab, the user comes back to
     /// it.
-    func useInnerStack(inTabsOf tabView: FyreNode) {
+    func userHasChosen(tab: String, of tabView: FyreNode) {
+        tabView.shownTab = tab
         let page = page(for: navigation.topEntry)
-        guard !page.isFrozen, page.root === tabView.root else { return }
+        // SwiftUI can still show the element of the page before.
+        guard !page.isFrozen, let tabView = page.containers.first(where: { $0.viewID == tabView.viewID }) else { return }
+        tabView.shownTab = tab
         lastUsedNode = nil
         if let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks) { useInnerStack(stack.viewID) }
     }
