@@ -238,7 +238,6 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         session: FyreTabSession
     ) -> Binding<Value> where Value == String {
         let _ = node.attributes[self.attributeName]
-        let attributeName = self.attributeName
 
         return Binding(
             get: {
