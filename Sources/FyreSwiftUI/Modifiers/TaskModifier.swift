@@ -93,34 +93,20 @@ private struct TaskModifierBody<Content: View>: View {
         let activeSession = session ?? fyreContext.session
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
-        if let idSource {
-            let resolvedID: String? = switch idSource {
-            case .attribute(let name):
-                activeNode?.attributes[name]
-            case .literal(let value):
-                value
-            }
+        let resolvedID: String? = switch idSource {
+        case .attribute(let name): activeNode?.attributes[name]
+        case .literal(let value): value
+        case nil: nil
+        }
 
-            content.task(id: resolvedID, priority: priority) {
-                guard !frozen, let activeNode, let activeSession else { return }
-                if let resolvedID {
-                    activeSession.dispatchCustomEvent(
-                        activeNode.id,
-                        name: eventName,
-                        detail: ["id": resolvedID]
-                    )
-                } else {
-                    activeSession.dispatchCustomEvent(
-                        activeNode.id,
-                        name: eventName,
-                        detailJSON: "{}"
-                    )
-                }
-            }
-        } else {
-            content.task(priority: priority) {
-                guard !frozen, let activeNode, let activeSession else { return }
-                activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}")
+        content.onAppear(of: activeNode, id: resolvedID, isFrozen: frozen) {
+            guard let activeNode, let activeSession else { return }
+            Task(priority: priority) {
+                activeSession.dispatchCustomEvent(
+                    activeNode.id,
+                    name: eventName,
+                    detail: resolvedID.map { ["id": $0] } ?? [:]
+                )
             }
         }
     }

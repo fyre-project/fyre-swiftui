@@ -42,7 +42,7 @@ struct FyreExportSource<Content: View>: View {
 
     var body: some View {
         let element = target.element
-        let types = element == nil || payloads.isEmpty ? [] : types
+        let types = element?.isFrozen != false || payloads.isEmpty ? [] : types
         if let editEvent {
             content.exportsItemProviders(types) {
                 payloads.map(\.itemProvider)

@@ -11,7 +11,7 @@ struct PageKeyboardModifier: ViewModifier {
     let session: FyreTabSession
     /// Whether this is the page, and not something above it.
     var isPage = false
-    /// Whether an offline, loading or error screen covers the page.
+    /// Whether nobody can use the page now: another one or an offline screen covers it, or the next one is on its way.
     var isCovered = false
 
     #if os(iOS) || os(macOS) || os(visionOS)
@@ -54,7 +54,7 @@ final class PageKeyboard {
         var hasFocus = false
         /// Whether the user is in the search field.
         var isSearching = false
-        /// Whether an offline, loading or error screen covers the page.
+        /// Whether nobody can use it now.
         var isCovered = false
     }
 
@@ -164,7 +164,7 @@ final class PageKeyboard {
         if isDown { pressedKeys.insert(keyCode) }
         let code = KeyNames.code(of: keyCode)
         session.dispatchKey(
-            session.pendingFocusNodeID,
+            session.pendingFocusNodeID.flatMap(session.store.node(for:))?.id,
             key: KeyNames.key(typing: typed, code: code),
             code: code,
             isDown: isDown,
@@ -176,7 +176,7 @@ final class PageKeyboard {
     /// into a secure field.
     private func hasKeyboard(in window: PlatformWindow?, focused: PlatformResponder?) -> Bool {
         let input = focused as? TextInput
-        guard !isCovered, input?.isSecure != true else { return false }
+        guard input?.isSecure != true else { return false }
         if let input, input.isSearchField {
             // It is in the toolbar, which has a window of its own in full screen.
             return anchors.allObjects.contains(where: \.place.isSearching) && KeyboardFocus.textInput(in: session) === input
@@ -190,12 +190,11 @@ final class PageKeyboard {
             || input != nil && session?.focusedTextControlID != nil
     }
 
-    /// None if the window belongs to the app around the page, as a sheet of the app above the page does.
+    /// What the user can use of the page in a window. That is nothing if the window belongs to the app around the page,
+    /// as a sheet of the app above the page does.
     private func anchors(in window: PlatformWindow?) -> [AnchorView] {
-        anchors.allObjects.filter { $0.window === window }
+        anchors.allObjects.filter { $0.window === window && !$0.place.isCovered }
     }
-
-    private var isCovered: Bool { anchors.allObjects.contains(where: \.place.isCovered) }
 
     // MARK: - Composed words
 
@@ -214,7 +213,7 @@ final class PageKeyboard {
             return
         }
         if composition?.control != ObjectIdentifier(control) {
-            guard !isCovered, !control.isSecure, !control.isSearchField, !anchors(in: control.window).isEmpty,
+            guard !control.isSecure, !control.isSearchField, !anchors(in: control.window).isEmpty,
                   let nodeID = session?.focusedTextControlID,
                   let surroundings = surroundingsOfNewWord(in: control) else { return }
             composition = Composition(nodeID: nodeID, control: ObjectIdentifier(control), surroundings: surroundings)
@@ -415,7 +414,7 @@ extension PageKeyboard {
 
     private func report(_ press: UIPress, isDown: Bool, seenBy anchor: AnchorView) {
         // Every anchor in the window sees the key.
-        guard let key = press.key, anchors(in: press.window).first === anchor else { return }
+        guard let key = press.key, anchors.allObjects.first(where: { $0.window === press.window }) === anchor else { return }
         var typed = key.characters
         if !key.modifierFlags.isDisjoint(with: [.control, .command]) {
             typed = key.modifierFlags.contains(.shift)

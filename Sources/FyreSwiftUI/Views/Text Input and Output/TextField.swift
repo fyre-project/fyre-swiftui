@@ -97,7 +97,6 @@ struct TextField: View {
             .onChange(of: isFocused) { _, focused in
                 guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
                 guard let activeSession else { return }
-                activeSession.noteTextControl(node.id, hasFocus: focused)
                 if focused {
                     guard !isDisabled else {
                         isFocused = false
@@ -116,12 +115,12 @@ struct TextField: View {
                     }
                 }
             }
-            .onChange(of: activeSession?.store.focusedNodeID) { _, focusedNodeID in
-                let shouldFocus = !isDisabled && focusedNodeID == node.id
-                if isFocused != shouldFocus {
-                    isFocused = shouldFocus
-                }
-            }
+            .modifier(FyrePageFocus(
+                node: node,
+                session: activeSession,
+                isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot,
+                isFocused: $isFocused
+            ))
     }
 
     private var steadyField: some View {

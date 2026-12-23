@@ -65,7 +65,7 @@ private struct FileImporterModifierBody<Content: View>: View {
             switch modifier {
             case .fileImporter(let isPresented, let allowedContentTypes, let allowsMultipleSelection, let onCompletion):
                 content.fileImporter(
-                    isPresented: isPresented.presentationBinding(node: element.node, session: element.session),
+                    isPresented: element.isPresented(isPresented),
                     allowedContentTypes: allowedContentTypes,
                     allowsMultipleSelection: allowsMultipleSelection
                 ) { result in

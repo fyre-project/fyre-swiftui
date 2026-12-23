@@ -449,40 +449,29 @@ private struct FyreViewHarness: View {
 @MainActor
 struct CoreAndBridgeTests {
 
-    // MARK: - Deep Snapshot/Node Teardown & Indexed NavigationStack Lookup
+    // MARK: - Deep Node Teardown & Indexed NavigationStack Lookup
 
-    @Test("2,000-deep FyreNodeSnapshot and detached FyreNode tear down iteratively without stack overflow")
-    func deepSnapshotAndDetachedNodeIterativeTeardown() {
-        let depth = 2_000
+    @Test("A page of 2,000 levels can be covered, copied and dropped without a stack overflow")
+    func deepPage() {
         weak var weakLeaf: FyreNode?
 
-        func buildAndDropDeepStructures() -> FyreNodeSnapshot {
-            let leaf = FyreNode(id: FyreNodeID(depth + 1), kind: .text, textValue: "Bottom")
+        func coverDeepPage() -> FyreCoveredPage {
+            let leaf = FyreNode(id: 2_001, kind: .text, textValue: "Bottom")
             weakLeaf = leaf
-            var current: FyreNode = leaf
-            for level in stride(from: depth, through: 1, by: -1) {
-                current = FyreNode(
-                    id: FyreNodeID(level),
-                    kind: level == 1 ? .document : .element,
-                    tagName: level == 1 ? "" : "VStack",
-                    children: [current]
-                )
+            var root = leaf
+            for level in stride(from: 2_000, through: 1, by: -1) {
+                root = FyreNode(id: FyreNodeID(level), kind: .element, tagName: "VStack", children: [root])
             }
-            // Capture two deep snapshots and verify equality; drop `current` directly
-            // WITHOUT calling unlinkSubtreeIteratively() to exercise FyreNode.deinit.
-            let snapA = current.frozenSnapshot()
-            let snapB = current.frozenSnapshot()
-            #expect(snapA == snapB)
-            #expect(snapA.captureID != snapB.captureID)
-            return snapA
+            let copy = root.copy()
+            #expect(copy.textContent == "Bottom")
+            copy.takeViews(from: root)
+            return FyreCoveredPage(entryKey: "home", root: root)
         }
 
         do {
-            let deepSnapshot = buildAndDropDeepStructures()
-            // Dropping `deepSnapshot` directly exercises FyreNodeSnapshot.ChildrenBox.deinit.
-            #expect(deepSnapshot.id == 1)
+            let page = coverDeepPage()
+            #expect(page.root.textContent == "Bottom")
         }
-
         #expect(weakLeaf == nil)
     }
 
@@ -1326,7 +1315,7 @@ struct CoreAndBridgeTests {
         await engine.shutdown()
     }
 
-    // MARK: - StackEntry Identity, Empty entryKey Reuse, Backward Modal & pendingOutgoingSnapshot
+    // MARK: - StackEntry Identity, Empty entryKey Reuse, Backward Modal & Covered Pages
 
     @Test("StackEntry identity ignores mutable url/title, empty entryKey reuses existing ID, and backward .committed to sheet trims path")
     func stackEntryIdentityEmptyKeyReuseAndBackwardSheetTrim() throws {
@@ -1399,8 +1388,8 @@ struct CoreAndBridgeTests {
         #expect(modalCoord.currentEntryIndex == 1)
     }
 
-    @Test("pendingOutgoingSnapshot is skipped on resync reset and cleared on navigation failure")
-    func pendingOutgoingSnapshotSkippedOnResyncAndClearedOnFailure() async throws {
+    @Test("A copy that repairs a page is still the same page, and a new page without an event is shown when the navigation fails")
+    func repairedPageAndNewPageWithoutEvent() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -1420,28 +1409,32 @@ struct CoreAndBridgeTests {
         host.emitOps(tabID: session.id, ops: [.setText(nodeID: 2, text: "Skipped")], sequence: 5)
         #expect(await waitUntil { host.resyncRequestCount == 1 } == true)
 
-        // Resync resetDocument arrives (seq 6) with "Post-Resync" — must NOT stash "Pre-Gap" in pendingOutgoingSnapshot!
+        // The copy arrives. Its root has the same number, so the user is still on this page.
         let resyncRoot = FyreSubtreeNode(id: 1, kind: .document, children: [FyreSubtreeNode(id: 2, kind: .text, textValue: "Post-Resync")])
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: resyncRoot)], sequence: 6)
         #expect(await waitUntil { session.store.lastSequence == 6 } == true)
 
-        // Subsequent push to k1 captures live "Post-Resync" root rather than stale "Pre-Gap".
+        #expect(session.navigation.coveredPageCount == 0)
+
+        // A push covers the page as it is now.
         host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url1, entryIndex: 1, entryKey: "k1"))
         #expect(await waitUntil { session.navigation.path.last?.id == "k1" } == true)
-        #expect(session.navigation.snapshot(for: "k0")?.toFyreNode().textContent == "Post-Resync")
+        #expect(session.navigation.coveredPage(for: "k0")?.root.textContent == "Post-Resync")
 
-        // 2. Capture pendingOutgoingSnapshot via resetDocument, then emit navigationFailure -> must clear it!
+        // 2. A new page comes, but then the navigation fails instead of an event. The new page is what the engine shows.
         let page1Root = FyreSubtreeNode(id: 20, kind: .document, children: [FyreSubtreeNode(id: 21, kind: .text, textValue: "Before-Failure")])
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: page1Root)], sequence: 7)
         #expect(await waitUntil { session.store.lastSequence == 7 } == true)
         host.emitNavigationFailure(tabID: session.id, url: badURL, errorDescription: "500 Server Error")
         #expect(await waitUntil { session.lastNavigationError == "500 Server Error" } == true)
 
-        // Mutate live DOM to "After-Failure", then push k2 -> snapshot for k1 must reflect "After-Failure"!
+        #expect(session.navigation.coveredPage(for: "k1") == nil)
+
+        // The next push covers it.
         host.emitOps(tabID: session.id, ops: [.setText(nodeID: 21, text: "After-Failure")], sequence: 8)
         host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url2, entryIndex: 2, entryKey: "k2"))
         #expect(await waitUntil { session.navigation.path.last?.id == "k2" } == true)
-        #expect(session.navigation.snapshot(for: "k1")?.toFyreNode().textContent == "After-Failure")
+        #expect(session.navigation.coveredPage(for: "k1")?.root.textContent == "After-Failure")
 
         await engine.shutdown()
     }

@@ -81,10 +81,10 @@ private struct DefaultFocusBody<Content: View>: View {
     }
 
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let activeNode, let activeSession {
             content
                 .defaultFocus($focusedField, value, priority: priority)
-                .onAppear {
+                .onAppear(of: activeNode, id: true, isFrozen: effectiveFrozen) {
                     let attrValue = binding.text(on: activeNode)
                     if focusedField != attrValue {
                         suppressedEchoTarget = attrValue
@@ -93,6 +93,7 @@ private struct DefaultFocusBody<Content: View>: View {
                     }
                 }
                 .onChange(of: binding.text(on: activeNode)) { _, newValue in
+                    guard !effectiveFrozen else { return }
                     if focusedField != newValue {
                         suppressedEchoTarget = newValue
                         hasSuppressedEcho = true

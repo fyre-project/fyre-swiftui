@@ -58,20 +58,19 @@ private struct AccessibilityFocusedBody<Content: View>: View {
     @Environment(\.fyreIsInMenu) private var isInMenu
 
     var body: some View {
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         // SwiftUI on iOS leaves an item out of its menu if it has this modifier.
-        if !isInMenu, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot,
-           let node = node ?? fyreContext.node, let session = session ?? fyreContext.session
-        {
+        if !isInMenu, let node = node ?? fyreContext.node, let session = session ?? fyreContext.session {
             switch modifier {
             case .focused(let reference, let technologies):
                 IsFocusedBody(
-                    page: reference.changeBinding(node: node, session: session, isFromUser: false),
+                    page: reference.changeBinding(node: node, session: session, isFromUser: false).readOnly(isFrozen),
                     technologies: technologies,
                     content: content
                 )
             case .focusedEquals(let reference, let equals, let technologies):
                 FocusedEqualsBody(
-                    page: reference.focusBinding(equals: equals, node: node, session: session),
+                    page: reference.focusBinding(equals: equals, node: node, session: session).readOnly(isFrozen),
                     attribute: reference.attributeName,
                     equals: equals,
                     technologies: technologies,

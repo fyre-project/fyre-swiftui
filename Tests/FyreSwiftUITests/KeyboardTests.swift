@@ -141,6 +141,49 @@ struct KeyboardTests {
         await page.close()
     }
 
+    @Test("While the next page is still on its way, the one on the screen hears nothing")
+    func nextPageOnItsWay() async throws {
+        let page = try await Page()
+        // The page would only wait for a second.
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        defer { continuation.finish() }
+        page.session.sleep = { _ in for await _ in stream { break } }
+        page.navigate(.committed, to: "home", index: 0)
+        await page.focus(Page.textField)
+        page.replace(with: "Next")
+        await page.settle()
+        page.press("a", kVK_ANSI_A)
+        #expect(await page.keys() == [])
+
+        page.navigate(.committed, to: "next", index: 1)
+        #expect(await waitUntil { page.isShown("Next") })
+        page.window.window.makeFirstResponder(nil)
+        await page.settle()
+        page.window.send(.keyDown, typing: "b", keyCode: kVK_ANSI_B)
+        #expect(await page.keys() == [.key(nodeID: nil, key: "b", code: "KeyB", isDown: true, modifiers: [])])
+        await page.close()
+    }
+
+    @Test("A field that had the focus before another page covered it has lost it when the user comes back")
+    func comesBack() async throws {
+        let page = try await Page(hasStack: true)
+        page.navigate(.committed, to: "home", index: 0)
+        await page.focus(Page.textField)
+        page.navigate(.sameDocumentPush, to: "detail", index: 1)
+        page.host.emitOps(tabID: page.session.id, ops: [.removeNode(nodeID: Page.root)])
+        await page.waitForFields(1)
+
+        page.navigate(.sameDocumentTraverse, to: "home", index: 0)
+        page.host.emitOps(tabID: page.session.id, ops: [
+            .insertSubtree(parentID: Page.stack, previousSiblingID: nil, node: Page.content),
+        ])
+        await page.waitForFields(4)
+        page.focusFieldOfApp()
+        page.press("a", kVK_ANSI_A)
+        #expect(await page.keys() == [])
+        await page.close()
+    }
+
     @Test("Another window keeps its keys")
     func otherWindow() async throws {
         let page = try await Page()
@@ -191,6 +234,21 @@ struct KeyboardTests {
         await page.close()
     }
 
+    @Test("In a sheet that a navigation has opened, the page in it hears the keys, and the one below it none")
+    func sheetOfNavigation() async throws {
+        let page = try await Page()
+        page.navigate(.committed, to: "home", index: 0)
+        page.replace(with: "Sheet")
+        page.navigate(.committed, to: "sheet", index: 1, hint: .sheet)
+        #expect(await waitUntil { page.window.window.attachedSheet != nil })
+        let sheet = try #require(page.window.window.attachedSheet)
+        page.window.send(.keyDown, typing: "a", keyCode: kVK_ANSI_A)
+        page.window.send(.keyDown, typing: "b", keyCode: kVK_ANSI_B, to: sheet)
+        #expect(await page.keys() == [.key(nodeID: nil, key: "b", code: "KeyB", isDown: true, modifiers: [])])
+        #expect(page.session.window === page.window.window)
+        await page.close()
+    }
+
     enum Cover: CaseIterable {
         case nothing, screenOfApp, offlineScreen
     }
@@ -200,6 +258,7 @@ struct KeyboardTests {
 @MainActor
 private final class Page {
     nonisolated static let root: FyreNodeID = 2
+    nonisolated static let stack: FyreNodeID = 3
     nonisolated static let textField: FyreNodeID = 10
     nonisolated static let secureField: FyreNodeID = 11
     nonisolated static let textEditor: FyreNodeID = 12
@@ -210,15 +269,20 @@ private final class Page {
         var showsPage = true
         var path: [Int] = []
         var showsSheet = false
+        var time = 0
+        @ObservationIgnored var shownTime = 0
     }
 
     struct Content: View {
         let session: FyreTabSession
         let app: App
+        let hasStack: Bool
 
         var body: some View {
             SwiftUI.VStack {
-                if app.showsPage {
+                if hasStack {
+                    FyreView(session: session)
+                } else if app.showsPage {
                     SwiftUI.NavigationStack(path: Bindable(app).path) {
                         FyreView(session: session)
                             .navigationDestination(for: Int.self) { _ in SwiftUI.Text("Screen") }
@@ -226,6 +290,7 @@ private final class Page {
                 }
                 SwiftUI.TextField("App", text: .constant("App"))
             }
+            .onChange(of: app.time) { app.shownTime = app.time }
             .sheet(isPresented: Bindable(app).showsSheet) { SwiftUI.TextField("App", text: .constant("App")).padding() }
         }
     }
@@ -235,17 +300,13 @@ private final class Page {
     let window: HostedWindow<Content>
     private let engine: FyreEngine
     private let app = App()
+    private var questions = 0
 
-    init() async throws {
-        let offline = "<Text template=\"disconnected\" presentation=\"replace\">Offline</Text>"
-        engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(
-            bundledTemplates: try FyreLifecycleTemplateSet(vml: offline), cacheDirectory: nil
-        ))
-        session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+    static var content: FyreSubtreeNode {
         func element(_ id: FyreNodeID, _ name: String, _ attributes: [String: String] = [:]) -> FyreSubtreeNode {
             FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes)
         }
-        let page = FyreSubtreeNode(
+        return FyreSubtreeNode(
             id: Self.root, kind: .element, tagName: "VStack",
             attributes: ["style": "sheet(isPresented: attr(open), content: :more)"],
             children: [
@@ -257,10 +318,22 @@ private final class Page {
                 element(14, "Rectangle", ["template": "more", "style": "frame(width: 50, height: 50)"]),
             ]
         )
+    }
+
+    /// `hasStack` says whether the page is in a `<NavigationStack>`, and not in one of the app.
+    init(hasStack: Bool = false) async throws {
+        let offline = "<Text template=\"disconnected\" presentation=\"replace\">Offline</Text>"
+        engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(
+            bundledTemplates: try FyreLifecycleTemplateSet(vml: offline), cacheDirectory: nil
+        ))
+        session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let stack = FyreSubtreeNode(id: Self.stack, kind: .element, tagName: "NavigationStack", children: [Self.content])
         host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [page])),
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [hasStack ? stack : Self.content])),
         ])
-        window = HostedWindow(Content(session: session, app: app), size: CGSize(width: 300, height: 300))
+        window = HostedWindow(
+            Content(session: session, app: app, hasStack: hasStack), size: CGSize(width: 300, height: 300)
+        )
         #expect(await waitUntil { self.fields.count == 4 })
         window.window.makeFirstResponder(nil)
     }
@@ -330,7 +403,36 @@ private final class Page {
         }
     }
 
-    private func isShown(_ text: String) -> Bool {
+    /// The engine says where the user is now.
+    func navigate(_ kind: FyreNavigationKind, to key: String, index: Int, hint: FyrePresentationHint? = nil) {
+        host.emitNavigation(FyreNavigationEvent(
+            tabID: session.id,
+            kind: kind,
+            url: URL(string: "https://fyre.local/\(key)")!,
+            entryIndex: index,
+            entryKey: key,
+            presentationHint: hint
+        ))
+    }
+
+    /// The engine sends another page, but does not say yet where the user is.
+    func replace(with text: String) {
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: FyreSubtreeNode(id: 101, kind: .document, children: [
+            FyreSubtreeNode(id: 102, kind: .element, tagName: "Text", children: [
+                FyreSubtreeNode(id: 103, kind: .text, textValue: text),
+            ]),
+        ]))])
+    }
+
+    /// Waits until everything that has happened so far shows.
+    func settle() async {
+        for _ in 0..<2 {
+            app.time += 1
+            #expect(await waitUntil { self.app.shownTime == self.app.time })
+        }
+    }
+
+    func isShown(_ text: String) -> Bool {
         window.accessibilityElements.flatMap(\.all).contains { $0.value == text }
     }
 
@@ -340,11 +442,13 @@ private final class Page {
         await inputs().filter { if case .key = $0 { true } else { false } }
     }
 
+    /// Everything until now.
     func inputs() async -> [FyreInputEvent] {
-        let last = FyreInputEvent.customEvent(nodeID: Self.root, name: "last", detailJSON: nil)
-        session.dispatchCustomEvent(Self.root, name: "last")
-        #expect(await waitUntil { self.host.recordedInputs.last?.event == last })
-        return host.recordedInputs.map(\.event)
+        questions += 1
+        let last = FyreInputEvent.customEvent(nodeID: Self.root, name: "last \(questions)", detailJSON: nil)
+        session.dispatchCustomEvent(Self.root, name: "last \(questions)")
+        #expect(await waitUntil { self.host.recordedInputs.contains { $0.event == last } })
+        return host.recordedInputs.map(\.event).prefix { $0 != last }
     }
 }
 #endif

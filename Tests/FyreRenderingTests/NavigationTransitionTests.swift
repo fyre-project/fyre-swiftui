@@ -33,12 +33,12 @@ struct NavigationTransitionTests {
         """)
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: photosURL)
-        let card = try await growingCard(session) {
+        let cards = try await growingCards(session) {
             session.navigate(to: photoURL)
         } close: {
             session.goBack()
         }
-        #expect(card.midY < 400, "The page does not come out of the photo: \(card)")
+        #expect(cards.allSatisfy { $0.midY < 400 }, "The page does not always come out of the photo: \(cards)")
         await engine.shutdown()
     }
 
@@ -60,12 +60,12 @@ struct NavigationTransitionTests {
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: page)])
         #expect(await waitUntil { session.store.root != nil })
         let grid = try #require(page.children.first?.children.first?.children.first)
-        let card = try await growingCard(session) {
+        let cards = try await growingCards(session) {
             host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: grid.id, name: "isOpen", value: "true")])
         } close: {
             host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: grid.id, name: "isOpen", value: "false")])
         }
-        #expect(card.midY < 400, "The view does not come out of the photo: \(card)")
+        #expect(cards.allSatisfy { $0.midY < 400 }, "The view does not always come out of the photo: \(cards)")
         await engine.shutdown()
     }
 
@@ -92,23 +92,26 @@ struct NavigationTransitionTests {
         await engine.shutdown()
     }
 
-    /// Shows a page, opens the photo and closes it again. Returns where the photo was while it was still growing.
-    private func growingCard(_ session: FyreTabSession, open: () -> Void, close: () -> Void) async throws -> CGRect {
+    /// Shows a page, opens the photo and closes it again, several times in a row without a break. Returns where the photo
+    /// was each time while it was still growing.
+    private func growingCards(_ session: FyreTabSession, open: () -> Void, close: () -> Void) async throws -> [CGRect] {
         #expect(await waitUntil { session.hasRenderedBody })
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 402, height: 874))
         defer { window.close() }
         #expect(await waitUntil { window.hasAppeared })
         let stack = try #require(navigationController(in: window.window.rootViewController))
         let grid = try #require(stack.topViewController)
-        var card: CGRect?
+        var cards: [CGRect] = []
         // A busy machine can miss the whole animation.
-        for _ in 0..<5 where card == nil {
+        for round in 1...8 where round <= 3 || cards.isEmpty {
+            var card: CGRect?
             open()
             let hasOpened = await waitUntil {
                 card = card ?? growingCard(in: window.window)
                 return stack.viewControllers.count == 2 && grid.view.window == nil
             }
             try #require(hasOpened)
+            card.map { cards.append($0) }
             let photo = try #require(stack.topViewController)
             close()
             let hasClosed = await waitUntil {
@@ -117,7 +120,8 @@ struct NavigationTransitionTests {
             try #require(hasClosed)
         }
         #expect(session.debugDiagnostics.map(\.message).isEmpty)
-        return try #require(card)
+        try #require(!cards.isEmpty)
+        return cards
     }
 
     /// The frame of a view that is larger than the photo and does not fill the window yet.

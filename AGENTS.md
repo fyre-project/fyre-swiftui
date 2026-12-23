@@ -96,7 +96,7 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
   - Keep `FyreBridge` types actor-agnostic `Sendable`, using `Synchronization.Mutex` for cross-thread shared state (`GeometrySnapshot`, mock hosts). Never invoke caller closures or release caller-owned objects while holding a `Mutex`.
   - Use `@Observable` for reactive SwiftUI state and `final class` for non-inheritable reference types.
   - Do not use `isolated deinit` unless gated to macOS 15.4+ / iOS 18.4+ (deployment targets are iOS 18.0 / macOS 15.0 / tvOS 18.0 / watchOS 11.0 / visionOS 2.0).
-  - Use iterative DFS / iterative teardown on DOM and snapshot trees (`FyreNode`, `FyreNodeSnapshot`, `FyreSubtreeNode`) to prevent stack overflow on deeply nested documents.
+  - Use iterative DFS / iterative teardown on DOM trees (`FyreNode`, `FyreSubtreeNode`) to prevent stack overflow on deeply nested documents.
 - **SwiftUI Type Collisions**:
   - `FyreSwiftUI` defines internal view structs sharing SwiftUI names (`Text`, `Button`, `Toggle`, `Group`, `List`, `VStack`, etc.).
   - Always qualify the underlying framework type with `SwiftUI.` (e.g., `SwiftUI.Group`, `SwiftUI.Toggle`, `SwiftUI.Text`) inside view implementations.
@@ -180,7 +180,7 @@ Read true and false with `presenceBool(for:)` where being there is enough (`disa
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 
-A control that takes text also says when it gets or loses the focus, with `noteTextControl(_:hasFocus:)`. Only then the page hears the keys and the composed words in it (`PageKeyboard`).
+A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`).
 
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 

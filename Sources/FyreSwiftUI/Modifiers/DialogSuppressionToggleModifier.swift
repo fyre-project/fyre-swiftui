@@ -55,12 +55,12 @@ private struct DialogSuppressionToggleModifierBody: View {
     private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
 
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let activeNode, let activeSession {
             switch modifier {
             case .titleIsSuppressed(let title, let isSuppressed):
-                content.dialogSuppressionToggle(title, isSuppressed: isSuppressed.changeBinding(node: activeNode, session: activeSession))
+                content.dialogSuppressionToggle(title, isSuppressed: isSuppressed.changeBinding(node: activeNode, session: activeSession).readOnly(effectiveFrozen))
             case .isSuppressed(let isSuppressed):
-                content.dialogSuppressionToggle(isSuppressed: isSuppressed.changeBinding(node: activeNode, session: activeSession))
+                content.dialogSuppressionToggle(isSuppressed: isSuppressed.changeBinding(node: activeNode, session: activeSession).readOnly(effectiveFrozen))
             }
         } else {
             content

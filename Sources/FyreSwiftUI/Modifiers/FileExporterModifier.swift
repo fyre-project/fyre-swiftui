@@ -57,7 +57,7 @@ private struct FileExporterModifierBody<Content: View>: View {
             switch modifier {
             case .fileExporter(let isPresented, let item, let contentTypes, let defaultFilename, let onCompletion):
                 content.fileExporter(
-                    isPresented: isPresented.presentationBinding(node: element.node, session: element.session),
+                    isPresented: element.isPresented(isPresented),
                     document: item.map { FyreSavedDocument(data: Data($0.utf8)) },
                     contentTypes: contentTypes,
                     defaultFilename: defaultFilename.map(FyreUserFile.lastPart)

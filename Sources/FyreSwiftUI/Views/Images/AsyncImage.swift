@@ -180,7 +180,7 @@ struct AsyncImage: View {
         } else {
             let split = splitImageAndViewModifiers(from: parsedStyle)
             let templates = bucketTemplates()
-            let baseURL = FyreControlHelpers.activeURL(for: activeSession)
+            let baseURL = FyreControlHelpers.pageURL(of: node, in: activeSession)
             let resolvedURL = Self.resolveURL(for: node, baseURL: baseURL, context: imageContext)
 
             asyncImageContent(

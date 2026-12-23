@@ -108,8 +108,7 @@ private struct SearchFocusedBoolBody<Content: View>: View {
                         detail: ["attribute": binding.attributeName, "value": newValue]
                     )
                 }
-                .onAppear {
-                    guard !frozen else { return }
+                .onAppear(of: activeNode, id: true, isFrozen: frozen) {
                     if isSearchFocused != authoritativeValue {
                         isSyncingFromAuthoritative = true
                         isSearchFocused = authoritativeValue
@@ -196,8 +195,7 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
                         )
                     }
                 }
-                .onAppear {
-                    guard !frozen else { return }
+                .onAppear(of: activeNode, id: true, isFrozen: frozen) {
                     let desired: String? = (authoritativeValue == equals) ? equals : nil
                     if focusedField != desired {
                         isSyncingFromAuthoritative = true

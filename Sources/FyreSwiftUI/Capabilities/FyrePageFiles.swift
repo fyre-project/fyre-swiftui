@@ -12,7 +12,8 @@ struct FyreFileRecord: Encodable {
     let size: Int
 }
 
-/// The files that a page has got (client-spec 8.2). The next page has its own, so these go with their page.
+/// The files that a page has got (client-spec 8.2). The next page has its own, and these stay for as long as the user can
+/// come back to their page.
 @MainActor
 final class FyrePageFiles {
     private var files: [String: FyreUserFile] = [:]

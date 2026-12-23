@@ -49,12 +49,18 @@ struct FilePickerTests {
         _ = try await pick([first as URL], on: page)
         #expect(first.isAccessible)
         await page.show("<Text>Next</Text>")
-        #expect(!first.isAccessible)
+        // The user can still go back to the first page.
+        #expect(first.isAccessible)
 
         _ = try await pick([second as URL], on: page)
         #expect(second.isAccessible)
+        page.session.goBack()
+        #expect(await waitUntil { page.session.pageURL?.path == "/" })
+        await page.show("<Text>In the place of the second page</Text>")
+        #expect(await waitUntil { !second.isAccessible })
+        #expect(first.isAccessible)
         await page.engine.closeTab(page.session)
-        #expect(!second.isAccessible)
+        #expect(!first.isAccessible)
         await page.close()
     }
 

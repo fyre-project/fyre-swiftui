@@ -44,8 +44,8 @@ private struct OnAppearModifierBody<Content: View>: View {
         let activeSession = session ?? fyreContext.session
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
-        content.onAppear {
-            guard !frozen, let activeNode, let activeSession else { return }
+        content.onAppear(of: activeNode, id: true, isFrozen: frozen) {
+            guard let activeNode, let activeSession else { return }
             activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}")
         }
     }
