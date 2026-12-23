@@ -415,7 +415,7 @@ enum FyreControlHelpers {
     }
 }
 
-/// Gives a text control the keyboard when the page wants it to, or takes it away.
+/// Gives a text control the keyboard when the page wants it to, or takes it away. The tab hears which one has it.
 ///
 /// A page that comes back does not know that one of its fields still has the keyboard, so it is told.
 struct FyrePageFocus: ViewModifier {
@@ -432,6 +432,11 @@ struct FyrePageFocus: ViewModifier {
                 if isFocused.wrappedValue != shouldFocus {
                     isFocused.wrappedValue = shouldFocus
                 }
+            }
+            // Also while the page is frozen: a control that is covered has lost the keyboard.
+            .onChange(of: isFocused.wrappedValue ? node.id : nil) { oldID, newID in
+                if let oldID { session?.noteTextControl(oldID, hasFocus: false) }
+                if let newID { session?.noteTextControl(newID, hasFocus: true) }
             }
             .onReturn(to: node, isFrozen: isFrozen) {
                 if isFocused.wrappedValue, session?.store.focusedNodeID == nil { session?.setFocus(node.id) }

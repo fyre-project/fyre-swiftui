@@ -60,22 +60,53 @@ public final class HostedWindow<Content: View> {
 
     /// Presses a key and lets it go. The view with the keyboard focus gets it.
     public func press(_ key: KeyEquivalent) {
-        let characters = String(key.character)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
-            let event = NSEvent.keyEvent(
-                with: type,
-                location: .zero,
-                modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber,
-                context: nil,
-                characters: characters,
-                charactersIgnoringModifiers: characters,
-                isARepeat: false,
-                keyCode: 0
-            )
-            if let event { window.sendEvent(event) }
+            if let event = keyEvent(type, typing: String(key.character), in: window) { window.sendEvent(event) }
         }
+    }
+
+    /// Sends one event of the keyboard as the system does: the app sees it first, and then the view with the keyboard
+    /// focus in this window, or in a sheet of it. `keyCode` says where the key is, such as `kVK_ANSI_C`.
+    ///
+    /// The app itself carries out shortcuts and arrow keys, so the view gets those twice.
+    public func send(
+        _ type: NSEvent.EventType,
+        typing characters: String = "",
+        keyCode: Int = 0,
+        modifiers: NSEvent.ModifierFlags = [],
+        isRepeat: Bool = false,
+        to sheet: NSWindow? = nil
+    ) {
+        let window = sheet ?? window
+        let event = keyEvent(
+            type, typing: characters, keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat, in: window
+        )
+        guard let event else { return }
+        NSApplication.shared.sendEvent(event)
+        // The app passes a letter on only to a window that really has the keyboard focus.
+        window.sendEvent(event)
+    }
+
+    private func keyEvent(
+        _ type: NSEvent.EventType,
+        typing characters: String,
+        keyCode: Int = 0,
+        modifiers: NSEvent.ModifierFlags = [],
+        isRepeat: Bool = false,
+        in window: NSWindow
+    ) -> NSEvent? {
+        NSEvent.keyEvent(
+            with: type,
+            location: .zero,
+            modifierFlags: modifiers,
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: isRepeat,
+            keyCode: UInt16(keyCode)
+        )
     }
 
     public func close() {
