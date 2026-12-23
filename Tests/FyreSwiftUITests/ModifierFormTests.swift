@@ -230,6 +230,15 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("A search selection", arguments: ["searchSelection(attr(picked))"])
+    func searchSelection(style: String) {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        guard #available(iOS 26, macOS 26, visionOS 26, *) else { return }
+        expectParses(style)
+        expectIssue("searchSelection(3)", naming: "selection")
+        #endif
+    }
+
     @Test("The pointer of visionOS")
     func visionPointer() {
         #if os(visionOS)

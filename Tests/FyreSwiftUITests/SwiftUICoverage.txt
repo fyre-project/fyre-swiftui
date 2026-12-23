@@ -429,7 +429,7 @@ searchDictationBehavior                       ios visionos
 searchFocused                                 ios macos visionos
 searchPresentationToolbarBehavior             ios macos tvos watchos visionos
 searchScopes                                  ios macos tvos visionos
-searchSelection                               ios:26 macos:26 visionos:26                     | not done yet (#144)
+searchSelection                               ios:26 macos:26 visionos:26
 searchSuggestions                             ios macos tvos watchos visionos
 searchToolbarBehavior                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
 sectionActions                                ios macos visionos

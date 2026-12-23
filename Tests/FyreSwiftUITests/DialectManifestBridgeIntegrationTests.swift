@@ -52,6 +52,7 @@ struct DialectManifestBridgeIntegrationTests {
             "search.text": "search(text: attr(text))",
             "searchFocused.0": "searchFocused(attr(on))",
             "searchScopes.0": "searchScopes(attr(text), scopes: :slot)",
+            "searchSelection.0": "searchSelection(attr(list))",
             "searchable.suggestedTokens": "searchable(text: attr(text), tokens: attr(list), suggestedTokens: attr(list), token: :slot)",
             "searchable.text": "searchable(text: attr(text))",
             "searchable.tokens": "searchable(text: attr(text), tokens: attr(list), token: :slot)",

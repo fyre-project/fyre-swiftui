@@ -148,7 +148,7 @@ struct EventNameTests {
             .appending(path: "Sources/FyreSwiftUI/Modifiers")
         // These only ever send `change`, to say what the user did to a control.
         let fixedNames = [
-            "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier",
+            "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier", "SearchSelectionModifier",
             "SearchableModifier", "TabViewCustomizationModifier"
         ]
         // `reorderable` only says what `reorderContainer` can move.

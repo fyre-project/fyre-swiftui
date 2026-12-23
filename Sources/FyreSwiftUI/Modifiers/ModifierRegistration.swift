@@ -613,6 +613,12 @@ extension FyreElementRegistry {
         registerViewModifier(OnCameraCaptureEventModifier.self)
         #endif
 
+        #if os(iOS) || os(macOS) || os(visionOS)
+        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
+            registerViewModifier(SearchSelectionModifier.self)
+        }
+        #endif
+
         #if os(macOS)
         registerViewModifier(AlternatingRowBackgroundsModifier.self)
         registerViewModifier(PointerVisibilityModifier.self)
