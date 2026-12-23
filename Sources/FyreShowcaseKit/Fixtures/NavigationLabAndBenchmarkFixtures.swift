@@ -33,6 +33,21 @@ extension ShowcaseFixtures {
             </Section>
 
             <Section>
+                <Text template="header">Coming Back</Text>
+                <NavigationLink id="nav-link-orders" destination="/navigation/orders" style="buttonStyle(.plain)">
+                    <HStack spacing="12" style="padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)">
+                        <Image systemName="arrow.uturn.backward.circle.fill" style="font(.title2).foregroundStyle(.orange)" />
+                        <VStack alignment="leading" spacing="2">
+                            <Text style="font(.body)">Long List With a Note</Text>
+                            <Text style="font(.caption).foregroundStyle(.secondary)">What you type and the place in the list are still there when you come back</Text>
+                        </VStack>
+                        <Spacer />
+                        <Image systemName="chevron.right" style="font(.caption).bold().foregroundStyle(.tertiary)" />
+                    </HStack>
+                </NavigationLink>
+            </Section>
+
+            <Section>
                 <Text template="header">Declarative NavigationLink</Text>
                 <NavigationLink id="nav-link-url" destination="/detail/1" style="buttonStyle(.plain)">
                     <HStack spacing="12" style="padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)">
@@ -195,6 +210,41 @@ extension ShowcaseFixtures {
                 <Text>Dismiss</Text>
             </Button>
         </VStack>
+    </NavigationStack>
+    """
+
+    // MARK: - /navigation/orders, /navigation/order
+
+    public static let ordersVML: String = """
+    <NavigationStack id="preview-nav" navigationTitle="Orders">
+        <List id="nav-orders" style='navigationTitle("Orders")'>
+            <Section>
+                <Text template="header">Note</Text>
+                <TextField id="nav-orders-note" prompt="Type a note" />
+            </Section>
+            <Section>
+                <Text template="header">Orders</Text>
+                \(orderRows)
+            </Section>
+        </List>
+    </NavigationStack>
+    """
+
+    private static let orderRows = (1...200).map {
+        #"<NavigationLink destination="/navigation/order"><Text>Order \#($0)</Text></NavigationLink>"#
+    }.joined()
+
+    public static let orderVML: String = """
+    <NavigationStack id="preview-nav" navigationTitle="Order">
+        <ScrollView style='navigationTitle("Order")'>
+            <VStack spacing="12" style="padding(20).frame(maxWidth: 560).frame(maxWidth: .infinity)">
+                <Text style="font(.title2).bold()">Now Go Back</Text>
+                <Text style="font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)">Your note and the place in the list are still there. When memory gets short, the app forgets the list. Then it builds the list again and scrolls back to the same order.</Text>
+                <Button id="btn-nav-memory" style="buttonStyle(.bordered)">
+                    <Text>Let Memory Get Short</Text>
+                </Button>
+            </VStack>
+        </ScrollView>
     </NavigationStack>
     """
 
