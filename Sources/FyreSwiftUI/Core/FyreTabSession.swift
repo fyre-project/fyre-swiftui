@@ -83,6 +83,10 @@ public final class FyreTabSession: Identifiable {
 
     public let id: FyreTabID
     public let engine: FyreEngine
+
+    /// What the window of this tab looks like. Media queries and the `Accept` header of requests come from it.
+    public private(set) var clientProfile: FyreClientProfile
+
     public let store: FyreNodeStore
     public let geometry: GeometrySnapshot
     public let navigation: NavigationCoordinator
@@ -272,10 +276,12 @@ public final class FyreTabSession: Identifiable {
     public init(
         id: FyreTabID,
         engine: FyreEngine,
-        geometry: GeometrySnapshot = GeometrySnapshot()
+        geometry: GeometrySnapshot = GeometrySnapshot(),
+        clientProfile: FyreClientProfile? = nil
     ) {
         self.id = id
         self.engine = engine
+        self.clientProfile = clientProfile ?? engine.defaultClientProfile ?? .currentSystemDefault()
         self.hostRef = engine.host
         self.geometry = geometry
         self.store = FyreNodeStore(geometry: geometry)
@@ -1308,6 +1314,19 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
+    /// Sets the ``clientProfile`` of this tab only.
+    ///
+    /// The ``FyreView`` of the tab replaces it when it appears, and whenever its window changes.
+    public func setClientProfile(_ profile: FyreClientProfile) {
+        guard !isInvalidated, clientProfile != profile else { return }
+        clientProfile = profile
+        let host = engine.host
+        let tabID = id
+        enqueueOutbound {
+            await host.setClientProfile(profile, tabID: tabID)
+        }
+    }
+
     /// Updates ``geometry`` immediately and coalesces rapid viewport updates to the engine host.
     public func setViewport(_ metrics: FyreViewportMetrics) {
         geometry.updateViewport(metrics)
@@ -1593,7 +1612,7 @@ public final class FyreTabSession: Identifiable {
         let command = FyreScrollCommand(
             id: nextScrollCommandID,
             target: target,
-            animated: animated && !engine.currentClientProfile.reducedMotion
+            animated: animated && !clientProfile.reducedMotion
         )
         latestScrollCommand = command
         return command
