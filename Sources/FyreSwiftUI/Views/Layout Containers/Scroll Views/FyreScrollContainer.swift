@@ -74,7 +74,10 @@ struct FyreScrollContainer: ViewModifier {
             let animation: Animation? = command.animated ? .default : nil
             switch command.target {
             case let .offset(_, x, y):
-                withAnimation(animation) { position.scrollTo(x: x, y: y) }
+                // On macOS 27.0, a new lazy stack goes back to its start when it has built its first rows.
+                scrollRepeatedly {
+                    withAnimation(animation) { position.scrollTo(x: x, y: y) }
+                }
             case let .node(nodeID, anchor):
                 guard let target = liveSession.store.node(for: nodeID) else { continue }
                 // The view of a container inside this one may only exist after this one has scrolled to it.
@@ -106,9 +109,13 @@ struct FyreScrollContainer: ViewModifier {
                 }
             }
         }
-        scroll()
         if animation != nil { correction = scroll }
         // Once the row has been built, its height and what is inside it are known.
+        scrollRepeatedly(scroll, completion: completion)
+    }
+
+    private func scrollRepeatedly(_ scroll: @escaping () -> Void, completion: @escaping () -> Void = {}) {
+        scroll()
         repetition = Task {
             for _ in 0..<2 {
                 await Task.yield()
