@@ -41,12 +41,9 @@ public final class FyreEngine {
     /// Whether ``start()`` has successfully started the engine host.
     public private(set) var isStarted: Bool = false
 
-    /// Latest live client platform/environment profile serialized into the
-    /// RFC 9110 `Accept: text/swiftui+vml; ...` header.
-    public private(set) var currentClientProfile: FyreClientProfile = .currentSystemDefault()
-
+    /// What the app set for all tabs. Without it, a new tab starts with what its window looks like.
     @ObservationIgnored
-    private var hasSyncedClientProfile: Bool = false
+    private(set) var defaultClientProfile: FyreClientProfile?
 
     @ObservationIgnored
     private var lastSentReachability: FyreReachabilityState?
@@ -97,8 +94,9 @@ public final class FyreEngine {
     @ObservationIgnored
     private var shutdownTaskID: UInt64 = 0
 
+    /// The last call to the host that belongs to no tab. The calls run one after the other.
     @ObservationIgnored
-    private var maintenanceTask: Task<Void, Never>?
+    private(set) var maintenanceTask: Task<Void, Never>?
 
     @ObservationIgnored
     private var shutdownEpoch: UInt64 = 0
@@ -274,7 +272,8 @@ public final class FyreEngine {
                 self?.handleMemoryPressure(level)
             }
             self.isStarted = true
-            self.sendClientProfile()
+            self.sendSites()
+            self.sendDefaultClientProfile()
             self.sendChangedCapabilities()
         }
 
@@ -290,12 +289,24 @@ public final class FyreEngine {
     /// Opens a new tab on the host and creates a corresponding ``FyreTabSession``.
     ///
     /// Waits for any active ``shutdown()`` to finish, automatically calls ``start()``
-    /// if the engine has not yet been started, tells the host the client profile together
-    /// with the address of the page, buffers and drains events emitted during
+    /// if the engine has not yet been started, tells the host the own sites and the client profile
+    /// before the address of the page, buffers and drains events emitted during
     /// `host.createTab`, and cleans up (including dismissing buffered dialogs and closing
     /// the host tab in an uncancelled task) if cancelled or racing with ``shutdown()``.
     public func openTab(url: URL? = nil) async throws -> FyreTabSession {
+        try await openTab(url: url) { nil }
+    }
+
+    /// `windowProfile` says what the window of the tab looks like, if a ``FyreView`` opens the tab.
+    ///
+    /// Otherwise the tab gets what the app set for all tabs, or what the front window looks like.
+    func openTab(url: URL?, windowProfile: () -> FyreClientProfile?) async throws -> FyreTabSession {
+        func latestProfile() -> FyreClientProfile {
+            windowProfile() ?? defaultClientProfile ?? .current()
+        }
+
         pruneDeadSessions()
+        if let url { addFirstSite(of: url) }
 
         while let activeShutdown = shutdownTask {
             await activeShutdown.value
@@ -314,9 +325,6 @@ public final class FyreEngine {
         // A view that has just appeared reports its environment in this turn. Its `preferredColorScheme`
         // reaches the window in this turn too.
         await Task.yield()
-        if !hasSyncedClientProfile {
-            setClientProfile(.current())
-        }
         await maintenanceTask?.value
 
         if Task.isCancelled || shutdownEpoch != epoch || shutdownTask != nil {
@@ -334,7 +342,7 @@ public final class FyreEngine {
         }
 
         let geometry = GeometrySnapshot()
-        let profile = currentClientProfile
+        let profile = latestProfile()
         let tabID: FyreTabID
         do {
             tabID = try await host.createTab(initialURL: url, profile: profile, geometry: geometry)
@@ -364,13 +372,11 @@ public final class FyreEngine {
             throw CancellationError()
         }
 
-        let session = FyreTabSession(id: tabID, engine: self, geometry: geometry)
+        let session = FyreTabSession(id: tabID, engine: self, geometry: geometry, clientProfile: profile)
         session.setInitialOrigin(for: url)
         sessions[tabID] = WeakSessionBox(value: session)
         // The window can have changed while the tab opened.
-        if currentClientProfile != profile {
-            sendClientProfile()
-        }
+        session.setClientProfile(latestProfile())
 
         if let bufferedEvents = pendingEventsByTab.removeValue(forKey: tabID) {
             for event in bufferedEvents {
@@ -563,30 +569,26 @@ public final class FyreEngine {
 
     // MARK: - Environment & Memory Pressure
 
-    /// Synchronizes the live client platform/environment profile (`Accept: text/swiftui+vml; ...`)
-    /// with the host in strict FIFO order whenever runtime values (orientation, color scheme,
-    /// size classes, Dynamic Type, locale, or visionOS spatial mode) change.
+    /// Sets the client profile of all tabs, also of those that open later.
+    ///
+    /// A ``FyreView`` replaces it when it appears, and whenever its window changes. To show pages in dark mode, for
+    /// example, use `preferredColorScheme(_:)` on the view instead.
     public func setClientProfile(_ profile: FyreClientProfile) {
-        if hasSyncedClientProfile && currentClientProfile == profile {
-            return
+        if defaultClientProfile != profile {
+            defaultClientProfile = profile
+            sendDefaultClientProfile()
         }
-        hasSyncedClientProfile = true
-        currentClientProfile = profile
-        sendClientProfile()
+        for box in sessions.values {
+            box.value?.setClientProfile(profile)
+        }
     }
 
-    /// All windows still share one profile, so it goes to every open tab and to those that open later (tab `0`).
-    ///
     /// Does nothing until the host runs. ``start()`` sends what was set before.
-    private func sendClientProfile() {
-        guard isStarted, hasSyncedClientProfile else { return }
-        let profile = currentClientProfile
-        let tabIDs = [0] + sessions.keys.sorted()
+    private func sendDefaultClientProfile() {
+        guard isStarted, let profile = defaultClientProfile else { return }
         let host = self.host
         enqueueHostMaintenance {
-            for tabID in tabIDs {
-                await host.setClientProfile(profile, tabID: tabID)
-            }
+            await host.setClientProfile(profile, tabID: 0)
         }
     }
 
@@ -747,7 +749,12 @@ public final class FyreEngine {
             }
 
         case .fontFace(let payload):
-            handleHostFontFace(payload)
+            // A tab that is still opening does not have its address yet, and the check of the font needs it.
+            if payload.tabID == 0 {
+                handleHostFontFace(payload)
+            } else {
+                routeTabEvent(event, tabID: payload.tabID)
+            }
 
         case .openURL(let request):
             routeTabEvent(event, tabID: request.tabID)
@@ -770,7 +777,7 @@ public final class FyreEngine {
             }
             guard !Task.isCancelled else { return }
             do {
-                let registered = try await registry.registerFontFace(payload)
+                let registered = try await registry.registerFontFace(self?.checked(payload) ?? payload)
                 guard !Task.isCancelled, targetNodeID != 0, let self else { return }
                 if let session = self.session(for: payload.tabID) {
                     let psName = registered.postScriptNames.first ?? ""
@@ -796,6 +803,30 @@ public final class FyreEngine {
             }
         }
         fontLoadTasks[taskID] = task
+    }
+
+    /// Resolves the address of a font against the page of its tab. Throws if it is not allowed.
+    private func checked(_ payload: FyreFontFacePayload) throws -> FyreFontFacePayload {
+        guard payload.data == nil, let address = payload.descriptor.sourceURL else { return payload }
+        let session = session(for: payload.tabID)
+        let page = FyreControlHelpers.activeURL(for: session)
+        if let url = FyreNode.sanitizedURL(from: address.absoluteString, relativeTo: page, context: .font) {
+            var payload = payload
+            payload.descriptor.sourceURL = url
+            return payload
+        }
+        FyreDiagnostics.emit(
+            severity: .warning,
+            category: .attribute,
+            code: "FYRE-ATTR-001",
+            message: "Refused the address of the font '\(payload.descriptor.family)'.",
+            hint: FyreNode.FyreURLContext.font.rule,
+            address: address,
+            session: session,
+            // The same as for the attribute of a <FontFace>, which may have reported it already.
+            dedupeKey: "attr-url:\(payload.nodeID):src:\(address.absoluteString)"
+        )
+        throw FyreFontRegistrationError.refusedAddress
     }
 
     func loadDeclarativeFontFace(
@@ -881,8 +912,8 @@ public final class FyreEngine {
             session.receiveMeasurementRequest(mode)
         case .console(_, let level, let message):
             logConsoleMessage(level: level, message: message, session: session)
-        case .fontFace:
-            break
+        case .fontFace(let payload):
+            handleHostFontFace(payload)
         }
     }
 
@@ -924,9 +955,68 @@ public final class FyreEngine {
 
     // MARK: - Own Sites
 
-    /// Whether a page of this site belongs to the app. Every site does, because an app cannot name its own yet.
-    func isOwnSite(_ origin: String) -> Bool {
-        true
+    /// The sites that belong to the app besides the one of the first address that it opens, such as
+    /// `["https://shop.example"]`.
+    ///
+    /// The app shows only its own sites, and only they can call it. Every other website opens in the browser of the
+    /// system. A site needs `https`. `http` counts for a server on this computer, such as `http://localhost:4000`.
+    ///
+    /// If the app can start with any of its sites, for example in a restored window, name all of them.
+    @ObservationIgnored
+    public var additionalSites: Set<String> = [] {
+        didSet {
+            if additionalSites != oldValue { updateSites() }
+        }
+    }
+
+    /// All own sites, in the form `https://app.example`.
+    @ObservationIgnored
+    private(set) var sites: Set<String> = []
+
+    @ObservationIgnored
+    private var firstSite: String?
+
+    /// Makes the site of the first address that the app opens an own one. Later addresses change nothing.
+    func addFirstSite(of url: URL) {
+        // A path alone has no site.
+        guard firstSite == nil, url.scheme != nil, url.absoluteString != "about:blank" else { return }
+        firstSite = site(of: url.absoluteString)
+        lifecycleTemplates.firstOrigin = FyreLifecycleTemplateStore.originKey(for: url)
+        updateSites()
+    }
+
+    private func updateSites() {
+        sites = Set(additionalSites.compactMap(site(of:)))
+        if let firstSite { sites.insert(firstSite) }
+        sendSites()
+    }
+
+    private func site(of address: String) -> String? {
+        if let site = FyreNode.site(of: address) { return site }
+        FyreDiagnostics.emit(
+            severity: .error,
+            category: .navigation,
+            code: "FYRE-NAV-004",
+            message: "'\(address)' cannot be one of the app's own sites.",
+            hint: "Write it like https://app.example. Only localhost, 127.0.0.1 and [::1] can use http.",
+            dedupeKey: "site:\(address)"
+        )
+        return nil
+    }
+
+    /// Does nothing until the host runs. ``start()`` sends what was set before.
+    private func sendSites() {
+        guard isStarted else { return }
+        let host = self.host
+        let sites = sites.sorted()
+        enqueueHostMaintenance {
+            await host.setSites(sites)
+        }
+    }
+
+    /// Whether the page at this address belongs to the app.
+    func isOwnSite(_ address: String) -> Bool {
+        FyreNode.site(of: address).map(sites.contains) == true
     }
 
     // MARK: - Calls From a Page to the App
@@ -1004,13 +1094,14 @@ public final class FyreEngine {
         if let capability = provider as? any FyreCustomCapability {
             return try await FyrePageJSON.response(capability.respond(to: pageCall))
         }
-        return try await Self.dispatchCapability(provider, method: call.method, argumentJSON: pageCall.argumentJSON)
+        return try await Self.dispatchCapability(provider, method: call.method, argumentJSON: pageCall.argumentJSON, page: call.url)
     }
 
     static func dispatchCapability(
         _ provider: any FyreCapabilityProvider,
         method: String,
-        argumentJSON: String
+        argumentJSON: String,
+        page: URL? = nil
     ) async throws -> FyreCallResponse {
         let noValue = FyreCallError(.notReadable, "There is no value right now.")
 
@@ -1038,13 +1129,14 @@ public final class FyreEngine {
         case (let share as any FyreShareCapability, "share"):
             struct Argument: Decodable { let title, text, url: String? }
             let argument = try FyrePageJSON.decode(Argument.self, from: argumentJSON)
-            let url = argument.url.flatMap { FyreNode.sanitizedURL(from: $0, context: .share) }
+            let url = argument.url.flatMap { FyreNode.sanitizedURL(from: $0, relativeTo: page, context: .share) }
             if let address = argument.url, !address.isEmpty, url == nil {
                 FyreDiagnostics.emit(
                     severity: .warning,
                     category: .attribute,
                     code: "FYRE-ATTR-001",
-                    message: "Did not share the address '\(address)', because it is not an http or https address."
+                    message: "Refused to share the address '\(address)'.",
+                    hint: FyreNode.FyreURLContext.share.rule
                 )
                 throw FyreCallError(.data, "Only an http or https address can be shared.")
             }

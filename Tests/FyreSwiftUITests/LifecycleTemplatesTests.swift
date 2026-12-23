@@ -1480,6 +1480,7 @@ struct LifecycleTemplatesTests {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let bundledSet = try Self.makeBundledTemplateSet()
+        let now = Date().timeIntervalSinceReferenceDate
 
         // 1. Corrupt JSON file.
         let corruptOrigin = "https://corrupt.example.com"
@@ -1496,7 +1497,7 @@ struct LifecycleTemplatesTests {
           "templates": {
             "disconnected": "\(Self.savedScreen(.disconnected, text: "Poisoned Schema"))"
           },
-          "updatedAt": 0
+          "updatedAt": {"disconnected": \(now), "error": \(now)}
         }
         """
         try Data(wrongVersionJSON.utf8).write(to: wrongVersionFile, options: [.atomic])
@@ -1511,7 +1512,7 @@ struct LifecycleTemplatesTests {
           "templates": {
             "disconnected": "\(Self.savedScreen(.disconnected, text: "Cross Origin Spoof"))"
           },
-          "updatedAt": 0
+          "updatedAt": {"disconnected": \(now), "error": \(now)}
         }
         """
         try Data(mismatchedOriginJSON.utf8).write(to: victimFile, options: [.atomic])
@@ -1527,7 +1528,7 @@ struct LifecycleTemplatesTests {
           "templates": {
             "disconnected": "\(Self.savedScreen(.disconnected, text: hugePadding))"
           },
-          "updatedAt": 0
+          "updatedAt": {"disconnected": \(now), "error": \(now)}
         }
         """
         let oversizedData = Data(oversizedJSON.utf8)
@@ -1550,7 +1551,7 @@ struct LifecycleTemplatesTests {
             "disconnected": "\(Self.savedScreen(.disconnected, text: "Cut off").dropLast(8))",
             "error": "\(Self.savedScreen(.error, text: "Valid Cached Error"))"
           },
-          "updatedAt": 0
+          "updatedAt": {"disconnected": \(now), "error": \(now)}
         }
         """
         try Data(partialJSON.utf8).write(to: partialFile, options: [.atomic])

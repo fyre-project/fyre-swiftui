@@ -8,12 +8,25 @@ import SwiftUI
 /// Toolbar element for placing multiple items.
 struct ToolbarItemGroup: ToolbarContent {
     let node: FyreNode
+    var session: FyreTabSession?
+
+    @Environment(\.navigationTransitionNamespace) private var transitionNamespace
 
     var placement: ToolbarItemPlacement {
         node.attributeValue(for: "placement", strategy: ToolbarItemPlacementParseStrategy()) ?? .automatic
     }
 
     var body: some ToolbarContent {
+        let modifiers = node.elementModifiers(session: session)
+        group
+            .fyreTransitionSource(modifiers, in: transitionNamespace)
+            .fyreSharedBackground(modifiers)
+            .fyreVisibilityPriority(modifiers)
+            .fyreContentMargins(modifiers)
+    }
+
+    @ToolbarContentBuilder
+    private var group: some ToolbarContent {
         if node.hasTemplate("label") {
             SwiftUI.ToolbarItemGroup(placement: placement) {
                 node.childrenViews(in: "content", default: true)

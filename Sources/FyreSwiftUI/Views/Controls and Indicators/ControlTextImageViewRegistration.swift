@@ -400,21 +400,7 @@ enum FyreControlHelpers {
 
     @MainActor
     static func activeURL(for session: FyreTabSession?) -> URL? {
-        guard let navigation = (session?.tabShowingScreen ?? session)?.navigation else { return nil }
-        return navigation.activeFullScreenCover?.url
-            ?? navigation.activeSheet?.url
-            ?? navigation.path.last?.url
-            ?? navigation.rootEntry?.url
-    }
-
-    static func resolveURL(_ raw: String?, relativeTo baseURL: URL?) -> URL? {
-        guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if let baseURL, let resolved = URL(string: trimmed, relativeTo: baseURL)?.absoluteURL {
-            return resolved
-        }
-        return URL(string: trimmed)
+        (session?.tabShowingScreen ?? session)?.navigation.activeURL
     }
 }
 
@@ -487,7 +473,12 @@ struct FyreUnwrappedElementModifier: ViewModifier {
         if parsed.hasIssues {
             FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: activeSession)
         }
-        return parsed.allAsViewModifiers
+        let ofElement = parsed.allAsViewModifiers.modifiers.filter {
+            !(($0.modifier as? any FyreElementModifier).map { type(of: $0).tagNames.contains(node.tagName) } ?? false)
+        }
+        return ofElement.count == parsed.allAsViewModifiers.modifiers.count
+            ? parsed.allAsViewModifiers
+            : ModifierCollection(modifiers: ofElement)
     }
 
     func body(content: Content) -> some View {

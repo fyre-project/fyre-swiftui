@@ -9,70 +9,50 @@ extension FyreTCKTests {
     // MARK: - Addresses
 
     @Test("The client allows and refuses the addresses that the kit names")
+    @MainActor
     func addresses() throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("security/url_and_injection.json"))
-        let contexts: [String: FyreNode.FyreURLContext] = [
-            "navigation_link": .navigation,
-            "link": .link,
-            "share_link": .share,
-            "image": .image,
-            "font": .font,
-            "deep_link": .deepLink,
-        ]
         let cases = try fixture.objects("address_cases")
         #expect(cases.count == 185)
         let wrong = try cases.filter { testCase in
-            let context = try #require(contexts[try testCase.string("used_for")])
-            let page = try testCase.optional("page", as: String.self).flatMap(URL.init(string:))
             let expected = try testCase.object("expected")
-            let resolved = FyreNode.sanitizedURL(from: try testCase.string("address"), relativeTo: page, context: context)
-            let isRight = try expected.bool("allowed")
-                ? resolved?.absoluteString == expected.get("resolved", as: [String].self).first
-                : resolved == nil
-            return !isRight
+            let resolved = try Self.followedAddress(in: testCase)?.absoluteString
+            return try resolved != (expected.bool("allowed") ? expected.get("resolved", as: [String].self).last : nil)
         }.map { try $0.string("id") }
-        withKnownIssue("Addresses are checked as texts, and redirects not at all (#39)") {
-            #expect(wrong.isEmpty)
-        }
+        #expect(wrong == [])
 
         let extensions = try fixture.object("font_extension_allowlist")
         for name in try extensions.strings("allowed") { #expect(FyreNode.isAllowedFontExtension(name), "\(name)") }
         for name in try extensions.strings("denied") { #expect(!FyreNode.isAllowedFontExtension(name), "\(name)") }
     }
 
-    @Test("The client knows the own sites of an app, and reports what it does not open")
+    /// Where the client ends after all redirects, or `nil` if it refuses one of the addresses.
     @MainActor
-    func ownSites() async throws {
-        let fixture = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json"))
-        let host = ProgrammaticMockHost()
-        let engine = FyreEngine(host: host)
-        let session = try await engine.openTab()
-
-        let origins = try fixture.objects("origins")
-        #expect(origins.count == 13)
-        let wrongOrigins = try origins.filter { try engine.isOwnSite($0.string("address")) != $0.has("origin") }.map(\.fields)
-        withKnownIssue("An app cannot name its own sites (#22)") {
-            #expect(wrongOrigins.isEmpty)
+    private static func followedAddress(in testCase: Fixture) throws -> URL? {
+        let address = try testCase.string("address")
+        let context: FyreNode.FyreURLContext
+        switch try testCase.string("used_for") {
+        case "navigation_link": context = .navigation
+        case "link": context = .link
+        case "share_link": context = .share
+        case "image": context = .image
+        case "font": context = .font
+        case let other:
+            #expect(other == "deep_link")
+            let sites = try testCase.strings("sites")
+            let engine = FyreEngine(host: ProgrammaticMockHost())
+            engine.additionalSites = Set(sites)
+            let rules = FyreDeepLinkConfiguration(
+                customSchemeToOrigin: ["exampleapp": try #require(sites.first.flatMap(URL.init(string:)))]
+            )
+            return URL(string: address).flatMap { rules.resolve($0, engine: engine) }
         }
-
-        // Without a message from the engine, the address stays in the tab, or a link of the client opens it.
-        let cases = try fixture.objects("cases")
-        #expect(cases.count == 35)
-        for testCase in cases {
-            let expected = try testCase.object("expected")
-            guard expected.has("engine_sends") else { continue }
-            let id = try testCase.string("id")
-            let request = try expected.object("engine_sends").openURLRequest(tabID: session.id)
-            session.clearDiagnostics()
-            session.receiveOpenURL(request)
-            let codes = session.debugDiagnostics.map(\.code)
-            withKnownIssue("Nothing opens outside of a tab (#22)") {
-                #expect(try codes == (expected.optional("diagnostic").map { [$0] } ?? []), "\(id)")
-                let result = try expected.string("result")
-                if result != "nothing" { Issue.record("\(id): \(result) for \(request.url)") }
-            }
+        let page = try testCase.optional("page", as: String.self).flatMap(URL.init(string:))
+        return try testCase.strings("redirects").reduce(
+            FyreNode.sanitizedURL(from: address, relativeTo: page, context: context)
+        ) { previous, redirect in
+            previous.flatMap { FyreNode.sanitizedURL(from: redirect, relativeTo: $0, context: context) }
         }
-        await engine.shutdown()
     }
 
     // MARK: - Names of Events

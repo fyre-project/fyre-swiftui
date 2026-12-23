@@ -34,8 +34,7 @@ for platform in "$@"; do
   case "$platform" in
     ios) build_all iOS iphoneos FyreShowcase ;;
     tvos) build_all tvOS appletvos FyreShowcase ;;
-    # The engine has no code yet for Apple Watches before Series 9, which use arm64_32 (issue #66).
-    watchos) build_all watchOS watchos FyreShowcaseWatch ARCHS=arm64 ;;
+    watchos) build_all watchOS watchos FyreShowcaseWatch ;;
     visionos) build_all visionOS xros FyreShowcase ;;
     *)
       echo "error: there is no platform named $platform. Use ios, tvos, watchos or visionos." >&2

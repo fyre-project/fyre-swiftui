@@ -149,17 +149,14 @@ struct FirstRequestTests {
         try await expectDarkPortraitRequest(textSize: textSize)
     }
 
-    @Test("The profile says which colors the screen shows, also when the window moves to another one")
+    @Test("The profile says which colors the screen of its window shows, also when the window moves to another one")
     func colorsOfTheScreen() async throws {
-        let window = WindowOnAnyScreen(
-            contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
-        )
-        window.isReleasedWhenClosed = false
+        let other = WindowOnAnyScreen(size: size, showsP3: true)
+        other.orderBack(nil)
+        defer { other.close() }
+        let window = WindowOnAnyScreen(size: size, showsP3: false)
         window.contentView = NSHostingView(rootView: FyreView(url: url, engine: engine))
-        window.makeKeyAndOrderFront(nil)
+        window.orderBack(nil)
         defer { window.close() }
         #expect(await waitUntil { !host.requests.isEmpty })
         #expect(host.requests.first??.displayGamut == .srgb)
@@ -203,7 +200,19 @@ struct FirstRequestTests {
 }
 
 private final class WindowOnAnyScreen: NSWindow {
-    var showsP3 = false
+    var showsP3: Bool
+
+    init(size: CGSize, showsP3: Bool) {
+        self.showsP3 = showsP3
+        super.init(
+            contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        isReleasedWhenClosed = false
+    }
+
     override func canRepresent(_ gamut: NSDisplayGamut) -> Bool { gamut == .sRGB || showsP3 }
 }
 

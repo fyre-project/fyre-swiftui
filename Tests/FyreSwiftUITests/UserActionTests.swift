@@ -184,6 +184,19 @@ struct UserActionTests {
         await page.close()
     }
 
+    @Test("Two quick steps of a stepper are two steps")
+    func stepsTwice() async throws {
+        let page = try await Page(element("Stepper", attributes: ["value": "1"], text: "Count"))
+        let stepper = try #require(page.view(NSStepper.self))
+        for _ in 1...2 {
+            stepper.doubleValue += stepper.increment
+            stepper.sendAction(stepper.action, to: stepper.target)
+        }
+        let messages = await page.messages { $0.filter { $0.hasSuffix("final") }.count == 2 }
+        #expect(messages.filter { $0.hasSuffix("final") } == ["2.0 final", "3.0 final"])
+        await page.close()
+    }
+
     @Test("Picking a row of a picker or a tab ends the edit", arguments: ["Picker", "TabView"])
     func picks(control: String) async throws {
         let page = try await Page(control == "Picker" ? picker() : tabs())

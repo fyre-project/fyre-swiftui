@@ -23,3 +23,14 @@ extension SymbolColorRenderingModeModifier: RuntimeViewModifier {
         }
     }
 }
+
+/// On an `<Image>` the result stays an image, so that `resizable()` can follow, as in SwiftUI.
+@available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
+extension SymbolColorRenderingModeModifier: RuntimeImageModifier {
+    public func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
+        switch self {
+        case .symbolColorRenderingMode(let mode):
+            content.symbolColorRenderingMode(mode)
+        }
+    }
+}

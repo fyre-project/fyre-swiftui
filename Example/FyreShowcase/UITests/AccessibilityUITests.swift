@@ -38,6 +38,7 @@ final class AccessibilityUITests: ShowcaseUITestCase {
         expect(app.switches["Live Sync Enabled"], \.text, "1")
         expect(app.sliders["Opacity"], \.text, 0.42.formatted(.percent))
         expect(app.steppers.firstMatch, \.label, "Batch Size: 3")
+        expect(app.steppers.firstMatch, \.text, "3")
         expectToExist(app.buttons["Render Target, SwiftUI"])
         expect(app.segmentedControls.firstMatch.buttons["System"], \.isSelected, true)
         expect(app.segmentedControls.firstMatch.buttons["Light"], \.isSelected, false)
@@ -77,7 +78,11 @@ final class AccessibilityUITests: ShowcaseUITestCase {
             // The title in the showcase app's header is limited to one line.
             (.textClipped, ["Form Controls"]),
             // A plain SwiftUI text field in a form gets the same finding.
-            (.textClipped, ["Enter display name", "Enter passphrase"])
+            (.textClipped, ["Enter display name", "Enter passphrase"]),
+            // The audit makes the text larger, which moves these off the screen. Then it does not find them any more.
+            (.dynamicType, [
+                "Live Sync Enabled", "0", "100", "Batch Size: 3", "Render Target", "Target Release", "Accent Color"
+            ])
         ], withoutElement: [
             .contrast, .contrast, .contrast, .contrast,
             // A larger iPhone shows more of the page, and the audit finds more.

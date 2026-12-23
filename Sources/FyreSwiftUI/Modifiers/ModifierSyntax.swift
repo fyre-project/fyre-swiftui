@@ -431,6 +431,17 @@ public struct ModifierCall: Sendable, Equatable {
         }
     }
 
+    /// The name of a `<NamespaceContext>`, written as `cards` or `"cards"`, or `nil` if the argument is missing.
+    func namespaceName(_ label: String, modifier: String) throws -> String? {
+        guard let argument = argument(named: label), !argument.expression.isNil else { return nil }
+        guard let name = argument.expression.identifierName ?? String(syntax: argument.expression) else {
+            throw ModifierParseError.invalidArgumentValue(
+                modifier: modifier, argument: label, reason: "expected the id of a <NamespaceContext>"
+            )
+        }
+        return name
+    }
+
     /// Parses an optional labeled argument: returns `nil` when omitted or explicitly `nil`,
     /// throws if present with an unparseable value.
     public func parseOptionalArgument<T: SyntaxConvertible>(
@@ -486,6 +497,18 @@ public struct ModifierCall: Sendable, Equatable {
                 argument: name,
                 reason: "could not parse '\(arg.expression.boundedDescription())' as \(T.self)"
             )
+        }
+        return value
+    }
+
+    /// The unlabeled argument at `index`, which the modifier cannot do without.
+    public func parseUnlabeledArgument<T: SyntaxConvertible>(
+        at index: Int,
+        name: String,
+        modifier: String
+    ) throws -> T {
+        guard let value: T = try parseOptionalUnlabeledArgument(at: index, name: name, modifier: modifier) else {
+            throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: name)
         }
         return value
     }

@@ -77,14 +77,7 @@ private enum SimulatorTestSupport {
     /// Expects that nothing on the page of `session` was reported.
     static func expectNoDiagnostics(_ session: FyreTabSession, sourceLocation: SourceLocation = #_sourceLocation) {
         let messages = session.debugDiagnostics.map(\.message)
-        let crownMessages = messages.filter { $0.contains("digitalCrownRotation") }
-        let otherMessages = messages.filter { !$0.contains("digitalCrownRotation") }
-        #expect(otherMessages.isEmpty, sourceLocation: sourceLocation)
-        withKnownIssue("digitalCrownRotation(attr(…)) is skipped (#30)", sourceLocation: sourceLocation) {
-            #expect(crownMessages.isEmpty, sourceLocation: sourceLocation)
-        } when: {
-            findNode(id: "dn-watch-crown-host", in: session.store.root) != nil
-        }
+        #expect(messages.isEmpty, sourceLocation: sourceLocation)
     }
 
     static var defaultHostSize: CGSize {
