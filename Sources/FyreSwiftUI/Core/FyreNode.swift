@@ -372,12 +372,9 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     nonisolated(unsafe) public weak var parent: FyreNode?
 
-    /// Token identifying the most recent live `NodeGeometryTrackingModifier` instance
-    /// that reported geometry for this node, preventing stale `.onDisappear` callbacks
-    /// from dismissing views (e.g. closing sheets or navigation transitions) from
-    /// clobbering a newer live view's geometry state.
+    /// What shows this element on the screen, the newest one last. While SwiftUI replaces a view, there are several.
     @ObservationIgnored
-    var activeGeometryOwnerID: UInt64 = 0
+    var renderStates: [NodeGeometryTrackingModifier.RenderStateBox] = []
 
     /// Pre-order DFS paint position within the live document tree (maintained by ``FyreNodeStore``).
     @ObservationIgnored
