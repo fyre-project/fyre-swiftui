@@ -55,13 +55,13 @@ private struct FullScreenCoverModifierBody: View {
     private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
 
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let activeNode, let activeSession {
             let resolvedContext = fyreContext.isAttached
                 ? fyreContext.withNode(activeNode).withFrozenSnapshot(false)
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
             case .isPresented(let isPresented, let coverContent):
-                let binding = isPresented.presentationBinding(node: activeNode, session: activeSession)
+                let binding = effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
                 FyreStylePresentation(isPresented: binding) { binding, state in
                     content.fullScreenCover(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
                         coverContent

@@ -55,15 +55,7 @@ extension OnGeometryChangeModifier: RuntimeViewModifier {
     }
 }
 
-@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 private struct OnGeometryChangeModifierBody<Content: View>: View {
-    private struct QuantizedPayload: Equatable, Sendable {
-        let a: Double
-        let b: Double
-        let c: Double
-        let d: Double
-    }
-
     let property: GeometryProperty
     let eventName: String
     let content: Content
@@ -78,79 +70,34 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
 
     var body: some View {
         let send = events.send
-
-        SwiftUI.Group {
-            switch property {
-            case .size:
-                content.onGeometryChange(for: CGSize.self) { proxy in
-                    proxy.size
-                } action: { newValue in
-                    let payload = QuantizedPayload(
-                        a: Self.quantize(newValue.width),
-                        b: Self.quantize(newValue.height),
-                        c: 0,
-                        d: 0
-                    )
-                    send(eventName, detail(of: payload))
-                }
-            case .frame:
-                content.onGeometryChange(for: CGRect.self) { proxy in
-                    proxy.frame(in: .global)
-                } action: { newValue in
-                    let payload = QuantizedPayload(
-                        a: Self.quantize(newValue.origin.x),
-                        b: Self.quantize(newValue.origin.y),
-                        c: Self.quantize(newValue.width),
-                        d: Self.quantize(newValue.height)
-                    )
-                    send(eventName, detail(of: payload))
-                }
-            case .origin:
-                content.onGeometryChange(for: CGPoint.self) { proxy in
-                    proxy.frame(in: .global).origin
-                } action: { newValue in
-                    let payload = QuantizedPayload(
-                        a: Self.quantize(newValue.x),
-                        b: Self.quantize(newValue.y),
-                        c: 0,
-                        d: 0
-                    )
-                    send(eventName, detail(of: payload))
-                }
-            case .safeAreaInsets:
-                content.onGeometryChange(for: EdgeInsets.self) { proxy in
-                    proxy.safeAreaInsets
-                } action: { newValue in
-                    let payload = QuantizedPayload(
-                        a: Self.quantize(newValue.top),
-                        b: Self.quantize(newValue.leading),
-                        c: Self.quantize(newValue.bottom),
-                        d: Self.quantize(newValue.trailing)
-                    )
-                    send(eventName, detail(of: payload))
-                }
+        let nodeID = events.nodeID
+        content
+            .onGeometryChange(for: ThrottledEventSender.Report?.self) { [property] proxy in
+                nodeID.map { .init(nodeID: $0, detail: property.detail(of: proxy)) }
+            } action: { report in
+                if let report { send(eventName, report) }
             }
-        }
-        .onDisappear { events.cancel() }
+            .onDisappear { events.cancel() }
     }
+}
 
-    private static func quantize(_ value: CGFloat) -> Double {
-        let doubleValue = Double(value)
-        guard doubleValue.isFinite else { return 0 }
-        // Quantize to 0.5pt to coalesce sub-pixel layout jitter while remaining accurate.
-        return (doubleValue * 2.0).rounded() / 2.0
-    }
-
-    private func detail(of payload: QuantizedPayload) -> [String: Double] {
-        switch property {
+private extension GeometryProperty {
+    /// Rounded to half points, so that the layout cannot send an event for a change that nobody sees.
+    func detail(of proxy: GeometryProxy) -> [String: Double] {
+        let detail: [String: CGFloat]
+        switch self {
         case .size:
-            ["width": payload.a, "height": payload.b]
+            detail = ["width": proxy.size.width, "height": proxy.size.height]
         case .frame:
-            ["x": payload.a, "y": payload.b, "width": payload.c, "height": payload.d]
+            let frame = proxy.frame(in: .global)
+            detail = ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height]
         case .origin:
-            ["x": payload.a, "y": payload.b]
+            let origin = proxy.frame(in: .global).origin
+            detail = ["x": origin.x, "y": origin.y]
         case .safeAreaInsets:
-            ["top": payload.a, "leading": payload.b, "bottom": payload.c, "trailing": payload.d]
+            let insets = proxy.safeAreaInsets
+            detail = ["top": insets.top, "leading": insets.leading, "bottom": insets.bottom, "trailing": insets.trailing]
         }
+        return detail.mapValues { $0.isFinite ? (Double($0) * 2).rounded() / 2 : 0 }
     }
 }

@@ -413,3 +413,10 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         UnidirectionalEventJSON.encode(attribute: attribute, rawJSON: rawJSON)
     }
 }
+
+extension Binding {
+    /// Only gives the value if `isReadOnly`, as on a page that nobody can use now.
+    func readOnly(_ isReadOnly: Bool) -> Binding {
+        isReadOnly ? .constant(wrappedValue) : self
+    }
+}

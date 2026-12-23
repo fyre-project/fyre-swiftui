@@ -115,12 +115,12 @@ struct TextField: View {
                     }
                 }
             }
-            .onChange(of: activeSession?.store.focusedNodeID) { _, focusedNodeID in
-                let shouldFocus = !isDisabled && focusedNodeID == node.id
-                if isFocused != shouldFocus {
-                    isFocused = shouldFocus
-                }
-            }
+            .modifier(FyrePageFocus(
+                node: node,
+                session: activeSession,
+                isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot,
+                isFocused: $isFocused
+            ))
     }
 
     private var steadyField: some View {
@@ -291,7 +291,7 @@ struct TextField: View {
                 FyreControlHelpers.editText(
                     node,
                     text: newValue,
-                    selection: KeyboardFocus.selection(in: newValue),
+                    selection: KeyboardFocus.selection(in: newValue, of: activeSession),
                     authoritative: currentText,
                     draftState: $draftState,
                     session: session,

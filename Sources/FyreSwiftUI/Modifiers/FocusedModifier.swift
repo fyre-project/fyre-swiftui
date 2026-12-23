@@ -80,7 +80,7 @@ private struct FocusedBoolBody<Content: View>: View {
     private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
 
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let activeNode, let activeSession {
             content
                 .focused($isFocused)
                 .onChange(of: isFocused) { _, newValue in
@@ -116,7 +116,7 @@ private struct FocusedBoolBody<Content: View>: View {
                         }
                     }
                 }
-                .onAppear {
+                .onAppear(of: activeNode, id: true, isFrozen: effectiveFrozen) {
                     let serverValue = binding.value(on: activeNode)
                     if isFocused != serverValue {
                         suppressedEchoValue = serverValue
@@ -124,6 +124,7 @@ private struct FocusedBoolBody<Content: View>: View {
                     }
                 }
                 .onChange(of: binding.value(on: activeNode)) { _, serverValue in
+                    guard !effectiveFrozen else { return }
                     if isFocused != serverValue {
                         suppressedEchoValue = serverValue
                         isFocused = serverValue
@@ -172,7 +173,7 @@ private struct FocusedEqualsBody<Content: View>: View {
     }
 
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let activeNode, let activeSession {
             content
                 .focused($focusedField, equals: equals)
                 .onChange(of: focusedField) { _, newValue in
@@ -210,7 +211,7 @@ private struct FocusedEqualsBody<Content: View>: View {
                         }
                     }
                 }
-                .onAppear {
+                .onAppear(of: activeNode, id: true, isFrozen: effectiveFrozen) {
                     let target: String? = binding.text(on: activeNode) == equals ? equals : nil
                     if focusedField != target {
                         suppressedEchoTarget = target
@@ -219,6 +220,7 @@ private struct FocusedEqualsBody<Content: View>: View {
                     }
                 }
                 .onChange(of: binding.text(on: activeNode)) { _, newValue in
+                    guard !effectiveFrozen else { return }
                     let target: String? = newValue == equals ? equals : nil
                     if focusedField != target {
                         suppressedEchoTarget = target

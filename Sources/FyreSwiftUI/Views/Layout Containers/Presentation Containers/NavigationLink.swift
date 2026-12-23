@@ -36,7 +36,7 @@ struct NavigationLink: View {
     }
 
     private var pageURL: URL? {
-        FyreControlHelpers.activeURL(for: activeSession)
+        FyreControlHelpers.pageURL(of: node, in: activeSession)
     }
 
     private var value: String? {

@@ -1,11 +1,11 @@
 import Foundation
 import Observation
 import SwiftUI
-import Synchronization
 import FyreBridge
 
 /// Lightweight, allocation-free SwiftUI `ForEach` identity for a ``FyreNode``.
 public enum FyreRenderID: Hashable, Sendable {
+    /// The number is the ``FyreNode/viewID``.
     case node(FyreNodeID, duplicateOrdinal: Int = 0)
     case element(tagName: String, explicitID: String, duplicateOrdinal: Int = 0)
     case navigationStack(duplicateOrdinal: Int = 0)
@@ -116,6 +116,11 @@ public final class FyreNode: Identifiable {
     /// Monotonic per-instance identity assigned at initialization, so views can tell
     /// when another node takes the place of this one.
     public let instanceID: UInt64
+
+    /// The number by which SwiftUI knows the views of this element: the `id` of the first node that they have shown.
+    /// When the user comes back to a page, the engine can send it with new nodes, but the views stay.
+    @ObservationIgnored
+    public private(set) var viewID: FyreNodeID
 
     public let kind: FyreNodeKind
     public let tagName: String
@@ -334,25 +339,31 @@ public final class FyreNode: Identifiable {
         }
     }
 
+    /// Where the last child was that somebody has looked for, unless that was at one of the ends.
     @ObservationIgnored
-    private var lastInsertionIndex = 0
+    private var lastFoundIndex = 0
 
     /// Puts `child` after the one with this ID, or before all others.
     func insertChild(_ child: FyreNode, after previousID: FyreNodeID?) {
-        let index = previousID.flatMap(indexOfChild).map { $0 + 1 } ?? 0
-        children.insert(child, at: index)
-        lastInsertionIndex = index
+        children.insert(child, at: previousID.flatMap(indexOfChild).map { $0 + 1 } ?? 0)
     }
 
-    /// Starts at the end and next to the last new child, because new rows of a long list mostly go there.
+    func removeChild(_ child: FyreNode) {
+        if let index = indexOfChild(child.id) { children.remove(at: index) }
+    }
+
+    /// Starts at both ends and next to the last one, because the rows that change in a long list are mostly there.
     private func indexOfChild(_ id: FyreNodeID) -> Int? {
         let end = rawChildren.count
         if rawChildren.last?.id == id { return end - 1 }
-        var before = min(lastInsertionIndex, end - 1)
+        if rawChildren.first?.id == id { return 0 }
+        var before = min(lastFoundIndex, end - 1)
         var after = before + 1
         while before >= 0 || after < end {
-            if before >= 0, rawChildren[before].id == id { return before }
-            if after < end, rawChildren[after].id == id { return after }
+            for index in [before, after] where rawChildren.indices.contains(index) && rawChildren[index].id == id {
+                lastFoundIndex = index
+                return index
+            }
             before -= 1
             after += 1
         }
@@ -407,6 +418,7 @@ public final class FyreNode: Identifiable {
         parent: FyreNode? = nil
     ) {
         self.id = id
+        self.viewID = id
         self.instanceID = Self.allocateInstanceID()
         self.kind = kind
         self.tagName = tagName
@@ -566,6 +578,13 @@ public final class FyreNode: Identifiable {
             }
         }
         return parts.joined(separator: " ")
+    }
+
+    /// The outermost node of the page with this one.
+    var root: FyreNode {
+        var root = self
+        while let parent = root.parent { root = parent }
+        return root
     }
 
     // MARK: - Layout
@@ -748,7 +767,7 @@ public final class FyreNode: Identifiable {
         if kind == .element, tagName == "NavigationStack" {
             return .navigationStack(duplicateOrdinal: 0)
         }
-        return .node(id, duplicateOrdinal: 0)
+        return .node(viewID, duplicateOrdinal: 0)
     }
 
     /// Stable SwiftUI `ForEach` identity that preserves structural view identity
@@ -875,7 +894,7 @@ public final class FyreNode: Identifiable {
         }
     }
 
-    // MARK: - Iterative Teardown & Snapshotting
+    // MARK: - Teardown, Views & Copies
 
     /// Detaches raw children and clears internal caches without emitting `@Observable`
     /// notifications on already-evicted nodes.
@@ -904,61 +923,112 @@ public final class FyreNode: Identifiable {
         }
     }
 
-    /// Captures an immutable, `Sendable` snapshot of this node and its entire
-    /// descendant tree iteratively (used for frozen navigation back-stack rendering).
-    ///
-    /// It looks the same, but holds no passwords or other ``FyreSecrets``.
-    public func frozenSnapshot() -> FyreNodeSnapshot {
-        struct Frame {
-            let node: FyreNode
-            var childIndex: Int
-            var builtChildren: [FyreNodeSnapshot]
+    /// What an element has in common with the same one on another copy of the page.
+    private struct Element: Hashable {
+        let kind: FyreNodeKind
+        let tagName: String
+        let explicitID: String?
+
+        @MainActor
+        init(_ node: FyreNode) {
+            kind = node.kind
+            tagName = node.tagName
+            explicitID = node.explicitID
         }
+    }
 
-        var rootFrame = Frame(node: self, childIndex: 0, builtChildren: [])
-        rootFrame.builtChildren.reserveCapacity(children.count)
-        var stack: [Frame] = [rootFrame]
-
-        while var frame = stack.popLast() {
-            let nodeChildren = frame.node.children
-            if frame.childIndex < nodeChildren.count {
-                let nextChild = nodeChildren[frame.childIndex]
-                frame.childIndex += 1
-                stack.append(frame)
-
-                var childFrame = Frame(node: nextChild, childIndex: 0, builtChildren: [])
-                childFrame.builtChildren.reserveCapacity(nextChild.children.count)
-                stack.append(childFrame)
-            } else {
-                let snapshot = FyreNodeSnapshot(
-                    id: frame.node.id,
-                    kind: frame.node.kind,
-                    tagName: frame.node.tagName,
-                    textValue: frame.node.textValue,
-                    attributes: frame.node.attributesWithoutSecrets,
-                    controlState: frame.node.controlStateWithoutSecrets,
-                    interactionStates: frame.node.interactionStates,
-                    resolvedStyleStatements: frame.node.resolvedStyleStatements,
-                    children: frame.builtChildren
-                )
-                if stack.isEmpty {
-                    return snapshot
+    /// Takes over the views of `previous`, which is an earlier copy of the same page. Every element that is on both keeps
+    /// its view, and with it the scroll position, the keyboard and whatever else SwiftUI holds for it.
+    ///
+    /// Two elements are the same if their parents are, if they have the same kind, tag and `id`, and if as many such
+    /// elements come before them.
+    func takeViews(from previous: FyreNode) {
+        guard Element(self) == Element(previous) else { return }
+        var stack = [(node: self, previous: previous)]
+        while let (node, previous) = stack.popLast() {
+            node.takeView(of: previous)
+            guard !node.rawChildren.isEmpty, !previous.rawChildren.isEmpty else { continue }
+            var candidates = Dictionary(grouping: previous.rawChildren.reversed(), by: Element.init)
+            for child in node.rawChildren {
+                if let match = candidates[Element(child)]?.popLast() {
+                    stack.append((child, match))
                 }
-                stack[stack.count - 1].builtChildren.append(snapshot)
+            }
+            node.childIdentityDidChange()
+        }
+    }
+
+    /// Takes over the views of `previous`, which is an element of the page before this one, and of all that is around it,
+    /// if both elements are at the same place.
+    func takeViewsOfAncestors(from previous: FyreNode) {
+        var pairs: [(node: FyreNode, previous: FyreNode)] = []
+        var next = (node: self as FyreNode?, previous: previous as FyreNode?)
+        while let node = next.node, let previous = next.previous {
+            guard Element(node) == Element(previous) else { return }
+            pairs.append((node, previous))
+            next = (node.parent, previous.parent)
+        }
+        guard next.node == nil, next.previous == nil else { return }
+        for (node, previous) in pairs {
+            node.takeView(of: previous)
+        }
+    }
+
+    private func takeView(of previous: FyreNode) {
+        viewID = previous.viewID
+        // What the view is built from may only grow, or SwiftUI builds it again.
+        viewState.formUnion(previous.viewState)
+        hasBeenDescribed = hasBeenDescribed || previous.hasBeenDescribed
+        hasHadFocus = hasHadFocus || previous.hasHadFocus
+        // The engine has sent the page again. The user keeps what is selected in a text that is still the same.
+        if id != previous.id, typedText == previous.typedText { hasNewSelection = false }
+    }
+
+    /// The same page in new nodes, which have the same views.
+    func copy() -> FyreNode {
+        let copy = copyWithoutChildren(parent: nil)
+        var stack = [(original: self, copy: copy)]
+        while let (original, copy) = stack.popLast() {
+            copy.rawChildren = original.rawChildren.map { child in
+                let childCopy = child.copyWithoutChildren(parent: copy)
+                stack.append((child, childCopy))
+                return childCopy
             }
         }
+        return copy
+    }
 
-        return FyreNodeSnapshot(
+    private func copyWithoutChildren(parent: FyreNode?) -> FyreNode {
+        let copy = FyreNode(
             id: id,
             kind: kind,
             tagName: tagName,
             textValue: textValue,
-            attributes: attributesWithoutSecrets,
-            controlState: controlStateWithoutSecrets,
+            attributes: attributes,
+            controlState: controlState,
             interactionStates: interactionStates,
             resolvedStyleStatements: resolvedStyleStatements,
-            children: []
+            parent: parent
         )
+        copy.takeView(of: self)
+        copy.treePaintOrder = treePaintOrder
+        copy.outboundEditRevision = outboundEditRevision
+        copy.acknowledgedEditRevision = acknowledgedEditRevision
+        copy.serverControlSyncRevision = serverControlSyncRevision
+        copy.textHashBeforeEdit = textHashBeforeEdit
+        return copy
+    }
+
+    /// Forgets the password or another secret in this element. A field shows as many dots as before.
+    func hideSecrets() {
+        if tagName == "SecureField", controlState == .none {
+            controlState = .text(value: typedText)
+        }
+        let hiddenState = controlStateWithoutSecrets
+        if controlState != hiddenState { controlState = hiddenState }
+        let hiddenAttributes = attributesWithoutSecrets
+        if attributes != hiddenAttributes { attributes = hiddenAttributes }
+        textHashBeforeEdit = nil
     }
 
     private var attributesWithoutSecrets: [String: String] {
@@ -986,186 +1056,6 @@ extension FyreNode: CustomReflectable {
             "controlState": controlState,
             "children": rawChildren,
         ])
-    }
-}
-
-/// An immutable, value-typed snapshot of a ``FyreNode`` subtree.
-///
-/// Children are stored inside an iterative-teardown reference box so dropping
-/// deeply nested snapshots (depth 2,000+) never triggers recursive ARC stack overflows.
-/// Each snapshot receives a unique monotonic ``captureID`` for O(1) materialization caching.
-public struct FyreNodeSnapshot: Identifiable, Sendable, Equatable {
-    private static let captureIDLock = Mutex<UInt64>(0)
-
-    private static func allocateCaptureID() -> UInt64 {
-        captureIDLock.withLock { value in
-            value &+= 1
-            if value == 0 {
-                value = 1
-            }
-            return value
-        }
-    }
-
-    private final class ChildrenBox: @unchecked Sendable {
-        var children: [FyreNodeSnapshot]
-
-        init(_ children: [FyreNodeSnapshot]) {
-            self.children = children
-        }
-
-        deinit {
-            guard !children.isEmpty else { return }
-            var stack: [ChildrenBox] = []
-            var current = children
-            children.removeAll(keepingCapacity: false)
-            for child in current {
-                if let box = child.childrenBox {
-                    stack.append(box)
-                }
-            }
-            current.removeAll(keepingCapacity: false)
-
-            while var box = stack.popLast() {
-                if isKnownUniquelyReferenced(&box) {
-                    var nested = box.children
-                    box.children.removeAll(keepingCapacity: false)
-                    for child in nested {
-                        if let childBox = child.childrenBox {
-                            stack.append(childBox)
-                        }
-                    }
-                    nested.removeAll(keepingCapacity: false)
-                }
-            }
-        }
-    }
-
-    public let id: FyreNodeID
-
-    /// Monotonic snapshot capture identifier enabling O(1) identity checks in
-    /// `FrozenSnapshotMaterializer` (excluded from structural ``==`` comparisons).
-    public let captureID: UInt64
-
-    public let kind: FyreNodeKind
-    public let tagName: String
-    public let textValue: String
-    public let attributes: [String: String]
-    public let controlState: FyreControlState
-    public let interactionStates: FyreInteractionStates
-    public let resolvedStyleStatements: [String]?
-    private let childrenBox: ChildrenBox?
-
-    public var children: [FyreNodeSnapshot] {
-        childrenBox?.children ?? []
-    }
-
-    public init(
-        id: FyreNodeID,
-        kind: FyreNodeKind,
-        tagName: String = "",
-        textValue: String = "",
-        attributes: [String: String] = [:],
-        controlState: FyreControlState = .none,
-        interactionStates: FyreInteractionStates = [],
-        resolvedStyleStatements: [String]? = nil,
-        children: [FyreNodeSnapshot] = []
-    ) {
-        self.id = id
-        self.captureID = Self.allocateCaptureID()
-        self.kind = kind
-        self.tagName = tagName
-        self.textValue = textValue
-        self.attributes = attributes
-        self.controlState = controlState
-        self.interactionStates = interactionStates
-        self.resolvedStyleStatements = resolvedStyleStatements
-        self.childrenBox = children.isEmpty ? nil : ChildrenBox(children)
-    }
-
-    /// Iterative structural equality comparison (excluding ``captureID``) with an O(1)
-    /// fast path when comparing copies of the same captured snapshot.
-    public static func == (lhs: FyreNodeSnapshot, rhs: FyreNodeSnapshot) -> Bool {
-        if lhs.captureID == rhs.captureID {
-            return true
-        }
-        var stack: [(FyreNodeSnapshot, FyreNodeSnapshot)] = [(lhs, rhs)]
-        while let (a, b) = stack.popLast() {
-            if a.captureID == b.captureID {
-                continue
-            }
-            let aChildren = a.childrenBox?.children ?? []
-            let bChildren = b.childrenBox?.children ?? []
-            guard a.id == b.id,
-                  a.kind == b.kind,
-                  a.tagName == b.tagName,
-                  a.textValue == b.textValue,
-                  a.attributes == b.attributes,
-                  a.controlState == b.controlState,
-                  a.interactionStates == b.interactionStates,
-                  a.resolvedStyleStatements == b.resolvedStyleStatements,
-                  aChildren.count == bChildren.count
-            else {
-                return false
-            }
-            if !aChildren.isEmpty {
-                for index in aChildren.indices.reversed() {
-                    stack.append((aChildren[index], bChildren[index]))
-                }
-            }
-        }
-        return true
-    }
-
-    /// Reconstructs a detached ``FyreNode`` tree iteratively with all `parent` back-links intact.
-    @MainActor
-    public func toFyreNode() -> FyreNode {
-        let root = FyreNode(
-            id: id,
-            kind: kind,
-            tagName: tagName,
-            textValue: textValue,
-            attributes: attributes,
-            controlState: controlState,
-            interactionStates: interactionStates,
-            resolvedStyleStatements: resolvedStyleStatements,
-            children: [],
-            parent: nil
-        )
-
-        let rootChildren = self.children
-        if !rootChildren.isEmpty {
-            var stack: [(node: FyreNode, snapshotChildren: [FyreNodeSnapshot])] = [
-                (root, rootChildren),
-            ]
-            while let (currentNode, snapshotChildren) = stack.popLast() {
-                var builtChildren: [FyreNode] = []
-                builtChildren.reserveCapacity(snapshotChildren.count)
-                for childSnapshot in snapshotChildren {
-                    let childNode = FyreNode(
-                        id: childSnapshot.id,
-                        kind: childSnapshot.kind,
-                        tagName: childSnapshot.tagName,
-                        textValue: childSnapshot.textValue,
-                        attributes: childSnapshot.attributes,
-                        controlState: childSnapshot.controlState,
-                        interactionStates: childSnapshot.interactionStates,
-                        resolvedStyleStatements: childSnapshot.resolvedStyleStatements,
-                        children: [],
-                        parent: currentNode
-                    )
-                    builtChildren.append(childNode)
-                    let grandChildren = childSnapshot.children
-                    if !grandChildren.isEmpty {
-                        stack.append((childNode, grandChildren))
-                    }
-                }
-                currentNode.rawChildren = builtChildren
-                currentNode.childrenMutationVersion &+= 1
-            }
-        }
-
-        return root
     }
 }
 

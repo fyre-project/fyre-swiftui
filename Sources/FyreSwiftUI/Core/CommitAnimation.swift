@@ -2,12 +2,10 @@ import SwiftUI
 import FyreBridge
 
 extension FyreTabSession {
-    /// Applies `commit` in its animation, as `withAnimation` does. With Reduce Motion the changes show at once.
-    func applyAnimated(_ commit: RenderCommit) -> FyreNodeStore.ApplyResult {
-        guard let animation = animation(of: commit), !clientProfile.reducedMotion else {
-            return store.apply(commit)
-        }
-        return withAnimation(animation) { store.apply(commit) }
+    /// Makes `changes` in the animation of `commit`, as `withAnimation` does. With Reduce Motion they show at once.
+    func animated<Result>(as commit: RenderCommit, _ changes: () -> Result) -> Result {
+        guard let animation = animation(of: commit), !clientProfile.reducedMotion else { return changes() }
+        return withAnimation(animation, changes)
     }
 
     private func animation(of commit: RenderCommit) -> Animation? {

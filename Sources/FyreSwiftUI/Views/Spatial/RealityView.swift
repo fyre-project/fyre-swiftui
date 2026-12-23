@@ -429,7 +429,7 @@ struct RealityView: View {
 /// Loads and displays a 3D USDZ / Reality asset asynchronously on visionOS.
 ///
 /// ## Attributes
-/// * `url` / `src` - Remote or local URL of a `.usdz` asset.
+/// * `url` / `src` - Address of a `.usdz` or `.reality` file of up to 200 MB. It has the same rules as that of an image.
 /// * `named` - Asset name in the app bundle.
 ///
 /// ## Templates
@@ -441,6 +441,8 @@ struct Model3D: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
+
+    private static let detachedLoader = FyreModelLoader()
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
@@ -458,14 +460,19 @@ struct Model3D: View {
 
     var body: some View {
         let named = node.attributeValue(for: "named")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseURL = FyreControlHelpers.activeURL(for: activeSession)
+        let baseURL = FyreControlHelpers.pageURL(of: node, in: activeSession)
         let context = activeSession?.imageContext ?? .image
         if let url = node.safeURL(for: "url", relativeTo: baseURL, context: context, session: activeSession)
             ?? node.safeURL(for: "src", relativeTo: baseURL, context: context, session: activeSession)
         {
-            RealityKit.Model3D(url: url) { phase in
-                renderPhase(phase)
-            }
+            DownloadedModel3D(
+                url: url,
+                page: baseURL,
+                loader: activeSession?.engine.modelLoader ?? Self.detachedLoader,
+                onFailure: { report($0, of: url) },
+                content: renderPhase
+            )
+            .id(url)
         } else if let named, !named.isEmpty {
             RealityKit.Model3D(named: named) { phase in
                 renderPhase(phase)
@@ -484,6 +491,19 @@ struct Model3D: View {
                     )
                 }
         }
+    }
+
+    private func report(_ error: any Error, of url: URL) {
+        guard error as? FyreImageLoadError == .refusedAddress else { return }
+        FyreDiagnostics.emit(
+            code: .attr001,
+            message: "Refused to load a model from \(url.absoluteString).",
+            hint: "A model has an https address outside of the user's network, also after a redirect.",
+            address: url,
+            node: node,
+            session: activeSession,
+            dedupeKey: "model3d-url:\(node.id):\(url.absoluteString)"
+        )
     }
 
     @ViewBuilder
@@ -514,6 +534,56 @@ struct Model3D: View {
             SwiftUI.Image(systemName: "cube.transparent")
                 .font(.largeTitle)
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Shows a model as soon as the client has its file.
+@MainActor
+private struct DownloadedModel3D<Content: View>: View {
+    let url: URL
+    let page: URL?
+    let loader: FyreModelLoader
+    let onFailure: (any Error) -> Void
+    @ViewBuilder let content: (Model3DPhase) -> Content
+
+    @State private var download: (model: FyreModel, file: URL)?
+    @State private var error: (any Error)?
+    /// Whether RealityKit has opened the file, or could not do it.
+    @State private var isOpen = false
+
+    var body: some View {
+        SwiftUI.ZStack {
+            if let error {
+                content(.failure(error))
+            } else if !isOpen {
+                // The same view waits for the file and for RealityKit.
+                content(.empty)
+            }
+            if let download {
+                RealityKit.Model3D(url: download.file) { phase in
+                    if case .empty = phase {
+                        SwiftUI.EmptyView()
+                    } else {
+                        content(phase).onAppear { isOpen = true }
+                    }
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard download == nil else { return }
+        error = nil
+        let model = loader.model(at: url, for: page)
+        do {
+            download = (model, try await model.load())
+        } catch is CancellationError {
+            return
+        } catch {
+            self.error = error
+            onFailure(error)
         }
     }
 }

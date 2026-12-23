@@ -57,7 +57,7 @@ struct TextEditor: View {
                 draftState.displayedText(authoritative: currentText)
             },
             set: { newValue in
-                applyLocalEdit(newValue, selection: KeyboardFocus.selection(in: newValue))
+                applyLocalEdit(newValue, selection: KeyboardFocus.selection(in: newValue, of: activeSession))
             }
         )
     }
@@ -79,7 +79,8 @@ struct TextEditor: View {
                 richDraftSourceMarkdown = markdown.text
                 applyLocalEdit(
                     markdown.text,
-                    selection: KeyboardFocus.selection(in: String(newAttributed.characters)).map(markdown.positions(of:))
+                    selection: KeyboardFocus.selection(in: String(newAttributed.characters), of: activeSession)
+                        .map(markdown.positions(of:))
                 )
             }
         )
@@ -228,12 +229,12 @@ struct TextEditor: View {
                     }
                 }
             }
-            .onChange(of: activeSession?.store.focusedNodeID) { _, focusedNodeID in
-                let shouldFocus = !isDisabled && focusedNodeID == node.id
-                if isFocused != shouldFocus {
-                    isFocused = shouldFocus
-                }
-            }
+            .modifier(FyrePageFocus(
+                node: node,
+                session: activeSession,
+                isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot,
+                isFocused: $isFocused
+            ))
     }
 
     // MARK: - Rich Text / Markdown Helpers

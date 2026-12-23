@@ -273,6 +273,9 @@ public struct FyreView: View {
                 engine.flushStorage()
             }
         }
+        #if os(macOS) || os(iOS) || os(visionOS)
+        .background { FyreWindowReader(session: session) }
+        #endif
         #if os(iOS)
         .background {
             // The area of the page goes on under the bars, and the insets count from there, too.
@@ -722,8 +725,12 @@ private struct FyreRootDocumentView: View {
 
     @ViewBuilder
     private var documentBody: some View {
-        if session.hasRenderedBody, let root = session.store.root {
+        // Sheets and covers are above this page.
+        let page = session.page(for: session.navigation.topPageEntry)
+        if session.hasRenderedBody, let root = page.root ?? session.store.root {
             NodeView(node: root)
+                .id(root.viewID)
+                .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.navigationStacks.isEmpty))
         } else if let template = resolveColdStartLifecycleTemplate() {
             FyreLifecycleTemplateView(
                 template: template,
@@ -1042,7 +1049,7 @@ struct FyreStylePresentation<Content: View>: View {
             set: { newValue in
                 if !newValue, isPresented.wrappedValue {
                     state.isClosedByUser = true
-                    Self.reset(state, whenReopened: isPresented)
+                    whenReopened({ isPresented.wrappedValue }, perform: { [state] in state.isClosedByUser = false })
                 }
                 isPresented.wrappedValue = newValue
             }
@@ -1057,19 +1064,18 @@ struct FyreStylePresentation<Content: View>: View {
             }
             .onDisappear { host?.openAlerts.remove(id) }
     }
+}
 
-    /// SwiftUI may never see that the attribute was away, so this looks at the old value before each change.
-    private static func reset(_ state: FyreStyleContentState, whenReopened isPresented: Binding<Bool>) {
-        withObservationTracking {
-            _ = isPresented.wrappedValue
-        } onChange: {
-            MainActor.assumeIsolated {
-                if isPresented.wrappedValue {
-                    reset(state, whenReopened: isPresented)
-                } else {
-                    state.isClosedByUser = false
-                }
-            }
+/// Runs `action` once, when the page opens something again that the user has closed.
+///
+/// SwiftUI may never see that the attribute was away, so this looks at the old value before each change.
+@MainActor
+func whenReopened(_ isPresented: @escaping @MainActor () -> Bool, perform action: @escaping @MainActor () -> Void) {
+    withObservationTracking {
+        _ = isPresented()
+    } onChange: {
+        MainActor.assumeIsolated {
+            if isPresented() { whenReopened(isPresented, perform: action) } else { action() }
         }
     }
 }

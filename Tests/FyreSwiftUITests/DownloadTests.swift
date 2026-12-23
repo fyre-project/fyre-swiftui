@@ -2,15 +2,16 @@ import Foundation
 import Network
 import Synchronization
 import Testing
+import FyreBridge
 @testable import FyreSwiftUI
 import FyreTestSupport
 
-/// What images and fonts do on the network, with a real connection.
+/// What images, fonts and models do on the network, with a real connection.
 @Suite("Downloads", .oneAtATime)
 @MainActor
 struct DownloadTests {
     enum Kind: CaseIterable {
-        case image, font
+        case image, font, model
 
         /// With `names`, these are the only servers in the world.
         func download(from url: URL, for page: URL?, names: [String: [String]]? = nil) async throws {
@@ -22,13 +23,16 @@ struct DownloadTests {
             case .font:
                 _ = try await FyreDefaultFontFetcher(configuration: .fyreDownloads, names: lookup)
                     .fetchFontData(from: url, for: page, maxBytes: 100)
+            case .model:
+                let fetcher = FyreDefaultImageFetcher(configuration: .fyreModelDownloads, names: lookup)
+                _ = try await FyreModelLoader(fetcher: fetcher).model(at: url, for: page).load()
             }
         }
 
         /// The error that says that a page may not load from an address.
         var refusal: String {
             switch self {
-            case .image: "\(FyreImageLoadError.refusedAddress)"
+            case .image, .model: "\(FyreImageLoadError.refusedAddress)"
             case .font: "\(FyreFontRegistrationError.refusedAddress)"
             }
         }
@@ -126,6 +130,44 @@ struct DownloadTests {
         #expect(server.paths.count == (addresses.isAllowed ? 1 : 0))
     }
 
+    @Test("The file of a model is there for as long as somebody shows it, and only its ending comes from the address", arguments: [
+        ("chair.usdz", "usdz"), ("Chair.REALITY?v=2", "reality"), ("chair", "usdz"), ("chair.usdz/..%2Fchair.html", "usdz"),
+    ])
+    func modelFile(address: String, ending: String) async throws {
+        let server = try await LocalServer()
+        defer { server.stop() }
+        let url = try #require(URL(string: server.url.absoluteString + "/" + address))
+        let loader = FyreModelLoader()
+        var models = [loader.model(at: url, for: server.url), loader.model(at: url, for: server.url)]
+
+        let file = try await models[0].load()
+        #expect(try await models[1].load() == file)
+        #expect(server.paths.count == 1)
+        #expect(file.pathExtension == ending)
+        #expect(UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "OK")
+
+        models.removeLast()
+        #expect(FileManager.default.fileExists(atPath: file.path))
+        models.removeLast()
+        #expect(await waitUntil { !FileManager.default.fileExists(atPath: file.path) })
+        #expect(try await loader.model(at: url, for: server.url).load() != file)
+        #expect(server.paths.count == 2)
+    }
+
+    @Test("The download of a model ends when nobody shows it any more")
+    func modelNobodyShows() async throws {
+        let fetcher = SlowFetcher()
+        let loader = FyreModelLoader(fetcher: fetcher)
+        let url = try #require(URL(string: "https://app.example/chair.usdz"))
+        var models = [loader.model(at: url, for: nil), loader.model(at: url, for: nil)]
+        #expect(await waitUntil { fetcher.limits == [FyreModelLoader.maxBytes] })
+        models.removeLast()
+        #expect(!fetcher.isCancelled)
+        models.removeLast()
+        #expect(await waitUntil { fetcher.isCancelled })
+    }
+
     @Test("All images from one server share a question about its name")
     func asksOnce() async {
         let questions = Mutex(0)
@@ -152,6 +194,22 @@ struct DownloadTests {
     func asksTheSystem() async {
         #expect(await FyreNameLookup.system.addresses(of: "localhost").contains("127.0.0.1"))
         #expect(await FyreNameLookup.system.addresses(of: "192.168.1.1") == ["192.168.1.1"])
+    }
+}
+
+/// Never answers.
+private final class SlowFetcher: FyreImageResourceFetcher {
+    private let asked = Mutex<[Int]>([])
+    private let cancelled = Mutex(false)
+
+    var limits: [Int] { asked.withLock(\.self) }
+    var isCancelled: Bool { cancelled.withLock(\.self) }
+
+    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        asked.withLock { $0.append(maxBytes) }
+        for await _ in AsyncStream<Never>.makeStream().stream {}
+        cancelled.withLock { $0 = true }
+        throw CancellationError()
     }
 }
 

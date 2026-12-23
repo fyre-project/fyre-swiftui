@@ -1562,9 +1562,21 @@ struct LifecycleTemplatesTests {
             bundledTemplates: bundledSet,
             cacheDirectory: tempDir
         )
+        let hostileOrigins = [corruptOrigin, wrongVersionOrigin, victimOrigin, oversizedOrigin, directoryOrigin]
+        let events = await captureDiagnostics {
+            // The second one reads the same files again, as an app does that starts again.
+            for reader in [store, FyreLifecycleTemplateStore(cacheDirectory: tempDir)] {
+                for origin in hostileOrigins + [partialOrigin] { reader.preloadOrigin(origin) }
+            }
+        }
+        #expect(events.map(\.code) == Array(repeating: "FYRE-LIFECYCLE-001", count: 6))
+        for (event, origin) in zip(events, hostileOrigins + [partialOrigin]) {
+            #expect(event.message.contains(origin))
+            #expect(!event.formattedConsoleLine.contains(/attacker|Poisoned|Spoof|Cut off|XXX|not valid/))
+        }
 
         // Every hostile/invalid cache entry must be ignored safely and fall back to .bundled with zero crashes.
-        for hostileOrigin in [corruptOrigin, wrongVersionOrigin, victimOrigin, oversizedOrigin, directoryOrigin] {
+        for hostileOrigin in hostileOrigins {
             store.preloadOrigin(hostileOrigin)
             let resolved = try #require(store.template(for: .disconnected, origin: hostileOrigin))
             #expect(resolved.source == .bundled)

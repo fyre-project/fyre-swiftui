@@ -52,10 +52,10 @@ private struct ContinuityDevicePickerBody<Content: View>: View {
 
     var body: some View {
         let send = events.send
-        if !isFrozenSnapshot, !fyreContext.isFrozenSnapshot, let node = node ?? fyreContext.node,
-           let session = session ?? fyreContext.session {
+        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        if let node = node ?? fyreContext.node, let session = session ?? fyreContext.session {
             content.continuityDevicePicker(
-                isPresented: isPresented.presentationBinding(node: node, session: session)
+                isPresented: frozen ? .constant(false) : isPresented.presentationBinding(node: node, session: session)
             ) { device in
                 var detail: [String: Any] = [:]
                 detail["id"] = device?.connectionID.uuidString

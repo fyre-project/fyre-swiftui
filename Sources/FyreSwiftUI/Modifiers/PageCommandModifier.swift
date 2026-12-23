@@ -53,9 +53,10 @@ private struct PageCommandBody<Content: View>: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
     var body: some View {
-        if !isFrozenSnapshot, !fyreContext.isFrozenSnapshot, let node = node ?? fyreContext.node,
-           let session = session ?? fyreContext.session {
-            content.pageCommand(value: value.changeBinding(node: node, session: session), in: bounds, step: step)
+        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        if let node = node ?? fyreContext.node, let session = session ?? fyreContext.session {
+            let binding = value.changeBinding(node: node, session: session).readOnly(frozen)
+            content.pageCommand(value: binding, in: bounds, step: step)
         } else {
             content
         }

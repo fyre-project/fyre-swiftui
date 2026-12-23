@@ -1,4 +1,5 @@
 import SwiftUI
+import FyreBridge
 
 /// Sends the events of a modifier from the element that has it.
 ///
@@ -17,13 +18,13 @@ struct FyreEventSender: DynamicProperty {
         self.isFromUser = isFromUser
     }
 
-    /// Whether there is nothing to send to, as on a frozen snapshot of a screen. Read it in `body`.
-    var isMuted: Bool {
-        isFrozenSnapshot || fyreContext.isFrozenSnapshot
-            || (node ?? fyreContext.node) == nil || (session ?? fyreContext.session) == nil
+    /// The element that the events come from, or `nil` if there is nothing to send to, as on a frozen page. Read it in `body`.
+    var nodeID: FyreNodeID? {
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        return isFrozen || (session ?? fyreContext.session) == nil ? nil : (node ?? fyreContext.node)?.id
     }
 
-    /// Does nothing on a frozen snapshot of a screen.
+    /// Does nothing on a frozen page.
     var send: @MainActor (_ name: String, _ detail: [String: Any]) -> Void {
         let node = node ?? fyreContext.node
         let session = session ?? fyreContext.session

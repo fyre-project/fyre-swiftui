@@ -115,26 +115,22 @@ struct DraggableModifierBody<Content: View>: View {
     }
 
     var body: some View {
-        if effectiveFrozen {
-            content
-        } else {
-            switch modifier {
-            case .draggable(let payload, let preview?) where usesItemProvider:
-                content.onDrag { payload.itemProvider } preview: { propagated(preview) }
-            case .draggable(let payload, nil) where usesItemProvider:
-                content.onDrag { payload.itemProvider }
-            case .draggable(.text(let text), let preview):
-                dragged(text, preview: preview)
-            case .draggable(.address(let address), let preview):
-                dragged(address, preview: preview)
-            case .draggable(.image(let image), let preview):
-                dragged(image, preview: preview)
-            case .containerItem(let id, let namespace):
-                if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
-                    content.draggable(containerItemID: id, containerNamespace: namespace.flatMap { namespaces[$0] })
-                } else {
-                    content
-                }
+        switch modifier {
+        case .draggable(let payload, let preview?) where usesItemProvider:
+            content.onDrag { payload.itemProvider } preview: { propagated(preview) }
+        case .draggable(let payload, nil) where usesItemProvider:
+            content.onDrag { payload.itemProvider }
+        case .draggable(.text(let text), let preview):
+            dragged(text, preview: preview)
+        case .draggable(.address(let address), let preview):
+            dragged(address, preview: preview)
+        case .draggable(.image(let image), let preview):
+            dragged(image, preview: preview)
+        case .containerItem(let id, let namespace):
+            if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
+                content.draggable(containerItemID: id, containerNamespace: namespace.flatMap { namespaces[$0] })
+            } else {
+                content
             }
         }
     }

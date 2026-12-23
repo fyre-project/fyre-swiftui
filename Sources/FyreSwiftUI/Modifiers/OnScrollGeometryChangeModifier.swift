@@ -49,13 +49,14 @@ private struct OnScrollGeometryChangeModifierBody<Content: View>: View {
     @State private var pendingTrailingTask: Task<Void, Never>?
 
     var body: some View {
-        let activeNode = node ?? fyreContext.node
+        let nodeID = isFrozenSnapshot || fyreContext.isFrozenSnapshot ? nil : (node ?? fyreContext.node)?.id
         let activeSession = session ?? fyreContext.session
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         content
-            .onScrollGeometryChange(for: ScrollGeometryData.self) { geometry in
-                ScrollGeometryData(
+            .onScrollGeometryChange(for: ScrollGeometryData?.self) { geometry in
+                guard let nodeID else { return nil }
+                return ScrollGeometryData(
+                    nodeID: nodeID,
                     contentOffsetX: ScrollGeometryData.quantize(geometry.contentOffset.x),
                     contentOffsetY: ScrollGeometryData.quantize(geometry.contentOffset.y),
                     contentSizeWidth: ScrollGeometryData.quantize(geometry.contentSize.width),
@@ -72,13 +73,8 @@ private struct OnScrollGeometryChangeModifierBody<Content: View>: View {
                     contentInsetsTrailing: ScrollGeometryData.quantize(geometry.contentInsets.trailing)
                 )
             } action: { oldValue, newValue in
-                guard !frozen, let activeNode, let activeSession else { return }
-                emitThrottled(
-                    oldValue: oldValue,
-                    newValue: newValue,
-                    nodeID: activeNode.id,
-                    session: activeSession
-                )
+                guard let newValue, let activeSession else { return }
+                emitThrottled(oldValue: oldValue ?? newValue, newValue: newValue, session: activeSession)
             }
             .onDisappear {
                 pendingTrailingTask?.cancel()
@@ -89,7 +85,6 @@ private struct OnScrollGeometryChangeModifierBody<Content: View>: View {
     private func emitThrottled(
         oldValue: ScrollGeometryData,
         newValue: ScrollGeometryData,
-        nodeID: FyreNodeID,
         session: FyreTabSession
     ) {
         if newValue == lastDispatchedValue, pendingTrailingTask == nil {
@@ -114,7 +109,7 @@ private struct OnScrollGeometryChangeModifierBody<Content: View>: View {
                     guard newValue != lastDispatchedValue else { return }
                     lastDispatchTime = ContinuousClock.now
                     lastDispatchedValue = newValue
-                    dispatch(oldValue: baselineOldValue, newValue: newValue, nodeID: nodeID, session: session)
+                    dispatch(oldValue: baselineOldValue, newValue: newValue, session: session)
                 }
                 return
             }
@@ -124,23 +119,24 @@ private struct OnScrollGeometryChangeModifierBody<Content: View>: View {
         pendingTrailingTask = nil
         lastDispatchTime = now
         lastDispatchedValue = newValue
-        dispatch(oldValue: oldValue, newValue: newValue, nodeID: nodeID, session: session)
+        dispatch(oldValue: oldValue, newValue: newValue, session: session)
     }
 
     private func dispatch(
         oldValue: ScrollGeometryData,
         newValue: ScrollGeometryData,
-        nodeID: FyreNodeID,
         session: FyreTabSession
     ) {
         var detail = newValue.dictionary
         detail["oldValue"] = oldValue.dictionary
-        session.dispatchCustomEvent(nodeID, name: eventName, detail: detail)
+        session.dispatchCustomEvent(newValue.nodeID, name: eventName, detail: detail)
     }
 }
 
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 private struct ScrollGeometryData: Equatable, Sendable {
+    /// Another node belongs to a page that knows nothing yet.
+    let nodeID: FyreNodeID
     let contentOffsetX: Double
     let contentOffsetY: Double
     let contentSizeWidth: Double

@@ -110,6 +110,11 @@ public final class FyreEngine {
     @ObservationIgnored
     private var fontLoadTasks: [UUID: Task<Void, Never>] = [:]
 
+    #if os(visionOS)
+    @ObservationIgnored
+    private(set) lazy var modelLoader = host.imageResourceFetcher.map { FyreModelLoader(fetcher: $0) } ?? FyreModelLoader()
+    #endif
+
     public init(
         host: any FyreEngineHost,
         registry: FyreElementRegistry = .standard(),
@@ -647,7 +652,7 @@ public final class FyreEngine {
     }
 
     /// Responds to system memory pressure by clearing modifier and image caches, evicting
-    /// all frozen navigation snapshots, shrinking node stores, and notifying the host in strict order.
+    /// all covered pages, shrinking node stores, and notifying the host in strict order.
     public func handleMemoryPressure(_ level: FyreMemoryPressureLevel) {
         modifierParser.clearCache()
         imageLoader.clearCache()

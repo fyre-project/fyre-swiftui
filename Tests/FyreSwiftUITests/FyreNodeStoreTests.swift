@@ -259,6 +259,31 @@ struct FyreNodeStoreTests {
         #expect(time < .seconds(2), "Adding \(count) rows took \(time)")
     }
 
+    @Test("Replacing rows one by one takes no longer in a long list, wherever they are", arguments: [
+        (first: 0, atEnd: false), (first: 2_500, atEnd: false), (first: 0, atEnd: true), (first: 2_500, atEnd: true),
+    ])
+    func replaceRowsInLongList(first: Int, atEnd: Bool) throws {
+        let old = Array(FyreNodeID(1)...10_000)
+        let new = (FyreNodeID(1)...5_000).map { 10_000 + $0 }
+        let end = first + new.count
+        let store = FyreNodeStore(geometry: GeometrySnapshot())
+        let rows = old.map { FyreSubtreeNode(id: $0, kind: .element, tagName: "Text") }
+        let list = FyreSubtreeNode(id: 100_000, kind: .element, tagName: "List", children: rows)
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: list)])) == .applied)
+
+        // Each new row takes the place of the old one, or goes to the end, as in a log.
+        let before = atEnd ? old.last : first == 0 ? nil : old[first - 1]
+        let ops = zip(zip(old[first...], [before] + new), new).flatMap { rows, row -> [RenderOp] in
+            [.removeNode(nodeID: rows.0), insert(row, into: list.id, after: rows.1)]
+        }
+        let time = processorTime {
+            #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: ops)) == .applied)
+        }
+        let expected = atEnd ? old[..<first] + old[end...] + new : old[..<first] + new + old[end...]
+        #expect(try #require(store.root).children.map(\.id) == Array(expected))
+        #expect(time < .seconds(1), "Replacing \(new.count) rows took \(time)")
+    }
+
     @Test("insertSubtree registers every nested descendant and wires parent back-links")
     func insertSubtreeNestedRegistersAllDescendantsAndParentLinks() throws {
         let store = FyreNodeStore()
@@ -651,10 +676,15 @@ struct FyreNodeStoreTests {
     func operationsAreCheckedInOrder(ops: [RenderOp], problem: String?) {
         let store = FyreNodeStore()
         #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: makeBasicTree())])) == .applied)
-        let before = store.root?.frozenSnapshot()
+        func page() -> String {
+            var text = ""
+            dump(store.root, to: &text)
+            return text
+        }
+        let before = page()
         let result = store.apply(RenderCommit(tabID: 1, sequence: 2, ops: ops))
         #expect(result == (problem.map { .invalidBatch(reason: $0) } ?? .applied))
-        #expect(problem == nil || store.root?.frozenSnapshot() == before)
+        #expect(problem == nil || page() == before)
     }
 
     // MARK: - Sequence Continuity & Recovery
@@ -841,8 +871,8 @@ struct FyreNodeStoreTests {
         #expect(container.hasTemplate("missing", default: true) == true)
     }
 
-    @Test("FyreNode frozenSnapshot() and toFyreNode() round-trip preserves full state and isolates mutations")
-    func frozenSnapshotAndToFyreNodeRoundTrip() throws {
+    @Test("A copy of a page has the same content and the same views, and changes on its own")
+    func copy() throws {
         let leaf = FyreNode(id: 3, kind: .text, textValue: "Original")
         let toggle = FyreNode(
             id: 2,
@@ -853,35 +883,102 @@ struct FyreNodeStoreTests {
             interactionStates: [.checked, .focus],
             children: [leaf]
         )
+        toggle.outboundEditRevision = 5
+        toggle.acknowledgedEditRevision = 4
         let root = FyreNode(id: 1, kind: .document, children: [toggle])
 
-        let snapshot = root.frozenSnapshot()
-
-        // Mutate the live nodes after snapshotting.
-        leaf.textValue = "Mutated"
+        let copy = root.copy()
+        leaf.textValue = "Changed"
         toggle.attributes["isOn"] = "false"
         toggle.controlState = .checked(false)
         toggle.interactionStates = [.disabled]
 
-        let reconstructed = snapshot.toFyreNode()
-        #expect(reconstructed !== root)
-        #expect(reconstructed.id == 1)
-        #expect(reconstructed.parent == nil)
-        #expect(reconstructed.children.count == 1)
+        #expect(copy !== root)
+        #expect(copy.id == 1)
+        #expect(copy.parent == nil)
+        let toggleCopy = try #require(copy.children.first)
+        #expect(toggleCopy !== toggle)
+        #expect(toggleCopy.parent === copy)
+        #expect(toggleCopy.baseRenderID == toggle.baseRenderID)
+        #expect(toggleCopy.tagName == "Toggle")
+        #expect(toggleCopy.attributes["isOn"] == "true")
+        #expect(toggleCopy.style == "tint(.green)")
+        #expect(toggleCopy.controlState == .checked(true))
+        #expect(toggleCopy.interactionStates == [.checked, .focus])
+        #expect(toggleCopy.outboundEditRevision == 5)
+        #expect(toggleCopy.acknowledgedEditRevision == 4)
+        let leafCopy = try #require(toggleCopy.children.first)
+        #expect(leafCopy.parent === toggleCopy)
+        #expect(leafCopy.textValue == "Original")
+    }
 
-        let restoredToggle = try #require(reconstructed.children.first)
-        #expect(restoredToggle !== toggle)
-        #expect(restoredToggle.parent === reconstructed)
-        #expect(restoredToggle.tagName == "Toggle")
-        #expect(restoredToggle.attributes["isOn"] == "true")
-        #expect(restoredToggle.style == "tint(.green)")
-        #expect(restoredToggle.controlState == .checked(true))
-        #expect(restoredToggle.interactionStates == [.checked, .focus])
+    @Test("The elements of a page that comes back have the views of the same elements before")
+    func takeViews() throws {
+        func element(_ id: FyreNodeID, _ tagName: String, _ explicitID: String? = nil, _ children: [FyreNode] = []) -> FyreNode {
+            let attributes = explicitID.map { ["id": $0] } ?? [:]
+            return FyreNode(id: id, kind: .element, tagName: tagName, attributes: attributes, children: children)
+        }
+        let previous = element(1, "VStack", nil, [
+            element(2, "Text"), element(3, "List"), element(4, "Text"), element(5, "Text", "a"), element(6, "Text", "b"),
+            element(7, "HStack", nil, [element(8, "Text")]),
+        ])
+        let page = element(11, "VStack", nil, [
+            element(12, "Text"), element(13, "Toggle"), element(14, "Text", "b"), element(15, "List"), element(16, "Text"),
+            element(17, "Text"), element(18, "Text", "c"), element(19, "ZStack", nil, [element(20, "Text")]),
+        ])
+        #expect(page.disambiguatedNonTemplateChildren().map(\.id).first == .node(12))
 
-        let restoredLeaf = try #require(restoredToggle.children.first)
-        #expect(restoredLeaf.parent === restoredToggle)
-        #expect(restoredLeaf.textValue == "Original")
-        #expect(reconstructed.frozenSnapshot() == snapshot)
+        page.takeViews(from: previous)
+        #expect(page.viewID == 1)
+        #expect(page.children.map(\.viewID) == [2, 13, 6, 3, 4, 17, 18, 19])
+        #expect(page.children.last?.children.first?.viewID == 20)
+        #expect(page.disambiguatedNonTemplateChildren().map(\.id).first == .node(2))
+        // Only the views are the old ones.
+        #expect(page.children.map(\.id) == Array(12...19))
+
+        // It works again for the next time.
+        let next = element(21, "VStack", nil, [element(22, "Text")])
+        next.takeViews(from: page)
+        #expect(next.children.map(\.viewID) == [2])
+        // Another root is another page.
+        let other = element(31, "HStack", nil, [element(32, "Text")])
+        other.takeViews(from: page)
+        #expect(other.children.map(\.viewID) == [32])
+    }
+
+    /// The user can have moved the cursor since the engine has heard of it.
+    @Test("A text that is still the same keeps what the user has selected in it", arguments: [("Ada", false), ("Eve", true)])
+    func selectionOfKeptField(text: String, hasNewSelection: Bool) {
+        func field(_ id: FyreNodeID, _ text: String) -> FyreNode {
+            let state = FyreControlState.text(value: text, selectionStart: 0, selectionEnd: 3)
+            return FyreNode(id: id, kind: .element, tagName: "TextField", controlState: state)
+        }
+        let node = field(2, text)
+        #expect(node.hasNewSelection)
+        node.takeViews(from: field(1, "Ada"))
+        #expect(node.hasNewSelection == hasNewSelection)
+    }
+
+    @Test("A page with a stack at the same place keeps the views around it", arguments: [
+        ("<TabView><Tab><NavigationStack /></Tab></TabView>", "<TabView><Tab><NavigationStack /></Tab></TabView>", true),
+        ("<NavigationStack id='a' />", "<NavigationStack id='a' />", true),
+        ("<NavigationStack id='a' />", "<NavigationStack id='b' />", false),
+        ("<NavigationStack />", "<VStack><NavigationStack /></VStack>", false),
+        ("<VStack><NavigationStack /></VStack>", "<HStack><NavigationStack /></HStack>", false),
+        ("<NavigationStack />", "<ScrollView />", false),
+    ])
+    func viewsAroundStack(first: String, second: String, keepsViews: Bool) throws {
+        let store = FyreNodeStore()
+        var nextID: FyreNodeID = 1
+        for (sequence, vml) in zip([1, 2] as [UInt64], [first, second]) {
+            let body = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+            let root = FyreSubtreeNode(id: nextID, kind: .document, children: [body])
+            nextID += 1
+            #expect(store.apply(RenderCommit(tabID: 1, sequence: sequence, ops: [.resetDocument(root: root)])) == .applied)
+        }
+        let root = try #require(store.root)
+        #expect((root.viewID != root.id) == keepsViews)
+        #expect(root.children.allSatisfy { ($0.viewID != $0.id) == keepsViews })
     }
 
     // MARK: - Performance Regression
@@ -1348,7 +1445,7 @@ struct FyreNodeStoreTests {
         #expect(disambiguated.first(where: { $0.node.id == 10 })?.renderID != "el:Text:dup")
     }
 
-    @Test("Deep 2,500-node tree builds, snapshots, reconstructs, reads textContent, and tears down without stack overflow")
+    @Test("Deep 2,500-node tree builds, is copied, reads textContent, and tears down without stack overflow")
     func deepTreeIterativeOperationsSurviveWithoutStackOverflow() throws {
         let depth = 2_500
         var leaf = FyreSubtreeNode(id: FyreNodeID(depth + 1), kind: .text, textValue: "DeepEnd")
@@ -1368,10 +1465,7 @@ struct FyreNodeStoreTests {
         let root = try #require(store.root)
         #expect(root.textContent == "DeepEnd")
 
-        let snapshot = root.frozenSnapshot()
-        let rebuilt = snapshot.toFyreNode()
-        #expect(rebuilt.textContent == "DeepEnd")
-        rebuilt.unlinkSubtreeIteratively()
+        #expect(root.copy().textContent == "DeepEnd")
 
         store.reset()
         #expect(store.nodeCount == 0)

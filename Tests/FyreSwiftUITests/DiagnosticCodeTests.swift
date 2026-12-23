@@ -28,7 +28,7 @@ struct DiagnosticCodeTests {
     | **`FYRE-NAV-004`** | `warning` | `navigation` |
     | **`FYRE-CALL-001`** | `warning` | `capability` |
     | **`FYRE-REG-001`** | `error` | `general` |
-    | **`FYRE-LIFECYCLE-001`** | `warning` | `network` / `general` |
+    | **`FYRE-LIFECYCLE-001`** | `warning` | `general` |
     | **`FYRE-FONT-001`** | `warning` | `media` |
     | **`FYRE-FONT-002`** | `warning` | `media` |
     | **`FYRE-CONSOLE-001`** | `info`..`error` | `console` |

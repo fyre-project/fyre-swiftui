@@ -41,11 +41,9 @@ struct NavigationSplitView: View {
 
     var body: some View {
         splitViewContent
-            .onChange(of: node.id) { _, _ in
-                columnVisibility = requestedVisibility ?? .automatic
-            }
             .onChange(of: node.instanceID) { _, _ in
-                columnVisibility = requestedVisibility ?? .automatic
+                // What the user has hidden stays hidden if the page does not say what it wants.
+                if let requestedVisibility { columnVisibility = requestedVisibility }
             }
             .onChange(of: node.attributeValue(for: "columnVisibility")) { _, newRaw in
                 if newRaw == nil {

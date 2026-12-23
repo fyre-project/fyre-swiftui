@@ -419,7 +419,7 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     /// Whether the live region is there without an attribute too, so that the view stays the same when one comes.
     private var keepsState: Bool {
-        !isFrozenSnapshot && !node.stateToKeep.isEmpty
+        !node.stateToKeep.isEmpty
     }
 
     func body(content: Content) -> some View {
@@ -450,7 +450,7 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     /// with its first focus. A field or a scroll view always has it, because its view must stay the same.
     @ViewBuilder
     private func applyVoiceOverFocus<V: View>(to view: V) -> some View {
-        if !isFrozenSnapshot, !isStructuralContainer, let binding = accessibilityFocus,
+        if !isStructuralContainer, let binding = accessibilityFocus,
            node.hasHadFocus || FyreControlAttributes.isFieldOrScrollView(node)
         {
             view.accessibilityFocused(binding, equals: node.id)
@@ -461,8 +461,9 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     @ViewBuilder
     private func applyLiveRegion<V: View>(to view: V, spec: FyreAccessibilitySpec) -> some View {
-        if !isFrozenSnapshot, spec.livePoliteness != .off || keepsState {
-            let liveText = spec.livePoliteness == .off ? "" : node.liveRegionAnnouncementText
+        if spec.livePoliteness != .off || keepsState {
+            let isQuiet = isFrozenSnapshot || spec.livePoliteness == .off
+            let liveText = isQuiet ? "" : node.liveRegionAnnouncementText
             view
                 .onAppear {
                     if !liveText.isEmpty, lastAnnouncedLiveText != liveText {
