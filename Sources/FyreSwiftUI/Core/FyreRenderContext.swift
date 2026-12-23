@@ -26,7 +26,7 @@ public struct FyreRenderContext: @unchecked Sendable {
     /// The active matched-geometry namespace, if attached.
     public let namespace: Namespace.ID?
 
-    /// Whether this rendering context is inside a frozen navigation snapshot (events disabled).
+    /// Whether nobody can use the page now, because another one covers it (events disabled).
     public let isFrozenSnapshot: Bool
 
     /// Safe fallback context when a view or modifier is rendered outside a live `FyreView`.

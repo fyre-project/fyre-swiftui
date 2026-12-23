@@ -50,10 +50,9 @@ private struct AccessibilityDefaultFocusBody<Content: View>: View {
     @AccessibilityFocusState private var focus: String?
 
     var body: some View {
-        if !isFrozenSnapshot, !fyreContext.isFrozenSnapshot,
-           let node = node ?? fyreContext.node, let session = session ?? fyreContext.session
-        {
+        if let node = node ?? fyreContext.node, let session = session ?? fyreContext.session {
             let page = reference.changeBinding(node: node, session: session, isFromUser: false)
+                .readOnly(isFrozenSnapshot || fyreContext.isFrozenSnapshot)
             content
                 .environment(\.fyreDefaultFocusArea, DefaultFocusArea(attribute: reference.attributeName, focus: $focus))
                 .accessibilityDefaultFocus($focus, value)

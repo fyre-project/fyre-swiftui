@@ -99,13 +99,12 @@ struct SecretTests {
 
         // Another page covers this one.
         let key = try #require(session.navigation.activeEntryKey)
-        weak let node = session.store.node(for: passwordID)
-        #expect(node != nil)
+        let node = try #require(session.store.node(for: passwordID))
         session.navigate(to: URL(string: "https://app.example/next")!)
         #expect(await waitUntil { session.navigation.path.count == 1 && window.passwordField == nil })
-        let covered = try #require(session.navigation.snapshot(for: key))
-        #expect(!Self.texts(in: covered).contains { $0.contains("swordfish") })
-        #expect(await waitUntil { node == nil })
+        let covered = try #require(session.navigation.coveredPage(for: key))
+        #expect(!Self.texts(in: covered.root).contains { $0.contains("swordfish") })
+        #expect(node.typedText == "•••••••••")
         for (name, text) in try await outputs() {
             #expect(!text.contains("swordfish"), "\(name)")
         }
@@ -125,13 +124,14 @@ struct SecretTests {
             id: 1, kind: .element, tagName: "SecureField", attributes: ["value": "old"],
             controlState: .text(value: "swordfish", selectionStart: 2, selectionEnd: 4)
         )
-        let page = field.frozenSnapshot()
-        #expect(page.attributes == ["value": "•••"])
-        #expect(page.controlState == .text(value: "•••••••••"))
+        let page = FyreCoveredPage(entryKey: "home", root: field)
+        #expect(field.attributes == ["value": "•••"])
+        #expect(field.controlState == .text(value: "•••••••••"))
 
         let engine = FyreEngine(host: ProgrammaticMockHost())
         let session = try await engine.openTab()
-        let view = FrozenNavigationSnapshotView(snapshot: page, pageURL: nil, preferredStackID: nil)
+        let view = NodeView(node: page.root)
+            .modifier(FrozenPage(isFrozen: true))
             .fyreSessionEnvironment(session, namespace: nil)
         await expectMatch(view) { SwiftUI.SecureField("", text: .constant("swordfish")) }
         await engine.shutdown()
@@ -176,7 +176,7 @@ struct SecretTests {
     }
 
     /// The texts and values that a frozen page really holds, and not only what `dump` shows.
-    private static func texts(in page: FyreNodeSnapshot) -> [String] {
+    private static func texts(in page: FyreNode) -> [String] {
         var texts: [String] = []
         var stack = [page]
         while let node = stack.popLast() {

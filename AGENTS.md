@@ -96,7 +96,7 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
   - Keep `FyreBridge` types actor-agnostic `Sendable`, using `Synchronization.Mutex` for cross-thread shared state (`GeometrySnapshot`, mock hosts). Never invoke caller closures or release caller-owned objects while holding a `Mutex`.
   - Use `@Observable` for reactive SwiftUI state and `final class` for non-inheritable reference types.
   - Do not use `isolated deinit` unless gated to macOS 15.4+ / iOS 18.4+ (deployment targets are iOS 18.0 / macOS 15.0 / tvOS 18.0 / watchOS 11.0 / visionOS 2.0).
-  - Use iterative DFS / iterative teardown on DOM and snapshot trees (`FyreNode`, `FyreNodeSnapshot`, `FyreSubtreeNode`) to prevent stack overflow on deeply nested documents.
+  - Use iterative DFS / iterative teardown on DOM trees (`FyreNode`, `FyreSubtreeNode`) to prevent stack overflow on deeply nested documents.
 - **SwiftUI Type Collisions**:
   - `FyreSwiftUI` defines internal view structs sharing SwiftUI names (`Text`, `Button`, `Toggle`, `Group`, `List`, `VStack`, etc.).
   - Always qualify the underlying framework type with `SwiftUI.` (e.g., `SwiftUI.Group`, `SwiftUI.Toggle`, `SwiftUI.Text`) inside view implementations.
@@ -305,7 +305,7 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
 
-A page must not find out what pages of another origin have loaded. Say for which page you load or look up an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(for:frozen:)`.
+A page must not find out what pages of another origin have loaded. Say for which page you load or look up an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`.
 
 Only `FyreUserFile` knows where a file of the user is. Give files to a page with `FyrePageFiles`, and send neither an address nor the text of an error, which can name a folder.
 

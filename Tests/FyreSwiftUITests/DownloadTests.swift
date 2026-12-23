@@ -310,7 +310,7 @@ struct DownloadsOfSitesTests {
         FyreDocument(url: url, root: FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: ["src": image]))
     }
 
-    /// The new page can be on the screen before the client hears of the navigation.
+    /// If the navigation event does not come, the client shows the new page without it.
     @Test("An image is loaded for the page that shows it, also when that page takes the place of another one")
     func imageOfNewPage() async throws {
         let fetcher = Fetcher(Kind.image.file)
@@ -320,31 +320,51 @@ struct DownloadsOfSitesTests {
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
         for (id, page) in [(1, first), (2, second)] as [(FyreNodeID, URL)] {
             host.emitOps(tabID: session.id, ops: [.resetDocument(Self.document(page, id: id, image: "https://cdn.example/logo.png"))])
+            if page == first {
+                host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .committed, url: page))
+            }
             #expect(await waitUntil { fetcher.requests.last?.page == page })
         }
         #expect(fetcher.requests.map(\.page) == [first, second])
+        #expect(session.navigation.activeURL == first)
+
+        // The address also stays with the page when another one covers it.
+        let node = try #require(session.store.root)
+        host.emitOps(tabID: session.id, ops: [.resetDocument(Self.document(first, id: 3, image: "https://cdn.example/logo.png"))])
+        #expect(await waitUntil { session.pageURL == first })
+        #expect(session.pageURL(of: node) == second)
         window.close()
         await engine.shutdown()
     }
 
-    @Test("The copy of a page below another one loads its images for its own page")
-    func imagesOfFrozenPage() async throws {
+    @Test("A covered page keeps its images, and asks for none in the name of the page above it")
+    func imagesOfCoveredPage() async throws {
         let fetcher = Fetcher(Kind.image.file)
         let host = LocalVMLMockHost()
-        host.registerRoute("/first", vml: "<NavigationStack><AsyncImage src='first.png'/></NavigationStack>")
-        host.registerRoute("/second", vml: "<NavigationStack><AsyncImage src='second.png'/></NavigationStack>")
+        for page in ["first", "second"] {
+            host.registerRoute("/\(page)", vml: "<NavigationStack><VStack><AsyncImage src='\(page).png'/></VStack></NavigationStack>")
+        }
         let engine = FyreEngine(host: host, imageLoader: FyreImageLoader(fetcher: fetcher))
         engine.additionalSites = ["https://shop.example"]
         let session = try await engine.openTab(url: first)
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
-        #expect(await waitUntil { fetcher.requests.count == 1 && engine.imageLoader.cachedEntryCount == 1 })
-        // Then the copy has to load the image again.
+        #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 })
+        // Then only a view that stays still has the image.
         engine.imageLoader.clearCache()
         session.navigate(to: second)
-        #expect(await waitUntil { fetcher.requests.count == 3 })
-        #expect(fetcher.requests.map { "\($0.page?.host() ?? "") \($0.url)" }.sorted() == [
-            "app.example https://app.example/first.png", "app.example https://app.example/first.png",
-            "shop.example https://shop.example/second.png",
+        #expect(await waitUntil { engine.imageLoader.cachedEntryCount == 1 && session.navigation.activeURL == second })
+        session.goBack()
+        #expect(await waitUntil { session.navigation.activeURL == first && session.pageURL == first })
+
+        // This request comes after all that the pages have made before.
+        let stack = try #require(session.store.navigationStackNodes.first?.children.first)
+        host.emitOps(tabID: session.id, ops: [.insertSubtree(parentID: stack.id, previousSiblingID: nil, node: FyreSubtreeNode(
+            id: try #require(host.allocateNodeID(in: session.id)), kind: .element, tagName: "AsyncImage", attributes: ["src": "last.png"]
+        ))])
+        #expect(await waitUntil { fetcher.requests.contains { $0.url.lastPathComponent == "last.png" } })
+        #expect(fetcher.requests.map { "\($0.page?.host() ?? "") \($0.url)" } == [
+            "app.example https://app.example/first.png", "shop.example https://shop.example/second.png",
+            "app.example https://app.example/last.png",
         ])
         window.close()
         await engine.shutdown()
@@ -497,6 +517,38 @@ struct FontsOfSitesTests {
             #expect(width > 45 && width < 70)
         }
         #expect(fetcher.requests.map { "\($0.page?.host() ?? "") \($0.url.lastPathComponent)" } == ["app.example a.ttf", "shop.example b.ttf"])
+        await engine.shutdown()
+    }
+
+    @Test("The text of a covered page keeps the font of its page")
+    func fontOfCoveredPage() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/first", vml: """
+        <vml>
+            <head><style>@font-face { font-family: "Brand"; src: url("https://cdn.example/font.ttf"); }</style></head>
+            <body><NavigationStack>
+                <HStack spacing="0" style='font(.custom("Brand", size: 20))'>
+                    <Text>A</Text>
+                    <Text style='font(.custom("Brand", size: 20))'>A</Text>
+                </HStack>
+            </NavigationStack></body>
+        </vml>
+        """)
+        host.registerRoute("/second", vml: "<NavigationStack><Text>Second</Text></NavigationStack>")
+        let (registry, _) = makeRegistry(BoxFont.file())
+        let engine = FyreEngine(host: host, fontRegistry: registry)
+        engine.additionalSites = ["https://shop.example"]
+        let session = try await engine.openTab(url: first)
+        #expect(await waitUntil { registry.isRegistered(familyName: "Brand", on: first) })
+        let text = try #require(session.store.navigationStackNodes.first?.children.first { $0.tagName == "HStack" })
+        for page in [first, second] {
+            session.navigate(to: page)
+            #expect(await waitUntil { session.navigation.activeURL == page && session.pageURL == page })
+            let view = NodeView(node: text).fyreSessionEnvironment(session)
+            // Each letter is 40 points wide.
+            #expect(NSHostingView(rootView: view).fittingSize.width == 80)
+        }
+        #expect(session.pageURL(of: text) == first)
         await engine.shutdown()
     }
 

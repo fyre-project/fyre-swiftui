@@ -5,8 +5,6 @@ import FyreBridge
 extension EnvironmentValues {
     @Entry public var fyreNamespace: Namespace.ID? = nil
     @Entry public var fyreIsFrozenSnapshot: Bool = false
-    /// The address of the page that a frozen snapshot shows. The tab itself can be at another one.
-    @Entry var fyreFrozenPageURL: URL?
     @Entry public var fyreZOrder: Int = 0
     /// The `zIndex` in the style of a `<Group>` around an element. Every element sets a `zIndex`, which would hide the
     /// one of the group.
@@ -24,6 +22,8 @@ extension View {
         namespace: Namespace.ID? = nil
     ) -> some View {
         self
+            // What opens above a stack is no longer in it.
+            .environment(\.fyreStackID, nil)
             .environment(session)
             .environment(session.engine)
             .environment(session.engine.modifierParser)
@@ -239,7 +239,7 @@ public struct NodeView: View {
                     isStructuralContainer: isStructural
                 )
             )
-            if isFrozenSnapshot || isStructural {
+            if isStructural {
                 content
             } else {
                 content
@@ -261,7 +261,7 @@ public struct NodeView: View {
                         isStructuralContainer: isStructural
                     )
                 )
-            if isFrozenSnapshot || isStructural {
+            if isStructural {
                 content
             } else {
                 content
@@ -306,7 +306,7 @@ public struct NodeView: View {
             rendered
                 .modifier(FyreControlAttributes(node: node))
                 .environment(\.fyreGroupZIndex, childGroupZIndex(registry: registry, modifiers: modifierCollection))
-                .modifier(modifierCollection.keeping(isFrozenSnapshot ? [] : node.stateToKeep))
+                .modifier(modifierCollection.keeping(node.stateToKeep))
                 .environment(node)
                 .environment(\.fyreContext, boundContext)
                 .environment(\.fyreZOrder, zOrderBase)
@@ -383,29 +383,23 @@ public struct NodeView: View {
     private var textBody: some View {
         if !node.textValue.allSatisfy(\.isXMLWhitespace) {
             let text = TextView.normalizeTextSegment(node.textValue)
-            if isFrozenSnapshot {
-                SwiftUI.Text(text)
-                    .environment(node)
-                    .environment(\.fyreContext, nodeContext)
-            } else {
-                SwiftUI.Text(text)
-                    .environment(node)
-                    .environment(\.fyreContext, nodeContext)
-                    .modifier(
-                        NodeGeometryTrackingModifier(
-                            node: node,
-                            session: activeSession,
-                            renderedText: text,
-                            zOrderBase: parentZOrder
-                        )
+            SwiftUI.Text(text)
+                .environment(node)
+                .environment(\.fyreContext, nodeContext)
+                .modifier(
+                    NodeGeometryTrackingModifier(
+                        node: node,
+                        session: activeSession,
+                        renderedText: text,
+                        zOrderBase: parentZOrder
                     )
-            }
+                )
         }
     }
 }
 
-/// Reports where an element is, and whether it is on the screen. Only live, non-structural nodes get it, so that frozen
-/// snapshots and structural containers have no `@State` for each node.
+/// Reports where an element is, and whether it is on the screen. Structural containers do not get it, so that they have
+/// no `@State` for each node.
 ///
 /// It measures views in the background of the element. A modifier around the element itself would make one view of all
 /// it shows. The stack or list around it would then no longer see its `zIndex`, its `tag` or that it shows nothing.

@@ -28,14 +28,12 @@ extension OnGeometryChange3DModifier: RuntimeViewModifier {
     }
 }
 
-/// Rounded to half points, so that the layout cannot send an event for a change that nobody sees.
-private struct Box3D: Equatable {
-    let detail: [String: Double]
-
-    init(_ frame: Rect3D) {
-        detail = [
-            "x": frame.origin.x, "y": frame.origin.y, "z": frame.origin.z,
-            "width": frame.size.width, "height": frame.size.height, "depth": frame.size.depth,
+private extension Rect3D {
+    /// Rounded to half points, so that the layout cannot send an event for a change that nobody sees.
+    var detail: [String: Double] {
+        [
+            "x": origin.x, "y": origin.y, "z": origin.z,
+            "width": size.width, "height": size.height, "depth": size.depth,
         ].mapValues { $0.isFinite ? ($0 * 2).rounded() / 2 : 0 }
     }
 }
@@ -53,12 +51,14 @@ private struct OnGeometryChange3DBody<Content: View>: View {
 
     var body: some View {
         let send = events.send
-        content.onGeometryChange3D(for: Box3D.self) { proxy in
-            Box3D(proxy.frame(in: .global))
-        } action: { box in
-            send(eventName, box.detail)
-        }
-        .onDisappear { events.cancel() }
+        let nodeID = events.nodeID
+        content
+            .onGeometryChange3D(for: ThrottledEventSender.Report?.self) { proxy in
+                nodeID.map { .init(nodeID: $0, detail: proxy.frame(in: .global).detail) }
+            } action: { report in
+                if let report { send(eventName, report) }
+            }
+            .onDisappear { events.cancel() }
     }
 }
 #endif

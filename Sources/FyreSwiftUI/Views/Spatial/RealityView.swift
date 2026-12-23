@@ -441,7 +441,6 @@ struct Model3D: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreFrozenPageURL) private var frozenPageURL
 
     private static let detachedLoader = FyreModelLoader()
 
@@ -461,7 +460,7 @@ struct Model3D: View {
 
     var body: some View {
         let named = node.attributeValue(for: "named")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let page = FyreControlHelpers.pageURL(for: activeSession, frozen: frozenPageURL)
+        let page = FyreControlHelpers.pageURL(of: node, in: activeSession)
         let context = activeSession?.imageContext ?? .image
         if let url = node.safeURL(for: "url", relativeTo: page, context: context, session: activeSession)
             ?? node.safeURL(for: "src", relativeTo: page, context: context, session: activeSession)

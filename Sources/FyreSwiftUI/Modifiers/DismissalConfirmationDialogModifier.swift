@@ -145,27 +145,23 @@ private struct DismissalConfirmationDialogModifierBody<Content: View>: View {
     }
 
     var body: some View {
-        if effectiveFrozen {
-            content
-        } else {
-            switch modifier {
-            case .dismissalConfirmationDialogWithSwiftUICoreLocalizedStringKeySwiftBoolView(let value0, shouldPresent: let shouldPresent, actions: let actions):
-                content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent, actions: { propagated(actions) })
-            case .dismissalConfirmationDialogWithFoundationLocalizedStringResourceSwiftBoolView(let value0, shouldPresent: let shouldPresent, actions: let actions):
-                content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent, actions: { propagated(actions) })
-            case .dismissalConfirmationDialogWithStringSwiftBoolView(let value0, shouldPresent: let shouldPresent, actions: let actions):
-                content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent, actions: { propagated(actions) })
-            case .dismissalConfirmationDialogWithSwiftUICoreTextSwiftBoolView(let value0, shouldPresent: let shouldPresent, actions: let actions):
-                content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent, actions: { propagated(actions) })
-            case .dismissalConfirmationDialogWithSwiftUICoreLocalizedStringKeySwiftBoolViewView(let value0, shouldPresent: let shouldPresent, actions: let actions, message: let message):
-                content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent, actions: { propagated(actions) }, message: { propagated(message) })
-            case .dismissalConfirmationDialogWithFoundationLocalizedStringResourceSwiftBoolViewView(let value0, shouldPresent: let shouldPresent, actions: let actions, message: let message):
-                content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent, actions: { propagated(actions) }, message: { propagated(message) })
-            case .dismissalConfirmationDialogWithStringSwiftBoolViewView(let value0, shouldPresent: let shouldPresent, actions: let actions, message: let message):
-                content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent, actions: { propagated(actions) }, message: { propagated(message) })
-            case .dismissalConfirmationDialogWithSwiftUICoreTextSwiftBoolViewView(let value0, shouldPresent: let shouldPresent, actions: let actions, message: let message):
-                content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent, actions: { propagated(actions) }, message: { propagated(message) })
-            }
+        switch modifier {
+        case .dismissalConfirmationDialogWithSwiftUICoreLocalizedStringKeySwiftBoolView(let value0, shouldPresent: let shouldPresent, actions: let actions):
+            content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent && !effectiveFrozen, actions: { propagated(actions) })
+        case .dismissalConfirmationDialogWithFoundationLocalizedStringResourceSwiftBoolView(let value0, shouldPresent: let shouldPresent, actions: let actions):
+            content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent && !effectiveFrozen, actions: { propagated(actions) })
+        case .dismissalConfirmationDialogWithStringSwiftBoolView(let value0, shouldPresent: let shouldPresent, actions: let actions):
+            content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent && !effectiveFrozen, actions: { propagated(actions) })
+        case .dismissalConfirmationDialogWithSwiftUICoreTextSwiftBoolView(let value0, shouldPresent: let shouldPresent, actions: let actions):
+            content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent && !effectiveFrozen, actions: { propagated(actions) })
+        case .dismissalConfirmationDialogWithSwiftUICoreLocalizedStringKeySwiftBoolViewView(let value0, shouldPresent: let shouldPresent, actions: let actions, message: let message):
+            content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent && !effectiveFrozen, actions: { propagated(actions) }, message: { propagated(message) })
+        case .dismissalConfirmationDialogWithFoundationLocalizedStringResourceSwiftBoolViewView(let value0, shouldPresent: let shouldPresent, actions: let actions, message: let message):
+            content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent && !effectiveFrozen, actions: { propagated(actions) }, message: { propagated(message) })
+        case .dismissalConfirmationDialogWithStringSwiftBoolViewView(let value0, shouldPresent: let shouldPresent, actions: let actions, message: let message):
+            content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent && !effectiveFrozen, actions: { propagated(actions) }, message: { propagated(message) })
+        case .dismissalConfirmationDialogWithSwiftUICoreTextSwiftBoolViewView(let value0, shouldPresent: let shouldPresent, actions: let actions, message: let message):
+            content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent && !effectiveFrozen, actions: { propagated(actions) }, message: { propagated(message) })
         }
     }
 }

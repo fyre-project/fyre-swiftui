@@ -31,7 +31,6 @@ struct AsyncImage: View {
     @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreFrozenPageURL) private var frozenPageURL
     @Environment(\.asyncImagePhase) private var phase
 
     init(node: FyreNode) {
@@ -181,7 +180,7 @@ struct AsyncImage: View {
         } else {
             let split = splitImageAndViewModifiers(from: parsedStyle)
             let templates = bucketTemplates()
-            let page = FyreControlHelpers.pageURL(for: activeSession, frozen: frozenPageURL)
+            let page = FyreControlHelpers.pageURL(of: node, in: activeSession)
             let resolvedURL = Self.resolveURL(for: node, baseURL: page, context: imageContext)
 
             asyncImageContent(

@@ -41,12 +41,24 @@ private struct OnScrollVisibilityChangeBody<Content: View>: View {
     let eventName: String
     let content: Content
 
-    private let events = FyreEventSender(isFromUser: false)
+    @Environment(FyreNode.self) private var node: FyreNode?
+    @Environment(FyreTabSession.self) private var session: FyreTabSession?
+    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @State private var report = FyreReport<Bool>()
 
     var body: some View {
-        let send = events.send
-        content.onScrollVisibilityChange(threshold: threshold) { isVisible in
-            send(eventName, ["visible": isVisible])
+        content
+            .onScrollVisibilityChange(threshold: threshold) { isVisible in
+                report.note(isVisible)
+                tell()
+            }
+            .onReturn(to: node, isFrozen: isFrozenSnapshot, perform: tell)
+    }
+
+    private func tell() {
+        report.tell(node, isFrozen: isFrozenSnapshot) { isVisible in
+            guard let node, let session else { return }
+            session.dispatchCustomEvent(node.id, name: eventName, detail: ["visible": isVisible])
         }
     }
 }

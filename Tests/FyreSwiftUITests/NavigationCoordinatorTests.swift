@@ -81,7 +81,7 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.activeSheet == nil)
         #expect(coordinator.activeFullScreenCover == nil)
         #expect(coordinator.currentEntryIndex == 0)
-        #expect(coordinator.snapshotCount == 0)
+        #expect(coordinator.coveredPageCount == 0)
 
         let event = try makeEvent(kind: .committed, path: "/home", title: "Home", entryIndex: 0, entryKey: "k0")
         coordinator.handleNavigationEvent(event, currentRoot: makeRootNode(id: 1, label: "Home"))
@@ -93,11 +93,11 @@ struct NavigationCoordinatorTests {
         #expect(root.title == "Home")
         #expect(coordinator.path.isEmpty)
         #expect(coordinator.currentEntryIndex == 0)
-        #expect(coordinator.snapshotCount == 0)
+        #expect(coordinator.coveredPageCount == 0)
     }
 
-    @Test(".sameDocumentPush grows path and captures outgoing FyreNodeSnapshot keyed by previous entryKey")
-    func sameDocumentPushGrowsPathAndCapturesOutgoingSnapshot() throws {
+    @Test(".sameDocumentPush grows path and keeps the page before it")
+    func sameDocumentPushGrowsPathAndKeepsPage() throws {
         let coordinator = NavigationCoordinator()
         let homeRoot = makeRootNode(id: 1, label: "Home DOM")
 
@@ -113,14 +113,14 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.rootEntry?.id == "k0")
         #expect(coordinator.path.map(\.id) == ["k1"])
         #expect(coordinator.currentEntryIndex == 1)
-        #expect(coordinator.snapshotCount == 1)
+        #expect(coordinator.coveredPageCount == 1)
 
-        let captured = try #require(coordinator.snapshot(for: "k0"))
-        #expect(captured.toFyreNode().textContent == "Home DOM")
+        let captured = try #require(coordinator.coveredPage(for: "k0"))
+        #expect(captured.root.textContent == "Home DOM")
     }
 
-    @Test(".committed push grows path across multiple screens and captures snapshots for each outgoing entry")
-    func committedPushGrowsPathAndCapturesSnapshotsAcrossMultipleScreens() throws {
+    @Test(".committed push grows path across multiple screens and keeps the page of each")
+    func committedPushGrowsPathAndKeepsPagesAcrossMultipleScreens() throws {
         let coordinator = NavigationCoordinator()
 
         coordinator.handleNavigationEvent(
@@ -139,10 +139,10 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.rootEntry?.id == "k0")
         #expect(coordinator.path.map(\.id) == ["k1", "k2"])
         #expect(coordinator.currentEntryIndex == 2)
-        #expect(coordinator.snapshotCount == 2)
-        #expect(try #require(coordinator.snapshot(for: "k0")).toFyreNode().textContent == "Screen 0")
-        #expect(try #require(coordinator.snapshot(for: "k1")).toFyreNode().textContent == "Screen 1")
-        #expect(coordinator.snapshot(for: "k2") == nil)
+        #expect(coordinator.coveredPageCount == 2)
+        #expect(coordinator.coveredPage(for: "k0")?.root.textContent == "Screen 0")
+        #expect(coordinator.coveredPage(for: "k1")?.root.textContent == "Screen 1")
+        #expect(coordinator.coveredPage(for: "k2") == nil)
     }
 
     // MARK: - Replace
@@ -191,8 +191,8 @@ struct NavigationCoordinatorTests {
 
     // MARK: - Backward & Forward Traversal
 
-    @Test(".sameDocumentTraverse backward by 1 (history.go(-1)) pops top entry and preserves snapshots")
-    func sameDocumentTraverseBackwardOneStepPopsAndRetainsSnapshots() throws {
+    @Test(".sameDocumentTraverse backward by 1 (history.go(-1)) pops top entry and keeps the pages")
+    func sameDocumentTraverseBackwardOneStepPopsAndKeepsPages() throws {
         let coordinator = NavigationCoordinator()
 
         coordinator.handleNavigationEvent(
@@ -216,9 +216,9 @@ struct NavigationCoordinatorTests {
 
         #expect(coordinator.path.map(\.id) == ["k1"])
         #expect(coordinator.currentEntryIndex == 1)
-        #expect(try #require(coordinator.snapshot(for: "k0")).toFyreNode().textContent == "Page 0")
-        #expect(try #require(coordinator.snapshot(for: "k1")).toFyreNode().textContent == "Page 1")
-        #expect(try #require(coordinator.snapshot(for: "k2")).toFyreNode().textContent == "Page 2")
+        #expect(coordinator.coveredPage(for: "k0")?.root.textContent == "Page 0")
+        #expect(coordinator.coveredPage(for: "k1")?.root.textContent == "Page 1")
+        #expect(coordinator.coveredPage(for: "k2")?.root.textContent == "Page 2")
     }
 
     @Test(".sameDocumentTraverse backward by 2 (history.go(-2)) pops exact number of entries and dismisses modals")
@@ -320,7 +320,7 @@ struct NavigationCoordinatorTests {
     // MARK: - Presentation Hints
 
     @Test("Presentation hint .sheet sets activeSheet without modifying path and clears on regular push")
-    func presentationHintSheetSetsActiveSheetAndCapturesSnapshot() throws {
+    func presentationHintSheetSetsActiveSheetAndKeepsPage() throws {
         let coordinator = NavigationCoordinator()
 
         coordinator.handleNavigationEvent(
@@ -336,7 +336,7 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.activeSheet?.id == "k1")
         #expect(coordinator.activeSheet?.title == "Compose")
         #expect(coordinator.activeFullScreenCover == nil)
-        #expect(coordinator.snapshot(for: "k0") != nil)
+        #expect(coordinator.coveredPage(for: "k0") != nil)
 
         // A regular push clears activeSheet and appends to path.
         coordinator.handleNavigationEvent(
@@ -345,11 +345,11 @@ struct NavigationCoordinatorTests {
         )
         #expect(coordinator.activeSheet == nil)
         #expect(coordinator.path.map(\.id) == ["k2"])
-        #expect(coordinator.snapshot(for: "k1") != nil)
+        #expect(coordinator.coveredPage(for: "k1") != nil)
     }
 
-    @Test("Presentation hint .fullScreenCover sets activeFullScreenCover and captures outgoing snapshot")
-    func presentationHintFullScreenCoverSetsActiveCoverAndCapturesSnapshot() throws {
+    @Test("Presentation hint .fullScreenCover sets activeFullScreenCover and keeps the page behind it")
+    func presentationHintFullScreenCoverSetsActiveCoverAndKeepsPage() throws {
         let coordinator = NavigationCoordinator()
 
         coordinator.handleNavigationEvent(
@@ -368,7 +368,7 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.activeSheet?.id == "k1")
         #expect(coordinator.activeFullScreenCover?.id == "k2")
         #expect(coordinator.activeFullScreenCover?.title == "Camera")
-        #expect(coordinator.snapshot(for: "k1") != nil)
+        #expect(coordinator.coveredPage(for: "k1") != nil)
     }
 
     @Test("Presentation hint .popToRoot clears path, activeSheet, and activeFullScreenCover")
@@ -552,17 +552,17 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.currentEntryIndex == 1)
     }
 
-    // MARK: - LRU Snapshot Cache & Reset
+    // MARK: - Covered Pages & Reset
 
-    @Test("Snapshot cache respects maxSnapshots cap and trims oldest entries on cap decrease")
-    func lruSnapshotEvictionRespectsMaxSnapshotsCapAndRecency() throws {
-        let coordinator = NavigationCoordinator(maxSnapshots: 3)
+    @Test("Only the newest maxCoveredPages pages stay, also when that number becomes smaller")
+    func onlyNewestPagesStay() throws {
+        let coordinator = NavigationCoordinator(maxCoveredPages: 3)
 
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"),
             currentRoot: nil
         )
-        // Push k1, k2, k3, k4 -> snapshots captured for k0, k1, k2, k3; k0 must be evicted (cap = 3).
+        // Push k1, k2, k3, k4 -> k0, k1, k2 and k3 are covered; k0 must go (3 at most).
         for step in 1...4 {
             coordinator.handleNavigationEvent(
                 try makeEvent(kind: .sameDocumentPush, path: "/\(step)", entryIndex: step, entryKey: "k\(step)"),
@@ -570,22 +570,22 @@ struct NavigationCoordinatorTests {
             )
         }
 
-        #expect(coordinator.snapshotCount == 3)
-        #expect(coordinator.snapshot(for: "k0") == nil)
-        #expect(coordinator.snapshot(for: "k1") != nil)
-        #expect(coordinator.snapshot(for: "k2") != nil)
-        #expect(coordinator.snapshot(for: "k3") != nil)
+        #expect(coordinator.coveredPageCount == 3)
+        #expect(coordinator.coveredPage(for: "k0") == nil)
+        #expect(coordinator.coveredPage(for: "k1") != nil)
+        #expect(coordinator.coveredPage(for: "k2") != nil)
+        #expect(coordinator.coveredPage(for: "k3") != nil)
 
-        // Lowering maxSnapshots immediately trims oldest snapshots (k1, k2) keeping only k3.
-        coordinator.maxSnapshots = 1
-        #expect(coordinator.snapshotCount == 1)
-        #expect(coordinator.snapshot(for: "k1") == nil)
-        #expect(coordinator.snapshot(for: "k2") == nil)
-        #expect(coordinator.snapshot(for: "k3") != nil)
+        // Lowering maxCoveredPages immediately drops the oldest pages (k1, k2) and keeps only k3.
+        coordinator.maxCoveredPages = 1
+        #expect(coordinator.coveredPageCount == 1)
+        #expect(coordinator.coveredPage(for: "k1") == nil)
+        #expect(coordinator.coveredPage(for: "k2") == nil)
+        #expect(coordinator.coveredPage(for: "k3") != nil)
     }
 
-    @Test("evictAllSnapshots clears snapshot cache and reset() clears all navigation state")
-    func evictAllSnapshotsAndResetClearState() throws {
+    @Test("dropCoveredPages keeps only what is on the screen, and reset() clears all navigation state")
+    func dropCoveredPagesAndResetClearState() throws {
         let coordinator = NavigationCoordinator()
 
         coordinator.handleNavigationEvent(
@@ -600,10 +600,12 @@ struct NavigationCoordinatorTests {
             try makeEvent(kind: .sameDocumentPush, path: "/2", entryIndex: 2, entryKey: "k2", hint: .sheet),
             currentRoot: makeRootNode(id: 10, label: "Detail")
         )
-        #expect(coordinator.snapshotCount == 2)
+        #expect(coordinator.coveredPageCount == 2)
 
-        coordinator.evictAllSnapshots()
-        #expect(coordinator.snapshotCount == 0)
+        coordinator.dropCoveredPages()
+        // This page is still visible behind the sheet.
+        #expect(coordinator.coveredPageCount == 1)
+        #expect(coordinator.coveredPage(for: "k1") != nil)
         #expect(coordinator.path.count == 1)
         #expect(coordinator.activeSheet?.id == "k2")
 
@@ -613,10 +615,10 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.activeSheet == nil)
         #expect(coordinator.activeFullScreenCover == nil)
         #expect(coordinator.currentEntryIndex == 0)
-        #expect(coordinator.snapshotCount == 0)
+        #expect(coordinator.coveredPageCount == 0)
     }
 
-    // MARK: - Multi-Step User Pop, Swipe-Back Snapshots, Modals & LRU Regressions
+    // MARK: - Multi-Step User Pop, Swipe-Back, Modals & Covered Page Regressions
 
     @Test("Multi-step interactive user pop suppresses intermediate goBack bounce-backs without flickering path")
     func multiStepUserPopSuppressesIntermediateBounceBacks() throws {
@@ -653,7 +655,7 @@ struct NavigationCoordinatorTests {
             currentRoot: makeRootNode(id: 30, label: "P3")
         )
         #expect(coordinator.path.isEmpty)
-        #expect(coordinator.snapshot(for: "k3")?.toFyreNode().textContent == "P3")
+        #expect(coordinator.coveredPage(for: "k3")?.root.textContent == "P3")
 
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .committed, path: "/1", entryIndex: 1, entryKey: "k1"),
@@ -671,8 +673,8 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.currentEntryIndex == 0)
     }
 
-    @Test("Interactive swipe-back captures outgoing snapshot under popped entry key rather than target root key")
-    func interactiveSwipeBackCapturesSnapshotUnderPoppedKey() throws {
+    @Test("Interactive swipe-back keeps the outgoing page under the popped entry key rather than the target root key")
+    func interactiveSwipeBackKeepsPageUnderPoppedKey() throws {
         let coordinator = NavigationCoordinator()
 
         coordinator.handleNavigationEvent(
@@ -694,8 +696,8 @@ struct NavigationCoordinatorTests {
             try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"),
             currentRoot: makeRootNode(id: 10, label: "Detail Outgoing")
         )
-        #expect(coordinator.snapshot(for: "k1")?.toFyreNode().textContent == "Detail Outgoing")
-        #expect(coordinator.snapshot(for: "k0")?.toFyreNode().textContent == "Home")
+        #expect(coordinator.coveredPage(for: "k1")?.root.textContent == "Detail Outgoing")
+        #expect(coordinator.coveredPage(for: "k0")?.root.textContent == "Home")
     }
 
     @Test("Transitioning from fullScreenCover to sheet clears cover; forward traverse clears both modals")
@@ -812,12 +814,12 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.path[0].title == "Updated")
     }
 
-    @Test("snapshot(for:) is strictly read-only, observable snapshotCount updates, and replace/popToRoot skip/evict snapshots")
+    @Test("coveredPage(for:) changes nothing, coveredPageCount can be observed, and replace and popToRoot keep no page")
     func lruRecencyRefreshObservableCountAndPopToRootEviction() throws {
-        let coordinator = NavigationCoordinator(maxSnapshots: 2)
+        let coordinator = NavigationCoordinator(maxCoveredPages: 2)
         let spy = NavigationObservationSpy()
         withObservationTracking {
-            _ = coordinator.snapshotCount
+            _ = coordinator.coveredPageCount
         } onChange: {
             spy.markFired()
         }
@@ -831,49 +833,49 @@ struct NavigationCoordinatorTests {
             currentRoot: makeRootNode(id: 1, label: "P0")
         )
         #expect(spy.fired == true)
-        #expect(coordinator.snapshotCount == 1)
+        #expect(coordinator.coveredPageCount == 1)
 
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .sameDocumentPush, path: "/2", entryIndex: 2, entryKey: "k2"),
             currentRoot: makeRootNode(id: 10, label: "P1")
         )
-        #expect(coordinator.snapshotCount == 2)
+        #expect(coordinator.coveredPageCount == 2)
 
-        // Reading snapshot(for:) from SwiftUI View.body must be strictly read-only:
-        // it must NOT mutate snapshotOrder or trigger observation invalidation.
+        // Reading coveredPage(for:) from SwiftUI View.body must be strictly read-only:
+        // it must NOT change the order or trigger observation invalidation.
         let readSpy = NavigationObservationSpy()
         withObservationTracking {
-            _ = coordinator.snapshotCount
-            _ = coordinator.snapshot(for: "k0")
+            _ = coordinator.coveredPageCount
+            _ = coordinator.coveredPage(for: "k0")
         } onChange: {
             readSpy.markFired()
         }
-        #expect(coordinator.snapshot(for: "k0") != nil)
+        #expect(coordinator.coveredPage(for: "k0") != nil)
         #expect(readSpy.fired == false)
 
-        // Push k3 -> because snapshot(for: "k0") did NOT mutate insertion order,
-        // oldest snapshot (k0) is evicted while newer k1 and k2 remain retained.
+        // Push k3 -> because coveredPage(for: "k0") did NOT change the order,
+        // the oldest page (k0) goes while the newer k1 and k2 stay.
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .sameDocumentPush, path: "/3", entryIndex: 3, entryKey: "k3"),
             currentRoot: makeRootNode(id: 20, label: "P2")
         )
-        #expect(coordinator.snapshotCount == 2)
-        #expect(coordinator.snapshot(for: "k0") == nil)
-        #expect(coordinator.snapshot(for: "k1") != nil)
-        #expect(coordinator.snapshot(for: "k2") != nil)
+        #expect(coordinator.coveredPageCount == 2)
+        #expect(coordinator.coveredPage(for: "k0") == nil)
+        #expect(coordinator.coveredPage(for: "k1") != nil)
+        #expect(coordinator.coveredPage(for: "k2") != nil)
 
-        // .sameDocumentReplace must NOT snapshot outgoing k3.
+        // .sameDocumentReplace must NOT keep outgoing k3.
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .sameDocumentReplace, path: "/3b", entryIndex: 3, entryKey: "k3b"),
             currentRoot: makeRootNode(id: 30, label: "P3")
         )
-        #expect(coordinator.snapshot(for: "k3") == nil)
+        #expect(coordinator.coveredPage(for: "k3") == nil)
 
-        // .popToRoot skips snapshotting k3b and evicts unreachable snapshots.
+        // .popToRoot does not keep k3b and drops the pages that nobody can reach.
         coordinator.handleNavigationEvent(
             try makeEvent(kind: .committed, path: "/root-new", entryIndex: 0, entryKey: "k-root", hint: .popToRoot),
             currentRoot: makeRootNode(id: 40, label: "P3b")
         )
-        #expect(coordinator.snapshotCount == 0)
+        #expect(coordinator.coveredPageCount == 0)
     }
 }

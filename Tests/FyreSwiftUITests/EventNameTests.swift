@@ -11,7 +11,7 @@ import FyreTestSupport
 struct EventNameTests {
 
     /// Every modifier of the Mac that takes the name of an event. `§` stands for the name.
-    private static var styles: [String] {
+    static var styles: [String] {
         var styles = everySystem
         if #available(macOS 26, *) {
             styles += ["onDragSessionUpdated(§)", "onDropSessionUpdated(§)"]

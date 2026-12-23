@@ -141,6 +141,7 @@ private struct NavigationDestinationForValueBody<Content: View>: View {
             content.navigationDestination(for: String.self) { value in
                 // Set the navigation value on the destination's environment
                 destination
+                    .modifier(FrozenPage(isFrozen: frozen))
                     .environment(\.navigationValue, value)
                     .environment(\.fyreContext, boundContext)
                     .environment(activeNode)
@@ -163,6 +164,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreStackID) private var stackID
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
@@ -170,17 +172,24 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
         let activeNamespace = fyreNamespace ?? fyreContext.namespace
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
-        if let activeNode, let activeSession {
+        if let activeNode, let activeSession, let stackID {
+            content.onChange(of: isPresented.value(on: activeNode), initial: true) { _, isPresented in
+                guard isPresented else { return }
+                activeSession.open(destination, of: activeNode, isPresented: self.isPresented, in: stackID)
+            }
+        } else if let activeNode, let activeSession {
             let boundContext = FyreRenderContext(
                 session: activeSession,
                 node: activeNode,
                 namespace: activeNamespace,
                 isFrozenSnapshot: frozen
             )
-            let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
+            // The view that it has opened stays open while another page covers it.
+            let binding = isPresented.presentationBinding(node: activeNode, session: activeSession).readOnly(frozen)
             FyreStylePresentation(isPresented: binding) { binding, _ in
                 content.navigationDestination(isPresented: binding) {
                     destination
+                        .modifier(FrozenPage(isFrozen: frozen))
                         .environment(\.fyreContext, boundContext)
                         .environment(activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)

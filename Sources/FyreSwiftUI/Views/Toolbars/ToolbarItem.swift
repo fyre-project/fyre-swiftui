@@ -351,7 +351,7 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
             dedupeKey: "toolbar-custom-missing-id:\(node.id)",
             deferSessionRecord: true
         )
-        return "toolbar-item-\(node.id)"
+        return "toolbar-item-\(node.viewID)"
     }
 }
 

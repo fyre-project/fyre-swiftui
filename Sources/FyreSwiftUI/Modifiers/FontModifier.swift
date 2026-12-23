@@ -47,15 +47,12 @@ private struct CustomFontModifierBody<Content: View>: View {
     let content: Content
 
     @Environment(FyreEngine.self) private var engine: FyreEngine?
+    @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreFrozenPageURL) private var frozenPageURL
 
     private var fonts: FyrePageFonts? {
-        (engine ?? fyreContext.engine ?? fyreContext.session?.engine).map {
-            FyrePageFonts(
-                $0.fontRegistry, of: FyreControlHelpers.pageURL(for: fyreContext.session, frozen: frozenPageURL)
-            )
-        }
+        let page = (node ?? fyreContext.node).flatMap { FyreControlHelpers.pageURL(of: $0, in: fyreContext.session) }
+        return (engine ?? fyreContext.engine ?? fyreContext.session?.engine).map { FyrePageFonts($0.fontRegistry, of: page) }
     }
 
     var body: some View {

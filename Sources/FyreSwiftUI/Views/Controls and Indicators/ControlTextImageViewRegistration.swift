@@ -407,17 +407,35 @@ enum FyreControlHelpers {
         }
     }
 
+    /// The address of the page with `node`. Other addresses on it are relative to this one, and what it loads is only
+    /// there for pages of the same origin.
     @MainActor
-    static func activeURL(for session: FyreTabSession?) -> URL? {
-        (session?.tabShowingScreen ?? session)?.navigation.activeURL
+    static func pageURL(of node: FyreNode, in session: FyreTabSession?) -> URL? {
+        session?.tabShowingScreen?.pageURL ?? session?.pageURL(of: node)
     }
+}
 
-    /// The address of the page for which a view loads files. `frozen` is the one of a frozen snapshot around it.
-    ///
-    /// Unlike `activeURL`, it is there as soon as the page is, and stays when the user has only begun to go back.
-    @MainActor
-    static func pageURL(for session: FyreTabSession?, frozen: URL?) -> URL? {
-        frozen ?? (session?.tabShowingScreen ?? session)?.pageURL
+/// Gives a text control the keyboard when the page wants it to, or takes it away.
+///
+/// A page that comes back does not know that one of its fields still has the keyboard, so it is told.
+struct FyrePageFocus: ViewModifier {
+    let node: FyreNode
+    let session: FyreTabSession?
+    let isFrozen: Bool
+    let isFocused: FocusState<Bool>.Binding
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isFrozen ? nil : session?.store.focusedNodeID) { _, focusedNodeID in
+                guard !isFrozen else { return }
+                let shouldFocus = !node.isDisabled && focusedNodeID == node.id
+                if isFocused.wrappedValue != shouldFocus {
+                    isFocused.wrappedValue = shouldFocus
+                }
+            }
+            .onReturn(to: node, isFrozen: isFrozen) {
+                if isFocused.wrappedValue, session?.store.focusedNodeID == nil { session?.setFocus(node.id) }
+            }
     }
 }
 
@@ -512,7 +530,7 @@ struct FyreUnwrappedElementModifier: ViewModifier {
         }
 
         let styled = content
-            .modifier(modifierCollection.keeping(frozen ? [] : node.stateToKeep))
+            .modifier(modifierCollection.keeping(node.stateToKeep))
             .environment(node)
             .environment(\.fyreContext, boundContext)
         if appliesAttributes {

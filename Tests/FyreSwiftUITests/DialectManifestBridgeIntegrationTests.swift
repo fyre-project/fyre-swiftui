@@ -25,45 +25,48 @@ struct DialectManifestBridgeIntegrationTests {
 
     // MARK: - Arguments That Take the Name of an Attribute
 
+    /// For every argument that takes the name of an attribute, a style that uses it.
+    static let stylesWithAttributes = [
+        "accessibilityDefaultFocus.0": "accessibilityDefaultFocus(attr(text), 'name')",
+        "accessibilityFocused.0": "accessibilityFocused(attr(on))",
+        "accessibilityQuickAction.isActive": "accessibilityQuickAction(style: .outline, isActive: attr(on), content: :slot)",
+        "alert.isPresented": "alert('Title', isPresented: attr(on), actions: :slot)",
+        "confirmationDialog.isPresented": "confirmationDialog('Title', isPresented: attr(on), actions: :slot)",
+        "continuityDevicePicker.isPresented": "continuityDevicePicker(isPresented: attr(on))",
+        "defaultFocus.0": "defaultFocus(attr(text), 'name')",
+        "dialogSuppressionToggle.isSuppressed": "dialogSuppressionToggle(isSuppressed: attr(on))",
+        "digitalCrownRotation.0": "digitalCrownRotation(attr(number))",
+        "fileExporter.isPresented": "fileExporter(isPresented: attr(on), item: 'a', onCompletion: 'saved')",
+        "fileImporter.isPresented": "fileImporter(isPresented: attr(on), allowedContentTypes: [.plainText], onCompletion: 'picked')",
+        "fileMover.isPresented": "fileMover(isPresented: attr(on), onCompletion: 'moved')",
+        "findNavigator.isPresented": "findNavigator(isPresented: attr(on type(boolean), false))",
+        "focused.0": "focused(attr(on))",
+        "fullScreenCover.isPresented": "fullScreenCover(isPresented: attr(on), content: :slot)",
+        "inspector.isPresented": "inspector(isPresented: attr(on), content: :slot)",
+        "keyframeAnimator.trigger": "keyframeAnimator(.jellyBounce, trigger: attr(number))",
+        "navigationDestination.isPresented": "navigationDestination(isPresented: attr(on), destination: :slot)",
+        "onDrop.isTargeted": "onDrop(of: [.plainText], isTargeted: attr(on), perform: 'dropped')",
+        "pageCommand.value": "pageCommand(value: attr(number), in: 0...9)",
+        "phaseAnimator.trigger": "phaseAnimator(.float, trigger: attr(number))",
+        "popover.isPresented": "popover(isPresented: attr(on), content: :slot)",
+        "scrollPosition.id": "scrollPosition(id: attr(text))",
+        "search.text": "search(text: attr(text))",
+        "searchFocused.0": "searchFocused(attr(on))",
+        "searchScopes.0": "searchScopes(attr(text), scopes: :slot)",
+        "searchSelection.0": "searchSelection(attr(list))",
+        "searchable.suggestedTokens": "searchable(text: attr(text), tokens: attr(list), suggestedTokens: attr(list), token: :slot)",
+        "searchable.text": "searchable(text: attr(text))",
+        "searchable.tokens": "searchable(text: attr(text), tokens: attr(list), token: :slot)",
+        "sheet.isPresented": "sheet(isPresented: attr(on), content: :slot)",
+        "symbolEffect.isActive": "symbolEffect(.bounce, isActive: attr(on))",
+        "symbolEffect.value": "symbolEffect(.bounce, value: attr(number))",
+        "tabViewCustomization.0": "tabViewCustomization(attr(text))",
+    ]
+
     @Test("A modifier that reads an attribute by itself still gets its name, and every other one its value")
     @MainActor
     func argumentsThatTakeAName() async throws {
-        let styles = [
-            "accessibilityDefaultFocus.0": "accessibilityDefaultFocus(attr(text), 'name')",
-            "accessibilityFocused.0": "accessibilityFocused(attr(on))",
-            "accessibilityQuickAction.isActive": "accessibilityQuickAction(style: .outline, isActive: attr(on), content: :slot)",
-            "alert.isPresented": "alert('Title', isPresented: attr(on), actions: :slot)",
-            "confirmationDialog.isPresented": "confirmationDialog('Title', isPresented: attr(on), actions: :slot)",
-            "continuityDevicePicker.isPresented": "continuityDevicePicker(isPresented: attr(on))",
-            "defaultFocus.0": "defaultFocus(attr(text), 'name')",
-            "dialogSuppressionToggle.isSuppressed": "dialogSuppressionToggle(isSuppressed: attr(on))",
-            "digitalCrownRotation.0": "digitalCrownRotation(attr(number))",
-            "fileExporter.isPresented": "fileExporter(isPresented: attr(on), item: 'a', onCompletion: 'saved')",
-            "fileImporter.isPresented": "fileImporter(isPresented: attr(on), allowedContentTypes: [.plainText], onCompletion: 'picked')",
-            "fileMover.isPresented": "fileMover(isPresented: attr(on), onCompletion: 'moved')",
-            "findNavigator.isPresented": "findNavigator(isPresented: attr(on type(boolean), false))",
-            "focused.0": "focused(attr(on))",
-            "fullScreenCover.isPresented": "fullScreenCover(isPresented: attr(on), content: :slot)",
-            "inspector.isPresented": "inspector(isPresented: attr(on), content: :slot)",
-            "keyframeAnimator.trigger": "keyframeAnimator(.jellyBounce, trigger: attr(number))",
-            "navigationDestination.isPresented": "navigationDestination(isPresented: attr(on), destination: :slot)",
-            "onDrop.isTargeted": "onDrop(of: [.plainText], isTargeted: attr(on), perform: 'dropped')",
-            "pageCommand.value": "pageCommand(value: attr(number), in: 0...9)",
-            "phaseAnimator.trigger": "phaseAnimator(.float, trigger: attr(number))",
-            "popover.isPresented": "popover(isPresented: attr(on), content: :slot)",
-            "scrollPosition.id": "scrollPosition(id: attr(text))",
-            "search.text": "search(text: attr(text))",
-            "searchFocused.0": "searchFocused(attr(on))",
-            "searchScopes.0": "searchScopes(attr(text), scopes: :slot)",
-            "searchSelection.0": "searchSelection(attr(list))",
-            "searchable.suggestedTokens": "searchable(text: attr(text), tokens: attr(list), suggestedTokens: attr(list), token: :slot)",
-            "searchable.text": "searchable(text: attr(text))",
-            "searchable.tokens": "searchable(text: attr(text), tokens: attr(list), token: :slot)",
-            "sheet.isPresented": "sheet(isPresented: attr(on), content: :slot)",
-            "symbolEffect.isActive": "symbolEffect(.bounce, isActive: attr(on))",
-            "symbolEffect.value": "symbolEffect(.bounce, value: attr(number))",
-            "tabViewCustomization.0": "tabViewCustomization(attr(text))",
-        ]
+        let styles = Self.stylesWithAttributes
         let registry = FyreElementRegistry.standard()
         // Some of these modifiers only exist on other platforms.
         let references = styles.keys.sorted().filter { registry.hasAnyModifier(named: $0.components(separatedBy: ".")[0]) }
