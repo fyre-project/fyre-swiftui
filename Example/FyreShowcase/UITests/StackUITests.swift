@@ -50,12 +50,24 @@ final class StackUITests: ShowcaseUITestCase {
         XCTAssertTrue(link.isHittable)
     }
 
-    private func openTabs() -> XCUIApplication {
+    func testAnOfflineScreenHidesThePageFromVoiceOver() {
+        let app = openLogin()
+        app.buttons["Go Offline"].tap()
+        expectToExist(app.staticTexts["No connection"])
+        expectToBeGone(app.buttons["Log In"])
+    }
+
+    private func openLogin() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--stack-test"]
         app.launch()
         expectToExist(app.buttons["Log In"])
+        return app
+    }
+
+    private func openTabs() -> XCUIApplication {
+        let app = openLogin()
         app.buttons["Log In"].tap()
         expectToExist(app.navigationBars["Inbox"])
         expectToExist(app.tabBars.buttons["Settings"])

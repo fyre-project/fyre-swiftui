@@ -3,7 +3,8 @@ import SwiftUI
 import FyreBridge
 import FyreSwiftUI
 
-/// A page for the login, tabs with a stack in each of them, and a page that covers the tabs, for `StackUITests`.
+/// A page for the login, tabs with a stack in each of them, and a page that covers the tabs, for `StackUITests`. The only
+/// button ends the connection.
 struct StackTestView: View {
     static let launchArgument = "--stack-test"
 
@@ -30,8 +31,17 @@ struct StackTestView: View {
             """
         }
         host.registerRoute("/", vml: """
-        <VStack style="navigationTitle('Login')"><NavigationLink destination="/home"><Text>Log In</Text></NavigationLink></VStack>
+        <vml>
+            <head><VStack template="disconnected" presentation="replace"><Text>No connection</Text></VStack></head>
+            <body><VStack style="navigationTitle('Login')">
+                <NavigationLink destination="/home"><Text>Log In</Text></NavigationLink>
+                <Button><Text>Go Offline</Text></Button>
+            </VStack></body>
+        </vml>
         """)
+        host.onInput { host, tabID, event in
+            if case .activate = event { host.simulateConnectionState(tabID: tabID, state: .disconnected(reason: nil)) }
+        }
         host.registerRoute("/home", vml: tabs(inbox: """
         <List style="navigationTitle('Inbox')">
             <TextField prompt="Search" />
