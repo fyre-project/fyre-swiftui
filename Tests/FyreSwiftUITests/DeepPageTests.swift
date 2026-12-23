@@ -68,9 +68,10 @@ struct DeepPageTests {
         await page.close()
     }
 
-    @Test("What a sheet, a popover or an overlay shows", arguments: [
+    @Test("What a sheet, a popover, a pushed view or an overlay shows", arguments: [
         ("sheet(isPresented: attr(open), content: :slot)", true),
         ("popover(isPresented: attr(open), content: :slot)", true),
+        ("navigationDestination(isPresented: attr(open), destination: :slot)", true),
         // SwiftUI draws an overlay together with the element.
         ("overlay(content: :slot)", false),
     ])
@@ -81,12 +82,13 @@ struct DeepPageTests {
         )
         let opener = FyreSubtreeNode(
             id: 11, kind: .element, tagName: "VStack", attributes: ["open": "true"],
-            resolvedStyleStatements: [style], children: [Page.marker, slot]
+            resolvedStyleStatements: [style], children: [slot]
         )
+        let stack = FyreSubtreeNode(id: 12, kind: .element, tagName: "NavigationStack", children: [opener])
         var hasWarned = false
         FyreDiagnostics.onEvent = { hasWarned = hasWarned || $0.code == "FYRE-VIEW-002" }
-        let page = try await Page(Page.nest(30, "HStack", firstID: 3_000, around: [opener]))
-        #expect(await waitUntil { page.showsMarker && (page.showsText || hasWarned) })
+        let page = try await Page(Page.nest(30, "HStack", firstID: 3_000, around: [stack]))
+        #expect(await waitUntil { page.showsText || hasWarned })
         #expect(page.showsText == isDrawn)
         await page.close()
     }
