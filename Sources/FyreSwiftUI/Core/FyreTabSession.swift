@@ -243,13 +243,9 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private(set) var pageURL: URL?
 
-    /// The font of each element, as it was when the client loaded it last.
+    /// The font of each `<FontFace>` as the page has written it, when the client loaded it last.
     @ObservationIgnored
     private var fontsOfElements: [FyreNodeID: FyreFontFaceDescriptor] = [:]
-
-    /// Fonts with a relative address that have come before their page.
-    @ObservationIgnored
-    private var fontsBeforePage: [FyreFontFacePayload] = []
 
     @ObservationIgnored
     private var geometryFlushPending: Bool = false
@@ -444,7 +440,6 @@ public final class FyreTabSession: Identifiable {
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
         measurement.finish()
         fontsOfElements.removeAll(keepingCapacity: false)
-        fontsBeforePage.removeAll(keepingCapacity: false)
         if lastNavigationFailure != nil {
             lastNavigationFailure = nil
         }
@@ -629,11 +624,11 @@ public final class FyreTabSession: Identifiable {
                     break
                 }
             }
-            loadFonts(after: commit)
-
-            for case .resetDocument(let document) in commit.ops where engine.isOwnSite(document.url.absoluteString) {
-                engine.lifecycleTemplates.keepTemplates(of: document)
+            for case .resetDocument(let document) in commit.ops {
+                pageURL = document.url
+                if engine.isOwnSite(document.url.absoluteString) { engine.lifecycleTemplates.keepTemplates(of: document) }
             }
+            loadFonts(after: commit)
 
             let previouslyHadRenderedBody = hasRenderedBody
             let bodyRendered = Self.containsRenderableBody(in: store.root)
@@ -862,15 +857,15 @@ public final class FyreTabSession: Identifiable {
     func receiveCancellation(of request: FyreCancelledRequest) {
         switch request.kind {
         case .dialog:
-        if !hasRenderedBody {
-            let message = "This page leads to another website: \(request.url.host() ?? address)"
-            receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? request.url, message: message)))
-        }
             pendingDialogs.removeAll { $0.id == request.id }
             syncPendingDialogCount()
             if activeDialog?.id == request.id {
                 activeDialog = nil
                 promoteNextPendingDialogIfNeeded()
+        if !hasRenderedBody {
+            let message = "This page leads to another website: \(request.url.host() ?? address)"
+            receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? request.url, message: message)))
+        }
             }
         case .call:
             lifecycleLock.withLock { $0.calls.removeValue(forKey: request.id) }?.cancel()
@@ -1002,27 +997,18 @@ public final class FyreTabSession: Identifiable {
     /// The engine has found a font, in a stylesheet or in a `<FontFace>` anywhere on the page.
     func receiveFontFace(_ font: FyreFontFacePayload) {
         guard !isInvalidated else { return }
-        if font.data == nil, let address = font.descriptor.sourceURL, address.scheme == nil,
-           store.node(for: font.nodeID) == nil
-        {
-            fontsBeforePage.append(font)
-        } else {
-            load(font)
-        }
+        if let node = store.node(for: font.nodeID) { fontsOfElements[node.id] = FontFaceView.descriptor(for: node) }
+        engine.loadFontFace(font, for: self)
     }
 
-        let waitingFonts = fontsBeforePage
-        fontsBeforePage.removeAll()
-        waitingFonts.forEach(load)
-    /// Loads the fonts of the elements that a commit adds or changes, and those that have waited for it.
+    /// The engine says nothing about a `<FontFace>` without an address, or when an attribute of one changes.
     private func loadFonts(after commit: RenderCommit) {
         for op in commit.ops {
             switch op {
             case .resetDocument(let document):
-                pageURL = document.url
-                if let root = store.root { loadFonts(in: root) }
+                if let root = store.node(for: document.root.id) { loadFontsWithoutAddress(in: root) }
             case .insertSubtree(_, _, let subtree):
-                if let node = store.node(for: subtree.id) { loadFonts(in: node) }
+                if let node = store.node(for: subtree.id) { loadFontsWithoutAddress(in: node) }
             case .setAttribute(let nodeID, _, _), .removeAttribute(let nodeID, _):
                 if let node = store.node(for: nodeID) { loadFont(of: node) }
             default:
@@ -1031,27 +1017,22 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
-    private func loadFonts(in root: FyreNode) {
+    private func loadFontsWithoutAddress(in root: FyreNode) {
         var stack: [FyreNode] = [root]
         while let node = stack.popLast() {
-            loadFont(of: node)
-            stack.append(contentsOf: node.children.reversed())
+            if node.tagName == "FontFace", (node.attributeValue(for: "src") ?? "").allSatisfy(\.isWhitespace) {
+                loadFont(of: node)
+            }
+            stack.append(contentsOf: node.rawChildren.reversed())
         }
     }
 
+    /// Does nothing for a font that the element has already got.
     private func loadFont(of node: FyreNode) {
-        guard node.tagName == "FontFace", let descriptor = FontFaceView.descriptor(for: node) else { return }
-        load(FyreFontFacePayload(tabID: id, nodeID: node.id, descriptor: descriptor))
-    }
-
-    /// Does nothing for the font that an element has already got. The engine also names those of the elements that the
-    /// client has.
-    private func load(_ font: FyreFontFacePayload) {
-        if font.nodeID != 0 {
-            guard font.data != nil || fontsOfElements[font.nodeID] != font.descriptor else { return }
-            fontsOfElements[font.nodeID] = font.descriptor
-        }
-        engine.loadFontFace(font, for: self)
+        guard node.tagName == "FontFace", let descriptor = FontFaceView.descriptor(for: node),
+              fontsOfElements[node.id] != descriptor else { return }
+        fontsOfElements[node.id] = descriptor
+        engine.loadFontFace(FyreFontFacePayload(tabID: id, nodeID: node.id, descriptor: descriptor), for: self)
     }
 
     // MARK: - Presentation & Navigation Watchdog Hooks

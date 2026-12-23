@@ -1145,6 +1145,42 @@ struct Phase2FontRegistryTests {
         registry.unregisterAll()
     }
 
+    @Test("The engine alone says which font a <FontFace> gets, and none is an error")
+    @MainActor
+    func fontsOfTheEngine() async throws {
+        let bytes = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial", "CourierNewPSMT"]))
+        let address = try #require(URL(string: "https://cdn.example/brand.ttf"))
+        let fetcher = MockFontFetcher(responses: [
+            address: .success(FyreFontFetchResponse(data: bytes, mimeType: "font/ttf", statusCode: 200)),
+        ])
+        let registry = FyreFontRegistry(fetcher: fetcher, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, fontRegistry: registry)
+        let session = try await engine.openTab()
+        func element(_ id: FyreNodeID, _ family: String, _ source: String) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: "FontFace", attributes: ["family": family, "src": source])
+        }
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: FyreSubtreeNode(
+            id: 1, kind: .element, tagName: "body", children: [element(2, "Brand", "brand.ttf"), element(3, "Wrong", "https://")]
+        ))])
+        for (id, family, address) in [(2, "Brand", address), (3, "Wrong", nil)] as [(FyreNodeID, String, URL?)] {
+            host.emitFontFace(FyreFontFacePayload(
+                tabID: session.id, nodeID: id, descriptor: FyreFontFaceDescriptor(family: family, sourceURL: address)
+            ))
+        }
+
+        var events: Set<String> {
+            Set(host.recordedInputs.compactMap {
+                if case .customEvent(let id, let name, _, _) = $0.event { "\(name) \(id)" } else { nil }
+            })
+        }
+        #expect(await waitUntil { events.contains("load 2") && events.contains("error 3") })
+        #expect(events == ["load 2", "error 3"])
+        #expect(fetcher.fetchCount(for: address) == 1)
+        await engine.shutdown()
+        registry.unregisterAll()
+    }
+
     @Test("The event of a font goes to the tab that the engine names")
     @MainActor
     func fontEventGoesToItsTab() async throws {

@@ -796,7 +796,7 @@ public final class FyreEngine {
         }
     }
 
-    /// Resolves the address of a font against the page of its tab. Throws if it is not allowed.
+    /// Throws if the page may not load a font from this address.
     private func checked(_ payload: FyreFontFacePayload, for session: FyreTabSession?) throws -> FyreFontFacePayload {
         guard payload.data == nil, let address = payload.descriptor.sourceURL else { return payload }
         let page = session?.pageURL
