@@ -185,9 +185,11 @@ struct FileTransferTests {
     @Test("A paste button gives the page files and texts")
     func pasteButton() async throws {
         let link = "https://fyre.dev/README.md"
-        let page = try await FilePage("<PasteButton/>")
+        let page = try await FilePage()
         let clipboard = Clipboard([try page.file("notes.txt", "Hello") as NSURL, "a text" as NSString, NSURL(string: link)!])
         defer { clipboard.close() }
+        // While the screen is locked, a button that is there already does not notice a new clipboard.
+        await page.show("<PasteButton/>")
         var button: AccessibilityElement? { page.window.accessibilityElements.flatMap(\.all).first { $0.role.hasPrefix("AXButton") } }
         #expect(await waitUntil { button?.isEnabled == true })
         page.window.click(content: CGRect(x: 0, y: 0, width: 320, height: 240))
