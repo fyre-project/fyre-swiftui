@@ -847,25 +847,40 @@ public final class FyreTabSession: Identifiable {
         let engine = self.engine
         let task = Task { [weak self] in
             let response = await engine.response(to: call)
-            guard let self else { return }
-            lifecycleLock.withLock { _ = $0.calls.removeValue(forKey: call.id) }
             // A page that is gone gets no answer.
+            guard let self, !Task.isCancelled else { return }
+            lifecycleLock.withLock { _ = $0.calls.removeValue(forKey: call.id) }
             enqueueOutbound {
                 await engine.host.respondToCall(id: call.id, response: response)
             }
         }
-        // Closing the tab also closes a file picker or a share sheet that is still open.
+        // Cancelling it closes a file picker or a share sheet that is still open.
         lifecycleLock.withLock { $0.calls[call.id] = task }
+    }
+
+    /// Nobody waits for the answer to a dialog or a call any more, so it goes away without one.
+    func receiveCancellation(of request: FyreCancelledRequest) {
+        switch request.kind {
+        case .dialog:
+        if !hasRenderedBody {
+            let message = "This page leads to another website: \(request.url.host() ?? address)"
+            receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? request.url, message: message)))
+        }
+            pendingDialogs.removeAll { $0.id == request.id }
+            syncPendingDialogCount()
+            if activeDialog?.id == request.id {
+                activeDialog = nil
+                promoteNextPendingDialogIfNeeded()
+            }
+        case .call:
+            lifecycleLock.withLock { $0.calls.removeValue(forKey: request.id) }?.cancel()
+        }
     }
 
     /// A script or a redirect wants to leave the tab, for another website or a new window.
     func receiveOpenURL(_ request: FyreOpenURLRequest) {
         guard !isInvalidated else { return }
         let address = request.url.absoluteString
-        if !hasRenderedBody {
-            let message = "This page leads to another website: \(request.url.host() ?? address)"
-            receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? request.url, message: message)))
-        }
         guard request.hasUserActivation else {
             FyreDiagnostics.emit(
                 code: .nav004,
@@ -996,6 +1011,9 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
+        let waitingFonts = fontsBeforePage
+        fontsBeforePage.removeAll()
+        waitingFonts.forEach(load)
     /// Loads the fonts of the elements that a commit adds or changes, and those that have waited for it.
     private func loadFonts(after commit: RenderCommit) {
         for op in commit.ops {
@@ -1011,9 +1029,6 @@ public final class FyreTabSession: Identifiable {
                 break
             }
         }
-        let waitingFonts = fontsBeforePage
-        fontsBeforePage.removeAll()
-        waitingFonts.forEach(load)
     }
 
     private func loadFonts(in root: FyreNode) {

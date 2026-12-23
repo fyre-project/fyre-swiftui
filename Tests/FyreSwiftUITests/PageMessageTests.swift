@@ -163,6 +163,31 @@ struct PageMessageTests {
         await engine.shutdown()
     }
 
+    @Test("The work for a page stops when the page goes away, and nobody gets an answer")
+    func cancelledCall() async throws {
+        let registry = FyreElementRegistry.standard()
+        let never = AsyncStream<Void>.makeStream()
+        var hasStarted = false
+        var hasStopped = false
+        registry.registerFunction("wait") { _ in
+            hasStarted = true
+            for await _ in never.stream {}
+            hasStopped = true
+        }
+        registry.registerFunction("next") { _ in 1 }
+        let (engine, session, host, page) = try await openPage(registry)
+        host.registerRoute("/next", vml: "<Text>Next</Text>")
+
+        let call = page.startCall("wait")
+        #expect(await waitUntil { hasStarted })
+        session.navigate(to: URL(string: "https://app.example/next")!)
+        #expect(await waitUntil { hasStopped })
+        // The answer to the page that waits would come first.
+        #expect(await page.call("next") == .value(json: "1"))
+        #expect(page.answer(to: call) == nil)
+        await engine.shutdown()
+    }
+
     #if DEBUG
     @Test("A warning of the engine shows at the tab that has caused it")
     func warnings() async throws {

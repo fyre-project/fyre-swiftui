@@ -764,6 +764,9 @@ public final class FyreEngine {
         case .call(let call):
             routeTabEvent(event, tabID: call.tabID)
 
+        case .cancelledRequest(let request):
+            routeTabEvent(event, tabID: request.tabID)
+
         case .measurement(let tabID, _):
             routeTabEvent(event, tabID: tabID)
         }
@@ -854,6 +857,8 @@ public final class FyreEngine {
             session.receiveOpenURL(request)
         case .call(let call):
             session.receiveCall(call)
+        case .cancelledRequest(let request):
+            session.receiveCancellation(of: request)
         case .measurement(_, let mode):
             session.receiveMeasurementRequest(mode)
         case .console(_, let level, let message):
@@ -1172,6 +1177,7 @@ private enum FyreHostQueuedEvent: Sendable {
     case fontFace(FyreFontFacePayload)
     case openURL(FyreOpenURLRequest)
     case call(FyreCall)
+    case cancelledRequest(FyreCancelledRequest)
     case measurement(tabID: FyreTabID, mode: FyreMeasurementMode)
 }
 
@@ -1236,6 +1242,10 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidRequestCall(_ call: FyreCall) {
         enqueue(.call(call))
+    }
+
+    func hostDidCancelRequest(_ request: FyreCancelledRequest) {
+        enqueue(.cancelledRequest(request))
     }
 
     func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {

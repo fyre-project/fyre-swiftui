@@ -232,6 +232,46 @@ struct DialogTests {
         await page.close()
     }
 
+    @Test("The dialogs of a page go away with it")
+    func closesWithItsPage() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<Text>Home</Text>")
+        host.registerRoute("/next", vml: "<Text>Next</Text>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        for id in 1...2 as ClosedRange<UInt64> {
+            host.emitDialog(FyreDialogRequest(id: id, tabID: session.id, kind: .alert(message: "Hello")))
+        }
+        #expect(await waitUntil { window.window.attachedSheet != nil && session.pendingDialogCount == 1 })
+
+        session.navigate(to: URL(string: "https://app.example/next")!)
+        #expect(await waitUntil { window.window.attachedSheet == nil && session.activeDialog == nil })
+        #expect(session.pendingDialogCount == 0)
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("A dialog that nobody waits for any more gets no answer, and the next one shows")
+    func cancelledDialog() async throws {
+        let host = WaitingHost(neededAnswers: 1)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        for id in 1...4 as ClosedRange<UInt64> {
+            host.delegate?.hostDidRequestDialog(FyreDialogRequest(id: id, tabID: session.id, kind: .alert(message: "Hello")))
+        }
+        #expect(await waitUntil { session.activeDialog?.id == 1 && session.pendingDialogCount == 3 })
+        for id in [3, 1] as [UInt64] {
+            host.delegate?.hostDidCancelRequest(FyreCancelledRequest(tabID: session.id, kind: .dialog, id: id))
+        }
+        #expect(await waitUntil { session.activeDialog?.id == 2 && session.pendingDialogCount == 1 })
+        session.respondToDialog(.accepted(text: nil))
+        #expect(await waitUntil { session.activeDialog?.id == 4 })
+        #expect(await waitUntil { host.answers == [2: .accepted(text: nil)] })
+        await engine.shutdown()
+    }
+
     @Test("The answer overtakes the tap whose script waits for it")
     func answersAtOnce() async throws {
         let host = WaitingHost(neededAnswers: 1)
