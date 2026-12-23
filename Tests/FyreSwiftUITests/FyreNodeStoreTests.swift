@@ -29,6 +29,11 @@ private struct StrictIntParseStrategy: ParseStrategy {
     }
 }
 
+/// Adds an empty `<Text>`.
+private func insert(_ id: FyreNodeID, into parent: FyreNodeID, after sibling: FyreNodeID? = nil) -> RenderOp {
+    .insertSubtree(parentID: parent, previousSiblingID: sibling, node: FyreSubtreeNode(id: id, kind: .element, tagName: "Text"))
+}
+
 @Suite("FyreNodeStore & FyreNode Tests", .oneAtATime)
 @MainActor
 struct FyreNodeStoreTests {
@@ -226,31 +231,6 @@ struct FyreNodeStoreTests {
         #expect(store.node(for: 31)?.parent === vstack)
     }
 
-    @Test("insertSubtree falls back to appending when previousSiblingID is unknown")
-    func insertSubtreeAppendFallbackWhenSiblingUnknown() throws {
-        let store = FyreNodeStore()
-        #expect(
-            store.apply(
-                RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: makeBasicTree())])
-            ) == .applied
-        )
-
-        let appended = FyreSubtreeNode(id: 40, kind: .element, tagName: "Text")
-        #expect(
-            store.apply(
-                RenderCommit(
-                    tabID: 1,
-                    sequence: 2,
-                    ops: [.insertSubtree(parentID: 2, previousSiblingID: 9999, node: appended)]
-                )
-            ) == .applied
-        )
-
-        let vstack = try #require(store.node(for: 2))
-        #expect(vstack.children.map(\.id) == [3, 5, 40])
-        #expect(store.node(for: 40)?.parent === vstack)
-    }
-
     @Test("insertSubtree registers every nested descendant and wires parent back-links")
     func insertSubtreeNestedRegistersAllDescendantsAndParentLinks() throws {
         let store = FyreNodeStore()
@@ -304,30 +284,6 @@ struct FyreNodeStoreTests {
         #expect(n52.parent === n51)
         #expect(n53.parent === n52)
         #expect(n50.textContent == "Deep leaf")
-    }
-
-    @Test("insertSubtree ignores unknown parentID without mutating index")
-    func insertSubtreeIgnoresUnknownParent() {
-        let store = FyreNodeStore()
-        #expect(
-            store.apply(
-                RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: makeBasicTree())])
-            ) == .applied
-        )
-
-        let orphan = FyreSubtreeNode(id: 60, kind: .element, tagName: "Text")
-        #expect(
-            store.apply(
-                RenderCommit(
-                    tabID: 1,
-                    sequence: 2,
-                    ops: [.insertSubtree(parentID: 8888, previousSiblingID: nil, node: orphan)]
-                )
-            ) == .applied
-        )
-
-        #expect(store.nodeCount == 6)
-        #expect(store.node(for: 60) == nil)
     }
 
     @Test("insertSubtree with colliding live node ID rejects entire batch atomically without mutating live store")
@@ -642,32 +598,35 @@ struct FyreNodeStoreTests {
         #expect(node3.interactionStates == [.disabled])
     }
 
-    @Test("Mutation operations targeting missing node IDs are safe no-ops")
-    func mutationOpsOnMissingNodeIDsAreSafeNoOps() {
+    /// The page is `1 (2 (3 (4), 5 (6)))`, where 4 and 6 are texts.
+    @Test("Every operation counts with what the ones before it in the same commit have added and removed", arguments: [
+        // A node can move, and its old parent can go after that.
+        ([.removeNode(nodeID: 3), insert(3, into: 1), .removeNode(nodeID: 2), .setAttribute(nodeID: 3, name: "a", value: "b")], nil),
+        ([insert(7, into: 2), insert(8, into: 7), .setText(nodeID: 8, text: "New")], nil),
+        ([insert(7, into: 2), insert(8, into: 2, after: 7), .removeNode(nodeID: 7), .removeNode(nodeID: 8)], nil),
+        ([.resetDocument(root: FyreSubtreeNode(id: 3, kind: .document)), insert(4, into: 3)], nil),
+        // What is inside a removed node goes with it, also if the commit has only just added it.
+        ([insert(7, into: 3), .removeNode(nodeID: 2), .setText(nodeID: 7, text: "Gone")], "there is no node 7"),
+        ([insert(7, into: 2), insert(8, into: 7), .removeNode(nodeID: 7), .setText(nodeID: 8, text: "Gone")], "there is no node 8"),
+        // A node that comes back does not bring back what was inside it.
+        ([.removeNode(nodeID: 3), insert(3, into: 2), .setText(nodeID: 4, text: "Gone")], "there is no node 4"),
+        ([insert(7, into: 3), .removeNode(nodeID: 3), insert(3, into: 2), .removeNode(nodeID: 7)], "there is no node 7"),
+        ([.removeNode(nodeID: 3), .removeNode(nodeID: 3)], "there is no node 3"),
+        ([.removeNode(nodeID: 3), insert(7, into: 2, after: 3)], "node 3 is not a child of node 2"),
+        ([insert(7, into: 3), insert(8, into: 2, after: 7)], "node 7 is not a child of node 2"),
+        ([insert(7, into: 2), .removeNode(nodeID: 2), insert(8, into: 2, after: 7)], "there is no node 2"),
+        ([insert(7, into: 2), .removeNode(nodeID: 7), insert(8, into: 2, after: 7)], "node 7 is not a child of node 2"),
+        ([insert(7, into: 2), insert(7, into: 3)], "there already is a node 7"),
+        ([insert(7, into: 4)], "node 4 cannot have children"),
+        ([.resetDocument(root: FyreSubtreeNode(id: 1, kind: .document)), .setFocus(nodeID: 2)], "there is no node 2"),
+    ] as [([RenderOp], String?)])
+    func operationsAreCheckedInOrder(ops: [RenderOp], problem: String?) {
         let store = FyreNodeStore()
-        #expect(
-            store.apply(
-                RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: makeBasicTree())])
-            ) == .applied
-        )
-
-        let result = store.apply(
-            RenderCommit(
-                tabID: 1,
-                sequence: 2,
-                ops: [
-                    .removeNode(nodeID: 777),
-                    .setAttribute(nodeID: 777, name: "title", value: "Ghost"),
-                    .removeAttribute(nodeID: 777, name: "title"),
-                    .setText(nodeID: 777, text: "Ghost"),
-                    .setControlState(nodeID: 777, state: .checked(true)),
-                    .setInteractionStates(nodeID: 777, states: [.active]),
-                ]
-            )
-        )
-        #expect(result == .applied)
-        #expect(store.nodeCount == 6)
-        #expect(store.lastSequence == 2)
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: makeBasicTree())])) == .applied)
+        let before = store.root?.frozenSnapshot()
+        let result = store.apply(RenderCommit(tabID: 1, sequence: 2, ops: ops))
+        #expect(result == (problem.map { .invalidBatch(reason: $0) } ?? .applied))
+        #expect(problem == nil || store.root?.frozenSnapshot() == before)
     }
 
     // MARK: - Sequence Continuity & Recovery
@@ -1090,8 +1049,8 @@ struct FyreNodeStoreTests {
         #expect(store.node(for: 4)?.textValue == "First")
     }
 
-    @Test("Duplicate resetDocument is ignored idempotently while strictly stale resetDocument is rejected")
-    func staleResetDocumentRejected() throws {
+    @Test("A full copy with a number that has already been applied is ignored")
+    func oldCopyIsIgnored() throws {
         let store = FyreNodeStore()
         #expect(
             store.apply(
@@ -1115,7 +1074,7 @@ struct FyreNodeStoreTests {
         let staleLower = store.apply(
             RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: staleRoot)])
         )
-        #expect(staleLower == .sequenceGap(expected: 3, received: 1))
+        #expect(staleLower == .ignoredDuplicate)
         #expect(store.root?.id == 1)
     }
 
@@ -1263,8 +1222,8 @@ struct FyreNodeStoreTests {
         }
     }
 
-    @Test("Observable nodeCount tracks changes and setFocus rejects missing node IDs")
-    func observableNodeCountAndSetFocusValidation() {
+    @Test("Observable nodeCount tracks changes")
+    func observableNodeCount() {
         let store = FyreNodeStore()
         let countChanged = ObservationFlag()
         withObservationTracking {
@@ -1276,12 +1235,6 @@ struct FyreNodeStoreTests {
         #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: makeBasicTree())])) == .applied)
         #expect(countChanged.value == true)
         #expect(store.nodeCount == 6)
-
-        // Setting focus to a valid node succeeds; setting to a missing node is ignored.
-        #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: [.setFocus(nodeID: 3)])) == .applied)
-        #expect(store.focusedNodeID == 3)
-        #expect(store.apply(RenderCommit(tabID: 1, sequence: 3, ops: [.setFocus(nodeID: 99999)])) == .applied)
-        #expect(store.focusedNodeID == 3)
 
         store.shrinkIfNeeded()
         #expect(store.node(for: 3) != nil)
