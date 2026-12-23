@@ -87,15 +87,22 @@ struct HiddenAttributeTests {
     }
 
     @Test func pickerOptions() async throws {
+        // On tvOS the picker has a shadow, and a drawing gets it wrong where the screen does not. On black nobody sees it,
+        // if there is enough room around the picker.
+        #if os(tvOS)
+        let background = (name: "black", color: Color.black)
+        #else
+        let background = (name: "clear", color: Color.clear)
+        #endif
         try await expectMatch("""
-        <Picker selection="b" style="pickerStyle(.inline)">
+        <Picker selection="b" style="pickerStyle(.inline).padding(60).background(.\(background.name))">
             <Text template="label">Size</Text>
             <Text tag="a" hidden="">Hidden</Text>
             <Text tag="b">Medium</Text>
             <Text tag="c">Large</Text>
             <Section hidden=""><Text tag="d">Hidden</Text></Section>
         </Picker>
-        """) {
+        """, size: CGSize(width: 1000, height: 240)) {
             Picker(selection: .constant("b")) {
                 Text("Medium").tag("b")
                 Text("Large").tag("c")
@@ -103,6 +110,8 @@ struct HiddenAttributeTests {
                 Text("Size")
             }
             .pickerStyle(.inline)
+            .padding(60)
+            .background(background.color)
         }
     }
 
