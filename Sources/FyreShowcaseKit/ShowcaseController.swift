@@ -1036,9 +1036,7 @@ public final class ShowcaseController {
         case let .activate(nodeID):
             guard let element = session.store.node(for: nodeID) else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .event,
-                    code: "FYRE-EVT-002",
+                    code: .evt002,
                     message: "Activation event targeted stale or unknown node #\(nodeID) not found in the active document.",
                     hint: "Ensure the tapped control belongs to the currently active VML document.",
                     session: session

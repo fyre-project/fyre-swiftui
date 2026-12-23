@@ -293,7 +293,7 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 
 ## Diagnostics & Fault Isolation (`FyreDiagnostics`)
 
-`FyreSwiftUI` degrades gracefully on malformed VML rather than crashing the host app, emitting structured diagnostics (`FyreDiagnostics.emit(...)`) with stable error codes:
+`FyreSwiftUI` degrades gracefully on malformed VML rather than crashing the host app, emitting structured diagnostics (`FyreDiagnostics.emit(...)`) with stable error codes. The code alone decides how serious a problem is and what it is about: `FyreDiagnosticCode` holds the table of client-spec 11.1.
 - `FYRE-TAG-001` / `FYRE-TAG-002`: Unregistered tag / casing mismatch suggestion.
 - `FYRE-MOD-001`..`004`: Unknown modifier, invalid argument, modifier of another type of element, or syntax/budget error.
 - `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds), or an address that is not allowed.

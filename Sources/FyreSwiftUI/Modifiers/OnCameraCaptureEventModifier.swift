@@ -95,9 +95,7 @@ private struct OnCameraCaptureEventBody<Content: View>: View {
 
     private func warnAboutSound() {
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .modifier,
-            code: "FYRE-MOD-002",
+            code: .mod002,
             message: "onCameraCaptureEvent: 'defaultSoundDisabled' has no effect before iOS 26.",
             hint: "The system plays its sound there, so play none of your own.",
             node: node ?? fyreContext.node,

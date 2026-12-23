@@ -97,9 +97,7 @@ struct AsyncImage: View {
         }
         guard parsed > 0, CGFloat(parsed).isFinite else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored non-positive AsyncImage scale=\"\(parsed)\" (must be > 0) — fell back to 1.0.",
                 hint: "Provide a positive finite value (> 0) for 'scale' on <AsyncImage>.",
                 node: node,
@@ -198,9 +196,7 @@ struct AsyncImage: View {
 
     private func reportUnusableURL(_ address: String, reason: String) {
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Cannot show image URL \"\(address.prefix(200))\" on <AsyncImage> — rendering failure fallback. \(reason)",
             hint: imageContext.rule,
             node: node,

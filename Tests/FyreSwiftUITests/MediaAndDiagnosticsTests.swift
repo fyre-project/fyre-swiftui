@@ -1349,7 +1349,7 @@ struct Phase2DeveloperExperienceTests {
         let session = try await engine.openTab()
         let node = FyreNode(id: 7, kind: .element, tagName: "Text")
         FyreDiagnostics.emit(
-            severity: .warning, category: .view, code: "FYRE-VIEW-001", message: "Broken", node: node, session: session
+            code: .view001, message: "Broken", node: node, session: session
         )
 
         let diagnostic = try #require(session.debugDiagnostics.last)

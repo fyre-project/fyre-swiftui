@@ -77,9 +77,7 @@ extension FyreNode {
         guard let address = attributeValue(for: name), !address.allSatisfy(\.isWhitespace) else { return nil }
         if let url = Self.sanitizedURL(from: address, relativeTo: page, context: context) { return url }
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Refused the address \(name)=\"\(address)\".",
             hint: context.rule,
             node: self,
@@ -95,9 +93,7 @@ extension FyreNode {
         let name = attributeValue(for: "destination")?.contains { !$0.isWhitespace } == true ? "destination" : "href"
         guard attributeValue(for: name)?.contains(where: { !$0.isWhitespace }) == true else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "A <Link> without an address does nothing.",
                 hint: "Say where it leads with 'destination'.",
                 node: self,

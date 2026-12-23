@@ -474,9 +474,7 @@ struct Model3D: View {
             failureFallbackView
                 .onAppear {
                     FyreDiagnostics.emit(
-                        severity: .warning,
-                        category: .attribute,
-                        code: "FYRE-ATTR-001",
+                        code: .attr001,
                         message: "<Model3D> requires either a valid 'url' or 'named' attribute.",
                         hint: "Provide url=\"https://.../model.usdz\" or named=\"BundleModel\" on <Model3D>.",
                         node: node,

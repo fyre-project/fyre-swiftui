@@ -633,7 +633,7 @@ public final class FyreFontRegistry: Sendable {
     public func registerFont(at url: URL) throws -> FyreRegisteredFont {
         guard url.isFileURL else {
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "Cannot register non-file font URL '\(url.absoluteString)'.",
                 hint: "Pass a local bundle/cache file URL to registerFont(at:), or call loadFont(_:) for remote http/https fonts.",
                 address: url
@@ -649,7 +649,7 @@ public final class FyreFontRegistry: Sendable {
 
         guard FileManager.default.fileExists(atPath: canonicalURL.path) else {
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "Font file does not exist at '\(canonicalURL.path)'.",
                 hint: "Verify the font resource is included in the app bundle or downloaded before registration."
             )
@@ -659,7 +659,7 @@ public final class FyreFontRegistry: Sendable {
         if let headerData = Self.readHeaderBytes(from: canonicalURL),
            let unsupportedFormat = Self.detectUnsupportedContainerFormat(headerData) {
             reportFailure(
-                code: "FYRE-FONT-002",
+                code: .font002,
                 message: "Font file '\(canonicalURL.lastPathComponent)' is \(unsupportedFormat), which CoreText cannot register directly.",
                 hint: "Serve raw SFNT (.ttf, .otf, .ttc) bytes or decode WOFF/WOFF2 in Crane before registering with CoreText."
             )
@@ -669,7 +669,7 @@ public final class FyreFontRegistry: Sendable {
         guard let descriptors = CTFontManagerCreateFontDescriptorsFromURL(canonicalURL as CFURL) as? [CTFontDescriptor],
               !descriptors.isEmpty else {
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "Font file '\(canonicalURL.lastPathComponent)' did not contain valid font descriptors.",
                 hint: "Ensure the font file is an uncorrupted TTF, OTF, or TTC font."
             )
@@ -705,7 +705,7 @@ public final class FyreFontRegistry: Sendable {
         guard let descriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor],
               !descriptors.isEmpty else {
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "Rejected invalid font byte payload (\(data.count) bytes) — CoreText found no font descriptors.",
                 hint: "Verify the server returned raw SFNT (.ttf/.otf/.ttc) font bytes rather than an HTML error page."
             )
@@ -724,7 +724,7 @@ public final class FyreFontRegistry: Sendable {
             }
         } catch {
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "Failed to stage custom font file: \(error.localizedDescription)",
                 hint: "Check available disk space in the app temporary directory."
             )
@@ -790,7 +790,7 @@ public final class FyreFontRegistry: Sendable {
     ) async throws -> FyreRegisteredFont {
         guard let url = descriptor.sourceURL else {
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "The font '\(descriptor.family)' has no address.",
                 hint: "Give it a src with an https:// address."
             )
@@ -800,7 +800,7 @@ public final class FyreFontRegistry: Sendable {
         if url.isDataURL, FyreNode.sanitizedURL(from: url.absoluteString, context: .font) != nil {
             guard let data = Self.data(in: url), !data.isEmpty else {
                 reportFailure(
-                    code: "FYRE-FONT-001",
+                    code: .font001,
                     message: "The data: address of the font '\(descriptor.family)' holds no font.",
                     hint: "Write the font file in Base64: data:font/ttf;base64,…",
                     address: url
@@ -816,7 +816,7 @@ public final class FyreFontRegistry: Sendable {
         guard url.isWebsite else {
             let scheme = url.scheme?.lowercased() ?? ""
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "Rejected font URL '\(url.absoluteString)' with unsupported or unsafe scheme '\(scheme)'.",
                 hint: "Use an https:// URL for remote fonts, or registerFont(at:) for trusted bundled fonts.",
                 address: url
@@ -1086,7 +1086,7 @@ public final class FyreFontRegistry: Sendable {
                     guard let descriptors = CTFontManagerCreateFontDescriptorsFromData(response.data as CFData) as? [CTFontDescriptor],
                           !descriptors.isEmpty else {
                         self.reportFailure(
-                            code: "FYRE-FONT-001",
+                            code: .font001,
                             message: "Remote font '\(url.lastPathComponent)' did not contain valid CoreText font descriptors.",
                             hint: "Verify the URL returns raw .ttf, .otf, or .ttc font bytes.",
                             address: url
@@ -1124,7 +1124,7 @@ public final class FyreFontRegistry: Sendable {
         } catch {
             if !Task.isCancelled {
                 reportFailure(
-                    code: "FYRE-FONT-001",
+                    code: .font001,
                     message: "Could not download the font '\(url.lastPathComponent)': \(error.localizedDescription)",
                     hint: "Check that the address leads to a .ttf, .otf or .ttc file.",
                     address: url
@@ -1192,7 +1192,7 @@ public final class FyreFontRegistry: Sendable {
             try data.write(to: fileURL, options: .atomic)
         } catch {
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "Failed to persist downloaded font '\(remoteURL.lastPathComponent)': \(error.localizedDescription)",
                 hint: "Check available disk space in the app cache directory."
             )
@@ -1379,7 +1379,7 @@ public final class FyreFontRegistry: Sendable {
     private func validateFontData(_ data: Data) throws {
         guard !data.isEmpty else {
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "Ignored empty font data payload.",
                 hint: "Ensure the font resource completed downloading before registering it."
             )
@@ -1387,7 +1387,7 @@ public final class FyreFontRegistry: Sendable {
         }
         guard data.count <= cacheConfiguration.maxDownloadBytes else {
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "Rejected font payload of \(data.count) bytes (limit: \(cacheConfiguration.maxDownloadBytes) bytes).",
                 hint: "Subset large custom web fonts before serving."
             )
@@ -1395,7 +1395,7 @@ public final class FyreFontRegistry: Sendable {
         }
         if let unsupportedFormat = Self.detectUnsupportedContainerFormat(data) {
             reportFailure(
-                code: "FYRE-FONT-002",
+                code: .font002,
                 message: "Rejected \(unsupportedFormat) font payload — CoreText cannot register \(unsupportedFormat) directly.",
                 hint: "Serve raw SFNT (.ttf, .otf, .ttc) bytes or let Crane decompress WOFF/WOFF2 before passing bytes to FyreFontRegistry."
             )
@@ -1462,7 +1462,7 @@ public final class FyreFontRegistry: Sendable {
             }
             let description = (CFErrorCopyDescription(error) as String?) ?? "CoreText error \(code)"
             reportFailure(
-                code: "FYRE-FONT-001",
+                code: .font001,
                 message: "CoreText failed to register '\(fileURL.lastPathComponent)': \(description)",
                 hint: "Confirm the font format is supported by CoreText on this Apple platform (.ttf, .otf, .ttc)."
             )
@@ -1474,7 +1474,7 @@ public final class FyreFontRegistry: Sendable {
         }
 
         reportFailure(
-            code: "FYRE-FONT-001",
+            code: .font001,
             message: "CoreText failed to register '\(fileURL.lastPathComponent)'.",
             hint: "Confirm the font file is readable and valid."
         )
@@ -1531,11 +1531,9 @@ public final class FyreFontRegistry: Sendable {
         }
     }
 
-    private func reportFailure(code: String, message: String, hint: String, address: URL? = nil) {
+    private func reportFailure(code: FyreDiagnosticCode, message: String, hint: String, address: URL? = nil) {
         Task { @MainActor in
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .media,
                 code: code,
                 message: message,
                 hint: hint,

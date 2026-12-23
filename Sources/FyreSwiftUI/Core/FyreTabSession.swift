@@ -661,9 +661,7 @@ public final class FyreTabSession: Identifiable {
     private func repairLostCommit(_ message: String, hint: String) {
         pendingOutgoingSnapshot = nil
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .commit,
-            code: "FYRE-BRIDGE-001",
+            code: .bridge001,
             message: message,
             hint: hint,
             session: self
@@ -814,9 +812,7 @@ public final class FyreTabSession: Identifiable {
         }
         guard request.hasUserActivation else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .navigation,
-                code: "FYRE-NAV-004",
+                code: .nav004,
                 message: "Did not open '\(address)', because the user has not tapped.",
                 hint: "If this site belongs to the app, add it to FyreEngine.additionalSites.",
                 address: request.url,
@@ -826,9 +822,7 @@ public final class FyreTabSession: Identifiable {
         }
         guard let url = FyreNode.sanitizedURL(from: address, context: .link) else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Did not open '\(address)'.",
                 hint: FyreNode.FyreURLContext.link.rule,
                 address: request.url,
@@ -912,9 +906,8 @@ public final class FyreTabSession: Identifiable {
         }
 
         FyreDiagnostics.emit(
+            code: .nav003,
             severity: .error,
-            category: .navigation,
-            code: "FYRE-NAV-003",
             message: "Navigation failed for '\(failure.url.absoluteString)': \(failure.message)",
             hint: "Verify the route is registered/reachable and returns well-formed VML markup.",
             address: failure.url,
@@ -1112,9 +1105,7 @@ public final class FyreTabSession: Identifiable {
                     || self.navigation.activeFullScreenCover?.id == modalEntry.id
                 guard stillRequested, (self.mountedModalCounts[modalEntry.id] ?? 0) == 0 else { return }
                 FyreDiagnostics.emit(
-                    severity: .error,
-                    category: .presentation,
-                    code: "FYRE-NAV-001",
+                    code: .nav001,
                     message: "Requested \(modalKind) '\(modalEntry.url.path)' was never presented by SwiftUI.",
                     hint: "Ensure FyreView is hosted in a visible window and no ancestor modifier (such as .inspector(...) inside NavigationSplitView detail or a colliding .sheet) is blocking presentation.",
                     session: self,
@@ -1137,9 +1128,7 @@ public final class FyreTabSession: Identifiable {
                 let stillPopped = !self.navigation.path.contains { $0.id == entry.id }
                 guard stillPopped, self.isDestinationMounted(entry.id) else { return }
                 FyreDiagnostics.emit(
-                    severity: .error,
-                    category: .navigation,
-                    code: "FYRE-NAV-002",
+                    code: .nav002,
                     message: "NavigationStack destination '\(entry.url.path)' remained mounted after pop/popToRoot (coordinator path count = \(self.navigation.path.count)).",
                     hint: "On macOS, ensure .inspector(...) is attached outside NavigationSplitView (not inside its detail column) and avoid nesting conflicting NavigationStacks.",
                     session: self,
@@ -1298,9 +1287,7 @@ public final class FyreTabSession: Identifiable {
     ) {
         guard JSONSerialization.isValidJSONObject(detail) else {
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .event,
-                code: "FYRE-EVT-001",
+                code: .evt001,
                 message: "Invalid JSON detail payload for custom event '\(name)' — event dropped.",
                 hint: "Ensure all values in custom event detail dictionaries are JSON-serializable (String, Number, Bool, Array, Dictionary, NSNull).",
                 session: self
@@ -1314,9 +1301,7 @@ public final class FyreTabSession: Identifiable {
             dispatchCustomEvent(nodeID, name: name, detailJSON: json, isFromUser: isFromUser)
         } catch {
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .event,
-                code: "FYRE-EVT-001",
+                code: .evt001,
                 message: "Failed to serialize custom event '\(name)': \(error.localizedDescription)",
                 hint: "Verify that custom event detail values are finite numbers and valid JSON types.",
                 session: self
@@ -1933,9 +1918,7 @@ public final class FyreTabSession: Identifiable {
     func reportDropped(from nodeID: FyreNodeID? = nil) {
         let node = nodeID.flatMap(store.node(for:))
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .event,
-            code: "FYRE-EVT-002",
+            code: .evt002,
             message: "This does nothing, because an offline, loading or error screen is not connected to the page.",
             hint: "On such a screen, only a <Button> with the action \"retry\", \"reload\" or \"back\" works.",
             node: node,

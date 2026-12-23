@@ -159,9 +159,7 @@ struct MeshGradientView: View {
         let (needed, isTooLarge) = width.multipliedReportingOverflow(by: height)
         if !isTooLarge, pointCount == needed, colors.count == needed { return true }
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Ignored a mesh of \(width) by \(height) with \(pointCount) \(name) and \(colors.count) colors.",
             hint: "Give '\(name)' and 'colors' width times height entries each.",
             node: node,

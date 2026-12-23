@@ -41,9 +41,7 @@ struct Stepper: View {
         guard let parsed else { return 1.0 }
         guard parsed.isFinite, parsed > 0 else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored non-positive Stepper step=\"\(parsed)\" (must be > 0) — fell back to 1.0.",
                 hint: "Provide a positive finite value (> 0) for 'step' on <Stepper>.",
                 node: node,
@@ -84,9 +82,7 @@ struct Stepper: View {
         if let low = rawLower, let high = rawUpper {
             if low > high {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Normalized inverted Stepper range (\(low)...\(high)) to \(high)...\(low).",
                     hint: "Ensure 'lowerBound'/'min' is less than or equal to 'upperBound'/'max' on <Stepper>.",
                     node: node,
@@ -113,9 +109,7 @@ struct Stepper: View {
                 raw = val
             } else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Ignored non-finite Stepper control state value (\(val)).",
                     hint: "Provide a finite number for <Stepper> value.",
                     node: node,
