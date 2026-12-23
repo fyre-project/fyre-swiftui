@@ -2008,6 +2008,16 @@ public final class ShowcaseController {
         liveVMLOverrides[.deviceNative] = LiveVMLOverride(rootNodeID: rootID, vml: vml)
     }
 
+    /// What a paste button has given to the page.
+    private static func pastedSummary(_ detailJSON: String?) -> String {
+        guard let detail = try? JSONSerialization.jsonObject(with: Data((detailJSON ?? "").utf8)) as? [String: Any],
+              let text = (detail["text"] as? [String])?.first, !text.isEmpty
+        else {
+            return "Pasted empty clipboard"
+        }
+        return "Pasted: \(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))"
+    }
+
     private func handleCustomEvent(
         elementID: String,
         name: String,
@@ -2023,15 +2033,13 @@ public final class ShowcaseController {
         case ("btn-system-apple", "failure"):
             await updateText(elementID: "buttons-system-status", text: "Not signed in with Apple", tabID: tabID, session: session)
 
+        case ("btn-system-paste", "paste"):
+            await updateText(
+                elementID: "buttons-system-status", text: Self.pastedSummary(detailJSON), tabID: tabID, session: session
+            )
+
         case ("dn-mac-paste", "paste"):
-            var pastedSummary = "Pasted empty clipboard"
-            if let detailJSON,
-               let data = detailJSON.data(using: .utf8),
-               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let first = (obj["text"] as? [String])?.first, !first.isEmpty {
-                let trimmed = first.trimmingCharacters(in: .whitespacesAndNewlines)
-                pastedSummary = "Pasted: \(String(trimmed.prefix(80)))"
-            }
+            let pastedSummary = Self.pastedSummary(detailJSON)
             deviceNativeStateBox.mutate { $0.macPastedPreview = pastedSummary }
             await updateText(elementID: "dn-mac-paste-status", text: pastedSummary, tabID: tabID, session: session)
 
