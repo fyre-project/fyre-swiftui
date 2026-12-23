@@ -45,7 +45,7 @@ struct ShowcaseFixturesTests {
         let validateOnCurrentPlatform: Bool
     }
 
-    @Test("All clean showcase VML documents (iOS/macOS, watchOS, tvOS) parse strictly with registered tags, zero unresolved modifiers, and zero FYRE-MOD-003 ordering violations")
+    @Test("All clean showcase VML documents (iOS/macOS, watchOS, tvOS) parse strictly with registered tags, zero unresolved modifiers, and zero FYRE-MOD-003 warnings")
     func allCleanShowcaseDocumentsParseWithZeroModifierIssues() async throws {
         let registry = FyreElementRegistry.standard()
         let parser = ModifierParser(registry: registry)
@@ -152,7 +152,7 @@ struct ShowcaseFixturesTests {
                                 "Document '\(doc.name)' <\(node.tagName)> has modifier issues for style \"\(style)\": \(parsed.issues)"
                             )
 
-                            // Exercise context-specific modifier application to catch FYRE-MOD-003 ordering violations.
+                            // Exercise context-specific modifier application to catch FYRE-MOD-003.
                             switch node.tagName {
                             case "Text":
                                 exercisedTextCount += 1
@@ -192,7 +192,7 @@ struct ShowcaseFixturesTests {
         #expect(exercisedShapeCount > 0)
         #expect(
             mod003Events.isEmpty,
-            "Clean showcase fixtures emitted FYRE-MOD-003 ordering/compatibility diagnostics: \(mod003Events.map(\.compactDescription))"
+            "Clean showcase fixtures emitted FYRE-MOD-003 diagnostics: \(mod003Events.map(\.compactDescription))"
         )
     }
 
@@ -724,7 +724,7 @@ struct ShowcaseFixturesTests {
         #expect(controller.selectedRoute == .typography)
         #expect(controller.displayedSession === activeSession)
         try await waitUntil {
-            (controller.sessionsByRoute[.typography]?.geometry.trackedNodeCount ?? 0) > 0
+            controller.sessionsByRoute[.typography]?.store.root?.children.first?.lastReportedIsRendered == true
         }
         #expect(controller.sessionsByRoute.count == 2)
         #expect(controller.displayedRoute == .typography)
@@ -1038,6 +1038,7 @@ struct ShowcaseFixturesTests {
             size: CGSize(width: 600, height: 780)
         )
         defer { window.close() }
+        session.receiveMeasurementRequest(.untilStopped)
         let nodesOnScreen = await waitUntilStill { window.hasAppeared ? session.geometry.trackedNodeCount : nil }
         #expect((nodesOnScreen ?? 0) > 0)
         await Task.yield()

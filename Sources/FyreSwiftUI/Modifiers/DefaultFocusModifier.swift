@@ -85,14 +85,14 @@ private struct DefaultFocusBody<Content: View>: View {
             content
                 .defaultFocus($focusedField, value, priority: priority)
                 .onAppear {
-                    let attrValue = activeNode.attributeValue(for: binding.attributeName)
+                    let attrValue = binding.text(on: activeNode)
                     if focusedField != attrValue {
                         suppressedEchoTarget = attrValue
                         hasSuppressedEcho = true
                         focusedField = attrValue
                     }
                 }
-                .onChange(of: activeNode.attributes[binding.attributeName]) { _, newValue in
+                .onChange(of: binding.text(on: activeNode)) { _, newValue in
                     if focusedField != newValue {
                         suppressedEchoTarget = newValue
                         hasSuppressedEcho = true
@@ -113,7 +113,7 @@ private struct DefaultFocusBody<Content: View>: View {
                         if activeSession.pendingFocusNodeID != activeNode.id {
                             activeSession.setFocus(activeNode.id)
                         }
-                        if activeNode.attributeValue(for: binding.attributeName) != value {
+                        if binding.text(on: activeNode) != value {
                             activeSession.dispatchCustomEvent(
                                 activeNode.id,
                                 name: "change",
@@ -125,14 +125,14 @@ private struct DefaultFocusBody<Content: View>: View {
                             activeSession.setFocus(nil)
                         }
                         if newValue == nil {
-                            if activeNode.attributeValue(for: binding.attributeName) == value {
+                            if binding.text(on: activeNode) == value {
                                 activeSession.dispatchCustomEvent(
                                     activeNode.id,
                                     name: "change",
                                     detailJSON: #"{"value":null}"#
                                 )
                             }
-                        } else if activeNode.attributeValue(for: binding.attributeName) != newValue {
+                        } else if binding.text(on: activeNode) != newValue {
                             activeSession.dispatchCustomEvent(
                                 activeNode.id,
                                 name: "change",

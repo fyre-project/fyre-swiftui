@@ -347,6 +347,53 @@ struct UserActionTests {
         await page.close()
     }
 
+    // MARK: Input from the keyboard and the scroll view
+
+    @Test("The page hears when an element scrolls into view and out of it, and not as from the user")
+    func scrollsIntoView() async throws {
+        let page = try await Page(element("ScrollView", style: "frame(height: 100)", children: [
+            element("VStack", id: 20, children: [
+                element("Rectangle", id: 22, style: "frame(height: 300)"),
+                element("Text", id: 24, style: "onScrollVisibilityChange(shown)", text: "Row"),
+            ]),
+        ]))
+        let scrollView = try #require(page.view(NSScrollView.self))
+        for (offset, visible) in [(CGFloat(220), true), (0, false)] {
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: offset))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+            let detail = #"{"visible":\#(visible)}"#
+            #expect(await waitUntil { page.details(of: "shown").last == detail }, "\(page.details(of: "shown"))")
+        }
+        let messages = await page.messages { !$0.isEmpty }
+        #expect(messages.allSatisfy { $0 == "shown 24" }, "\(messages)")
+        await page.close()
+    }
+
+    /// SwiftUI only reports modifier keys to an app that is in front, so this hands it the report.
+    @Test("A change of the modifier keys is from the user, the first report of them is not")
+    func reportsModifierKeys() {
+        let pressed = OnModifierKeysChangedModifier.report(old: .shift, new: [.option, .shift])
+        #expect(pressed.detail == ["old": ["shift"], "new": ["shift", "option"]])
+        #expect(pressed.isFromUser)
+        let first = OnModifierKeysChangedModifier.report(old: [], new: [])
+        #expect(first.detail == ["old": [], "new": []])
+        #expect(!first.isFromUser)
+    }
+
+    @Test("An arrow key sends the direction of a move command")
+    func moves() async throws {
+        let page = try await Page(element("Text", style: "focusable().onMoveCommand(perform: moved)", text: "Move"))
+        try await page.click()
+        await page.settle()
+        for key in [KeyEquivalent.upArrow, .downArrow, .leftArrow, .rightArrow] {
+            await page.press(key)
+        }
+        let expected = Array(repeating: "moved 10 user", count: 4)
+        #expect(await page.messages(until: expected) == expected)
+        #expect(page.details(of: "moved") == ["up", "down", "left", "right"].map { #"{"direction":"\#($0)"}"# })
+        await page.close()
+    }
+
     // MARK: - Elements
 
     private func element(
@@ -393,6 +440,7 @@ private final class Page {
     init(_ elements: FyreSubtreeNode..., rootStyle: String = "") async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let marker = FyreSubtreeNode(id: Self.markerID, kind: .element, tagName: "Text", children: [
             FyreSubtreeNode(id: Self.markerID + 1, kind: .text, textValue: "0")
         ])
@@ -507,6 +555,13 @@ private final class Page {
     }
 
     // MARK: What the engine hears
+
+    func details(of name: String) -> [String] {
+        host.recordedInputs.compactMap { input in
+            guard case .customEvent(_, name, let detail, _) = input.event else { return nil }
+            return detail
+        }
+    }
 
     /// Waits until everything that has happened so far shows.
     func settle() async {

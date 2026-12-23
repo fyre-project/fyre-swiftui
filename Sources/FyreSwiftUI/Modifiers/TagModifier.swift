@@ -16,9 +16,7 @@ extension TagModifier: RuntimeViewModifier {
         }
 
         let value0: AnyHashable
-        if let boolValue = Swift.Bool(syntax: tagArg.expression) {
-            value0 = AnyHashable(boolValue)
-        } else if let parsed = AnyHashable(syntax: tagArg.expression) {
+        if let parsed = AnyHashable(syntax: tagArg.expression) {
             if let doubleValue = parsed.base as? Swift.Double, !doubleValue.isFinite {
                 throw ModifierParseError.invalidArgumentValue(
                     modifier: "TagModifier",

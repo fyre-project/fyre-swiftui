@@ -66,6 +66,7 @@ private enum SimulatorTestSupport {
 
     /// Waits until `session` is on screen and has settled, so everything it reported is recorded.
     static func settle(_ session: FyreTabSession) async {
+        session.receiveMeasurementRequest(.untilStopped)
         let nodesOnScreen = await waitUntilStill {
             session.geometry.trackedNodeCount > 0 ? session.geometry.trackedNodeCount : nil
         }
@@ -362,6 +363,7 @@ struct FyreShowcaseSimulatorTests {
                 .environment(controller.engine)
                 .environment(controller.engine.modifierParser)
             try await SimulatorTestSupport.withMountedView(view, size: SimulatorTestSupport.defaultHostSize) {
+                opened.receiveMeasurementRequest(.untilStopped)
                 let hasRenderedBox = await waitUntil {
                     guard let root = opened.store.root else { return false }
                     var stack: [FyreNode] = [root]
@@ -403,6 +405,7 @@ struct FyreShowcaseSimulatorTests {
             )
 
             // Confirm live geometry reporting populated at least one rendered layout box
+            activeSession.receiveMeasurementRequest(.untilStopped)
             let hasRenderedBox = await waitUntil {
                 guard let root = activeSession.store.root else { return false }
                 var stack: [FyreNode] = [root]
@@ -784,6 +787,7 @@ struct FyreShowcaseSimulatorTests {
             session.store.root.flatMap { session.geometry.layoutBox(for: $0.id)?.width }
         }
         try await SimulatorTestSupport.withMountedView(shell, size: CGSize(width: 1200, height: 800)) {
+            session.receiveMeasurementRequest(.untilStopped)
             let settledWidth = await waitUntilStill { pageWidth() }
             let fullWidth = try #require(settledWidth)
             for isShown in [true, false, true] {

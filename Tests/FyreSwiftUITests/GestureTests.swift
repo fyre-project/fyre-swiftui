@@ -140,6 +140,7 @@ struct GestureTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
                 FyreSubtreeNode(id: 2, kind: .element, tagName: "Color", attributes: ["name": "blue", "style": style]),

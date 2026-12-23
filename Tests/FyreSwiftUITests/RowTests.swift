@@ -416,6 +416,7 @@ private final class ListPage {
         registry.registerView("Views") { Views(node: $0) }
         engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         self.session = session
         var nextID: FyreNodeID = 1
         host.emitOps(tabID: session.id, ops: [

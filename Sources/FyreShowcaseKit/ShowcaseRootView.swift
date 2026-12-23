@@ -1142,7 +1142,6 @@ private struct LiveStatusBar: View {
 
     var body: some View {
         let nodeCount = session?.store.nodeCount ?? 0
-        let trackedGeometryCount = session?.trackedGeometryCount ?? 0
         let navPathCount = session?.navigation.path.count ?? 0
         let hasActiveSheet = session?.navigation.activeSheet != nil
 
@@ -1166,11 +1165,6 @@ private struct LiveStatusBar: View {
 
             HStack(spacing: isCompact ? 8 : 12) {
                 statusReadout(label: "nodes", value: "\(nodeCount)")
-
-                if !isCompact {
-                    statusDivider
-                    statusReadout(label: "boxes", value: "\(trackedGeometryCount)")
-                }
 
                 if navPathCount > 0 || hasActiveSheet {
                     statusDivider

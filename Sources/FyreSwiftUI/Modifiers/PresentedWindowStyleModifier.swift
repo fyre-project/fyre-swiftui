@@ -1,13 +1,13 @@
 import SwiftUI
 /// Modifier for presentedWindowStyle(_:) - sets the window style for presented windows.
-/// Available on macOS 13+ and visionOS 1+.
-#if os(macOS) || os(visionOS)
-@available(macOS 13.0, visionOS 1.0, *)
+/// Available on macOS 13+.
+#if os(macOS)
+@available(macOS 13.0, *)
 public enum PresentedWindowStyleModifier: @unchecked Sendable {
     case presentedWindowStyle(AnyWindowStyle)
 }
 
-@available(macOS 13.0, visionOS 1.0, *)
+@available(macOS 13.0, *)
 extension PresentedWindowStyleModifier: RuntimeViewModifier {
     public static var baseName: String { "presentedWindowStyle" }
 

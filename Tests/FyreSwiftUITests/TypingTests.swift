@@ -429,6 +429,7 @@ private final class Page {
     init(_ control: TextControl, styles: [FyreNodeID: String] = [:], hasFocus: Bool = true) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         self.control = control
         self.styles = styles
         host.emitOps(tabID: session.id, ops: [Self.document(control, styles: styles)])

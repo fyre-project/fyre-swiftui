@@ -22,7 +22,7 @@ struct ScrollView: View {
     }
 
     private var showsIndicators: Bool {
-        node.attributeValue(for: "showsIndicators") != "false"
+        node.explicitBool(for: "showsIndicators") ?? true
     }
 
     private var scrollPosition: String? {

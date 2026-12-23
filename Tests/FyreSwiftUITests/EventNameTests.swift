@@ -44,6 +44,7 @@ struct EventNameTests {
         "onScrollTargetVisibilityChange(action: §)",
         "onSubmit(action: §)",
         "onTapGesture(perform: §)",
+        "onScrollVisibilityChange(§)",
         "refreshable(action: §)",
         "renameAction(action: §)",
         "task(action: §)",
@@ -70,6 +71,8 @@ struct EventNameTests {
         #"onCommand("copy:", perform: §)"#,
         "onDeleteCommand(perform: §)",
         "onExitCommand(perform: §)",
+        "onModifierKeysChanged(§)",
+        "onMoveCommand(perform: §)",
         "pasteDestination(action: §)"
     ]
 
@@ -145,7 +148,7 @@ struct EventNameTests {
             .appending(path: "Sources/FyreSwiftUI/Modifiers")
         // These only ever send `change`, to say what the user did to a control.
         let fixedNames = [
-            "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier",
+            "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier", "SearchSelectionModifier",
             "SearchableModifier", "TabViewCustomizationModifier"
         ]
         // `reorderable` only says what `reorderContainer` can move.
@@ -164,7 +167,7 @@ struct EventNameTests {
                 #expect(FyreEventName(syntax: .identifier(String(match.1))) != nil, "\(file.lastPathComponent): \(match.1)")
             }
             let type = file.deletingPathExtension().lastPathComponent
-            let sends = ["dispatchCustomEvent", "FyreDynamicListActions.", "FyreEventSender()"].contains(where: source.contains)
+            let sends = ["dispatchCustomEvent", "FyreDynamicListActions.", "FyreEventSender("].contains(where: source.contains)
             guard type.hasSuffix("Modifier"), sends, !(fixedNames + namelessNames).contains(type) else { continue }
             let name = type.dropLast("Modifier".count)
             let baseName = name.prefix(1).lowercased() + name.dropFirst()

@@ -275,9 +275,9 @@ struct VMLStyleConformanceTests {
             "secondaryPad": "20",
         ])
 
-        // Untyped smart conversion (integer, float, #hex)
+        // Without a type, a number is a number and everything else a text. A color needs its type.
         let smartParsed = parser.parse(
-            "padding(attr(pad)).opacity(attr(alpha)).foregroundStyle(attr(tint))",
+            "padding(attr(pad)).opacity(attr(alpha)).foregroundStyle(attr(tint type(color)))",
             resolvingAttributesOf: node
         )
         #expect(!smartParsed.hasIssues, "Unexpected issues: \(smartParsed.issues)")
@@ -331,6 +331,64 @@ struct VMLStyleConformanceTests {
                 && $0.message.contains("missingPad")
                 && $0.message.contains("<Text>")
         })
+    }
+
+    @Test("Without a type, attr() gives a number, true, false or a text", arguments: [
+        ("14", .integer(14)), ("1.50", .float(1.5, raw: "1.50")), ("-3", .prefix(op: "-", operand: .integer(3))),
+        ("true", .bool(true)), ("false", .bool(false)),
+        ("Orders", .string("Orders")), ("", .string("")), ("True", .string("True")), (" 14 ", .string(" 14 ")),
+        ("5.", .string("5.")), (".blue", .string(".blue")), ("#ff0000", .string("#ff0000")), ("bold()", .string("bold()")),
+    ] as [(String, ModifierExpr)])
+    func attrWithoutAType(value: String, expected: ModifierExpr) {
+        let node = makeNode(attributes: ["value": value])
+        #expect(ModifierParser.resolve(.attr(name: "value", typeHint: nil, fallback: nil), on: node) == expected)
+    }
+
+    @Test("A number, true or false is also a text, and 1 and 0 are also true and false")
+    func numbersAsTextsAndBooleans() throws {
+        func value<Value: SyntaxConvertible>(_ syntax: String) throws -> Value? {
+            Value(syntax: try #require(ModifierSyntaxParser.parseExpression(syntax)))
+        }
+        for text in ["2026", "1.50", "-3", "+2", "0.5", "true", "false"] {
+            #expect(try value(text) == text)
+        }
+        for syntax in ["bold", ".bold", "nil", "#ff0000", "45deg", "[1]", "-x"] {
+            #expect(try value(syntax) == String?.none, "\(syntax)")
+        }
+        for (syntax, expected) in [("1", true), ("0", false), ("true", true), ("false", false)] {
+            #expect(try value(syntax) == expected)
+        }
+        for syntax in ["2", "-1", "1.0", "\"true\"", "\"\""] {
+            #expect(try value(syntax) == Bool?.none, "\(syntax)")
+        }
+        // Where every kind of value fits, a number stays a number.
+        #expect(try value("1") == AnyHashable(1))
+        #expect(try value("1.50") == AnyHashable(1.5))
+        #expect(try value("true") == AnyHashable(true))
+        #expect(try value("'1'") == AnyHashable("1"))
+    }
+
+    @Test("A modifier that reads an attribute by itself follows the type and the fallback")
+    func referencesWithTypeAndFallback() throws {
+        func reference<Value>(_ syntax: String) throws -> NodeAttributeReference<Value> {
+            let expression = try #require(ModifierSyntaxParser.parseExpression(syntax))
+            return try #require(NodeAttributeReference(syntax: expression))
+        }
+        let cases: [(value: String?, syntax: String, expected: Bool)] = [
+            (nil, "attr(show)", false), (nil, "attr(show, true)", true), (nil, "attr(show, attr(other))", true),
+            ("0", "attr(show, true)", false), ("1", "attr(show)", true),
+            ("maybe", "attr(show)", false), ("maybe", "attr(show, true)", true),
+            ("", "attr(show)", false), ("", "attr(show type(boolean))", true), ("show", "attr(show type(boolean))", true),
+        ]
+        for (value, syntax, expected) in cases {
+            var attributes = ["other": "true"]
+            attributes["show"] = value
+            #expect(try reference(syntax).value(on: makeNode(attributes: attributes)) == expected, "\(syntax) \(value ?? "-")")
+        }
+        let node = makeNode(attributes: ["query": "tea"])
+        #expect(try (reference("attr(query, 'milk')") as NodeAttributeReference<String>).text(on: node) == "tea")
+        #expect(try (reference("attr(missing, 'milk')") as NodeAttributeReference<String>).text(on: node) == "milk")
+        #expect(try (reference("attr(missing)") as NodeAttributeReference<String>).text(on: node) == nil)
     }
 
     @Test("attr() establishes @Observable tracking on node.attributes and updates reactively when mutated")

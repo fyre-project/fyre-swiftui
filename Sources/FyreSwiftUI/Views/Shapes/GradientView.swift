@@ -118,7 +118,7 @@ struct MeshGradientView: View {
                 locations: locations,
                 colors: .colors(colors),
                 background: node.syntaxValue(for: "background", expected: "a color such as .red", session: activeSession) ?? .clear,
-                smoothsColors: node.attributeValue(for: "smoothsColors") != "false",
+                smoothsColors: node.explicitBool(for: "smoothsColors", session: activeSession) ?? true,
                 colorSpace: node.syntaxValue(
                     for: "colorSpace",
                     expected: ".device or .perceptual",

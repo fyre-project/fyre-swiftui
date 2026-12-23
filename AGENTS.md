@@ -73,6 +73,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **Give every suite that tests `FyreSwiftUI` the `.oneAtATime` trait.** These tests share the main actor, the screen, the keyboard focus and `FyreDiagnostics`. The trait lets them run one by one, each with fresh diagnostics. Side by side they would be no faster, and they would disturb each other.
 - **Wait for a condition, never for time to pass:** `#expect(await waitUntil { session.store.root != nil })`. Use `waitUntilStill` before clicking on something that may still be moving.
 - **Never block a thread to wait for a task**, for example with a semaphore. All tasks together get as many threads as the computer has processors, so on a small one the whole run can hang. Where a callback leaves no other way, use `onOwnThread` in `Tests/FyreBridgeTests`.
+- **To find out where an element is, ask first**, as the engine does: `host.emitMeasurement(tabID: session.id, mode: .untilStopped)`. While nobody asks, `session.geometry` only knows the viewport and the scroll positions.
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
 - **Show a view in a `HostedWindow`.** To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
@@ -151,9 +152,9 @@ struct Toggle: View {
             return value
         }
         if node.attributeValue(for: "isOn") != nil {
-            return node.boolAttribute("isOn")
+            return node.explicitBool(for: "isOn") ?? false
         }
-        return node.boolAttribute("checked")
+        return node.presenceBool(for: "checked")
     }
 
     private var isOn: Binding<Bool> {
@@ -174,6 +175,8 @@ struct Toggle: View {
     }
 }
 ```
+
+Read true and false with `presenceBool(for:)` where being there is enough (`disabled`, `checked`), and with `explicitBool(for:)` where the page has to say it (`isOn`, `showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 
@@ -233,11 +236,11 @@ SwiftUI builds a view again when the modifiers around it are of other types than
 
 ### Context-Specific Modifiers
 
-Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `AsyncImage`, and the 7 `Shape` primitives `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Ellipse`, `UnevenRoundedRectangle`, `ContainerRelativeShape`) handle their own `style` chain so context-specific modifiers run before generic `ViewModifier`s:
+Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `AsyncImage`, and the 7 `Shape` primitives `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Ellipse`, `UnevenRoundedRectangle`, `ContainerRelativeShape`) handle their own `style`: the modifiers of their type run first, wherever they are written, and then all others. Each group keeps its order (VSS 11):
 
 ```xml
-<!-- Text modifiers first, then generic View modifiers -->
-<Text style="font(.title).bold().padding(10).background(.blue)">
+<!-- The same as font(.title).bold().padding(10).background(.blue) -->
+<Text style="font(.title).padding(10).bold().background(.blue)">
     Hello World
 </Text>
 
@@ -289,7 +292,7 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 
 `FyreSwiftUI` degrades gracefully on malformed VML rather than crashing the host app, emitting structured diagnostics (`FyreDiagnostics.emit(...)`) with stable error codes:
 - `FYRE-TAG-001` / `FYRE-TAG-002`: Unregistered tag / casing mismatch suggestion.
-- `FYRE-MOD-001`..`004`: Unknown modifier, invalid argument, context ordering violation, or syntax/budget error.
+- `FYRE-MOD-001`..`004`: Unknown modifier, invalid argument, modifier of another type of element, or syntax/budget error.
 - `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds), or an address that is not allowed.
 - `FYRE-VIEW-001`: Throwing view builder isolated with children fallback.
 - `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization / input from a stale node, or from an offline, loading or error screen.

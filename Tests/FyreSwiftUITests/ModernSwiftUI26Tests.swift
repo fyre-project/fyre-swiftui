@@ -114,6 +114,15 @@ struct ModernSwiftUI26Tests {
 
     }
 
+    #if !os(visionOS)
+    @Test("Before OS 26 there is no glass button style, so the button keeps its style", arguments: ["glass", "glassProminent"])
+    func glassButtonStyleNeedsLiquidGlass(name: String) {
+        #expect(AnyPrimitiveButtonStyle(syntax: .member(name: name), hasGlass: false) == nil)
+        #expect(AnyPrimitiveButtonStyle(syntax: .member(name: name), hasGlass: true) != nil)
+        #expect(AnyPrimitiveButtonStyle(syntax: .member(name: "bordered"), hasGlass: false) != nil)
+    }
+    #endif
+
     @Test("GlassEffectModifier rejects unknown variants, unrelated base types, and invalid shapes")
     func glassEffectModifierRejectsInvalidSyntax() {
         #expect(parseSingleViewModifier("glassEffect(.bogus)") == nil)
@@ -154,7 +163,7 @@ struct ModernSwiftUI26Tests {
         // Missing id or missing/invalid in: must fail.
         #expect(parseSingleViewModifier("glassEffectID(in: glassNS)") == nil)
         #expect(parseSingleViewModifier(#"glassEffectID("hero")"#) == nil)
-        #expect(parseSingleViewModifier(#"glassEffectID("hero", in: 123)"#) == nil)
+        #expect(parseSingleViewModifier(#"glassEffectID("hero", in: .glassNS)"#) == nil)
     }
 
     @Test("GlassEffectUnionModifier parses id and namespace variants and rejects invalid arguments")
@@ -185,7 +194,7 @@ struct ModernSwiftUI26Tests {
 
         // Missing or invalid namespace must fail.
         #expect(parseSingleViewModifier(#"glassEffectUnion(id: "controls")"#) == nil)
-        #expect(parseSingleViewModifier(#"glassEffectUnion(id: "controls", namespace: 99)"#) == nil)
+        #expect(parseSingleViewModifier(#"glassEffectUnion(id: "controls", namespace: .glassNS)"#) == nil)
         #expect(parseSingleViewModifier(#"glassEffectUnion("controls", namespace: glassNS)"#) == nil)
     }
 

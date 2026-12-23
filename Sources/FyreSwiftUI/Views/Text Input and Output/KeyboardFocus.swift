@@ -44,6 +44,12 @@ enum KeyboardFocus {
     #endif
 
     #if os(macOS)
+    /// Selects part of the search field that has the focus and shows `text`. SwiftUI on macOS keeps a new
+    /// `searchSelection` to itself until something else updates the field.
+    static func selectInSearchField(_ range: NSRange, of text: String) {
+        editors.first { $0.delegate is NSSearchField && $0.string == text }?.setSelectedRange(range)
+    }
+
     /// The text that has the focus in each window.
     private static var editors: [NSTextView] {
         NSApplication.shared.windows.compactMap { $0.firstResponder as? NSTextView }
