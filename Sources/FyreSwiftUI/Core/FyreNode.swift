@@ -335,6 +335,31 @@ public final class FyreNode: Identifiable {
     }
 
     @ObservationIgnored
+    private var lastInsertionIndex = 0
+
+    /// Puts `child` after the one with this ID, or before all others.
+    func insertChild(_ child: FyreNode, after previousID: FyreNodeID?) {
+        let index = previousID.flatMap(indexOfChild).map { $0 + 1 } ?? 0
+        children.insert(child, at: index)
+        lastInsertionIndex = index
+    }
+
+    /// Starts at the end and next to the last new child, because new rows of a long list mostly go there.
+    private func indexOfChild(_ id: FyreNodeID) -> Int? {
+        let end = rawChildren.count
+        if rawChildren.last?.id == id { return end - 1 }
+        var before = min(lastInsertionIndex, end - 1)
+        var after = before + 1
+        while before >= 0 || after < end {
+            if before >= 0, rawChildren[before].id == id { return before }
+            if after < end, rawChildren[after].id == id { return after }
+            before -= 1
+            after += 1
+        }
+        return nil
+    }
+
+    @ObservationIgnored
     nonisolated(unsafe) public weak var parent: FyreNode?
 
     /// Token identifying the most recent live `NodeGeometryTrackingModifier` instance
