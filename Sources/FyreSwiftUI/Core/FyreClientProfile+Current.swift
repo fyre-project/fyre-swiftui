@@ -292,3 +292,50 @@ struct FyreKeyboardReader: UIViewRepresentable {
     func updateUIView(_ view: ReaderView, context: Context) {}
 }
 #endif
+
+#if os(macOS)
+/// An invisible view behind a whole page that tells its tab which window shows it.
+struct FyreWindowReader: NSViewRepresentable {
+    let session: FyreTabSession
+
+    final class ReaderView: NSView {
+        weak var session: FyreTabSession?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { session?.window = window }
+        }
+    }
+
+    func makeNSView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.session = session
+        return view
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) {}
+}
+#elseif os(iOS) || os(visionOS)
+/// An invisible view behind a whole page that tells its tab which window shows it.
+struct FyreWindowReader: UIViewRepresentable {
+    let session: FyreTabSession
+
+    final class ReaderView: UIView {
+        weak var session: FyreTabSession?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let window { session?.window = window }
+        }
+    }
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.session = session
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) {}
+}
+#endif

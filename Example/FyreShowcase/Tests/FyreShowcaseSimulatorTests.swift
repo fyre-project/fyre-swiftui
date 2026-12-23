@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import SwiftUI
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 @testable import FyreBridge
@@ -882,6 +883,66 @@ struct GeometryChange3DTests {
         let isLastSent = await waitUntil { widths.last == 80 }
         #expect(isLastSent, "\(widths)")
         #expect(widths.count <= Int(start.duration(to: .now) / .milliseconds(33)) + 2, "\(widths)")
+        await engine.shutdown()
+    }
+}
+
+/// Has one model, and remembers who has asked for what.
+private final class ModelServer: FyreImageResourceFetcher {
+    private let requested = Mutex<[String]>([])
+
+    var requests: [String] { requested.withLock(\.self) }
+
+    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        requested.withLock { $0.append("\(page?.path() ?? "") \(url.path())") }
+        // A box in the USDZ format.
+        let box = """
+        UEsDBBQAAAAAAAAAIQDldAFcdgAAAHYAAAAIABoAYm94LnVzZGGGGRYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACN1c2RhIDEuMAooCiAgICBkZWZh
+        dWx0UHJpbSA9ICJCb3giCiAgICBtZXRlcnNQZXJVbml0ID0gMQogICAgdXBBeGlzID0gIlkiCikKZGVmIEN1YmUgIkJveCIKewogICAgZG91Ymxl
+        IHNpemUgPSAwLjEKfQpQSwECFAAUAAAAAAAAACEA5XQBXHYAAAB2AAAACAAAAAAAAAAAAAAAAAAAAAAAYm94LnVzZGFQSwUGAAAAAAEAAQA2AAAA
+        tgAAAAAA
+        """
+        guard url.lastPathComponent == "box.usdz", let data = Data(base64Encoded: box, options: .ignoreUnknownCharacters) else {
+            throw FyreImageLoadError.invalidHTTPStatus(404)
+        }
+        return FyreImageFetchResponse(data: data)
+    }
+}
+
+@MainActor
+@Suite("Models", .oneAtATime)
+struct Model3DTests {
+    @Test("<Model3D> loads through the fetcher of the app, and shows each phase", arguments: ["box.usdz", "missing.usdz"])
+    func phases(name: String) async throws {
+        var phases: [String] = []
+        let registry = FyreElementRegistry.standard()
+        for phase in ["Loading", "Failed"] {
+            registry.registerView(phase) { _ in
+                SwiftUI.Text(phase).onAppear { phases.append(phase) }.onDisappear { phases.append("No longer \(phase)") }
+            }
+        }
+        let server = ModelServer()
+        let host = ProgrammaticMockHost()
+        host.imageResourceFetcher = server
+        let engine = FyreEngine(host: host, registry: registry)
+        let page = try #require(URL(string: "https://app.example/shop"))
+        let session = try await engine.openTab(url: page)
+        host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .committed, url: page))
+        func element(_ id: FyreNodeID, _ name: String, _ attributes: [String: String]) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes, children: id > 2 ? [] : [
+                element(3, "Loading", ["template": "phase.empty"]), element(4, "Failed", ["template": "phase.failure"]),
+            ])
+        }
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [element(2, "Model3D", ["url": name])])),
+        ])
+
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
+        defer { window.close() }
+        let isDone = await waitUntil { phases.contains(name == "box.usdz" ? "No longer Loading" : "Failed") }
+        #expect(isDone, "\(phases)")
+        #expect(phases.contains("Failed") == (name != "box.usdz"))
+        #expect(server.requests == ["/shop /\(name)"])
         await engine.shutdown()
     }
 }

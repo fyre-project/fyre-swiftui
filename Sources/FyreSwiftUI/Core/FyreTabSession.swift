@@ -3,6 +3,11 @@ import Observation
 import os
 import Synchronization
 import FyreBridge
+#if os(macOS)
+import AppKit
+#elseif os(iOS) || os(visionOS)
+import UIKit
+#endif
 
 /// A non-blocking diagnostic message surfaced for debugging in development builds.
 public struct FyreDebugDiagnostic: Identifiable, Sendable, Equatable {
@@ -154,6 +159,16 @@ public final class FyreTabSession: Identifiable {
     /// (and synced with server `.setFocus` commits) so blur handlers firing during
     /// focus transfer can tell whether another field already claimed focus.
     public private(set) var pendingFocusNodeID: FyreNodeID?
+
+    #if os(macOS)
+    /// The window that shows the page.
+    @ObservationIgnored
+    weak var window: NSWindow?
+    #elseif os(iOS) || os(visionOS)
+    /// The window that shows the page.
+    @ObservationIgnored
+    weak var window: UIWindow?
+    #endif
 
     /// What the Return key has reached, until it is sent.
     @ObservationIgnored
@@ -353,7 +368,7 @@ public final class FyreTabSession: Identifiable {
         }
 
         self.store.isComposing = { [weak self] nodeID in
-            self?.pendingFocusNodeID == nodeID && KeyboardFocus.isComposing
+            self?.pendingFocusNodeID == nodeID && KeyboardFocus.isComposing(in: self)
         }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
