@@ -44,6 +44,7 @@ struct EventNameTests {
         "onScrollTargetVisibilityChange(action: §)",
         "onSubmit(action: §)",
         "onTapGesture(perform: §)",
+        "onScrollVisibilityChange(§)",
         "refreshable(action: §)",
         "renameAction(action: §)",
         "task(action: §)",
@@ -70,6 +71,8 @@ struct EventNameTests {
         #"onCommand("copy:", perform: §)"#,
         "onDeleteCommand(perform: §)",
         "onExitCommand(perform: §)",
+        "onModifierKeysChanged(§)",
+        "onMoveCommand(perform: §)",
         "pasteDestination(action: §)"
     ]
 
@@ -145,7 +148,7 @@ struct EventNameTests {
             .appending(path: "Sources/FyreSwiftUI/Modifiers")
         // These only ever send `change`, to say what the user did to a control.
         let fixedNames = [
-            "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier",
+            "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier", "SearchSelectionModifier",
             "SearchableModifier", "TabViewCustomizationModifier"
         ]
         // `reorderable` only says what `reorderContainer` can move.
