@@ -56,6 +56,53 @@ struct LayoutTests {
         }
     }
 
+    /// Six stacks inside each other, and each one starts between two pixels.
+    @Test("An element deep inside a page is where SwiftUI puts it", arguments: ["", "offset(x: 0.3, y: 0.3)"])
+    func nestedPositions(style: String) async throws {
+        let offset = style.isEmpty ? 0 : 0.3
+        let levels = (2...6).map { level in
+            "<VStack alignment='leading' spacing='3.3' style='padding(1.3); \(style)'><Text>\(level)</Text>"
+        }.joined()
+        try await expectMatch("""
+        <VStack alignment="leading" spacing="3.3" style="font(.caption)">
+            <Text>1</Text>\(levels)<Text>Deep inside</Text>\(String(repeating: "</VStack>", count: 5))
+        </VStack>
+        """) {
+            func level(_ number: Int) -> AnyView {
+                guard number < 7 else { return AnyView(Text("Deep inside")) }
+                let stack = VStack(alignment: .leading, spacing: 3.3) {
+                    Text("\(number)")
+                    level(number + 1)
+                }
+                return number == 1 ? AnyView(stack.font(.caption)) : AnyView(stack.padding(1.3).offset(x: offset, y: offset))
+            }
+            return level(1)
+        }
+    }
+
+    @Test("A scaled and a rotated text", arguments: [(1.5, 0.0), (1, 30), (1.5, 30)])
+    func scaledAndRotated(scale: CGFloat, degrees: Double) async throws {
+        let style = "scaleEffect(\(scale), anchor: .leading).rotationEffect(.degrees(\(degrees)), anchor: .topTrailing)"
+        try await expectMatch("""
+        <VStack>
+            <Text>Above</Text>
+            <Text style="\(style)">Turned</Text>
+            <VStack style="background(.yellow).\(style).padding(30).border(.red)"><Text>In a box</Text></VStack>
+        </VStack>
+        """) {
+            VStack {
+                Text("Above")
+                Text("Turned").scaleEffect(scale, anchor: .leading).rotationEffect(.degrees(degrees), anchor: .topTrailing)
+                VStack { Text("In a box") }
+                    .background(.yellow)
+                    .scaleEffect(scale, anchor: .leading)
+                    .rotationEffect(.degrees(degrees), anchor: .topTrailing)
+                    .padding(30)
+                    .border(.red)
+            }
+        }
+    }
+
     @Test func alignmentAndSpacing() async throws {
         try await expectMatch("""
         <VStack alignment="trailing" spacing="20">

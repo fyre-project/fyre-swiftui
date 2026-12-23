@@ -795,6 +795,7 @@ public final class FyreElementRegistry {
             elements: elementDefinitions,
             modifiers: registeredModifierNames.sorted(),
             attributeReferences: attributeReferences.sorted(),
+            preparedModifiers: StyleEffect.modifierNames,
             nativeFunctions: nativeFunctions.keys.sorted(),
             capabilityIDs: capabilities.keys.sorted()
         )

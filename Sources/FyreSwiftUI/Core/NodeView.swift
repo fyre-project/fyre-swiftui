@@ -314,7 +314,10 @@ public struct NodeView: View {
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
-            let style = modifierCollection.keeping(node.stateToKeep)
+            // An element that applies its style itself has the effects there, too.
+            let style = registry.isContextSpecificModifierView(node.tagName)
+                ? modifierCollection.keeping(node.stateToKeep)
+                : modifierCollection.on(node)
             let groupZIndex = childGroupZIndex(registry: registry, modifiers: modifierCollection)
             // Here and not in a modifier of its own, `if` takes nothing from the stack.
             if FyreControlAttributes.areOnControl(node) {

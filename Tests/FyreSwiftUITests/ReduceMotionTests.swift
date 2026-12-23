@@ -109,6 +109,28 @@ struct ReduceMotionTests {
         }
     }
 
+    /// The rule comes before what the element says itself. So nothing tells the view beforehand where the scale will be.
+    @Test("An element grows and turns under the pointer", arguments: [
+        #"<VStack id="it" style="\#(moving)"><Text>A</Text></VStack>"#,
+        #"<VStack id="it" style="padding(8).background(.yellow).\#(moving).padding(4)"><Text>A</Text></VStack>"#,
+        #"<VStack id="it" style="\#(moving)"><TextField value="A" style="frame(width: 40)" /></VStack>"#,
+        #"<Text id="it" style="bold().padding(8).background(.yellow).\#(moving)">A</Text>"#,
+        #"<Image id="it" systemName="star.fill" style="resizable().\#(box).\#(moving)" />"#,
+        #"<Rectangle id="it" style="\#(box).\#(moving)" />"#,
+        #"<Circle id="it" style="\#(moving).\#(box)" />"#,
+    ], ["scaleEffect(0.5)", "rotationEffect(.degrees(20), anchor: .leading)"])
+    func effectUnderPointer(element: String, effect: String) async throws {
+        let page = """
+        <vml>
+            <head><style type="text/swiftui+vss">#it:hover { \(effect); }</style></head>
+            <body>\(element)</body>
+        </vml>
+        """
+        try await expectNoMotion(page) { [.setInteractionStates(nodeID: $0.id, states: .hover)] }
+    }
+
+    private nonisolated static let moving = "animation(.linear(duration: 1))"
+
     @Test("A symbol is replaced at once")
     func contentTransition() async throws {
         let heart = #"<Image id="it" systemName="heart" style="\#(Self.bell).contentTransition(.symbolEffect)" />"#
