@@ -178,11 +178,13 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
                 isFrozenSnapshot: frozen
             )
             let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
-            content.navigationDestination(isPresented: binding) {
-                destination
-                    .environment(\.fyreContext, boundContext)
-                    .environment(activeNode)
-                    .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+            FyreStylePresentation(isPresented: binding) { binding in
+                content.navigationDestination(isPresented: binding) {
+                    destination
+                        .environment(\.fyreContext, boundContext)
+                        .environment(activeNode)
+                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                }
             }
         } else {
             content
