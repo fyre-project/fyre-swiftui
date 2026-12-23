@@ -141,6 +141,13 @@ extension FyreShownPage {
 
     func innerStack(_ id: FyreNodeID) -> FyreNode? { navigationStacks.first { $0.viewID == id } }
 
+    func takeSelectedTabs(from previous: FyreShownPage) {
+        guard root !== previous.root else { return }
+        for tabView in containers where tabView.tagName == "TabView" {
+            previous.containers.first { $0.viewID == tabView.viewID }.map(tabView.takeSelectedTab)
+        }
+    }
+
     /// The stack that the user is in: the one with the element that was used last, or else the one in the selected tab, or
     /// else the first one.
     func stackInUse(lastUsed node: FyreNode?, in stacks: [FyreNode]) -> FyreNode? {
