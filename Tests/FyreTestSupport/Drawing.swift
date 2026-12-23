@@ -66,8 +66,9 @@ public struct Drawing: Equatable, Sendable {
                         excess(of: pixel, in: pixels, over: otherPixels),
                         excess(of: pixel, in: otherPixels, over: pixels)
                     )
-                    // Nobody sees less than this. On tvOS a test draws the shadow of a picker slightly too light.
-                    return difference > 6 ? sum + difference : sum
+                    // Nobody sees less than this. A test draws the shadow of a picker on tvOS slightly too light, and
+                    // the edge of a glass tab bar on iOS.
+                    return difference > 8 ? sum + difference : sum
                 }
             }
         }

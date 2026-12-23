@@ -203,6 +203,25 @@ struct AccessibilityElementsTests {
         await page.close()
     }
 
+    @Test("A stepper has its value, and says which of its buttons work")
+    func stepper() async throws {
+        let page = try await Page("""
+        <VStack>
+            <Stepper value="3" in="0...20"><Text>Size</Text></Stepper>
+            <Stepper value="20" lowerBound="0" upperBound="20"><Text>Most</Text></Stepper>
+            <Stepper value="-1"><Text>Free</Text></Stepper>
+            <Stepper value="0.5" step="0.25"><Text>Ratio</Text></Stepper>
+        </VStack>
+        """)
+        await page.expect(SwiftUI.VStack {
+            SwiftUI.Stepper("Size", value: .constant(3), in: 0...20)
+            SwiftUI.Stepper("Most", value: .constant(20), in: 0...20)
+            SwiftUI.Stepper("Free", value: .constant(-1))
+            SwiftUI.Stepper("Ratio", value: .constant(0.5), step: 0.25)
+        })
+        await page.close()
+    }
+
     @Test("aria-expanded is said in the language of the user", arguments: [
         ("en", "true", "Expanded"), ("fr", "false", "Réduit"), ("pt-BR", "false", "Recolhido"), ("de", "true", "Ausgeklappt"),
     ])

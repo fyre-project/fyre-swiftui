@@ -159,7 +159,7 @@ extension ShowcaseFixtures {
             <VStack alignment="leading" spacing="12" style="padding(20).frame(maxWidth: .infinity, alignment: .leading).background(.background, in: .rect(cornerRadius: 16, style: .continuous)).shadow(color: Color(white: 0, opacity: 0.08), radius: 14, x: 0, y: 4)">
                 <Text style="font(.headline)">External Links &amp; Sharing</Text>
                 <HStack spacing="12">
-                    <Link destination="https://developer.apple.com/xcode/swiftui/" external="true" style="buttonStyle(.bordered)">
+                    <Link destination="https://developer.apple.com/xcode/swiftui/" style="buttonStyle(.bordered)">
                         <Label systemImage="safari">
                             <Text>SwiftUI Docs</Text>
                         </Label>

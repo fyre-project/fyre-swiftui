@@ -104,7 +104,7 @@ struct DemoView: View {
     }
 
     var body: some View {
-        FyreView(url: URL(string: "fyre://local/hello")!, engine: engine)
+        FyreView(url: URL(string: "https://app.example/hello")!, engine: engine)
     }
 }
 ```
@@ -198,6 +198,19 @@ VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style
 ```
 
 A style names its own events. Modifiers skip the names that the client and the engine use themselves, such as `click` or `submit`, so that a style cannot press a button. A modifier of your app reads a name with `FyreEventName` to keep the same rule.
+
+### Links and the App's Own Sites
+
+An app shows only its own sites: the one of the first address that it opens, and those that you add. Every other website opens in the browser of the system, where the user sees its address. Only the own sites can call the app, and deep links, Handoff and restored windows open nothing else.
+
+```swift
+let engine = FyreEngine(host: host)
+engine.additionalSites = ["https://shop.example"]
+```
+
+If a restored window can open first, name all your sites. A site needs `https`. `http` works only for a server on the same computer, such as `http://localhost:4000`, which includes the simulators but not a real iPhone.
+
+`<NavigationLink>` stays in the app if it leads to one of these sites. `<Link>` always opens the browser, or the app for a `mailto:` or `tel:` address. Both use SwiftUI's `openURL`, so an app that shows websites itself sets that around its `FyreView`. A script, a redirect or `window.open` can open the browser only right after a tap. An Apple TV and an Apple Watch have no browser and show the address instead.
 
 ### Calls From a Page to the App
 

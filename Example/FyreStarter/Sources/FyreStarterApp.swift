@@ -56,7 +56,7 @@ private final class StarterController {
     var session: FyreTabSession?
     var isOfflineSimulated: Bool = false
 
-    private let originKey = FyreLifecycleTemplateStore.originKey(for: StarterRoutes.homeURL) ?? "fyre://starter"
+    private let originKey = FyreLifecycleTemplateStore.originKey(for: StarterRoutes.homeURL) ?? "https://starter.fyre.local"
 
     init() {
         let host = LocalVMLMockHost()

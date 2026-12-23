@@ -51,17 +51,6 @@ struct AsyncImage: View {
         activeSession?.engine.imageLoader ?? Self.detachedImageLoader
     }
 
-    private static func resolveSingleURL(_ trimmed: String, baseURL: URL?) -> URL? {
-        guard URL(string: trimmed, encodingInvalidCharacters: false) != nil else {
-            return nil
-        }
-        return FyreNode.sanitizedURL(
-            from: trimmed,
-            relativeTo: baseURL,
-            allowedSchemes: FyreNode.remoteImageAllowedURLSchemes
-        )
-    }
-
     @MainActor
     static func resolveURL(for node: FyreNode, baseURL: URL?) -> ResolvedURL {
         var firstInvalid: String?
@@ -69,7 +58,7 @@ struct AsyncImage: View {
         if let rawURL = node.attributeValue(for: "url") {
             let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
-                if let resolved = resolveSingleURL(trimmed, baseURL: baseURL) {
+                if let resolved = FyreNode.sanitizedURL(from: trimmed, relativeTo: baseURL, context: .image) {
                     return .valid(resolved)
                 }
                 firstInvalid = trimmed
@@ -79,7 +68,7 @@ struct AsyncImage: View {
         if let rawSrc = node.attributeValue(for: "src") {
             let trimmed = rawSrc.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
-                if let resolved = resolveSingleURL(trimmed, baseURL: baseURL) {
+                if let resolved = FyreNode.sanitizedURL(from: trimmed, relativeTo: baseURL, context: .image) {
                     return .valid(resolved)
                 }
                 if firstInvalid == nil {
@@ -204,7 +193,7 @@ struct AsyncImage: View {
             category: .attribute,
             code: "FYRE-ATTR-001",
             message: "Cannot show image URL \"\(address.prefix(200))\" on <AsyncImage> — rendering failure fallback. \(reason)",
-            hint: "Provide a valid http or https URL, or an image as data:image/png;base64,..., in 'url' or 'src'.",
+            hint: FyreNode.FyreURLContext.image.rule,
             node: node,
             session: activeSession,
             dedupeKey: "asyncimage-url:\(node.id):\(address.hashValue)",

@@ -134,7 +134,7 @@ struct PageMessageTests {
         registry.registerFunction("slow") { _ in await slow.run(); return 1 }
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: registry)
-        let session = try await engine.openTab()
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack"))])
         #expect(await waitUntil { session.store.root != nil })
         func call(id: UInt64, _ name: String, in session: FyreTabSession) {

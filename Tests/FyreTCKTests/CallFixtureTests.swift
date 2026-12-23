@@ -14,9 +14,6 @@ extension FyreTCKTests {
     /// Calls that the client does not answer correctly yet.
     private static func knownProblem(with testCase: Fixture) throws -> Comment? {
         let call = try testCase.object("call")
-        if !["https://app.example", "https://shop.example:8443"].contains(try call.string("origin")) {
-            return "Every site counts as the app's own (#22)"
-        }
         let isRefused = try testCase.object("expected").optional("diagnostic") == "FYRE-CALL-001"
         if !isRefused, ["fyre.files", "fyre.filePicker"].contains(try call.string("target")) {
             return try call.string("method") == "list" ? nil : "A page cannot work with files (#73)"
@@ -48,7 +45,8 @@ extension FyreTCKTests {
         let nativeCode = NativeCode(try testCase.optional("native_code", as: [String: Any].self).map(Fixture.init))
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: nativeCode.makeRegistry())
-        let session = try await engine.openTab()
+        engine.additionalSites = ["https://shop.example:8443"]
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         let element = FyreSubtreeNode(id: 12, kind: .element, tagName: "PlayerView")
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: [element])),
