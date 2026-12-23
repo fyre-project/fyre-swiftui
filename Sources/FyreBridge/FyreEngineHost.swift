@@ -233,6 +233,8 @@ public struct FyreDevToolsInfo: Sendable, Equatable {
 /// Receives asynchronous render, navigation, dialog, console, and font-face events from a ``FyreEngineHost``.
 public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidEmitCommit(_ commit: RenderCommit)
+    /// The next commit of this tab could not be read. The tab needs a full copy of its page.
+    func hostDidFailToReadCommit(tabID: FyreTabID)
     func hostDidEmitNavigation(_ event: FyreNavigationEvent)
     func hostDidRequestDialog(_ request: FyreDialogRequest)
     /// `tabID` is `0` if no page has caused the message.
@@ -250,6 +252,8 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
 }
 
 public extension FyreHostDelegate {
+    func hostDidFailToReadCommit(tabID: FyreTabID) {}
+
     func hostDidDeclareFontFace(_ payload: FyreFontFacePayload) {}
 
     func hostDidRequestOpenURL(_ request: FyreOpenURLRequest) {}

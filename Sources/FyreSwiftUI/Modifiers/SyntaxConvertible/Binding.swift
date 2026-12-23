@@ -105,25 +105,59 @@ private enum UnidirectionalEventJSON {
 public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConvertible {
     /// Exact camelCase attribute name (e.g. `"showAlert"`).
     public let attributeName: String
+    private let type: ModifierAttrType?
+    private let fallback: ModifierExpr?
 
     public init(attributeName: String) {
         self.attributeName = attributeName
+        self.type = nil
+        self.fallback = nil
     }
 
     public init?(syntax: ModifierExpr) {
         switch syntax {
-        case .attr(let attrName, _, _):
+        case .attr(let attrName, let type, let fallback):
             guard !attrName.isEmpty else { return nil }
             self.attributeName = attrName
+            self.type = type
+            self.fallback = fallback
         default:
             // Strictly unidirectional: `$identifier` two-way bindings are forbidden.
             return nil
         }
     }
 
+    // MARK: - Reading
+
+    /// Whether the attribute is true. Without a known value, the fallback counts.
+    @MainActor
+    func value(on node: FyreNode) -> Bool where Value == Bool {
+        node.bool(for: attributeName, isPresence: type == .boolean) ?? fallback(on: node) ?? false
+    }
+
+    /// The text of the attribute, or else the fallback.
+    @MainActor
+    func text(on node: FyreNode) -> String? {
+        node.attributeValue(for: attributeName) ?? fallback(on: node)
+    }
+
+    /// The number in the attribute. If it holds none, the fallback counts.
+    @MainActor
+    private func number(on node: FyreNode) -> Double {
+        node.attributeValue(for: attributeName).flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil }
+            ?? fallback(on: node) ?? 0
+    }
+
+    @MainActor
+    private func fallback<Result: SyntaxConvertible>(on node: FyreNode) -> Result? {
+        fallback.flatMap { Result(syntax: ModifierParser.resolve($0, on: node)) }
+    }
+
+    // MARK: - Bindings
+
     /// Creates a unidirectional SwiftUI `Binding<Bool>` for modal/sheet/dialog presentation modifiers.
     ///
-    /// Reads `node.boolAttribute(attributeName)` downward; on upward SwiftUI writeback, NEVER
+    /// Reads ``value(on:)`` downward; on upward SwiftUI writeback, NEVER
     /// mutates `node.attributes` and dispatches `"dismiss"` (when `false`) or `"change"` (when `true`).
     @MainActor
     public func presentationBinding(
@@ -135,10 +169,10 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
 
         return Binding(
             get: {
-                node.boolAttribute(attributeName)
+                value(on: node)
             },
             set: { newValue in
-                guard node.boolAttribute(attributeName) != newValue else { return }
+                guard value(on: node) != newValue else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, bool: newValue)
                 session.dispatchCustomEvent(
                     node.id,
@@ -174,10 +208,10 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
 
         return Binding(
             get: {
-                node.boolAttribute(attributeName)
+                value(on: node)
             },
             set: { newValue in
-                guard node.boolAttribute(attributeName) != newValue else { return }
+                guard value(on: node) != newValue else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, bool: newValue)
                 session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
             }
@@ -204,14 +238,13 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         session: FyreTabSession
     ) -> Binding<Value> where Value == String {
         let _ = node.attributes[self.attributeName]
-        let attributeName = self.attributeName
 
         return Binding(
             get: {
-                node.attributeValue(for: attributeName) ?? ""
+                text(on: node) ?? ""
             },
             set: { newValue in
-                let current = node.attributeValue(for: attributeName) ?? ""
+                let current = text(on: node) ?? ""
                 guard current != newValue else { return }
                 sendInput(newValue, node: node, session: session)
             }
@@ -249,10 +282,10 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
 
         return Binding(
             get: {
-                node.attributeValue(for: attributeName) ?? ""
+                text(on: node) ?? ""
             },
             set: { newValue in
-                let current = node.attributeValue(for: attributeName) ?? ""
+                let current = text(on: node) ?? ""
                 guard current != newValue else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, string: newValue)
                 session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
@@ -285,10 +318,10 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
 
         return Binding(
             get: {
-                node.attributeValue(for: attributeName)
+                text(on: node)
             },
             set: { newValue in
-                guard node.attributeValue(for: attributeName) != newValue else { return }
+                guard text(on: node) != newValue else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, optionalString: newValue)
                 session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
             }
@@ -320,12 +353,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
 
         return Binding(
             get: {
-                guard let raw = node.attributeValue(for: attributeName),
-                      let parsed = Double(raw),
-                      parsed.isFinite else {
-                    return 0
-                }
-                return parsed
+                number(on: node)
             },
             set: { newValue in
                 guard newValue.isFinite else { return }
@@ -360,7 +388,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
 
         return Binding(
             get: {
-                node.attributeValue(for: attributeName).flatMap(Int.init) ?? 0
+                node.attributeValue(for: attributeName).flatMap(Int.init) ?? fallback(on: node) ?? 0
             },
             set: { newValue in
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, int: newValue)

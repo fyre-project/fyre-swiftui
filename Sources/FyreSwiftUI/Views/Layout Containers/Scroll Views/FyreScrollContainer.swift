@@ -75,6 +75,7 @@ struct FyreScrollContainer: ViewModifier {
             switch command.target {
             case let .offset(_, x, y):
                 withAnimation(animation) { position.scrollTo(x: x, y: y) }
+                if animation == nil { repeatScroll(toX: x, y: y) }
             case let .node(nodeID, anchor):
                 guard let target = liveSession.store.node(for: nodeID) else { continue }
                 // The view of a container inside this one may only exist after this one has scrolled to it.
@@ -82,6 +83,20 @@ struct FyreScrollContainer: ViewModifier {
                 scroll(to: inner ?? target, anchor: UnitPoint(anchor), animation: animation, with: proxy) {
                     inner.map { liveSession.pass(command, to: $0) }
                 }
+            }
+        }
+    }
+
+    /// On macOS 27.0, a new lazy stack goes back to its start when it has built its first rows.
+    ///
+    /// Only scrolls if the position is not reached: after a scroll to the place where it already is, SwiftUI can miss
+    /// the next command.
+    private func repeatScroll(toX x: Double, y: Double) {
+        repetition = Task {
+            for _ in 0..<2 {
+                await Task.yield()
+                guard !Task.isCancelled, let metrics = liveSession?.geometry.scrollPosition(for: node.id) else { return }
+                if !metrics.isScrolled(toX: x, y: y) { position.scrollTo(x: x, y: y) }
             }
         }
     }
@@ -207,6 +222,12 @@ extension FyreNode {
 }
 
 private extension FyreScrollMetrics {
+    /// Whether this is the place where a scroll to this position ends. Nothing scrolls beyond the end.
+    func isScrolled(toX x: Double, y: Double) -> Bool {
+        abs(offsetX - max(min(x, contentWidth - viewportWidth), 0)) < 1
+            && abs(offsetY - max(min(y, contentHeight - viewportHeight), 0)) < 1
+    }
+
     init(_ geometry: ScrollGeometry) {
         func finite(_ value: CGFloat) -> Double {
             value.isFinite ? Double(value) : 0

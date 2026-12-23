@@ -82,7 +82,7 @@ struct DisclosureGroup: View {
             return isChecked
         }
         if node.attributes["isExpanded"] != nil {
-            return node.boolAttribute("isExpanded")
+            return node.explicitBool(for: "isExpanded") ?? false
         }
         return nil
     }

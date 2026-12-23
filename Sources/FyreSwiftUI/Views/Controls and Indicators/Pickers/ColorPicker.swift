@@ -25,10 +25,7 @@ struct ColorPicker: View {
     }
 
     private var supportsOpacity: Bool {
-        guard node.attributeValue(for: "supportsOpacity") != nil else {
-            return true
-        }
-        return node.boolAttribute("supportsOpacity")
+        node.explicitBool(for: "supportsOpacity", session: session ?? fyreContext.session) ?? true
     }
 
     private var currentCSSColor: String {

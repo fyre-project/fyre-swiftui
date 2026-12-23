@@ -485,6 +485,66 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
+    @Test("A full copy with the same root is the same page, and one with another root is a new page")
+    func rootTellsWhichPageItIs() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
+        func page(_ id: FyreNodeID, _ text: String) -> RenderOp {
+            let text = FyreSubtreeNode(id: id + 1, kind: .text, textValue: text)
+            return .resetDocument(root: FyreSubtreeNode(id: id, kind: .document, children: [text]))
+        }
+        func navigation(_ kind: FyreNavigationKind, to index: Int) -> FyreNavigationEvent {
+            let url = URL(string: "https://app.example/\(index)")!
+            return FyreNavigationEvent(tabID: session.id, kind: kind, url: url, entryIndex: index, entryKey: "page \(index)")
+        }
+        host.emitOps(tabID: session.id, ops: [page(1, "One")], sequence: 1)
+        host.emitNavigation(navigation(.committed, to: 0))
+        #expect(await waitUntil { session.navigation.rootEntry?.id == "page 0" })
+        let files = session.pageFiles
+
+        // Nobody has asked for this copy.
+        host.emitOps(tabID: session.id, ops: [page(1, "One again")], sequence: 2)
+        #expect(await waitUntil { session.store.lastSequence == 2 })
+        #expect(session.pageFiles === files)
+
+        // The user goes on to another page while the tab waits for a copy of the first one.
+        host.emitOps(tabID: session.id, ops: [.setText(nodeID: 2, text: "Too early")], sequence: 4)
+        host.emitOps(tabID: session.id, ops: [page(10, "Two")], sequence: 5)
+        host.emitNavigation(navigation(.committed, to: 1))
+        #expect(await waitUntil { session.navigation.path.last?.id == "page 1" })
+        #expect(session.pageFiles !== files)
+        #expect(session.navigation.snapshot(for: "page 0")?.toFyreNode().textContent == "One again")
+        await engine.shutdown()
+    }
+
+    @Test("While the tab waits for a copy, a failed navigation and a broken copy lead to no other request")
+    func oneGapLeadsToOneRequest() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
+        func receive(_ sequence: UInt64, _ op: RenderOp) {
+            session.receiveCommit(RenderCommit(tabID: session.id, sequence: sequence, ops: [op]))
+        }
+        func page(_ text: String, textID: FyreNodeID = 2) -> RenderOp {
+            let text = FyreSubtreeNode(id: textID, kind: .text, textValue: text)
+            return .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [text]))
+        }
+
+        receive(1, page("Old"))
+        receive(3, .setText(nodeID: 2, text: "After the gap"))
+        session.receiveNavigationFailure(url: try #require(URL(string: "https://fyre.local/")), errorDescription: "Offline")
+        receive(4, .setText(nodeID: 2, text: "After the failure"))
+        receive(5, page("Its text has the number of its document", textID: 1))
+        #expect(session.store.node(for: 2)?.textValue == "Old")
+        receive(6, page("Copy"))
+        #expect(session.store.node(for: 2)?.textValue == "Copy")
+
+        await engine.closeTab(session)
+        #expect(host.resyncRequestCount == 1)
+        await engine.shutdown()
+    }
+
     // MARK: - Trusted Input Dispatches
 
     @Test("FyreTabSession dispatches activate and all editControl variants accurately to host")
@@ -849,16 +909,16 @@ struct FyreEngineAndSessionTests {
 
         swiftUIBinding.wrappedValue = true
         // Strictly unidirectional: local DOM attribute remains untouched until host commits.
-        #expect(node.boolAttribute("showDeleteAlert") == false)
+        #expect(node.explicitBool(for: "showDeleteAlert") != true)
         #expect(swiftUIBinding.wrappedValue == false)
 
         // Simulate authoritative host commit turning showDeleteAlert on, then user dismisses.
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 42, name: "showDeleteAlert", value: "true")])
-        #expect(await waitUntil { node.boolAttribute("showDeleteAlert") == true } == true)
+        #expect(await waitUntil { node.explicitBool(for: "showDeleteAlert") == true } == true)
         #expect(swiftUIBinding.wrappedValue == true)
 
         swiftUIBinding.wrappedValue = false
-        #expect(node.boolAttribute("showDeleteAlert") == true)
+        #expect(node.explicitBool(for: "showDeleteAlert") == true)
 
         #expect(await waitUntil { host.recordedInputs.count == 2 } == true)
         let events = host.recordedInputs.map(\.event)
@@ -1594,8 +1654,8 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
-    @Test("FyreTabSession.trackedGeometryCount updates reactively without polling and RefreshableModifier settles immediately on commit")
-    func reactiveTrackedGeometryCountAndEventDrivenRefreshSettlement() async throws {
+    @Test("RefreshableModifier settles immediately on commit")
+    func eventDrivenRefreshSettlement() async throws {
         let host = LocalVMLMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -1603,28 +1663,6 @@ struct FyreEngineAndSessionTests {
         #expect(await waitUntil { session.store.root != nil } == true)
 
         let rootNode = try #require(session.store.root?.children.first)
-        let textNode = try #require(rootNode.children.first)
-        #expect(session.trackedGeometryCount == 0)
-
-        session.enqueueGeometryUpdate(
-            node: rootNode,
-            frame: FyreRect(x: 0, y: 0, width: 200, height: 80),
-            isRendered: true,
-            zOrderBase: 0,
-            renderedText: nil
-        )
-        session.enqueueGeometryUpdate(
-            node: textNode,
-            frame: FyreRect(x: 8, y: 8, width: 120, height: 20),
-            isRendered: true,
-            zOrderBase: 0,
-            renderedText: "Hello"
-        )
-        #expect(await waitUntil { session.trackedGeometryCount == 2 } == true)
-
-        // Removing a node updates trackedGeometryCount on commit without any polling loop.
-        host.emitOps(tabID: session.id, ops: [.removeNode(nodeID: textNode.id)])
-        #expect(await waitUntil { session.trackedGeometryCount == 1 } == true)
 
         // RefreshableModifier settles on the next commit, not when its timeout runs out.
         let seqBefore = session.store.lastSequence
@@ -1642,9 +1680,6 @@ struct FyreEngineAndSessionTests {
         #expect(session.store.lastSequence > seqBefore)
         refresh.cancel()
 
-        // Invalidating resets trackedGeometryCount to 0.
-        await engine.closeTab(session)
-        #expect(session.trackedGeometryCount == 0)
         await engine.shutdown()
     }
 }

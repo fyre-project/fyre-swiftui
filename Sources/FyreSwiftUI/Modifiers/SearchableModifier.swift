@@ -164,7 +164,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
         let attributeName = reference.attributeName
         return Binding(
             get: {
-                guard let jsonString = node.attributeValue(for: attributeName),
+                guard let jsonString = reference.text(on: node),
                       let data = jsonString.data(using: .utf8),
                       let decoded = try? SearchableBindingSupport.jsonDecoder.decode([SearchToken].self, from: data) else {
                     return []
@@ -177,7 +177,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                       let jsonString = String(data: data, encoding: .utf8) else {
                     return
                 }
-                guard node.attributeValue(for: attributeName) != jsonString else {
+                guard reference.text(on: node) != jsonString else {
                     return
                 }
                 let detailJSON = NodeAttributeReference<String>.encodeRawJSONEventDetail(

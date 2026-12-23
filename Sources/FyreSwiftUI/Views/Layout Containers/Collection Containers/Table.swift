@@ -81,7 +81,7 @@ private struct SelectableTable: View {
         }
         return node.attributes["selection"] != nil
             || node.attributes["selectionMode"] != nil
-            || node.boolAttribute("allowsMultipleSelection")
+            || node.explicitBool(for: "allowsMultipleSelection") == true
     }
 
     private var allowsMultipleSelection: Bool {

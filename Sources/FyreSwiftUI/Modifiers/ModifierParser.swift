@@ -167,8 +167,7 @@ public final class ModifierParser {
     }
 
     /// Parses pre-split VSS modifier statements independently so each statement hits the
-    /// O(1) LRU cache, tagging each modifier with its originating `statementIndex` for
-    /// VSS §11 cross-statement context-specific modifier partitioning.
+    /// O(1) LRU cache.
     public func parse(
         statements: [String],
         resolvingAttributesOf node: FyreNode? = nil
@@ -189,7 +188,7 @@ public final class ModifierParser {
         var combinedParseIssues: [ModifierResolutionIssue] = []
         var didTruncate = false
 
-        for (statementIdx, statement) in statements.enumerated() {
+        for statement in statements {
             if statement.isEmpty || statement.allSatisfy({ $0.isWhitespace || $0.isNewline }) {
                 continue
             }
@@ -208,16 +207,10 @@ public final class ModifierParser {
 
             Self.appendBoundedIssues(subResult.parseIssues, into: &combinedParseIssues)
 
+            combined += subResult.modifiers.prefix(remaining)
             if subResult.modifiers.count > remaining {
-                for modifier in subResult.modifiers.prefix(remaining) {
-                    combined.append(modifier.withStatementIndex(statementIdx))
-                }
                 didTruncate = true
                 break
-            } else {
-                for modifier in subResult.modifiers {
-                    combined.append(modifier.withStatementIndex(statementIdx))
-                }
             }
         }
 
@@ -237,11 +230,7 @@ public final class ModifierParser {
             }
         }
 
-        return ParsedModifierCollection(
-            modifiers: combined,
-            parseIssues: combinedParseIssues,
-            allowsCrossStatementContextPartitioning: true
-        )
+        return ParsedModifierCollection(modifiers: combined, parseIssues: combinedParseIssues)
     }
 
     /// Parses the effective style of `node`, preferring engine-pre-resolved VSS statements
@@ -356,75 +345,13 @@ public final class ModifierParser {
         registry: FyreElementRegistry,
         issues: inout [ModifierResolutionIssue]
     ) -> ParsedModifier {
-        var pass1Issues: [ModifierResolutionIssue] = []
-        let pass1Call = substituteCall(
-            call,
-            keepingRawArgIndices: [],
-            on: node,
-            issues: &pass1Issues
-        )
-        let pass1Modifier = ParsedModifier(pass1Call, registry: registry)
-        if pass1Modifier.didResolve {
-            appendBoundedIssues(pass1Issues, into: &issues)
-            return pass1Modifier
+        // As the engine does, leave `attr(…)` where the modifier reads the attribute by itself.
+        let references = call.arguments.indices.filter { index in
+            guard case .attr(let name, _, _) = call.arguments[index].expression, !node.isSecret(name) else { return false }
+            return registry.takesAttributeName(call.arguments[index].label ?? "\(index)", of: call.name)
         }
-
-        // One-way `attr(...)` reference support for presentation/search modifiers
-        // (e.g. `sheet(isPresented: attr(showSheet), content: :sheet)`,
-        // `alert(attr(alertTitle), isPresented: attr(showAlert), actions: :actions)`):
-        // retry keeping top-level `.attr(...)` arguments intact so `NodeAttributeReference(syntax:)`
-        // binds downward reads cleanly while still substituting all other value `.attr(...)` arguments.
-        if registry.hasAnyModifier(named: call.name) {
-            let attrRefCandidateIndices = call.arguments.indices.filter { idx in
-                if case .attr(let name, _, _) = call.arguments[idx].expression {
-                    return !node.isSecret(name)
-                }
-                return false
-            }
-
-            if !attrRefCandidateIndices.isEmpty {
-                let subsets = nonEmptySubsets(of: attrRefCandidateIndices)
-                for keepRawIndices in subsets {
-                    var attemptIssues: [ModifierResolutionIssue] = []
-                    let candidateCall = substituteCall(
-                        call,
-                        keepingRawArgIndices: keepRawIndices,
-                        on: node,
-                        issues: &attemptIssues
-                    )
-                    let candidateModifier = ParsedModifier(candidateCall, registry: registry)
-                    if candidateModifier.didResolve {
-                        appendBoundedIssues(attemptIssues, into: &issues)
-                        return candidateModifier
-                    }
-                }
-            }
-        }
-
-        appendBoundedIssues(pass1Issues, into: &issues)
-        return pass1Modifier
-    }
-
-    private static func nonEmptySubsets(of indices: [Int]) -> [Set<Int>] {
-        guard !indices.isEmpty else { return [] }
-        guard indices.count <= 4 else {
-            return [Set(indices)]
-        }
-
-        var result: [Set<Int>] = []
-        let count = indices.count
-        let totalMasks = 1 << count
-        for targetSize in 1...count {
-            for mask in 1..<totalMasks where mask.nonzeroBitCount == targetSize {
-                var subset: Set<Int> = []
-                subset.reserveCapacity(targetSize)
-                for bit in 0..<count where (mask & (1 << bit)) != 0 {
-                    subset.insert(indices[bit])
-                }
-                result.append(subset)
-            }
-        }
-        return result
+        let resolved = substituteCall(call, keepingRawArgIndices: Set(references), on: node, issues: &issues)
+        return ParsedModifier(resolved, registry: registry)
     }
 
     private static func appendBoundedIssues(
@@ -460,6 +387,12 @@ public final class ModifierParser {
         return ModifierCall(callee: resolvedCallee, arguments: resolvedArgs, rawSource: call.rawSource)
     }
 
+    /// The value of `expr`, with every `attr(…)` in it replaced.
+    static func resolve(_ expr: ModifierExpr, on node: FyreNode) -> ModifierExpr {
+        var issues: [ModifierResolutionIssue] = []
+        return resolveExpr(expr, on: node, issues: &issues, depth: 0)
+    }
+
     private static func resolveExpr(
         _ expr: ModifierExpr,
         on node: FyreNode,
@@ -475,7 +408,7 @@ public final class ModifierParser {
             // Reading `node.attributes[name]` on `@MainActor` establishes `@Observable` tracking
             // so views re-render reactively when referenced attributes mutate.
             if let rawValue = node.attributes[name], !node.isSecret(name) {
-                if let converted = convertAttributeValue(rawValue, typeHint: typeHint) {
+                if let converted = convertAttributeValue(rawValue, of: name, typeHint: typeHint) {
                     return converted
                 }
                 if let fallback {
@@ -566,6 +499,7 @@ public final class ModifierParser {
 
     private static func convertAttributeValue(
         _ rawValue: String,
+        of name: String,
         typeHint: ModifierAttrType?
     ) -> ModifierExpr? {
         switch typeHint {
@@ -573,14 +507,7 @@ public final class ModifierParser {
             return .string(rawValue)
 
         case .boolean:
-            switch rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-            case "true", "1":
-                return .bool(true)
-            case "false", "0":
-                return .bool(false)
-            default:
-                return nil
-            }
+            return FyreNode.parseBool(rawValue, for: name, isPresence: true).map(ModifierExpr.bool)
 
         case .integer:
             let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -652,29 +579,14 @@ public final class ModifierParser {
             guard !clean.isEmpty else { return nil }
             return .member(name: clean)
 
-        case .any, nil:
-            let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            switch trimmed {
-            case "true":
-                return .bool(true)
-            case "false":
-                return .bool(false)
-            default:
-                break
+        case .any:
+            return ModifierSyntaxParser.parseExpression(rawValue.trimmingCharacters(in: .whitespacesAndNewlines))
+
+        case nil:
+            guard rawValue.wholeMatch(of: /[-+]?([0-9]+(\.[0-9]+)?|\.[0-9]+)([eE][-+]?[0-9]+)?|true|false/) != nil else {
+                return .string(rawValue)
             }
-            if !trimmed.isEmpty, let intValue = Int(trimmed) {
-                return .integer(intValue)
-            }
-            if let doubleValue = FyreNumberParsing.parseDouble(trimmed) {
-                return .float(doubleValue)
-            }
-            if trimmed.hasPrefix("#"), FyreCSSColor.parseHex(String(trimmed.dropFirst())) != nil {
-                return .cssColor(trimmed)
-            }
-            if trimmed.hasPrefix("."), let parsed = ModifierSyntaxParser.parseExpression(trimmed) {
-                return parsed
-            }
-            return .string(rawValue)
+            return ModifierSyntaxParser.parseExpression(rawValue)
         }
     }
 
@@ -1081,8 +993,6 @@ public struct ParsedModifier: @unchecked Sendable {
     public let shapeModifier: AnyRuntimeShapeModifier?
     public let viewModifier: AnyRuntimeViewModifier?
     public let issue: ModifierResolutionIssue?
-    /// Index of the originating pre-split VSS style statement (`0` for single-string styles).
-    public let statementIndex: Int
 
     /// SwiftUI modifiers that receive an address the system gives the app, or choose the window that gets it.
     private static let appOnlyModifiers: Set<String> = [
@@ -1094,10 +1004,9 @@ public struct ParsedModifier: @unchecked Sendable {
     }
 
     @MainActor
-    public init(_ node: ModifierCall, registry: FyreElementRegistry, statementIndex: Int = 0) {
+    public init(_ node: ModifierCall, registry: FyreElementRegistry) {
         let modifierName = node.name
         self.name = modifierName
-        self.statementIndex = statementIndex
         let rawCallText: String
         if let rawSource = node.rawSource, !rawSource.isEmpty {
             rawCallText = rawSource
@@ -1159,55 +1068,16 @@ public struct ParsedModifier: @unchecked Sendable {
             self.issue = nil
         }
     }
-
-    private init(
-        name: String,
-        rawSyntax: String,
-        textModifier: AnyRuntimeTextModifier?,
-        imageModifier: AnyRuntimeImageModifier?,
-        shapeModifier: AnyRuntimeShapeModifier?,
-        viewModifier: AnyRuntimeViewModifier?,
-        issue: ModifierResolutionIssue?,
-        statementIndex: Int
-    ) {
-        self.name = name
-        self.rawSyntax = rawSyntax
-        self.textModifier = textModifier
-        self.imageModifier = imageModifier
-        self.shapeModifier = shapeModifier
-        self.viewModifier = viewModifier
-        self.issue = issue
-        self.statementIndex = statementIndex
-    }
-
-    internal func withStatementIndex(_ index: Int) -> ParsedModifier {
-        guard statementIndex != index else { return self }
-        return ParsedModifier(
-            name: name,
-            rawSyntax: rawSyntax,
-            textModifier: textModifier,
-            imageModifier: imageModifier,
-            shapeModifier: shapeModifier,
-            viewModifier: viewModifier,
-            issue: issue,
-            statementIndex: index
-        )
-    }
 }
 
 // MARK: - Parsed Modifier Collection
 
 /// Collection of parsed modifiers.
 ///
-/// Views with context-specific modifiers iterate through the modifiers,
-/// applying their context-specific version until one fails, then apply
-/// remaining modifiers as generic view modifiers.
+/// A text, an image or a shape first applies the modifiers that belong to its type, wherever
+/// they are written, and then all others (VSS 11). Each group keeps its order.
 public struct ParsedModifierCollection: @unchecked Sendable {
     public let modifiers: [ParsedModifier]
-    /// When `true`, context-specific modifiers (`Text`, `Image`, `Shape`) at the start
-    /// of later pre-split VSS statements are partitioned ahead of earlier view-only
-    /// statements (VSS §11) while strictly preserving intra-statement ordering.
-    public let allowsCrossStatementContextPartitioning: Bool
     internal let parseIssues: [ModifierResolutionIssue]
     private let cachedViewModifiers: ModifierCollection
 
@@ -1220,11 +1090,9 @@ public struct ParsedModifierCollection: @unchecked Sendable {
 
     public init(
         modifiers: [ParsedModifier],
-        parseIssues: [ModifierResolutionIssue] = [],
-        allowsCrossStatementContextPartitioning: Bool = false
+        parseIssues: [ModifierResolutionIssue] = []
     ) {
         self.modifiers = modifiers
-        self.allowsCrossStatementContextPartitioning = allowsCrossStatementContextPartitioning
         self.parseIssues = parseIssues
 
         var viewMods: [AnyRuntimeViewModifier] = []
@@ -1297,8 +1165,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
 
     // MARK: - Text Application
 
-    /// Applies text-specific modifiers until a view-only modifier is encountered,
-    /// then returns the modified `Text` and remaining modifiers as `ViewModifier`s.
+    /// Applies the modifiers that belong to a text, and returns all others as `ViewModifier`s.
     @MainActor
     public func applyToText(
         _ text: SwiftUI.Text,
@@ -1323,82 +1190,18 @@ public struct ParsedModifierCollection: @unchecked Sendable {
         var shouldHideForBlockDisplay = false
         var usesSizeDependentVariant = false
 
-        if !allowsCrossStatementContextPartitioning {
-            var barrierReached = false
-            for modifier in modifiers {
-                applySingleTextModifier(
-                    modifier,
-                    result: &result,
-                    remainingViewModifiers: &remainingViewModifiers,
-                    barrierReached: &barrierReached,
-                    shouldHideForBlockDisplay: &shouldHideForBlockDisplay,
-                    usesSizeDependentVariant: &usesSizeDependentVariant,
-                    fontRegistry: fontRegistry
-                )
-            }
-            return (
-                result,
-                ModifierCollection(modifiers: remainingViewModifiers),
-                shouldHideForBlockDisplay,
-                usesSizeDependentVariant
-            )
-        }
-
-        // VSS §11 cross-statement context partitioning:
-        // Within each statement (`same statementIndex`), preserve strict barrier ordering.
-        // Across statements, lift each later statement's leading direct-text prefix onto
-        // `SwiftUI.Text` while preserving relative cascade order among both lifted text
-        // modifiers and view modifiers.
-        var idx = 0
-        let count = modifiers.count
-        while idx < count {
-            let currentStatement = modifiers[idx].statementIndex
-            var statementBarrierReached = false
-            while idx < count && modifiers[idx].statementIndex == currentStatement {
-                applySingleTextModifier(
-                    modifiers[idx],
-                    result: &result,
-                    remainingViewModifiers: &remainingViewModifiers,
-                    barrierReached: &statementBarrierReached,
-                    shouldHideForBlockDisplay: &shouldHideForBlockDisplay,
-                    usesSizeDependentVariant: &usesSizeDependentVariant,
-                    fontRegistry: fontRegistry
-                )
-                idx += 1
-            }
-        }
-
-        return (
-            result,
-            ModifierCollection(modifiers: remainingViewModifiers),
-            shouldHideForBlockDisplay,
-            usesSizeDependentVariant
-        )
-    }
-
-    @MainActor
-    private func applySingleTextModifier(
-        _ modifier: ParsedModifier,
-        result: inout SwiftUI.Text,
-        remainingViewModifiers: inout [AnyRuntimeViewModifier],
-        barrierReached: inout Bool,
-        shouldHideForBlockDisplay: inout Bool,
-        usesSizeDependentVariant: inout Bool,
-        fontRegistry: FyreFontRegistry?
-    ) {
-        if barrierReached {
-            if let viewMod = modifier.viewModifier {
+        for modifier in modifiers {
+            if let textMod = modifier.textModifier, textMod.supportsDirectTextApplication {
+                let outcome = textMod.textBody(content: result, fontRegistry: fontRegistry)
+                result = outcome.text
+                if let variant = textMod.usesSizeDependentVariant {
+                    usesSizeDependentVariant = variant
+                }
+                if outcome.shouldHideForBlockDisplay {
+                    shouldHideForBlockDisplay = true
+                }
+            } else if let viewMod = modifier.viewModifier {
                 remainingViewModifiers.append(viewMod)
-            } else if modifier.textModifier != nil {
-                FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .modifier,
-                    code: "FYRE-MOD-003",
-                    message: "Text-only modifier '\(modifier.rawSyntax)' cannot be applied after a View modifier — skipped.",
-                    hint: "Move '.\(modifier.name)(...)' before any generic View modifiers (like .padding or .background) in style=\"...\".",
-                    dedupeKey: "mod-text-order:\(modifier.rawSyntax)",
-                    deferSessionRecord: true
-                )
             } else if modifier.issue == nil {
                 FyreDiagnostics.emit(
                     severity: .warning,
@@ -1410,35 +1213,19 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                     deferSessionRecord: true
                 )
             }
-        } else if let textMod = modifier.textModifier, textMod.supportsDirectTextApplication {
-            let outcome = textMod.textBody(content: result, fontRegistry: fontRegistry)
-            result = outcome.text
-            if let variant = textMod.usesSizeDependentVariant {
-                usesSizeDependentVariant = variant
-            }
-            if outcome.shouldHideForBlockDisplay {
-                shouldHideForBlockDisplay = true
-            }
-        } else if let viewMod = modifier.viewModifier {
-            barrierReached = true
-            remainingViewModifiers.append(viewMod)
-        } else if modifier.issue == nil {
-            FyreDiagnostics.emit(
-                severity: .warning,
-                category: .modifier,
-                code: "FYRE-MOD-003",
-                message: "Modifier '\(modifier.rawSyntax)' is not supported on <Text> — skipped.",
-                hint: "This modifier applies only to another element type (such as Image or Shape).",
-                dedupeKey: "mod-text-compat:\(modifier.rawSyntax)",
-                deferSessionRecord: true
-            )
         }
+
+        return (
+            result,
+            ModifierCollection(modifiers: remainingViewModifiers),
+            shouldHideForBlockDisplay,
+            usesSizeDependentVariant
+        )
     }
 
     // MARK: - Image Application
 
-    /// Splits parsed modifiers into leading image-specific modifiers and trailing generic view modifiers,
-    /// applying VSS §11 cross-statement partitioning when `allowsCrossStatementContextPartitioning` is enabled.
+    /// Splits the modifiers into those that belong to an image and all others.
     @MainActor
     internal func splitImageAndViewModifiers(
         node: FyreNode? = nil,
@@ -1449,73 +1236,11 @@ public struct ParsedModifierCollection: @unchecked Sendable {
         var remainingViewModifiers: [AnyRuntimeViewModifier] = []
         let nodePrefix = node.map { "\($0.id):" } ?? ""
 
-        if !allowsCrossStatementContextPartitioning {
-            var barrierReached = false
-            for modifier in modifiers {
-                applySingleImageModifier(
-                    modifier,
-                    imageMods: &imageMods,
-                    remainingViewModifiers: &remainingViewModifiers,
-                    barrierReached: &barrierReached,
-                    node: node,
-                    session: session,
-                    elementName: elementName,
-                    nodePrefix: nodePrefix
-                )
-            }
-            return (imageMods, ModifierCollection(modifiers: remainingViewModifiers))
-        }
-
-        // VSS §11 cross-statement context partitioning for Image / AsyncImage.
-        var idx = 0
-        let count = modifiers.count
-        while idx < count {
-            let currentStatement = modifiers[idx].statementIndex
-            var statementBarrierReached = false
-            while idx < count && modifiers[idx].statementIndex == currentStatement {
-                applySingleImageModifier(
-                    modifiers[idx],
-                    imageMods: &imageMods,
-                    remainingViewModifiers: &remainingViewModifiers,
-                    barrierReached: &statementBarrierReached,
-                    node: node,
-                    session: session,
-                    elementName: elementName,
-                    nodePrefix: nodePrefix
-                )
-                idx += 1
-            }
-        }
-
-        return (imageMods, ModifierCollection(modifiers: remainingViewModifiers))
-    }
-
-    @MainActor
-    private func applySingleImageModifier(
-        _ modifier: ParsedModifier,
-        imageMods: inout [AnyRuntimeImageModifier],
-        remainingViewModifiers: inout [AnyRuntimeViewModifier],
-        barrierReached: inout Bool,
-        node: FyreNode?,
-        session: FyreTabSession?,
-        elementName: String,
-        nodePrefix: String
-    ) {
-        if barrierReached {
-            if let viewMod = modifier.viewModifier {
+        for modifier in modifiers {
+            if let imageMod = modifier.imageModifier {
+                imageMods.append(imageMod)
+            } else if let viewMod = modifier.viewModifier {
                 remainingViewModifiers.append(viewMod)
-            } else if modifier.imageModifier != nil {
-                FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .modifier,
-                    code: "FYRE-MOD-003",
-                    message: "Image-only modifier '\(modifier.rawSyntax)' cannot be applied after a View modifier — skipped.",
-                    hint: "Move '.\(modifier.name)(...)' (such as .resizable()) before generic View modifiers like .frame() or .padding().",
-                    node: node,
-                    session: session,
-                    dedupeKey: "mod-image-order:\(nodePrefix)\(modifier.rawSyntax)",
-                    deferSessionRecord: true
-                )
             } else if modifier.issue == nil {
                 FyreDiagnostics.emit(
                     severity: .warning,
@@ -1529,28 +1254,11 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                     deferSessionRecord: true
                 )
             }
-        } else if let imageMod = modifier.imageModifier {
-            imageMods.append(imageMod)
-        } else if let viewMod = modifier.viewModifier {
-            barrierReached = true
-            remainingViewModifiers.append(viewMod)
-        } else if modifier.issue == nil {
-            FyreDiagnostics.emit(
-                severity: .warning,
-                category: .modifier,
-                code: "FYRE-MOD-003",
-                message: "Modifier '\(modifier.rawSyntax)' is not supported on \(elementName) — skipped.",
-                hint: "This modifier applies only to another element type (such as Text or Shape).",
-                node: node,
-                session: session,
-                dedupeKey: "mod-image-compat:\(nodePrefix)\(modifier.rawSyntax)",
-                deferSessionRecord: true
-            )
         }
+        return (imageMods, ModifierCollection(modifiers: remainingViewModifiers))
     }
 
-    /// Applies image-specific modifiers until a view-only modifier is encountered,
-    /// then returns the modified `Image` and remaining modifiers as `ViewModifier`s.
+    /// Applies the modifiers that belong to an image, and returns all others as `ViewModifier`s.
     @MainActor
     public func applyToImage(_ image: SwiftUI.Image) -> (image: SwiftUI.Image, viewModifiers: ModifierCollection) {
         let split = splitImageAndViewModifiers()
@@ -1562,74 +1270,33 @@ public struct ParsedModifierCollection: @unchecked Sendable {
 
     // MARK: - Shape Application
 
-    /// Applies shape-preserving modifiers (like `trim`) until a view-returning modifier
-    /// (like `fill`/`stroke`) or a view-only modifier is encountered, then applies remaining
-    /// modifiers via a single `ModifierCollection`.
+    /// Applies the modifiers that belong to a shape, and then all others.
+    ///
+    /// The first `fill` or `stroke` turns the shape into a view, which has no `trim` any more.
     @MainActor
     public func applyToShape<S: SwiftUI.Shape>(_ shape: S) -> AnyView {
         var currentShape: any SwiftUI.Shape = shape
         var resultView: AnyView?
-        var trailingViewModifiers: [AnyRuntimeViewModifier] = []
+        var viewModifiers: [AnyRuntimeViewModifier] = []
 
-        if !allowsCrossStatementContextPartitioning {
-            var viewBarrierReached = false
-            for modifier in modifiers {
-                applySingleShapeModifier(
-                    modifier,
-                    currentShape: &currentShape,
-                    resultView: &resultView,
-                    trailingViewModifiers: &trailingViewModifiers,
-                    statementViewBarrierReached: &viewBarrierReached
-                )
-            }
-        } else {
-            // VSS §11 cross-statement context partitioning for Shape:
-            // Reset the per-statement view barrier between statements so leading shape
-            // modifiers from later statements lift ahead of earlier view-only modifiers,
-            // while keeping `resultView != nil` sticky once a terminal `.fill()`/`.stroke()` runs.
-            var idx = 0
-            let count = modifiers.count
-            while idx < count {
-                let currentStatement = modifiers[idx].statementIndex
-                var statementViewBarrierReached = false
-                while idx < count && modifiers[idx].statementIndex == currentStatement {
-                    applySingleShapeModifier(
-                        modifiers[idx],
-                        currentShape: &currentShape,
-                        resultView: &resultView,
-                        trailingViewModifiers: &trailingViewModifiers,
-                        statementViewBarrierReached: &statementViewBarrierReached
-                    )
-                    idx += 1
+        for modifier in modifiers {
+            if let viewMod = modifier.viewModifier, resultView != nil || !viewModifiers.isEmpty || modifier.shapeModifier == nil {
+                // Every view has `offset`, too. So for a shape it only comes first if it is written there.
+                viewModifiers.append(viewMod)
+            } else if let shapeMod = modifier.shapeModifier, resultView == nil {
+                switch shapeMod.shapeBody(content: currentShape) {
+                case .shape(let newShape):
+                    currentShape = newShape
+                case .view(let view):
+                    resultView = view
                 }
-            }
-        }
-
-        let baseView = resultView ?? AnyView(currentShape)
-        if trailingViewModifiers.isEmpty {
-            return baseView
-        }
-        return AnyView(baseView.modifier(ModifierCollection(modifiers: trailingViewModifiers)))
-    }
-
-    @MainActor
-    private func applySingleShapeModifier(
-        _ modifier: ParsedModifier,
-        currentShape: inout any SwiftUI.Shape,
-        resultView: inout AnyView?,
-        trailingViewModifiers: inout [AnyRuntimeViewModifier],
-        statementViewBarrierReached: inout Bool
-    ) {
-        if resultView != nil || statementViewBarrierReached {
-            if let viewMod = modifier.viewModifier {
-                trailingViewModifiers.append(viewMod)
             } else if modifier.shapeModifier != nil {
                 FyreDiagnostics.emit(
                     severity: .warning,
                     category: .modifier,
                     code: "FYRE-MOD-003",
-                    message: "Shape modifier '\(modifier.rawSyntax)' cannot be applied after a view-returning modifier (such as .fill or .stroke) — skipped.",
-                    hint: "Move '.\(modifier.name)(...)' before .fill(), .stroke(), or generic View modifiers.",
+                    message: "Shape modifier '\(modifier.rawSyntax)' cannot be applied after .fill or .stroke — skipped.",
+                    hint: "Move '.\(modifier.name)(...)' before .fill(), .stroke() and .strokeBorder().",
                     dedupeKey: "mod-shape-order:\(modifier.rawSyntax)",
                     deferSessionRecord: true
                 )
@@ -1644,27 +1311,12 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                     deferSessionRecord: true
                 )
             }
-        } else if let shapeMod = modifier.shapeModifier {
-            let result = shapeMod.shapeBody(content: currentShape)
-            switch result {
-            case .shape(let newShape):
-                currentShape = newShape
-            case .view(let view):
-                resultView = view
-            }
-        } else if let viewMod = modifier.viewModifier {
-            statementViewBarrierReached = true
-            trailingViewModifiers.append(viewMod)
-        } else if modifier.issue == nil {
-            FyreDiagnostics.emit(
-                severity: .warning,
-                category: .modifier,
-                code: "FYRE-MOD-003",
-                message: "Modifier '\(modifier.rawSyntax)' is not supported on Shape elements — skipped.",
-                hint: "This modifier applies only to another element type (such as Text or Image).",
-                dedupeKey: "mod-shape-compat:\(modifier.rawSyntax)",
-                deferSessionRecord: true
-            )
         }
+
+        let baseView = resultView ?? AnyView(currentShape)
+        if viewModifiers.isEmpty {
+            return baseView
+        }
+        return AnyView(baseView.modifier(ModifierCollection(modifiers: viewModifiers)))
     }
 }

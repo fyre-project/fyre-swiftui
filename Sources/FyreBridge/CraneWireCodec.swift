@@ -1718,6 +1718,17 @@ struct CraneWireDecoder {
     }
 }
 
+extension FyreHostDelegate {
+    /// Hands over a commit for `tabID` as it comes from the engine.
+    func receiveCommit(from decoder: inout CraneWireDecoder, tabID: FyreTabID) {
+        if let commit = try? decoder.readRenderCommit() {
+            hostDidEmitCommit(commit)
+        } else {
+            hostDidFailToReadCommit(tabID: tabID)
+        }
+    }
+}
+
 // MARK: - Public Wire Codec Surface
 
 /// Public deterministic binary codec helpers for `RenderCommit`, `InputEvent`,

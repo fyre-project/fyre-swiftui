@@ -18,7 +18,9 @@ struct LongListTests {
     /// The window shows fewer than 20 rows.
     private static let limit = 100
 
-    @Test("<List> builds only the rows near the screen", arguments: [LongPage.Collection.list, .section, .group])
+    @Test("<List> builds only the rows near the screen", arguments: [
+        LongPage.Collection.list, .rowsAndSection, .section, .group,
+    ])
     fileprivate func list(_ collection: LongPage.Collection) async throws {
         let page = try await LongPage(collection, rowCount: Self.rowCount)
         defer { page.closeWindow() }
@@ -37,6 +39,24 @@ struct LongListTests {
 
         let scrolled = try await page.scrollToEnd()
         expectFew(scrolled, "scrolling to the end")
+
+        await page.engine.shutdown()
+    }
+
+    @Test("<List> builds only the rows near the screen if people can move them between its sections")
+    func movableRows() async throws {
+        let page = try await LongPage(.movableRowsAndSection, rowCount: 1_000)
+        defer { page.closeWindow() }
+
+        let appeared = try await page.appear()
+        #expect(appeared.drawn >= 10)
+        expectFew(appeared, "appearing")
+
+        let changed = try await page.changeFirstRow()
+        expectFew(changed, "changing a row")
+
+        let added = try await page.addRow()
+        expectFew(added, "adding a row")
 
         await page.engine.shutdown()
     }
@@ -142,6 +162,8 @@ private struct CountedRow: View {
 private final class LongPage {
     enum Collection {
         case list, table, lazyVStack
+        /// A `<List>` with a `<Section>` in front of the rows.
+        case rowsAndSection, movableRowsAndSection
         /// A `<List>` with a single child that holds the rows.
         case section, group
     }
@@ -234,6 +256,7 @@ private final class LongPage {
     func scrollToEnd() async throws -> RowCounts {
         let last = elementID(rowCount - 1)
         return try await count {
+            host.emitMeasurement(tabID: session.id, mode: .untilStopped)
             host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: last, anchor: .bottom, animated: false)])
         } until: {
             guard let window = self.window, let box = self.session.geometry.layoutBox(for: last) else { return false }
@@ -332,6 +355,15 @@ private final class LongPage {
         switch collection {
         case .list:
             body = FyreSubtreeNode(id: collectionID, kind: .element, tagName: "List", children: rows)
+        case .rowsAndSection, .movableRowsAndSection:
+            let section = FyreSubtreeNode(id: 2, kind: .element, tagName: "Section", children: [row(-1)])
+            body = FyreSubtreeNode(
+                id: collectionID,
+                kind: .element,
+                tagName: "List",
+                attributes: collection == .movableRowsAndSection ? ["style": "onMove(perform: move)"] : [:],
+                children: [section] + rows
+            )
         case .section, .group:
             let tagName = collection == .section ? "Section" : "Group"
             let holder = FyreSubtreeNode(id: collectionID, kind: .element, tagName: tagName, children: rows)

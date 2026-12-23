@@ -4,8 +4,8 @@ import SwiftUI
 #if !os(watchOS)
 extension KeyEquivalent: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
-        // Handle single-character string literal like "s" or "a"
-        if case .string(let value, _) = syntax,
+        // Handle single-character string literal like "s" or "a", or a digit
+        if let value = String(syntax: syntax),
            value.count == 1,
            let firstChar = value.first {
             self.init(firstChar)

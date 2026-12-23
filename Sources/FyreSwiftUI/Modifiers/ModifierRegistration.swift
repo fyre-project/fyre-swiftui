@@ -156,6 +156,7 @@ extension FyreElementRegistry {
         registerViewModifier(OnGeometryChangeModifier.self)
         registerViewModifier(OnInsertModifier.self)
         registerViewModifier(OnMoveModifier.self)
+        registerViewModifier(OnScrollVisibilityChangeModifier.self)
         registerViewModifier(OnSubmitModifier.self)
         registerViewModifier(OnTapGestureModifier.self)
         registerViewModifier(OpacityModifier.self)
@@ -327,6 +328,7 @@ extension FyreElementRegistry {
 
         #if !os(watchOS)
         registerViewModifier(AllowedDynamicRangeModifier.self)
+        registerImageModifier(AllowedDynamicRangeModifier.self)
         registerViewModifier(ColorEffectModifier.self)
         registerViewModifier(DistortionEffectModifier.self)
         registerViewModifier(LayerEffectModifier.self)
@@ -604,6 +606,20 @@ extension FyreElementRegistry {
         registerViewModifier(DialogSeverityModifier.self)
         #endif
 
+        #if os(macOS) || os(visionOS)
+        registerViewModifier(PointerStyleModifier.self)
+        #endif
+
+        #if os(iOS)
+        registerViewModifier(OnCameraCaptureEventModifier.self)
+        #endif
+
+        #if os(iOS) || os(macOS) || os(visionOS)
+        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
+            registerViewModifier(SearchSelectionModifier.self)
+        }
+        #endif
+
         #if os(macOS)
         registerViewModifier(AlternatingRowBackgroundsModifier.self)
         registerViewModifier(PointerVisibilityModifier.self)
@@ -648,6 +664,8 @@ extension FyreElementRegistry {
         registerViewModifier(PresentedWindowToolbarStyleModifier.self)
         registerViewModifier(TextInputCompletionModifier.self)
         registerViewModifier(TextInputSuggestionsModifier.self)
+        registerViewModifier(OnModifierKeysChangedModifier.self)
+        registerViewModifier(TouchBarModifier.self)
         registerViewModifier(TouchBarCustomizationLabelModifier.self)
         registerViewModifier(TouchBarItemPresenceModifier.self)
         registerViewModifier(TouchBarItemPrincipalModifier.self)
@@ -669,6 +687,7 @@ extension FyreElementRegistry {
         #if os(macOS) || os(tvOS)
         registerViewModifier(FocusSectionModifier.self)
         registerViewModifier(OnExitCommandModifier.self)
+        registerViewModifier(OnMoveCommandModifier.self)
         #endif
 
         #if os(macOS) || os(tvOS) || os(watchOS)
@@ -678,6 +697,9 @@ extension FyreElementRegistry {
 
         #if os(tvOS)
         registerViewModifier(OnPlayPauseCommandModifier.self)
+        registerViewModifier(ContinuityDevicePickerModifier.self)
+        registerViewModifier(OnLongTouchGestureModifier.self)
+        registerViewModifier(PageCommandModifier.self)
         #endif
 
         #if os(visionOS)
@@ -732,6 +754,7 @@ extension FyreElementRegistry {
         registerImageModifier(InterpolationModifier.self)
         registerImageModifier(RenderingModeModifier.self)
         registerImageModifier(ResizableModifier.self)
+        registerImageModifier(SymbolRenderingModeModifier.self)
     }
 
     private func registerBuiltInShapeModifiers() {
