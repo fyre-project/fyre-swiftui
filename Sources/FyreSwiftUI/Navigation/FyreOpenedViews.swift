@@ -78,7 +78,9 @@ extension FyreTabSession {
             if let last = stack.path.last, hidesPath(of: stack) { return (page(for: last), []) }
             return (page(for: stack.first), stack.path.map { ($0, page(for: $0)) })
         case .client(let start):
-            return (shownPage(at: pages[max(0, start - 1)]), path(from: start).map { ($0, shownPage(at: $0)) })
+            // While a stack slides out, SwiftUI still asks what is in it.
+            guard let first = pages.dropFirst(max(0, start - 1)).first else { return (nil, []) }
+            return (shownPage(at: first), path(from: start).map { ($0, shownPage(at: $0)) })
         case .app:
             return (shownPage(at: navigation.rootEntry), navigation.path.map { ($0, shownPage(at: $0)) })
         }

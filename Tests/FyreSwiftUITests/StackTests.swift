@@ -343,12 +343,15 @@ struct StackTests {
         ])
         try site.tap("/home")
         #expect(await waitUntil { site.fields == ["Messages"] && site.tabs.count == 2 && site.ownBackButton != nil })
+        #expect(site.session.layers == [.stack(from: 0), .page(1), .stack(from: 2)])
         try site.tap("/42")
         #expect(await waitUntil { site.fields == ["Mail 42"] && site.hasBackButton && site.ownBackButton == nil })
         try await site.goBack()
         #expect(await waitUntil { site.fields == ["Messages"] && site.path == "/home" && site.ownBackButton != nil })
         #expect(try #require(site.ownBackButton).press())
         #expect(await waitUntil { site.fields == ["Login"] && site.path == "/" && site.tabs.isEmpty })
+        // On an iPhone the layers slide out, and SwiftUI still asks for what is in them.
+        #expect(site.session.stackItems(in: .client(from: 2)).isEmpty)
         await site.close()
     }
 

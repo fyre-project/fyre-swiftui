@@ -92,6 +92,30 @@ struct NavigationContainerTests {
         await engine.shutdown()
     }
 
+    @Test("The page below looks as before when the user comes back from a page of tabs")
+    func backFromTabs() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/login", vml: "<List><Text>Log In</Text></List>")
+        host.registerRoute("/tabs", vml: Self.tabsPage)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/login"))
+        let window = HostedWindow(FyreView(session: session), size: size)
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        let before = try #require(await settledDrawing { window.draw() })
+
+        session.navigate(to: URL(string: "https://fyre.local/tabs")!)
+        #expect(await waitUntil { session.navigation.path.count == 1 })
+        let tabs = try #require(await settledDrawing { window.draw() })
+        #expect(!tabs.looksLike(before))
+        // As the back button does it.
+        session.navigation.path = []
+        #expect(await waitUntil { session.navigation.rootEntry?.id == session.navigation.activeCommittedEntryKey })
+        let after = try #require(await settledDrawing(expected: before) { window.draw() })
+        #expect(after.looksLike(before))
+        window.close()
+        await engine.shutdown()
+    }
+
     @Test("An app can show a FyreView anywhere, and the next page looks as in SwiftUI", arguments: PlaceInApp.allCases)
     func pageInApp(place: PlaceInApp) async throws {
         let host = LocalVMLMockHost()

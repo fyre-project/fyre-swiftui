@@ -6,12 +6,13 @@ struct ClientNavigationStack: View {
     let session: FyreTabSession
 
     var body: some View {
+        let pages = session.pages
         #if os(iOS)
         let layers = session.layers
         let layerInFront = session.layerInFront
         SwiftUI.ZStack {
             ForEach(layers, id: \.self) { layer in
-                view(of: layer)
+                view(of: layer, with: pages)
                     .allowsHitTesting(layer == layerInFront)
                     // `accessibilityHidden(false)` would show elements that the page hides.
                     .accessibilityHidden(true, isEnabled: layer != layerInFront)
@@ -19,17 +20,19 @@ struct ClientNavigationStack: View {
             }
         }
         .animation(.default, value: layers)
+        // SwiftUI leaves the keyboard open for a field that is behind another layer.
+        .onChange(of: layerInFront) { (KeyboardFocus.textInput(in: session) as? UIResponder)?.resignFirstResponder() }
         #else
         // Only iOS can keep a page that is behind another layer. macOS has one toolbar for all of them, and on the others the
         // page would shine through.
-        if let layer = session.layerInFront { view(of: layer).id(layer) }
+        if let layer = session.layerInFront { view(of: layer, with: pages).id(layer) }
         #endif
     }
 
     @ViewBuilder
-    private func view(of layer: FyreLayer) -> some View {
+    private func view(of layer: FyreLayer, with pages: [NavigationCoordinator.StackEntry?]) -> some View {
         switch layer {
-        case .page(let position): PageAloneView(session: session, entry: session.pages[position], position: position)
+        case .page(let position): PageAloneView(session: session, entry: pages[position], position: position)
         case .stack(let start): PagesInStackView(session: session, start: start)
         }
     }
