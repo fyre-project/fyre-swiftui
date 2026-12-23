@@ -327,6 +327,7 @@ extension FyreElementRegistry {
 
         #if !os(watchOS)
         registerViewModifier(AllowedDynamicRangeModifier.self)
+        registerImageModifier(AllowedDynamicRangeModifier.self)
         registerViewModifier(ColorEffectModifier.self)
         registerViewModifier(DistortionEffectModifier.self)
         registerViewModifier(LayerEffectModifier.self)
@@ -731,6 +732,7 @@ extension FyreElementRegistry {
         registerImageModifier(InterpolationModifier.self)
         registerImageModifier(RenderingModeModifier.self)
         registerImageModifier(ResizableModifier.self)
+        registerImageModifier(SymbolRenderingModeModifier.self)
     }
 
     private func registerBuiltInShapeModifiers() {

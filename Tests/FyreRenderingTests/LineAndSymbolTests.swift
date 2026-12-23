@@ -21,6 +21,22 @@ struct LineAndSymbolTests {
         }
     }
 
+    /// As in SwiftUI, these keep an image an image too. The symbol has several colors in `.multicolor`.
+    @Test func renderingModeAndRangeBeforeResizing() async throws {
+        try await expectMatch("""
+        <HStack spacing="8">
+            <Image systemName="cloud.sun.rain.fill" style="symbolRenderingMode(.multicolor).resizable().scaledToFit().frame(width: 80)"/>
+            <Image systemName="heart.fill" style="allowedDynamicRange(.high).resizable().scaledToFit().frame(width: 80)"/>
+        </HStack>
+        """) {
+            HStack(spacing: 8) {
+                Image(systemName: "cloud.sun.rain.fill")
+                    .symbolRenderingMode(.multicolor).resizable().scaledToFit().frame(width: 80)
+                Image(systemName: "heart.fill").allowedDynamicRange(.high).resizable().scaledToFit().frame(width: 80)
+            }
+        }
+    }
+
     /// As in SwiftUI, these keep an image an image, so that it can still be resized.
     @Test func symbolsBeforeResizing() async throws {
         guard #available(iOS 26, macOS 26, tvOS 26, visionOS 26, *) else { return }
