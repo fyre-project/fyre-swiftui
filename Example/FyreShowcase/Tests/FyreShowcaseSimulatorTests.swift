@@ -733,6 +733,19 @@ struct FyreShowcaseSimulatorTests {
         #expect(FyreElementRegistry.standard().registeredCapabilityIDs == expected)
     }
 
+    #if !os(macOS) && !os(watchOS)
+    @Test("The engine hears of a memory warning, and that it is not critical yet")
+    func memoryWarning() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        _ = try await engine.openTab()
+        NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        #expect(await waitUntil { !host.memoryPressureEvents.isEmpty })
+        #expect(host.memoryPressureEvents == [.warning])
+        await engine.shutdown()
+    }
+    #endif
+
     // MARK: 7. Device-Native RFC 9110 Accept Negotiation & Platform-Exclusive Views
 
     @Test("Device Native route negotiates live RFC 9110 Accept header and renders platform-exclusive views cleanly")
