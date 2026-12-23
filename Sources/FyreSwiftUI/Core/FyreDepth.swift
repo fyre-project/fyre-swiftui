@@ -10,11 +10,12 @@ struct FyreDepth: Equatable {
     /// How many elements can be inside each other (client-spec 4.4).
     static let maxLevels = 50
 
-    /// How many buttons can be inside each other. With 28 of them, the app hangs for a minute.
-    static let maxButtons = 12
+    /// How many buttons can be inside each other. With 12 of them, each with a text, the app hangs for two minutes.
+    static let maxButtons = 6
 
-    /// The rest of the 1 MB is for the views of the app around the page, and for the system.
-    private static let maxStack = 850_000
+    /// An empty page already needs about 130 KB on an iPhone. The rest of the 1 MB is for the views of the app around the
+    /// page.
+    private static let maxStack = 720_000
 
     /// The views of elements that are deeper than this are not kept, because that takes twice as much of the stack.
     private static let levelsWithKeptState = 20
@@ -23,7 +24,10 @@ struct FyreDepth: Equatable {
     private(set) var page: FyreNodeID
     /// `<vml>`, `<body>` and texts do not count.
     private(set) var levels = 0
-    private(set) var time = 0
+    /// In halves of a button, such as buttons and pickers.
+    private(set) var controls = 0
+    /// In halves of a split view, such as tabs and split views.
+    private(set) var panes = 0
     /// In bytes.
     private(set) var stack = 0
 
@@ -37,7 +41,8 @@ struct FyreDepth: Equatable {
         guard node.kind == .element, node.tagName != "vml", node.tagName != "body" else { return }
         levels += 1
         let cost = Cost(of: node.tagName)
-        time += cost.time
+        controls += cost.controls
+        panes += cost.panes
         stack += cost.view + (allowsKeepingState ? cost.keptState : 0)
             + cost.modifier * (node.resolvedStyleStatements?.count ?? 0)
     }
@@ -49,11 +54,12 @@ struct FyreDepth: Equatable {
     func isTooDeep(outer: FyreDepth?) -> Bool {
         let outer = outer.flatMap { $0.page == page ? $0 : nil }
         return levels - (outer?.levels ?? 0) > Self.maxLevels
-            || time - (outer?.time ?? 0) > 2 * Self.maxButtons
+            || controls - (outer?.controls ?? 0) > 2 * Self.maxButtons
+            || panes - (outer?.panes ?? 0) > 2 * Self.maxButtons
             || stack - (outer?.stack ?? 0) > Self.maxStack
     }
 
-    /// What one more element around another costs at most, measured in release builds on macOS 27.
+    /// What one more element around another costs at most, measured in release builds on a Mac and on an iPhone.
     private struct Cost {
         /// Bytes of the stack.
         var view = 14_000
@@ -61,13 +67,21 @@ struct FyreDepth: Equatable {
         var keptState = 10_000
         /// For each modifier.
         var modifier = 700
-        /// Only for elements that take twice the time with every level or two. The unit is half a button.
-        var time = 0
+        /// For the elements around which SwiftUI takes two or three times as long with every level.
+        var controls = 0
+        var panes = 0
 
         init(of tagName: String) {
             switch tagName {
             case "VStack", "HStack", "ZStack", "Grid", "GridRow", "ViewThatFits":
-                view = 8_000
+                view = 7_000
+                keptState = 8_000
+                modifier = 600
+            case "ScrollView":
+                view = 11_000
+                keptState = 3_000
+            case "ProgressView":
+                view = 20_000
             case "Group", "Section", "NamespaceContext":
                 keptState = 26_000
                 modifier = 1_800
@@ -79,17 +93,20 @@ struct FyreDepth: Equatable {
             case "NavigationLink":
                 view = 39_000
                 keptState = 0
-                time = 2
-            case "NavigationStack":
-                time = 1
-            case "Button", "Link", "Toggle", "Slider", "DatePicker", "ContentUnavailableView":
-                time = 2
-            case "HSplitView", "VSplitView", "TabView":
-                time = 4
+                controls = 2
+            case "Button", "Link", "Toggle":
+                controls = 2
+            case "Slider", "Stepper", "DatePicker", "ContentUnavailableView":
+                controls = 1
             case "Picker":
-                time = 5
+                // No picker in a picker. Without an option, the inner one would crash the app on an iPhone.
+                controls = 7
+            case "HSplitView", "VSplitView", "TabView":
+                panes = 2
+            case "NavigationStack":
+                panes = 1
             case "NavigationSplitView":
-                time = 9
+                panes = 5
             default:
                 break
             }

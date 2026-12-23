@@ -53,9 +53,9 @@ struct DeepPageTests {
         await page.close()
     }
 
-    /// SwiftUI takes twice as long with every one or two more of them.
+    /// SwiftUI takes two or three times as long with every one or two more of them.
     @Test("Elements that take long to draw have a lower limit", arguments: [
-        ("Button", 12), ("Link", 12), ("Toggle", 12), ("HSplitView", 6),
+        ("Button", 6), ("Toggle", 6), ("Slider", 12), ("HSplitView", 6),
     ])
     func limitsSlowElements(tagName: String, limit: Int) async throws {
         var hasWarned = false
