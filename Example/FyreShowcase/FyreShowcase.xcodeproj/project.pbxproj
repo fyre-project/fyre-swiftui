@@ -65,6 +65,7 @@
 		A240C7CB147532C104504A4F /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6C08BC732018E545C49A91B /* Platform.swift */; };
 		A29C87248C20653E393FB9C5 /* HostedWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B3C22B7F77F17077A195701 /* HostedWindow.swift */; };
 		A3243748ED88C1AC1862B20A /* BackgroundApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E61753959883089B3A1EEB8 /* BackgroundApp.swift */; };
+		A6327E69B143156EE6E439FC /* StandardManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82ED70C485634F434550302 /* StandardManifest.swift */; };
 		A6DA64321C7036CF7F7EED57 /* OneAtATimeTrait.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A61A938FDC65E4008386D67 /* OneAtATimeTrait.swift */; };
 		A7074BE1B92633883CB975A5 /* CounterUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1650F7EBA7C9CAC63C52C37E /* CounterUITests.swift */; };
 		A9E533FF7C03107DA1CCB71B /* FyreShowcaseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC95DC4EB130471E9DA4241F /* FyreShowcaseApp.swift */; };
@@ -73,6 +74,7 @@
 		B66AD124D87FE2A59B42E98A /* IndicatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19055462DCB67CAA53596732 /* IndicatorTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		BA548FFC8FBD5E0AF98C217F /* FilePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BAA1815380BC6B02F8AE2B7 /* FilePage.swift */; };
 		BFF0A06AF5B9B209E054112C /* ButtonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1095A4132985D6DB2BCD81E /* ButtonTests.swift */; platformFilters = (ios, tvos, xros, ); };
+		C236D3D5151387F9DAC14EB3 /* StandardManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82ED70C485634F434550302 /* StandardManifest.swift */; };
 		C3574458DE513481CFF267B4 /* MenuUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EC1CAE380312EF6E12F083 /* MenuUITests.swift */; };
 		C3C40D9B004EFDEC79D64D9C /* Drag.swift in Sources */ = {isa = PBXBuildFile; fileRef = D86726EA1A1173010CEF5C93 /* Drag.swift */; };
 		C693C61AFBF80CED26A5A1AD /* FyreBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 1DCFE9415EF7B5D16D04BEA7 /* FyreBridge */; };
@@ -173,6 +175,7 @@
 		CD91647E27679B51DE836D26 /* WaitUntil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitUntil.swift; sourceTree = "<group>"; };
 		D020E09FAB782FC73318D730 /* ShowcaseUITestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowcaseUITestCase.swift; sourceTree = "<group>"; };
 		D6C08BC732018E545C49A91B /* Platform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform.swift; sourceTree = "<group>"; };
+		D82ED70C485634F434550302 /* StandardManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StandardManifest.swift; sourceTree = "<group>"; };
 		D86726EA1A1173010CEF5C93 /* Drag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drag.swift; sourceTree = "<group>"; };
 		D90343A57DF4F1238AB76FF9 /* NavigationTransitionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationTransitionTests.swift; sourceTree = "<group>"; };
 		DDF919CFDA7D2A591B292274 /* FyreShowcaseTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FyreShowcaseTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -346,6 +349,7 @@
 				D6C08BC732018E545C49A91B /* Platform.swift */,
 				9EB9B90AAB76EFBFE7C8DB43 /* ProcessorTime.swift */,
 				E7E6786FFA3954480EADE7E0 /* RemovedViews.swift */,
+				D82ED70C485634F434550302 /* StandardManifest.swift */,
 				CD91647E27679B51DE836D26 /* WaitUntil.swift */,
 			);
 			path = FyreTestSupport;
@@ -604,6 +608,7 @@
 				73A9040373DE75020090637D /* ProcessorTime.swift in Sources */,
 				6352BE612229F68E3C935EA2 /* RemovedViews.swift in Sources */,
 				DFF4D7AAB2235561E1561F86 /* ShapeTests.swift in Sources */,
+				A6327E69B143156EE6E439FC /* StandardManifest.swift in Sources */,
 				EC2CEA0151D445505F423D0E /* StyleNameTests.swift in Sources */,
 				69CD908147A4582095563CD2 /* StyleOrderTests.swift in Sources */,
 				7CB3EAFF057ECCE1421EF1C9 /* TextContentTypeTests.swift in Sources */,
@@ -668,6 +673,7 @@
 				A240C7CB147532C104504A4F /* Platform.swift in Sources */,
 				3EABAFEE4FB3CCFD7F1640B9 /* ProcessorTime.swift in Sources */,
 				726AD9A7B453DBFA71AF7E26 /* RemovedViews.swift in Sources */,
+				C236D3D5151387F9DAC14EB3 /* StandardManifest.swift in Sources */,
 				9532402BC5368473F01C93A8 /* WaitUntil.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

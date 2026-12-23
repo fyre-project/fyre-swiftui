@@ -20,6 +20,7 @@ private final class Client: FyreHostDelegate, Sendable {
     struct Received {
         var calls: [FyreCall] = []
         var addresses: [FyreOpenURLRequest] = []
+        var cancellations: [FyreCancelledRequest] = []
         var measurements: [FyreMeasurementMode] = []
         var commits: [RenderCommit] = []
         var warnings: [FyreTabID: [String]] = [:]
@@ -30,6 +31,7 @@ private final class Client: FyreHostDelegate, Sendable {
 
     func hostDidRequestCall(_ call: FyreCall) { state.withLock { $0.calls.append(call) } }
     func hostDidRequestOpenURL(_ request: FyreOpenURLRequest) { state.withLock { $0.addresses.append(request) } }
+    func hostDidCancelRequest(_ request: FyreCancelledRequest) { state.withLock { $0.cancellations.append(request) } }
     func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {
         state.withLock { $0.measurements.append(mode) }
     }
@@ -124,6 +126,45 @@ struct EngineRequestTests {
         #expect(client.received.commits.count == 1)
         #expect(client.received.addresses.map(\.url) == [other])
         #expect(client.received.addresses.map(\.target) == [.browser])
+        await host.shutdown()
+    }
+
+    @Test("A tap counts for five seconds")
+    func activation() async throws {
+        let host = LocalVMLMockHost()
+        host.delegate = client
+        await host.setSites(["https://app.example"])
+        let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
+        let root = try #require(host.loadVML("<Text>Home</Text>", into: tabID)?.ops.first)
+        guard case .resetDocument(let document) = root else { Issue.record("No page"); return }
+
+        let other = URL(string: "https://news.example/")!
+        await host.navigate(tabID: tabID, url: other)
+        await host.dispatchInput(tabID: tabID, event: .activate(nodeID: document.root.id))
+        await host.navigate(tabID: tabID, url: other)
+        host.advanceClock(by: .seconds(4))
+        await host.navigate(tabID: tabID, url: other)
+        host.advanceClock(by: .seconds(1.5))
+        await host.navigate(tabID: tabID, url: other)
+
+        #expect(client.received.addresses.map(\.hasUserActivation) == [false, true, true, false])
+        await host.shutdown()
+    }
+
+    @Test("When a page goes away, the client hears that nobody waits for its dialogs and calls")
+    func cancelledRequests() async throws {
+        let host = LocalVMLMockHost()
+        host.delegate = client
+        let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
+        host.loadVML("<Text>Home</Text>", into: tabID)
+        host.emitDialog(FyreDialogRequest(id: 7, tabID: tabID, kind: .alert(message: "Hello")))
+        host.emitCall(FyreCall(id: 8, tabID: tabID, origin: "https://app.example", url: page, target: "draft"))
+        host.loadVML("<Text>Next</Text>", into: tabID)
+
+        #expect(client.received.cancellations.sorted { $0.id < $1.id } == [
+            FyreCancelledRequest(tabID: tabID, kind: .dialog, id: 7),
+            FyreCancelledRequest(tabID: tabID, kind: .call, id: 8),
+        ])
         await host.shutdown()
     }
 

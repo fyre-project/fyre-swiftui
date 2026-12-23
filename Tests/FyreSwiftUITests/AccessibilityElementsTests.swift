@@ -451,7 +451,7 @@ private final class Page<Root: View> {
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         var nextID: FyreNodeID = 1
         host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: try LocalVMLParser.parse(vml, startingNodeID: &nextID))
+            .resetDocument(root: try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID))
         ])
         window = HostedWindow(root(FyreView(session: session)), size: Self.size)
         let hasAppeared = await waitUntil { self.session.hasRenderedBody }

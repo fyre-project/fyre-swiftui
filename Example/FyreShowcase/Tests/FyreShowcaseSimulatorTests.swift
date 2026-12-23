@@ -783,9 +783,10 @@ struct FyreShowcaseSimulatorTests {
         // VSplitView + Table) is mounted inside ShowcaseRootView must never trigger AppKit's
         // SplitViewChildController infinite constraint-update crash.
         let shell = ShowcaseRootView(controller: controller)
-        // Asks for the root each time: the showcase renders this page again when it gets taller than wide.
+        // Asks for the content each time: the showcase renders this page again when it gets taller than wide.
         func pageWidth() -> Double? {
-            session.store.root.flatMap { session.geometry.layoutBox(for: $0.id)?.width }
+            let content = session.store.root?.children.first { $0.kind == .element }
+            return content.flatMap { session.geometry.layoutBox(for: $0.id)?.width }
         }
         try await SimulatorTestSupport.withMountedView(shell, size: CGSize(width: 1200, height: 800)) {
             session.receiveMeasurementRequest(.untilStopped)

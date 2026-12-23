@@ -421,7 +421,7 @@ private final class ListPage {
         self.session = session
         var nextID: FyreNodeID = 1
         host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: try LocalVMLParser.parse(vml, startingNodeID: &nextID)),
+            .resetDocument(root: try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)),
         ])
         let hasLoaded = await waitUntil { session.store.root != nil }
         try #require(hasLoaded)

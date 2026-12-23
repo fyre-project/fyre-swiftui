@@ -54,6 +54,9 @@ public final class FyreNodeStore {
     @ObservationIgnored
     private var paintOrderDirty: Bool = false
 
+    @ObservationIgnored
+    private let secrets: FyreSecrets
+
     /// Whether the user is composing a word with an input method (IME) in this text control.
     @ObservationIgnored
     var isComposing: (FyreNodeID) -> Bool = { _ in false }
@@ -62,8 +65,10 @@ public final class FyreNodeStore {
     @ObservationIgnored
     private(set) var waitingValues: [FyreNodeID: (state: FyreControlState, revision: UInt64)] = [:]
 
-    public init(geometry: GeometrySnapshot? = nil) {
+    /// `secrets` say which attributes of the elements hold a password.
+    public init(geometry: GeometrySnapshot? = nil, secrets: FyreSecrets = FyreSecrets()) {
         self.geometry = geometry
+        self.secrets = secrets
     }
 
     /// Looks up a live ``FyreNode`` in O(1) time by its engine-assigned identifier.
@@ -258,7 +263,7 @@ public final class FyreNodeStore {
 
             let hadNavigationStacks = !navigationStackNodes.isEmpty
             let previousStackCount = navigationStackNodes.count
-            let newNode = FyreNode(subtree: subtree, parent: parent)
+            let newNode = FyreNode(subtree: subtree, parent: parent, secrets: secrets)
             registerSubtree(newNode, serverSyncRevision: nil)
 
             parent.insertChild(newNode, after: previousSiblingID)
@@ -326,7 +331,7 @@ public final class FyreNodeStore {
     private func makeTree(from copy: FyreSubtreeNode, keeping previous: [FyreNodeID: FyreNode]) -> FyreNode {
         func makeNode(_ copy: FyreSubtreeNode, parent: FyreNode?) -> FyreNode {
             guard let node = previous[copy.id], node.kind == copy.kind, node.tagName == copy.tagName else {
-                return FyreNode(withoutChildren: copy, parent: parent)
+                return FyreNode(withoutChildren: copy, parent: parent, secrets: secrets)
             }
             node.move(to: parent)
             update(node, from: copy)

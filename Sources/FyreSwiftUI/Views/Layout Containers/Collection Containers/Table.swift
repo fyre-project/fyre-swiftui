@@ -75,14 +75,7 @@ private struct SelectableTable: View {
         session ?? fyreContext.session
     }
 
-    private var usesSelection: Bool {
-        if case .selection = node.controlState {
-            return true
-        }
-        return node.attributes["selection"] != nil
-            || node.attributes["selectionMode"] != nil
-            || node.explicitBool(for: "allowsMultipleSelection") == true
-    }
+    private var usesSelection: Bool { List.usesSelection(node) }
 
     private var allowsMultipleSelection: Bool {
         List.resolvedAllowsMultipleSelection(for: node, latchedMultiSelect: latchedMultiSelect)

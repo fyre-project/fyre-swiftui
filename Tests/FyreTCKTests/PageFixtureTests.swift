@@ -155,7 +155,7 @@ extension FyreTCKTests {
     @MainActor
     func styles() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("vss/vss_conformance.json")).objects("cases")
-        #expect(cases.count == 23)
+        #expect(cases.count == 26)
         for testCase in cases {
             for part in testCase.has("subcases") ? try testCase.objects("subcases") : [testCase] {
                 try await checkStyles(part, id: "\(testCase.string("id")) \(part.fields["name"] ?? "")")
@@ -179,7 +179,10 @@ extension FyreTCKTests {
             testCase.string("vml"),
             vss: testCase.optional("vss"),
             capabilities: capabilities,
-            attributeReferences: testCase.optional("attribute_references") ?? []
+            manifest: FyreDialectManifest(
+                elements: testCase.has("elements") ? testCase.objects("elements").map { try $0.elementDefinition() } : [],
+                attributeReferences: testCase.optional("attribute_references") ?? []
+            )
         )
         let expected = try testCase.object("expected")
         for (element, styles) in try expected.get("resolved_styles_by_id", as: [String: [String]].self) {
@@ -234,12 +237,12 @@ extension FyreTCKTests {
         profile: FyreClientProfile? = nil,
         viewport: FyreViewportMetrics? = nil,
         capabilities: FyreDialectCapabilities? = nil,
-        attributeReferences: [String] = []
+        manifest: FyreDialectManifest = FyreDialectManifest()
     ) async throws -> StyledPage {
         let host = LocalVMLMockHost()
         try await host.start()
         if let capabilities { await host.setDialectCapabilities(capabilities) }
-        try await host.registerDialectManifest(FyreDialectManifest(attributeReferences: attributeReferences))
+        try await host.registerDialectManifest(manifest)
         if let vss { host.registerStylesheet("/styles/app.vss", vss: vss) }
 
         let link = #"<link rel="stylesheet" type="text/swiftui+vss" href="/styles/app.vss"/>"#

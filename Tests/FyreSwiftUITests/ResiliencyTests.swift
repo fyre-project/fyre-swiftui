@@ -287,7 +287,7 @@ struct ResiliencyTests {
             </Form>
         </NavigationStack>
         """
-        let subtree = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        let subtree = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
         let detachedRoot = FyreNode(subtree: subtree)
 
         // Render NodeView directly with ZERO FyreEngine / FyreTabSession / ModifierParser in SwiftUI environment.

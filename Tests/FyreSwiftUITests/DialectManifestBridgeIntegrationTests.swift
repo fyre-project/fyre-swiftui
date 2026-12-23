@@ -82,7 +82,7 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(await waitUntil { session.store.root != nil })
 
         let parser = ModifierParser(registry: registry)
-        let nodes = try #require(session.store.root).children
+        let nodes = try #require(session.store.root?.children.first).children
         #expect(nodes.count == references.count)
         for (reference, node) in zip(references, nodes) {
             let statements = try #require(node.resolvedStyleStatements, "\(reference)")
@@ -271,6 +271,10 @@ struct DialectManifestBridgeIntegrationTests {
                 observedAttributes: ["value", "min", "max", "step"],
                 formAssociated: true,
                 controlStateSchema: .numeric,
+                valueAttributes: ["value"],
+                minAttributes: ["min"],
+                maxAttributes: ["max"],
+                stepAttributes: ["step"],
                 defaultAriaRole: "slider"
             )
         ) { _ in SwiftUI.EmptyView() }

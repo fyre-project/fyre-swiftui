@@ -354,7 +354,7 @@ public final class FyreTabSession: Identifiable {
         self.clientProfile = clientProfile ?? engine.defaultClientProfile ?? .currentSystemDefault()
         self.hostRef = engine.host
         self.geometry = geometry
-        self.store = FyreNodeStore(geometry: geometry)
+        self.store = FyreNodeStore(geometry: geometry, secrets: engine.registry.secrets)
         self.navigation = NavigationCoordinator()
         self.lifecycleLock = Mutex(LifecycleState())
 

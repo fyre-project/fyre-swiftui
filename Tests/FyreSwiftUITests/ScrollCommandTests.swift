@@ -464,7 +464,7 @@ private final class ScrollPage {
     }
 
     private func parse(_ vml: String) throws -> FyreSubtreeNode {
-        let root = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        let root = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
         var nodes = [root]
         while let node = nodes.popLast() {
             if let name = node.attributes["id"] { ids[name] = node.id }

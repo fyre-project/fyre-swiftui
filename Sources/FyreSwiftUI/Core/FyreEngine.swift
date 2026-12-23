@@ -135,6 +135,7 @@ public final class FyreEngine {
         self.lifecycleTemplates = lifecycleTemplateStore ?? FyreLifecycleTemplateStore(
             bundledTemplates: bundledLifecycleTemplates ?? FyreLifecycleTemplateSet()
         )
+        self.lifecycleTemplates.secrets = { registry.secrets }
         FyreClientProfile.warmTargetPlatformCache()
 
         let bridge = FyreHostDelegateBridge(engine: self)

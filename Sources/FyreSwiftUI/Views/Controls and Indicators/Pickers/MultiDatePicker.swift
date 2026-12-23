@@ -35,29 +35,8 @@ struct MultiDatePicker {
         FyreControlHelpers.isDisabled(node)
     }
 
-    private func parseDateListAttribute(_ name: String) -> [String]? {
-        guard let raw = node.attributeValue(for: name) else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if let data = trimmed.data(using: .utf8),
-           let decoded = try? FyreControlHelpers.jsonDecoder.decode([String].self, from: data) {
-            return decoded
-        }
-        return trimmed
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-    }
-
     private var selectedDateStrings: [String] {
-        if case let .multiDate(iso8601Values) = node.controlState {
-            return iso8601Values
-        }
-        return parseDateListAttribute("selection")
-            ?? parseDateListAttribute("values")
-            ?? parseDateListAttribute("value")
-            ?? parseDateListAttribute("dates")
-            ?? []
+        if case let .multiDate(iso8601Values) = node.controlState { iso8601Values } else { [] }
     }
 
     private static func parseSelectionComponents(_ raw: String) -> DateComponents? {

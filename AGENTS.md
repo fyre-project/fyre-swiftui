@@ -129,9 +129,15 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
 
 ## Form Controls & Bidirectional State (`FyreControlState`)
 
-Form controls (`Toggle`, `Slider`, `Stepper`, `TextField`, `SecureField`, `TextEditor`, `Picker`, `DatePicker`, `MultiDatePicker`, `ColorPicker`) treat `FyreNode` (`node.controlState` + `node.attributes`) as the authoritative host-synced model and send edits back through `FyreTabSession.editControl(_:state:)`:
+The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, and sends a new one when the page changes them. The user's edits go back through `FyreTabSession.editControl(_:state:)`:
 
 ```swift
+// Its value is `isOn`, or else `checked`.
+registerView(
+    "Toggle",
+    descriptor: FyreElementDescriptor(controlStateSchema: .checked, valueAttributes: ["isOn", "checked"])
+) { Toggle(node: $0) }
+
 struct Toggle: View {
     let node: FyreNode
 
@@ -148,13 +154,7 @@ struct Toggle: View {
 
     @MainActor
     static func resolveIsOn(for node: FyreNode) -> Bool {
-        if case let .checked(value) = node.controlState {
-            return value
-        }
-        if node.attributeValue(for: "isOn") != nil {
-            return node.explicitBool(for: "isOn") ?? false
-        }
-        return node.presenceBool(for: "checked")
+        if case let .checked(value) = node.controlState { value } else { false }
     }
 
     private var isOn: Binding<Bool> {
@@ -176,7 +176,9 @@ struct Toggle: View {
 }
 ```
 
-Read true and false with `presenceBool(for:)` where being there is enough (`disabled`, `checked`), and with `explicitBool(for:)` where the page has to say it (`isOn`, `showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
+A number also names `minAttributes`, `maxAttributes` and `stepAttributes`, and a password says `valueIsSecret: true`. Everything that hides secrets asks the registry for these attributes.
+
+Read other attributes that are true or false with `presenceBool(for:)` where being there is enough (`disabled`), and with `explicitBool(for:)` where the page has to say it (`showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 

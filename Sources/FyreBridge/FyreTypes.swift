@@ -180,14 +180,16 @@ public struct FyreSubtreeNode: Sendable, Equatable {
 }
 
 extension FyreSubtreeNode: CustomReflectable {
-    /// What `print` and `dump` show: everything but ``FyreSecrets``.
+    /// What `print` and `dump` show. A node does not know which attribute holds its value, and that can be a password. So a
+    /// control only says which attributes it has.
     public var customMirror: Mirror {
         Mirror(self, children: [
             "id": id,
             "kind": kind,
             "tagName": tagName,
             "textValue": textValue,
-            "attributes": FyreSecrets.hide(in: attributes, of: tagName),
+            "attributes": controlState == .none
+                ? FyreSecrets().hide(in: attributes, of: tagName) : attributes.mapValues { _ in "•••" },
             "controlState": controlState,
             "interactionStates": interactionStates,
             "resolvedStyleStatements": resolvedStyleStatements as Any,
@@ -229,6 +231,8 @@ public struct FyreDocument: Sendable, Equatable {
     /// The address of the page. ``lifecycleTemplates`` belong to its site.
     public let url: URL
     public let title: String?
+    /// Whether the page did not come from its site just now. Then it changes nothing in the saved screens.
+    public let isFromCache: Bool
     /// Whether the screens that were saved for this site before go away.
     public let clearsSavedTemplates: Bool
     public let lifecycleTemplates: [LifecycleTemplate]
@@ -237,12 +241,14 @@ public struct FyreDocument: Sendable, Equatable {
     public init(
         url: URL,
         title: String? = nil,
+        isFromCache: Bool = false,
         clearsSavedTemplates: Bool = false,
         lifecycleTemplates: [LifecycleTemplate] = [],
         root: FyreSubtreeNode
     ) {
         self.url = url
         self.title = title
+        self.isFromCache = isFromCache
         self.clearsSavedTemplates = clearsSavedTemplates
         self.lifecycleTemplates = lifecycleTemplates
         self.root = root
@@ -469,6 +475,24 @@ public enum FyreCallResponse: Sendable, Equatable {
     case error(FyreCallError)
     /// The page gets an `ArrayBuffer`.
     case bytes(Data)
+}
+
+/// A ``FyreDialogRequest`` or a ``FyreCall`` that needs no answer any more, for example because its page is gone.
+public struct FyreCancelledRequest: Sendable, Equatable {
+    public enum Kind: UInt8, Sendable, Equatable {
+        case dialog
+        case call
+    }
+
+    public let tabID: FyreTabID
+    public let kind: Kind
+    public let id: UInt64
+
+    public init(tabID: FyreTabID, kind: Kind, id: UInt64) {
+        self.tabID = tabID
+        self.kind = kind
+        self.id = id
+    }
 }
 
 /// How long the engine wants to know where the elements of a tab are.
@@ -914,6 +938,17 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let observedAttributes: [String]
     public let formAssociated: Bool
     public let controlStateSchema: FyreControlStateSchema
+    /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
+    /// below.
+    public let valueAttributes: [String]
+    /// Whether the value is a password.
+    public let valueIsSecret: Bool
+    /// The attributes that hold the lowest value of a number.
+    public let minAttributes: [String]
+    /// The attributes that hold the highest value of a number.
+    public let maxAttributes: [String]
+    /// The attributes that hold the distance between two values of a number.
+    public let stepAttributes: [String]
     public let defaultAriaRole: String
     public let templateSlots: [String]
     public let contextSpecificModifiers: Bool
@@ -926,6 +961,11 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         observedAttributes: [String] = [],
         formAssociated: Bool = false,
         controlStateSchema: FyreControlStateSchema = .none,
+        valueAttributes: [String] = [],
+        valueIsSecret: Bool = false,
+        minAttributes: [String] = [],
+        maxAttributes: [String] = [],
+        stepAttributes: [String] = [],
         defaultAriaRole: String = "",
         templateSlots: [String] = [],
         contextSpecificModifiers: Bool = false,
@@ -937,6 +977,11 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.observedAttributes = observedAttributes
         self.formAssociated = formAssociated
         self.controlStateSchema = controlStateSchema
+        self.valueAttributes = valueAttributes
+        self.valueIsSecret = valueIsSecret
+        self.minAttributes = minAttributes
+        self.maxAttributes = maxAttributes
+        self.stepAttributes = stepAttributes
         self.defaultAriaRole = defaultAriaRole
         self.templateSlots = templateSlots
         self.contextSpecificModifiers = contextSpecificModifiers

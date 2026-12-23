@@ -12,7 +12,7 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 26)
+        #expect(entries.count == 27)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -25,7 +25,7 @@ extension FyreTCKTests {
     func invalidRecords() throws {
         let folder = try Self.fixtures("wire")
         let entries = try Fixture(contentsOf: folder.appending(path: "manifest.json")).objects("invalid")
-        #expect(entries.count == 13)
+        #expect(entries.count == 14)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -35,6 +35,7 @@ extension FyreTCKTests {
                 case "InputEvent": _ = try FyreWireCodec.decodeInputEvent(bytes)
                 case "OpenURL": _ = try decode(bytes) { try $0.readOpenURLRequest() }
                 case "Call": _ = try decode(bytes) { try $0.readCall() }
+                case "RequestCancelled": _ = try decode(bytes) { try $0.readCancelledRequest() }
                 case "CallResponse": _ = try decode(bytes) { try $0.readCallResponse() }
                 case let kind: Issue.record("There is no check for \(kind)")
                 }
@@ -171,7 +172,7 @@ extension FyreTCKTests {
             try check(response, read: { try $0.readDialogResponse() }, write: { $0.writeDialogResponse($1) })
         case "DialectManifest":
             try check(json.dialectManifest(), read: { try $0.readDialectManifest() }, write: { $0.writeDialectManifest($1) })
-        case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle":
+        case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle", "RequestCancelledBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -183,6 +184,13 @@ extension FyreTCKTests {
                     try check(record.controlState(), in: frame, read: { try $0.readControlState() }, write: { $0.writeControlState($1) })
                 case "InputEventBundle":
                     try check(record.inputEvent(), in: frame, read: { try $0.readInputEvent() }, write: { $0.writeInputEvent($1) })
+                case "RequestCancelledBundle":
+                    try check(
+                        record.cancelledRequest(),
+                        in: frame,
+                        read: { try $0.readCancelledRequest() },
+                        write: { $0.writeCancelledRequest($1) }
+                    )
                 case "ConnectionStateBundle":
                     try check(
                         record.connectionState(),

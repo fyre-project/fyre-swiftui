@@ -65,7 +65,7 @@ struct PageMessageTests {
             return [call.origin, call.url.absoluteString, call.element?.tagName ?? "no element"]
         }
         let (engine, session, _, page) = try await openPage(registry)
-        let text = try #require(session.store.root?.children.first { $0.tagName == "Text" })
+        let text = try #require(session.store.root?.children.first?.children.first)
 
         #expect(await page.call("pause", nodeID: text.id) == .value(json: #"["https://app.example","https://app.example/","Text"]"#))
         #expect(await page.call("pause") == .value(json: #"["https://app.example","https://app.example/","no element"]"#))

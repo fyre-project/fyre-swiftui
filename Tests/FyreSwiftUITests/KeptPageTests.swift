@@ -645,12 +645,12 @@ private final class TestTab {
     struct Markup {
         let text: String
 
-        static func stack(_ children: String) -> Markup {
-            Markup(text: "<vml><body><NavigationStack>\(children)</NavigationStack></body></vml>")
+        static func stack(_ children: String, body attributes: String = "") -> Markup {
+            Markup(text: "<body \(attributes)><NavigationStack>\(children)</NavigationStack></body>")
         }
 
         static func plain(_ children: String) -> Markup {
-            Markup(text: "<vml><body>\(children)</body></vml>")
+            Markup(text: "<body>\(children)</body>")
         }
     }
 
@@ -677,16 +677,13 @@ private final class TestTab {
     }
 
     func parse(_ vml: String) throws -> FyreSubtreeNode {
-        let root = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        let root = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
         return root.kind == .document ? try #require(root.children.first) : root
     }
 
     /// Sends a page as an engine does: first its nodes, and then the event.
     func show(_ markup: Markup, key: String, index: Int, hint: FyrePresentationHint? = nil) throws {
-        let page = try LocalVMLParser.parse(markup.text, startingNodeID: &nextID)
-        let root = FyreSubtreeNode(id: nextID, kind: .document, children: page.kind == .document ? page.children : [page])
-        nextID += 1
-        send([.resetDocument(root: root)])
+        send([.resetDocument(root: try parse(markup.text))])
         event(.committed, key: key, index: index, hint: hint)
     }
 
@@ -760,9 +757,9 @@ private final class TestTab {
 }
 
 extension HostedWindow {
-    fileprivate func all<V: NSView>(_ type: V.Type) -> [V] {
+    fileprivate func all<V: NSView>(_ type: V.Type, in view: NSView? = nil) -> [V] {
         var found: [V] = []
-        var views = [hosting as NSView]
+        var views = [view ?? hosting]
         while let view = views.popLast() {
             if let match = view as? V { found.append(match) }
             views += view.subviews.reversed()

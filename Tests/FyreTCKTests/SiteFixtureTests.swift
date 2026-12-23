@@ -12,7 +12,7 @@ extension FyreTCKTests {
     @Test("The client knows which sites can belong to an app")
     func siteOrigins() throws {
         let origins = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json")).objects("origins")
-        #expect(origins.count == 13)
+        #expect(origins.count == 15)
         for origin in origins {
             #expect(try FyreNode.site(of: origin.string("address")) == origin.optional("origin"))
         }
@@ -22,7 +22,7 @@ extension FyreTCKTests {
     @MainActor
     func ownSites() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json")).objects("cases")
-        #expect(cases.count == 35)
+        #expect(cases.count == 41)
         for testCase in cases {
             let expected = try testCase.object("expected")
             // Some scripts and redirects stay in the engine, and the client hears nothing of them.
