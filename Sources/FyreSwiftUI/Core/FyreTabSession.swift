@@ -223,8 +223,18 @@ public final class FyreTabSession: Identifiable {
 
     @ObservationIgnored
     private var pendingGeometryUpdates: [FyreNodeID: PendingGeometryUpdate] = [:]
+
+    /// The address of the page. The navigation event, which has it too, only comes after the page.
     @ObservationIgnored
-    private var triggeredFontFaceDescriptors: [FyreNodeID: FyreFontFaceDescriptor] = [:]
+    private(set) var pageURL: URL?
+
+    /// The font of each element, as it was when the client loaded it last.
+    @ObservationIgnored
+    private var fontsOfElements: [FyreNodeID: FyreFontFaceDescriptor] = [:]
+
+    /// Fonts with a relative address that have come before their page.
+    @ObservationIgnored
+    private var fontsBeforePage: [FyreFontFacePayload] = []
 
     @ObservationIgnored
     private var geometryFlushPending: Bool = false
@@ -395,7 +405,8 @@ public final class FyreTabSession: Identifiable {
         layoutUpdatePending = false
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
-        triggeredFontFaceDescriptors.removeAll(keepingCapacity: false)
+        fontsOfElements.removeAll(keepingCapacity: false)
+        fontsBeforePage.removeAll(keepingCapacity: false)
         if lastNavigationFailure != nil {
             lastNavigationFailure = nil
         }
@@ -534,7 +545,7 @@ public final class FyreTabSession: Identifiable {
                 measureElementWithoutView(node, zOrderBase: node.lastReportedZOrderBase)
             }
             if isNewCopy {
-                triggeredFontFaceDescriptors.removeAll(keepingCapacity: true)
+                fontsOfElements = fontsOfElements.filter { store.node(for: $0.key) != nil }
                 lastHoverStateByNode.removeAll(keepingCapacity: true)
                 if latestScrollCommand != nil {
                     latestScrollCommand = nil
@@ -582,7 +593,7 @@ public final class FyreTabSession: Identifiable {
                     break
                 }
             }
-            processFontFaceDeclarations(from: commit)
+            loadFonts(after: commit)
 
             for case .resetDocument(let document) in commit.ops where engine.isOwnSite(document.url.absoluteString) {
                 engine.lifecycleTemplates.keepTemplates(of: document)
@@ -739,66 +750,8 @@ public final class FyreTabSession: Identifiable {
         } else {
             navigation.handleNavigationEvent(event, currentRoot: store.root)
         }
-        if let root = store.root {
-            // Re-scan root for any relative-URL <FontFace src="/fonts/..."> declared before navigation committed.
-            processFontFaceSubtree(root, baseURL: event.url)
-        }
+        pageURL = event.url
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
-    }
-
-    private func processFontFaceDeclarations(from commit: RenderCommit) {
-        let baseURL = FyreControlHelpers.activeURL(for: self)
-
-        for op in commit.ops {
-            switch op {
-            case .resetDocument:
-                if let root = store.root {
-                    processFontFaceSubtree(root, baseURL: baseURL)
-                }
-            case let .insertSubtree(_, _, subtree):
-                if let insertedNode = store.node(for: subtree.id) {
-                    processFontFaceSubtree(insertedNode, baseURL: baseURL)
-                }
-            case let .setAttribute(nodeID, _, _), let .removeAttribute(nodeID, _):
-                if let node = store.node(for: nodeID), node.tagName == "FontFace" {
-                    triggerFontFaceIfValid(node, baseURL: baseURL)
-                }
-            default:
-                break
-            }
-        }
-    }
-
-    private func processFontFaceSubtree(_ root: FyreNode, baseURL: URL?) {
-        var stack: [FyreNode] = [root]
-        while let current = stack.popLast() {
-            if current.kind == .element && current.tagName == "FontFace" {
-                triggerFontFaceIfValid(current, baseURL: baseURL)
-                continue
-            }
-            if !current.children.isEmpty {
-                for child in current.children.reversed() {
-                    stack.append(child)
-                }
-            }
-        }
-    }
-
-    private func triggerFontFaceIfValid(_ node: FyreNode, baseURL: URL?) {
-        guard let descriptor = FontFaceView.descriptor(for: node, baseURL: baseURL, session: self) else {
-            return
-        }
-        if triggeredFontFaceDescriptors[node.id] == descriptor {
-            return
-        }
-        triggeredFontFaceDescriptors[node.id] = descriptor
-        engine.loadDeclarativeFontFace(
-            descriptor,
-            nodeID: node.id,
-            session: self,
-            emitLoadEvent: node.attributeValue(for: "onload") != nil,
-            emitErrorEvent: node.attributeValue(for: "onerror") != nil
-        )
     }
 
     func receiveDialog(_ request: FyreDialogRequest) {
@@ -945,6 +898,63 @@ public final class FyreTabSession: Identifiable {
                 isOffline: false
             )
         )
+    }
+
+    // MARK: - Fonts
+
+    /// The engine has found a font, in a stylesheet or in a `<FontFace>` anywhere on the page.
+    func receiveFontFace(_ font: FyreFontFacePayload) {
+        guard !isInvalidated else { return }
+        if font.data == nil, let address = font.descriptor.sourceURL, address.scheme == nil,
+           store.node(for: font.nodeID) == nil
+        {
+            fontsBeforePage.append(font)
+        } else {
+            load(font)
+        }
+    }
+
+    /// Loads the fonts of the elements that a commit adds or changes, and those that have waited for it.
+    private func loadFonts(after commit: RenderCommit) {
+        for op in commit.ops {
+            switch op {
+            case .resetDocument(let document):
+                pageURL = document.url
+                if let root = store.root { loadFonts(in: root) }
+            case .insertSubtree(_, _, let subtree):
+                if let node = store.node(for: subtree.id) { loadFonts(in: node) }
+            case .setAttribute(let nodeID, _, _), .removeAttribute(let nodeID, _):
+                if let node = store.node(for: nodeID) { loadFont(of: node) }
+            default:
+                break
+            }
+        }
+        let waitingFonts = fontsBeforePage
+        fontsBeforePage.removeAll()
+        waitingFonts.forEach(load)
+    }
+
+    private func loadFonts(in root: FyreNode) {
+        var stack: [FyreNode] = [root]
+        while let node = stack.popLast() {
+            loadFont(of: node)
+            stack.append(contentsOf: node.children.reversed())
+        }
+    }
+
+    private func loadFont(of node: FyreNode) {
+        guard node.tagName == "FontFace", let descriptor = FontFaceView.descriptor(for: node) else { return }
+        load(FyreFontFacePayload(tabID: id, nodeID: node.id, descriptor: descriptor))
+    }
+
+    /// Does nothing for the font that an element has already got. The engine also names those of the elements that the
+    /// client has.
+    private func load(_ font: FyreFontFacePayload) {
+        if font.nodeID != 0 {
+            guard font.data != nil || fontsOfElements[font.nodeID] != font.descriptor else { return }
+            fontsOfElements[font.nodeID] = font.descriptor
+        }
+        engine.loadFontFace(font, for: self)
     }
 
     // MARK: - Presentation & Navigation Watchdog Hooks

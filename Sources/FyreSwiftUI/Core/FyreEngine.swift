@@ -752,12 +752,7 @@ public final class FyreEngine {
             }
 
         case .fontFace(let payload):
-            // A tab that is still opening does not have its address yet, and the check of the font needs it.
-            if payload.tabID == 0 {
-                handleHostFontFace(payload)
-            } else {
-                routeTabEvent(event, tabID: payload.tabID)
-            }
+            routeTabEvent(event, tabID: payload.tabID)
 
         case .openURL(let request):
             routeTabEvent(event, tabID: request.tabID)
@@ -770,49 +765,34 @@ public final class FyreEngine {
         }
     }
 
-    private func handleHostFontFace(_ payload: FyreFontFacePayload) {
+    /// Loads a font, and tells the element that it belongs to.
+    func loadFontFace(_ payload: FyreFontFacePayload, for session: FyreTabSession) {
         let taskID = UUID()
-        let registry = self.fontRegistry
-        let targetNodeID = payload.nodeID
-        let task = Task { @MainActor [weak self] in
-            defer {
-                self?.fontLoadTasks.removeValue(forKey: taskID)
-            }
+        fontLoadTasks[taskID] = Task { [weak self, weak session, fontRegistry] in
+            defer { self?.fontLoadTasks.removeValue(forKey: taskID) }
             guard !Task.isCancelled else { return }
+            let event: String
+            var detail = ["family": payload.descriptor.family]
             do {
-                let registered = try await registry.registerFontFace(self?.checked(payload) ?? payload)
-                guard !Task.isCancelled, targetNodeID != 0, let self else { return }
-                if let session = self.session(for: payload.tabID) {
-                    let psName = registered.postScriptNames.first ?? ""
-                    if let jsonData = try? JSONSerialization.data(withJSONObject: [
-                        "family": payload.descriptor.family,
-                        "postScriptName": psName,
-                    ]), let json = String(data: jsonData, encoding: .utf8) {
-                        session.dispatchCustomEvent(targetNodeID, name: "load", detailJSON: json)
-                    }
-                }
+                guard let checked = try self?.checked(payload, for: session) else { return }
+                let font = try await fontRegistry.registerFontFace(checked)
+                event = "load"
+                detail["postScriptName"] = font.postScriptNames.first ?? ""
             } catch is CancellationError {
                 return
             } catch {
-                guard targetNodeID != 0, let self else { return }
-                if let session = self.session(for: payload.tabID) {
-                    if let jsonData = try? JSONSerialization.data(withJSONObject: [
-                        "family": payload.descriptor.family,
-                        "message": error.localizedDescription,
-                    ]), let json = String(data: jsonData, encoding: .utf8) {
-                        session.dispatchCustomEvent(targetNodeID, name: "error", detailJSON: json)
-                    }
-                }
+                event = "error"
+                detail["message"] = error.localizedDescription
             }
+            guard !Task.isCancelled, payload.nodeID != 0 else { return }
+            session?.dispatchCustomEvent(payload.nodeID, name: event, detail: detail)
         }
-        fontLoadTasks[taskID] = task
     }
 
     /// Resolves the address of a font against the page of its tab. Throws if it is not allowed.
-    private func checked(_ payload: FyreFontFacePayload) throws -> FyreFontFacePayload {
+    private func checked(_ payload: FyreFontFacePayload, for session: FyreTabSession?) throws -> FyreFontFacePayload {
         guard payload.data == nil, let address = payload.descriptor.sourceURL else { return payload }
-        let session = session(for: payload.tabID)
-        let page = FyreControlHelpers.activeURL(for: session)
+        let page = session?.pageURL
         if let url = FyreNode.sanitizedURL(from: address.absoluteString, relativeTo: page, context: .font) {
             var payload = payload
             payload.descriptor.sourceURL = url
@@ -825,50 +805,9 @@ public final class FyreEngine {
             message: "Refused the address of the font '\(payload.descriptor.family)'.",
             hint: FyreNode.FyreURLContext.font.rule,
             address: address,
-            session: session,
-            // The same as for the attribute of a <FontFace>, which may have reported it already.
-            dedupeKey: "attr-url:\(payload.nodeID):src:\(address.absoluteString)"
+            session: session
         )
         throw FyreFontRegistrationError.refusedAddress
-    }
-
-    func loadDeclarativeFontFace(
-        _ descriptor: FyreFontFaceDescriptor,
-        nodeID: FyreNodeID,
-        session: FyreTabSession,
-        emitLoadEvent: Bool,
-        emitErrorEvent: Bool
-    ) {
-        let taskID = UUID()
-        let registry = self.fontRegistry
-        let task = Task { @MainActor [weak self, weak session] in
-            defer {
-                self?.fontLoadTasks.removeValue(forKey: taskID)
-            }
-            guard !Task.isCancelled else { return }
-            do {
-                let registered = try await registry.loadFont(descriptor)
-                guard !Task.isCancelled, emitLoadEvent, let session else { return }
-                let psName = registered.postScriptNames.first ?? ""
-                if let jsonData = try? JSONSerialization.data(withJSONObject: [
-                    "family": descriptor.family,
-                    "postScriptName": psName,
-                ]), let json = String(data: jsonData, encoding: .utf8) {
-                    session.dispatchCustomEvent(nodeID, name: "load", detailJSON: json)
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                guard emitErrorEvent, let session else { return }
-                if let jsonData = try? JSONSerialization.data(withJSONObject: [
-                    "family": descriptor.family,
-                    "message": error.localizedDescription,
-                ]), let json = String(data: jsonData, encoding: .utf8) {
-                    session.dispatchCustomEvent(nodeID, name: "error", detailJSON: json)
-                }
-            }
-        }
-        fontLoadTasks[taskID] = task
     }
 
     private func routeTabEvent(_ event: FyreHostQueuedEvent, tabID: FyreTabID) {
@@ -918,7 +857,7 @@ public final class FyreEngine {
         case .console(_, let level, let message):
             logConsoleMessage(level: level, message: message, session: session)
         case .fontFace(let payload):
-            handleHostFontFace(payload)
+            session.receiveFontFace(payload)
         }
     }
 
