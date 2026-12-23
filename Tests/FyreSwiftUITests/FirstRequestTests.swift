@@ -91,6 +91,8 @@ private struct AppWithOwnTab: View {
     }
 }
 
+/// A tab that opens without a view takes the colors and the size of the front window. So these tests need an app without
+/// any other window, which the trait takes care of.
 @Suite("What the first request for a page says about the device", .oneAtATime)
 @MainActor
 struct FirstRequestTests {
