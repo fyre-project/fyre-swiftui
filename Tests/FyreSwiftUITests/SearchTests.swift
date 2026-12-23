@@ -158,6 +158,43 @@ struct SearchTests {
         await page.close()
     }
 
+    @Test("The page selects text in its own window", arguments: SearchModifiers.searchableOnes)
+    func selectsInItsOwnWindow(modifier: SearchModifiers) async throws {
+        guard #available(macOS 26, *) else { return }
+        var pages: [SearchPage] = []
+        for _ in 1...2 { pages.append(try await SearchPage(modifier, style: "searchSelection(attr(picked))")) }
+        for page in pages {
+            await page.answer("shoes")
+            await page.pick("[5,5]")
+        }
+        #expect(pages.map(\.selection) == [NSRange(location: 5, length: 0), NSRange(location: 5, length: 0)])
+
+        await pages[1].pick("[0,5]")
+        #expect(pages.map(\.selection) == [NSRange(location: 5, length: 0), NSRange(location: 0, length: 5)])
+        await pages[0].pick("[1,3]")
+        #expect(pages.map(\.selection) == [NSRange(location: 1, length: 2), NSRange(location: 0, length: 5)])
+        for page in pages { await page.close() }
+    }
+
+    @Test("What the user does in the search field of another window does not count", arguments: SearchModifiers.allCases)
+    func ignoresOtherWindows(modifier: SearchModifiers) async throws {
+        let page = try await SearchPage(modifier)
+        let other = try await SearchPage(modifier)
+        await page.press("a", "b")
+        await other.compose("か")
+        await page.answer("page")
+        #expect(page.text == "page")
+
+        await page.press("!")
+        await page.answer("page")
+        #expect(page.text == "page!")
+        page.leave()
+        #expect(await waitUntil { page.text == "page" })
+        #expect(other.isComposing)
+        await other.close()
+        await page.close()
+    }
+
     @Test("Typing with a search selection keeps every letter in its place")
     func typesWithSearchSelection() async throws {
         guard #available(macOS 26, *) else { return }

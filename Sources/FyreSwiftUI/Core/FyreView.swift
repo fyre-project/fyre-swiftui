@@ -273,6 +273,9 @@ public struct FyreView: View {
                 engine.flushStorage()
             }
         }
+        #if os(macOS) || os(iOS) || os(visionOS)
+        .background { FyreWindowReader(session: session) }
+        #endif
         #if os(iOS)
         .background {
             // The area of the page goes on under the bars, and the insets count from there, too.
