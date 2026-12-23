@@ -129,7 +129,7 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
 
 ## Form Controls & Bidirectional State (`FyreControlState`)
 
-The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, and sends a new one when the page changes them. The user's edits go back through `FyreTabSession.editControl(_:state:)`:
+The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, and sends a new one when the page changes them. The user's edits go back through `FyreTabSession.editControl(_:state:)`. In the same descriptor, `stateAttributes` names the attributes that mean required or invalid, for selectors such as `:invalid`. The first of `valueAttributes` also has to be in `jsProperties`, because a script finds the value there:
 
 ```swift
 // Its value is `isOn`, or else `checked`.

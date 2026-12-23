@@ -61,6 +61,73 @@ struct ControlValueTests {
         #expect(controls == expected)
     }
 
+    @Test("A script finds the value of each built-in control under the name of its first attribute")
+    func scriptProperties() {
+        for element in FyreDialectManifest.standard.elements {
+            guard let name = element.valueAttributes.first else { continue }
+            #expect(element.jsProperties.contains(name), "\(element.tagName)")
+        }
+    }
+
+    @Test("Stylesheets know what an attribute says about a control", arguments: [
+        ("<TextField required='true' />", ["invalid"]),
+        ("<TextField required='true' value='Ada' />", []),
+        ("<TextField invalid='true' value='Ada' />", ["invalid"]),
+        ("<TextField prompt='Name' />", ["placeholder-shown"]),
+        ("<TextField prompt='Name' value='Ada' />", []),
+        ("<SecureField prompt='Password' required='true' />", ["invalid", "placeholder-shown"]),
+        ("<TextEditor required='true' />", ["invalid"]),
+        ("<Toggle required='true' />", ["invalid"]),
+        ("<Toggle required='true' isOn='true' />", ["checked"]),
+        ("<Picker required='true' />", ["invalid"]),
+        ("<Picker required='true' selection='a' />", []),
+        ("<DatePicker invalid='true' />", ["invalid"]),
+        ("<ColorPicker invalid='true' />", ["invalid"]),
+        ("<Slider invalid='true' />", ["invalid"]),
+        ("<Stepper invalid='true' />", ["invalid"]),
+        ("<List required='true' />", ["invalid"]),
+        ("<Table required='true' />", ["invalid"]),
+    ])
+    func states(vml: String, expected: [String]) async throws {
+        let host = LocalVMLMockHost()
+        let selectors = ["invalid": "bold()", "placeholder-shown": "italic()", "checked": "underline()"]
+        let rules = selectors.map { ":\($0) { \($1); }" }.joined(separator: " ")
+        host.registerRoute("/", vml: """
+        <vml><head><style type="text/swiftui+vss">\(rules)</style></head><body>\(vml)</body></vml>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let control = try #require(session.store.root?.all { $0.tagName == "body" }.first?.children.first)
+        #expect(Set(control.resolvedStyleStatements ?? []) == Set(expected.compactMap { selectors[$0] }))
+        await engine.shutdown()
+    }
+
+    @Test("A list and a table show every row that the page selects", arguments: ["List", "Table"], [
+        #"selectionMode="multiple" selection="b,c""#,
+        #"selectionMode=".multiple" selection="b, c""#,
+        #"allowsMultipleSelection="true" selection="b,c""#,
+        #"selectionMode="multiple" selection='["b", "c"]'"#,
+        #"selection='["b", "c"]'"#,
+    ])
+    func severalRows(tagName: String, attributes: String) async throws {
+        let rows = ["a", "b", "c"].map {
+            tagName == "List" ? "<Text id='\($0)'>\($0)</Text>" : "<TableRow id='\($0)'><Text>\($0)</Text></TableRow>"
+        }.joined()
+        let column = tagName == "List" ? "" : "<TableColumn title='Name' />"
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<\(tagName) \(attributes)>\(column)\(rows)</\(tagName)>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 300))
+        #expect(await waitUntil {
+            window.layout()
+            return window.tableView?.selectedRowIndexes == [1, 2]
+        })
+        window.close()
+        await engine.shutdown()
+    }
+
     enum Control: CaseIterable {
         case list, table, section, disclosureGroup, tabView
 
@@ -115,15 +182,7 @@ struct ControlValueTests {
                 let texts = session.store.root?.all { $0.tagName == "Text" } ?? []
                 return texts.firstIndex { session.geometry.isRendered($0.id) }
             }
-            var views = [window.hosting as NSView]
-            while let view = views.popLast() {
-                switch (self, view) {
-                case (.list, let table as NSTableView), (.table, let table as NSTableView): return table.selectedRow
-                case (_, let table as NSTableView): return table.numberOfRows
-                default: views += view.subviews
-                }
-            }
-            return nil
+            return self == .list || self == .table ? window.tableView?.selectedRow : window.tableView?.numberOfRows
         }
     }
 
@@ -202,6 +261,17 @@ struct ControlValueTests {
         #expect(messages.allSatisfy { $0.hasPrefix("FYRE-ATTR-001") && $0.contains("\(attribute ?? "")=") })
         window.close()
         await engine.shutdown()
+    }
+}
+
+private extension HostedWindow {
+    var tableView: NSTableView? {
+        var views: [NSView] = [hosting]
+        while let view = views.popLast() {
+            if let table = view as? NSTableView { return table }
+            views += view.subviews
+        }
+        return nil
     }
 }
 

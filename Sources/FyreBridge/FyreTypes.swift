@@ -952,7 +952,7 @@ public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIt
     case color = 7
 }
 
-/// An attribute that says something about its element, such as `required`. Selectors like `:required` and `:invalid` follow
+/// An attribute that says something about its element, such as `required`. Selectors like `:invalid` and `:checked` follow
 /// from these.
 public struct FyreStateAttribute: Sendable, Equatable, Hashable {
     /// What the attribute can say.

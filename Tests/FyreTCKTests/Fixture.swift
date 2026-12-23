@@ -343,9 +343,10 @@ extension Fixture {
             tagName: try string("tag_name"),
             observedAttributes: try optional("observed_attributes") ?? [],
             formAssociated: try optional("form_associated") ?? false,
-            controlStateSchema: try choice("control_state_schema", of: FyreControlStateSchema.allCases),
-            valueAttributes: try strings("value_attributes"),
-            valueIsSecret: try bool("value_is_secret"),
+            controlStateSchema: has("control_state_schema")
+                ? try choice("control_state_schema", of: FyreControlStateSchema.allCases) : .none,
+            valueAttributes: try optional("value_attributes") ?? [],
+            valueIsSecret: try optional("value_is_secret") ?? false,
             minAttributes: try optional("min_attributes") ?? [],
             maxAttributes: try optional("max_attributes") ?? [],
             stepAttributes: try optional("step_attributes") ?? [],
