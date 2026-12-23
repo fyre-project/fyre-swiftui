@@ -430,15 +430,63 @@ struct FontsOfSitesTests {
         }
     }
 
-    @Test("Two sites that load the same font share it, and the app does not hold it twice")
+    @Test("The app holds a font once for each site, also if it has several addresses there")
     func sharedFont() async throws {
         let (registry, fetcher) = makeRegistry(BoxFont.file())
+        let copy = FyreFontFaceDescriptor(family: "Copy", sourceURL: URL(string: "https://cdn.example/copy.ttf"))
         let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: address)
-        async let ofFirst = registry.loadFont(descriptor, for: first)
-        async let ofSecond = registry.loadFont(descriptor, for: second)
-        #expect(try await ofFirst == ofSecond)
-        #expect(fetcher.requests.count == 2)
+        async let font = registry.loadFont(descriptor, for: first)
+        async let sameFont = registry.loadFont(copy, for: first)
+        #expect(try await font == sameFont)
         #expect(registry.registeredFontCount == 1)
+        #expect(try await registry.loadFont(descriptor, for: second) != font)
+        #expect(registry.registeredFontCount == 2)
+        #expect(fetcher.requests.count == 3)
+    }
+
+    @Test("`bold()` around a text finds the bold file of the page, and never the one of another site")
+    func boldFile() async throws {
+        /// How wide SwiftUI draws a bold A.
+        func width(on page: URL) -> Int? {
+            let name = registry.resolveCustomFont(family: "Brand", on: page).coreTextName
+            return ImageRenderer(content: SwiftUI.HStack {
+                SwiftUI.Text("A").font(.custom(name, fixedSize: 20))
+            }.bold()).cgImage?.width
+        }
+        let registry = FyreFontRegistry()
+        let files = [
+            (second, BoxFont.file(width: 500), .regular), (first, BoxFont.file(width: 1000), .regular),
+            (first, BoxFont.file(isBold: true), .bold),
+        ] as [(URL, Data, FyreFontWeight)]
+        for (page, data, weight) in files {
+            let descriptor = FyreFontFaceDescriptor(family: "Brand", weight: weight)
+            _ = try await registry.registerFontFace(FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: data), for: page)
+        }
+        #expect(width(on: first) == 40)
+        #expect(width(on: second) == 10)
+    }
+
+    /// A site can also have a new version of a font while the app runs.
+    @Test("A site can load different files with the same names")
+    func sameNamesOnOneSite() async throws {
+        let registry = FyreFontRegistry()
+        let versions = [("Old", 2000), ("New", 500)] as [(String, UInt16)]
+        for (family, width) in versions {
+            for isBold in [false, true] {
+                let descriptor = FyreFontFaceDescriptor(family: family, weight: isBold ? .bold : .regular)
+                let data = BoxFont.file(width: width, isBold: isBold)
+                _ = try await registry.registerFontFace(FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: data), for: first)
+            }
+        }
+        for (family, width) in versions {
+            let names = [FyreFontWeight.regular, .bold].map {
+                registry.resolveCustomFont(family: family, weight: $0, on: first).coreTextName
+            }
+            let widths = (names.map { SwiftUI.Text("A").font(.custom($0, fixedSize: 20)) }
+                + [SwiftUI.Text("A").font(.custom(names[0], fixedSize: 20)).bold()])
+                .map { ImageRenderer(content: $0).cgImage?.width }
+            #expect(widths == Array(repeating: Int(width) / 50, count: 3), "\(family)")
+        }
     }
 
     @Test("A font of the app is there for every page, unless the page has one of the same name")

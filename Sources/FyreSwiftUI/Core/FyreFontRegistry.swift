@@ -605,6 +605,8 @@ public final class FyreFontRegistry: Sendable {
         var byURL: [URL: FyreRegisteredFont] = [:]
         var byDownload: [FyreDownload: FyreRegisteredFont] = [:]
         var byDigest: [String: FyreRegisteredFont] = [:]
+        /// All fonts that the pages of an origin have registered, in that order.
+        var fontsOfPages: [String: [FyreRegisteredFont]] = [:]
         var ownedTempURLs: Set<URL> = []
         var coreTextRegisteredURLs: Set<URL> = []
         var registeredFamilyNames: Set<String> = []
@@ -624,7 +626,7 @@ public final class FyreFontRegistry: Sendable {
     private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
 
     private let state: Mutex<State>
-    /// Two pages can get the same font at the same time.
+    /// Two pages of one origin can get the same font at the same time.
     private let registration = Mutex(())
     private let fetcher: any FyreFontResourceFetcher
     private let cacheConfiguration: FyreFontCacheConfiguration
@@ -731,6 +733,7 @@ public final class FyreFontRegistry: Sendable {
         recordRegistration(
             metadata,
             digest: nil,
+            origin: nil,
             isOwnedTempFile: false,
             registeredWithCoreText: registeredWithCoreText
         )
@@ -744,35 +747,34 @@ public final class FyreFontRegistry: Sendable {
     /// do not write duplicate files or re-register with CoreText.
     @discardableResult
     public func registerFont(data: Data, fileExtension: String = "ttf") throws -> FyreRegisteredFont {
-        let registered = try register(data, fileExtension: fileExtension, isFromPage: false)
+        let registered = try register(data, fileExtension: fileExtension, for: nil)
         notifyFamiliesChanged(Self.normalizedFamilies(from: registered))
         return registered
     }
 
-    /// Registers a font, unless it is there already. All pages share one with the same content, because none of them
-    /// can know its name in Core Text.
+    /// Registers a font, unless a page of the same origin, or the app itself, has already registered the same file.
     private func register(
         _ data: Data,
         fileExtension: String,
-        isFromPage: Bool,
+        for page: URL?,
         address: URL? = nil
     ) throws -> FyreRegisteredFont {
         try validateFontData(data)
-        let digest = (isFromPage ? "page-" : "") + Self.sha256Hex(data)
+        let origin = page?.origin
+        let digest = Self.sha256Hex(Data("\(origin ?? "") \(Self.sha256Hex(data))".utf8))
         return try registration.withLock { _ in
             if let existing = state.withLock({ $0.byDigest[digest] }) {
                 return existing
             }
-            let mark = isFromPage ? "F" + String(UInt64.random(in: .min ... .max), radix: 36) : ""
             let fileURL = tempDirectory
                 .appendingPathComponent("\(digest).\(Self.sanitizedExtension(fileExtension, data: data))", isDirectory: false)
                 .standardizedFileURL
-            guard let file = isFromPage ? FyreFontNames.adding(mark, to: data) : data,
-                  let descriptors = CTFontManagerCreateFontDescriptorsFromData(file as CFData) as? [CTFontDescriptor],
-                  !descriptors.isEmpty,
-                  // Core Text could get a name from another place in the file. Then all pages would find the font.
-                  descriptors.allSatisfy({ Self.names(of: $0).allSatisfy { $0.hasPrefix(mark) } })
-            else {
+            let newMark = "F" + String(UInt64.random(in: .min ... .max), radix: 36)
+            var marked = Self.adding(origin == nil ? "" : newMark, to: data, at: fileURL)
+            if let origin, let font = marked?.font, let mark = sharedMark(for: font, of: origin) {
+                marked = Self.adding(mark, to: data, at: fileURL)
+            }
+            guard let (file, font) = marked else {
                 reportFailure(
                     code: .font001,
                     message: "Rejected invalid font byte payload (\(data.count) bytes) — CoreText found no font descriptors.",
@@ -781,7 +783,6 @@ public final class FyreFontRegistry: Sendable {
                 )
                 throw FyreFontRegistrationError.invalidFontData
             }
-            let font = Self.extractMetadata(from: descriptors, fileURL: fileURL).removing(mark)
 
             do {
                 removeFilesOfEndedApps()
@@ -806,10 +807,37 @@ public final class FyreFontRegistry: Sendable {
             recordRegistration(
                 font,
                 digest: digest,
+                origin: origin,
                 isOwnedTempFile: true,
                 registeredWithCoreText: registeredWithCoreText
             )
             return font
+        }
+    }
+
+    /// A font file with `mark` in front of its names, and its names without it. `nil` if the file is damaged.
+    private static func adding(_ mark: String, to data: Data, at fileURL: URL) -> (file: Data, font: FyreRegisteredFont)? {
+        guard let file = mark.isEmpty ? data : FyreFontNames.adding(mark, to: data),
+              let descriptors = CTFontManagerCreateFontDescriptorsFromData(file as CFData) as? [CTFontDescriptor],
+              !descriptors.isEmpty,
+              // Core Text could get a name from another place in the file. Then all pages would find the font.
+              descriptors.allSatisfy({ names(of: $0).allSatisfy { $0.hasPrefix(mark) } })
+        else {
+            return nil
+        }
+        return (file, extractMetadata(from: descriptors, fileURL: fileURL).removing(mark))
+    }
+
+    /// The mark that the fonts of an origin share. So Core Text finds the bold file of a family when a stack around a text
+    /// is bold.
+    ///
+    /// A file with the same names as another one, such as a new version of it, cannot have the same mark. The other files
+    /// of its family then follow the newest one that does not have their names yet.
+    private func sharedMark(for font: FyreRegisteredFont, of origin: String) -> String? {
+        let fonts = state.withLock { $0.fontsOfPages[origin] ?? [] }
+        let family = fonts.reversed().filter { !Set($0.familyNames).isDisjoint(with: font.familyNames) }
+        return (family + fonts.prefix(1)).map(\.mark).first { mark in
+            !fonts.contains { $0.mark == mark && !Set($0.postScriptNames).isDisjoint(with: font.postScriptNames) }
         }
     }
 
@@ -838,7 +866,7 @@ public final class FyreFontRegistry: Sendable {
             let ext = payload.fileExtension
                 ?? payload.descriptor.sourceURL?.pathExtension
                 ?? "ttf"
-            let registered = try register(data, fileExtension: ext, isFromPage: page != nil)
+            let registered = try register(data, fileExtension: ext, for: page)
             bindAlias(for: payload.descriptor, registered: registered, on: page)
             return registered
         }
@@ -881,7 +909,7 @@ public final class FyreFontRegistry: Sendable {
                 throw FyreFontRegistrationError.invalidFontData
             }
             let safeExt = fileExtension.flatMap(FyreNode.sanitizedFontExtension) ?? "ttf"
-            let registered = try register(data, fileExtension: safeExt, isFromPage: page != nil)
+            let registered = try register(data, fileExtension: safeExt, for: page)
             bindAlias(for: descriptor, registered: registered, on: page)
             return registered
         }
@@ -912,7 +940,7 @@ public final class FyreFontRegistry: Sendable {
                 let registered = try register(
                     Data(contentsOf: cachedFileURL),
                     fileExtension: cachedFileURL.pathExtension,
-                    isFromPage: page != nil
+                    for: page
                 )
                 // Touch modification date so LRU keeps frequently used cached fonts warm.
                 try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: cachedFileURL.path)
@@ -1110,6 +1138,7 @@ public final class FyreFontRegistry: Sendable {
             state.byURL.removeAll(keepingCapacity: false)
             state.byDownload.removeAll(keepingCapacity: false)
             state.byDigest.removeAll(keepingCapacity: false)
+            state.fontsOfPages.removeAll(keepingCapacity: false)
             state.ownedTempURLs.removeAll(keepingCapacity: false)
             state.coreTextRegisteredURLs.removeAll(keepingCapacity: false)
             state.registeredFamilyNames.removeAll(keepingCapacity: false)
@@ -1181,7 +1210,7 @@ public final class FyreFontRegistry: Sendable {
                     let registered = try self.register(
                         response.data,
                         fileExtension: safeExt,
-                        isFromPage: page != nil,
+                        for: page,
                         address: url
                     )
                     self.keepOnDisk(response.data, of: download, fileExtension: safeExt)
@@ -1508,6 +1537,7 @@ public final class FyreFontRegistry: Sendable {
     private func recordRegistration(
         _ font: FyreRegisteredFont,
         digest: String?,
+        origin: String?,
         isOwnedTempFile: Bool,
         registeredWithCoreText: Bool
     ) {
@@ -1515,6 +1545,9 @@ public final class FyreFontRegistry: Sendable {
             state.byURL[font.fileURL] = font
             if let digest {
                 state.byDigest[digest] = font
+            }
+            if let origin {
+                state.fontsOfPages[origin, default: []].append(font)
             }
             if isOwnedTempFile {
                 state.ownedTempURLs.insert(font.fileURL)

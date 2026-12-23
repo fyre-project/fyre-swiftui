@@ -846,10 +846,12 @@ struct FyreShowcaseSimulatorTests {
     @Test("Two sites can load fonts with the same names, or with the one of a system font, and only get their own")
     func fontsOfDifferentSites() async throws {
         let registry = FyreFontRegistry()
-        /// How wide SwiftUI draws the letter A.
-        func width(of family: String, on page: URL?) -> Int? {
+        /// How wide SwiftUI draws the letter A in a stack, which can make it bold.
+        func width(of family: String, on page: URL?, isBold: Bool = false) -> Int? {
             let name = registry.resolveCustomFont(family: family, on: page).coreTextName
-            return ImageRenderer(content: SwiftUI.Text("A").font(.custom(name, fixedSize: 20))).cgImage?.width
+            return ImageRenderer(content: SwiftUI.HStack {
+                SwiftUI.Text("A").font(.custom(name, fixedSize: 20))
+            }.bold(isBold)).cgImage?.width
         }
         let systemWidth = width(of: "Georgia", on: nil)
         let sites = [(URL(string: "https://app.example/"), 2000), (URL(string: "https://shop.example/"), 500)] as [(URL?, UInt16)]
@@ -870,6 +872,14 @@ struct FyreShowcaseSimulatorTests {
         }
         #expect(width(of: "Georgia", on: nil) == systemWidth)
         #expect(registry.registeredFontCount == 4)
+
+        // Only the first site has a bold file, too.
+        _ = try await registry.registerFontFace(FyreFontFacePayload(
+            tabID: 1,
+            descriptor: FyreFontFaceDescriptor(family: "Brand Qeorgia", weight: .bold),
+            data: BoxFont.file(width: 1500, isBold: true)
+        ), for: sites[0].0)
+        #expect(sites.map { width(of: "Brand Qeorgia", on: $0.0, isBold: true) } == [30, 10])
     }
 }
 
