@@ -767,7 +767,13 @@ public final class FyreSessionStateRestorer {
 
     /// Captures and encodes `session`'s active state for persistence.
     public func captureEncodedData(from session: FyreTabSession) async -> Data? {
-        guard let state = await FyreRestorableSessionState.capture(from: session) else {
+        await FyreRestorableSessionState.measureRows(of: session)
+        return captureMeasuredData(from: session)
+    }
+
+    /// The same without asking where the rows are. A list then comes back to where they were when somebody last asked.
+    func captureMeasuredData(from session: FyreTabSession) -> Data? {
+        guard let state = FyreRestorableSessionState.captureMeasured(from: session) else {
             return nil
         }
         guard let data = state.encodedData() else {
@@ -1040,10 +1046,10 @@ private struct FyreStateRestorationModifier: ViewModifier {
     }
 
     private func persistCurrentState() {
+        // The system can stop an app in the background before all rows have answered.
+        storedStateData = restorer.captureMeasuredData(from: session) ?? storedStateData
         Task {
-            if let encoded = await restorer.captureEncodedData(from: session) {
-                storedStateData = encoded
-            }
+            storedStateData = await restorer.captureEncodedData(from: session) ?? storedStateData
         }
     }
 }

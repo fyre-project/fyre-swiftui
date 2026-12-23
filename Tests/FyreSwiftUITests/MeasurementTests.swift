@@ -114,6 +114,10 @@ struct MeasurementTests {
         page.navigate(to: "https://fyre.local/list")
         await page.scroll(to: 100)
         await page.scroll(to: 2_000)
+        // The position is there at once. The system can stop the app before the rows have answered.
+        let first = try #require(FyreSessionStateRestorer().captureMeasuredData(from: page.session))
+        #expect(FyreRestorableSessionState.decode(from: first)?.scrollOffsets["id:list"] != nil)
+
         let data = try #require(await FyreSessionStateRestorer().captureEncodedData(from: page.session))
         let row = try #require(FyreRestorableSessionState.decode(from: data)?.scrollOffsets["id:list"]?.row)
 
