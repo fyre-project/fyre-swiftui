@@ -144,7 +144,7 @@ runtimes = [
 ]
 if not runtimes:
     name = platform.replace("xrOS", "visionOS")
-    sys.exit(f"error: Xcode has no simulator with {name} {version}. `xcodebuild -downloadPlatform {name}` can get one.")
+    sys.exit(f"error: Xcode has no simulator with {name} {version}. CONTRIBUTING.md says how to get one.")
 oldest = min(runtimes, key=lambda runtime: [int(part) for part in runtime["version"].split(".")])
 device = oldest["supportedDeviceTypes"][0]
 print(simctl("create", device["name"], device["identifier"], oldest["identifier"]))
