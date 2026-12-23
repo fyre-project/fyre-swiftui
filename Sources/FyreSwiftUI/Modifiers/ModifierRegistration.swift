@@ -141,7 +141,7 @@ extension FyreElementRegistry {
         registerViewModifier(MultilineTextAlignmentModifier.self)
         registerViewModifier(NavigationBarBackButtonHiddenModifier.self)
         registerViewModifier(NavigationDestinationModifier.self)
-        registerViewModifier(NavigationDocumentModifier.self)
+        registerViewModifier(SystemModifier<NavigationDocumentModifier>.self)
         registerViewModifier(NavigationLinkIndicatorVisibilityModifier.self)
         registerViewModifier(NavigationSplitViewColumnWidthModifier.self)
         registerViewModifier(NavigationSplitViewStyleModifier.self)
@@ -233,7 +233,7 @@ extension FyreElementRegistry {
         registerViewModifier(TypesettingLanguageModifier.self)
         registerViewModifier(UnderlineModifier.self)
         registerViewModifier(UnredactedModifier.self)
-        registerViewModifier(UserActivityModifier.self)
+        registerViewModifier(SystemModifier<UserActivityModifier>.self)
         registerViewModifier(ZIndexModifier.self)
 
         if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
@@ -400,7 +400,7 @@ extension FyreElementRegistry {
         }
         registerViewModifier(AllowsWindowActivationEventsModifier.self)
         registerViewModifier(DisclosureGroupStyleModifier.self)
-        registerViewModifier(DraggableModifier.self)
+        registerViewModifier(SystemModifier<DraggableModifier>.self)
         registerViewModifier(DropDestinationModifier.self)
         registerViewModifier(FileDialogBrowserOptionsModifier.self)
         registerViewModifier(FileDialogURLEnabledModifier.self)
@@ -486,7 +486,7 @@ extension FyreElementRegistry {
         #if os(iOS) || os(macOS) || os(visionOS)
         if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
             registerViewModifier(DragConfigurationModifier.self)
-            registerViewModifier(DragContainerModifier.self)
+            registerViewModifier(SystemModifier<DragContainerModifier>.self)
             registerViewModifier(DragContainerSelectionModifier.self)
             registerViewModifier(DropConfigurationModifier.self)
             registerViewModifier(OnDragSessionUpdatedModifier.self)
@@ -548,8 +548,8 @@ extension FyreElementRegistry {
         registerViewModifier(FileDialogImportsUnresolvedAliasesModifier.self)
         registerViewModifier(FileDialogMessageModifier.self)
         registerViewModifier(FileExporterFilenameLabelModifier.self)
-        registerViewModifier(FileImporterModifier.self)
-        registerViewModifier(FileMoverModifier.self)
+        registerViewModifier(SystemModifier<FileImporterModifier>.self)
+        registerViewModifier(SystemModifier<FileMoverModifier>.self)
         registerViewModifier(ListRowSeparatorModifier.self)
         registerViewModifier(ListRowSeparatorTintModifier.self)
         registerViewModifier(ListSectionSeparatorModifier.self)
@@ -646,10 +646,10 @@ extension FyreElementRegistry {
 
         #if os(iOS) || os(macOS)
         if #available(iOS 27.0, macOS 15.0, *) {
-            registerViewModifier(CopyableModifier.self)
-            registerViewModifier(CuttableModifier.self)
+            registerViewModifier(SystemModifier<CopyableModifier>.self)
+            registerViewModifier(SystemModifier<CuttableModifier>.self)
             registerViewModifier(DismissalConfirmationDialogModifier.self)
-            registerViewModifier(PasteDestinationModifier.self)
+            registerViewModifier(SystemModifier<PasteDestinationModifier>.self)
         }
         #endif
 
@@ -673,7 +673,7 @@ extension FyreElementRegistry {
         registerViewModifier(WindowMinimizeBehaviorModifier.self)
         registerViewModifier(WindowResizeBehaviorModifier.self)
         if #available(macOS 13.0, *) {
-            registerViewModifier(ImportableFromServicesModifier.self)
+            registerViewModifier(SystemModifier<ImportableFromServicesModifier>.self)
         }
         if #available(macOS 14.0, *) {
             registerViewModifier(ToolbarItemHiddenModifier.self)
@@ -696,14 +696,14 @@ extension FyreElementRegistry {
 
         #if os(tvOS)
         registerViewModifier(OnPlayPauseCommandModifier.self)
-        registerViewModifier(ContinuityDevicePickerModifier.self)
+        registerViewModifier(SystemModifier<ContinuityDevicePickerModifier>.self)
         registerViewModifier(OnLongTouchGestureModifier.self)
         registerViewModifier(PageCommandModifier.self)
         #endif
 
         #if os(visionOS)
         registerViewModifier(GlassBackgroundEffectModifier.self)
-        registerViewModifier(ImmersiveEnvironmentPickerModifier.self)
+        registerViewModifier(SystemModifier<ImmersiveEnvironmentPickerModifier>.self)
         registerViewModifier(OrnamentModifier.self)
         if #available(visionOS 1.0, *) {
             registerViewModifier(ListRowHoverEffectDisabledModifier.self)

@@ -42,6 +42,83 @@ struct LifecycleScreenInputTests {
         await screen.close()
     }
 
+    @Test("A control that talks to the system by itself is turned off", arguments: [
+        "<PasteButton/>",
+        "<RenameButton style=\"renameAction()\"/>",
+        "<ShareLink item=\"Details\"/>",
+        "<SignInWithAppleButton/>",
+    ])
+    func turnsOffSystemControls(control: String) async throws {
+        let screen = try await Screen(.disconnected, showing: control)
+
+        await screen.expectDropped()
+        // After it come those of the page behind the screen and of the diagnostics.
+        let button = screen.window.accessibilityElements.flatMap(\.all).first { $0.role.hasPrefix("AXButton") }
+        #expect(button?.label != nil)
+        #expect(button?.isEnabled == false)
+        await screen.close()
+    }
+
+    @Test("A modifier that talks to the system by itself does nothing", arguments: [
+        "copyable(\"Details\")",
+        "cuttable(\"Details\")",
+        "draggable(\"Details\")",
+        "fileImporter(isPresented: attr(open), allowedContentTypes: [.plainText])",
+        "fileMover(isPresented: attr(open))",
+        "importableFromServices(action: imported)",
+        "navigationDocument(\"https://fyre.local/details\")",
+        "pasteDestination(action: pasted)",
+        "userActivity(\"details\")",
+    ])
+    func dropsSystemModifiers(modifier: String) async throws {
+        let screen = try await Screen(.disconnected, showing: "<Text open=\"false\" style='\(modifier)'>Offline</Text>")
+
+        await screen.expectDropped()
+        await screen.close()
+    }
+
+    @Test("SwiftUI never gets to see such a modifier on a screen, but does on a page")
+    func runsNoSystemModifiers() async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerViewModifier(SystemModifier<ProbeModifier>.self)
+        let text = "<Text style=\"probe()\">Offline</Text>"
+        ProbeModifier.hasRun = false
+        let screen = try await Screen(.disconnected, showing: text, registry: registry)
+        await screen.expectDropped()
+        #expect(!ProbeModifier.hasRun)
+        await screen.close()
+
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: text)
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        let window = HostedWindow(FyreView(session: session), size: Screen.size)
+        #expect(await waitUntil { ProbeModifier.hasRun })
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("A page can use what a screen cannot")
+    func keepsSystemModifiersOnPages() async throws {
+        let style = "draggable(\"Details\")"
+        let page = FyreSubtreeNode(id: 1, kind: .document, children: [
+            FyreSubtreeNode(id: 2, kind: .element, tagName: "Text", attributes: ["style": style]),
+            FyreSubtreeNode(id: 3, kind: .element, tagName: "ShareLink", attributes: ["item": "Details"]),
+        ])
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: page)])
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+
+        #expect(await waitUntil { window.accessibilityElements.flatMap(\.all).contains { $0.role.hasPrefix("AXButton") } })
+        let buttons = window.accessibilityElements.flatMap(\.all).filter { $0.role.hasPrefix("AXButton") }
+        #expect(buttons.map(\.isEnabled) == [true])
+        #expect(!session.debugDiagnostics.contains { $0.code == "FYRE-EVT-002" })
+        window.close()
+        await engine.shutdown()
+    }
+
     // VoiceOver does not run here, so this looks at the connection through which it would move the focus.
     @Test("VoiceOver on the screen does not move the focus of the page")
     func separatesVoiceOverFocus() async throws {
@@ -78,6 +155,19 @@ struct LifecycleScreenInputTests {
         #expect(host.recordedInputs == [])
         window.close()
         await engine.shutdown()
+    }
+}
+
+/// Stands in for a modifier that talks to the system.
+private struct ProbeModifier: RuntimeViewModifier {
+    static let baseName = "probe"
+    @MainActor static var hasRun = false
+
+    init(syntax: ModifierCall) throws {}
+
+    func body(content: Content) -> some View {
+        Self.hasRun = true
+        return content.padding(1)
     }
 }
 
