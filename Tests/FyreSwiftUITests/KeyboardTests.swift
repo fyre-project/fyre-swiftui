@@ -284,7 +284,7 @@ private final class Page {
                     FyreView(session: session)
                 } else if app.showsPage {
                     SwiftUI.NavigationStack(path: Bindable(app).path) {
-                        FyreView(session: session).environment(\.fyreIsInNavigationStack, true)
+                        FyreView(session: session)
                             .navigationDestination(for: Int.self) { _ in SwiftUI.Text("Screen") }
                     }
                 }

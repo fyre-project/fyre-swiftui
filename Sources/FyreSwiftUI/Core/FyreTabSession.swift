@@ -170,13 +170,8 @@ public final class FyreTabSession: Identifiable {
     weak var window: UIWindow?
     #endif
 
-    /// Whether the app shows the tab in a `NavigationStack` of its own. Where the client finds it out by itself, this is
-    /// `nil` until the tab is in a window.
-    #if os(macOS) || os(watchOS)
-    var isInStackOfApp: Bool? = false
-    #else
-    var isInStackOfApp: Bool?
-    #endif
+    /// Whether the app shows the tab in a `NavigationStack` of its own. All pages go into that one then.
+    var isInStackOfApp = false
 
     /// The element that the user has used last. The next page appears in the stack around it.
     @ObservationIgnored
@@ -367,7 +362,7 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private(set) weak var tabShowingScreen: FyreTabSession?
 
-    private var isMountedInFyreView: Bool {
+    var isMountedInFyreView: Bool {
         fyreViewMountCount > 0
     }
 
@@ -799,7 +794,7 @@ public final class FyreTabSession: Identifiable {
         // A script that hears of the way back often changes the address first, and the page later.
         if !isNewPageWaiting, event.kind != .sameDocumentReplace { returnToPage() }
         let previousPathEntries = navigation.path
-        let previousPage = navigation.topPlace.map(shownPage(at:)) ?? page(for: nil)
+        let previousPage = shownPage(at: navigation.topPlace)
         var stackOfNewPage: FyreNode?
         navigation.handleNavigationEvent(event, innerStack: {
             let (previous, stack) = innerStack(after: previousPage)
@@ -826,19 +821,17 @@ public final class FyreTabSession: Identifiable {
 
     // MARK: - Going Back to a Page
 
+    private var isOnSheet: Bool { navigation.activeSheet != nil || navigation.activeFullScreenCover != nil }
+
     /// The stack on `page` in which the page after it appears, and the one at the same place on that new page.
     ///
     /// Both are `nil` if the new page covers everything.
     private func innerStack(after page: FyreShownPage) -> (previous: FyreNode?, new: FyreNode?) {
-        // The page of a sheet has the stack of the sheet to itself.
-        let isOnSheet = navigation.activeSheet != nil || navigation.activeFullScreenCover != nil
-        guard isOnSheet || isInStackOfApp != true else { return (nil, nil) }
+        guard isOnSheet || !isInStackOfApp else { return (nil, nil) }
+        let stacks = page.innerStacks(isOnSheet: isOnSheet)
         let newPage = self.page(for: nil)
-        let stacks = isOnSheet ? page.navigationStacks : page.innerStacks
         guard let used = page.stackInUse(lastUsed: lastUsedNode, in: stacks),
-              let new = newPage.stack(
-                atPlaceOf: used, among: stacks, in: isOnSheet ? newPage.navigationStacks : newPage.innerStacks
-              )
+              let new = newPage.stack(atPlaceOf: used, among: stacks, in: newPage.innerStacks(isOnSheet: isOnSheet))
         else {
             return (nil, nil)
         }
@@ -886,7 +879,7 @@ public final class FyreTabSession: Identifiable {
         guard !page.isFrozen, let tabView = page.containers.first(where: { $0.viewID == tabView.viewID }) else { return }
         tabView.shownTab = tab
         lastUsedNode = nil
-        if let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks) { useInnerStack(stack.viewID) }
+        if let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks(isOnSheet: isOnSheet)) { useInnerStack(stack.viewID) }
     }
 
     /// Lets the user go on with the page in front of an inner stack.

@@ -563,7 +563,8 @@ struct FyreSavedDocument: FileDocument {
 @MainActor
 struct FyreFilePickerPresenter: ViewModifier {
     let coordinator: FyreFilePickerCoordinator
-    let tabID: FyreTabID
+    /// `nil` while another `FyreView` of the tab is in front.
+    let tabID: FyreTabID?
 
     #if os(iOS) || os(macOS) || os(visionOS)
     /// SwiftUI sets these to `false` before it says what the user did, so that must not end the request.

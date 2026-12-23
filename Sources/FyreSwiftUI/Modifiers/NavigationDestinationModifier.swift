@@ -165,7 +165,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @Environment(\.fyreStackID) private var stackID
+    @Environment(\.fyreNearestStack) private var nearestStack
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
@@ -173,7 +173,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
         let activeNamespace = fyreNamespace ?? fyreContext.namespace
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
-        if let activeNode, let activeSession, let stackID {
+        if let activeNode, let activeSession, let stackID = nearestStack?.id {
             content.onChange(of: isPresented.value(on: activeNode), initial: true) { _, isPresented in
                 guard isPresented else { return }
                 activeSession.open(destination, of: activeNode, isPresented: self.isPresented, in: stackID)

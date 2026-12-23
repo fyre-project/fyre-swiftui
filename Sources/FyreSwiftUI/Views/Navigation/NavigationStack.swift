@@ -6,7 +6,7 @@
 import FyreBridge
 import SwiftUI
 
-/// A `<NavigationStack>` inside of a page, for example in a tab, or the one of a sheet.
+/// A `<NavigationStack>` further inside of a page, for example in a tab, or the one of a page on a sheet.
 ///
 /// The outermost one of any other page is only a name for the stack that the client keeps around every page. So it shows its
 /// children, and its style applies to this page.
@@ -16,14 +16,12 @@ struct NavigationStack: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreNamespace) private var fyreNamespace
-    @Environment(\.fyreStackID) private var stackID
+    @Environment(\.fyreNearestStack) private var nearestStack
     @Environment(\.fyreClientStack) private var clientStack
 
     var body: some View {
-        if node.viewID == clientStack {
-            node.childrenViews()
-        } else if let session = session ?? fyreContext.session, session.isInStackOfApp == true, stackID != nil {
-            // All pages open in the stack of the app.
+        if node.viewID == clientStack || nearestStack?.isAround == true {
+            // SwiftUI cannot show a stack inside of another one.
             node.childrenViews()
         } else if let session = session ?? fyreContext.session {
             CoordinatedNavigationStack(
@@ -77,7 +75,7 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
                             case .view(let id): FyreOpenedViewContent(id: id, session: session)
                             }
                         }
-                        .modifier(StackItemView(session: session, stackID: id, item: item))
+                        .modifier(NotesDestination(session: session, item: item))
                     )
                 }
         }
@@ -85,27 +83,20 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
 
     private func inThisStack(_ content: some View) -> some View {
         content
-            .environment(\.fyreStackID, id)
-            .environment(\.fyreIsOutsideOfStack, false)
+            .environment(\.fyreNearestStack, FyreNearestStack(id: id))
             .fyreSessionEnvironment(session, namespace: fyreNamespace)
     }
 }
 
-/// Says what the client's own stack shows, and shows sheets in front of it.
-struct StackItemView: ViewModifier {
+/// Tells the tab which pages and opened views SwiftUI shows.
+struct NotesDestination: ViewModifier {
     let session: FyreTabSession
-    let stackID: FyreStackID
     let item: FyreStackItem
 
     func body(content: Content) -> some View {
-        if case .client = stackID {
-            content
-                .onAppear { session.noteDestinationMounted(entryID: item.mountKey) }
-                .onDisappear { session.noteDestinationUnmounted(entryID: item.mountKey) }
-                .modifier(FyreModalPresenter(session: session, item: item))
-        } else {
-            content
-        }
+        content
+            .onAppear { session.noteDestinationMounted(entryID: item.mountKey) }
+            .onDisappear { session.noteDestinationUnmounted(entryID: item.mountKey) }
     }
 }
 
@@ -175,7 +166,7 @@ struct ClientPageView: View {
     let entry: NavigationCoordinator.StackEntry?
 
     var body: some View {
-        let page = entry.map(session.shownPage(at:)) ?? session.page(for: nil)
+        let page = session.shownPage(at: entry)
         SwiftUI.Group {
             if let root = page.root {
                 NodeView(node: root).id(root.viewID)
@@ -184,7 +175,7 @@ struct ClientPageView: View {
             }
         }
         .environment(\.fyreClientStack, page.clientStack?.viewID)
-        .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks.isEmpty))
+        .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks().isEmpty))
     }
 }
 
@@ -206,35 +197,24 @@ struct FrozenPage: ViewModifier {
     }
 }
 
-/// The page of a sheet or a full-screen cover. It has a stack of its own.
+/// The page of a sheet or a full-screen cover. Each `<NavigationStack>` in it is a stack of its own.
 struct FyreNavigationModalContentView: View {
     let session: FyreTabSession
     let entry: NavigationCoordinator.StackEntry
     let isTop: Bool
 
-    @Environment(\.fyreNamespace) private var fyreNamespace
     @AccessibilityFocusState private var modalAccessibilityFocus: FyreNodeID?
 
     var body: some View {
         let page = session.shownPage(at: entry)
         SwiftUI.Group {
             if let root = page.root {
-                if page.navigationStacks.allSatisfy({ !$0.isInPlace }), !page.standsAlone(isFirst: true) {
-                    CoordinatedNavigationStack(
-                        session: session, id: .client(above: entry.id), fyreNamespace: fyreNamespace
-                    ) {
-                        NodeView(node: root).id(root.viewID).withoutNavigationBar(true)
-                    } page: { _ in
-                        SwiftUI.EmptyView()
-                    }
-                } else {
-                    NodeView(node: root).id(root.viewID)
-                }
+                NodeView(node: root).id(root.viewID)
             } else {
                 SwiftUI.Color.clear
             }
         }
-        .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.navigationStacks.isEmpty))
+        .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks(isOnSheet: true).isEmpty))
         .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
         .onAppear {
             session.noteModalMounted(entryID: entry.id)

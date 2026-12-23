@@ -60,19 +60,19 @@ extension FyreTabSession {
         return shown(store.root, store.navigationContainers, isFrozen: isFrozen)
     }
 
-    /// The page that a sheet, a cover or an entry of the client's own stack shows now.
-    func shownPage(at place: NavigationCoordinator.StackEntry) -> FyreShownPage {
-        page(for: navigation.frontEntry(of: place))
+    /// The page that a sheet, a cover or an entry of the client's own stack shows now. `nil` stands for the first page before
+    /// the engine has named it.
+    func shownPage(at place: NavigationCoordinator.StackEntry?) -> FyreShownPage {
+        page(for: place.map(navigation.frontEntry))
     }
 
     /// The page that would be in front without sheets and covers.
-    var pageBelowSheets: FyreShownPage {
-        (navigation.path.last ?? navigation.rootEntry).map(shownPage(at:)) ?? page(for: nil)
-    }
+    var pageBelowSheets: FyreShownPage { shownPage(at: navigation.path.last ?? navigation.rootEntry) }
 
     /// The page on the screen that has this inner stack.
     func page(withInnerStack id: FyreNodeID) -> FyreShownPage? {
-        navigation.places.lazy.map(shownPage(at:)).first { $0.innerStack(id) != nil }
+        let places: [NavigationCoordinator.StackEntry?] = navigation.places.isEmpty ? [nil] : navigation.places
+        return places.lazy.map(self.shownPage(at:)).first { $0.innerStack(id) != nil }
     }
 
     /// Whether a stack shows only its last page, without a way back.
@@ -117,17 +117,21 @@ extension FyreShownPage {
 
     var navigationStacks: [FyreNode] { containers.filter { $0.tagName == "NavigationStack" } }
 
-    /// The `<NavigationStack>`s further inside, without those in what the page opens, such as a sheet.
-    var innerStacks: [FyreNode] {
-        let clientStack = clientStack
-        return navigationStacks.filter { $0 !== clientStack && $0.isInPlace }
+    /// The `<NavigationStack>`s that are native ones: those further inside, and on a sheet the outermost, too.
+    ///
+    /// SwiftUI cannot show a stack inside of another one, so one that is in another of them does not count. Neither do those
+    /// in what the page opens.
+    func innerStacks(isOnSheet: Bool = false) -> [FyreNode] {
+        let clientStack = isOnSheet ? nil : clientStack
+        let stacks = navigationStacks.filter { $0 !== clientStack && $0.isInPlace }
+        return stacks.filter { stack in !stack.ancestors.dropFirst().contains { other in stacks.contains { $0 === other } } }
     }
 
     /// Whether no other native stack can have the page, because it has stacks or columns of its own.
     ///
     /// Tabs count too if there is no page to go back to: then they look as in an app that starts with them.
     func standsAlone(isFirst: Bool) -> Bool {
-        if !innerStacks.isEmpty { return true }
+        if !innerStacks().isEmpty { return true }
         return containers.contains { container in
             let isAlone = container.tagName == "NavigationSplitView"
                 || container.tagName == "TabView" && isFirst && clientStack == nil

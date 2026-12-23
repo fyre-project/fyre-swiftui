@@ -23,7 +23,7 @@ extension View {
     ) -> some View {
         self
             // What opens above a stack is no longer in it.
-            .environment(\.fyreStackID, nil)
+            .environment(\.fyreNearestStack, nil)
             .environment(session)
             .environment(session.engine)
             .environment(session.engine.modifierParser)

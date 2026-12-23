@@ -13,6 +13,7 @@ struct NavigationSplitView: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreEntryToLeave) private var entryToLeave
+    @Environment(\.fyreNearestStack) private var nearestStack
     @State private var columnVisibility: NavigationSplitViewVisibility
 
     init(node: FyreNode) {
@@ -44,7 +45,7 @@ struct NavigationSplitView: View {
         splitViewContent
             .environment(\.fyreEntryToLeave, nil)
             // A column without a stack opens what is inside of a link in the next column.
-            .environment(\.fyreStackID, nil)
+            .environment(\.fyreNearestStack, nearestStack?.id == .app ? nearestStack : nil)
             .onChange(of: node.instanceID) { _, _ in
                 // What the user has hidden stays hidden if the page does not say what it wants.
                 if let requestedVisibility { columnVisibility = requestedVisibility }

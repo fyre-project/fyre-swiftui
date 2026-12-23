@@ -1,13 +1,10 @@
 import SwiftUI
 import FyreBridge
 
-/// Shows the pages of sheets and covers.
-///
-/// In a column of a split view of the app, a pushed page covers the whole `FyreView`, and nothing below it can show a sheet.
-/// So what is in front of the client's own stack does it, and `FyreView` only if that is empty.
+/// Shows the pages of sheets and covers in front of a `FyreView`.
 struct FyreModalPresenter: ViewModifier {
     let session: FyreTabSession
-    /// `nil` stands for `FyreView`.
+    /// What the view shows in a stack of the app. There, only the one in front can show a sheet.
     let item: FyreStackItem?
 
     @Environment(\.fyreNamespace) private var fyreNamespace

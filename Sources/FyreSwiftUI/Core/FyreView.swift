@@ -76,6 +76,11 @@ public struct FyreView: View {
     private let explicitReachability: FyreReachabilityMonitor?
     private let deepLinkConfiguration: FyreDeepLinkConfiguration?
     private let autoReloadOnReconnect: Bool
+    /// The page or the opened view that this view shows in a stack of the app, where each has a `FyreView` of its own. `nil`
+    /// stands for the first page.
+    private var item: FyreStackItem?
+    /// The namespace of the first of these views, so that a photo can grow into the next page.
+    private var sharedNamespace: Namespace.ID?
 
     @State private var ownedSessionBox = OwnedSessionBox()
     @State private var startupError: String?
@@ -90,7 +95,6 @@ public struct FyreView: View {
     @State private var lastSafeAreaInsets: EdgeInsets = EdgeInsets()
     @State private var keyboardHeight: Double = 0
     @State private var display = FyreDisplay.current
-    @State private var isContentVisible: Bool = false
     @State private var windowProfile: FyreClientProfile?
 
     @Namespace private var fyreNamespace
@@ -147,10 +151,25 @@ public struct FyreView: View {
         explicitReachability ?? environmentReachability
     }
 
+    /// Whether the user sees the page of this view. Only then it speaks for the tab.
+    private func isInFront(_ session: FyreTabSession) -> Bool { session.itemInFront == item }
+
+    /// The view for a page further up in a stack of the app.
+    private func view(for item: FyreStackItem, in session: FyreTabSession) -> FyreView {
+        var view = FyreView(session: session, reachability: activeReachability, autoReloadOnReconnect: autoReloadOnReconnect)
+        view.item = item
+        view.sharedNamespace = sharedNamespace ?? fyreNamespace
+        return view
+    }
+
     public var body: some View {
+        StackOfApp { tab(isInStackOfApp: $0) }
+    }
+
+    private func tab(isInStackOfApp: Bool) -> some View {
         SwiftUI.Group {
             if let session = activeSession {
-                sessionContent(for: session)
+                sessionContent(for: session, isInStackOfApp: isInStackOfApp)
                     .id(session.id)
             } else {
                 FyreStartupLifecycleContentView(
@@ -175,7 +194,7 @@ public struct FyreView: View {
         }
         .modifier(
             FyreWindowProfileModifier(
-                session: activeSession, viewportSize: lastViewportSize, display: $display
+                session: activeSession.flatMap { isInFront($0) ? $0 : nil }, viewportSize: lastViewportSize, display: $display
             ) { profile in
                 windowProfile = profile
             }
@@ -209,16 +228,21 @@ public struct FyreView: View {
     }
 
     @ViewBuilder
-    private func sessionContent(for session: FyreTabSession) -> some View {
+    private func sessionContent(for session: FyreTabSession, isInStackOfApp: Bool) -> some View {
+        let namespace = sharedNamespace ?? fyreNamespace
         FyreRootDocumentView(
             session: session,
+            isInStackOfApp: isInStackOfApp,
+            item: item,
             reachability: activeReachability,
             autoReloadOnReconnect: autoReloadOnReconnect
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(FyreModalPresenter(session: session, item: nil))
-        .fyreSessionEnvironment(session, namespace: fyreNamespace)
-        .environment(\.navigationTransitionNamespace, fyreNamespace)
+        .onChange(of: isInStackOfApp, initial: true) { session.isInStackOfApp = isInStackOfApp }
+        .modifier(NextPageInStackOfApp(session: session, item: item, isInStackOfApp: isInStackOfApp) { view(for: $0, in: session) })
+        .modifier(FyreModalPresenter(session: session, item: item))
+        .fyreSessionEnvironment(session, namespace: namespace)
+        .environment(\.navigationTransitionNamespace, namespace)
         #if os(iOS) || os(visionOS)
         .modifier(FyreFallbackEditModeModifier())
         #endif
@@ -252,23 +276,24 @@ public struct FyreView: View {
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
         .onAppear {
-            isContentVisible = true
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
             session.noteFyreViewMounted(true)
             session.setVisibility(scenePhase == .active)
         }
         .onDisappear {
-            isContentVisible = false
             session.noteFyreViewMounted(false)
-            session.setVisibility(false)
+            session.setVisibility(session.isMountedInFyreView && scenePhase == .active)
         }
         .onChange(of: scenePhase) { _, newPhase in
-            session.setVisibility(isContentVisible && newPhase == .active)
+            session.setVisibility(session.isMountedInFyreView && newPhase == .active)
             if newPhase == .background {
                 engine.flushStorage()
             }
         }
-        .background { StackOfAppReader(session: session) }
+        .onChange(of: isInFront(session)) {
+            updateViewport(for: session, size: lastViewportSize)
+            syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
+        }
         #if os(iOS)
         .background {
             // The area of the page goes on under the bars, and the insets count from there, too.
@@ -282,7 +307,9 @@ public struct FyreView: View {
         .modifier(FyreOutsideAddressModifier(session: session))
         .background {
             SwiftUI.Color.clear
-                .modifier(FyreFilePickerPresenter(coordinator: engine.filePickerCoordinator, tabID: session.id))
+                .modifier(FyreFilePickerPresenter(
+                    coordinator: engine.filePickerCoordinator, tabID: isInFront(session) ? session.id : nil
+                ))
         }
         #if DEBUG
         .overlay {
@@ -365,7 +392,7 @@ public struct FyreView: View {
     private func updateViewport(for session: FyreTabSession, size: CGSize) {
         let rawWidth = Double(size.width)
         let rawHeight = Double(size.height)
-        guard rawWidth.isFinite, rawHeight.isFinite else { return }
+        guard rawWidth.isFinite, rawHeight.isFinite, isInFront(session) else { return }
 
         let rawScale = Double(displayScale)
         let safeScale = (rawScale.isFinite && rawScale > 0) ? rawScale : 1.0
@@ -379,6 +406,7 @@ public struct FyreView: View {
     }
 
     private func syncCSSEnv(for session: FyreTabSession, safeArea: EdgeInsets) {
+        guard isInFront(session) else { return }
         func safeNonNegative(_ value: CGFloat) -> Double {
             let d = Double(value)
             return d.isFinite ? max(0, d) : 0
@@ -647,6 +675,8 @@ private struct FyreStartupLifecycleContentView: View {
 @MainActor
 private struct FyreRootDocumentView: View {
     let session: FyreTabSession
+    let isInStackOfApp: Bool
+    let item: FyreStackItem?
     let reachability: FyreReachabilityMonitor?
     let autoReloadOnReconnect: Bool
 
@@ -719,7 +749,11 @@ private struct FyreRootDocumentView: View {
     @ViewBuilder
     private var documentBody: some View {
         if session.hasRenderedBody {
-            ClientNavigationStack(session: session)
+            if isInStackOfApp {
+                PageInStackOfApp(session: session, item: item)
+            } else {
+                ClientNavigationStack(session: session)
+            }
         } else if let template = resolveColdStartLifecycleTemplate() {
             FyreLifecycleTemplateView(
                 template: template,

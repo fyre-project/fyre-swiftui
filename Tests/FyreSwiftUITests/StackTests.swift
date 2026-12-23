@@ -23,7 +23,7 @@ struct StackTests {
         #expect(!site.hasBackButton)
         site.open("/42")
         #expect(await waitUntil { site.texts == ["Order"] && site.hasBackButton && site.title == "Order title" })
-        site.session.setStackItems([], in: .client(above: nil))
+        site.session.setStackItems([], in: .client(from: 0))
         #expect(await waitUntil { site.texts == ["List"] && !site.hasBackButton && site.path == "/" })
         await site.close()
     }
@@ -277,7 +277,7 @@ struct StackTests {
         </NavigationStack>
         """])
         #expect(await waitUntil { site.sheetFields == ["Form"] && site.title == "Page" })
-        #expect(site.session.layers.map(\.id) == [.stack(above: nil)])
+        #expect(site.session.layers == [.stack(from: 0)])
         await site.close()
     }
 
@@ -338,7 +338,7 @@ struct StackTests {
     func linkInStackOfApp() async throws {
         let app = App()
         let site = try await Site(["/": "<NavigationStack><VStack><TextField prompt='First'/>\(Self.linkWithDestination)</VStack></NavigationStack>"]) {
-            AnyView(AppScreens(app: app, page: $0))
+            AnyView(AppScreens(app: app, place: .stack, page: $0))
         }
         app.path = ["fyre"]
         #expect(await waitUntil { site.fields == ["First"] })
@@ -356,7 +356,7 @@ struct StackTests {
         let site = try await Site([
             "/": "<NavigationStack>\(Self.screen("First", linkTo: "/tabs"))</NavigationStack>",
             "/tabs": Self.tabs(inbox: Self.screen("Messages"), settings: Self.screen("Options")),
-        ]) { AnyView(AppScreens(app: app, page: $0)) }
+        ]) { AnyView(AppScreens(app: app, place: .stack, page: $0)) }
         #expect(await waitUntil { site.fields == ["App"] })
         app.path = ["fyre"]
         #expect(await waitUntil { site.fields == ["First"] && site.title == "First" && site.hasBackButton })
@@ -369,20 +369,74 @@ struct StackTests {
         #expect(await waitUntil { app.path.isEmpty && site.fields == ["App"] })
         await site.close()
     }
+
+    enum PlaceInApp: CaseIterable { case stack, column, stackInColumn }
+
+    @Test("A page that covers the whole FyreView has all that a page needs", arguments: PlaceInApp.allCases)
+    func pageAboveFyreView(place: PlaceInApp) async throws {
+        let app = App()
+        app.path = ["fyre"]
+        let tab = try await TestTab(.stack("<TextField prompt='Home'/>")) {
+            AnyView(AppScreens(app: app, place: place, page: $0).environment(\.scenePhase, .active))
+        }
+        func fields() -> [String?] { tab.window.all(NSTextField.self).filter(\.isEditable).map(\.placeholder) }
+        #expect(await waitUntil { fields() == ["Home"] })
+        try tab.show(.plain("<TextField prompt='Detail'/>"), key: "detail", index: 1)
+        #expect(await waitUntil { fields() == ["Detail"] && tab.isTopOfStack("detail") })
+        await tab.settle()
+        #expect(await waitUntil { tab.host.visibility(for: tab.session.id) == true })
+
+        tab.window.window.makeFirstResponder(nil)
+        tab.window.send(.keyDown, typing: "a", keyCode: 0)
+        #expect(await waitUntil {
+            tab.host.recordedInputs.contains { if case .key(_, "a", _, _, _) = $0.event { true } else { false } }
+        })
+
+        tab.host.emitDialog(FyreDialogRequest(
+            id: 1, tabID: tab.session.id, origin: "https://fyre.local", kind: .alert(message: "Saved")
+        ))
+        #expect(await waitUntil { tab.window.window.sheets.count == 1 })
+        tab.session.respondToDialog(requestID: 1, response: .accepted(text: nil))
+        #expect(await waitUntil { tab.window.window.sheets.isEmpty })
+
+        try tab.show(.plain("<Text>Sheet</Text>"), key: "sheet", index: 2, hint: .sheet)
+        #expect(await waitUntil { tab.window.window.sheets.count == 1 })
+        tab.session.navigation.activeSheet = nil
+        try tab.show(.plain("<TextField prompt='Detail'/>"), key: "detail", index: 1)
+        #expect(await waitUntil { tab.window.window.sheets.isEmpty && fields() == ["Detail"] })
+
+        tab.session.navigation.path = []
+        try tab.show(.stack("<TextField prompt='Home'/>"), key: "home", index: 0)
+        #expect(await waitUntil { fields() == ["Home"] && tab.isTopOfStack("home") })
+        #expect(await waitUntil { tab.host.visibility(for: tab.session.id) == true })
+        await tab.close()
+    }
 }
 
-/// An app that shows Fyre on a screen that it has pushed.
+/// An app that shows Fyre on a screen that it has pushed, or next to a sidebar.
 @Observable
 private final class App { var path: [String] = [] }
 
 private struct AppScreens: View {
     @Bindable var app: App
+    let place: StackTests.PlaceInApp
     let page: FyreView
 
     var body: some View {
+        switch place {
+        case .stack: stack(around: page)
+        case .column: split(page)
+        case .stackInColumn: split(stack(around: page.environment(\.fyreIsInNavigationStack, true)))
+        }
+    }
+
+    private func split(_ detail: some View) -> some View {
+        SwiftUI.NavigationSplitView { SwiftUI.Text("Sidebar") } detail: { detail }
+    }
+
+    private func stack(around page: some View) -> some View {
         SwiftUI.NavigationStack(path: $app.path) {
-            SwiftUI.TextField("App", text: .constant(""))
-                .navigationDestination(for: String.self) { _ in page.environment(\.fyreIsInNavigationStack, true) }
+            SwiftUI.TextField("App", text: .constant("")).navigationDestination(for: String.self) { _ in page }
         }
     }
 }

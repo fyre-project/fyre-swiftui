@@ -2,68 +2,60 @@ import SwiftUI
 import FyreBridge
 
 /// The stack that the client keeps around every page. A page does not have to contain one.
-///
-/// It is empty until the tab knows whether it is in a stack of the app.
 struct ClientNavigationStack: View {
     let session: FyreTabSession
 
-    /// Read here too: not even for a moment may there be a stack inside of the one of the app.
-    @Environment(\.fyreIsInNavigationStack) private var isInNavigationStack
-
     var body: some View {
-        if let isInStackOfApp = isInNavigationStack ?? session.isInStackOfApp {
-            if isInStackOfApp { PageInStackOfApp(session: session) } else { layers }
-        }
-    }
-
-    @ViewBuilder
-    private var layers: some View {
         #if os(iOS)
+        let layers = session.layers
+        let layerInFront = session.layerInFront
         SwiftUI.ZStack {
-            ForEach(session.layers) { view(of: $0) }
+            ForEach(layers, id: \.self) { layer in
+                view(of: layer)
+                    .allowsHitTesting(layer == layerInFront)
+                    // `accessibilityHidden(false)` would show elements that the page hides.
+                    .accessibilityHidden(true, isEnabled: layer != layerInFront)
+                    .transition(layer.position == 0 ? .identity : .move(edge: .trailing))
+            }
         }
-        .animation(.default, value: session.layers.map(\.id))
+        .animation(.default, value: layers)
         #else
         // Only iOS can keep a page that is behind another layer. macOS has one toolbar for all of them, and on the others the
         // page would shine through.
-        if let layer = session.layers.last(where: { !$0.isEmpty }) { view(of: layer).id(layer.id) }
+        if let layer = session.layerInFront { view(of: layer).id(layer) }
         #endif
     }
 
     @ViewBuilder
     private func view(of layer: FyreLayer) -> some View {
-        switch layer.content {
-        case .page(let entry): PageAloneView(session: session, entry: entry)
-        case .stack(let path): StackLayerView(session: session, layer: layer, path: path)
+        switch layer {
+        case .page(let position): PageAloneView(session: session, entry: session.pages[position], position: position)
+        case .stack(let start): PagesInStackView(session: session, start: start)
         }
     }
 }
 
 /// Pages in a native stack.
-private struct StackLayerView: View {
+private struct PagesInStackView: View {
     let session: FyreTabSession
-    let layer: FyreLayer
-    let path: [NavigationCoordinator.StackEntry]
+    /// The position of the first of them.
+    let start: Int
 
     @Environment(\.fyreNamespace) private var fyreNamespace
 
     var body: some View {
-        if case .stack(let entryBelow) = layer.id {
-            CoordinatedNavigationStack(session: session, id: .client(above: entryBelow), fyreNamespace: fyreNamespace) {
-                if entryBelow == nil {
-                    let entry = session.navigation.rootEntry
-                    let page = entry.map(session.shownPage(at:)) ?? session.page(for: nil)
-                    // Without a `<NavigationStack>`, the first page has no bar, as in SwiftUI.
-                    ClientPageView(session: session, entry: entry).withoutNavigationBar(page.clientStack == nil)
-                } else {
-                    // Here the page below is visible.
-                    SwiftUI.Color.clear.withClearBackground().withoutNavigationBar(true)
-                }
-            } page: { entry in
+        CoordinatedNavigationStack(session: session, id: .client(from: start), fyreNamespace: fyreNamespace) {
+            if start == 0 {
+                let entry = session.navigation.rootEntry
+                // Without a `<NavigationStack>`, the first page has no bar, as in SwiftUI.
                 ClientPageView(session: session, entry: entry)
+                    .withoutNavigationBar(session.shownPage(at: entry).clientStack == nil)
+            } else {
+                // Here the page below is visible.
+                SwiftUI.Color.clear.withClearBackground().withoutNavigationBar(true)
             }
-            .allowsHitTesting(!layer.isEmpty)
-            .accessibilityHidden(layer.isEmpty)
+        } page: { entry in
+            ClientPageView(session: session, entry: entry)
         }
     }
 }
@@ -72,18 +64,16 @@ private struct StackLayerView: View {
 private struct PageAloneView: View {
     let session: FyreTabSession
     let entry: NavigationCoordinator.StackEntry?
-
-    private var isFirst: Bool { entry == session.navigation.rootEntry }
+    let position: Int
 
     var body: some View {
+        let entryToLeave = position == 0 ? nil : entry
         ClientPageView(session: session, entry: entry)
-            .environment(\.fyreStackID, .client(above: entry?.id ?? ""))
-            .environment(\.fyreIsOutsideOfStack, true)
-            .environment(\.fyreEntryToLeave, isFirst ? nil : entry)
+            .environment(\.fyreNearestStack, FyreNearestStack(id: .client(from: position + 1), isAround: false))
+            .environment(\.fyreEntryToLeave, entryToLeave)
             #if os(iOS)
-            .background(isFirst ? .clear : SwiftUI.Color(.systemBackground))
-            .modifier(SwipeBack(session: session, entry: isFirst ? nil : entry))
-            .transition(.move(edge: .trailing))
+            .background(position == 0 ? .clear : SwiftUI.Color(.systemBackground))
+            .modifier(SwipeBack(session: session, entry: entryToLeave))
             #endif
     }
 }
@@ -96,43 +86,51 @@ private struct SwipeBack: ViewModifier {
     let entry: NavigationCoordinator.StackEntry?
 
     @Environment(\.layoutDirection) private var layoutDirection
-    @State private var width: CGFloat = 0
     /// How far the finger has moved the page.
     @State private var distance: CGFloat = 0
 
     func body(content: Content) -> some View {
+        let isRightToLeft = layoutDirection == .rightToLeft
         content
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-            .offset(x: layoutDirection == .rightToLeft ? -distance : distance)
-            .simultaneousGesture(
-                DragGesture(coordinateSpace: .global)
-                    .onChanged { drag in
-                        if canGoBack, startsAtEdge(drag) { distance = max(0, forward(drag.translation.width)) }
-                    }
-                    .onEnded { drag in
-                        guard distance > 0, let entry else { return }
-                        if forward(drag.predictedEndTranslation.width) > width / 2 {
-                            session.goBack(from: entry)
-                        } else {
-                            withAnimation { distance = 0 }
-                        }
-                    }
-            )
+            .offset(x: isRightToLeft ? -distance : distance)
+            .gesture(EdgeSwipe(edge: isRightToLeft ? .right : .left, isEnabled: canGoBack) { swipe in
+                let width = swipe.view?.bounds.width ?? 0
+                let moved = abs(swipe.translation(in: swipe.view).x)
+                switch swipe.state {
+                case .began, .changed:
+                    distance = moved
+                case .ended where moved + abs(swipe.velocity(in: swipe.view).x) / 4 > width / 2:
+                    if let entry { session.goBack(from: entry) }
+                default:
+                    withAnimation { distance = 0 }
+                }
+            })
     }
 
     /// The stacks inside of the page come first.
     private var canGoBack: Bool {
         guard let entry, entry == session.navigation.topPlace else { return false }
         let page = session.shownPage(at: entry)
-        guard let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks) else { return true }
+        guard let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks()) else { return true }
         return session.stackItems(in: .element(stack.viewID)).isEmpty
     }
+}
 
-    private func startsAtEdge(_ drag: DragGesture.Value) -> Bool {
-        (layoutDirection == .rightToLeft ? width - drag.startLocation.x : drag.startLocation.x) < 24
+private struct EdgeSwipe: UIGestureRecognizerRepresentable {
+    let edge: UIRectEdge
+    let isEnabled: Bool
+    let onChange: (UIScreenEdgePanGestureRecognizer) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer { UIScreenEdgePanGestureRecognizer() }
+
+    func updateUIGestureRecognizer(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
+        recognizer.edges = edge
+        recognizer.isEnabled = isEnabled
     }
 
-    private func forward(_ distance: CGFloat) -> CGFloat { layoutDirection == .rightToLeft ? -distance : distance }
+    func handleUIGestureRecognizerAction(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
+        onChange(recognizer)
+    }
 }
 #endif
 
@@ -164,7 +162,7 @@ struct FyreBackButton: ToolbarContent {
 }
 
 extension View {
-    func withoutNavigationBar(_ isHidden: Bool) -> some View {
+    fileprivate func withoutNavigationBar(_ isHidden: Bool) -> some View {
         #if os(macOS)
         self
         #else

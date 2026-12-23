@@ -24,15 +24,15 @@ final class TestTab {
     let host = ProgrammaticMockHost()
     let engine: FyreEngine
     let session: FyreTabSession
-    let window: HostedWindow<FyreView>
+    let window: HostedWindow<AnyView>
     /// Every page has nodes with other numbers.
     private var nextID: FyreNodeID = 1
 
-    init(_ markup: Markup) async throws {
+    init(_ markup: Markup, around: (FyreView) -> AnyView = { AnyView($0) }) async throws {
         engine = FyreEngine(host: host)
         engine.additionalSites = ["https://fyre.local"]
         session = try await engine.openTab()
-        window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
+        window = HostedWindow(around(FyreView(session: session)), size: CGSize(width: 320, height: 400))
         try show(markup, key: "home", index: 0)
         #expect(await waitUntil { self.isTopOfStack("home") })
         await settle()
@@ -104,7 +104,7 @@ final class TestTab {
 
     var scrollViews: [NSScrollView] { window.all(NSScrollView.self) }
 
-    let stackID = FyreStackID.client(above: nil)
+    let stackID = FyreStackID.client(from: 0)
 
     /// What the native stack shows in front of its first page.
     var stackItems: [FyreStackItem] { session.stackItems(in: stackID) }
