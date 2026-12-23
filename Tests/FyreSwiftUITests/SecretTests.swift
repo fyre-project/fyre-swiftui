@@ -123,8 +123,8 @@ struct SecretTests {
 
         session.goBack()
         #expect(await waitUntil { window.passwordField != nil && session.navigation.path.isEmpty })
-        // The field has the text that the engine sends, and this engine loads the page again.
-        #expect(window.passwordField?.stringValue == "")
+        // The engine has kept the page, and sends the text again.
+        #expect(await waitUntil { window.passwordField?.stringValue == "swordfish" })
 
         window.close()
         await engine.shutdown()

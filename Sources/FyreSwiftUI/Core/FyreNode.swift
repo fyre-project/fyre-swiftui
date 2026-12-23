@@ -269,6 +269,19 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var hasNewSelection = false
 
+    /// What was selected in this text control when the user left the page. It waits until the control has the focus again,
+    /// because a Mac then selects the whole text.
+    @ObservationIgnored
+    var selectionOfReturn: Range<Int>?
+
+    func takeSelectionOfReturn() {
+        guard let selection = selectionOfReturn else { return }
+        selectionOfReturn = nil
+        controlState = .text(value: typedText, selectionStart: selection.lowerBound, selectionEnd: selection.upperBound)
+        hasNewSelection = true
+        bumpServerControlSyncRevision()
+    }
+
     /// Highest outbound edit revision acknowledged by the engine via `.setControlState`.
     public var acknowledgedEditRevision: UInt64 = 0
 
@@ -598,6 +611,17 @@ public final class FyreNode: Identifiable {
         var root = self
         while let parent = root.parent { root = parent }
         return root
+    }
+
+    /// All nodes of the page with this root.
+    var nodesOfPage: [FyreNodeID: FyreNode] {
+        var nodes: [FyreNodeID: FyreNode] = [:]
+        var stack = [self]
+        while let node = stack.popLast() {
+            nodes[node.id] = node
+            stack += node.rawChildren
+        }
+        return nodes
     }
 
     // MARK: - Layout

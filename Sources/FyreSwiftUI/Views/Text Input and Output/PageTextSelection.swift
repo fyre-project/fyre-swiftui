@@ -46,7 +46,8 @@ struct PageTextSelection: DynamicProperty {
         in text: String, known: Range<Int>?, of node: FyreNode, session: FyreTabSession?
     ) -> Range<Int>? {
         let end = text.utf16.count
-        guard session?.pendingFocusNodeID == node.id, !node.hasNewSelection, !KeyboardFocus.isComposing(in: session),
+        guard session?.pendingFocusNodeID == node.id, !node.hasNewSelection, node.selectionOfReturn == nil,
+              !KeyboardFocus.isComposing(in: session),
               let selected = KeyboardFocus.selection(in: text, of: session), selected != known ?? end..<end else { return nil }
         return selected
     }

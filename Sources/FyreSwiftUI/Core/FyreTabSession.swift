@@ -385,6 +385,7 @@ public final class FyreTabSession: Identifiable {
         self.store.isComposing = { [weak self] nodeID in
             self?.pendingFocusNodeID == nodeID && KeyboardFocus.isComposing(in: self)
         }
+        self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
             if popCount == 1 {
@@ -625,7 +626,7 @@ public final class FyreTabSession: Identifiable {
             let touchedFocus = commit.ops.contains { op in
                 if case .setFocus = op { true } else { false }
             }
-            if touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
+            if isNewPage || touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
                 if pendingFocusNodeID != store.focusedNodeID {
                     pendingFocusNodeID = store.focusedNodeID
                 }
@@ -809,8 +810,9 @@ public final class FyreTabSession: Identifiable {
     private func returnToPage() {
         endOfWait?.cancel()
         endOfWait = nil
-        guard let page = navigation.uncover() else { return }
-        store.root?.takeViews(from: page.root)
+        guard let page = navigation.uncover(store.root) else { return }
+        // The engine has built the page again, or a script has changed it.
+        if page.root !== store.root { store.root?.takeViews(from: page.root) }
         keepOpenedViews(of: page.root)
         pageFiles = page.files
     }
@@ -821,7 +823,7 @@ public final class FyreTabSession: Identifiable {
         endOfWait = nil
         guard isNewPageWaiting else { return }
         isNewPageWaiting = false
-        _ = navigation.uncover()
+        _ = navigation.uncover(store.root)
     }
 
     /// Runs `action` if the engine sends nothing for a second that ends the wait earlier.

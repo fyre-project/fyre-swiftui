@@ -475,10 +475,15 @@ struct FyrePageFocus: ViewModifier {
             // Also while the page is frozen: a control that is covered has lost the keyboard.
             .onChange(of: isFocused.wrappedValue ? node.id : nil) { oldID, newID in
                 if let oldID { session?.noteTextControl(oldID, hasFocus: false) }
-                if let newID { session?.noteTextControl(newID, hasFocus: true) }
+                if let newID {
+                    session?.noteTextControl(newID, hasFocus: true)
+                    node.takeSelectionOfReturn()
+                }
             }
             .onReturn(to: node, isFrozen: isFrozen) {
-                if isFocused.wrappedValue, session?.store.focusedNodeID == nil { session?.setFocus(node.id) }
+                guard isFocused.wrappedValue else { return }
+                node.takeSelectionOfReturn()
+                if session?.store.focusedNodeID == nil { session?.setFocus(node.id) }
             }
     }
 }
