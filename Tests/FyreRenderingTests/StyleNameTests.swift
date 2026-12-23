@@ -12,7 +12,6 @@ struct StyleNameTests {
         ("buttonStyle", "automatic bordered borderedProminent borderless plain", "mac ios tv watch vision"),
         ("buttonStyle", "accessoryBar accessoryBarAction link", "mac"),
         ("buttonStyle", "card", "tv"),
-        ("buttonStyle", "glass glassProminent", "mac ios tv watch"),
         ("controlGroupStyle", "automatic menu", "mac ios tv vision"),
         ("controlGroupStyle", "compactMenu navigation palette", "mac ios vision"),
         ("datePickerStyle", "automatic", "mac ios watch vision"),
@@ -70,6 +69,13 @@ struct StyleNameTests {
     @Test("A style of a newer system exists from that version on")
     func newerStyleNames() {
         let registry = FyreElementRegistry.standard()
+        var hasGlass = false
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
+            hasGlass = Self.platform != "vision"
+        }
+        #expect(registry.supportsModifierSignature("buttonStyle(.glass)") == hasGlass)
+        #expect(registry.supportsModifierSignature("buttonStyle(.glassProminent)") == hasGlass)
+
         var isNew = false
         if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
             isNew = true
