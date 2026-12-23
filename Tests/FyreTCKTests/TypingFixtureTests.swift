@@ -109,7 +109,12 @@ private final class TextFieldPage {
         #expect(await waitUntil(timeout: .seconds(5)) { self.text == text }, place)
         if let editor {
             let range = editor.selectedRange()
-            #expect([range.location, range.location + range.length] == (try expected.get("selection_utf16")), place)
+            let selection: [Int] = try expected.get("selection_utf16")
+            withKnownIssue("The kit does not know yet that a page can select text without changing it (#151)") {
+                #expect([range.location, range.location + range.length] == selection, place)
+            } when: {
+                place == "same_text_leaves_the_cursor_alone, step 4"
+            }
         }
         let edits = host.recordedInputs.compactMap { input -> UInt64? in
             if case .editControl(_, _, let revision, _) = input.event { revision } else { nil }

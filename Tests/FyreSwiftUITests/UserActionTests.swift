@@ -594,7 +594,8 @@ private final class Page {
             case let .editControl(_, state, _, isFinal): Self.value(of: state) + (isFinal ? " final" : "")
             case let .focus(nodeID): nodeID.map { "focus \($0)" } ?? "blur"
             case let .customEvent(nodeID, name, _, isFromUser):
-                name == "last" ? nil : "\(name) \(nodeID)" + (isFromUser ? " user" : "")
+                // `TypingTests` has the selection. On a Mac, Return selects the text, too.
+                ["last", "selectionchange"].contains(name) ? nil : "\(name) \(nodeID)" + (isFromUser ? " user" : "")
             default: nil
             }
         }

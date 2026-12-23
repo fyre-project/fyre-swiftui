@@ -171,11 +171,9 @@ private struct SearchSelectionField: ViewModifier {
         }
         let text = text()
         let clamped = positions.map { min($0, text.utf16.count) }
-        let start = String.Index(utf16Offset: clamped[0], in: text)
-        let end = String.Index(utf16Offset: clamped[1], in: text)
         known = clamped
         knownText = text
-        selection = start == end ? TextSelection(insertionPoint: start) : TextSelection(range: start..<end)
+        selection = TextSelection(clamped[0]..<clamped[1], in: text)
         #if os(macOS)
         KeyboardFocus.selectInSearchField(NSRange(location: clamped[0], length: clamped[1] - clamped[0]), of: text)
         #endif

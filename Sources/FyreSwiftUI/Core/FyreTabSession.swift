@@ -1120,10 +1120,22 @@ public final class FyreTabSession: Identifiable {
     func finishTextEdit(_ nodeID: FyreNodeID) {
         guard let node = store.node(for: nodeID), let before = node.textHashBeforeEdit else { return }
         node.textHashBeforeEdit = nil
-        let text = node.typedText
-        if text.hashValue != before {
-            editControl(nodeID, state: .text(value: text), isFinal: true)
+        if node.typedText.hashValue != before {
+            editControl(nodeID, state: node.controlState, isFinal: true)
         }
+    }
+
+    /// Tells the page what the user has selected in a text control. That is no edit, so it gets no number.
+    func reportSelection(_ positions: Range<Int>, in node: FyreNode) {
+        node.controlState = .text(
+            value: node.typedText, selectionStart: positions.lowerBound, selectionEnd: positions.upperBound
+        )
+        dispatchCustomEvent(
+            node.id,
+            name: "selectionchange",
+            detailJSON: #"{"selectionStart":\#(positions.lowerBound),"selectionEnd":\#(positions.upperBound)}"#,
+            isFromUser: true
+        )
     }
 
     /// Sends `submit` for a text field, or the event of an `onSubmit` modifier.
