@@ -42,8 +42,12 @@ struct LongListTests {
         expectFew(hidden, "hiding a row")
         #expect(hidden.time < .milliseconds(500))
 
-        let scrolled = try await page.scrollToEnd()
-        expectFew(scrolled, "scrolling to the end")
+        // On macOS 27.0, `ScrollViewProxy` cannot scroll a list with `reorderContainer`, also in SwiftUI alone.
+        let canScroll = if #available(macOS 27.3, *) { true } else { collection != .reorderable }
+        if canScroll {
+            let scrolled = try await page.scrollToEnd()
+            expectFew(scrolled, "scrolling to the end")
+        }
 
         await page.engine.shutdown()
     }

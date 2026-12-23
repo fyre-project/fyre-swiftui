@@ -13,6 +13,12 @@ struct ScrollCommandTests {
     enum Container: CaseIterable {
         case vStack, lazyVStack, list, table, form, reorderableStack, reorderableList
 
+        /// On macOS 27.0, `ScrollViewProxy` cannot scroll a list with `reorderContainer`, also in SwiftUI alone.
+        static var allCases: [Self] {
+            let others: [Self] = [.vStack, .lazyVStack, .list, .table, .form, .reorderableStack]
+            return if #available(macOS 27.3, *) { others + [.reorderableList] } else { others }
+        }
+
         private static let reorderable = "reorderable().reorderContainer(move: moved)"
 
         /// A page of 400 points height with one container. It shows about 10 rows at a time.
