@@ -56,12 +56,20 @@ struct FyreShowcaseApp: App {
                 Color.clear
                 #endif
             } else {
+                #if os(iOS)
+                if ProcessInfo.processInfo.arguments.contains(ZoomTestView.launchArgument) {
+                    ZoomTestView()
+                } else {
+                    ShowcaseRootView()
+                }
+                #else
                 ShowcaseRootView()
                     #if os(macOS)
                     .frame(minWidth: 920, minHeight: 620)
                     #elseif os(visionOS)
                     .environment(\.fyreSpatialMode, .window)
                     #endif
+                #endif
             }
         }
         #if os(macOS)
