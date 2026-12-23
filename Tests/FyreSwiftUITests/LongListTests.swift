@@ -19,7 +19,7 @@ struct LongListTests {
     private static let limit = 100
 
     @Test("<List> builds only the rows near the screen", arguments: [
-        LongPage.Collection.list, .rowsAndSection, .section, .group,
+        LongPage.Collection.list, .reorderable, .rowsAndSection, .section, .group,
     ])
     fileprivate func list(_ collection: LongPage.Collection) async throws {
         let page = try await LongPage(collection, rowCount: Self.rowCount)
@@ -165,7 +165,7 @@ private struct CountedRow: View {
 @MainActor
 private final class LongPage {
     enum Collection {
-        case list, table, lazyVStack
+        case list, reorderable, table, lazyVStack
         /// A `<List>` with a `<Section>` in front of the rows.
         case rowsAndSection, movableRowsAndSection
         /// A `<List>` with a single child that holds the rows.
@@ -372,6 +372,14 @@ private final class LongPage {
         switch collection {
         case .list:
             body = FyreSubtreeNode(id: collectionID, kind: .element, tagName: "List", children: rows)
+        case .reorderable:
+            body = FyreSubtreeNode(
+                id: collectionID,
+                kind: .element,
+                tagName: "List",
+                attributes: ["style": "reorderable().reorderContainer(move: move)"],
+                children: rows
+            )
         case .rowsAndSection, .movableRowsAndSection:
             let section = FyreSubtreeNode(id: 2, kind: .element, tagName: "Section", children: [row(-1)])
             body = FyreSubtreeNode(
