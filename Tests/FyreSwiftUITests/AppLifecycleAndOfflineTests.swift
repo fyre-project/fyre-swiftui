@@ -450,7 +450,8 @@ struct AppLifecycleAndOfflineTests {
                 contentHeight: 1600,
                 viewportWidth: 320,
                 viewportHeight: 600
-            )
+            ),
+            isFromUser: false
         )
 
         let restorer1 = FyreSessionStateRestorer()

@@ -94,7 +94,7 @@ struct GeometrySnapshotTests {
         )
 
         // Scroll can arrive before or after updateNode.
-        snapshot.updateScroll(7, metrics: metrics)
+        snapshot.updateScroll(7, metrics: metrics, isFromUser: false)
         #expect(snapshot.scrollPosition(for: 7) == metrics)
         #expect(snapshot.layoutBox(for: 7) == nil)
 
@@ -113,7 +113,7 @@ struct GeometrySnapshotTests {
 
         for id: FyreNodeID in 1...5 {
             snapshot.updateNode(id, frame: FyreRect(x: Double(id * 10), y: 0, width: 10, height: 10), isRendered: true)
-            snapshot.updateScroll(id, metrics: FyreScrollMetrics(offsetY: Double(id)))
+            snapshot.updateScroll(id, metrics: FyreScrollMetrics(offsetY: Double(id)), isFromUser: false)
         }
         #expect(snapshot.trackedNodeCount == 5)
 
@@ -159,7 +159,8 @@ struct GeometrySnapshotTests {
                         if step % 3 == 0 {
                             snapshot.updateScroll(
                                 nodeID,
-                                metrics: FyreScrollMetrics(offsetY: Double(step), contentHeight: 2000, viewportHeight: 500)
+                                metrics: FyreScrollMetrics(offsetY: Double(step), contentHeight: 2000, viewportHeight: 500),
+                                isFromUser: false
                             )
                         }
                         if step % 17 == 0 {
@@ -274,15 +275,15 @@ struct GeometrySnapshotTests {
             viewportWidth: 400,
             viewportHeight: 800
         )
-        snapshot.updateScroll(1, metrics: validScroll)
+        snapshot.updateScroll(1, metrics: validScroll, isFromUser: false)
         #expect(snapshot.scrollPosition(for: 1) == validScroll)
 
-        snapshot.updateScroll(1, metrics: FyreScrollMetrics(offsetX: .nan))
-        snapshot.updateScroll(1, metrics: FyreScrollMetrics(offsetY: .infinity))
-        snapshot.updateScroll(1, metrics: FyreScrollMetrics(contentWidth: -.infinity))
-        snapshot.updateScroll(1, metrics: FyreScrollMetrics(contentHeight: .nan))
-        snapshot.updateScroll(1, metrics: FyreScrollMetrics(viewportWidth: .infinity))
-        snapshot.updateScroll(1, metrics: FyreScrollMetrics(viewportHeight: .nan))
+        snapshot.updateScroll(1, metrics: FyreScrollMetrics(offsetX: .nan), isFromUser: false)
+        snapshot.updateScroll(1, metrics: FyreScrollMetrics(offsetY: .infinity), isFromUser: false)
+        snapshot.updateScroll(1, metrics: FyreScrollMetrics(contentWidth: -.infinity), isFromUser: false)
+        snapshot.updateScroll(1, metrics: FyreScrollMetrics(contentHeight: .nan), isFromUser: false)
+        snapshot.updateScroll(1, metrics: FyreScrollMetrics(viewportWidth: .infinity), isFromUser: false)
+        snapshot.updateScroll(1, metrics: FyreScrollMetrics(viewportHeight: .nan), isFromUser: false)
         #expect(snapshot.scrollPosition(for: 1) == validScroll)
 
         // Viewport rejects non-finite fields while preserving valid viewport.
@@ -326,7 +327,7 @@ struct GeometrySnapshotTests {
                 isRendered: id % 2 == 1,
                 renderedText: "Node \(id)"
             )
-            snapshot.updateScroll(id, metrics: FyreScrollMetrics(offsetY: Double(id)))
+            snapshot.updateScroll(id, metrics: FyreScrollMetrics(offsetY: Double(id)), isFromUser: false)
         }
 
         // Lazy sequence that synchronously calls back into `snapshot.isRendered(_:)` during iteration.
@@ -377,7 +378,8 @@ struct GeometrySnapshotTests {
                 contentHeight: -800,
                 viewportWidth: -100,
                 viewportHeight: -300
-            )
+            ),
+            isFromUser: false
         )
         #expect(
             snapshot.scrollPosition(for: 10) == FyreScrollMetrics(

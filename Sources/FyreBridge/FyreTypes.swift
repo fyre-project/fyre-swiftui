@@ -350,6 +350,8 @@ public struct FyreNavigationEvent: Sendable, Equatable {
     public let entryIndex: Int
     public let entryKey: String
     public let presentationHint: FyrePresentationHint?
+    /// Whether this is the page that the user has left, with the same elements and the same node IDs.
+    public let isRestored: Bool
 
     public init(
         tabID: FyreTabID,
@@ -358,7 +360,8 @@ public struct FyreNavigationEvent: Sendable, Equatable {
         title: String? = nil,
         entryIndex: Int = 0,
         entryKey: String = "",
-        presentationHint: FyrePresentationHint? = nil
+        presentationHint: FyrePresentationHint? = nil,
+        isRestored: Bool = false
     ) {
         self.tabID = tabID
         self.kind = kind
@@ -367,6 +370,7 @@ public struct FyreNavigationEvent: Sendable, Equatable {
         self.entryIndex = entryIndex
         self.entryKey = entryKey
         self.presentationHint = presentationHint
+        self.isRestored = isRestored
     }
 }
 
@@ -948,6 +952,28 @@ public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIt
     case color = 7
 }
 
+/// An attribute that says something about its element, such as `required`. Selectors like `:required` and `:invalid` follow
+/// from these.
+public struct FyreStateAttribute: Sendable, Equatable, Hashable {
+    /// What the attribute can say.
+    public enum State: UInt8, Sendable, CaseIterable {
+        case disabled, required, invalid, checked, selected, multiple, readOnly, placeholder
+    }
+
+    public let state: State
+    /// The name of the attribute.
+    public let name: String
+    /// The value that means the state, in upper or lower case. Without one, the attribute is read like every boolean one,
+    /// and a placeholder is any text.
+    public let value: String?
+
+    public init(_ state: State, _ name: String, value: String? = nil) {
+        self.state = state
+        self.name = name
+        self.value = value
+    }
+}
+
 /// Complete declarative specification for a single dialect element registered in a
 /// ``FyreDialectManifest`` (`ElementDefinitionSpec` on the wire).
 public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
@@ -966,6 +992,13 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let maxAttributes: [String]
     /// The attributes that hold the distance between two values of a number.
     public let stepAttributes: [String]
+    /// The attributes that say something about the element, such as `required`. `disabled`, `aria-disabled` and
+    /// `aria-invalid` mean the same for every element without this.
+    public let stateAttributes: [FyreStateAttribute]
+    /// The attribute that holds where the selection of a text starts, or an empty string.
+    public let selectionStartAttribute: String
+    /// The attribute that holds where the selection of a text ends, or an empty string.
+    public let selectionEndAttribute: String
     public let defaultAriaRole: String
     public let templateSlots: [String]
     public let contextSpecificModifiers: Bool
@@ -983,6 +1016,9 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         minAttributes: [String] = [],
         maxAttributes: [String] = [],
         stepAttributes: [String] = [],
+        stateAttributes: [FyreStateAttribute] = [],
+        selectionStartAttribute: String = "",
+        selectionEndAttribute: String = "",
         defaultAriaRole: String = "",
         templateSlots: [String] = [],
         contextSpecificModifiers: Bool = false,
@@ -999,6 +1035,9 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.minAttributes = minAttributes
         self.maxAttributes = maxAttributes
         self.stepAttributes = stepAttributes
+        self.stateAttributes = stateAttributes
+        self.selectionStartAttribute = selectionStartAttribute
+        self.selectionEndAttribute = selectionEndAttribute
         self.defaultAriaRole = defaultAriaRole
         self.templateSlots = templateSlots
         self.contextSpecificModifiers = contextSpecificModifiers

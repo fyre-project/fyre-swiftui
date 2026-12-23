@@ -388,6 +388,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             return state.geometrySnapshots.updateValue(geometry, forKey: tabID)
         }
         withExtendedLifetime(replacedGeometry) {}
+        geometry.attach(to: handle, tabID: tabID)
         return tabID
     }
 

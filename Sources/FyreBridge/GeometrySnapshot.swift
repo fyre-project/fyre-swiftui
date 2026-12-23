@@ -107,7 +107,10 @@ public final class GeometrySnapshot: @unchecked Sendable {
     ///
     /// Negative `contentWidth`, `contentHeight`, `viewportWidth`, and `viewportHeight` extents
     /// are clamped to `0`, while negative `offsetX`/`offsetY` values are preserved for overscroll bounce.
-    public func updateScroll(_ nodeID: FyreNodeID, metrics: FyreScrollMetrics) {
+    ///
+    /// `isFromUser` says that the user scrolls this view right now. The engine remembers where the user has left each view,
+    /// and stops scrolling a page back once the user scrolls it.
+    public func updateScroll(_ nodeID: FyreNodeID, metrics: FyreScrollMetrics, isFromUser: Bool) {
         let cScroll = crane_scroll_metrics_t(
             offset_x: metrics.offsetX,
             offset_y: metrics.offsetY,
@@ -116,7 +119,18 @@ public final class GeometrySnapshot: @unchecked Sendable {
             viewport_width: metrics.viewportWidth,
             viewport_height: metrics.viewportHeight
         )
-        crane_geometry_update_scroll(handle, nodeID, cScroll)
+        crane_geometry_update_scroll(handle, nodeID, cScroll, isFromUser)
+    }
+
+    /// Says that `row` is the first row of a list on the screen, or `nil` if there is none. Call this when the list comes to
+    /// rest, after its last ``updateScroll(_:metrics:isFromUser:)``: the next step makes it out of date.
+    public func updateFirstRow(of scrollView: FyreNodeID, to row: FyreNodeID?) {
+        crane_geometry_update_first_row(handle, scrollView, row ?? 0)
+    }
+
+    /// Lets the engine read the scroll positions of a tab here, so that it can scroll a page back to where the user was.
+    func attach(to host: OpaquePointer, tabID: FyreTabID) {
+        crane_mock_host_set_geometry(host, tabID, handle)
     }
 
     /// Removes geometry, rendered text, and scroll metrics for a single node.

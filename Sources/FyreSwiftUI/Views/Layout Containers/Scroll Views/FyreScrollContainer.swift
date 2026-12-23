@@ -99,7 +99,7 @@ struct FyreScrollContainer: ViewModifier {
         if node.tagName == "Form", !formScrolls, node.shownChildren.contains(where: { !$0.outermostScrollContainers.isEmpty }) {
             return
         }
-        liveSession.geometry.updateScroll(node.id, metrics: position.metrics)
+        liveSession.geometry.updateScroll(node.id, metrics: position.metrics, isFromUser: false)
         liveSession.notifyLayoutUpdated()
     }
 

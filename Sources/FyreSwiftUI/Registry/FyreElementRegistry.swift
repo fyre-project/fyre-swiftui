@@ -21,6 +21,13 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     public let maxAttributes: [String]
     /// The attributes that hold the distance between two values of a number, such as `step`.
     public let stepAttributes: [String]
+    /// The attributes that say something about the element, such as `required`. Selectors like `:required` and `:invalid`
+    /// follow from these. `disabled`, `aria-disabled` and `aria-invalid` mean the same for every element without this.
+    public let stateAttributes: [FyreStateAttribute]
+    /// The attribute that holds where the selection of a text starts, or an empty string.
+    public let selectionStartAttribute: String
+    /// The attribute that holds where the selection of a text ends, or an empty string.
+    public let selectionEndAttribute: String
     public let defaultAriaRole: String
     public let templateSlots: [String]
     public let jsProperties: [String]
@@ -36,6 +43,9 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         minAttributes: [String] = [],
         maxAttributes: [String] = [],
         stepAttributes: [String] = [],
+        stateAttributes: [FyreStateAttribute] = [],
+        selectionStartAttribute: String = "",
+        selectionEndAttribute: String = "",
         defaultAriaRole: String = "",
         templateSlots: [String] = [],
         jsProperties: [String] = [],
@@ -50,6 +60,9 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         self.minAttributes = minAttributes
         self.maxAttributes = maxAttributes
         self.stepAttributes = stepAttributes
+        self.stateAttributes = stateAttributes
+        self.selectionStartAttribute = selectionStartAttribute
+        self.selectionEndAttribute = selectionEndAttribute
         self.defaultAriaRole = defaultAriaRole
         self.templateSlots = templateSlots
         self.jsProperties = jsProperties
@@ -813,6 +826,9 @@ public final class FyreElementRegistry {
                 minAttributes: descriptor?.minAttributes ?? [],
                 maxAttributes: descriptor?.maxAttributes ?? [],
                 stepAttributes: descriptor?.stepAttributes ?? [],
+                stateAttributes: descriptor?.stateAttributes ?? [],
+                selectionStartAttribute: descriptor?.selectionStartAttribute ?? "",
+                selectionEndAttribute: descriptor?.selectionEndAttribute ?? "",
                 defaultAriaRole: descriptor?.defaultAriaRole ?? "",
                 templateSlots: descriptor?.templateSlots ?? [],
                 contextSpecificModifiers: contextSpecificModifierTags.contains(tagName),

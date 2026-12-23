@@ -942,6 +942,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             return state.geometries.updateValue(geometry, forKey: tabID)
         }
         withExtendedLifetime(evictedGeometry) {}
+        geometry.attach(to: handle, tabID: tabID)
 
         if let initialURL {
             await navigate(tabID: tabID, url: initialURL)

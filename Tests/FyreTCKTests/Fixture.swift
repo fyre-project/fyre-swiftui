@@ -219,7 +219,8 @@ extension Fixture {
             title: try optional("title"),
             entryIndex: try int("entry_index"),
             entryKey: try string("entry_key"),
-            presentationHint: try choice("presentation_hint", of: hints)
+            presentationHint: try choice("presentation_hint", of: hints),
+            isRestored: try bool("is_restored")
         )
     }
 
@@ -348,6 +349,15 @@ extension Fixture {
             minAttributes: try optional("min_attributes") ?? [],
             maxAttributes: try optional("max_attributes") ?? [],
             stepAttributes: try optional("step_attributes") ?? [],
+            stateAttributes: try optional("state_attributes", as: [[String: Any]].self)?.map(Fixture.init).map { attribute in
+                FyreStateAttribute(
+                    try attribute.choice("state", of: FyreStateAttribute.State.allCases),
+                    try attribute.string("name"),
+                    value: try attribute.optional("value")
+                )
+            } ?? [],
+            selectionStartAttribute: try optional("selection_start_attribute") ?? "",
+            selectionEndAttribute: try optional("selection_end_attribute") ?? "",
             defaultAriaRole: try optional("default_aria_role") ?? "",
             templateSlots: try optional("template_slots") ?? [],
             contextSpecificModifiers: try optional("context_specific_modifiers") ?? false,
