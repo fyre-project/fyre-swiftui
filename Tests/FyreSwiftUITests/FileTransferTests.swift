@@ -188,7 +188,7 @@ struct FileTransferTests {
         let page = try await FilePage()
         let clipboard = Clipboard([try page.file("notes.txt", "Hello") as NSURL, "a text" as NSString, NSURL(string: link)!])
         defer { clipboard.close() }
-        // While the screen is locked, a button that is there already does not notice a new clipboard.
+        // A button that is there already does not always notice a new clipboard.
         await page.show("<PasteButton/>")
         var button: AccessibilityElement? { page.window.accessibilityElements.flatMap(\.all).first { $0.role.hasPrefix("AXButton") } }
         #expect(await waitUntil { button?.isEnabled == true })
