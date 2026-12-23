@@ -118,51 +118,60 @@ struct FyreCapabilitiesTests {
         let fileB = URL(fileURLWithPath: "/tmp/fyre-b.png")
         let fileC = URL(fileURLWithPath: "/tmp/fyre-c.txt")
 
-        let firstTask = Task { try await coordinator.pickFiles(accept: [".pdf"], multiple: false, tabID: 1) }
+        let firstTask = Task { try await coordinator.show(.files([.pdf], multiple: false), in: 1) }
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
 
         // Request 1 is active; request 2 waits in FIFO queue.
-        let secondTask = Task { try await coordinator.pickFiles(accept: ["image/*"], multiple: true, tabID: 1) }
+        let secondTask = Task { try await coordinator.show(.photos([.image], multiple: true), in: 1) }
         #expect(await waitUntil { coordinator.queuedRequestCount == 1 } == true)
         let req1 = try #require(coordinator.activeRequest)
-        #expect(req1.allowsMultipleSelection == false)
-        #expect(req1.allowedContentTypes == [.pdf])
+        #expect(contentTypes(of: req1) == [.pdf])
 
-        coordinator.completeRequest(id: req1.id, with: .success([fileA]))
+        coordinator.completeRequest(id: req1.id, with: .success(.files([fileA])))
         // Immediately after completion, activeRequest MUST clear to `nil` so SwiftUI's
         // `.fileImporter` observes `isPresented: true -> false -> true` before promoting request 2.
         #expect(coordinator.activeRequest == nil)
-        #expect(try await firstTask.value == [fileA])
+        #expect(files(in: try await firstTask.value) == [fileA])
 
         // Enqueue a 3rd request during the settle window — it MUST queue behind request 2 (strict FIFO).
-        let thirdTask = Task { try await coordinator.pickFiles(accept: ["text/plain"], multiple: false, tabID: 1) }
+        let thirdTask = Task { try await coordinator.show(.files([.plainText], multiple: false), in: 1) }
 
         // Request 2 promotes automatically on a subsequent MainActor turn.
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
         let req2 = try #require(coordinator.activeRequest)
-        #expect(req2.allowsMultipleSelection == true)
-        #expect(req2.allowedContentTypes == [.image])
+        #expect(contentTypes(of: req2) == [.image])
 
-        coordinator.completeRequest(id: req2.id, with: .success([fileB]))
+        coordinator.completeRequest(id: req2.id, with: .success(.files([fileB])))
         #expect(coordinator.activeRequest == nil)
-        #expect(try await secondTask.value == [fileB])
+        #expect(files(in: try await secondTask.value) == [fileB])
 
         // Request 3 promotes cleanly after request 2.
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
         let req3 = try #require(coordinator.activeRequest)
-        #expect(req3.allowsMultipleSelection == false)
-        #expect(req3.allowedContentTypes == [.plainText])
+        #expect(contentTypes(of: req3) == [.plainText])
 
-        coordinator.completeRequest(id: req3.id, with: .success([fileC]))
-        #expect(try await thirdTask.value == [fileC])
+        coordinator.completeRequest(id: req3.id, with: .success(.files([fileC])))
+        #expect(files(in: try await thirdTask.value) == [fileC])
         #expect(coordinator.activeRequest == nil)
 
-        // Task cancellation unblocks caller with [].
-        let cancelledTask = Task { try await coordinator.pickFiles(accept: [], multiple: false, tabID: 1) }
+        // A cancelled task is a cancelled dialog.
+        let cancelledTask = Task { try await coordinator.show(.files([.item], multiple: false), in: 1) }
         #expect(await waitUntil { coordinator.activeRequest != nil } == true)
         cancelledTask.cancel()
-        #expect(try await cancelledTask.value == [])
+        #expect(files(in: try await cancelledTask.value) == nil)
         #expect(await waitUntil { coordinator.activeRequest == nil } == true)
+    }
+
+    private func contentTypes(of request: FyreFilePickerRequest) -> [UTType] {
+        switch request.dialog {
+        case .files(let types, _), .photos(let types, _): types
+        case .save(let file): [file.type]
+        }
+    }
+
+    /// The files in an answer, or `nil` if the user has cancelled.
+    private func files(in answer: FyreFilePickerRequest.Answer) -> [URL]? {
+        if case .files(let files) = answer { files } else { nil }
     }
 
     @Test("FyreShareProvider assembles normalized share payloads and handles empty inputs")
@@ -196,8 +205,13 @@ struct FyreCapabilitiesTests {
         engine.registry.unregisterCapability(id: FyreCapabilityID.clipboard)
         try await engine.start()
         #expect(Set(host.registeredCapabilities.keys) == [
-            FyreCapabilityID.filePicker, FyreCapabilityID.haptics, FyreCapabilityID.share,
+            FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.haptics, FyreCapabilityID.share,
         ])
+
+        // Without the picker, there are no files to read.
+        engine.registry.unregisterCapability(id: FyreCapabilityID.filePicker)
+        await engine.maintenanceTask?.value
+        #expect(Set(host.registeredCapabilities.keys) == [FyreCapabilityID.haptics, FyreCapabilityID.share])
         await engine.shutdown()
     }
 

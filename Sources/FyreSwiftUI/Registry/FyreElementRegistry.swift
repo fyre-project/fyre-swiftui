@@ -569,13 +569,21 @@ public final class FyreElementRegistry {
             Self.logger.info("Did not register \(id, privacy: .public), because it does not work here.")
             return
         }
-        capabilities[id] = provider
-        for engine in engines.allObjects { engine.capabilityChanged(id: id) }
+        setCapability(id, to: provider)
+        // A page reads what the user has picked with this one, so the two come and go together.
+        if id == FyreCapabilityID.filePicker { setCapability(FyreCapabilityID.files, to: FyreFilesProvider()) }
     }
 
     /// Unregisters a previously registered capability provider. Pages can no longer use it.
+    ///
+    /// Without `fyre.filePicker`, there is no `fyre.files` either.
     public func unregisterCapability(id: String) {
-        capabilities.removeValue(forKey: id)
+        setCapability(id, to: nil)
+        if id == FyreCapabilityID.filePicker { setCapability(FyreCapabilityID.files, to: nil) }
+    }
+
+    private func setCapability(_ id: String, to provider: (any FyreCapabilityProvider)?) {
+        capabilities[id] = provider
         for engine in engines.allObjects { engine.capabilityChanged(id: id) }
     }
 

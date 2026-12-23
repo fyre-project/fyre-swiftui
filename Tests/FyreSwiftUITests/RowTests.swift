@@ -143,18 +143,19 @@ struct RowTests {
         await page.engine.shutdown()
     }
 
-    @Test("Deleting a row says which child of the list it is")
-    func deleting() async throws {
+    @Test("Deleting a row says which child of the list it is, also in a long list", arguments: [0, 500])
+    func deleting(rowsBehind: Int) async throws {
         let page = try await ListPage("""
         <List id="list" style="onDelete(perform: remove)">
             <Text>0</Text>
             <Group><Text>1</Text><Text>1</Text></Group>
             <Text>2</Text>
             <Text>3</Text>
+            \(String(repeating: "<Text>More</Text>", count: rowsBehind))
         </List>
         """)
         defer { page.closeWindow() }
-        await page.expectRows(5)
+        await page.expectRows(5 + rowsBehind)
         for row in [4, 2, 1, 0] {
             try page.delete(row: row)
         }
@@ -184,10 +185,154 @@ struct RowTests {
         await page.expectRows(3)
         try page.change("row", "style", to: "zIndex(1)")
         try page.change("row", "label", to: "Changed")
-        let hasChanged = await waitUntil { page.states.labels.contains("Changed") }
+        let hasChanged = await waitUntil { page.states.labels["row"] == "Changed" }
         #expect(hasChanged)
-        #expect(page.states.identities.count == 1)
+        #expect(page.states.takeRecreated() == [])
         await page.engine.shutdown()
+    }
+
+    private nonisolated static let containers = [
+        "List", #"List selectionMode="single""#, #"List style="onMove(perform: move)""#, "Form", "LazyVStack", "LazyVGrid",
+    ]
+
+    @Test("Rows stay the same views when a section comes or goes anywhere", arguments: containers)
+    func newSection(container: String) async throws {
+        let page = try await pageWithSections(in: container)
+        defer { page.closeWindow() }
+        let parent = try page.node("container")
+        let places = [nil] + parent.children.filter { $0.kind == .element }.map(\.id)
+        for (index, place) in places.enumerated() {
+            let section = section(900_000, holding: ["id": "new-\(index)"])
+            await page.change([.insertSubtree(parentID: parent.id, previousSiblingID: place, node: section)])
+            #expect(page.states.labels["new-\(index)"] != nil)
+            #expect(page.states.takeRecreated() == [], "A section came to place \(index)")
+            await page.change([.removeNode(nodeID: section.id)])
+            #expect(page.states.takeRecreated() == [], "A section went from place \(index)")
+        }
+        await page.engine.shutdown()
+    }
+
+    @Test("The other rows stay the same views when one moves into a new section", arguments: containers)
+    func rowMovesIntoNewSection(container: String) async throws {
+        let page = try await pageWithSections(in: container)
+        defer { page.closeWindow() }
+        let row = try page.node("1")
+        await page.change([
+            .insertSubtree(
+                parentID: try page.node("container").id,
+                previousSiblingID: row.id,
+                node: section(900_000, holding: ["id": "1", "label": "Moved"])
+            ),
+            .removeNode(nodeID: row.id),
+        ])
+        #expect(page.states.labels["1"] == "Moved")
+        #expect(page.states.takeRecreated().filter { $0 != "1" } == [])
+        await page.engine.shutdown()
+    }
+
+    @Test("Rows behind a new section still show what changes", arguments: containers)
+    func changeBehindNewSection(container: String) async throws {
+        let page = try await pageWithSections(in: container)
+        defer { page.closeWindow() }
+        let parent = try page.node("container").id
+        await page.change([.insertSubtree(
+            parentID: parent,
+            previousSiblingID: try page.node("0").id,
+            node: section(900_000, holding: ["id": "new"])
+        )])
+        for id in ["1", "4", "7"] {
+            // For SwiftUI, an element with the id of the old one is the same row.
+            let old = try page.node(id)
+            let new = FyreSubtreeNode(
+                id: old.id + 800_000, kind: .element, tagName: "Stateful", attributes: ["id": id, "label": "Changed"]
+            )
+            await page.change([
+                .insertSubtree(parentID: parent, previousSiblingID: old.id, node: new),
+                .removeNode(nodeID: old.id),
+            ])
+            #expect(page.states.labels[id] == "Changed")
+        }
+        #expect(page.states.takeRecreated() == [])
+        await page.engine.shutdown()
+    }
+
+    @Test("Somebody goes on typing when a section comes in front of the row", arguments: ["List", "Form", "LazyVStack"])
+    func typingBehindNewSection(container: String) async throws {
+        func texts(_ range: Range<Int>) -> String { range.map { "<Text id=\"\($0)\">\($0)</Text>" }.joined() }
+        let list = "<\(container) id=\"container\">\(texts(0..<30))<TextField value=\"ab\" />\(texts(30..<60))</\(container)>"
+        let page = try await ListPage("""
+        <VStack>
+            <Stateful id="marker" />
+            \(container == "List" ? list : "<ScrollView>\(list)</ScrollView>")
+        </VStack>
+        """)
+        defer { page.closeWindow() }
+        await page.change([.scrollIntoView(nodeID: try page.node("29").id, anchor: .center)])
+        let hasField = await waitUntil { page.find(NSTextField.self) != nil }
+        try #require(hasField)
+        let field = try #require(page.find(NSTextField.self))
+        page.makeFirstResponder(field)
+        let editor = try #require(field.currentEditor())
+        editor.selectedRange = NSRange(location: 1, length: 0)
+        let clipView = try #require(field.enclosingScrollView?.contentView)
+        let position = try #require(await waitUntilStill { clipView.bounds.minY })
+        #expect(position > 0)
+
+        await page.change([.insertSubtree(
+            parentID: try page.node("container").id,
+            previousSiblingID: try page.node("29").id,
+            node: section(900_000, holding: ["id": "new"])
+        )])
+        #expect(page.states.labels["new"] != nil)
+        #expect(page.find(NSTextField.self) === field)
+        #expect(field.currentEditor() === editor)
+        #expect(editor.selectedRange == NSRange(location: 1, length: 0))
+        #expect(abs(clipView.bounds.minY - position) < 1)
+        await page.engine.shutdown()
+    }
+
+    @Test("A list stays where somebody has scrolled when it becomes long")
+    func growing() async throws {
+        let rows = (0..<500).map { "<Text id=\"\($0)\">\($0)</Text>" }.joined()
+        let page = try await ListPage("<VStack><Stateful id=\"marker\" /><List id=\"list\">\(rows)</List></VStack>")
+        defer { page.closeWindow() }
+        await page.change([.scrollIntoView(nodeID: try page.node("400").id)])
+        let clipView = try #require(page.tableView?.enclosingScrollView?.contentView)
+        let position = try #require(await waitUntilStill { clipView.bounds.minY })
+        #expect(position > 0)
+
+        let row = FyreSubtreeNode(id: 900_000, kind: .element, tagName: "Stateful", attributes: ["id": "500"])
+        await page.change([
+            .insertSubtree(parentID: try page.node("list").id, previousSiblingID: try page.node("499").id, node: row),
+        ])
+        await page.expectRows(501)
+        #expect(abs(clipView.bounds.minY - position) < 1)
+        await page.engine.shutdown()
+    }
+
+    /// Rows and sections that take turns. All of them fit into the window.
+    private func pageWithSections(in container: String) async throws -> ListPage {
+        let page = try await ListPage("""
+        <VStack>
+            <Stateful id="marker" />
+            <\(container) id="container">
+                <Stateful id="0" /><Stateful id="1" />
+                <Section><Text template="header">Header</Text><Stateful id="2" /><Stateful id="3" /></Section>
+                <Stateful id="4" /><Stateful id="5" />
+                <Section><Stateful id="6" /></Section>
+                <Stateful id="7" />
+            </\(container.prefix { $0 != " " })>
+        </VStack>
+        """, height: 960)
+        await page.change([])
+        try #require(page.states.labels.count == 9)
+        return page
+    }
+
+    /// A `<Section>` with one row.
+    private func section(_ id: FyreNodeID, holding attributes: [String: String]) -> FyreSubtreeNode {
+        let row = FyreSubtreeNode(id: id + 1, kind: .element, tagName: "Stateful", attributes: attributes)
+        return FyreSubtreeNode(id: id, kind: .element, tagName: "Section", children: [row])
     }
 
     @Test("A row is selected by its tag, its value or its id")
@@ -222,11 +367,23 @@ private struct Views: View {
     }
 }
 
-/// What every `<Stateful>` row has shown.
+/// What the `<Stateful>` rows show, by their `id`.
 @MainActor
 private final class States {
-    var identities: Set<UUID> = []
-    var labels: Set<String> = []
+    private var identities: [String: UUID] = [:]
+    private(set) var labels: [String: String] = [:]
+    private var recreated: Set<String> = []
+
+    func show(_ id: String, _ label: String, identity: UUID) {
+        if let old = identities.updateValue(identity, forKey: id), old != identity { recreated.insert(id) }
+        labels[id] = label
+    }
+
+    /// The rows that SwiftUI has built again as new views since the last call.
+    func takeRecreated() -> [String] {
+        defer { recreated = [] }
+        return recreated.sorted()
+    }
 }
 
 private struct Stateful: View {
@@ -237,8 +394,7 @@ private struct Stateful: View {
 
     var body: some View {
         let label = node.attributeValue(for: "label") ?? ""
-        states.identities.insert(identity)
-        states.labels.insert(label)
+        states.show(node.explicitID ?? "", label, identity: identity)
         return SwiftUI.Text(label)
     }
 }
@@ -251,8 +407,9 @@ private final class ListPage {
     let session: FyreTabSession
     let states = States()
     private let window: HostedWindow<FyreView>
+    private var changes = 0
 
-    init(_ vml: String) async throws {
+    init(_ vml: String, height: CGFloat = 480) async throws {
         let registry = FyreElementRegistry.standard()
         let states = states
         registry.registerView("Stateful") { Stateful(node: $0, states: states) }
@@ -267,7 +424,23 @@ private final class ListPage {
         ])
         let hasLoaded = await waitUntil { session.store.root != nil }
         try #require(hasLoaded)
-        window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 480))
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: height))
+    }
+
+    /// Changes the page and waits until everything that has happened so far shows. It needs a `<Stateful id="marker">`.
+    func change(_ ops: [RenderOp]) async {
+        host.emitOps(tabID: session.id, ops: ops)
+        // What the change sets off on screen is done before the second one of the marker shows.
+        for _ in 0..<2 {
+            changes += 1
+            let label = "\(changes)"
+            #expect(throws: Never.self) { try change("marker", "label", to: label) }
+            let isShown = await waitUntil {
+                window.layout()
+                return states.labels["marker"] == label
+            }
+            #expect(isShown)
+        }
     }
 
     func expectRows(_ count: Int, sourceLocation: SourceLocation = #_sourceLocation) async {
@@ -346,10 +519,17 @@ private final class ListPage {
         window.close()
     }
 
-    var tableView: NSTableView? {
+    func makeFirstResponder(_ view: NSView) {
+        window.window.makeFirstResponder(view)
+    }
+
+    var tableView: NSTableView? { find(NSTableView.self) }
+
+    /// The first AppKit view of this type.
+    func find<V: NSView>(_ type: V.Type) -> V? {
         var views: [NSView] = [window.hosting]
         while let view = views.popLast() {
-            if let table = view as? NSTableView { return table }
+            if let match = view as? V { return match }
             views.append(contentsOf: view.subviews)
         }
         return nil

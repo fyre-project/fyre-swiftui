@@ -63,10 +63,13 @@ struct LifecycleScreenInputTests {
         "copyable(\"Details\")",
         "cuttable(\"Details\")",
         "draggable(\"Details\")",
+        "dropDestination(action: dropped)",
+        "fileExporter(isPresented: attr(open), item: \"Details\")",
         "fileImporter(isPresented: attr(open), allowedContentTypes: [.plainText])",
         "fileMover(isPresented: attr(open))",
         "importableFromServices(action: imported)",
         "navigationDocument(\"https://fyre.local/details\")",
+        "onDrop(of: [.plainText], perform: dropped)",
         "pasteDestination(action: pasted)",
         "userActivity(\"details\")",
     ])
