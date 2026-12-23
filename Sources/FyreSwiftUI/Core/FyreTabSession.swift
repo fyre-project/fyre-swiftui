@@ -257,14 +257,13 @@ public final class FyreTabSession: Identifiable {
     private var pendingGeometryUpdates: [FyreNodeID: PendingGeometryUpdate] = [:]
 
     /// The address of the page. The navigation event, which has it too, only comes after the page.
-    @ObservationIgnored
     private(set) var pageURL: URL?
 
     /// The font of each element, as it was when the client loaded it last.
     @ObservationIgnored
     private var fontsOfElements: [FyreNodeID: FyreFontFaceDescriptor] = [:]
 
-    /// Fonts with a relative address that have come before their page.
+    /// Fonts that have come before their page, or before the element that names them.
     @ObservationIgnored
     private var fontsBeforePage: [FyreFontFacePayload] = []
 
@@ -617,7 +616,7 @@ public final class FyreTabSession: Identifiable {
                 let previousFiles = pageFiles
                 pageFiles = FyrePageFiles()
                 if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
-                    navigation.cover(previousRoot, files: previousFiles)
+                    navigation.cover(previousRoot, url: pageURL, files: previousFiles)
                     isNewPageWaiting = true
                     waitForEngine { $0.showNewPage() }
                 }
@@ -794,7 +793,7 @@ public final class FyreTabSession: Identifiable {
         let previousPathEntries = navigation.path
         navigation.handleNavigationEvent(event) {
             // It is still the same document, so both pages have the same files.
-            isNewPageWaiting ? nil : store.leaveNodes().map { ($0, pageFiles) }
+            isNewPageWaiting ? nil : store.leaveNodes().map { ($0, pageURL, pageFiles) }
         }
         if isNewPageWaiting {
             isNewPageWaiting = false
@@ -802,7 +801,7 @@ public final class FyreTabSession: Identifiable {
         } else if navigation.activeCommittedEntryKey.flatMap(navigation.coveredPage) != nil {
             waitForEngine { $0.returnToPage() }
         }
-        pageURL = event.url
+        if pageURL != event.url { pageURL = event.url }
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
     }
 
@@ -1004,9 +1003,8 @@ public final class FyreTabSession: Identifiable {
     /// The engine has found a font, in a stylesheet or in a `<FontFace>` anywhere on the page.
     func receiveFontFace(_ font: FyreFontFacePayload) {
         guard !isInvalidated else { return }
-        if font.data == nil, let address = font.descriptor.sourceURL, address.scheme == nil,
-           store.node(for: font.nodeID) == nil
-        {
+        // The engine names a font before the commit that needs it. Until then, the tab shows the last page.
+        if font.data == nil, store.node(for: font.nodeID) == nil {
             fontsBeforePage.append(font)
         } else {
             load(font)
@@ -1018,7 +1016,7 @@ public final class FyreTabSession: Identifiable {
         for op in commit.ops {
             switch op {
             case .resetDocument(let document):
-                pageURL = document.url
+                if pageURL != document.url { pageURL = document.url }
                 if let root = store.root { loadFonts(in: root) }
             case .insertSubtree(_, _, let subtree):
                 if let node = store.node(for: subtree.id) { loadFonts(in: node) }

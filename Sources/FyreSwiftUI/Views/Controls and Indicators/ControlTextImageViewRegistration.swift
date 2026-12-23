@@ -407,11 +407,11 @@ enum FyreControlHelpers {
         }
     }
 
-    /// The address of the page with `node`. Other addresses on it are relative to this one.
+    /// The address of the page with `node`. Other addresses on it are relative to this one, and what it loads is only
+    /// there for pages of the same origin.
     @MainActor
     static func pageURL(of node: FyreNode, in session: FyreTabSession?) -> URL? {
-        guard let session else { return nil }
-        return session.tabShowingScreen?.navigation.activeURL ?? session.navigation.pageURL(of: node)
+        session?.tabShowingScreen?.pageURL ?? session?.pageURL(of: node)
     }
 }
 
