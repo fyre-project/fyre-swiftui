@@ -30,6 +30,8 @@ struct ThrottledEventSender: DynamicProperty {
                         } catch {
                             return
                         }
+                        // On a busy device, a newer value can go out between the end of the wait and here.
+                        guard !Task.isCancelled else { return }
                         pending = nil
                         guard detail != lastSent else { return }
                         lastSendTime = .now

@@ -50,6 +50,12 @@ struct ReduceMotionTests {
         private static let blue = "\(box).foregroundStyle(.blue)"
         private static let guest = "\(box).transition(.offset(x: 80, y: 0))"
 
+        /// Whether plain SwiftUI animates it.
+        @MainActor
+        var isAnimated: Bool {
+            get async { self == .removal ? await animatesRemovedViews() : true }
+        }
+
         /// In the ZStack nothing changes its place, so only the transition can move.
         func page(style: String = "") -> String {
             let stack = self == .move ? "VStack" : "ZStack"
@@ -78,12 +84,15 @@ struct ReduceMotionTests {
 
     @Test("An element comes, goes or moves in the animation of the update", arguments: ChildChange.allCases)
     func childrenInAnimatedUpdate(change: ChildChange) async throws {
-        try await expectNoMotion(change.page(), animation: ".linear(duration: 1)", change: change.ops)
+        try await expectNoMotion(
+            change.page(), animation: ".linear(duration: 1)", otherwiseMoves: await change.isAnimated, change: change.ops
+        )
     }
 
     @Test("animation() on an element also covers its children", arguments: ChildChange.allCases)
     func childrenOfAnimatedElement(change: ChildChange) async throws {
-        try await expectNoMotion(change.page(style: "animation(.linear(duration: 1))"), change: change.ops)
+        let page = change.page(style: "animation(.linear(duration: 1))")
+        try await expectNoMotion(page, otherwiseMoves: await change.isAnimated, change: change.ops)
     }
 
     /// A new class changes nothing yet. The style that follows from it comes in an update of its own.
@@ -185,13 +194,14 @@ struct ReduceMotionTests {
     private func expectNoMotion(
         _ page: String,
         animation: String? = nil,
+        otherwiseMoves: Bool = true,
         sourceLocation: SourceLocation = #_sourceLocation,
         change: (FyreNode) -> [RenderOp]
     ) async throws {
         let still = try await pictures(of: page, animation: animation, reduceMotion: true, change: change)
         #expect(still == 2, "It moves with Reduce Motion", sourceLocation: sourceLocation)
         let moving = try await pictures(of: page, animation: animation, reduceMotion: false, change: change)
-        #expect(moving > 2, "It does not move without Reduce Motion", sourceLocation: sourceLocation)
+        #expect((moving > 2) == otherwiseMoves, "Without Reduce Motion, it is not as in SwiftUI", sourceLocation: sourceLocation)
     }
 
     /// How many different pictures a page shows, from the last one before `change` until it stays still.
