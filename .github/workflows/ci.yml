@@ -86,6 +86,9 @@ jobs:
         if: ${{ !cancelled() }}
       - run: ./scripts/audit-release.sh
         if: ${{ !cancelled() }}
+      # Without this, nobody notices that `scripts/benchmark.sh` cannot be built.
+      - run: swift test -c release --filter PerformanceAndFrameworkConformanceTests
+        if: ${{ !cancelled() }}
       - name: Tests with the oldest Swift
         run: swift test --scratch-path .build/oldest-swift
         if: ${{ !cancelled() }}

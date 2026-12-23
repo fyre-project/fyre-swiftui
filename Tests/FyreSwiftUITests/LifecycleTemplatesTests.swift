@@ -274,7 +274,9 @@ struct LifecycleTemplatesTests {
     @MainActor
     private static func dismissDiagnostics(of session: FyreTabSession) {
         session.clearDiagnostics()
+        #if DEBUG
         session.engine.clearConsoleDiagnostics()
+        #endif
     }
 
     // MARK: - 1. Fresh App Store Install, Offline (Tier 3 Bundled Fallback)
