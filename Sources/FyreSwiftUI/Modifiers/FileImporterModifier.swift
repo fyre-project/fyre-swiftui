@@ -64,13 +64,15 @@ private struct FileImporterModifierBody<Content: View>: View {
         if let element = target.element, element.allowsFileDialog(of: "fileImporter") {
             switch modifier {
             case .fileImporter(let isPresented, let allowedContentTypes, let allowsMultipleSelection, let onCompletion):
-                content.fileImporter(
-                    isPresented: element.isPresented(isPresented),
-                    allowedContentTypes: allowedContentTypes,
-                    allowsMultipleSelection: allowsMultipleSelection
-                ) { result in
-                    let files = (try? result.get())?.compactMap(FyreUserFile.init).map(element.files.add)
-                    element.send(FyreTransferDetail(files: files ?? [], success: files != nil), as: onCompletion)
+                FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
+                    content.fileImporter(
+                        isPresented: binding,
+                        allowedContentTypes: allowedContentTypes,
+                        allowsMultipleSelection: allowsMultipleSelection
+                    ) { result in
+                        let files = (try? result.get())?.compactMap(FyreUserFile.init).map(element.files.add)
+                        element.send(FyreTransferDetail(files: files ?? [], success: files != nil), as: onCompletion)
+                    }
                 }
             }
         } else {

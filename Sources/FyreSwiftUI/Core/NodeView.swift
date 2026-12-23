@@ -78,6 +78,7 @@ public struct NodeView: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreZOrder) private var parentZOrder
     @Environment(\.fyreGroupZIndex) private var groupZIndex
+    @Environment(\.fyreOuterDepth) private var outerDepth
 
     public init(node: FyreNode) {
         self.node = node
@@ -114,6 +115,9 @@ public struct NodeView: View {
         case .element where node.isHidden:
             // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
             EmptyView()
+        case .element where node.depth.isTooDeep(outer: outerDepth):
+            let _ = reportDepth()
+            EmptyView()
         case .element:
             elementBody
         case .text:
@@ -123,6 +127,19 @@ public struct NodeView: View {
         case .comment, .template:
             EmptyView()
         }
+    }
+
+    private func reportDepth() {
+        // One report for each page is enough.
+        FyreDiagnostics.emit(
+            code: .view002,
+            message: "This page has up to \(node.levelsOfPage) elements inside each other, which is too deep. This one is at level \(node.depth.levels) and is not drawn. It is in \(node.nearestAncestors).",
+            hint: "Put at most \(FyreDepth.maxLevels) elements inside each other, or \(FyreDepth.maxButtons) buttons. Fewer are possible if many of them are groups, sections, pickers or split views, or have long styles.",
+            node: node,
+            session: activeSession,
+            dedupeKey: "too-deep:\(node.depth.page)",
+            deferSessionRecord: true
+        )
     }
 
     @ViewBuilder
@@ -297,13 +314,25 @@ public struct NodeView: View {
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
-            rendered
-                .modifier(FyreControlAttributes(node: node))
-                .environment(\.fyreGroupZIndex, childGroupZIndex(registry: registry, modifiers: modifierCollection))
-                .modifier(modifierCollection.keeping(node.stateToKeep))
-                .environment(node)
-                .environment(\.fyreContext, boundContext)
-                .environment(\.fyreZOrder, zOrderBase)
+            let style = modifierCollection.keeping(node.stateToKeep)
+            let groupZIndex = childGroupZIndex(registry: registry, modifiers: modifierCollection)
+            // Here and not in a modifier of its own, `if` takes nothing from the stack.
+            if FyreControlAttributes.areOnControl(node) {
+                rendered
+                    .modifier(FyreControlAttributes(node: node))
+                    .environment(\.fyreGroupZIndex, groupZIndex)
+                    .modifier(style)
+                    .environment(node)
+                    .environment(\.fyreContext, boundContext)
+                    .environment(\.fyreZOrder, zOrderBase)
+            } else {
+                rendered
+                    .environment(\.fyreGroupZIndex, groupZIndex)
+                    .modifier(style)
+                    .environment(node)
+                    .environment(\.fyreContext, boundContext)
+                    .environment(\.fyreZOrder, zOrderBase)
+            }
 
         case .failedFallback(let fallbackView):
             // Do not distribute `node.style` across every child inside the fallback Group.

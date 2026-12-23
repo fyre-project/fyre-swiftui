@@ -58,11 +58,10 @@ private struct FileMoverModifierBody<Content: View>: View {
         if let element = target.element, element.allowsFileDialog(of: "fileMover") {
             switch modifier {
             case .fileMover(let isPresented, let id, let onCompletion):
-                content.fileMover(
-                    isPresented: element.isPresented(isPresented),
-                    file: id.flatMap { element.files[$0]?.url }
-                ) { result in
-                    element.finishMove(of: id, to: try? result.get(), as: onCompletion)
+                FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
+                    content.fileMover(isPresented: binding, file: id.flatMap { element.files[$0]?.url }) { result in
+                        element.finishMove(of: id, to: try? result.get(), as: onCompletion)
+                    }
                 }
             }
         } else {

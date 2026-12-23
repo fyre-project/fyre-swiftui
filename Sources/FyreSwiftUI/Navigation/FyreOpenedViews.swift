@@ -156,6 +156,7 @@ struct FyreOpenedViewContent: View {
             view.destination
                 .modifier(FrozenPage(isFrozen: session.isFrozen(pageWith: view.node)))
                 .environment(view.node)
+                .environment(\.fyreOuterDepth, view.node.depth)
         }
     }
 }

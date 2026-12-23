@@ -54,13 +54,12 @@ struct ScrollView: View {
 
     private func scroll(to id: String?, anchor: UnitPoint?, with proxy: ScrollViewProxy) {
         guard let id, !id.isEmpty else { return }
-        var nodes = [node]
-        while let next = nodes.popLast() {
-            if next.explicitID == id { return proxy.scrollTo(next, anchor: anchor) }
-            nodes += next.children.reversed()
+        if let target = node.descendant(withID: id) {
+            proxy.scrollTo(target, anchor: anchor)
+        } else {
+            // An id that the style of an element sets.
+            proxy.scrollTo(id, anchor: anchor)
         }
-        // An id that the style of an element sets.
-        proxy.scrollTo(id, anchor: anchor)
     }
 }
 

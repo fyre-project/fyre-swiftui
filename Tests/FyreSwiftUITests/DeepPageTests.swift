@@ -1,0 +1,168 @@
+#if os(macOS)
+import SwiftUI
+import Testing
+import FyreBridge
+import FyreSwiftUI
+import FyreTestSupport
+
+/// Pages with many elements inside each other. The main thread of an iPhone has 1 MB for its stack, that of a Mac 8 MB.
+/// So these tests measure how much a page needs.
+@MainActor
+@Suite("Deep pages", .oneAtATime)
+struct DeepPageTests {
+    private static let style = [
+        "padding(1)", "background(.blue)", "foregroundStyle(.white)", "cornerRadius(8)", "opacity(0.9)",
+    ]
+
+    @Test("A page with 50 styled stacks around a text field is drawn, and leaves room for the app around it")
+    func drawsPageAtLimit() async throws {
+        let page = try await Page(Page.nest(49, "VStack", style: Self.style, around: [Page.text, Page.field]))
+        #expect(await waitUntil { page.showsText })
+        #expect(page.stack.bytes < 850_000)
+        await page.close()
+    }
+
+    @Test("An element at level 51 is not drawn, and a warning says so")
+    func leavesOutWhatIsTooDeep() async throws {
+        var warnings: [FyreDiagnosticEvent] = []
+        FyreDiagnostics.onEvent = { warnings.append($0) }
+        let page = try await Page([
+            Page.marker,
+            Page.nest(50, "VStack", around: [Page.text] + Page.nest(9, "HStack", firstID: 3_000, around: [Page.field]))[0],
+        ])
+        #expect(await waitUntil { page.showsMarker && !warnings.isEmpty })
+        #expect(!page.showsText)
+        #expect(warnings.map(\.code) == ["FYRE-VIEW-002"])
+        let warning = try #require(warnings.first)
+        #expect(warning.message.contains("up to 60 elements"))
+        #expect(warning.message.contains("level 51"))
+        #expect(warning.message.contains("<VStack#1000>"))
+        #expect(warning.nodeSummary == "<Text#2>")
+        await page.close()
+    }
+
+    @Test("No element can crash an iPhone by nesting", arguments: [
+        "VStack", "Group", "Section", "ScrollView", "GroupBox", "DisclosureGroup", "TextField", "NavigationLink", "Button",
+        "Picker", "Unknown",
+    ], [false, true])
+    func survivesAnyDepth(tagName: String, isStyled: Bool) async throws {
+        let deep = Page.nest(1_000, tagName, style: isStyled ? Self.style : [], around: [Page.text, Page.field])
+        let page = try await Page([Page.marker] + deep)
+        #expect(await waitUntil { page.showsMarker })
+        #expect(page.stack.bytes < 1_000_000)
+        await page.close()
+    }
+
+    /// SwiftUI takes two or three times as long with every one or two more of them.
+    @Test("Elements that take long to draw have a lower limit", arguments: [
+        ("Button", 6), ("Toggle", 6), ("Slider", 12), ("HSplitView", 6),
+    ])
+    func limitsSlowElements(tagName: String, limit: Int) async throws {
+        var hasWarned = false
+        FyreDiagnostics.onEvent = { hasWarned = hasWarned || $0.code == "FYRE-VIEW-002" }
+        let page = try await Page([Page.marker] + Page.nest(limit, tagName, around: [Page.text]))
+        #expect(await waitUntil { page.showsMarker })
+        #expect(!hasWarned)
+        page.show([Page.marker] + Page.nest(limit + 1, tagName, around: [Page.text]))
+        #expect(await waitUntil { hasWarned && !page.showsText })
+        await page.close()
+    }
+
+    @Test("What a sheet, a popover, a pushed view or an overlay shows", arguments: [
+        ("sheet(isPresented: attr(open), content: :slot)", true),
+        ("popover(isPresented: attr(open), content: :slot)", true),
+        ("navigationDestination(isPresented: attr(open), destination: :slot)", true),
+        // SwiftUI draws an overlay together with the element.
+        ("overlay(content: :slot)", false),
+    ])
+    func countsOpenedViewsFromTheirStart(style: String, isDrawn: Bool) async throws {
+        let slot = FyreSubtreeNode(
+            id: 10, kind: .element, tagName: "VStack", attributes: ["template": "slot"],
+            children: Page.nest(30, "VStack", around: [Page.text])
+        )
+        let opener = FyreSubtreeNode(
+            id: 11, kind: .element, tagName: "VStack", attributes: ["open": "true"],
+            resolvedStyleStatements: [style], children: [slot]
+        )
+        let stack = FyreSubtreeNode(id: 12, kind: .element, tagName: "NavigationStack", children: [opener])
+        var hasWarned = false
+        FyreDiagnostics.onEvent = { hasWarned = hasWarned || $0.code == "FYRE-VIEW-002" }
+        let page = try await Page(Page.nest(30, "HStack", firstID: 3_000, around: [stack]))
+        #expect(await waitUntil { page.showsText || hasWarned })
+        #expect(page.showsText == isDrawn)
+        await page.close()
+    }
+
+    @Test("An element is drawn when the page moves it to where it is not too deep, and goes when it moves back")
+    func followsElementThatMoves() async throws {
+        let shallow = Page.nest(10, "VStack", around: [Page.text])
+        let page = try await Page(shallow)
+        #expect(await waitUntil { page.showsText })
+        page.show(Page.nest(45, "HStack", firstID: 3_000, around: shallow))
+        #expect(await waitUntil { !page.showsText })
+        page.show(shallow)
+        #expect(await waitUntil { page.showsText })
+        await page.close()
+    }
+}
+
+@MainActor
+private final class Page {
+    static let text = FyreSubtreeNode(id: 2, kind: .element, tagName: "Text", children: [
+        FyreSubtreeNode(id: 3, kind: .text, textValue: "Deep")
+    ])
+    static let field = FyreSubtreeNode(id: 4, kind: .element, tagName: "TextField", controlState: .text(value: "a"))
+    static let marker = FyreSubtreeNode(id: 5, kind: .element, tagName: "Text", children: [
+        FyreSubtreeNode(id: 6, kind: .text, textValue: "Marker")
+    ])
+
+    let stack = StackUse()
+    private let host = ProgrammaticMockHost()
+    private let engine: FyreEngine
+    private let session: FyreTabSession
+    private let window: HostedWindow<FyreView>
+
+    var showsText: Bool { session.geometry.isRendered(2) }
+    var showsMarker: Bool { session.geometry.isRendered(5) }
+
+    init(_ children: [FyreSubtreeNode]) async throws {
+        engine = FyreEngine(host: host)
+        session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        show(children)
+    }
+
+    /// As many elements inside each other as `count` says. The innermost one has the id `firstID`.
+    static func nest(
+        _ count: Int,
+        _ tagName: String,
+        style: [String] = [],
+        firstID: FyreNodeID = 1_000,
+        around children: [FyreSubtreeNode]
+    ) -> [FyreSubtreeNode] {
+        (0..<count).reduce(children) { children, index in
+            [FyreSubtreeNode(
+                id: firstID + FyreNodeID(index),
+                kind: .element,
+                tagName: tagName,
+                attributes: ["isExpanded": "true"],
+                controlState: ["DisclosureGroup", "Section"].contains(tagName) ? .checked(true) : .none,
+                resolvedStyleStatements: style,
+                children: children
+            )]
+        }
+    }
+
+    func show(_ children: [FyreSubtreeNode]) {
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "body", children: children))
+        ])
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
+    }
+}
+#endif

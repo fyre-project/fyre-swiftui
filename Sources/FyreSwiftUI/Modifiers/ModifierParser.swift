@@ -702,13 +702,7 @@ public final class ModifierParser {
 /// (`@State`, `@FocusState`, scroll position, and animations) without flipping `_ConditionalContent`.
 private struct FyreFastStyleLayer: ViewModifier {
     var opacity: Double = 1.0
-    var scaleX: CGFloat = 1.0
-    var scaleY: CGFloat = 1.0
-    var scaleAnchor: UnitPoint = .center
-    var rotationDegrees: Double = 0.0
-    var rotationAnchor: UnitPoint = .center
-    var offsetX: CGFloat = 0.0
-    var offsetY: CGFloat = 0.0
+    var transform = FyreStyleTransform()
     var blurRadius: CGFloat = 0.0
     var blurOpaque: Bool = false
     var zIndex: Double?
@@ -718,11 +712,35 @@ private struct FyreFastStyleLayer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(opacity)
-            .scaleEffect(x: scaleX, y: scaleY, anchor: scaleAnchor)
-            .rotationEffect(.degrees(rotationDegrees), anchor: rotationAnchor)
-            .offset(x: offsetX, y: offsetY)
+            .modifier(transform)
             .blur(radius: blurRadius, opaque: blurOpaque)
             .zIndex(zIndex ?? groupZIndex)
+    }
+}
+
+/// A `scaleEffect`, a `rotationEffect` around it, and an `offset` around both.
+///
+/// Every element has this. As three modifiers, it would take a fifth more of the stack for each element around another.
+private struct FyreStyleTransform: GeometryEffect {
+    var scale = _ScaleEffect(scale: CGSize(width: 1, height: 1))
+    var rotation = _RotationEffect(angle: .zero)
+    var offset = _OffsetEffect(offset: .zero)
+
+    var animatableData: AnimatablePair<
+        _ScaleEffect.AnimatableData, AnimatablePair<_RotationEffect.AnimatableData, _OffsetEffect.AnimatableData>
+    > {
+        get { AnimatablePair(scale.animatableData, AnimatablePair(rotation.animatableData, offset.animatableData)) }
+        set {
+            scale.animatableData = newValue.first
+            rotation.animatableData = newValue.second.first
+            offset.animatableData = newValue.second.second
+        }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        scale.effectValue(size: size)
+            .concatenating(rotation.effectValue(size: size))
+            .concatenating(offset.effectValue(size: size))
     }
 }
 
@@ -818,31 +836,22 @@ public struct ModifierCollection: ViewModifier, Sendable {
         if let opacityMod = modifier as? OpacityModifier, case .opacity(let value) = opacityMod {
             layer.opacity = value
         } else if let scaleMod = modifier as? ScaleEffectModifier {
-            switch scaleMod {
+            layer.transform.scale = switch scaleMod {
             case .scaleEffectWithCoreFoundationCGSizeSwiftUICoreUnitPoint(let size, let anchor):
-                layer.scaleX = size.width
-                layer.scaleY = size.height
-                layer.scaleAnchor = anchor
+                _ScaleEffect(scale: size, anchor: anchor)
             case .scaleEffectWithCoreFoundationCGFloatSwiftUICoreUnitPoint(let s, let anchor):
-                layer.scaleX = s
-                layer.scaleY = s
-                layer.scaleAnchor = anchor
+                _ScaleEffect(scale: CGSize(width: s, height: s), anchor: anchor)
             case .scaleEffectWithCoreFoundationCGFloatCoreFoundationCGFloatSwiftUICoreUnitPoint(let x, let y, let anchor):
-                layer.scaleX = x
-                layer.scaleY = y
-                layer.scaleAnchor = anchor
+                _ScaleEffect(scale: CGSize(width: x, height: y), anchor: anchor)
             }
         } else if let rotMod = modifier as? RotationEffectModifier, case .rotationEffect(let angle, let anchor) = rotMod {
-            layer.rotationDegrees = angle.degrees
-            layer.rotationAnchor = anchor
+            layer.transform.rotation = _RotationEffect(angle: angle, anchor: anchor)
         } else if let offsetMod = modifier as? OffsetModifier {
             switch offsetMod {
             case .offsetWithCoreFoundationCGSize(let size):
-                layer.offsetX = size.width
-                layer.offsetY = size.height
+                layer.transform.offset = _OffsetEffect(offset: size)
             case .offsetWithCoreFoundationCGFloatCoreFoundationCGFloat(let x, let y):
-                layer.offsetX = x
-                layer.offsetY = y
+                layer.transform.offset = _OffsetEffect(offset: CGSize(width: x, height: y))
             #if os(visionOS)
             case .offset3D:
                 break

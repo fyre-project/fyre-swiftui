@@ -1,11 +1,10 @@
-import Foundation
 import SwiftUI
 import FyreBridge
 
-/// Modifier for setting the default focused view within a scope.
-/// Coordinates focus state via `FyreTabSession` and `NodeAttributeReference`.
+/// Says where the focus starts in a part of a page: `defaultFocus(attr(focus), "name")` starts at the element inside with
+/// `focused(attr(focus), equals: "name")`.
 public enum DefaultFocusModifier: @unchecked Sendable {
-    case defaultFocus(NodeAttributeReference<String>, String, priority: DefaultFocusEvaluationPriority)
+    case defaultFocus(NodeAttributeReference<String?>, String, priority: DefaultFocusEvaluationPriority)
 }
 
 @available(iOS 17.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
@@ -16,7 +15,7 @@ extension DefaultFocusModifier: RuntimeViewModifier {
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["priority"], maxUnlabeled: 2, modifier: "DefaultFocusModifier")
 
-        guard let binding = syntax.unlabeledArgument(at: 0).flatMap({ NodeAttributeReference<String>(syntax: $0.expression) }) else {
+        guard let binding = syntax.unlabeledArgument(at: 0).flatMap({ NodeAttributeReference<String?>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "DefaultFocusModifier", argument: "binding")
         }
 
@@ -34,26 +33,16 @@ extension DefaultFocusModifier: RuntimeViewModifier {
         self = .defaultFocus(binding, value, priority: priority)
     }
 
-    @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    public func body(content: Content) -> some View {
         switch self {
-        case .defaultFocus(let binding, let value, let priority):
-            DefaultFocusBody(binding: binding, value: value, priority: priority, content: _content)
+        case .defaultFocus(let reference, let value, let priority):
+            DefaultFocusBody(reference: reference, value: value, priority: priority, content: content)
         }
     }
 }
 
-@MainActor
-private enum DefaultFocusCodec {
-    static let jsonEncoder = JSONEncoder()
-}
-
-@available(iOS 17.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 private struct DefaultFocusBody<Content: View>: View {
-    @MainActor
-    private static var jsonEncoder: JSONEncoder { DefaultFocusCodec.jsonEncoder }
-
-    let binding: NodeAttributeReference<String>
+    let reference: NodeAttributeReference<String?>
     let value: String
     let priority: DefaultFocusEvaluationPriority
     let content: Content
@@ -62,90 +51,25 @@ private struct DefaultFocusBody<Content: View>: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @FocusState private var focusedField: String?
-    @State private var hasSuppressedEcho = false
-    @State private var suppressedEchoTarget: String?
-
-    private var activeNode: FyreNode? { node ?? fyreContext.node }
-    private var activeSession: FyreTabSession? { session ?? fyreContext.session }
-    private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
-
-    @MainActor
-    private static func encodeDetailJSON(_ value: String?) -> String {
-        if let value,
-           let encoded = try? jsonEncoder.encode(value),
-           let json = String(data: encoded, encoding: .utf8) {
-            return #"{"value":\#(json)}"#
-        }
-        return #"{"value":null}"#
-    }
+    @FocusState private var focus: String?
 
     var body: some View {
-        if let activeNode, let activeSession {
+        if let node = node ?? fyreContext.node, let session = session ?? fyreContext.session {
+            let page = reference.focusBinding(node: node, session: session)
+                .readOnly(isFrozenSnapshot || fyreContext.isFrozenSnapshot)
             content
-                .defaultFocus($focusedField, value, priority: priority)
-                .onAppear(of: activeNode, id: true, isFrozen: effectiveFrozen) {
-                    let attrValue = binding.text(on: activeNode)
-                    if focusedField != attrValue {
-                        suppressedEchoTarget = attrValue
-                        hasSuppressedEcho = true
-                        focusedField = attrValue
-                    }
-                }
-                .onChange(of: binding.text(on: activeNode)) { _, newValue in
-                    guard !effectiveFrozen else { return }
-                    if focusedField != newValue {
-                        suppressedEchoTarget = newValue
-                        hasSuppressedEcho = true
-                        focusedField = newValue
-                    }
-                }
-                .onChange(of: focusedField) { _, newValue in
-                    guard !effectiveFrozen else { return }
-                    if hasSuppressedEcho, suppressedEchoTarget == newValue {
-                        hasSuppressedEcho = false
-                        suppressedEchoTarget = nil
-                        return
-                    }
-                    hasSuppressedEcho = false
-                    suppressedEchoTarget = nil
-
-                    if newValue == value {
-                        if activeSession.pendingFocusNodeID != activeNode.id {
-                            activeSession.setFocus(activeNode.id)
-                        }
-                        if binding.text(on: activeNode) != value {
-                            activeSession.dispatchCustomEvent(
-                                activeNode.id,
-                                name: "change",
-                                detailJSON: Self.encodeDetailJSON(value)
-                            )
-                        }
-                    } else {
-                        if activeSession.pendingFocusNodeID == activeNode.id {
-                            activeSession.setFocus(nil)
-                        }
-                        if newValue == nil {
-                            if binding.text(on: activeNode) == value {
-                                activeSession.dispatchCustomEvent(
-                                    activeNode.id,
-                                    name: "change",
-                                    detailJSON: #"{"value":null}"#
-                                )
-                            }
-                        } else if binding.text(on: activeNode) != newValue {
-                            activeSession.dispatchCustomEvent(
-                                activeNode.id,
-                                name: "change",
-                                detailJSON: Self.encodeDetailJSON(newValue)
-                            )
-                        }
-                    }
-                }
+                .transformEnvironment(\.fyreFocusAreas) { $0[reference.attributeName] = $focus }
+                .defaultFocus($focus, value, priority: priority)
+                .connect(Binding(get: { focus }, set: { focus = $0 }), with: page, nowhere: nil)
         } else {
             content
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The focus of each part of the page around an element that has `defaultFocus`, by the name of its attribute.
+    @Entry var fyreFocusAreas: [String: FocusState<String?>.Binding] = [:]
 }
 
 // MARK: - DefaultFocusEvaluationPriority SyntaxConvertible
