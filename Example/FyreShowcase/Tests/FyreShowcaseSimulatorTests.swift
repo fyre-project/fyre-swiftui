@@ -14,6 +14,18 @@ import UIKit
 @testable import FyreShowcaseWatch
 #endif
 
+#if os(macOS)
+@MainActor
+@Suite("The app that runs the tests", .oneAtATime)
+struct TestHostTests {
+    @Test("The app opens no window of its own, which could come in the middle of a test")
+    func opensNoWindow() async {
+        #expect(await waitUntil { NSRunningApplication.current.isFinishedLaunching })
+        #expect(!NSApplication.shared.windows.contains { $0.title == "Fyre Showcase" })
+    }
+}
+#endif
+
 // MARK: - Multiplatform Simulator Test Helpers
 
 @MainActor
