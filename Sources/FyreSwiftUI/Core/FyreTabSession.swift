@@ -862,10 +862,6 @@ public final class FyreTabSession: Identifiable {
             if activeDialog?.id == request.id {
                 activeDialog = nil
                 promoteNextPendingDialogIfNeeded()
-        if !hasRenderedBody {
-            let message = "This page leads to another website: \(request.url.host() ?? address)"
-            receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? request.url, message: message)))
-        }
             }
         case .call:
             lifecycleLock.withLock { $0.calls.removeValue(forKey: request.id) }?.cancel()
@@ -877,6 +873,7 @@ public final class FyreTabSession: Identifiable {
         guard !isInvalidated else { return }
         let address = request.url.absoluteString
         guard request.hasUserActivation else {
+            reportOtherSite(request.url)
             FyreDiagnostics.emit(
                 code: .nav004,
                 message: "Did not open '\(address)', because the user has not tapped.",
@@ -886,22 +883,36 @@ public final class FyreTabSession: Identifiable {
             )
             return
         }
-        guard let url = FyreNode.sanitizedURL(from: address, context: .link) else {
+        guard request.target == .newWindow, engine.isOwnSite(address) else {
+            openOutside(request.url)
+            return
+        }
+        // An app with a single window shows the page in it.
+        if let openWindow = navigation.onWindowOpen { openWindow(request.url) } else { navigate(to: request.url) }
+    }
+
+    /// Opens an address of another website in the browser, or one like `mailto:` in the app that it belongs to.
+    private func openOutside(_ url: URL) {
+        guard !isInvalidated else { return }
+        reportOtherSite(url)
+        guard let allowed = FyreNode.sanitizedURL(from: url.absoluteString, context: .link) else {
             FyreDiagnostics.emit(
                 code: .attr001,
-                message: "Did not open '\(address)'.",
+                message: "Did not open '\(url.absoluteString)'.",
                 hint: FyreNode.FyreURLContext.link.rule,
-                address: request.url,
+                address: url,
                 session: self
             )
             return
         }
-        guard request.target == .newWindow, engine.isOwnSite(address) else {
-            outsideAddress = OutsideAddress(url: url)
-            return
-        }
-        // An app with a single window shows the page in it.
-        if let openWindow = navigation.onWindowOpen { openWindow(url) } else { navigate(to: url) }
+        outsideAddress = OutsideAddress(url: allowed)
+    }
+
+    /// Without a page, the tab shows an error screen instead of nothing.
+    private func reportOtherSite(_ url: URL) {
+        guard !hasRenderedBody else { return }
+        let message = "This page leads to another website: \(url.host() ?? url.absoluteString)"
+        receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? url, message: message)))
     }
 
     /// Returns the address that has to open outside of the app, but only once.
@@ -1367,6 +1378,7 @@ public final class FyreTabSession: Identifiable {
     public func navigate(to url: URL) {
         engine.addFirstSite(of: url)
         requestedURL = url
+        guard engine.canShow(url, relativeTo: pageURL) else { return openOutside(url) }
         if !isInvalidated, !hasRenderedBody {
             if let origin = FyreLifecycleTemplateStore.originKey(for: url) {
                 if activeOrigin != origin {

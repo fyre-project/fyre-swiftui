@@ -347,9 +347,11 @@ public final class FyreEngine {
 
         let geometry = GeometrySnapshot()
         let profile = latestProfile()
+        let isShownInTab = url.map { canShow($0) } ?? true
+        let initialURL = isShownInTab ? url : nil
         let tabID: FyreTabID
         do {
-            tabID = try await host.createTab(initialURL: url, profile: profile, geometry: geometry)
+            tabID = try await host.createTab(initialURL: initialURL, profile: profile, geometry: geometry)
         } catch {
             if Task.isCancelled || shutdownEpoch != epoch {
                 throw CancellationError()
@@ -377,7 +379,7 @@ public final class FyreEngine {
         }
 
         let session = FyreTabSession(id: tabID, engine: self, geometry: geometry, clientProfile: profile)
-        session.setInitialOrigin(for: url)
+        session.setInitialOrigin(for: initialURL)
         sessions[tabID] = WeakSessionBox(value: session)
         // The window can have changed while the tab opened.
         session.setClientProfile(latestProfile())
@@ -389,6 +391,7 @@ public final class FyreEngine {
         }
 
         drainHostEvents()
+        if let url, !isShownInTab { session.navigate(to: url) }
         return session
     }
 
@@ -965,6 +968,12 @@ public final class FyreEngine {
     /// Whether the page at this address belongs to the app.
     func isOwnSite(_ address: String) -> Bool {
         FyreNode.site(of: address).map(sites.contains) == true
+    }
+
+    /// Whether a tab with this page shows `url`, or the browser does. Without a page, a path alone belongs to the app.
+    func canShow(_ url: URL, relativeTo page: URL? = nil) -> Bool {
+        guard let address = FyreAddress(url.absoluteString, relativeTo: page) else { return true }
+        return address.url.absoluteString == "about:blank" || isOwnSite(address.url.absoluteString)
     }
 
     // MARK: - Calls From a Page to the App

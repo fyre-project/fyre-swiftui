@@ -26,7 +26,9 @@ extension FyreTCKTests {
         for testCase in cases {
             let expected = try testCase.object("expected")
             // Some scripts and redirects stay in the engine, and the client hears nothing of them.
-            guard try expected.has("engine_sends") || testCase.string("via").contains("link") else { continue }
+            guard try expected.has("engine_sends") || ["link", "navigation_link", "app"].contains(testCase.string("via")) else {
+                continue
+            }
             let page = try await LinkPage(testCase)
             try await page.follow()
             try await page.check(expected, id: testCase.string("id"))
@@ -108,6 +110,8 @@ private final class LinkPage {
         let expected = try testCase.object("expected")
         if expected.has("engine_sends") {
             host.emitOpenURL(try expected.object("engine_sends").openURLRequest(tabID: session.id))
+        } else if try testCase.string("via") == "app" {
+            session.navigate(to: address)
         } else {
             window.click(content: CGRect(origin: .zero, size: Self.size))
         }
