@@ -938,7 +938,8 @@ public final class FyreNode: Identifiable {
         init(_ node: FyreNode) {
             kind = node.kind
             tagName = node.tagName
-            explicitID = node.explicitID
+            // A page has only one.
+            explicitID = node.tagName == "body" ? nil : node.explicitID
         }
     }
 

@@ -51,7 +51,7 @@ public struct NodeView: View {
     ]
 
     /// The structural containers whose children belong to the view around them.
-    private static let groupTags: Set<String> = ["Section", "Group", "GridRow", "NamespaceContext"]
+    private static let groupTags: Set<String> = ["Section", "Group", "GridRow", "NamespaceContext", "body"]
 
     private static let nonVisualDocumentTags: Set<String> = [
         "head", "link", "meta", "title", "script", "style",
@@ -141,15 +141,8 @@ public struct NodeView: View {
                     NodeView(node: item.node)
                 }
             }
-        case "body":
-            if let explicitID = node.explicitID, !explicitID.isEmpty {
-                node.childrenViews()
-                    .id(explicitID)
-            } else {
-                node.childrenViews()
-            }
-        case "NavigationStack":
-            // Never wrap <NavigationStack> in `.id(explicitID)` — toggling or changing
+        case "NavigationStack", "body":
+            // Never wrap <NavigationStack>, or the <body> around it, in `.id(explicitID)` — toggling or changing
             // its `id` attribute would tear down SwiftUI's NavigationStack state.
             trackedElementView
         default:

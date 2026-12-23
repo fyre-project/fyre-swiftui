@@ -151,6 +151,23 @@ struct AccessibilityElementsTests {
         await page.close()
     }
 
+    @Test("What a <body> says to VoiceOver applies to the whole page")
+    func body() async throws {
+        let content = "<VStack><Text>One</Text><Button><Text>Two</Text></Button></VStack>"
+        let page = try await Page("<body role='main' aria-label='Shop'>\(content)</body>")
+        await page.expect(SwiftUI.VStack { SwiftUI.Text("One"); SwiftUI.Button("Two") {} }
+            .accessibilityElement(children: .contain).accessibilityLabel("Shop"))
+        await page.close()
+
+        let disabled = try await Page("<body aria-disabled='true'>\(content)</body>")
+        await disabled.expect(SwiftUI.VStack { SwiftUI.Text("One"); SwiftUI.Button("Two") {} }.disabled(true))
+        await disabled.close()
+
+        let hidden = try await Page("<body aria-hidden='true'>\(content)</body>")
+        #expect(hidden.elements.isEmpty)
+        await hidden.close()
+    }
+
     @Test("A landmark keeps its children apart", arguments: [
         "banner", "complementary", "contentinfo", "form", "group", "list", "listitem", "main", "navigation", "region",
         "search", "tabpanel", "toolbar",

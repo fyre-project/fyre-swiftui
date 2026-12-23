@@ -310,6 +310,7 @@ public final class FyreElementRegistry {
         for node: FyreNode,
         onError: (@MainActor (any Error) -> Void)? = nil
     ) -> ViewRenderResult {
+        if node.tagName == "body" { return .rendered(AnyView(PageBody(node: node))) }
         guard let builder = viewBuilders[node.tagName] else {
             return .unknown
         }

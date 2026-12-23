@@ -120,6 +120,38 @@ extension FyreTCKTests {
         }
     }
 
+    @Test("A page shows what is in its <body>, with the styles of the <body>")
+    @MainActor
+    func pageBody() async throws {
+        let cases = try Fixture(contentsOf: Self.fixtures("vml/page_body.json")).objects("cases")
+        #expect(cases.count == 6)
+        for testCase in cases {
+            let id = try testCase.string("id")
+            let expected = try testCase.object("expected")
+            let registry = FyreElementRegistry.standard()
+            let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
+            let session = try await engine.openTab()
+            session.receiveCommit(RenderCommit(tabID: session.id, sequence: 1, ops: [
+                .resetDocument(root: try testCase.object("root").node()),
+            ]))
+            session.receiveCommit(RenderCommit(
+                tabID: session.id, sequence: 2, ops: try testCase.objects("ops").map { try $0.renderOp() }
+            ))
+
+            #expect(session.hasRenderedBody, "\(id)")
+            let body = try #require(session.store.root, "\(id)")
+            let shown = body.children.filter { $0.kind != .comment }.map(\.tagName)
+            #expect(try shown == expected.strings("shown"), "\(id)")
+            #expect(try body.resolvedStyleStatements ?? [] == expected.strings("styles_of_the_page"), "\(id)")
+            guard case .rendered = registry.renderViewResult(for: body) else {
+                Issue.record("\(id) is not shown")
+                continue
+            }
+            #expect(session.debugDiagnostics.isEmpty, "\(id)")
+            await engine.shutdown()
+        }
+    }
+
     // MARK: - Styles
 
     @Test("The media queries of a page follow the profile of its window")
