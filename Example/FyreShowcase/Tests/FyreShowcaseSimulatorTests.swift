@@ -745,6 +745,27 @@ struct FyreShowcaseSimulatorTests {
         #expect(FyreElementRegistry.standard().registeredCapabilityIDs == expected)
     }
 
+    // `CollectionTests` compares such lists with SwiftUI, but does not run on a watch.
+    @Test("A long list shows an element of the app that styles its row")
+    func styledRowInALongList() async throws {
+        var isShown = false
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Red") { _ in
+            SwiftUI.Text("Red").listRowBackground(SwiftUI.Color.red).onAppear { isShown = true }
+        }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/list", vml: "<List><Red />\(String(repeating: "<Text>Row</Text>", count: 500))</List>")
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/list"))
+        try await SimulatorTestSupport.withMountedView(
+            FyreView(session: session),
+            size: SimulatorTestSupport.defaultHostSize
+        ) {
+            #expect(await waitUntil { isShown })
+        }
+        await engine.shutdown()
+    }
+
     // MARK: 7. Device-Native RFC 9110 Accept Negotiation & Platform-Exclusive Views
 
     @Test("Device Native route negotiates live RFC 9110 Accept header and renders platform-exclusive views cleanly")
