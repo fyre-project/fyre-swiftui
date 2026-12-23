@@ -55,6 +55,32 @@ struct FileTransferTests {
         await page.close()
     }
 
+    /// SwiftUI takes each of them for a file, because of its end.
+    private static let links = ["README.md", "logo.png", "page.html", "Fyre.app", "a"].map { "https://fyre.dev/\($0)" }
+        + ["https://fyre.pl/"]
+
+    @Test("A page gets every link as a text", arguments: drops + ["onDrop(of: [.url, .plainText], perform: dropped)"])
+    func dropsLinks(style: String) async throws {
+        for link in Self.links {
+            let page = try await FilePage(#"<Text style="\#(Self.area).\#(style)">Here</Text>"#)
+            #expect(await page.drop([NSURL(string: link)!]), "\(link)")
+            #expect(await page.event("dropped")?.text == [link])
+            await page.close()
+        }
+    }
+
+    @Test("A list gets every link that people drop between its rows", arguments: ["[.data]", "[.url, .plainText]", "[.url]"])
+    func insertsLinks(types: String) async throws {
+        for link in Self.links {
+            let page = try await FilePage("""
+            <List style="onInsert(of: \(types), perform: inserted)"><Text>One</Text><Text>Two</Text></List>
+            """)
+            await page.drop([NSURL(string: link)!])
+            #expect(await page.event("inserted")?.text == [link])
+            await page.close()
+        }
+    }
+
     @Test("A page hears nothing of a folder", arguments: drops)
     func dropsFolder(style: String) async throws {
         let page = try await FilePage(#"<Text style="\#(Self.area).\#(style)">Here</Text>"#)
