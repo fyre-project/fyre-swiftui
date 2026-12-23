@@ -15,7 +15,7 @@ Write a failing test first, then the code that makes it pass. [AGENTS.md](AGENTS
 
 ## Checks
 
-CI runs these on every push that changes more than documents. You can run each one yourself.
+GitHub runs all of these once a day on the newest commit of `main`, and before a release. After a push it only runs the last two, which need no Mac. So run the others yourself before you push.
 
 | Check | Command |
 | --- | --- |
@@ -30,10 +30,10 @@ CI runs these on every push that changes more than documents. You can run each o
 | The scripts | `shellcheck scripts/*.sh` |
 
 - **While you work,** `swift test` and `./scripts/lint.sh` tell you most of it. `./scripts/lint.sh --fix` repairs most of what SwiftLint reports.
-- **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`. CI attaches that folder to the run. Xcode opens the `.xcresult` files in it.
+- **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`. GitHub attaches that folder to the run. Xcode opens the `.xcresult` files in it.
 - **When GitHub has no free Mac,** it cancels a job after 25 minutes. The Retry workflow then starts it again, up to 25 times. A test that failed is not run again by itself.
-- **When another commit follows** before the Macs are free, only the newer one is tested on them. It has the older one in it.
-- **Speed is not checked in CI,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
+- **To run everything on GitHub now,** use `gh workflow run tests.yml`, with `--ref BRANCH` for another branch.
+- **Speed is not checked on GitHub,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
 
 ## Files you should not edit by hand
 
