@@ -201,6 +201,7 @@ private final class SearchPage {
     init(_ modifier: SearchModifiers, style: String? = nil) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let text = FyreSubtreeNode(id: Self.textID, kind: .element, tagName: "Text", children: [
             FyreSubtreeNode(id: Self.textID + 1, kind: .text, textValue: "0")
         ])

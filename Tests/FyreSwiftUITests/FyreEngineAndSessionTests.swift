@@ -1594,8 +1594,8 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
-    @Test("FyreTabSession.trackedGeometryCount updates reactively without polling and RefreshableModifier settles immediately on commit")
-    func reactiveTrackedGeometryCountAndEventDrivenRefreshSettlement() async throws {
+    @Test("RefreshableModifier settles immediately on commit")
+    func eventDrivenRefreshSettlement() async throws {
         let host = LocalVMLMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -1603,28 +1603,6 @@ struct FyreEngineAndSessionTests {
         #expect(await waitUntil { session.store.root != nil } == true)
 
         let rootNode = try #require(session.store.root?.children.first)
-        let textNode = try #require(rootNode.children.first)
-        #expect(session.trackedGeometryCount == 0)
-
-        session.enqueueGeometryUpdate(
-            node: rootNode,
-            frame: FyreRect(x: 0, y: 0, width: 200, height: 80),
-            isRendered: true,
-            zOrderBase: 0,
-            renderedText: nil
-        )
-        session.enqueueGeometryUpdate(
-            node: textNode,
-            frame: FyreRect(x: 8, y: 8, width: 120, height: 20),
-            isRendered: true,
-            zOrderBase: 0,
-            renderedText: "Hello"
-        )
-        #expect(await waitUntil { session.trackedGeometryCount == 2 } == true)
-
-        // Removing a node updates trackedGeometryCount on commit without any polling loop.
-        host.emitOps(tabID: session.id, ops: [.removeNode(nodeID: textNode.id)])
-        #expect(await waitUntil { session.trackedGeometryCount == 1 } == true)
 
         // RefreshableModifier settles on the next commit, not when its timeout runs out.
         let seqBefore = session.store.lastSequence
@@ -1642,9 +1620,6 @@ struct FyreEngineAndSessionTests {
         #expect(session.store.lastSequence > seqBefore)
         refresh.cancel()
 
-        // Invalidating resets trackedGeometryCount to 0.
-        await engine.closeTab(session)
-        #expect(session.trackedGeometryCount == 0)
         await engine.shutdown()
     }
 }

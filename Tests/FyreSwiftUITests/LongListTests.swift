@@ -234,6 +234,7 @@ private final class LongPage {
     func scrollToEnd() async throws -> RowCounts {
         let last = elementID(rowCount - 1)
         return try await count {
+            host.emitMeasurement(tabID: session.id, mode: .untilStopped)
             host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: last, anchor: .bottom, animated: false)])
         } until: {
             guard let window = self.window, let box = self.session.geometry.layoutBox(for: last) else { return false }

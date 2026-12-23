@@ -440,6 +440,7 @@ private final class Page {
     init(_ elements: FyreSubtreeNode..., rootStyle: String = "") async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let marker = FyreSubtreeNode(id: Self.markerID, kind: .element, tagName: "Text", children: [
             FyreSubtreeNode(id: Self.markerID + 1, kind: .text, textValue: "0")
         ])

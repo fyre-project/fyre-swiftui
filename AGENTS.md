@@ -73,6 +73,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **Give every suite that tests `FyreSwiftUI` the `.oneAtATime` trait.** These tests share the main actor, the screen, the keyboard focus and `FyreDiagnostics`. The trait lets them run one by one, each with fresh diagnostics. Side by side they would be no faster, and they would disturb each other.
 - **Wait for a condition, never for time to pass:** `#expect(await waitUntil { session.store.root != nil })`. Use `waitUntilStill` before clicking on something that may still be moving.
 - **Never block a thread to wait for a task**, for example with a semaphore. All tasks together get as many threads as the computer has processors, so on a small one the whole run can hang. Where a callback leaves no other way, use `onOwnThread` in `Tests/FyreBridgeTests`.
+- **To find out where an element is, ask first**, as the engine does: `host.emitMeasurement(tabID: session.id, mode: .untilStopped)`. While nobody asks, `session.geometry` only knows the viewport and the scroll positions.
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
 - **Show a view in a `HostedWindow`.** To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.

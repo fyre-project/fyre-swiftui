@@ -297,7 +297,7 @@ struct ScrollCommandTests {
         let page = try await ScrollPage(vml)
         page.navigate(to: "page", entryIndex: 0)
         let before = try await first(page)
-        let data = try #require(FyreSessionStateRestorer().captureEncodedData(from: page.session))
+        let data = try #require(await FyreSessionStateRestorer().captureEncodedData(from: page.session))
         page.close()
 
         let nextPage = try await ScrollPage(vml)
@@ -457,6 +457,7 @@ private final class ScrollPage {
 
     /// Whether the whole element is on screen, also once nothing moves any more.
     func stillShows(_ name: String) async -> Bool {
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let hasAppeared = await waitUntil { shows(name) }
         guard hasAppeared else { return false }
         _ = await waitUntilStill { session.geometry.layoutBox(for: id(name)) }

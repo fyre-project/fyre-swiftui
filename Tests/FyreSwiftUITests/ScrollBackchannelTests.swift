@@ -30,6 +30,7 @@ struct ScrollBackchannelTests {
         host.registerRoute("/page", vml: page)
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         #expect(await waitUntil { session.hasRenderedBody })
         let window = HostedWindow(
             FyreView(session: session)
