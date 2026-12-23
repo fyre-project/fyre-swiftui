@@ -2338,10 +2338,15 @@ public final class ShowcaseController {
         }
 
         ops.append(.insertSubtree(parentID: stage.id, previousSiblingID: nil, node: nextCard))
-        ops.append(.setAttribute(nodeID: stage.id, name: "heroExpanded", value: animHeroExpanded ? "true" : "false"))
 
         elementIndexByTab.removeValue(forKey: tabID)
-        _ = await emitAndMeasureOps(ops, tabID: tabID, session: session, signpostBenchmark: false)
+        _ = await emitAndMeasureOps(
+            ops,
+            animation: ".spring(duration: 0.52, bounce: 0.22)",
+            tabID: tabID,
+            session: session,
+            signpostBenchmark: false
+        )
     }
 
     private func runAnimationSpringRace(tabID: FyreTabID, session: FyreTabSession) async {
@@ -2945,6 +2950,7 @@ public final class ShowcaseController {
 
     private func emitAndMeasureOps(
         _ ops: [RenderOp],
+        animation: String? = nil,
         tabID: FyreTabID,
         session: FyreTabSession,
         signpostBenchmark: Bool
@@ -2958,7 +2964,7 @@ public final class ShowcaseController {
         }
 
         let startNanos = DispatchTime.now().uptimeNanoseconds
-        let commit = host.emitOps(tabID: tabID, ops: ops)
+        let commit = host.emitOps(tabID: tabID, ops: ops, animation: animation)
 
         defer {
             if let intervalState {

@@ -3,7 +3,8 @@ import FyreBridge
 
 /// Modifier for applying animations to views.
 /// Supports:
-/// - `.animation(.easeInOut)` - animates whenever the enclosing `FyreNode`'s style/attributes/text change
+/// - `.animation(.easeInOut)` - animates whenever the enclosing `FyreNode`'s style/attributes/text change,
+///   and when its children come, go or change places
 /// - `.animation(.spring, value: identifier)` - animates when the attribute named `identifier` changes
 /// - `.animation(.spring, value: <literal>)` - animates with a literal Equatable value
 public enum AnimationModifier: @unchecked Sendable {
@@ -122,7 +123,7 @@ extension AnimationModifier: RuntimeViewModifier {
     }
 }
 
-/// Lightweight, allocation-free Equatable fingerprint of a `FyreNode`'s visual state
+/// Lightweight Equatable fingerprint of a `FyreNode`'s visual state and of the list of its children
 /// for 1-arg `.animation(_:)`. Avoids copying or retaining `node.attributes` (preserving CoW).
 private struct NodeAnimationToken: Equatable {
     let style: String?
@@ -130,6 +131,7 @@ private struct NodeAnimationToken: Equatable {
     let textValue: String
     let controlState: FyreControlState
     let interactionStates: FyreInteractionStates
+    let childIDs: [FyreNodeID]
     let attributeCount: Int
     let attributeDigestSum: UInt64
     let attributeDigestXor: UInt64
@@ -141,6 +143,7 @@ private struct NodeAnimationToken: Equatable {
         self.textValue = node.textValue
         self.controlState = node.controlState
         self.interactionStates = node.interactionStates
+        self.childIDs = node.children.map(\.id)
         let attrs = node.attributes
         self.attributeCount = attrs.count
         var sum: UInt64 = 0

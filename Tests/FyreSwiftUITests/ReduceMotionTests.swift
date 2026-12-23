@@ -11,7 +11,7 @@ import FyreTestSupport
 @Suite("Reduce Motion", .oneAtATime)
 @MainActor
 struct ReduceMotionTests {
-    private static let box = "frame(width: 40, height: 40)"
+    private nonisolated static let box = "frame(width: 40, height: 40)"
     private static let bell = "font(.system(size: 60))"
 
     @Test("An animated change shows at once", arguments: [
@@ -20,10 +20,10 @@ struct ReduceMotionTests {
         ("animation(.linear(duration: 1), value: 1)", "animation(.linear(duration: 1), value: 2)"),
     ])
     func animation(old: String, new: String) async throws {
-        try await expectNoMotion(#"<Rectangle id="it" step="1" style="\#(Self.box).offset(x: 0).\#(old)" />"#) { id in
+        try await expectNoMotion(#"<Rectangle id="it" step="1" style="\#(Self.box).offset(x: 0).\#(old)" />"#) { element in
             [
-                .setAttribute(nodeID: id, name: "step", value: "2"),
-                .setAttribute(nodeID: id, name: "style", value: "\(Self.box).offset(x: 80).\(new)"),
+                .setAttribute(nodeID: element.id, name: "step", value: "2"),
+                .setAttribute(nodeID: element.id, name: "style", value: "\(Self.box).offset(x: 80).\(new)"),
             ]
         }
     }
@@ -33,29 +33,92 @@ struct ReduceMotionTests {
     ])
     func transition(_ transition: String) async throws {
         let stack = #"<ZStack id="it" step="1" style="animation(.linear(duration: 1), value: step)"><Text>Here</Text></ZStack>"#
-        try await expectNoMotion(stack) { id in
+        try await expectNoMotion(stack) { element in
             let style = "\(Self.box).transition(\(transition))"
             let box = FyreSubtreeNode(id: 100, kind: .element, tagName: "Rectangle", attributes: ["style": style])
             return [
-                .setAttribute(nodeID: id, name: "step", value: "2"),
-                .insertSubtree(parentID: id, previousSiblingID: nil, node: box),
+                .setAttribute(nodeID: element.id, name: "step", value: "2"),
+                .insertSubtree(parentID: element.id, previousSiblingID: nil, node: box),
             ]
+        }
+    }
+
+    /// What an update can do to the children of an element.
+    enum ChildChange: CaseIterable {
+        case insertion, removal, move
+
+        private static let blue = "\(box).foregroundStyle(.blue)"
+        private static let guest = "\(box).transition(.offset(x: 80, y: 0))"
+
+        /// In the ZStack nothing changes its place, so only the transition can move.
+        func page(style: String = "") -> String {
+            let stack = self == .move ? "VStack" : "ZStack"
+            return """
+            <\(stack) id="it" style="\(style)">
+                <Rectangle style="\(Self.blue)" />
+                <VStack id="guest" style="\(Self.guest)"><Rectangle style="foregroundStyle(.red)" /></VStack>
+            </\(stack)>
+            """
+        }
+
+        @MainActor
+        func ops(on stack: FyreNode) -> [RenderOp] {
+            let children = stack.children.filter { $0.kind == .element }
+            func insert(_ id: FyreNodeID, style: String) -> RenderOp {
+                let node = FyreSubtreeNode(id: id, kind: .element, tagName: "Rectangle", attributes: ["style": style])
+                return .insertSubtree(parentID: stack.id, previousSiblingID: children[1].id, node: node)
+            }
+            return switch self {
+            case .insertion: [insert(100, style: Self.guest)]
+            case .removal: [.removeNode(nodeID: children[1].id)]
+            case .move: [.removeNode(nodeID: children[0].id), insert(children[0].id, style: Self.blue)]
+            }
+        }
+    }
+
+    @Test("An element comes, goes or moves in the animation of the update", arguments: ChildChange.allCases)
+    func childrenInAnimatedUpdate(change: ChildChange) async throws {
+        try await expectNoMotion(change.page(), animation: ".linear(duration: 1)", change: change.ops)
+    }
+
+    @Test("animation() on an element also covers its children", arguments: ChildChange.allCases)
+    func childrenOfAnimatedElement(change: ChildChange) async throws {
+        try await expectNoMotion(change.page(style: "animation(.linear(duration: 1))"), change: change.ops)
+    }
+
+    /// A new class changes nothing yet. The style that follows from it comes in an update of its own.
+    @Test("A style changes in the animation of the update", arguments: [
+        ("style", "\(box).offset(x: 0)", "\(box).offset(x: 80)"),
+        ("class", "left", "right"),
+    ])
+    func styleInAnimatedUpdate(attribute: String, old: String, new: String) async throws {
+        let page = """
+        <vml>
+            <head><style type="text/swiftui+vss">
+                .left { \(Self.box); offset(x: 0); }
+                .right { \(Self.box); offset(x: 80); }
+            </style></head>
+            <body><Rectangle id="it" \(attribute)="\(old)" /></body>
+        </vml>
+        """
+        try await expectNoMotion(page, animation: ".linear(duration: 1)") { element in
+            [.setAttribute(nodeID: element.id, name: attribute, value: new)]
         }
     }
 
     @Test("A symbol is replaced at once")
     func contentTransition() async throws {
         let heart = #"<Image id="it" systemName="heart" style="\#(Self.bell).contentTransition(.symbolEffect)" />"#
-        try await expectNoMotion(heart) { id in
-            [.setAttribute(nodeID: id, name: "systemName", value: "star.fill")]
+        try await expectNoMotion(heart) { element in
+            [.setAttribute(nodeID: element.id, name: "systemName", value: "star.fill")]
         }
     }
 
     @Test("A symbol gets its new size at once", arguments: ["", #"on="false""#, #"on="0""#, #"on="maybe""#])
     func scaleEffect(attribute: String) async throws {
         let style = "\(Self.bell).symbolEffect(.scale.up, isActive: attr(on))"
-        try await expectNoMotion(#"<Image id="it" systemName="bell.fill" \#(attribute) style="\#(style)" />"#) { id in
-            [.setAttribute(nodeID: id, name: "on", value: "true")]
+        try await expectNoMotion(#"<Image id="it" systemName="bell.fill" \#(attribute) style="\#(style)" />"#) { element in
+            [.setAttribute(nodeID: element.id, name: "on", value: "true")]
         }
     }
 
@@ -65,10 +128,10 @@ struct ReduceMotionTests {
     ], ["isActive: attr(on)", "value: on"])
     func movingEffect(effect: String, trigger: String) async throws {
         let style = "\(Self.bell).symbolEffect(\(effect), \(trigger))"
-        try await expectNoMotion(#"<Image id="it" systemName="bell.fill" on="false" style="foregroundStyle(.black).\#(style)" />"#) { id in
+        try await expectNoMotion(#"<Image id="it" systemName="bell.fill" on="false" style="foregroundStyle(.black).\#(style)" />"#) { element in
             [
-                .setAttribute(nodeID: id, name: "on", value: "true"),
-                .setAttribute(nodeID: id, name: "style", value: "foregroundStyle(.red).\(style)"),
+                .setAttribute(nodeID: element.id, name: "on", value: "true"),
+                .setAttribute(nodeID: element.id, name: "style", value: "foregroundStyle(.red).\(style)"),
             ]
         }
     }
@@ -79,8 +142,8 @@ struct ReduceMotionTests {
         let pictures = try await pictures(
             of: #"<Image id="it" systemName="wifi" style="\#(style)" />"#,
             reduceMotion: true
-        ) { id in
-            [.setAttribute(nodeID: id, name: "on", value: "true")]
+        ) { element in
+            [.setAttribute(nodeID: element.id, name: "on", value: "true")]
         }
         #expect(pictures > 2)
     }
@@ -98,10 +161,10 @@ struct ReduceMotionTests {
             let pictures = try await pictures(
                 of: #"<Image id="it" systemName="bell.fill" style="foregroundStyle(.black).\#(style)" />"#,
                 reduceMotion: false
-            ) { id in
+            ) { element in
                 [
-                    .setAttribute(nodeID: id, name: "step", value: step),
-                    .setAttribute(nodeID: id, name: "style", value: "foregroundStyle(.red).\(style)"),
+                    .setAttribute(nodeID: element.id, name: "step", value: step),
+                    .setAttribute(nodeID: element.id, name: "style", value: "foregroundStyle(.red).\(style)"),
                 ]
             }
             #expect((pictures > 2) == moves, "\(step)")
@@ -111,22 +174,23 @@ struct ReduceMotionTests {
     @Test("A script scrolls without an animation")
     func scrolling() async throws {
         let rows = (0..<50).map { #"<Text style="frame(height: 20)">Row \#($0)</Text>"# }.joined()
-        try await expectNoMotion(#"<ScrollView id="it">\#(rows)</ScrollView>"#) { id in
-            [.scrollTo(nodeID: id, x: 0, y: 500, animated: true)]
+        try await expectNoMotion(#"<ScrollView id="it">\#(rows)</ScrollView>"#) { element in
+            [.scrollTo(nodeID: element.id, x: 0, y: 500, animated: true)]
         }
-        try await expectNoMotion(#"<ScrollView>\#(rows)<Text id="it">End</Text></ScrollView>"#) { id in
-            [.scrollIntoView(nodeID: id, animated: true)]
+        try await expectNoMotion(#"<ScrollView>\#(rows)<Text id="it">End</Text></ScrollView>"#) { element in
+            [.scrollIntoView(nodeID: element.id, animated: true)]
         }
     }
 
     private func expectNoMotion(
         _ page: String,
+        animation: String? = nil,
         sourceLocation: SourceLocation = #_sourceLocation,
-        change: (FyreNodeID) -> [RenderOp]
+        change: (FyreNode) -> [RenderOp]
     ) async throws {
-        let still = try await pictures(of: page, reduceMotion: true, change: change)
+        let still = try await pictures(of: page, animation: animation, reduceMotion: true, change: change)
         #expect(still == 2, "It moves with Reduce Motion", sourceLocation: sourceLocation)
-        let moving = try await pictures(of: page, reduceMotion: false, change: change)
+        let moving = try await pictures(of: page, animation: animation, reduceMotion: false, change: change)
         #expect(moving > 2, "It does not move without Reduce Motion", sourceLocation: sourceLocation)
     }
 
@@ -135,15 +199,14 @@ struct ReduceMotionTests {
     /// `change` gets the element with the id "it". Three pictures already mean motion, so it counts no further.
     private func pictures(
         of page: String,
+        animation: String? = nil,
         reduceMotion: Bool,
-        change: (FyreNodeID) -> [RenderOp]
+        change: (FyreNode) -> [RenderOp]
     ) async throws -> Int {
-        let host = ProgrammaticMockHost()
+        let host = LocalVMLMockHost()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
-        var nextID: FyreNodeID = 1
-        let root = try LocalVMLParser.parse(page, startingNodeID: &nextID)
-        host.emitOps(tabID: session.id, ops: [.resetDocument(root: root)])
+        host.loadVML(page, into: session.id)
         let window = HostedWindow(
             FyreView(session: session)
                 .scrollIndicators(.never)
@@ -153,8 +216,8 @@ struct ReduceMotionTests {
         defer { window.close() }
         var last = await settledDrawing { window.hasAppeared && session.hasRenderedBody ? window.draw() : nil }
 
-        let element = (1..<nextID).first { session.store.node(for: $0)?.attributes["id"] == "it" }
-        host.emitOps(tabID: session.id, ops: change(try #require(element)))
+        let element = (1..<1_000).lazy.compactMap { session.store.node(for: $0) }.first { $0.attributes["id"] == "it" }
+        host.emitOps(tabID: session.id, ops: change(try #require(element)), animation: animation)
         var count = 1
         _ = await waitUntilStill {
             let picture = window.draw()
