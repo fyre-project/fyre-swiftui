@@ -143,7 +143,7 @@ struct AttributeReferenceTests {
         )
         await page.settle()
         page.set("focus", to: "name")
-        await withKnownIssue("`defaultFocus` knows nothing about the fields that `focused` names") {
+        await withKnownIssue("`defaultFocus` knows nothing about the fields that `focused` names (#161)") {
             let hasFocus = await waitUntil(timeout: .seconds(1)) { page.isInField(search: false) }
             #expect(hasFocus)
         }
@@ -159,7 +159,7 @@ struct AttributeReferenceTests {
         )
         await page.settle()
         page.set("row", to: "row-30")
-        await withKnownIssue("The position that the client sets on every scroll view hides the one of the page") {
+        await withKnownIssue("The position that the client sets on every scroll view hides the one of the page (#160)") {
             let hasScrolled = await waitUntil(timeout: .seconds(1)) { page.scrollOffset > 1000 }
             #expect(hasScrolled)
         }
