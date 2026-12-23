@@ -121,7 +121,7 @@ struct RealityView: View {
 
     private var childEntityNodes: [(node: FyreNode, spec: FyreSpatialEntitySpec)] {
         var collected: [(FyreNode, FyreSpatialEntitySpec)] = []
-        collectEntities(from: node.children, into: &collected)
+        collectEntities(from: node.shownChildren, into: &collected)
         return collected
     }
 
@@ -171,7 +171,7 @@ struct RealityView: View {
         for child in children {
             guard child.kind == .element else { continue }
             if child.tagName == "Group" {
-                collectEntities(from: child.children, into: &output)
+                collectEntities(from: child.shownChildren, into: &output)
                 continue
             }
             if let spec = Self.makeSpec(for: child) {

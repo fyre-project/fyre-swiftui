@@ -308,7 +308,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Whether this session belongs to an offline, loading or error screen instead of a tab.
     @ObservationIgnored
-    private var isLifecycleScreen: Bool = false
+    private(set) var isLifecycleScreen: Bool = false
 
     /// Which addresses an image can have. An offline, loading or error screen loads nothing from the network.
     var imageContext: FyreNode.FyreURLContext { isLifecycleScreen ? .embeddedImage : .image }
@@ -552,7 +552,7 @@ public final class FyreTabSession: Identifiable {
             guard case let .removeNode(nodeID) = op else { return nil }
             return store.node(for: nodeID)?.enclosingElementWithoutView
         }
-        let result = store.apply(commit)
+        let result = applyAnimated(commit)
         switch result {
         case .applied:
             for node in shrunkElements where store.node(for: node.id) === node {
@@ -1185,10 +1185,22 @@ public final class FyreTabSession: Identifiable {
     func finishTextEdit(_ nodeID: FyreNodeID) {
         guard let node = store.node(for: nodeID), let before = node.textHashBeforeEdit else { return }
         node.textHashBeforeEdit = nil
-        let text = node.typedText
-        if text.hashValue != before {
-            editControl(nodeID, state: .text(value: text), isFinal: true)
+        if node.typedText.hashValue != before {
+            editControl(nodeID, state: node.controlState, isFinal: true)
         }
+    }
+
+    /// Tells the page what the user has selected in a text control. That is no edit, so it gets no number.
+    func reportSelection(_ positions: Range<Int>, in node: FyreNode) {
+        node.controlState = .text(
+            value: node.typedText, selectionStart: positions.lowerBound, selectionEnd: positions.upperBound
+        )
+        dispatchCustomEvent(
+            node.id,
+            name: "selectionchange",
+            detailJSON: #"{"selectionStart":\#(positions.lowerBound),"selectionEnd":\#(positions.upperBound)}"#,
+            isFromUser: true
+        )
     }
 
     /// Sends `submit` for a text field, or the event of an `onSubmit` modifier.

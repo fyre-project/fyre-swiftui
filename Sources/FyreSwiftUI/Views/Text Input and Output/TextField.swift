@@ -23,6 +23,11 @@ struct TextField: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @FocusState private var isFocused: Bool
     @State private var draftState = FyreTextDraftState()
+    private var selection = PageTextSelection()
+
+    init(node: FyreNode) {
+        self.node = node
+    }
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
@@ -75,14 +80,14 @@ struct TextField: View {
             .focused($isFocused)
             .onSubmit(submit)
             .onAppear {
-                draftState.syncFromAuthoritative(currentText)
+                showPageText()
                 let shouldFocus = !isDisabled && activeSession?.store.focusedNodeID == node.id
                 if isFocused != shouldFocus {
                     isFocused = shouldFocus
                 }
             }
             .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
-                draftState.syncFromAuthoritative(currentText)
+                showPageText()
             }
             .onChange(of: isDisabled) { _, disabled in
                 if disabled && isFocused {
@@ -121,6 +126,7 @@ struct TextField: View {
     private var steadyField: some View {
         SteadyTextControl(
             text: textBinding.wrappedValue,
+            selection: selection.revision,
             instanceID: node.instanceID,
             isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
         ) {
@@ -209,13 +215,37 @@ struct TextField: View {
     }
 
     private var plainField: some View {
+        #if os(tvOS) || os(watchOS)
+        SwiftUI.TextField(text: textBinding, prompt: prompt.map(SwiftUI.Text.init), axis: axis) {
+            label
+        }
+        #else
         SwiftUI.TextField(
             text: textBinding,
+            selection: selection.binding(TextSelection.self) { reportSelection() },
             prompt: prompt.map(SwiftUI.Text.init),
             axis: axis
         ) {
             label
         }
+        #endif
+    }
+
+    private func showPageText() {
+        let oldText = draftState.displayedText(authoritative: currentText)
+        draftState.syncFromAuthoritative(currentText)
+        #if !os(tvOS) && !os(watchOS)
+        selection.pageChanged(node, from: oldText, isFocused: isFocused) { TextSelection($0, in: currentText) }
+        #endif
+    }
+
+    private func reportSelection() {
+        let text = draftState.displayedText(authoritative: currentText)
+        guard !isFrozenSnapshot, !fyreContext.isFrozenSnapshot, text == currentText,
+              let selected = PageTextSelection.newSelection(
+                  in: text, known: node.selectedPositions, of: node, session: activeSession
+              ) else { return }
+        activeSession?.reportSelection(selected, in: node)
     }
 
     private var label: some View {
@@ -261,6 +291,7 @@ struct TextField: View {
                 FyreControlHelpers.editText(
                     node,
                     text: newValue,
+                    selection: KeyboardFocus.selection(in: newValue),
                     authoritative: currentText,
                     draftState: $draftState,
                     session: session,

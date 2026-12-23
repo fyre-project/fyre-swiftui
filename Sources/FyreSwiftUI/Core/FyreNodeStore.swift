@@ -77,8 +77,9 @@ public final class FyreNodeStore {
     ///   `<NavigationStack>` whose trimmed explicit `id` matches `preferredID`, falling back
     ///   only to an anonymous `<NavigationStack>` (never one declaring a different `id`).
     /// - When `preferredID` is `nil` or empty, returns the first `<NavigationStack>` in document order.
+    /// - A hidden `<NavigationStack>` does not count.
     public func navigationStackNode(id preferredID: String? = nil) -> FyreNode? {
-        let stacks = navigationStackNodes
+        let stacks = navigationStackNodes.filter { !$0.isInHiddenElement }
         guard !stacks.isEmpty else { return nil }
         let normalizedPreferred = preferredID?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let preferred = normalizedPreferred, !preferred.isEmpty {
@@ -356,7 +357,10 @@ public final class FyreNodeStore {
         }
         // Until the engine has answered the newest edit, the value in the copy can be older than that.
         if node.acknowledgedEditRevision >= node.outboundEditRevision {
-            setControlState(copy.controlState, acknowledging: node.outboundEditRevision, for: node)
+            var state = copy.controlState
+            // The page has not just selected what the copy says. The user can have moved the cursor since.
+            if case .text(node.typedText, _, _) = state { state = .text(value: node.typedText) }
+            setControlState(state, acknowledging: node.outboundEditRevision, for: node)
         }
     }
 
@@ -376,9 +380,14 @@ public final class FyreNodeStore {
             node.acknowledgedEditRevision = revision
         }
         var next = Self.sanitizedControlState(state)
-        // The same text without a selection leaves the selection alone.
-        if case .text(let text, nil, nil) = next, case .text(text, _, _) = node.controlState {
-            next = node.controlState
+        if case .text(let text, let start, let end) = next {
+            if case .text(text, _, _) = node.controlState, revision != 0 || (start == nil && end == nil) {
+                // The answer to an edit leaves the selection alone if it does not change the text. The user can have
+                // moved the cursor since.
+                next = node.controlState
+            } else {
+                node.hasNewSelection = start != nil || end != nil
+            }
         }
         if node.controlState != next {
             // A text that the page sets by itself is not one that the user has changed.

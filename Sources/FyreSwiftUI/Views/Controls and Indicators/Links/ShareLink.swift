@@ -83,14 +83,13 @@ struct ShareLink: View {
     private func bucketChildren() -> (labels: [FyreNode], previews: [FyreNode]) {
         var labels: [FyreNode] = []
         var previews: [FyreNode] = []
-        for child in node.children {
+        for child in node.renderableChildren {
             if child.kind == .element && child.tagName == "SharePreview" {
                 previews.append(child)
                 continue
             }
             let template = child.templateName
             guard template == nil || template == "label" else { continue }
-            guard child.isRenderableInContainer else { continue }
             labels.append(child)
         }
         return (labels, previews)
@@ -452,21 +451,21 @@ struct ShareLink: View {
         modifierParser parser: ModifierParser? = nil,
         session: FyreTabSession? = nil
     ) -> PreviewBranch<String>? {
-        let sharePreviews = previewNodes ?? node.children.filter {
+        let sharePreviews = previewNodes ?? node.shownChildren.filter {
             $0.kind == .element && $0.tagName == "SharePreview"
         }
 
         var previews: ([String: PreviewData], default: PreviewData?) = sharePreviews
             .reduce(into: ([:], default: nil)) { pairs, element in
                 let title = element.attributeValue(for: "title") ?? ""
-                let image = element.children
+                let image = element.shownChildren
                     .first {
                         $0.kind == .element
                             && $0.tagName == "Image"
                             && $0.templateName == "image"
                     }
                     .flatMap { ImageView(node: $0).imageContent(using: parser, session: session) }
-                let icon = element.children
+                let icon = element.shownChildren
                     .first {
                         $0.kind == .element
                             && $0.tagName == "Image"

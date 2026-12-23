@@ -97,7 +97,7 @@ struct ContentUnavailableView: View {
         var label: [FyreNode] = []
         var description: [FyreNode] = []
         var actions: [FyreNode] = []
-        for child in node.children where child.isRenderableInContainer {
+        for child in node.renderableChildren {
             switch child.templateName {
             case nil, "label":
                 label.append(child)

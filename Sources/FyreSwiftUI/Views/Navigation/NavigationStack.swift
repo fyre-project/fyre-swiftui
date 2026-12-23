@@ -110,8 +110,11 @@ private struct LiveNavigationDocumentView: View {
 
     var body: some View {
         if let root = session.store.root {
-            if let liveStack = session.store.navigationStackNode(id: preferredStackID) {
-                let fallbackIsLive = session.store.node(for: fallbackNode.id) === fallbackNode
+            let fallbackIsLive = session.store.node(for: fallbackNode.id) === fallbackNode
+            if fallbackIsLive && fallbackNode.isInHiddenElement {
+                // While a hidden stack goes away, it must not show what is in another one.
+                fallbackNode.childrenViews()
+            } else if let liveStack = session.store.navigationStackNode(id: preferredStackID) {
                 if fallbackIsLive && liveStack !== fallbackNode {
                     StyledNavigationStackContent(
                         node: liveStack,
@@ -615,7 +618,7 @@ enum NavigationStackLookup {
                     return current
                 }
             }
-            let children = current.children
+            let children = current.shownChildren
             if !children.isEmpty {
                 for child in children.reversed() {
                     stack.append(child)
@@ -635,7 +638,7 @@ enum NavigationStackLookup {
                     return current
                 }
             }
-            let children = current.children
+            let children = current.shownChildren
             if !children.isEmpty {
                 for child in children.reversed() {
                     stack.append(child)

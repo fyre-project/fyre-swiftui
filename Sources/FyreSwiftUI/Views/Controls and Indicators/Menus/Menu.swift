@@ -29,7 +29,7 @@ struct Menu: View {
     private func bucketChildren() -> (content: [FyreNode], label: [FyreNode]) {
         var content: [FyreNode] = []
         var label: [FyreNode] = []
-        for child in node.children where child.isRenderableInContainer {
+        for child in node.renderableChildren {
             switch child.templateName {
             case nil, "content":
                 content.append(child)
@@ -48,6 +48,7 @@ struct Menu: View {
             ForEach(FyreNode.disambiguatedChildren(buckets.content)) { item in
                 NodeView(node: item.node)
             }
+            .environment(\.fyreIsInMenu, true)
         } label: {
             if !buckets.label.isEmpty {
                 ForEach(FyreNode.disambiguatedChildren(buckets.label)) { item in

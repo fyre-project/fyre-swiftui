@@ -29,7 +29,7 @@ public struct FyreEventName: Sendable, Equatable {
     private static let reservedNames: Set<String> = [
         "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
         "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
-        "load", "error", "scroll", "wheel", "select", "copy", "cut", "paste", "drop"
+        "load", "error", "scroll", "wheel", "select", "selectionchange", "copy", "cut", "paste", "drop"
     ]
 
     private static let reservedPrefixes = ["key", "mouse", "pointer", "touch", "drag", "composition"]
