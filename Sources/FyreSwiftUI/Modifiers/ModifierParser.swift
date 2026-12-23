@@ -1150,9 +1150,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
         if !viewContextDropIssues.isEmpty {
             for issue in viewContextDropIssues {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .modifier,
-                    code: issue.code,
+                    code: FyreDiagnosticCode(rawValue: issue.code) ?? .mod002,
                     message: issue.message,
                     hint: issue.hint,
                     dedupeKey: "mod-view-compat:\(issue.rawSyntax)",
@@ -1204,9 +1202,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                 remainingViewModifiers.append(viewMod)
             } else if modifier.issue == nil {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .modifier,
-                    code: "FYRE-MOD-003",
+                    code: .mod003,
                     message: "Modifier '\(modifier.rawSyntax)' is not supported on <Text> — skipped.",
                     hint: "This modifier applies only to another element type (such as Image or Shape).",
                     dedupeKey: "mod-text-compat:\(modifier.rawSyntax)",
@@ -1243,9 +1239,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                 remainingViewModifiers.append(viewMod)
             } else if modifier.issue == nil {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .modifier,
-                    code: "FYRE-MOD-003",
+                    code: .mod003,
                     message: "Modifier '\(modifier.rawSyntax)' is not supported on \(elementName) — skipped.",
                     hint: "This modifier applies only to another element type (such as Text or Shape).",
                     node: node,
@@ -1292,9 +1286,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                 }
             } else if modifier.shapeModifier != nil {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .modifier,
-                    code: "FYRE-MOD-003",
+                    code: .mod003,
                     message: "Shape modifier '\(modifier.rawSyntax)' cannot be applied after .fill or .stroke — skipped.",
                     hint: "Move '.\(modifier.name)(...)' before .fill(), .stroke() and .strokeBorder().",
                     dedupeKey: "mod-shape-order:\(modifier.rawSyntax)",
@@ -1302,9 +1294,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                 )
             } else if modifier.issue == nil {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .modifier,
-                    code: "FYRE-MOD-003",
+                    code: .mod003,
                     message: "Modifier '\(modifier.rawSyntax)' is not supported on Shape elements — skipped.",
                     hint: "This modifier applies only to another element type (such as Text or Image).",
                     dedupeKey: "mod-shape-compat:\(modifier.rawSyntax)",

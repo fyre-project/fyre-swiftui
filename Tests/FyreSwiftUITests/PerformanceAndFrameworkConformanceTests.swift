@@ -137,6 +137,29 @@ struct PerformanceAndFrameworkConformanceTests {
         #expect(median < .milliseconds(4), "A 200-op commit took \(median)")
     }
 
+    @Test("Adding 10,000 rows in the middle of 10,000 others takes less than 100 ms", .benchmark)
+    @MainActor
+    func rowsInTheMiddleBudget() {
+        let count: FyreNodeID = 10_000
+        func row(_ id: FyreNodeID) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: "Text", attributes: ["id": "row-\(id)"])
+        }
+        let list = FyreSubtreeNode(id: 100_000, kind: .element, tagName: "List", children: (1...count).map(row))
+        let ops = (1...count).map { index -> RenderOp in
+            let previous = index == 1 ? count / 2 : count + index - 1
+            return .insertSubtree(parentID: list.id, previousSiblingID: previous, node: row(count + index))
+        }
+        let durations = (1...9).map { _ in
+            let store = FyreNodeStore()
+            #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: list)])) == .applied)
+            return processorTime {
+                #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: ops)) == .applied)
+            }
+        }
+        let median = durations.sorted()[durations.count / 2]
+        #expect(median < .milliseconds(100), "Adding \(count) rows took \(median)")
+    }
+
     @Test("Checking 10,000 operations takes less than a tenth of the time of the whole commit", .benchmark, arguments: [
         "changes", "additions", "removals",
     ])

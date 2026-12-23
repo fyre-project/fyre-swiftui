@@ -16,6 +16,7 @@ private final class ForgetfulHost: FyreEngineHost {
         var profiles: [FyreClientProfile] = []
         /// What it was told together with the address, each time a tab opened.
         var requests: [FyreClientProfile?] = []
+        var refreshRates: [Double] = []
     }
 
     private let state = Mutex(State())
@@ -25,6 +26,7 @@ private final class ForgetfulHost: FyreEngineHost {
 
     var profiles: [FyreClientProfile] { state.withLock { $0.profiles } }
     var requests: [FyreClientProfile?] { state.withLock { $0.requests } }
+    var refreshRates: [Double] { state.withLock { $0.refreshRates } }
 
     func start() async throws { state.withLock { $0.isRunning = true } }
     func shutdown() async { state.withLock { $0 = State() } }
@@ -55,7 +57,9 @@ private final class ForgetfulHost: FyreEngineHost {
     func respondToCall(id: UInt64, response: FyreCallResponse) async {}
     func notifyLayoutUpdated(tabID: FyreTabID) async {}
     func setVisibility(tabID: FyreTabID, visible: Bool) async {}
-    func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
+    func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {
+        state.withLock { $0.refreshRates.append(metrics.refreshRateHz) }
+    }
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {}
     func flushStorage() async {}
@@ -169,6 +173,21 @@ struct FirstRequestTests {
         await engine.shutdown()
     }
 
+    @Test("A page hears of the refresh rate when its window moves to another screen")
+    func refreshRateOfTheScreen() async throws {
+        let window = WindowOnAnyScreen(size: size, showsP3: true)
+        window.contentView = NSHostingView(rootView: FyreView(url: url, engine: engine))
+        window.orderBack(nil)
+        defer { window.close() }
+        #expect(await waitUntil { !host.refreshRates.isEmpty })
+
+        for refreshRate in [24, 144] {
+            window.moveToScreen(refreshRate: refreshRate)
+            #expect(await waitUntil { host.refreshRates.last == Double(refreshRate) })
+        }
+        await engine.shutdown()
+    }
+
     @Test("What the app said while the engine was not running reaches the first request")
     func restartedEngine() async throws {
         _ = try await engine.openTab(url: url)
@@ -202,7 +221,20 @@ struct FirstRequestTests {
 }
 
 private final class WindowOnAnyScreen: NSWindow {
+    private final class AnyScreen: NSScreen {
+        let refreshRate: Int
+
+        init(refreshRate: Int) {
+            self.refreshRate = refreshRate
+            super.init()
+        }
+
+        override var maximumFramesPerSecond: Int { refreshRate }
+        override var deviceDescription: [NSDeviceDescriptionKey: Any] { NSScreen.main?.deviceDescription ?? [:] }
+    }
+
     var showsP3: Bool
+    private var newScreen: AnyScreen?
 
     init(size: CGSize, showsP3: Bool) {
         self.showsP3 = showsP3
@@ -215,7 +247,15 @@ private final class WindowOnAnyScreen: NSWindow {
         isReleasedWhenClosed = false
     }
 
+    override var screen: NSScreen? { newScreen ?? super.screen }
     override func canRepresent(_ gamut: NSDisplayGamut) -> Bool { gamut == .sRGB || showsP3 }
+
+    func moveToScreen(refreshRate: Int) {
+        newScreen = AnyScreen(refreshRate: refreshRate)
+        NotificationCenter.default.post(name: NSWindow.didChangeScreenNotification, object: self)
+        // To draw, AppKit needs a real one.
+        newScreen = nil
+    }
 }
 
 private struct DarkApp: ViewModifier {

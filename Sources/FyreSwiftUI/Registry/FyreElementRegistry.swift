@@ -118,9 +118,7 @@ public final class FyreElementRegistry {
     private func canRegister(_ item: String) -> Bool {
         guard startCount > 0 else { return true }
         FyreDiagnostics.emit(
-            severity: .error,
-            category: .general,
-            code: "FYRE-REG-001",
+            code: .reg001,
             message: "Did not register the \(item), because an engine has already started with this registry.",
             hint: "Register it before FyreEngine.start(). The first openTab(url:) also starts the engine."
         )
@@ -144,9 +142,7 @@ public final class FyreElementRegistry {
     ) {
         if Self.reservedEnvelopeTags.contains(tagName) {
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .tag,
-                code: "FYRE-TAG-004",
+                code: .tag004,
                 message: "Rejected registration of reserved lowercase VML envelope tag '<\(tagName)>'.",
                 hint: "Use a PascalCase component tag name (such as '<Link>' or '<Title>') instead of shadowing reserved lowercase VML envelope tags."
             )
@@ -155,9 +151,7 @@ public final class FyreElementRegistry {
         // The engine refuses to start with such a name.
         guard tagName.wholeMatch(of: /[A-Za-z_:][A-Za-z0-9_:.-]*/) != nil else {
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .tag,
-                code: "FYRE-TAG-004",
+                code: .tag004,
                 message: "Did not register the element '<\(tagName)>', because no page can write this name.",
                 hint: "Begin with a letter, and use only letters, digits, '-', '_', '.' and ':', as in 'Map3D'."
             )

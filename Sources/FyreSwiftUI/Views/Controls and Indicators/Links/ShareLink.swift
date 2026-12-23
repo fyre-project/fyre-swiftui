@@ -64,9 +64,7 @@ struct ShareLink: View {
         return rawList.filter { candidate in
             if Self.isAddress(candidate), Self.shareURL(from: candidate, page: pageURL) == nil {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Refused the address \"\(candidate)\" in the items.",
                     hint: FyreNode.FyreURLContext.share.rule,
                     node: node,

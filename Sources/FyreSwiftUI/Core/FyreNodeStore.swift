@@ -255,8 +255,7 @@ public final class FyreNodeStore {
             let newNode = FyreNode(subtree: subtree, parent: parent)
             registerSubtree(newNode, serverSyncRevision: nil)
 
-            let previousIndex = previousSiblingID.flatMap { id in parent.rawChildren.lastIndex { $0.id == id } }
-            parent.children.insert(newNode, at: previousIndex.map { $0 + 1 } ?? 0)
+            parent.insertChild(newNode, after: previousSiblingID)
             newNode.parent = parent
             paintOrderDirty = true
 

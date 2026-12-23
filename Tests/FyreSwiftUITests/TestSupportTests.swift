@@ -49,11 +49,9 @@ struct TestSupportTests {
     @Test("A test starts with fresh diagnostics and hears about warnings", arguments: 0..<2)
     func diagnosticsAreFresh(_: Int) async {
         let events = await captureDiagnostics {
-            FyreDiagnostics.emit(
-                severity: .warning, category: .modifier, code: "TEST", message: "Hello", dedupeKey: "hello"
-            )
+            FyreDiagnostics.emit(code: .mod001, message: "Hello", dedupeKey: "hello")
         }
-        #expect(events.map(\.code) == ["TEST"])
+        #expect(events.map(\.code) == ["FYRE-MOD-001"])
     }
 
     #if os(macOS)

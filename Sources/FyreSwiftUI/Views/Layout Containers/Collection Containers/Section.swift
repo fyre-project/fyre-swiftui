@@ -86,9 +86,7 @@ struct Section: View {
         if isCollapsible {
             if hasFooter {
                 let _ = FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .view,
-                    code: "FYRE-VIEW-002",
+                    code: .view002,
                     message: "Collapsible <Section> does not natively support a separate footer in SwiftUI — rendering footer template at the bottom of section content.",
                     hint: "Remove the 'footer' template or remove 'isExpanded' if a native Section footer is required.",
                     node: node,

@@ -91,9 +91,7 @@ struct GridItemParseStrategy: ParseStrategy, Sendable {
         let result = GridItemParseStrategy().parseDetailed(raw)
         if result.items.isEmpty {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored invalid or empty <\(node.tagName)> \(attributeName)=\"\(raw)\" — falling back to a single flexible item.",
                 hint: "Provide valid grid items such as \(attributeName)=\"flexible, flexible\", \(attributeName)=\"adaptive(minimum: 80)\", or a JSON array.",
                 node: node,
@@ -105,9 +103,7 @@ struct GridItemParseStrategy: ParseStrategy, Sendable {
         }
         if result.droppedCount > 0 {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Skipped \(result.droppedCount) invalid grid item(s) in <\(node.tagName)> \(attributeName)=\"\(raw)\".",
                 hint: "Verify each grid item uses valid 'flexible', 'fixed(...)', 'adaptive(...)', or JSON syntax.",
                 node: node,

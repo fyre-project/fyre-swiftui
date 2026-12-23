@@ -49,9 +49,7 @@ struct Gauge: View {
                 rawLower = minVal
             } else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Ignored non-finite Gauge lowerBound control state (\(minVal)) — fell back to 0.0.",
                     hint: "Provide a finite number for Gauge minimum bound.",
                     node: node,
@@ -74,9 +72,7 @@ struct Gauge: View {
                 rawUpper = maxVal
             } else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Ignored non-finite Gauge upperBound control state (\(maxVal)).",
                     hint: "Provide a finite number for Gauge maximum bound.",
                     node: node,
@@ -98,9 +94,7 @@ struct Gauge: View {
 
         if rawLower > rawUpper {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Normalized inverted Gauge range (\(rawLower)...\(rawUpper)) to \(rawUpper)...\(rawLower).",
                 hint: "Ensure 'lowerBound'/'min' is less than 'upperBound'/'max' on <Gauge>.",
                 node: node,
@@ -120,9 +114,7 @@ struct Gauge: View {
         }
 
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Widened degenerate or non-finite Gauge range (\(low)...\(high)).",
             hint: "Ensure 'lowerBound' is strictly less than 'upperBound' with a finite span on <Gauge>.",
             node: node,
@@ -147,9 +139,7 @@ struct Gauge: View {
                 return val
             }
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored non-finite Gauge control state value (\(val)) — fell back to \(bounds.lowerBound).",
                 hint: "Provide a finite number for <Gauge> value.",
                 node: node,

@@ -13,7 +13,7 @@ import FyreSwiftUI
 private final class ShowcaseFontResourceFetcher: FyreFontResourceFetcher, Sendable {
     private let fallback = FyreDefaultFontFetcher()
 
-    func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
         if url.host?.lowercased() == "fonts.fyre.local" {
             let candidates: [String]
             switch url.path.lowercased() {
@@ -38,7 +38,7 @@ private final class ShowcaseFontResourceFetcher: FyreFontResourceFetcher, Sendab
                 statusCode: 200
             )
         }
-        return try await fallback.fetchFontData(from: url, maxBytes: maxBytes)
+        return try await fallback.fetchFontData(from: url, for: page, maxBytes: maxBytes)
     }
 
     private static func loadInstalledFontBytes(candidates: [String]) -> (data: Data, mimeType: String)? {
@@ -1036,9 +1036,7 @@ public final class ShowcaseController {
         case let .activate(nodeID):
             guard let element = session.store.node(for: nodeID) else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .event,
-                    code: "FYRE-EVT-002",
+                    code: .evt002,
                     message: "Activation event targeted stale or unknown node #\(nodeID) not found in the active document.",
                     hint: "Ensure the tapped control belongs to the currently active VML document.",
                     session: session

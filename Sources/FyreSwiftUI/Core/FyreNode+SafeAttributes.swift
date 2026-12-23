@@ -40,9 +40,7 @@ extension FyreNode {
             ? "\"\", \"true\", \"1\", \"\(name)\", \"false\" or \"0\""
             : "\"true\", \"1\", \"false\" or \"0\""
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Ignored \(name)=\"\(raw)\" (expected \(allowed)).",
             hint: "Write \(name)=\"true\" or \(name)=\"false\".",
             node: self,
@@ -68,9 +66,7 @@ extension FyreNode {
               parsed.isFinite
         else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored invalid numeric attribute \(name)=\"\(raw)\" (expected a finite decimal number).",
                 hint: "Provide a finite decimal number for '\(name)' instead of '\(raw)'.",
                 node: self,
@@ -95,9 +91,7 @@ extension FyreNode {
         }
         guard value >= 0 else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored negative attribute \(name)=\"\(value)\" (must be >= 0).",
                 hint: "Provide a non-negative value (>= 0) for '\(name)'.",
                 node: self,
@@ -117,9 +111,7 @@ extension FyreNode {
         }
         guard value > 0 else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored non-positive attribute \(name)=\"\(value)\" (must be > 0).",
                 hint: "Provide a positive value (> 0) for '\(name)'.",
                 node: self,
@@ -141,9 +133,7 @@ extension FyreNode {
         let cgValue = CGFloat(limiting: value)
         guard cgValue > 0 else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored out-of-range positive CGFloat attribute \(name)=\"\(value)\".",
                 hint: "Provide a positive value representable as a finite positive CGFloat for '\(name)'.",
                 node: self,
@@ -217,9 +207,7 @@ extension FyreNode {
         case (let minVal?, let maxVal?):
             if minVal > maxVal {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Normalized inverted range \(minAttribute)=\(minVal) > \(maxAttribute)=\(maxVal) to \(maxVal)...\(minVal).",
                     hint: "Ensure '\(minAttribute)' is less than '\(maxAttribute)'.",
                     node: self,
@@ -241,9 +229,7 @@ extension FyreNode {
             } else {
                 let expandedUpper = minVal + defaultSpan
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Attribute \(minAttribute)=\(minVal) exceeded default upper bound \(safeDefaultUpper) with '\(maxAttribute)' omitted — expanded upper bound.",
                     hint: "Specify '\(maxAttribute)' greater than '\(minAttribute)'.",
                     node: self,
@@ -265,9 +251,7 @@ extension FyreNode {
             } else {
                 let expandedLower = maxVal - defaultSpan
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Attribute \(maxAttribute)=\(maxVal) fell below default lower bound \(safeDefaultLower) with '\(minAttribute)' omitted — expanded lower bound.",
                     hint: "Specify '\(minAttribute)' less than '\(maxAttribute)'.",
                     node: self,
@@ -291,9 +275,7 @@ extension FyreNode {
 
         if lower == upper {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Degenerate zero-width range \(lower)...\(upper) for '\(minAttribute)'/'\(maxAttribute)' — expanded upper bound.",
                 hint: "Ensure '\(minAttribute)' is strictly less than '\(maxAttribute)'.",
                 node: self,
@@ -311,9 +293,7 @@ extension FyreNode {
 
         guard lower < upper, (upper - lower).isFinite else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Range \(lower)...\(upper) exceeded finite Double span — fell back to \(safeDefaultLower)...\(safeDefaultUpper).",
                 hint: "Reduce the span between '\(minAttribute)' and '\(maxAttribute)'.",
                 node: self,
@@ -338,9 +318,7 @@ extension FyreNode {
         }
         if let value = parse(raw) { return value }
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Ignored invalid attribute \(name)=\"\(raw)\" (expected \(expected)).",
             hint: "Provide \(expected) for '\(name)'.",
             node: self,
@@ -452,9 +430,7 @@ extension FyreNumberParsing {
 
         func emitInvalid(_ message: String, hint: String) {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: message,
                 hint: hint,
                 node: node,

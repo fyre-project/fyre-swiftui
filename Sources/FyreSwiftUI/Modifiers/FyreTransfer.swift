@@ -194,9 +194,7 @@ struct FyreTransferElement {
     func allowsFileDialog(of modifier: String) -> Bool {
         if session.engine.registry.capability(for: FyreCapabilityID.filePicker) != nil { return true }
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .capability,
-            code: "FYRE-CALL-001",
+            code: .call001,
             message: "\(modifier) does nothing, because the app has left out \(FyreCapabilityID.filePicker).",
             hint: "Register a FyreFilePickerProvider, or take \(modifier) out of the style.",
             node: node,

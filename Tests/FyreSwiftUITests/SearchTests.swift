@@ -191,9 +191,10 @@ struct SearchTests {
 enum SearchModifiers: String, CaseIterable {
     case searchable = "searchable(text: attr(query))"
     case searchableWithTokens = "searchable(text: attr(query), tokens: attr(tokens), token: :token)"
+    case searchableInSidebar = "searchable(text: attr(query), placement: .sidebar)"
     case search = "search(text: attr(query))"
 
-    static let searchableOnes: [SearchModifiers] = [.searchable, .searchableWithTokens]
+    static let searchableOnes: [SearchModifiers] = [.searchable, .searchableWithTokens, .searchableInSidebar]
 }
 
 /// A page with a search field, in a window. The test plays the engine.
@@ -206,7 +207,7 @@ private final class SearchPage {
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
-    private let window: HostedWindow<NavigationStack<NavigationPath, FyreView>>
+    private let window: HostedWindow<AnyView>
     private var changes = 0
 
     init(_ modifier: SearchModifiers, style: String? = nil) async throws {
@@ -216,19 +217,23 @@ private final class SearchPage {
         let text = FyreSubtreeNode(id: Self.textID, kind: .element, tagName: "Text", children: [
             FyreSubtreeNode(id: Self.textID + 1, kind: .text, textValue: "0")
         ])
+        let isInSidebar = modifier == .searchableInSidebar
         let list = FyreSubtreeNode(
             id: Self.listID,
             kind: .element,
-            tagName: "VStack",
-            attributes: ["query": "", "tokens": "[]"],
+            tagName: isInSidebar ? "List" : "VStack",
+            attributes: ["query": "", "tokens": "[]"].merging(isInSidebar ? ["template": "sidebar"] : [:]) { $1 },
             resolvedStyleStatements: [modifier.rawValue] + (style.map { [$0] } ?? []),
             children: [text]
         )
+        let splitView = FyreSubtreeNode(id: 5, kind: .element, tagName: "NavigationSplitView", children: [list])
         host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [list]))
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [isInSidebar ? splitView : list]))
         ])
         let view = FyreView(session: session)
-        window = HostedWindow(NavigationStack { view }, size: CGSize(width: 500, height: 200))
+        window = HostedWindow(
+            isInSidebar ? AnyView(view) : AnyView(NavigationStack { view }), size: CGSize(width: 700, height: 200)
+        )
         #expect(await waitUntil { self.field != nil })
         window.window.makeFirstResponder(field)
         await settle()

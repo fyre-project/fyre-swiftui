@@ -62,9 +62,7 @@ struct DatePicker: View {
         if let rawStart, let rawEnd {
             if rawStart > rawEnd {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Normalized inverted DatePicker range (start > end).",
                     hint: "Ensure 'start'/'min' is earlier than or equal to 'end'/'max' on <DatePicker>.",
                     node: node,

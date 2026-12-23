@@ -4,7 +4,7 @@ import SwiftUI
 import Synchronization
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 @Observable
@@ -145,6 +145,21 @@ struct WindowProfileTests {
         #expect(third.clientProfile == dark)
         #expect(await waitUntil { style(of: third) == ["bold()"] })
         await engine.shutdown()
+    }
+
+    /// Both are in the coordinates of the page.
+    @Test("The keyboard covers a part of the page, and not of the screen", arguments: [
+        // On an iPhone, the page fills the screen.
+        (CGRect(x: 0, y: 0, width: 402, height: 874), CGRect(x: 0, y: 538, width: 402, height: 336), 336),
+        // On an iPad, the window is above the keyboard, or partly behind it, or next to it.
+        (CGRect(x: 0, y: 0, width: 600, height: 500), CGRect(x: -100, y: 620, width: 1_024, height: 400), 0),
+        (CGRect(x: 0, y: 0, width: 600, height: 700), CGRect(x: -100, y: 620, width: 1_024, height: 400), 80),
+        (CGRect(x: 0, y: 0, width: 600, height: 700), CGRect(x: 650, y: 400, width: 320, height: 250), 0),
+        // The keyboard has left the screen.
+        (CGRect(x: 0, y: 0, width: 402, height: 874), CGRect(x: 0, y: 874, width: 402, height: 336), 0),
+    ])
+    func heightUnderKeyboard(page: CGRect, keyboard: CGRect, height: Double) {
+        #expect(page.height(under: keyboard) == height)
     }
 
     private func style(of session: FyreTabSession) -> [String]? {

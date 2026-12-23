@@ -4,9 +4,6 @@ import os
 import SwiftUI
 import Synchronization
 import FyreBridge
-#if os(iOS)
-import UIKit
-#endif
 
 /// Reports the layout frame (in global hosting coordinates) of the startup Retry button
 /// when `FyreView` is presenting its startup error fallback.
@@ -92,6 +89,7 @@ public struct FyreView: View {
     @State private var lastViewportSize: CGSize = .zero
     @State private var lastSafeAreaInsets: EdgeInsets = EdgeInsets()
     @State private var keyboardHeight: Double = 0
+    @State private var display = FyreDisplay.current
     @State private var isContentVisible: Bool = false
     @State private var windowProfile: FyreClientProfile?
 
@@ -176,7 +174,9 @@ public struct FyreView: View {
             }
         }
         .modifier(
-            FyreWindowProfileModifier(session: activeSession, viewportSize: lastViewportSize) { profile in
+            FyreWindowProfileModifier(
+                session: activeSession, viewportSize: lastViewportSize, display: $display
+            ) { profile in
                 windowProfile = profile
             }
         )
@@ -245,7 +245,7 @@ public struct FyreView: View {
             lastSafeAreaInsets = newInsets
             syncCSSEnv(for: session, safeArea: newInsets)
         }
-        .onChange(of: displayScale) { _, _ in
+        .onChange(of: [displayScale, display.refreshRateHz]) { _, _ in
             if lastViewportSize.width > 0 || lastViewportSize.height > 0 {
                 updateViewport(for: session, size: lastViewportSize)
             }
@@ -274,18 +274,12 @@ public struct FyreView: View {
             }
         }
         #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            let inset = Self.keyboardBottomInset(from: notification)
-            if keyboardHeight != inset {
-                keyboardHeight = inset
-                syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
-            }
+        .background {
+            // The area of the page goes on under the bars, and the insets count from there, too.
+            FyreKeyboardReader(height: $keyboardHeight).ignoresSafeArea()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            if keyboardHeight != 0 {
-                keyboardHeight = 0
-                syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
-            }
+        .onChange(of: keyboardHeight) {
+            syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
         #endif
         .modifier(FyreDialogPresenter(session: session))
@@ -383,7 +377,7 @@ public struct FyreView: View {
             width: max(0, rawWidth),
             height: max(0, rawHeight),
             scaleFactor: safeScale,
-            refreshRateHz: FyreDisplayMetrics.currentRefreshRateHz()
+            refreshRateHz: display.refreshRateHz
         )
         session.setViewport(metrics)
     }
@@ -401,26 +395,10 @@ public struct FyreView: View {
             safeAreaRight: isRTL ? leading : trailing,
             safeAreaBottom: safeNonNegative(safeArea.bottom),
             safeAreaLeft: isRTL ? trailing : leading,
-            keyboardHeight: max(0, keyboardHeight)
+            keyboardHeight: keyboardHeight
         )
         session.setCSSEnv(env)
     }
-
-    #if os(iOS)
-    private static func keyboardBottomInset(from notification: Notification) -> Double {
-        guard let endFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-            return 0
-        }
-        let activeScene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        let screenHeight = activeScene?.screen.bounds.height ?? 0
-        guard screenHeight > 0 else { return 0 }
-        let overlap = Double(screenHeight - endFrame.origin.y)
-        return overlap.isFinite ? max(0, overlap) : 0
-    }
-    #endif
 }
 
 // MARK: - Isolated Child Views & Presenters
@@ -431,6 +409,7 @@ public struct FyreView: View {
 private struct FyreWindowProfileModifier: ViewModifier {
     let session: FyreTabSession?
     let viewportSize: CGSize
+    @Binding var display: FyreDisplay
     let onChange: @MainActor (FyreClientProfile) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -445,8 +424,6 @@ private struct FyreWindowProfileModifier: ViewModifier {
     @Environment(\.timeZone) private var timeZone
     @Environment(\.displayScale) private var displayScale
     @Environment(\.fyreSpatialMode) private var fyreSpatialMode
-    /// SwiftUI has no environment value for it.
-    @State private var displayGamut = FyreDisplayGamut.current
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -480,7 +457,7 @@ private struct FyreWindowProfileModifier: ViewModifier {
             profile.displayScale = rawScale
         }
 
-        profile.displayGamut = displayGamut
+        profile.displayGamut = display.gamut
         profile.colorScheme = (colorScheme == .dark) ? .dark : .light
         profile.contrast = (colorSchemeContrast == .increased) ? .increased : .standard
         profile.reducedMotion = reduceMotion
@@ -501,7 +478,7 @@ private struct FyreWindowProfileModifier: ViewModifier {
             .onChange(of: session?.id) { report(profile) }
             #if !os(watchOS)
             .background {
-                FyreDisplayGamutReader { displayGamut = $0 }
+                FyreDisplayReader { display = $0 }
             }
             #endif
     }
