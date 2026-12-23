@@ -23,16 +23,27 @@ struct TextEditor: View {
     @Environment(\.fontResolutionContext) private var fontResolutionContext
     @FocusState private var isFocused: Bool
     @State private var draftState = FyreTextDraftState()
-    @State private var richDraft: AttributedString
-    @State private var richDraftSourceMarkdown: String
+    @State private var richDraft: RichDraft
     private var selection = PageTextSelection()
+
+    /// The rich text, and the Markdown that it stands for. It is an object for the same reason as ``FyreTextDraftState``.
+    @MainActor
+    @Observable
+    final class RichDraft {
+        var text = AttributedString()
+        var markdown = ""
+
+        func show(_ markdown: String) {
+            text = TextEditor.attributedString(fromMarkdown: markdown)
+            self.markdown = markdown
+        }
+    }
 
     init(node: FyreNode) {
         self.node = node
-        let initialText = node.typedText
-        let isRich = Self.isRichTextMode(for: node)
-        self._richDraft = State(initialValue: isRich ? Self.attributedString(fromMarkdown: initialText) : AttributedString())
-        self._richDraftSourceMarkdown = State(initialValue: isRich ? initialText : "")
+        let richDraft = RichDraft()
+        if Self.isRichTextMode(for: node) { richDraft.show(node.typedText) }
+        _richDraft = State(initialValue: richDraft)
     }
 
     private var activeSession: FyreTabSession? {
@@ -54,7 +65,9 @@ struct TextEditor: View {
     private var textBinding: Binding<String> {
         Binding(
             get: {
-                draftState.displayedText(authoritative: currentText)
+                // Reading the text of the page here, too, would let SwiftUI update the editor as soon as that changes. The draft
+                // would still be the old one, and SwiftUI would take back the word that the user has just composed.
+                draftState.draftText ?? currentText
             },
             set: { newValue in
                 applyLocalEdit(newValue, selection: KeyboardFocus.selection(in: newValue, of: activeSession))
@@ -67,16 +80,13 @@ struct TextEditor: View {
         Binding(
             get: {
                 let displayed = draftState.displayedText(authoritative: currentText)
-                if richDraftSourceMarkdown == displayed {
-                    return richDraft
-                }
-                return Self.attributedString(fromMarkdown: displayed)
+                return richDraft.markdown == displayed ? richDraft.text : Self.attributedString(fromMarkdown: displayed)
             },
             set: { newAttributed in
                 guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-                richDraft = newAttributed
                 let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
-                richDraftSourceMarkdown = markdown.text
+                richDraft.text = newAttributed
+                richDraft.markdown = markdown.text
                 applyLocalEdit(
                     markdown.text,
                     selection: KeyboardFocus.selection(in: String(newAttributed.characters), of: activeSession)
@@ -92,19 +102,11 @@ struct TextEditor: View {
             text: newValue,
             selection: selection,
             authoritative: currentText,
-            draftState: $draftState,
+            draftState: draftState,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot
         )
-    }
-
-    private func syncRichDraftIfNeeded(for text: String, force: Bool = false) {
-        guard isRichTextMode else { return }
-        if force || richDraftSourceMarkdown != text {
-            richDraft = Self.attributedString(fromMarkdown: text)
-            richDraftSourceMarkdown = text
-        }
     }
 
     @ViewBuilder
@@ -132,26 +134,28 @@ struct TextEditor: View {
         )
     }
 
-    private var isRichEditor: Bool {
-        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) { isRichTextMode } else { false }
+    private var isRichEditor: Bool { Self.isRichEditor(node) }
+
+    static func isRichEditor(_ node: FyreNode) -> Bool {
+        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) { isRichTextMode(for: node) } else { false }
     }
 
     /// The Markdown of the rich text. There is none if the page writes its Markdown in another way than this client, so
     /// that the positions in it are not known.
     private var richMarkdown: MarkdownText? {
-        let markdown = MarkdownText(richDraft, fontContext: fontResolutionContext)
-        return markdown.text == richDraftSourceMarkdown ? markdown : nil
+        let markdown = MarkdownText(richDraft.text, fontContext: fontResolutionContext)
+        return markdown.text == richDraft.markdown ? markdown : nil
     }
 
     private func showPageText() {
         let oldText = draftState.displayedText(authoritative: currentText)
         draftState.syncFromAuthoritative(currentText)
-        syncRichDraftIfNeeded(for: currentText)
+        if isRichTextMode, richDraft.markdown != currentText { richDraft.show(currentText) }
         selection.pageChanged(node, from: oldText, isFocused: isFocused) { positions in
             guard isRichEditor else { return TextSelection(positions, in: currentText) }
             guard #available(iOS 26.0, macOS 26.0, visionOS 26.0, *),
                   let shown = richMarkdown?.characters(at: positions),
-                  let range = Range<AttributedString.Index>(NSRange(shown), in: richDraft) else { return nil }
+                  let range = Range<AttributedString.Index>(NSRange(shown), in: richDraft.text) else { return nil }
             return range.isEmpty
                 ? AttributedTextSelection(insertionPoint: range.lowerBound)
                 : AttributedTextSelection(range: range)
@@ -166,7 +170,7 @@ struct TextEditor: View {
         guard !isRichEditor || markdown != nil else { return }
         let known = node.selectedPositions.map { markdown?.characters(at: $0) ?? $0 }
         guard let selected = PageTextSelection.newSelection(
-            in: isRichEditor ? String(richDraft.characters) : text, known: known, of: node, session: activeSession
+            in: isRichEditor ? String(richDraft.text.characters) : text, known: known, of: node, session: activeSession
         ) else { return }
         activeSession?.reportSelection(markdown?.positions(of: selected) ?? selected, in: node)
     }
@@ -194,11 +198,7 @@ struct TextEditor: View {
             }
             .onChange(of: isRichTextMode) { _, nowRich in
                 selection.reset()
-                if nowRich {
-                    let displayed = draftState.displayedText(authoritative: currentText)
-                    richDraft = Self.attributedString(fromMarkdown: displayed)
-                    richDraftSourceMarkdown = displayed
-                }
+                if nowRich { richDraft.show(draftState.displayedText(authoritative: currentText)) }
             }
             .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
                 showPageText()

@@ -120,6 +120,12 @@ private struct FyreToolbarModifierHost<Content: View>: View {
     }
 
     var body: some View {
+        withToolbar.environment(\.fyreIsInToolbar, true)
+    }
+
+    @ViewBuilder
+    private var withToolbar: some View {
+        let content = content.environment(\.fyreIsInToolbar, false)
         if let toolbarID {
             content.toolbar(id: toolbarID) {
                 FyreCustomizableToolbarContent(

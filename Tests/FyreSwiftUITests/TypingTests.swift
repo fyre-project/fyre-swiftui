@@ -535,17 +535,40 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("Leaving the control finishes the word", arguments: [TextControl.textField, .verticalTextField, .textEditor])
-    func finishesCompositionOnLeaving(control: TextControl) async throws {
+    // No test can have a real input method. It may finish the word while the focus moves, or later, or not at all.
+    @Test("When the user leaves in the middle of a word, the page gets what the user sees", arguments: [
+        (.textField, .never), (.verticalTextField, .never),
+        (.textEditor, .never), (.textEditor, .atOnce), (.textEditor, .later),
+        (.richTextEditor, .never), (.richTextEditor, .atOnce), (.richTextEditor, .later),
+    ] as [(TextControl, EndOfWord)])
+    func leavesInTheMiddleOfAWord(control: TextControl, end: EndOfWord) async throws {
         let page = try await Page(control)
         await page.type("a")
         await page.compose("に")
+        let editor = try #require(page.editor)
         page.leave()
+        if end == .atOnce { editor.insertText("に", replacementRange: Page.atTheCursor) }
         #expect(await waitUntil { page.isFocusGone })
-
-        let compositions = await page.compositions()
-        #expect(compositions.last == .ime(nodeID: Page.controlID, phase: .end, text: "に"))
+        if end == .later { editor.insertText("に", replacementRange: Page.atTheCursor) }
+        await page.settle()
         #expect(page.text == "aに")
+
+        let heard = await page.inputs().compactMap { input -> String? in
+            switch input {
+            case .ime(_, let phase, let text): "\(phase) \(text)"
+            case .editControl(_, .text(let text, _, _), _, let isFinal): "\(isFinal ? "last edit" : "edit") \(text)"
+            case .focus(let nodeID): nodeID == nil ? "blur" : "focus"
+            default: nil
+            }
+        }
+        let word = switch (control, end) {
+        // SwiftUI hands over the word before it is finished.
+        case (.richTextEditor, _): ["edit aに", "end に"]
+        // SwiftUI does not hand over the word.
+        case (.textEditor, .never), (.textEditor, .later): ["end に"]
+        default: ["end に", "edit aに"]
+        }
+        #expect(heard == ["focus", "edit a", "start ", "update に"] + word + ["last edit aに", "blur"])
         await page.close()
     }
 
@@ -626,6 +649,11 @@ struct TypingTests {
     }
 }
 
+/// When an input method finishes a word after the user has left the control.
+enum EndOfWord {
+    case never, atOnce, later
+}
+
 enum TextControl: String, CaseIterable {
     case textField = "TextField"
     case verticalTextField = "TextField axis"
@@ -653,7 +681,7 @@ private final class Page {
     static let parentID: FyreNodeID = 3
     static let controlID: FyreNodeID = 10
     private static let neighborID: FyreNodeID = 20
-    private static let atTheCursor = NSRange(location: NSNotFound, length: 0)
+    static let atTheCursor = NSRange(location: NSNotFound, length: 0)
 
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine

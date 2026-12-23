@@ -161,7 +161,6 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
         frozen: Bool
     ) -> Binding<[SearchToken]> {
         let _ = node.attributes[reference.attributeName]
-        let attributeName = reference.attributeName
         return Binding(
             get: {
                 guard let jsonString = reference.text(on: node),
@@ -177,17 +176,8 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                       let jsonString = String(data: data, encoding: .utf8) else {
                     return
                 }
-                guard reference.text(on: node) != jsonString else {
-                    return
-                }
-                let detailJSON = NodeAttributeReference<String>.encodeRawJSONEventDetail(
-                    attribute: attributeName,
-                    rawJSON: jsonString
-                )
-                session.dispatchCustomEvent(
-                    node.id,
-                    name: "change",
-                    detailJSON: detailJSON,
+                reference.report(
+                    json: jsonString, isInAttribute: reference.text(on: node) == jsonString, to: node, in: session,
                     isFromUser: true
                 )
             }

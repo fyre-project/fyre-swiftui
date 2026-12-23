@@ -65,12 +65,15 @@ private struct FyreContentToolbarModifierHost<Content: View>: View {
     }
 
     var body: some View {
-        content.contentToolbar(for: placement) {
-            FyreToolbarContent(
-                reference: reference,
-                node: resolvedNode,
-                session: resolvedSession
-            )
-        }
+        content
+            .environment(\.fyreIsInToolbar, false)
+            .contentToolbar(for: placement) {
+                FyreToolbarContent(
+                    reference: reference,
+                    node: resolvedNode,
+                    session: resolvedSession
+                )
+            }
+            .environment(\.fyreIsInToolbar, true)
     }
 }

@@ -9,6 +9,8 @@ extension EnvironmentValues {
     /// The `zIndex` in the style of a `<Group>` around an element. Every element sets a `zIndex`, which would hide the
     /// one of the group.
     @Entry var fyreGroupZIndex = 0.0
+    /// Whether an element is in a toolbar, and not in something that opens above it.
+    @Entry var fyreIsInToolbar = false
 }
 
 extension View {
@@ -22,8 +24,9 @@ extension View {
         namespace: Namespace.ID? = nil
     ) -> some View {
         self
-            // What opens above a stack is no longer in it.
+            // What opens above a stack or a toolbar is no longer in it.
             .environment(\.fyreStackID, nil)
+            .environment(\.fyreIsInToolbar, false)
             .environment(session)
             .environment(session.engine)
             .environment(session.engine.modifierParser)

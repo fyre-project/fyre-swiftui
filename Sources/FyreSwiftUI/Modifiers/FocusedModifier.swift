@@ -95,26 +95,15 @@ private struct FocusedBoolBody<Content: View>: View {
                         if activeSession.pendingFocusNodeID != activeNode.id {
                             activeSession.setFocus(activeNode.id)
                         }
-                        if !binding.value(on: activeNode) {
-                            activeSession.dispatchCustomEvent(
-                                activeNode.id,
-                                name: "change",
-                                detail: ["attribute": binding.attributeName, "value": true]
-                            )
-                        }
                     } else {
                         // Only clear session focus if this node still owns pending focus.
                         if activeSession.pendingFocusNodeID == activeNode.id {
                             activeSession.setFocus(nil)
                         }
-                        if binding.value(on: activeNode) {
-                            activeSession.dispatchCustomEvent(
-                                activeNode.id,
-                                name: "change",
-                                detail: ["attribute": binding.attributeName, "value": false]
-                            )
-                        }
                     }
+                    binding.report(
+                        newValue, insteadOf: binding.value(on: activeNode), to: activeNode, in: activeSession, isFromUser: false
+                    )
                 }
                 .onAppear(of: activeNode, id: true, isFrozen: effectiveFrozen) {
                     let serverValue = binding.value(on: activeNode)
@@ -184,26 +173,13 @@ private struct FocusedEqualsBody<Content: View>: View {
                         if activeSession.pendingFocusNodeID != activeNode.id {
                             activeSession.setFocus(activeNode.id)
                         }
-                        if binding.text(on: activeNode) != equals {
-                            activeSession.dispatchCustomEvent(
-                                activeNode.id,
-                                name: "change",
-                                detail: ["attribute": binding.attributeName, "value": equals]
-                            )
-                        }
                     } else {
                         // Only clear focus if this node still owns pending focus.
                         if activeSession.pendingFocusNodeID == activeNode.id {
                             activeSession.setFocus(nil)
                         }
-                        if binding.text(on: activeNode) == equals {
-                            activeSession.dispatchCustomEvent(
-                                activeNode.id,
-                                name: "change",
-                                detail: ["attribute": binding.attributeName, "value": NSNull()]
-                            )
-                        }
                     }
+                    binding.reportFocus($focusedField, equals: equals, to: activeNode, in: activeSession)
                 }
                 .onAppear(of: activeNode, id: true, isFrozen: effectiveFrozen) {
                     let target: String? = binding.text(on: activeNode) == equals ? equals : nil

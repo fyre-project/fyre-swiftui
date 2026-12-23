@@ -143,7 +143,14 @@ extension View {
     /// while nothing has the focus.
     func connect<Value: Equatable>(_ focus: Binding<Value>, with page: Binding<Value>, nowhere: Value) -> some View {
         self
-            .onChange(of: focus.wrappedValue) { page.wrappedValue = focus.wrappedValue }
+            .onChange(of: focus.wrappedValue) { _, newValue in
+                if newValue == nowhere {
+                    page.wrappedValue = newValue
+                } else {
+                    // As in `reportFocus`, the page hears last who gets the focus.
+                    Task { if focus.wrappedValue == newValue { page.wrappedValue = newValue } }
+                }
+            }
             .onAppear { if page.wrappedValue != nowhere { focus.wrappedValue = page.wrappedValue } }
             .onChange(of: page.wrappedValue) { focus.wrappedValue = page.wrappedValue }
     }
@@ -153,21 +160,22 @@ extension NodeAttributeReference where Value == String? {
     /// The value of the attribute, or nothing if it is empty. Setting it sends `change`, unless the page already has it so.
     @MainActor
     func focusBinding(node: FyreNode, session: FyreTabSession) -> Binding<String?> {
-        let attribute = changeBinding(node: node, session: session, isFromUser: false)
-        func value() -> String? { attribute.wrappedValue.flatMap { $0.isEmpty ? nil : $0 } }
-        return Binding(get: value, set: { if $0 != value() { attribute.wrappedValue = $0 } })
+        focusBinding(node: node, session: session) { $0.isEmpty ? nil : $0 }
     }
 
     /// `value` while the attribute has it, and else nothing. Setting it sends `change`, unless the page already has it so.
     @MainActor
     func focusBinding(equals value: String, node: FyreNode, session: FyreTabSession) -> Binding<String?> {
-        let attribute = changeBinding(node: node, session: session, isFromUser: false)
-        return Binding(
-            get: { attribute.wrappedValue == value ? value : nil },
-            set: { newValue in
-                guard newValue != (attribute.wrappedValue == value ? value : nil) else { return }
-                attribute.wrappedValue = newValue
-            }
+        focusBinding(node: node, session: session) { $0 == value ? value : nil }
+    }
+
+    @MainActor
+    private func focusBinding(
+        node: FyreNode, session: FyreTabSession, focus: @escaping (String) -> String?
+    ) -> Binding<String?> {
+        Binding(
+            get: { text(on: node).flatMap(focus) },
+            set: { report($0, insteadOf: text(on: node).flatMap(focus), to: node, in: session, isFromUser: false) }
         )
     }
 }
