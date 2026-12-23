@@ -159,7 +159,7 @@ fileDialogDefaultDirectory                    ios macos visionos
 fileDialogImportsUnresolvedAliases            ios macos visionos
 fileDialogMessage                             ios macos visionos
 fileDialogURLEnabled                          ios macos visionos
-fileExporter                                  ios macos visionos                              | not done yet (#73)
+fileExporter                                  ios macos visionos
 fileExporterFilenameLabel                     ios macos visionos
 fileImporter                                  ios macos visionos
 fileMover                                     ios macos visionos

@@ -32,8 +32,8 @@ public final class FyreEngine {
     /// Process-scoped custom font registry for bundled and downloaded `@font-face` fonts.
     public let fontRegistry: FyreFontRegistry
 
-    /// Shows the file picker in the `FyreView` of the page that asks for a file.
-    public let filePickerCoordinator = FyreFilePickerCoordinator()
+    /// Shows the dialogs for files in the `FyreView` of the page that asks for them.
+    let filePickerCoordinator = FyreFilePickerCoordinator()
 
     /// Per-origin live, disk-cached, and bundled VML §3.3 `<head>` lifecycle template store.
     public let lifecycleTemplates: FyreLifecycleTemplateStore
@@ -1025,7 +1025,7 @@ public final class FyreEngine {
     private static let methodsThatNeedTap: [String: Set<String>] = [
         FyreCapabilityID.clipboard: ["read", "write"],
         FyreCapabilityID.filePicker: ["pick"],
-        "fyre.files": ["save"],
+        FyreCapabilityID.files: ["save"],
         FyreCapabilityID.share: ["share"],
         FyreCapabilityID.notifications: ["requestPermission"],
     ]
@@ -1145,11 +1145,6 @@ public final class FyreEngine {
             }
             let shared = try await share.share(title: argument.title, text: argument.text, url: url)
             return try FyrePageJSON.response(["shared": shared, "cancelled": !shared])
-
-        case (let picker as any FyreFilePickerCapability, "pick"):
-            let argument = try FyrePageJSON.decode(FyrePickArgument.self, from: argumentJSON)
-            let files = try await picker.pickFiles(accept: argument.accept ?? [], multiple: argument.multiple ?? false)
-            return try FyrePageJSON.response(FyrePickedFiles(files))
 
         case (let geolocation as any FyreGeolocationCapability, "getCurrentPosition"):
             struct Argument: Decodable {

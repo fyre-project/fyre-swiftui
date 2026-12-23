@@ -717,7 +717,9 @@ struct FyreShowcaseSimulatorTests {
         #elseif os(watchOS)
         let expected: Set = [FyreCapabilityID.haptics]
         #else
-        var expected: Set = [FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.share]
+        var expected: Set = [
+            FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.share,
+        ]
         #if os(macOS)
         expected.insert(FyreCapabilityID.haptics)
         #else

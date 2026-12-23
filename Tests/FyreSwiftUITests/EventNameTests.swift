@@ -57,6 +57,7 @@ struct EventNameTests {
         "gesture(LongPressGesture().sequenced(before: DragGesture().onEnded(§)))",
         "gesture(DragGesture().onChanged(§).simultaneously(with: TapGesture()))",
         "fileImporter(isPresented: attr(shown), allowedContentTypes: [.plainText], onCompletion: §)",
+        "fileExporter(isPresented: attr(shown), item: 'a', onCompletion: §)",
         "fileMover(isPresented: attr(shown), onCompletion: §)",
         "onHover(perform: §)",
         "onKeyPress(.return, action: §)",

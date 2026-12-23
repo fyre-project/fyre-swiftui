@@ -256,6 +256,10 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var awaitingResyncReset: Bool = false
 
+    /// The files of the page that the tab shows now.
+    @ObservationIgnored
+    private(set) var pageFiles = FyrePageFiles()
+
     /// Watchdog delay before flagging a SwiftUI sheet or pop transition that never materialized. A page that zooms
     /// back takes almost a second.
     @ObservationIgnored
@@ -404,6 +408,7 @@ public final class FyreTabSession: Identifiable {
         latestPendingCSSEnv = nil
         lastSentCSSEnv = nil
         lastHoverStateByNode.removeAll(keepingCapacity: false)
+        pageFiles = FyrePageFiles()
         if pendingFocusNodeID != nil {
             pendingFocusNodeID = nil
         }
@@ -538,6 +543,8 @@ public final class FyreTabSession: Identifiable {
             if isFreshReset {
                 triggeredFontFaceDescriptors.removeAll(keepingCapacity: true)
                 lastHoverStateByNode.removeAll(keepingCapacity: true)
+                // A copy that repairs the page is still the same page.
+                if !wasAwaitingResync { pageFiles = FyrePageFiles() }
                 if latestScrollCommand != nil {
                     latestScrollCommand = nil
                 }

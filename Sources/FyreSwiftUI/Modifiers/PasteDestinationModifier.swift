@@ -1,7 +1,6 @@
 import SwiftUI
-import FyreBridge
 
-/// Modifier for handling pasted string content.
+/// Gives the page the files and texts that people paste into an element.
 #if os(iOS) || os(macOS)
 @available(iOS 27.0, macOS 13.0, *)
 public enum PasteDestinationModifier: @unchecked Sendable {
@@ -41,24 +40,12 @@ private struct PasteDestinationModifierBody<Content: View>: View {
     let actionEvent: String
     let content: Content
 
-    @Environment(FyreNode.self) private var node: FyreNode?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    private let target = FyreTransferTarget()
 
     var body: some View {
-        let activeNode = node ?? fyreContext.node
-        let activeSession = session ?? fyreContext.session
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-
-        content.pasteDestination(for: String.self) { items in
-            guard !frozen, let activeNode, let activeSession else { return }
-            activeSession.dispatchCustomEvent(
-                activeNode.id,
-                name: actionEvent,
-                detail: ["items": items],
-                isFromUser: true
-            )
+        let element = target.element
+        content.pasteDestination(for: FyreTransferItem.self) { items in
+            element?.receive(items, as: actionEvent)
         }
     }
 }

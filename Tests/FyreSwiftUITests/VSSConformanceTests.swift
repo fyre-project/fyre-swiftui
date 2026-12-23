@@ -306,7 +306,7 @@ struct VSSConformanceTests {
         #expect(probe("foregroundStyle(.blue)") == true)
         #expect(probe("foregroundStyle()") == false)
         #expect(probe("fileExporter()") == false)
-        #expect(!caps.supportedModifiers.contains("fileExporter"))
+        #expect(!caps.supportedModifiers.contains("anchorPreference"))
         #expect(probe("glassEffect()") == FyreElementRegistry.isNativeLiquidGlassAvailable)
         #expect(probe("tabViewStyle(.automatic)") == true)
         #expect(probe("vssCacheProbe()") == true)
