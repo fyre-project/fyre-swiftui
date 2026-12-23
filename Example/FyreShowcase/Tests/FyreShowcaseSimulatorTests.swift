@@ -1050,15 +1050,13 @@ struct Model3DTests {
         let engine = FyreEngine(host: host, registry: registry)
         let page = try #require(URL(string: "https://app.example/shop"))
         let session = try await engine.openTab(url: page)
-        host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .committed, url: page))
         func element(_ id: FyreNodeID, _ name: String, _ attributes: [String: String]) -> FyreSubtreeNode {
             FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes, children: id > 2 ? [] : [
                 element(3, "Loading", ["template": "phase.empty"]), element(4, "Failed", ["template": "phase.failure"]),
             ])
         }
-        host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [element(2, "Model3D", ["url": name])])),
-        ])
+        let root = FyreSubtreeNode(id: 1, kind: .document, children: [element(2, "Model3D", ["url": name])])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(FyreDocument(url: page, root: root))])
 
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
         defer { window.close() }
