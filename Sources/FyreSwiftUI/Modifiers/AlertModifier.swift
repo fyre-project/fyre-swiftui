@@ -84,7 +84,7 @@ private struct AlertModifierBody: View {
             let binding = effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
             switch modifier {
             case .titleIsPresentedActions(let title, _, let actions):
-                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented in
+                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented, _ in
                     content.alert(title, isPresented: isPresented) {
                         actions
                             .environment(activeNode)
@@ -94,7 +94,7 @@ private struct AlertModifierBody: View {
                     }
                 }
             case .titleIsPresentedActionsMessage(let title, _, let actions, let message):
-                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented in
+                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented, _ in
                     content.alert(title, isPresented: isPresented) {
                         actions
                             .environment(activeNode)

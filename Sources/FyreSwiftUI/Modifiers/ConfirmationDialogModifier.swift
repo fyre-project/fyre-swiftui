@@ -104,7 +104,7 @@ private struct ConfirmationDialogModifierBody: View {
             let binding = effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
             switch modifier {
             case .titleIsPresentedActions(let title, _, let titleVisibility, let actions):
-                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented in
+                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented, _ in
                     content.confirmationDialog(
                         title,
                         isPresented: isPresented,
@@ -118,7 +118,7 @@ private struct ConfirmationDialogModifierBody: View {
                     }
                 }
             case .titleIsPresentedActionsMessage(let title, _, let titleVisibility, let actions, let message):
-                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented in
+                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented, _ in
                     content.confirmationDialog(
                         title,
                         isPresented: isPresented,

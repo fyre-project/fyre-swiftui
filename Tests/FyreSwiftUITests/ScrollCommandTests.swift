@@ -11,7 +11,15 @@ import FyreTestSupport
 @MainActor
 struct ScrollCommandTests {
     enum Container: CaseIterable {
-        case vStack, lazyVStack, list, table, form
+        case vStack, lazyVStack, list, table, form, reorderableStack, reorderableList
+
+        /// On macOS 27.0, `ScrollViewProxy` cannot scroll a list with `reorderContainer`, also in SwiftUI alone.
+        static var allCases: [Self] {
+            let others: [Self] = [.vStack, .lazyVStack, .list, .table, .form, .reorderableStack]
+            return if #available(macOS 27.3, *) { others + [.reorderableList] } else { others }
+        }
+
+        private static let reorderable = "reorderable().reorderContainer(move: moved)"
 
         /// A page of 400 points height with one container. It shows about 10 rows at a time.
         func page(rowCount: Int) -> String {
@@ -21,6 +29,9 @@ struct ScrollCommandTests {
             case .lazyVStack: return #"<ScrollView id="it"><LazyVStack id="rows">\#(rows)</LazyVStack></ScrollView>"#
             case .list: return #"<List id="it">\#(rows)</List>"#
             case .table: return #"<Table id="it"><TableColumn title="Name" />\#(rows)</Table>"#
+            case .reorderableStack:
+                return #"<ScrollView id="it"><LazyVStack id="rows" style="\#(Self.reorderable)">\#(rows)</LazyVStack></ScrollView>"#
+            case .reorderableList: return #"<List id="it" style="\#(Self.reorderable)">\#(rows)</List>"#
             case .form: return #"<Form id="it" style="formStyle(.grouped)">\#(rows)</Form>"#
             }
         }
@@ -33,7 +44,7 @@ struct ScrollCommandTests {
         }
 
         /// The parent of the rows.
-        var rows: String { self == .vStack || self == .lazyVStack ? "rows" : "it" }
+        var rows: String { [.vStack, .lazyVStack, .reorderableStack].contains(self) ? "rows" : "it" }
     }
 
     @Test("A command that arrives with the page scrolls to its element", arguments: Container.allCases, ["row", "text"])
@@ -365,6 +376,15 @@ struct ScrollCommandTests {
         let page = try await ScrollPage(#"<ScrollView scrollPosition="row-20"><VStack>\#(rows)</VStack></ScrollView>"#) {
             [.scrollIntoView(nodeID: $0("row-150"), anchor: .bottom)]
         }
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+    }
+
+    @Test("The scrollPosition attribute scrolls to a row far away", arguments: [Container.lazyVStack, .reorderableStack])
+    func attribute(container: Container) async throws {
+        let vml = container.page(rowCount: 200)
+            .replacing("<ScrollView", with: #"<ScrollView scrollPosition="row-150""#)
+        let page = try await ScrollPage(vml)
         defer { page.close() }
         #expect(await page.stillShows("text-150"))
     }

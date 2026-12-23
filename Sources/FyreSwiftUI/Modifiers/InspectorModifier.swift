@@ -66,7 +66,7 @@ private struct InspectorModifierBody: View {
                 let binding = isPresented.presentationBinding(node: activeNode, session: activeSession)
                 // As a part of the page, it stays open behind another page. As a sheet, it makes room for it.
                 let isSheet = horizontalSizeClass == .compact
-                FyreStylePresentation(isPresented: isSheet && effectiveFrozen ? .constant(false) : binding.readOnly(effectiveFrozen)) { binding in
+                FyreStylePresentation(isPresented: isSheet && effectiveFrozen ? .constant(false) : binding.readOnly(effectiveFrozen)) { binding, state in
                     content.inspector(isPresented: binding) {
                         let opened = inspectorContent
                             .environment(activeNode)
@@ -75,7 +75,7 @@ private struct InspectorModifierBody: View {
                             .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
                         // A narrow window shows the inspector as a sheet. A wide one shows it as a part of the page.
                         if isSheet {
-                            opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                            opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
                         } else {
                             opened
                         }

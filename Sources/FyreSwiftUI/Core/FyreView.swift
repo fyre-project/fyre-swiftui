@@ -914,6 +914,9 @@ struct FyreDialogPresenter: ViewModifier {
     /// The element whose style has opened the content. The content closes when the page removes it.
     var openedBy: FyreNode?
     /// Whether the page still wants the content open. Some content only goes once the dialog in it has gone.
+    ///
+    /// This must not read a `Binding`: while SwiftUI builds a view, that still has the value of when it was made. The dialog
+    /// would then open in a popover that is closing, and bring its window back for good.
     var isOpen: () -> Bool = { true }
 
     @State private var host = FyreDialogHost()
@@ -1015,39 +1018,48 @@ struct FyreDialogPresenter: ViewModifier {
     }
 }
 
+/// What the user has done with the content that a style has opened. Being an object, it also tells views inside the content
+/// at once.
+@MainActor
+@Observable
+final class FyreStyleContentState {
+    var isClosedByUser = false
+}
+
 /// Shows what a style opens. As with a binding in SwiftUI, what the user has closed stays closed until the page opens
 /// it again. Otherwise SwiftUI would bring it back when a script asks something before the page takes back the attribute.
 struct FyreStylePresentation<Content: View>: View {
     let isPresented: Binding<Bool>
     /// Whether the dialogs of scripts have to wait until it closes.
     var isAlert = false
-    @ViewBuilder let content: (Binding<Bool>) -> Content
+    @ViewBuilder let content: (Binding<Bool>, FyreStyleContentState) -> Content
 
     @Environment(\.fyreDialogHost) private var host
     @State private var id = UUID()
-    @State private var isClosed = false
+    @State private var state = FyreStyleContentState()
 
-    private var isOpen: Bool { isPresented.wrappedValue && !isClosed }
+    private var isOpen: Bool { isPresented.wrappedValue && !state.isClosedByUser }
 
     var body: some View {
-        content(Binding(
+        let binding = Binding(
             get: { isOpen },
             set: { newValue in
                 if !newValue, isPresented.wrappedValue {
-                    isClosed = true
-                    whenReopened({ isPresented.wrappedValue }, perform: { isClosed = false })
+                    state.isClosedByUser = true
+                    whenReopened({ isPresented.wrappedValue }, perform: { [state] in state.isClosedByUser = false })
                 }
                 isPresented.wrappedValue = newValue
             }
-        ))
-        .onChange(of: isAlert && isOpen, initial: true) { _, isBlocking in
-            if isBlocking {
-                host?.openAlerts.insert(id)
-            } else {
-                host?.openAlerts.remove(id)
+        )
+        content(binding, state)
+            .onChange(of: isAlert && isOpen, initial: true) { _, isBlocking in
+                if isBlocking {
+                    host?.openAlerts.insert(id)
+                } else {
+                    host?.openAlerts.remove(id)
+                }
             }
-        }
-        .onDisappear { host?.openAlerts.remove(id) }
+            .onDisappear { host?.openAlerts.remove(id) }
     }
 }
 
