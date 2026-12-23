@@ -180,12 +180,12 @@ struct TextEditor: View {
                     }
                 }
             }
-            .onChange(of: activeSession?.store.focusedNodeID) { _, focusedNodeID in
-                let shouldFocus = !isDisabled && focusedNodeID == node.id
-                if isFocused != shouldFocus {
-                    isFocused = shouldFocus
-                }
-            }
+            .modifier(FyrePageFocus(
+                node: node,
+                session: activeSession,
+                isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot,
+                isFocused: $isFocused
+            ))
     }
 
     // MARK: - Rich Text / Markdown Helpers

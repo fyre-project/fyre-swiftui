@@ -17,7 +17,7 @@ struct FyreEventSender: DynamicProperty {
         self.isFromUser = isFromUser
     }
 
-    /// Does nothing on a frozen snapshot of a screen.
+    /// Does nothing on a frozen page.
     var send: @MainActor (_ name: String, _ detail: [String: Any]) -> Void {
         let node = node ?? fyreContext.node
         let session = session ?? fyreContext.session

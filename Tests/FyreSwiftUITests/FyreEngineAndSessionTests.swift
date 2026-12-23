@@ -795,13 +795,13 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
-    @Test("setClientProfile and handleMemoryPressure propagate to host, clear modifier cache, and evict snapshots")
+    @Test("setClientProfile and handleMemoryPressure propagate to host, clear modifier cache, and drop covered pages")
     func engineSetClientProfileAndMemoryPressureHandling() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
 
-        // Populate modifier cache and navigation snapshots.
+        // Populate modifier cache and covered pages.
         _ = engine.modifierParser.parse("font(.title).padding(16)")
         #expect(engine.modifierParser.cacheCount == 1)
 
@@ -815,14 +815,14 @@ struct FyreEngineAndSessionTests {
             FyreNavigationEvent(tabID: session.id, kind: .sameDocumentPush, url: url2, entryIndex: 1, entryKey: "b"),
             currentRoot: FyreNode(id: 1, kind: .document)
         )
-        #expect(session.navigation.snapshotCount == 1)
+        #expect(session.navigation.coveredPageCount == 1)
 
         let dark = FyreClientProfile(target: .macos, osVersion: "27.0", colorScheme: .dark, reducedMotion: true)
         engine.setClientProfile(dark)
         engine.handleMemoryPressure(.critical)
 
         #expect(engine.modifierParser.cacheCount == 0)
-        #expect(session.navigation.snapshotCount == 0)
+        #expect(session.navigation.coveredPageCount == 0)
 
         let hostUpdated = await waitUntil {
             host.clientProfileHistory.contains(.init(tabID: session.id, profile: dark)) && host.memoryPressureEvents == [.critical]
@@ -1077,8 +1077,8 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
-    @Test("LocalVMLMockHost multi-screen navigation captures frozen snapshots and goBack restores history")
-    func localVMLMockHostMultiScreenNavigationGoBackAndSnapshots() async throws {
+    @Test("LocalVMLMockHost multi-screen navigation keeps covered pages and goBack restores history")
+    func localVMLMockHostMultiScreenNavigationGoBackAndCoveredPages() async throws {
         let host = LocalVMLMockHost()
         host.registerRoute("/home", vml: #"<NavigationStack><VStack navigationTitle="Home"><Text id="screen">Home Screen</Text></VStack></NavigationStack>"#)
         host.registerRoute("/details", vml: #"<NavigationStack><VStack navigationTitle="Details"><Text id="screen">Details Screen</Text></VStack></NavigationStack>"#)
@@ -1102,7 +1102,7 @@ struct FyreEngineAndSessionTests {
         let detailsKey = try #require(session.navigation.path.last?.id)
         #expect(session.navigation.path.last?.title == "Details")
         #expect(try #require(session.store.root).textContent == "Details Screen")
-        #expect(try #require(session.navigation.snapshot(for: homeKey)).toFyreNode().textContent == "Home Screen")
+        #expect(session.navigation.coveredPage(for: homeKey)?.root.textContent == "Home Screen")
 
         // Navigate Details -> Settings
         session.navigate(to: settingsURL)
@@ -1110,14 +1110,14 @@ struct FyreEngineAndSessionTests {
         let settingsKey = try #require(session.navigation.path.last?.id)
         #expect(session.navigation.path.last?.title == "Settings")
         #expect(try #require(session.store.root).textContent == "Settings Screen")
-        #expect(try #require(session.navigation.snapshot(for: detailsKey)).toFyreNode().textContent == "Details Screen")
+        #expect(session.navigation.coveredPage(for: detailsKey)?.root.textContent == "Details Screen")
 
         // goBack: Settings -> Details
         session.goBack()
         #expect(await waitUntil { session.navigation.path.count == 1 } == true)
         #expect(session.navigation.path.last?.id == detailsKey)
         #expect(try #require(session.store.root).textContent == "Details Screen")
-        #expect(try #require(session.navigation.snapshot(for: settingsKey)).toFyreNode().textContent == "Settings Screen")
+        #expect(session.navigation.coveredPage(for: settingsKey)?.root.textContent == "Settings Screen")
 
         // goBack: Details -> Home
         session.goBack()
@@ -1378,7 +1378,7 @@ struct FyreEngineAndSessionTests {
         return drawing?.isBlank == false ? drawing : nil
     }
 
-    // MARK: - Weak Session Lifecycle, Coalesced Start, FIFO Pump, Dialog Queue & Snapshot Preservation
+    // MARK: - Weak Session Lifecycle, Coalesced Start, FIFO Pump, Dialog Queue & Covered Pages
 
     @Test("FyreEngine and FyreTabSession deallocate cleanly WITHOUT calling shutdown() or closeTab()")
     func engineAndSessionDeallocateWithoutShutdown() async throws {
@@ -1572,8 +1572,8 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
-    @Test("Intervening incremental commits before navigation event preserve pendingOutgoingSnapshot and track lastFailedNavigationURL")
-    func interveningIncrementalCommitPreservesOutgoingSnapshotAndTracksFailedURL() async throws {
+    @Test("Intervening incremental commits before navigation event change only the new page and track lastFailedNavigationURL")
+    func interveningIncrementalCommitChangesOnlyNewPageAndTracksFailedURL() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
@@ -1607,7 +1607,7 @@ struct FyreEngineAndSessionTests {
         )
 
         #expect(await waitUntil { session.navigation.path.last?.id == "p2" } == true)
-        #expect(session.navigation.snapshot(for: "p1")?.toFyreNode().textContent == "Page One DOM")
+        #expect(session.navigation.coveredPage(for: "p1")?.root.textContent == "Page One DOM")
 
         // Navigation failure records lastFailedNavigationURL and clears on clearNavigationError().
         host.emitNavigationFailure(tabID: session.id, url: brokenURL, errorDescription: "404 Not Found")

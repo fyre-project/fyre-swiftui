@@ -288,7 +288,7 @@ extension Table {
     @MainActor
     static func rowID(for rowNode: FyreNode) -> String {
         let explicitID = rowNode.explicitID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return explicitID.isEmpty ? String(rowNode.id) : explicitID
+        return explicitID.isEmpty ? String(rowNode.viewID) : explicitID
     }
 
     @MainActor
@@ -304,10 +304,10 @@ extension Table {
             if seenIDs.insert(baseID).inserted {
                 uniqueID = baseID
             } else {
-                var candidate = "\(baseID)#\(child.id)"
+                var candidate = "\(baseID)#\(child.viewID)"
                 var salt = 2
                 while !seenIDs.insert(candidate).inserted {
-                    candidate = "\(baseID)#\(child.id)-\(salt)"
+                    candidate = "\(baseID)#\(child.viewID)-\(salt)"
                     salt += 1
                 }
                 uniqueID = candidate

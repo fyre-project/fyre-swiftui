@@ -70,14 +70,21 @@ private struct AlertModifierBody: View {
     private var activeNamespace: Namespace.ID? { fyreNamespace ?? fyreContext.namespace }
     private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
 
+    private var isPresented: NodeAttributeReference<Bool> {
+        switch modifier {
+        case .titleIsPresentedActions(_, let isPresented, _), .titleIsPresentedActionsMessage(_, let isPresented, _, _): isPresented
+        }
+    }
+
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let activeNode, let activeSession {
             let resolvedContext = fyreContext.isAttached
                 ? fyreContext.withNode(activeNode).withFrozenSnapshot(false)
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
+            let binding = effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
             switch modifier {
-            case .titleIsPresentedActions(let title, let isPresented, let actions):
-                FyreStylePresentation(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession), isAlert: true) { isPresented in
+            case .titleIsPresentedActions(let title, _, let actions):
+                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented in
                     content.alert(title, isPresented: isPresented) {
                         actions
                             .environment(activeNode)
@@ -86,8 +93,8 @@ private struct AlertModifierBody: View {
                             .environment(\.fyreIsFrozenSnapshot, false)
                     }
                 }
-            case .titleIsPresentedActionsMessage(let title, let isPresented, let actions, let message):
-                FyreStylePresentation(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession), isAlert: true) { isPresented in
+            case .titleIsPresentedActionsMessage(let title, _, let actions, let message):
+                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented in
                     content.alert(title, isPresented: isPresented) {
                         actions
                             .environment(activeNode)

@@ -59,13 +59,6 @@ extension OnGeometryChangeModifier: RuntimeViewModifier {
 private struct OnGeometryChangeModifierBody<Content: View>: View {
     private static var throttleInterval: Duration { .milliseconds(33) }
 
-    private struct QuantizedPayload: Equatable, Sendable {
-        let a: Double
-        let b: Double
-        let c: Double
-        let d: Double
-    }
-
     let property: GeometryProperty
     let eventName: String
     let content: Content
@@ -80,61 +73,13 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
     @State private var pendingTrailingTask: Task<Void, Never>?
 
     var body: some View {
-        let activeNode = node ?? fyreContext.node
+        let nodeID = isFrozenSnapshot || fyreContext.isFrozenSnapshot ? nil : (node ?? fyreContext.node)?.id
         let activeSession = session ?? fyreContext.session
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
-        SwiftUI.Group {
-            switch property {
-            case .size:
-                content.onGeometryChange(for: CGSize.self) { proxy in
-                    proxy.size
-                } action: { newValue in
-                    let payload = QuantizedPayload(
-                        a: Self.quantize(newValue.width),
-                        b: Self.quantize(newValue.height),
-                        c: 0,
-                        d: 0
-                    )
-                    emitThrottled(payload: payload, activeNode: activeNode, activeSession: activeSession, frozen: frozen)
-                }
-            case .frame:
-                content.onGeometryChange(for: CGRect.self) { proxy in
-                    proxy.frame(in: .global)
-                } action: { newValue in
-                    let payload = QuantizedPayload(
-                        a: Self.quantize(newValue.origin.x),
-                        b: Self.quantize(newValue.origin.y),
-                        c: Self.quantize(newValue.width),
-                        d: Self.quantize(newValue.height)
-                    )
-                    emitThrottled(payload: payload, activeNode: activeNode, activeSession: activeSession, frozen: frozen)
-                }
-            case .origin:
-                content.onGeometryChange(for: CGPoint.self) { proxy in
-                    proxy.frame(in: .global).origin
-                } action: { newValue in
-                    let payload = QuantizedPayload(
-                        a: Self.quantize(newValue.x),
-                        b: Self.quantize(newValue.y),
-                        c: 0,
-                        d: 0
-                    )
-                    emitThrottled(payload: payload, activeNode: activeNode, activeSession: activeSession, frozen: frozen)
-                }
-            case .safeAreaInsets:
-                content.onGeometryChange(for: EdgeInsets.self) { proxy in
-                    proxy.safeAreaInsets
-                } action: { newValue in
-                    let payload = QuantizedPayload(
-                        a: Self.quantize(newValue.top),
-                        b: Self.quantize(newValue.leading),
-                        c: Self.quantize(newValue.bottom),
-                        d: Self.quantize(newValue.trailing)
-                    )
-                    emitThrottled(payload: payload, activeNode: activeNode, activeSession: activeSession, frozen: frozen)
-                }
-            }
+        content.onGeometryChange(for: QuantizedPayload?.self) { [property] proxy in
+            nodeID.map { QuantizedPayload(property, of: proxy, nodeID: $0) }
+        } action: { payload in
+            if let payload, let activeSession { emitThrottled(payload: payload, session: activeSession) }
         }
         .onDisappear {
             pendingTrailingTask?.cancel()
@@ -142,20 +87,7 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
         }
     }
 
-    private static func quantize(_ value: CGFloat) -> Double {
-        let doubleValue = Double(value)
-        guard doubleValue.isFinite else { return 0 }
-        // Quantize to 0.5pt to coalesce sub-pixel layout jitter while remaining accurate.
-        return (doubleValue * 2.0).rounded() / 2.0
-    }
-
-    private func emitThrottled(
-        payload: QuantizedPayload,
-        activeNode: FyreNode?,
-        activeSession: FyreTabSession?,
-        frozen: Bool
-    ) {
-        guard !frozen, let activeNode, let activeSession else { return }
+    private func emitThrottled(payload: QuantizedPayload, session: FyreTabSession) {
         if payload == lastDispatchedPayload, pendingTrailingTask == nil {
             return
         }
@@ -177,7 +109,7 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
                     guard payload != lastDispatchedPayload else { return }
                     lastDispatchTime = ContinuousClock.now
                     lastDispatchedPayload = payload
-                    dispatch(payload: payload, nodeID: activeNode.id, session: activeSession)
+                    dispatch(payload: payload, session: session)
                 }
                 return
             }
@@ -187,10 +119,10 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
         pendingTrailingTask = nil
         lastDispatchTime = now
         lastDispatchedPayload = payload
-        dispatch(payload: payload, nodeID: activeNode.id, session: activeSession)
+        dispatch(payload: payload, session: session)
     }
 
-    private func dispatch(payload: QuantizedPayload, nodeID: FyreNodeID, session: FyreTabSession) {
+    private func dispatch(payload: QuantizedPayload, session: FyreTabSession) {
         let detail: [String: Any] = switch property {
         case .size:
             ["width": payload.a, "height": payload.b]
@@ -201,6 +133,43 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
         case .safeAreaInsets:
             ["top": payload.a, "leading": payload.b, "bottom": payload.c, "trailing": payload.d]
         }
-        session.dispatchCustomEvent(nodeID, name: eventName, detail: detail)
+        session.dispatchCustomEvent(payload.nodeID, name: eventName, detail: detail)
+    }
+}
+
+private struct QuantizedPayload: Equatable, Sendable {
+    /// Another node belongs to a page that knows nothing yet.
+    let nodeID: FyreNodeID
+    let a: Double
+    let b: Double
+    var c = 0.0
+    var d = 0.0
+
+    init(_ property: GeometryProperty, of proxy: GeometryProxy, nodeID: FyreNodeID) {
+        self.nodeID = nodeID
+        // Quantize to 0.5pt to coalesce sub-pixel layout jitter while remaining accurate.
+        func quantize(_ value: CGFloat) -> Double {
+            value.isFinite ? (Double(value) * 2.0).rounded() / 2.0 : 0
+        }
+        // Reading it makes SwiftUI follow every scroll.
+        var frame: CGRect { proxy.frame(in: .global) }
+        switch property {
+        case .size:
+            a = quantize(proxy.size.width)
+            b = quantize(proxy.size.height)
+        case .frame:
+            a = quantize(frame.origin.x)
+            b = quantize(frame.origin.y)
+            c = quantize(frame.width)
+            d = quantize(frame.height)
+        case .origin:
+            a = quantize(frame.origin.x)
+            b = quantize(frame.origin.y)
+        case .safeAreaInsets:
+            a = quantize(proxy.safeAreaInsets.top)
+            b = quantize(proxy.safeAreaInsets.leading)
+            c = quantize(proxy.safeAreaInsets.bottom)
+            d = quantize(proxy.safeAreaInsets.trailing)
+        }
     }
 }

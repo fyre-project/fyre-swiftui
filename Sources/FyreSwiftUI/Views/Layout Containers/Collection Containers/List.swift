@@ -187,7 +187,7 @@ struct List: View {
         if let id = child.explicitID, !id.isEmpty {
             return id
         }
-        return String(child.id)
+        return String(child.viewID)
     }
 
     @MainActor

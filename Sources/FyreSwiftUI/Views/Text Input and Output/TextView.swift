@@ -149,7 +149,7 @@ struct TextView: View {
 
     /// What a tap on a link in the text does. Markdown can hold any address, also a relative one.
     static func linkAction(for node: FyreNode, session: FyreTabSession?, openURL: OpenURLAction) -> OpenURLAction {
-        let page = FyreControlHelpers.activeURL(for: session)
+        let page = FyreControlHelpers.pageURL(of: node, in: session)
         return OpenURLAction { url in
             if let url = FyreNode.sanitizedURL(from: url.absoluteString, relativeTo: page, context: .link) {
                 openURL(url)
@@ -385,7 +385,7 @@ struct TextView: View {
             var parts: [SwiftUI.Text] = []
             parts.reserveCapacity(pieces.count)
             var plainText = ""
-            let baseURL = FyreControlHelpers.activeURL(for: session)
+            let baseURL = FyreControlHelpers.pageURL(of: node, in: session)
 
             for (index, piece) in pieces.enumerated() {
                 let isFirst = (index == 0)

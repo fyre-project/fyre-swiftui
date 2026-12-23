@@ -745,8 +745,12 @@ private struct FyreRootDocumentView: View {
 
     @ViewBuilder
     private var documentBody: some View {
-        if session.hasRenderedBody, let root = session.store.root {
+        // Sheets and covers are above this page.
+        let page = session.page(for: session.navigation.topPageEntry)
+        if session.hasRenderedBody, let root = page.root ?? session.store.root {
             NodeView(node: root)
+                .id(root.viewID)
+                .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.navigationStacks.isEmpty))
         } else if let template = resolveColdStartLifecycleTemplate() {
             FyreLifecycleTemplateView(
                 template: template,

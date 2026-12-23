@@ -97,20 +97,16 @@ private struct ContextMenuModifierBody<Content: View>: View {
     }
 
     var body: some View {
-        if effectiveFrozen {
-            content
-        } else {
-            switch modifier {
-            case .menuItems(let menuItems):
-                content.contextMenu {
-                    propagated(menuItems)
-                }
-            case .menuItemsWithPreview(let menuItems, let preview):
-                content.contextMenu(
-                    menuItems: { propagated(menuItems) },
-                    preview: { propagated(preview) }
-                )
+        switch modifier {
+        case .menuItems(let menuItems):
+            content.contextMenu {
+                propagated(menuItems)
             }
+        case .menuItemsWithPreview(let menuItems, let preview):
+            content.contextMenu(
+                menuItems: { propagated(menuItems) },
+                preview: { propagated(preview) }
+            )
         }
     }
 }

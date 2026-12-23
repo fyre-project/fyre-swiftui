@@ -415,7 +415,7 @@ struct VSSConformanceTests {
 
     // MARK: - 2. NodeStore Pre-Split & Interned Style Application
 
-    @Test("FyreNodeStore applies resetDocument resolvedStyleStatements, setResolvedStyles, setInternedStyles, and preserves them across frozenSnapshot()/toFyreNode()")
+    @Test("FyreNodeStore applies resetDocument resolvedStyleStatements, setResolvedStyles, setInternedStyles, and copies them")
     @MainActor
     func nodeStorePreSplitAndInternedStyleApplication() throws {
         let store = FyreNodeStore()
@@ -456,13 +456,9 @@ struct VSSConformanceTests {
         #expect(textNode.hasEffectiveStyle == true)
         #expect(textNode.effectiveStyleDescription == "italic()")
 
-        // Frozen snapshot + toFyreNode() round-trip preserves resolvedStyleStatements cleanly.
-        let snapshot1 = vstack.frozenSnapshot()
-        #expect(snapshot1.resolvedStyleStatements == ["padding(16)", "background(.blue)"])
-        #expect(snapshot1.children.first?.resolvedStyleStatements == nil)
-        let reconstructed = snapshot1.toFyreNode()
-        #expect(reconstructed.resolvedStyleStatements == ["padding(16)", "background(.blue)"])
-        #expect(reconstructed.children.first?.resolvedStyleStatements == nil)
+        let copy = vstack.copy()
+        #expect(copy.resolvedStyleStatements == ["padding(16)", "background(.blue)"])
+        #expect(copy.children.first?.resolvedStyleStatements == nil)
 
         // Observable invalidation on .setResolvedStyles
         let observedChange = VSSObservationFlag()
@@ -484,8 +480,7 @@ struct VSSConformanceTests {
         #expect(observedChange.value == true)
         #expect(vstack.resolvedStyleStatements == ["padding(8)"])
 
-        let snapshot2 = vstack.frozenSnapshot()
-        #expect(snapshot1 != snapshot2)
+        #expect(copy.resolvedStyleStatements == ["padding(16)", "background(.blue)"])
 
         // .setInternedStyles takes its statements from RenderCommit.styleTable. An index outside of it changes nothing.
         func internedCommit(_ indices: [Int]) -> RenderCommit {

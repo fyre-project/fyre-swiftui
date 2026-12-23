@@ -15,8 +15,8 @@ extension EnvironmentValues {
 /// Engine-coordinated SwiftUI `NavigationStack` driven by `session.navigation` (`NavigationCoordinator`).
 ///
 /// - Pushes and pops reflect `session.navigation.path`.
-/// - User swipe-back / Back taps invoke `session.navigation.handleUserPop(newPathCount:)` -> `session.goBack()`.
-/// - Frozen `FyreNodeSnapshot`s render outgoing pages smoothly during interactive swipe-back animations.
+/// - User swipe-back / Back taps shorten `session.navigation.path`, which calls `session.goBack()`.
+/// - A page that another one covers keeps its views, but nobody can use it until the user comes back.
 /// - Presents modal sheets and full-screen covers bound to `activeSheet` / `activeFullScreenCover`.
 /// - Declarative `<NavigationLink>` children work seamlessly inside root and pushed views.
 struct NavigationStack: View {
@@ -75,9 +75,11 @@ private struct AttachedNavigationStackView: View {
 
     var body: some View {
         SwiftUI.NavigationStack(path: $navigation.path) {
-            NavigationRootContentView(
+            NavigationPageView(
+                session: session,
+                entry: navigation.rootEntry,
                 preferredStackID: preferredStackID,
-                fallbackNode: fallbackNode
+                enclosingNode: fallbackNode
             )
             .fyreSessionEnvironment(session, namespace: fyreNamespace)
             .environment(\.fyreInsideCoordinatedNavigationStack, true)
@@ -94,45 +96,70 @@ private struct AttachedNavigationStackView: View {
     }
 }
 
-/// Renders the live document inside a `NavigationStack` root or destination.
+/// The page of one history entry inside a `NavigationStack`.
 ///
-/// - If `session.store.root` contains a matching `<NavigationStack>`, renders its children
-///   (applying `liveStack.style` only when `liveStack.id != fallbackNode.id` so style modifiers
-///   are never duplicated on top of the enclosing `NodeView` wrapper).
-/// - If `session.store.root` exists without a matching `<NavigationStack>`, renders `NodeView(node: root)`
-///   instead of falling back to a stale `fallbackNode`.
-private struct LiveNavigationDocumentView: View {
+/// Its structure does not depend on whether another page covers it. Otherwise SwiftUI would build its views again.
+private struct NavigationPageView: View {
     let session: FyreTabSession
+    let entry: NavigationCoordinator.StackEntry?
     let preferredStackID: String?
-    let fallbackNode: FyreNode
-
-    @Environment(\.fyreContext) private var fyreContext
+    /// The `<NavigationStack>` that this page is shown in. Its style is already on the stack itself.
+    let enclosingNode: FyreNode
 
     var body: some View {
-        if let root = session.store.root {
-            if let liveStack = session.store.navigationStackNode(id: preferredStackID) {
-                let fallbackIsLive = session.store.node(for: fallbackNode.id) === fallbackNode
-                if fallbackIsLive && liveStack !== fallbackNode {
-                    StyledNavigationStackContent(
-                        node: liveStack,
-                        session: session,
-                        fyreContext: fyreContext
-                    )
+        let page = session.page(for: entry)
+        SwiftUI.Group {
+            if let root = page.root {
+                if let stack = page.navigationStacks.navigationStack(id: preferredStackID) {
+                    NavigationStackChildren(node: stack, isEnclosing: stack === enclosingNode)
                 } else {
-                    liveStack.childrenViews()
+                    NodeView(node: root).id(root.viewID)
                 }
             } else {
-                NodeView(node: root)
+                SwiftUI.Color.clear
             }
-        } else {
-            fallbackNode.childrenViews()
         }
+        .modifier(FrozenPage(isFrozen: page.isFrozen))
+    }
+}
+
+/// The children of a `<NavigationStack>`, with its style if the stack around them belongs to another page.
+private struct NavigationStackChildren: View {
+    let node: FyreNode
+    let isEnclosing: Bool
+
+    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
+
+    var body: some View {
+        let modifiers = isEnclosing ? .empty : modifierParser?.parse(for: node).allAsViewModifiers ?? .empty
+        node.childrenViews()
+            .modifier(modifiers.keeping(node.stateToKeep))
+            .disabled(!isEnclosing && node.isDisabled)
+            .environment(node)
+    }
+}
+
+/// Nothing on a page answers the user while another page covers it, or while the engine is on another one.
+struct FrozenPage: ViewModifier {
+    let isFrozen: Bool
+    /// Whether the page is around a `NavigationStack`, whose back button still works.
+    var isAroundStack = false
+
+    @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.fyreIsFrozenSnapshot, isFrozen)
+            .environment(\.fyreContext, fyreContext.withFrozenSnapshot(isFrozen))
+            .environment(\.openURL, isFrozen ? OpenURLAction { _ in .discarded } : openURL)
+            .allowsHitTesting(!isFrozen || isAroundStack)
     }
 }
 
 /// Renders an unwrapped `<NavigationStack>`'s children with its `style="..."` modifiers
 /// and `.disabled(node.isDisabled)` applied cleanly without distributing styles across siblings
-/// (used inside modals, frozen snapshots, and secondary live stacks where no outer `NodeView` wraps `node`).
+/// (used inside modals, where no outer `NodeView` wraps `node`).
 private struct StyledNavigationStackContent: View {
     let node: FyreNode
     let session: FyreTabSession?
@@ -161,7 +188,7 @@ private struct StyledNavigationStackContent: View {
     private var singleContainerContent: some View {
         let renderable = node.renderableNonTemplateChildren()
         if renderable.count == 1 {
-            NodeView(node: renderable[0])
+            NodeView(node: renderable[0]).id(renderable[0].viewID)
         } else if renderable.isEmpty {
             SwiftUI.EmptyView()
         } else {
@@ -187,53 +214,10 @@ private struct StyledNavigationStackContent: View {
         }
 
         singleContainerContent
-            .modifier(resolvedModifierCollection.keeping(frozen ? [] : node.stateToKeep))
+            .modifier(resolvedModifierCollection.keeping(node.stateToKeep))
             .disabled(node.isDisabled)
             .environment(node)
             .environment(\.fyreContext, boundContext)
-    }
-}
-
-private struct NavigationRootContentView: View {
-    let preferredStackID: String?
-    let fallbackNode: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    var body: some View {
-        if let activeSession {
-            let isRootActive = activeSession.navigation.path.isEmpty
-                && activeSession.navigation.activeSheet == nil
-                && activeSession.navigation.activeFullScreenCover == nil
-            let rootKey = activeSession.navigation.rootEntry?.id
-            let isRootCommitted = activeSession.navigation.activeCommittedEntryKey == nil
-                || rootKey == nil
-                || activeSession.navigation.activeCommittedEntryKey == rootKey
-            let frozenSnapshot: FyreNodeSnapshot? = (!isRootActive || !isRootCommitted)
-                ? rootKey.flatMap { activeSession.navigation.snapshot(for: $0) }
-                : nil
-            let showLive = isRootActive && (isRootCommitted || frozenSnapshot == nil)
-
-            if showLive {
-                LiveNavigationDocumentView(
-                    session: activeSession,
-                    preferredStackID: preferredStackID,
-                    fallbackNode: fallbackNode
-                )
-            } else if let frozenSnapshot {
-                FrozenNavigationSnapshotView(snapshot: frozenSnapshot, preferredStackID: preferredStackID)
-            } else {
-                // Never render live session.store.root for an inactive background screen.
-                SwiftUI.Color.clear
-            }
-        } else {
-            fallbackNode.childrenViews()
-        }
     }
 }
 
@@ -258,16 +242,13 @@ private struct NavigationDestinationContentView: View {
         if let activeSession {
             // Read observable navigation & mount-state properties synchronously so SwiftUI tracks updates.
             let _ = activeSession.navigation.path
-            let activeSheet = activeSession.navigation.activeSheet
-            let activeCover = activeSession.navigation.activeFullScreenCover
+            let _ = activeSession.navigation.activeSheet
+            let _ = activeSession.navigation.activeFullScreenCover
             let isMounted = activeSession.isDestinationMounted(entry.id)
             let isTopDestination = activeSession.navigation.path.last?.id == entry.id
             // Gate modal ownership strictly on `isDestinationMounted(entry.id)` so ownership
             // with `FyreSessionModalHost` (`!session.hasMountedDestination`) is mutually exclusive.
             let ownsModals = isMounted && isTopDestination
-            let isEntryActive = isTopDestination
-                && activeSheet == nil
-                && activeCover == nil
 
             let sheetBinding = Binding<NavigationCoordinator.StackEntry?>(
                 get: { ownsModals ? activeSession.navigation.activeSheet : nil },
@@ -315,27 +296,12 @@ private struct NavigationDestinationContentView: View {
                 }
             )
 
-            let isEntryCommitted = activeSession.navigation.activeCommittedEntryKey == nil
-                || activeSession.navigation.activeCommittedEntryKey == entry.id
-            let frozenSnapshot: FyreNodeSnapshot? = (!isEntryActive || !isEntryCommitted)
-                ? activeSession.navigation.snapshot(for: entry.id)
-                : nil
-            let showLive = isEntryActive && (isEntryCommitted || frozenSnapshot == nil)
-
-            let destinationContent = SwiftUI.Group {
-                if showLive {
-                    LiveNavigationDocumentView(
-                        session: activeSession,
-                        preferredStackID: preferredStackID,
-                        fallbackNode: fallbackNode
-                    )
-                } else if let frozenSnapshot {
-                    FrozenNavigationSnapshotView(snapshot: frozenSnapshot, preferredStackID: preferredStackID)
-                } else {
-                    // Never render live session.store.root for an inactive stack entry.
-                    SwiftUI.Color.clear
-                }
-            }
+            let destinationContent = NavigationPageView(
+                session: activeSession,
+                entry: entry,
+                preferredStackID: preferredStackID,
+                enclosingNode: fallbackNode
+            )
 
             #if os(macOS)
             destinationContent
@@ -411,7 +377,7 @@ private struct NavigationDestinationContentView: View {
     }
 }
 
-/// Renders the active modal sheet or full-screen cover document from `session.store.root`.
+/// Renders the page of a modal sheet or full-screen cover.
 ///
 /// When the modal document contains a `<NavigationStack>`, wraps its children in an isolated
 /// unbound `SwiftUI.NavigationStack` so modal `navigationTitle` and toolbar items render properly
@@ -437,33 +403,26 @@ struct FyreNavigationModalContentView: View {
     var body: some View {
         SwiftUI.Group {
             if let activeSession {
-                let isStillPresented =
-                    activeSession.navigation.activeSheet?.id == entry.id
-                    || activeSession.navigation.activeFullScreenCover?.id == entry.id
-                let isModalCommitted = activeSession.navigation.activeCommittedEntryKey == nil
-                    || activeSession.navigation.activeCommittedEntryKey == entry.id
-                if isTop && isStillPresented && isModalCommitted, let root = activeSession.store.root {
-                    if let stackNode = activeSession.store.navigationStackNode(id: nil) {
+                let page = activeSession.page(for: entry)
+                SwiftUI.Group {
+                    if let stackNode = page.navigationStacks.first {
                         SwiftUI.NavigationStack {
                             StyledNavigationStackContent(
                                 node: stackNode,
                                 session: activeSession,
-                                fyreContext: fyreContext
+                                fyreContext: fyreContext.withFrozenSnapshot(page.isFrozen)
                             )
                         }
                         .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                        .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
-                        .environment(\.fyreInsideCoordinatedNavigationStack, false)
+                    } else if let root = page.root {
+                        NodeView(node: root).id(root.viewID)
                     } else {
-                        NodeView(node: root)
-                            .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
-                            .environment(\.fyreInsideCoordinatedNavigationStack, false)
+                        SwiftUI.Color.clear
                     }
-                } else if let snapshot = activeSession.navigation.snapshot(for: entry.id) {
-                    FrozenNavigationSnapshotView(snapshot: snapshot, preferredStackID: nil)
-                } else {
-                    SwiftUI.Color.clear
                 }
+                .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
+                .environment(\.fyreInsideCoordinatedNavigationStack, false)
+                .modifier(FrozenPage(isFrozen: page.isFrozen))
             } else {
                 SwiftUI.Color.clear
             }
@@ -483,165 +442,5 @@ struct FyreNavigationModalContentView: View {
         .onDisappear {
             activeSession?.noteModalUnmounted(entryID: entry.id)
         }
-    }
-}
-
-/// Non-observable cache box that materializes a ``FyreNodeSnapshot`` once per unique
-/// `snapshot.captureID` (O(1) cache hit) and caches the resolved `<NavigationStack>` node,
-/// iteratively unlinking superseded detached subtrees before replacement.
-@MainActor
-final class FrozenSnapshotMaterializer {
-    private var cachedCaptureID: UInt64?
-    private var materializedRoot: FyreNode?
-    private var cachedPreferredStackID: String?
-    private var hasCachedStackNode: Bool = false
-    private var cachedStackNode: FyreNode?
-
-    func materialize(_ snapshot: FyreNodeSnapshot) -> FyreNode {
-        if let existing = materializedRoot,
-           cachedCaptureID == snapshot.captureID
-        {
-            return existing
-        }
-        materializedRoot?.unlinkSubtreeIteratively()
-        let built = snapshot.toFyreNode()
-        cachedCaptureID = snapshot.captureID
-        materializedRoot = built
-        cachedPreferredStackID = nil
-        hasCachedStackNode = false
-        cachedStackNode = nil
-        return built
-    }
-
-    func clear() {
-        materializedRoot?.unlinkSubtreeIteratively()
-        materializedRoot = nil
-        cachedCaptureID = nil
-        cachedPreferredStackID = nil
-        hasCachedStackNode = false
-        cachedStackNode = nil
-    }
-
-    func resolvedStackNode(
-        for snapshot: FyreNodeSnapshot,
-        preferredID: String?
-    ) -> (root: FyreNode, stackNode: FyreNode?) {
-        let root = materialize(snapshot)
-        let normalizedPreferred = preferredID?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if hasCachedStackNode && cachedPreferredStackID == normalizedPreferred {
-            return (root, cachedStackNode)
-        }
-        let resolved = NavigationStackLookup.find(in: root, preferredID: normalizedPreferred)
-        cachedPreferredStackID = normalizedPreferred
-        cachedStackNode = resolved
-        hasCachedStackNode = true
-        return (root, resolved)
-    }
-}
-
-/// Renders a frozen `FyreNodeSnapshot` while avoiding nested `NavigationStack` duplication
-/// and caching the materialized `FyreNode` across view-body re-evaluations.
-struct FrozenNavigationSnapshotView: View {
-    let snapshot: FyreNodeSnapshot
-    let preferredStackID: String?
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    @State private var materializer = FrozenSnapshotMaterializer()
-
-    init(snapshot: FyreNodeSnapshot, preferredStackID: String?) {
-        self.snapshot = snapshot
-        self.preferredStackID = preferredStackID
-    }
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    var body: some View {
-        let (frozenRoot, stackNode) = materializer.resolvedStackNode(
-            for: snapshot,
-            preferredID: preferredStackID
-        )
-        let frozenContext = fyreContext.withFrozenSnapshot(true)
-
-        SwiftUI.Group {
-            if let stackNode {
-                StyledNavigationStackContent(
-                    node: stackNode,
-                    session: activeSession,
-                    fyreContext: frozenContext
-                )
-            } else {
-                NodeView(node: frozenRoot)
-            }
-        }
-        .environment(\.fyreIsFrozenSnapshot, true)
-        .environment(\.fyreContext, frozenContext)
-        .environment(\.openURL, OpenURLAction { _ in .discarded })
-        .allowsHitTesting(false)
-        .onDisappear {
-            materializer.clear()
-        }
-    }
-}
-
-enum NavigationStackLookup {
-    @MainActor
-    static func find(in node: FyreNode, preferredID: String?) -> FyreNode? {
-        let normalizedPreferred = preferredID?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let preferred = normalizedPreferred, !preferred.isEmpty {
-            if let exactMatch = search(in: node, matchingID: preferred) {
-                return exactMatch
-            }
-            // When preferredID is specified, only fall back to an anonymous <NavigationStack>
-            // (never to one that explicitly declares a different id).
-            return searchAnonymous(in: node)
-        }
-        return search(in: node, matchingID: nil)
-    }
-
-    @MainActor
-    private static func search(in root: FyreNode, matchingID: String?) -> FyreNode? {
-        var stack: [FyreNode] = [root]
-        while let current = stack.popLast() {
-            if current.kind == .element, current.tagName == "NavigationStack" {
-                if matchingID == nil {
-                    return current
-                }
-                let trimmedID = current.explicitID?.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmedID == matchingID {
-                    return current
-                }
-            }
-            let children = current.children
-            if !children.isEmpty {
-                for child in children.reversed() {
-                    stack.append(child)
-                }
-            }
-        }
-        return nil
-    }
-
-    @MainActor
-    private static func searchAnonymous(in root: FyreNode) -> FyreNode? {
-        var stack: [FyreNode] = [root]
-        while let current = stack.popLast() {
-            if current.kind == .element, current.tagName == "NavigationStack" {
-                let trimmedID = current.explicitID?.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmedID == nil || trimmedID?.isEmpty == true {
-                    return current
-                }
-            }
-            let children = current.children
-            if !children.isEmpty {
-                for child in children.reversed() {
-                    stack.append(child)
-                }
-            }
-        }
-        return nil
     }
 }

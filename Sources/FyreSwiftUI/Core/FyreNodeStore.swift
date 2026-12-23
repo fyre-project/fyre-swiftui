@@ -3,9 +3,9 @@ import Observation
 import FyreBridge
 
 extension RenderCommit {
-    /// Whether this is a full copy of the page, which needs no commit before it.
-    var isFullCopy: Bool {
-        if case .resetDocument = ops.first { true } else { false }
+    /// The root of a full copy of the page. Such a commit needs no other one before it.
+    var rootOfCopy: FyreNodeID? {
+        if case .resetDocument(let document) = ops.first { document.root.id } else { nil }
     }
 }
 
@@ -76,21 +76,7 @@ public final class FyreNodeStore {
     ///   only to an anonymous `<NavigationStack>` (never one declaring a different `id`).
     /// - When `preferredID` is `nil` or empty, returns the first `<NavigationStack>` in document order.
     public func navigationStackNode(id preferredID: String? = nil) -> FyreNode? {
-        let stacks = navigationStackNodes
-        guard !stacks.isEmpty else { return nil }
-        let normalizedPreferred = preferredID?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let preferred = normalizedPreferred, !preferred.isEmpty {
-            if let exactMatch = stacks.first(where: {
-                $0.explicitID?.trimmingCharacters(in: .whitespacesAndNewlines) == preferred
-            }) {
-                return exactMatch
-            }
-            return stacks.first(where: {
-                let trimmed = $0.explicitID?.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed == nil || trimmed?.isEmpty == true
-            })
-        }
-        return stacks.first
+        navigationStackNodes.navigationStack(id: preferredID)
     }
 
     /// Computes the next expected non-zero commit sequence (wrapping `UInt64.max -> 1`).
@@ -123,7 +109,7 @@ public final class FyreNodeStore {
         guard Self.isNewer(commit.sequence, than: lastSequence) else {
             return .ignoredDuplicate
         }
-        guard commit.isFullCopy || commit.sequence == expectedSequence else {
+        guard commit.rootOfCopy != nil || commit.sequence == expectedSequence else {
             return .sequenceGap(expected: expectedSequence, received: commit.sequence)
         }
 
@@ -152,6 +138,18 @@ public final class FyreNodeStore {
 
         lastSequence = commit.sequence
         return .applied
+    }
+
+    /// Leaves the nodes to the page that another one covers now, and goes on with a copy of them.
+    func leaveNodes() -> FyreNode? {
+        guard let original = root else { return nil }
+        geometry?.removeNodes(Array(nodesByID.keys))
+        nodesByID.removeAll(keepingCapacity: true)
+        navigationStackNodes.removeAll(keepingCapacity: true)
+        let copy = original.copy()
+        registerSubtree(copy, serverSyncRevision: nil)
+        root = copy
+        return original
     }
 
     /// Clears all nodes, focus state, sequence tracking, and associated geometry.
@@ -221,21 +219,29 @@ public final class FyreNodeStore {
         switch op {
         case .resetDocument(let document):
             let previous = nodesByID
+            let isNewPage = document.root.id != root?.id
+            let previousStack = navigationStackNodes.first
             nodesByID.removeAll(keepingCapacity: true)
             if !navigationStackNodes.isEmpty {
                 navigationStackNodes.removeAll(keepingCapacity: true)
             }
 
-            let newRoot = makeTree(from: document.root, keeping: previous)
+            // Another page has nodes of its own. The user may come back to those that are there now.
+            let newRoot = makeTree(from: document.root, keeping: isNewPage ? [:] : previous)
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
             registerSubtree(newRoot, serverSyncRevision: resetSyncRev)
+            if isNewPage, let previousStack {
+                navigationStackNodes.first?.takeViewsOfAncestors(from: previousStack)
+            }
             if root !== newRoot {
                 root = newRoot
             }
 
             let removed = previous.values.filter { nodesByID[$0.id] !== $0 }
-            for node in removed {
-                _ = node.drainRawChildrenForEviction()
+            if !isNewPage {
+                for node in removed {
+                    _ = node.drainRawChildrenForEviction()
+                }
             }
             geometry?.removeNodes(removed.map(\.id))
             if let focusedNodeID, nodesByID[focusedNodeID] == nil {

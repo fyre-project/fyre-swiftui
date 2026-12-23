@@ -61,19 +61,24 @@ private struct OnScrollTargetVisibilityChangeModifierBody<Content: View>: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @State private var report = FyreReport<[String]>()
+
+    private var activeNode: FyreNode? { node ?? fyreContext.node }
+    private var frozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
 
     var body: some View {
-        let activeNode = node ?? fyreContext.node
-        let activeSession = session ?? fyreContext.session
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        content
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: threshold) { visibleIds in
+                report.note(visibleIds)
+                tell()
+            }
+            .onReturn(to: activeNode, isFrozen: frozen, perform: tell)
+    }
 
-        content.onScrollTargetVisibilityChange(idType: String.self, threshold: threshold) { visibleIds in
-            guard !frozen, let activeNode, let activeSession else { return }
-            activeSession.dispatchCustomEvent(
-                activeNode.id,
-                name: eventName,
-                detail: ["visibleIds": visibleIds]
-            )
+    private func tell() {
+        report.tell(activeNode, isFrozen: frozen) { visibleIds in
+            guard let activeNode, let activeSession = session ?? fyreContext.session else { return }
+            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detail: ["visibleIds": visibleIds])
         }
     }
 }

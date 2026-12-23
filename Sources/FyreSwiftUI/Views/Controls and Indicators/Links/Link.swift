@@ -19,7 +19,7 @@ struct Link: View {
 
     var body: some View {
         let session = session ?? fyreContext.session
-        if let url = node.linkURL(relativeTo: FyreControlHelpers.activeURL(for: session), session: session) {
+        if let url = node.linkURL(relativeTo: FyreControlHelpers.pageURL(of: node, in: session), session: session) {
             SwiftUI.Link(destination: url) {
                 node.childrenViews()
             }

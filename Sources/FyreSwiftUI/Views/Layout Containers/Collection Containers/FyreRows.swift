@@ -126,7 +126,7 @@ struct FyreRows: View {
         if holdsRows {
             row
         } else if container?.isForm == true, NodeView.isMeasured(child) {
-            row.background { Color.clear.id(FyreFormRowID(nodeID: child.id)) }
+            row.background { Color.clear.id(FyreFormRowID(viewID: child.viewID)) }
         } else {
             tagged(child, row)
         }

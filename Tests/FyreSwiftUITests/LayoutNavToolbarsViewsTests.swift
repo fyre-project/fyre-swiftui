@@ -618,41 +618,15 @@ struct LayoutNavToolbarsViewsTests {
         #expect(positional.map(\.id) == [801, 802])
     }
 
-    @Test("NavigationStackLookup does not fall back to a stack with a different explicit id and FrozenSnapshotMaterializer caches node")
-    func navigationStackLookupAndFrozenSnapshotCache() {
-        let otherStack = FyreNode(id: 901, kind: .element, tagName: "NavigationStack", attributes: ["id": "sidebar-nav"])
-        let rootWithOtherID = FyreNode(id: 900, kind: .element, tagName: "VStack", children: [otherStack])
+    @Test("A `<NavigationStack>` is found by its id, or else the first one without an id")
+    func navigationStackLookup() {
+        let sidebar = FyreNode(id: 901, kind: .element, tagName: "NavigationStack", attributes: ["id": "sidebar"])
+        let anonymous = FyreNode(id: 902, kind: .element, tagName: "NavigationStack")
 
-        // Must NOT match sidebar-nav when preferredID is detail-nav.
-        #expect(NavigationStackLookup.find(in: rootWithOtherID, preferredID: "detail-nav") == nil)
-        // Exact match succeeds.
-        #expect(NavigationStackLookup.find(in: rootWithOtherID, preferredID: "sidebar-nav")?.id == 901)
-
-        // Anonymous stack (no id) is an allowed fallback.
-        let anonStack = FyreNode(id: 902, kind: .element, tagName: "NavigationStack")
-        let rootWithAnon = FyreNode(id: 903, kind: .element, tagName: "VStack", children: [anonStack])
-        #expect(NavigationStackLookup.find(in: rootWithAnon, preferredID: "detail-nav")?.id == 902)
-
-        // FrozenSnapshotMaterializer returns the exact same cached FyreNode on repeated materializations.
-        let snapshot1 = FyreNodeSnapshot(
-            id: 1,
-            kind: .element,
-            tagName: "VStack",
-            children: [FyreNodeSnapshot(id: 2, kind: .text, textValue: "Page A")]
-        )
-        let snapshot2 = FyreNodeSnapshot(
-            id: 1,
-            kind: .element,
-            tagName: "VStack",
-            children: [FyreNodeSnapshot(id: 2, kind: .text, textValue: "Page B")]
-        )
-        let materializer = FrozenSnapshotMaterializer()
-        let first = materializer.materialize(snapshot1)
-        let second = materializer.materialize(snapshot1)
-        #expect(first === second)
-
-        let third = materializer.materialize(snapshot2)
-        #expect(third !== first)
+        #expect([sidebar].navigationStack(id: "detail") == nil)
+        #expect([sidebar].navigationStack(id: nil) === sidebar)
+        #expect([sidebar, anonymous].navigationStack(id: " sidebar ") === sidebar)
+        #expect([sidebar, anonymous].navigationStack(id: "detail") === anonymous)
     }
 
     // MARK: - 7. Normalized Container Parse Strategies

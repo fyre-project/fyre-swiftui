@@ -89,7 +89,8 @@ struct TabView: View {
         tabContent
             .onChange(of: node.id) { _, _ in
                 hasLocalOverride = false
-                localSelection = Self.authoritativeSelection(for: node)
+                // The tab of the user stays if the page does not say which one it wants.
+                if let selection = authoritativeSelection { localSelection = selection }
             }
             .onChange(of: authoritativeSelection) { _, newValue in
                 hasLocalOverride = false
@@ -371,7 +372,7 @@ struct TabView: View {
         if let explicitID = tabNode.explicitID, !explicitID.isEmpty {
             return explicitID
         }
-        return String(tabNode.id)
+        return String(tabNode.viewID)
     }
 
     @MainActor

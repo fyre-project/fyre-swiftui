@@ -112,24 +112,20 @@ private struct DraggableModifierBody<Content: View>: View {
     }
 
     var body: some View {
-        if effectiveFrozen {
-            content
-        } else {
-            switch modifier {
-            case .draggable(let payload, let preview):
-                if let preview {
-                    content.draggable(payload) {
-                        propagated(preview)
-                    }
-                } else {
-                    content.draggable(payload)
+        switch modifier {
+        case .draggable(let payload, let preview):
+            if let preview {
+                content.draggable(payload) {
+                    propagated(preview)
                 }
-            case .containerItem(let id, let namespace):
-                if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
-                    content.draggable(containerItemID: id, containerNamespace: namespace.flatMap { namespaces[$0] })
-                } else {
-                    content
-                }
+            } else {
+                content.draggable(payload)
+            }
+        case .containerItem(let id, let namespace):
+            if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
+                content.draggable(containerItemID: id, containerNamespace: namespace.flatMap { namespaces[$0] })
+            } else {
+                content
             }
         }
     }

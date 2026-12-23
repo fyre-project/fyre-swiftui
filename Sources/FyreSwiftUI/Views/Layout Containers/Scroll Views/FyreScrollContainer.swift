@@ -10,7 +10,18 @@ struct FyreScrollContainer: ViewModifier {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreFormScrolls) private var formScrolls
 
+    private struct Position: Equatable {
+        let metrics: FyreScrollMetrics
+        let topInset: Double
+    }
+
+    /// Does not update the view, because it changes at every step of a scroll.
+    private final class LastPosition {
+        var value: Position?
+    }
+
     @State private var position = ScrollPosition()
+    @State private var lastPosition = LastPosition()
     @State private var lastCommandID: UInt64 = 0
     /// Repeats the last scroll. The next command stops it.
     @State private var repetition: Task<Void, Never>?
@@ -20,7 +31,7 @@ struct FyreScrollContainer: ViewModifier {
     @State private var tableScroll = FyreTableScroll()
     #endif
 
-    /// The session, unless this is a picture of an earlier page.
+    /// The session, unless the page is frozen.
     private var liveSession: FyreTabSession? {
         isFrozenSnapshot || fyreContext.isFrozenSnapshot ? nil : session ?? fyreContext.session
     }
@@ -29,12 +40,12 @@ struct FyreScrollContainer: ViewModifier {
         ScrollViewReader { proxy in
             content
                 .scrollPosition($position)
-                .onScrollGeometryChange(for: FyreScrollMetrics.self, of: FyreScrollMetrics.init) { _, metrics in
-                    report(metrics)
+                .onScrollGeometryChange(for: Position.self) {
+                    Position(metrics: FyreScrollMetrics($0), topInset: $0.contentInsets.top)
+                } action: { _, position in
+                    report(position)
                 }
-                .onScrollGeometryChange(for: Double.self) { $0.contentInsets.top } action: { _, inset in
-                    node.topInset = inset
-                }
+                .onReturn(to: node, isFrozen: liveSession == nil) { lastPosition.value.map(report) }
                 .onScrollPhaseChange { oldPhase, newPhase in
                     guard newPhase != .animating else { return }
                     if oldPhase == .animating, newPhase == .idle { correction?() }
@@ -45,20 +56,21 @@ struct FyreScrollContainer: ViewModifier {
                 #if os(macOS)
                 .environment(\.fyreTableScroll, tableScroll)
                 .onChange(of: tableScroll.metrics) { _, metrics in
-                    node.topInset = tableScroll.topInset
-                    metrics.map(report)
+                    metrics.map { report(Position(metrics: $0, topInset: tableScroll.topInset)) }
                 }
                 #endif
         }
     }
 
-    private func report(_ metrics: FyreScrollMetrics) {
+    private func report(_ position: Position) {
+        lastPosition.value = position
+        node.topInset = position.topInset
         guard let liveSession, liveSession.store.node(for: node.id) === node else { return }
         // For a form that does not scroll, SwiftUI reports the position of a scroll view inside it.
         if node.tagName == "Form", !formScrolls, node.children.contains(where: { !$0.outermostScrollContainers.isEmpty }) {
             return
         }
-        liveSession.geometry.updateScroll(node.id, metrics: metrics)
+        liveSession.geometry.updateScroll(node.id, metrics: position.metrics)
         liveSession.notifyLayoutUpdated()
     }
 
@@ -137,7 +149,7 @@ struct FyreScrollContainer: ViewModifier {
 
 /// Finds a row of a `<Form>`. On a Mac, SwiftUI does not find it by its other ids.
 struct FyreFormRowID: Hashable {
-    let nodeID: FyreNodeID
+    let viewID: FyreNodeID
 }
 
 @MainActor
@@ -154,7 +166,7 @@ private extension ScrollViewProxy {
         if let id = node.explicitID, !id.isEmpty {
             scrollTo(id, anchor: anchor)
         }
-        scrollTo(FyreFormRowID(nodeID: node.id), anchor: anchor)
+        scrollTo(FyreFormRowID(viewID: node.viewID), anchor: anchor)
     }
 }
 
