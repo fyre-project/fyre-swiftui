@@ -154,7 +154,24 @@ private struct SearchSelectionField: ViewModifier {
             .onChange(of: pageValue, initial: true) {
                 Task { showPageSelection() }
             }
-            .onChange(of: selection) { report() }
+            .onChange(of: selection) { report(writtenPositions) }
+            #if os(macOS)
+            .background {
+                SidebarSearchReader { report(KeyboardFocus.selection(in: text()).map { [$0.lowerBound, $0.upperBound] }) }
+            }
+            #endif
+    }
+
+    /// What SwiftUI says is selected.
+    private var writtenPositions: [Int]? {
+        let range: Range<String.Index>? = switch selection?.indices {
+        case .selection(let selected): selected
+        case .multiSelection(let selected): selected.ranges.first
+        case nil: nil
+        @unknown default: nil
+        }
+        let text = text()
+        return range.map { [$0.lowerBound, $0.upperBound].map { min($0, text.endIndex).utf16Offset(in: text) } }
     }
 
     private func showPageSelection() {
@@ -179,20 +196,13 @@ private struct SearchSelectionField: ViewModifier {
         #endif
     }
 
-    private func report() {
+    private func report(_ positions: [Int]?) {
         // Outside the field, nothing that changes the selection comes from the user. A new selection of the page
         // may still be on its way: what a new text of the same update does to the old one does not count.
-        guard !isFrozen, KeyboardFocus.isInSearchField, pageValue == shownValue, let selection else { return }
-        let range: Range<String.Index>?
-        switch selection.indices {
-        case .selection(let selected): range = selected
-        case .multiSelection(let selected): range = selected.ranges.first
-        @unknown default: range = nil
+        guard !isFrozen, KeyboardFocus.isInSearchField, pageValue == shownValue, let positions, positions != known else {
+            return
         }
-        guard let range else { return }
         let text = text()
-        let positions = [range.lowerBound, range.upperBound].map { min($0, text.endIndex).utf16Offset(in: text) }
-        guard positions != known else { return }
         // A new text of the page moves the cursor to its end. That is not the doing of the user.
         let isAtEnd = positions == [text.utf16.count, text.utf16.count]
         let isFromUser = !isAtEnd || text == knownText || hasTyped(text)
@@ -209,6 +219,42 @@ private struct SearchSelectionField: ViewModifier {
             ),
             isFromUser: isFromUser
         )
+    }
+}
+#endif
+
+#if os(macOS)
+/// Hears when the user selects something in the search field above the content of a sidebar. For that field, SwiftUI
+/// never writes the binding of `searchSelection`.
+private struct SidebarSearchReader: NSViewRepresentable {
+    let onSelect: @MainActor () -> Void
+
+    final class ReaderView: NSView {
+        var onSelect: (@MainActor () -> Void)?
+
+        @objc func selectionChanged(_ notification: Notification) {
+            // Other fields can show the same text, in the toolbar or in another window.
+            let column = sequence(first: self as NSView, next: \.superview).first { $0.superview is NSSplitView }
+            guard let column, let editor = notification.object as? NSTextView,
+                  let field = editor.delegate as? NSSearchField, field.isDescendant(of: column) else { return }
+            // AppKit says it before SwiftUI knows the text that the selection belongs to.
+            Task { onSelect?() }
+        }
+    }
+
+    func makeNSView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        NotificationCenter.default.addObserver(
+            view,
+            selector: #selector(ReaderView.selectionChanged),
+            name: NSTextView.didChangeSelectionNotification,
+            object: nil
+        )
+        return view
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) {
+        view.onSelect = onSelect
     }
 }
 #endif
