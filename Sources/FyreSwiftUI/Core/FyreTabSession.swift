@@ -277,6 +277,9 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var isLifecycleScreen: Bool = false
 
+    /// Which addresses an image can have. An offline, loading or error screen loads nothing from the network.
+    var imageContext: FyreNode.FyreURLContext { isLifecycleScreen ? .embeddedImage : .image }
+
     /// The tab that shows this offline, loading or error screen, if there is one yet.
     @ObservationIgnored
     private(set) weak var tabShowingScreen: FyreTabSession?
@@ -577,7 +580,7 @@ public final class FyreTabSession: Identifiable {
             }
             processFontFaceDeclarations(from: commit)
 
-            for case .resetDocument(let document) in commit.ops {
+            for case .resetDocument(let document) in commit.ops where engine.isOwnSite(document.url.absoluteString) {
                 engine.lifecycleTemplates.keepTemplates(of: document)
             }
 
