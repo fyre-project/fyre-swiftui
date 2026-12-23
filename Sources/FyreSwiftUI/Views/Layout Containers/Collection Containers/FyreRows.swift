@@ -55,27 +55,35 @@ struct FyreRows: View {
         self.isEditable = isEditable
     }
 
+    private var registry: FyreElementRegistry? {
+        (session ?? fyreContext.session)?.engine.registry ?? fyreContext.engine?.registry
+    }
+
     private func isOneView(_ child: FyreNode) -> Bool {
         guard child.kind == .element else { return NodeView.isMeasured(child) }
-        let registry = (session ?? fyreContext.session)?.engine.registry ?? fyreContext.engine?.registry
         return NodeView.isMeasured(child) && registry?.isOneView(child.tagName) == true
+    }
+
+    /// Whether the Swift code of an element of the app can have a style for the list.
+    private func hasStyleInSwift(_ child: FyreNode, in container: FyreRowContainer) -> Bool {
+        container.isList && child.kind == .element && registry?.hasRowStyle(child.tagName) == true
     }
 
     var body: some View {
         if reorderable != nil, let container, !container.isForm, items.allSatisfy({ isOneView($0.node) }) {
-            editable(ForEach(items) { reorderableRow($0.node, in: container) })
+            editable(ForEach(items) { typedRow($0.node, in: container) })
         } else if isSplit {
             ForEach(runs) { run in
                 let children = Array(items[run.range])
                 if case .rows = run.id, let container {
-                    editable(ForEach(children) { row($0, in: container) }, firstIndex: run.range.lowerBound)
+                    editable(ForEach(children) { typedRow($0.node, in: container) }, firstIndex: run.range.lowerBound)
                 } else {
                     editable(ForEach(children) { openRows($0) }, firstIndex: run.range.lowerBound)
                 }
             }
         } else {
             editable(ForEach(items) { child in
-                if let container, !container.isForm, isOneView(child.node) {
+                if let container, !container.isForm, isOneView(child.node), !hasStyleInSwift(child.node, in: container) {
                     row(child, in: container)
                 } else {
                     openRows(child)
@@ -87,7 +95,8 @@ struct FyreRows: View {
     /// A child that is one row.
     @ViewBuilder
     private func row(_ child: FyreNode.DisambiguatedChildNode, in container: FyreRowContainer) -> some View {
-        let row = tagged(child.node, styledRow(child.node, in: container))
+        let style = FyreRowStyle(row: child.node, groups: container.groups)
+        let row = tagged(child.node, FyreRow(node: child.node, axis: container.axis).modifier(style))
         // `NodeView` sets the id too, but there a `ScrollViewReader` only finds it once the row has been built.
         if case .element(_, let explicitID, _) = child.id {
             row.id(explicitID)
@@ -96,16 +105,17 @@ struct FyreRows: View {
         }
     }
 
-    /// A child that is one row, for a container that has nothing else in it and lets people drag its rows.
+    /// A child that is one row, for a `ForEach` that has nothing else in it.
     ///
-    /// On macOS 27.0, a drag only offers the row as an item if its type is that of a single view, and if it has no other
-    /// id than in the `ForEach`. So here is no `if`, and every row has a tag, also where nothing asks for it.
-    private func reorderableRow(_ child: FyreNode, in container: FyreRowContainer) -> some View {
-        styledRow(child, in: container).tag(List.rowTag(for: child))
-    }
-
-    private func styledRow(_ child: FyreNode, in container: FyreRowContainer) -> some View {
-        FyreRow(node: child, axis: container.axis).modifier(FyreRowStyle(row: child, groups: container.groups))
+    /// Here is no `if` and no `id`. With one of them, SwiftUI goes through all rows of a long list at each change, and on
+    /// macOS 27.0 a drag does not offer a `reorderable` row as an item. So every row has a tag, also where nothing asks
+    /// for it.
+    private func typedRow(_ child: FyreNode, in container: FyreRowContainer) -> some View {
+        FyreTypedRow(
+            row: FyreRow(node: child, axis: container.axis),
+            style: FyreRowStyle(row: child, groups: container.groups),
+            hasStyleInSwift: hasStyleInSwift(child, in: container)
+        )
     }
 
     /// A child that can be any number of rows.
@@ -298,10 +308,47 @@ private struct FyreRow: View {
     var body: some View {
         // The stack is the one view. SwiftUI looks inside when the row is near the screen.
         let stack = axis == .horizontal ? AnyLayout(HStackLayout()) : AnyLayout(VStackLayout())
-        stack {
-            NodeView(node: node)
-                .environment(\.fyreRowContainer, nil)
-                .environment(\.fyreDynamicListActions, FyreDynamicListActions())
+        stack { content }
+    }
+
+    var content: some View {
+        NodeView(node: node)
+            .environment(\.fyreRowContainer, nil)
+            .environment(\.fyreDynamicListActions, FyreDynamicListActions())
+    }
+}
+
+/// A row that also passes on what the Swift code of an element of the app says to the list, such as `listRowBackground`.
+/// Its type says that it is one view.
+private struct FyreTypedRow: View {
+    let row: FyreRow
+    let style: FyreRowStyle
+    /// Then SwiftUI has to build the row to know its style.
+    let hasStyleInSwift: Bool
+
+    var body: some View {
+        // Unlike `Group(subviews:)`, this has a type that says how many views it shows.
+        _VariadicView.Tree(Root(row: row, style: style)) {
+            if hasStyleInSwift {
+                row.content.modifier(style)
+            }
+        }
+    }
+
+    private struct Root: _VariadicView.ViewRoot {
+        let row: FyreRow
+        let style: FyreRowStyle
+
+        func body(children: _VariadicView.Children) -> some View {
+            SwiftUI.VStack {
+                if children.isEmpty {
+                    row
+                } else {
+                    children
+                }
+            }
+            .modifier(style.passingOn(children.first))
+            .tag(children.first?.stringTag ?? List.rowTag(for: row.node))
         }
     }
 }

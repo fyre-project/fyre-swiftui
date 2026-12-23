@@ -9,15 +9,30 @@ struct FyreRowStyle: ViewModifier {
     let row: FyreNode
     /// The `<Group>` and `<Section>` elements around the row, from the outside to the inside.
     let groups: [FyreNode]
+    /// The view of the row, if its Swift code can have such a style too.
+    private var view: _VariadicView.Children.Element?
 
     @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
     @Environment(\.fyreContext) private var fyreContext
+
+    init(row: FyreNode, groups: [FyreNode]) {
+        self.row = row
+        self.groups = groups
+    }
+
+    /// The same with the style in the Swift code of `view`.
+    func passingOn(_ view: _VariadicView.Children.Element?) -> FyreRowStyle {
+        var style = self
+        style.view = view
+        return style
+    }
 
     func body(content: Content) -> some View {
         let values = values
         content
             .listRowBackground(values.background)
-            .listRowInsets(values.insets)
+            .listRowInsets(values.insets, edges: values.edgeInsets)
+            .listItemTint(values.itemTint)
             .deleteDisabled(values.isDeleteDisabled)
             .moveDisabled(values.isMoveDisabled)
             .selectionDisabled(values.isSelectionDisabled)
@@ -50,7 +65,22 @@ struct FyreRowStyle: ViewModifier {
                 }
             }
         }
+        if let view { values.take(view) }
         return values
+    }
+}
+
+extension View {
+    /// Since iOS 26, single edges can have insets of their own.
+    fileprivate func listRowInsets(_ insets: EdgeInsets?, edges: [Edge: CGFloat]) -> some View {
+        if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
+            return listRowInsets(insets)
+                .listRowInsets(.top, edges[.top])
+                .listRowInsets(.leading, edges[.leading])
+                .listRowInsets(.bottom, edges[.bottom])
+                .listRowInsets(.trailing, edges[.trailing])
+        }
+        return listRowInsets(insets)
     }
 }
 
@@ -59,6 +89,8 @@ struct FyreRowStyle: ViewModifier {
 private struct Values {
     var background: AnyView?
     var insets: EdgeInsets?
+    var edgeInsets: [Edge: CGFloat] = [:]
+    var itemTint: ListItemTint?
     var isDeleteDisabled = false
     var isMoveDisabled = false
     var isSelectionDisabled = false
@@ -84,6 +116,10 @@ private struct Values {
             }
         case .listRowInsets(let insets) as ListRowInsetsModifier:
             self.insets = insets
+        case .listItemTintColor(let color) as ListItemTintModifier:
+            itemTint = color.map { .fixed($0) }
+        case .listItemTintStyle(let tint) as ListItemTintModifier:
+            itemTint = tint
         case .deleteDisabled(let isDisabled) as DeleteDisabledModifier:
             isDeleteDisabled = isDisabled
         case .moveDisabled(let isDisabled) as MoveDisabledModifier:
@@ -111,5 +147,65 @@ private struct Values {
             if case .listRowPlatterColor(let color) = modifier as? ListRowPlatterColorModifier { platterColor = color }
             #endif
         }
+    }
+
+    /// Takes over what `view` says to the list around it.
+    mutating func take(_ view: _VariadicView.Children.Element) {
+        read("ListRowBackgroundTraitKey", of: view, into: &background)
+        read("ListRowInsetsTraitKey", of: view, into: &insets)
+        read("ListItemTintTraitKey", of: view, into: &itemTint)
+        read("IsDeleteDisabledTraitKey", of: view, into: &isDeleteDisabled)
+        read("IsMoveDisabledTraitKey", of: view, into: &isMoveDisabled)
+        read("ItemProviderTraitKey", of: view, into: &itemProvider)
+        read("ZIndexTraitKey", of: view, into: &zIndex)
+        #if os(visionOS)
+        read("ListRowHoverEffectTraitKey", of: view, into: &hoverEffect)
+        #endif
+        #if os(watchOS)
+        read("ListRowPlatterColorTraitKey", of: view, into: &platterColor)
+        #endif
+        if let isEnabled = view.trait("IsSelectionEnabledTraitKey") as? Bool {
+            isSelectionDisabled = !isEnabled
+        }
+        #if os(visionOS)
+        if let isEnabled = view.trait("ListRowHoverEffectEnabledTraitKey") as? Bool {
+            isHoverEffectDisabled = !isEnabled
+        }
+        #endif
+        if let edges = view.trait("OptionalListRowInsetsTraitKey").map(Mirror.init(reflecting:)) {
+            edgeInsets[.top] = edges.descendant("top") as? CGFloat
+            edgeInsets[.leading] = edges.descendant("leading") as? CGFloat
+            edgeInsets[.bottom] = edges.descendant("bottom") as? CGFloat
+            edgeInsets[.trailing] = edges.descendant("trailing") as? CGFloat
+        }
+        if let separators = view.trait("ListSeparatorConfiguration", "RowKey").map(Mirror.init(reflecting:)) {
+            topSeparator = separators.descendant("top", "visibility") as? Visibility ?? topSeparator
+            bottomSeparator = separators.descendant("bottom", "visibility") as? Visibility ?? bottomSeparator
+            topSeparatorTint = separators.descendant("top", "color") as? Color
+            bottomSeparatorTint = separators.descendant("bottom", "color") as? Color
+        }
+    }
+
+    private func read<Value>(_ name: String, of view: _VariadicView.Children.Element, into value: inout Value) {
+        if let new = view.trait(name) as? Value { value = new }
+    }
+}
+
+extension _VariadicView.Children.Element {
+    /// The text that a `tag` in the Swift code of this view gives it.
+    @MainActor
+    var stringTag: String? {
+        trait("TagValueTraitKey", generic: "ySSG").flatMap { Mirror(reflecting: $0).descendant("tagged") as? String }
+    }
+
+    /// What this view says to the container around it, by the name of its type in SwiftUI.
+    ///
+    /// These types are not public. Without one of them, a style in Swift code has no effect, and all else works.
+    @MainActor
+    fileprivate func trait(_ name: String..., generic: String = "") -> Any? {
+        func value<Key: _ViewTraitKey>(of key: Key.Type) -> Any { self[key] }
+        let mangledName = "7SwiftUI" + name.map { "\($0.utf8.count)\($0)V" }.joined() + generic
+        guard let key = _typeByName(mangledName) as? any _ViewTraitKey.Type else { return nil }
+        return value(of: key)
     }
 }

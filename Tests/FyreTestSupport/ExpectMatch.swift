@@ -41,13 +41,14 @@ public func expectMatch(
 @MainActor
 public func expectMatch(
     _ vml: String,
+    registry: FyreElementRegistry = .standard(),
     size: CGSize = CGSize(width: 320, height: 240),
     sourceLocation: SourceLocation = #_sourceLocation,
     @ViewBuilder expected: () -> some View
 ) async throws {
     let host = LocalVMLMockHost()
     host.registerRoute("/page", vml: vml)
-    let engine = FyreEngine(host: host)
+    let engine = FyreEngine(host: host, registry: registry)
     let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
     let hasLoaded = await waitUntil { session.hasRenderedBody }
     #expect(hasLoaded, sourceLocation: sourceLocation)
