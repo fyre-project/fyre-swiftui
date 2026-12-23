@@ -56,13 +56,15 @@ private struct FileExporterModifierBody<Content: View>: View {
         if let element = target.element, element.allowsFileDialog(of: "fileExporter") {
             switch modifier {
             case .fileExporter(let isPresented, let item, let contentTypes, let defaultFilename, let onCompletion):
-                content.fileExporter(
-                    isPresented: element.isPresented(isPresented),
-                    document: item.map { FyreSavedDocument(data: Data($0.utf8)) },
-                    contentTypes: contentTypes,
-                    defaultFilename: defaultFilename.map(FyreUserFile.lastPart)
-                ) { result in
-                    element.send(success: (try? result.get()) != nil, as: onCompletion)
+                FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
+                    content.fileExporter(
+                        isPresented: binding,
+                        document: item.map { FyreSavedDocument(data: Data($0.utf8)) },
+                        contentTypes: contentTypes,
+                        defaultFilename: defaultFilename.map(FyreUserFile.lastPart)
+                    ) { result in
+                        element.send(success: (try? result.get()) != nil, as: onCompletion)
+                    }
                 }
             }
         } else {

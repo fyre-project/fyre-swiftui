@@ -9,6 +9,7 @@ struct FyreScrollContainer: ViewModifier {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreFormScrolls) private var formScrolls
+    @Environment(\.fyreRowPosition) private var rowPosition
 
     private struct Position: Equatable {
         let metrics: FyreScrollMetrics
@@ -20,7 +21,27 @@ struct FyreScrollContainer: ViewModifier {
         var value: Position?
     }
 
+    /// What the page has asked for with `scrollPosition(id:)`. Another element counts as another page.
+    private struct RowRequest: Equatable {
+        let nodeID: FyreNodeID
+        let row: String?
+    }
+
+    /// What the page and the scroll view have told each other about rows. Does not update the view.
+    private final class RowExchange {
+        var request: RowRequest?
+        /// Where the attribute of the page has scrolled to. SwiftUI replaces it when the user scrolls.
+        var requestedPosition: ScrollPosition?
+        /// The row that the page knows of.
+        var row: String?
+        /// What the page has heard since the user began to scroll. If it writes that into its attribute, it only answers.
+        var toldRows: Set<String> = []
+        /// Whether the attribute of the page has scrolled last, and not the user or a command.
+        var isPlaceOfPage = true
+    }
+
     @State private var position = ScrollPosition()
+    @State private var rowExchange = RowExchange()
     @State private var lastPosition = LastPosition()
     @State private var lastCommandID: UInt64 = 0
     /// Repeats the last scroll. The next command stops it.
@@ -39,7 +60,10 @@ struct FyreScrollContainer: ViewModifier {
     func body(content: Content) -> some View {
         ScrollViewReader { proxy in
             content
-                .scrollPosition($position)
+                // It is for this scroll view, and not for others inside.
+                .environment(\.fyreRowPosition, nil)
+                .scrollPosition($position, anchor: rowPosition?.anchor)
+                .onChange(of: position) { reportRow() }
                 .onScrollGeometryChange(for: Position.self) {
                     Position(metrics: FyreScrollMetrics($0), topInset: $0.contentInsets.top)
                 } action: { _, position in
@@ -47,11 +71,16 @@ struct FyreScrollContainer: ViewModifier {
                 }
                 .onReturn(to: node, isFrozen: liveSession == nil) { lastPosition.value.map(report) }
                 .onScrollPhaseChange { oldPhase, newPhase in
+                    if newPhase == .idle { rowExchange.toldRows.formIntersection([rowExchange.row].compactMap(\.self)) }
                     guard newPhase != .animating else { return }
                     if oldPhase == .animating, newPhase == .idle { correction?() }
                     correction = nil
                 }
-                .onAppear { carryOutCommands(with: proxy) }
+                .onAppear {
+                    scrollToRequestedRow()
+                    carryOutCommands(with: proxy)
+                }
+                .onChange(of: rowRequest) { scrollToRequestedRow() }
                 .onChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
                 #if os(macOS)
                 .environment(\.fyreTableScroll, tableScroll)
@@ -74,6 +103,51 @@ struct FyreScrollContainer: ViewModifier {
         liveSession.notifyLayoutUpdated()
     }
 
+    // MARK: - The row of scrollPosition(id:)
+
+    /// `nil` without a `scrollPosition(id:)`, and while nobody can use the page.
+    private var rowRequest: RowRequest? {
+        liveSession == nil ? nil : rowPosition.map { RowRequest(nodeID: node.id, row: $0.row) }
+    }
+
+    private func scrollToRequestedRow() {
+        guard let rowPosition, let request = rowRequest else { return }
+        let last = rowExchange.request
+        rowExchange.request = request
+        if last == nil {
+            // Now SwiftUI says which row is there. This is the id that every row has in its `ForEach`.
+            position = ScrollPosition(idType: FyreRenderID.self)
+        } else if last?.nodeID != request.nodeID, !rowExchange.isPlaceOfPage {
+            // The user has come back to the page, which stays where it was.
+            if let row = rowExchange.row, row != request.row { rowPosition.tell(row) }
+            return
+        }
+        guard let row = request.row, !row.isEmpty, row != last?.row, !rowExchange.toldRows.contains(row) else { return }
+        rowExchange.row = row
+        rowExchange.toldRows = []
+        rowExchange.isPlaceOfPage = true
+        repetition?.cancel()
+        correction = nil
+        if let target = node.descendant(withID: row) {
+            position.scrollTo(id: target.baseRenderID, anchor: rowPosition.anchor)
+        } else {
+            // An id that the style of an element sets.
+            position.scrollTo(id: row, anchor: rowPosition.anchor)
+        }
+        rowExchange.requestedPosition = position
+    }
+
+    /// Tells the page which row the user has scrolled to.
+    private func reportRow() {
+        guard liveSession != nil, let rowPosition, position != rowExchange.requestedPosition,
+              case .element(_, let row, _) = position.viewID(type: FyreRenderID.self), row != rowExchange.row
+        else { return }
+        rowExchange.row = row
+        rowExchange.toldRows.insert(row)
+        rowExchange.isPlaceOfPage = false
+        rowPosition.tell(row)
+    }
+
     // MARK: - Commands
 
     private func carryOutCommands(with proxy: ScrollViewProxy) {
@@ -81,6 +155,9 @@ struct FyreScrollContainer: ViewModifier {
         // A command that an outer container passes on can come after a newer one. Then the newer one counts.
         for command in liveSession.takeScrollCommands(for: node) where command.id > lastCommandID {
             lastCommandID = command.id
+            rowExchange.row = nil
+            rowExchange.toldRows = []
+            rowExchange.isPlaceOfPage = false
             repetition?.cancel()
             correction = nil
             let animation: Animation? = command.animated ? .default : nil
@@ -217,6 +294,16 @@ extension FyreNode {
             if !NodeView.isMeasured(node) {
                 stack.append(contentsOf: node.children.reversed())
             }
+        }
+        return nil
+    }
+
+    /// The first element inside this one with this `id` attribute.
+    func descendant(withID id: String) -> FyreNode? {
+        var nodes = Array(children.reversed())
+        while let node = nodes.popLast() {
+            if node.explicitID == id { return node }
+            nodes += node.children.reversed()
         }
         return nil
     }

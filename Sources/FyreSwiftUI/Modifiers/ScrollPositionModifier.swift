@@ -1,85 +1,71 @@
 import SwiftUI
 import FyreBridge
 
-/// Modifier for controlling scroll position in a ScrollView using unidirectional `attr(name)` reads
-/// and upward `"change"` DOM events.
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
+/// Connects the position of the scroll view inside with an attribute: `scrollPosition(id: attr(row), anchor: .top)`.
+///
+/// The page scrolls to a row by writing its `id` into the attribute. When the user scrolls, the element gets a `change`
+/// event with the `id` of the row that is at the anchor.
 public enum ScrollPositionModifier: @unchecked Sendable {
-    /// scrollPosition(id: attr(scrollId))
-    case idOnly(id: NodeAttributeReference<String?>)
-
-    /// scrollPosition(id: attr(scrollId), anchor: .top)
-    case idAnchor(id: NodeAttributeReference<String?>, anchor: UnitPoint?)
+    case scrollPosition(id: NodeAttributeReference<String?>, anchor: UnitPoint?)
 }
 
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ScrollPositionModifier: RuntimeViewModifier {
     public static var baseName: String { "scrollPosition" }
     public static var attributeReferences: [String] { ["id"] }
 
     public init(syntax: ModifierCall) throws {
-        try syntax.validateArguments(
-            allowedLabels: ["id", "anchor"],
-            maxUnlabeled: 0,
-            modifier: "ScrollPositionModifier"
-        )
-
-        guard let idArg = syntax.argument(named: "id") else {
-            throw ModifierParseError.missingRequiredArgument(modifier: "ScrollPositionModifier", argument: "id")
+        let modifier = "ScrollPositionModifier"
+        try syntax.validateArguments(allowedLabels: ["id", "anchor"], maxUnlabeled: 0, modifier: modifier)
+        guard let argument = syntax.argument(named: "id") else {
+            throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "id")
         }
-        guard let idBinding = NodeAttributeReference<String?>(syntax: idArg.expression) else {
+        guard let id = NodeAttributeReference<String?>(syntax: argument.expression) else {
             throw ModifierParseError.invalidArgumentValue(
-                modifier: "ScrollPositionModifier",
-                argument: "id",
-                reason: "expected an attr(name) reference"
+                modifier: modifier, argument: "id", reason: "expected an attr(name) reference"
             )
         }
-
-        let anchor: UnitPoint? = try syntax.parseOptionalArgument(named: "anchor", modifier: "ScrollPositionModifier")
-        if anchor != nil {
-            self = .idAnchor(id: idBinding, anchor: anchor)
-        } else {
-            self = .idOnly(id: idBinding)
-        }
+        self = .scrollPosition(id: id, anchor: try syntax.parseOptionalArgument(named: "anchor", modifier: modifier))
     }
 
-    @ViewBuilder
-    public func body(content _content: Content) -> some View {
-        ScrollPositionModifierBody(modifier: self, content: _content)
+    public func body(content: Content) -> some View {
+        switch self {
+        case .scrollPosition(let id, let anchor):
+            ScrollPositionBody(id: id, anchor: anchor, content: content)
+        }
     }
 }
 
-/// Internal view that resolves `NodeAttributeReference` to a one-way SwiftUI `Binding`.
-@available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-private struct ScrollPositionModifierBody: View {
-    let modifier: ScrollPositionModifier
-    let content: ScrollPositionModifier.Content
+private struct ScrollPositionBody<Content: View>: View {
+    let id: NodeAttributeReference<String?>
+    let anchor: UnitPoint?
+    let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
     var body: some View {
-        let activeNode = node ?? fyreContext.node
-        let activeSession = session ?? fyreContext.session
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-
-        if let activeNode, let activeSession {
-            switch modifier {
-            case .idOnly(let id):
-                let binding = frozen
-                    ? Binding<String?>(get: { id.text(on: activeNode) }, set: { _ in })
-                    : id.changeBinding(node: activeNode, session: activeSession, isFromUser: false)
-                content.scrollPosition(id: binding)
-            case .idAnchor(let id, let anchor):
-                let binding = frozen
-                    ? Binding<String?>(get: { id.text(on: activeNode) }, set: { _ in })
-                    : id.changeBinding(node: activeNode, session: activeSession, isFromUser: false)
-                content.scrollPosition(id: binding, anchor: anchor)
-            }
+        if let node = node ?? fyreContext.node, let session = session ?? fyreContext.session {
+            content.environment(\.fyreRowPosition, FyreRowPosition(row: id.text(on: node), anchor: anchor) { row in
+                let detail = ["attribute": id.attributeName, "value": row]
+                session.dispatchCustomEvent(node.id, name: "change", detail: detail)
+            })
         } else {
             content
         }
     }
+}
+
+/// What a `scrollPosition(id:)` in the style of a page says. `FyreScrollContainer` carries it out, because SwiftUI only
+/// follows the `scrollPosition` that is nearest to the scroll view.
+struct FyreRowPosition {
+    /// The `id` of the row that the page wants to see.
+    let row: String?
+    let anchor: UnitPoint?
+    /// Tells the page which row is there now.
+    let tell: (String) -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var fyreRowPosition: FyreRowPosition?
 }

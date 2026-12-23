@@ -98,9 +98,7 @@ private struct IsFocusedBody<Content: View>: View {
     var body: some View {
         content
             .accessibilityFocused($isFocused)
-            .onChange(of: isFocused) { page.wrappedValue = isFocused }
-            .onAppear { if page.wrappedValue { isFocused = true } }
-            .onChange(of: page.wrappedValue) { isFocused = page.wrappedValue }
+            .connect(Binding(get: { isFocused }, set: { isFocused = $0 }), with: page, nowhere: false)
     }
 }
 
@@ -111,7 +109,7 @@ private struct FocusedEqualsBody<Content: View>: View {
     let equals: String
     let content: Content
     @AccessibilityFocusState private var focus: String?
-    @Environment(\.fyreDefaultFocusArea) private var area
+    @Environment(\.fyreAccessibilityFocusAreas) private var areas
 
     init(
         page: Binding<String?>, attribute: String, equals: String, technologies: AccessibilityTechnologies?, content: Content
@@ -126,23 +124,40 @@ private struct FocusedEqualsBody<Content: View>: View {
     var body: some View {
         inArea
             .accessibilityFocused($focus, equals: equals)
-            .onChange(of: focus) { page.wrappedValue = focus }
-            .onAppear { if page.wrappedValue != nil { focus = page.wrappedValue } }
-            .onChange(of: page.wrappedValue) { focus = page.wrappedValue }
+            .connect(Binding(get: { focus }, set: { focus = $0 }), with: page, nowhere: nil)
     }
 
     /// `accessibilityDefaultFocus` around the element finds it by its value.
     @ViewBuilder
     private var inArea: some View {
-        if let area, area.attribute == attribute {
-            content.accessibilityFocused(area.focus, equals: equals)
+        if let area = areas[attribute] {
+            content.accessibilityFocused(area, equals: equals)
         } else {
             content
         }
     }
 }
 
+extension View {
+    /// Moves a focus where the page wants it, and tells the page when it moves by itself. `nowhere` is the value of both
+    /// while nothing has the focus.
+    func connect<Value: Equatable>(_ focus: Binding<Value>, with page: Binding<Value>, nowhere: Value) -> some View {
+        self
+            .onChange(of: focus.wrappedValue) { page.wrappedValue = focus.wrappedValue }
+            .onAppear { if page.wrappedValue != nowhere { focus.wrappedValue = page.wrappedValue } }
+            .onChange(of: page.wrappedValue) { focus.wrappedValue = page.wrappedValue }
+    }
+}
+
 extension NodeAttributeReference where Value == String? {
+    /// The value of the attribute, or nothing if it is empty. Setting it sends `change`, unless the page already has it so.
+    @MainActor
+    func focusBinding(node: FyreNode, session: FyreTabSession) -> Binding<String?> {
+        let attribute = changeBinding(node: node, session: session, isFromUser: false)
+        func value() -> String? { attribute.wrappedValue.flatMap { $0.isEmpty ? nil : $0 } }
+        return Binding(get: value, set: { if $0 != value() { attribute.wrappedValue = $0 } })
+    }
+
     /// `value` while the attribute has it, and else nothing. Setting it sends `change`, unless the page already has it so.
     @MainActor
     func focusBinding(equals value: String, node: FyreNode, session: FyreTabSession) -> Binding<String?> {

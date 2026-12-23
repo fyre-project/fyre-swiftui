@@ -182,6 +182,41 @@ struct KeptPageTests {
         await tab.close()
     }
 
+    @Test("A page with scrollPosition(id:) stays where the user has left it, and hears of it again")
+    func rowPosition() async throws {
+        let rows = (0..<100).map { #"<Text id="row-\#($0)" style="frame(height: 40)">Row \#($0)</Text>"# }.joined()
+        let page = TestTab.Markup.stack("""
+        <ScrollView row="row-10" style="scrollPosition(id: attr(row), anchor: .top)">
+            <LazyVStack spacing="0" style="scrollTargetLayout()">\(rows)</LazyVStack>
+        </ScrollView>
+        """)
+        let tab = try await TestTab(page)
+        func toldRows() -> [String] {
+            let id = tab.node { $0.tagName == "ScrollView" }?.id
+            return tab.host.recordedInputs.compactMap { input in
+                guard case .customEvent(id, "change", let json?, _) = input.event else { return nil }
+                return json.firstMatch(of: /row-\d+/).map { String($0.output) }
+            }
+        }
+        let scrollView = try #require(tab.scrollViews.first)
+        let start = scrollView.contentView.bounds.minY
+        tab.window.scroll(scrollView, by: 500)
+        #expect(await waitUntil { toldRows().count == 1 })
+        let told = toldRows()
+        await tab.settle()
+        let place = scrollView.contentView.bounds.minY
+        #expect(place == start + 500)
+
+        try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("detail") && tab.scrollViews.isEmpty })
+        try tab.show(page, key: "home", index: 0)
+        #expect(await waitUntil { tab.isTopOfStack("home") && tab.scrollViews.first === scrollView })
+        #expect(await waitUntil { toldRows() == told }, "\(toldRows())")
+        await tab.settle()
+        #expect(scrollView.contentView.bounds.minY == place)
+        await tab.close()
+    }
+
     @Test("A sheet changes nothing on the page behind it", arguments: [false, true])
     func sheet(hasStack: Bool) async throws {
         let content = "<VStack><TextField value=\"abc\" />\(Change.none.page(.vStack))</VStack>"
