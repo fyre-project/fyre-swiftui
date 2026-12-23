@@ -137,6 +137,44 @@ struct PerformanceAndFrameworkConformanceTests {
         #expect(median < .milliseconds(4), "A 200-op commit took \(median)")
     }
 
+    @Test("Checking 10,000 operations takes less than a tenth of the time of the whole commit", .benchmark, arguments: [
+        "changes", "additions", "removals",
+    ])
+    @MainActor
+    func commitCheckBudget(kind: String) {
+        let count: FyreNodeID = 10_000
+        func row(_ id: FyreNodeID) -> FyreSubtreeNode {
+            let text = FyreSubtreeNode(id: id + 1, kind: .text, textValue: "Item \(id)")
+            return FyreSubtreeNode(id: id, kind: .element, tagName: "Text", attributes: ["id": "row-\(id)"], children: [text])
+        }
+        let rows = (1...count).map { row($0 * 10) }
+        let ops = (1...count).map { index -> RenderOp in
+            let id = index * 10
+            return switch kind {
+            case "changes" where index.isMultiple(of: 2): .setAttribute(nodeID: id, name: "class", value: "new")
+            case "changes": .setText(nodeID: id + 1, text: "New")
+            case "additions": .insertSubtree(parentID: 1, previousSiblingID: id, node: row(id + 5))
+            default: .removeNode(nodeID: id)
+            }
+        }
+
+        let clock = ContinuousClock()
+        let shares = (1...9).map { _ in
+            let store = FyreNodeStore()
+            let page = FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: rows)
+            #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: page)])) == .applied)
+            var nodes: [FyreNodeID: FyreNode] = [:]
+            for id in 1...(count * 10 + 1) { nodes[id] = store.node(for: id) }
+
+            let commit = RenderCommit(tabID: 1, sequence: 2, ops: ops)
+            let check = clock.measure { #expect(CommitCheck.problem(with: commit, on: nodes) == nil) }
+            let whole = clock.measure { #expect(store.apply(commit) == .applied) }
+            return check / whole
+        }
+        let share = shares.sorted()[shares.count / 2]
+        #expect(share < 0.1, "The check took \(share) of the time")
+    }
+
     @Test("Multi-tab creation, navigation bursts, live diffs, and teardown leave zero retained objects")
     @MainActor
     func zeroLeaksAcrossTabNavigationAndTeardown() async throws {

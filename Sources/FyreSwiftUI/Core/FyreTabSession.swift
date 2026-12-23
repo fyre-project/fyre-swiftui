@@ -590,9 +590,17 @@ public final class FyreTabSession: Identifiable {
         case .invalidBatch(let reason):
             repairLostCommit(
                 "RenderCommit sequence \(commit.sequence) rejected as a whole: \(reason). Asking for a full copy of the page.",
-                hint: "Ensure commits never introduce duplicate node IDs, live-tree ID collisions, or ancestor cycles."
+                hint: "The engine and the client have different pages. The full copy brings them together again."
             )
         }
+    }
+
+    func receiveUnreadableCommit() {
+        guard !isInvalidated else { return }
+        repairLostCommit(
+            "A RenderCommit cannot be read. Asking for a full copy of the page.",
+            hint: "Check that the engine and the client speak the same version of the wire format."
+        )
     }
 
     /// Reports that a commit is missing or cannot be applied, and asks for a full copy of the page.

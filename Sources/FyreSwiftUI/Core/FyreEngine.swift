@@ -727,6 +727,9 @@ public final class FyreEngine {
         case .commit(let commit):
             routeTabEvent(event, tabID: commit.tabID)
 
+        case .unreadableCommit(let tabID):
+            routeTabEvent(event, tabID: tabID)
+
         case .navigation(let navEvent):
             routeTabEvent(event, tabID: navEvent.tabID)
 
@@ -865,6 +868,8 @@ public final class FyreEngine {
         switch event {
         case .commit(let commit):
             session.receiveCommit(commit)
+        case .unreadableCommit:
+            session.receiveUnreadableCommit()
         case .navigation(let navEvent):
             session.receiveNavigation(navEvent)
         case .dialog(let request):
@@ -1137,6 +1142,7 @@ public final class FyreEngine {
 
 private enum FyreHostQueuedEvent: Sendable {
     case commit(RenderCommit)
+    case unreadableCommit(tabID: FyreTabID)
     case navigation(FyreNavigationEvent)
     case dialog(FyreDialogRequest)
     case console(tabID: FyreTabID, level: FyreConsoleLevel, message: String)
@@ -1168,6 +1174,10 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidEmitCommit(_ commit: RenderCommit) {
         enqueue(.commit(commit))
+    }
+
+    func hostDidFailToReadCommit(tabID: FyreTabID) {
+        enqueue(.unreadableCommit(tabID: tabID))
     }
 
     func hostDidEmitNavigation(_ event: FyreNavigationEvent) {

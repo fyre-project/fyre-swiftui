@@ -7,29 +7,13 @@ import FyreTestSupport
 extension FyreTCKTests {
     // MARK: - Lost and Broken Commits
 
-    /// Why the client does not follow a scenario yet.
-    private static func knownProblem(with id: String) -> Comment? {
-        let halves = [
-            "first_commit_must_be_a_copy", "undecodable_commit_leads_to_one_request", "unknown_",
-            "previous_sibling_of_another_parent",
-            "parent_that_cannot_have_children", "index_outside_of_the_style_table", "node_removed_earlier_in_the_commit",
-        ]
-        return halves.contains { id.hasPrefix($0) } ? "The client applies a part of a broken commit (#42)" : nil
-    }
-
     @Test("The client repairs a lost commit, and applies each commit as a whole or not at all")
     @MainActor
     func repairScenarios() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("store/sequence_and_atomicity.json")).objects("scenarios")
         #expect(scenarios.count == 29)
         for scenario in scenarios {
-            let id = try scenario.string("id")
-            let problem = Self.knownProblem(with: id)
-            try await withKnownIssue(problem) {
-                try await run(scenario, id: id)
-            } when: {
-                problem != nil
-            }
+            try await run(scenario, id: scenario.string("id"))
         }
     }
 
@@ -45,11 +29,16 @@ extension FyreTCKTests {
             session.clearDiagnostics()
             if let milliseconds = try step.optional("wait_ms", as: Int.self) {
                 await time.pass(.milliseconds(milliseconds))
-            } else if step.has("commit") {
-                session.receiveCommit(try step.object("commit").commit(tabID: session.id))
+            } else if let file = try step.optional("undecodable_commit", as: String.self) {
+                let bytes = try Data(contentsOf: Self.fixtures("wire").appending(path: file))
+                bytes.withUnsafeBytes { buffer in
+                    let pointer = buffer.bindMemory(to: UInt8.self).baseAddress
+                    var decoder = CraneWireDecoder(pointer: pointer, count: buffer.count)
+                    host.delegate?.receiveCommit(from: &decoder, tabID: session.id)
+                }
+                #expect(await waitUntil { !session.debugDiagnostics.isEmpty }, place)
             } else {
-                Issue.record("\(place): the client hears nothing about \(step.fields.keys.sorted())")
-                break
+                session.receiveCommit(try step.object("commit").commit(tabID: session.id))
             }
 
             // Requests leave the client one after the other, so a request for a copy is there before this event.

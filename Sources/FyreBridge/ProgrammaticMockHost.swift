@@ -152,9 +152,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
 
         switch kind {
         case UInt32(CRANE_EVENT_RENDER_COMMIT.rawValue):
-            if let commit = try? decoder.readRenderCommit() {
-                delegate.hostDidEmitCommit(commit)
-            }
+            delegate.receiveCommit(from: &decoder, tabID: tabID)
         case UInt32(CRANE_EVENT_NAVIGATION.rawValue):
             if let nav = try? decoder.readNavigationEvent() {
                 delegate.hostDidEmitNavigation(nav)
