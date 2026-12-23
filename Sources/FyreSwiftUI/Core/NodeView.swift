@@ -78,7 +78,7 @@ public struct NodeView: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreZOrder) private var parentZOrder
     @Environment(\.fyreGroupZIndex) private var groupZIndex
-    @Environment(\.fyreOuterDepth) private var outerDepth
+    @Environment(\.fyreOpener) private var opener
 
     public init(node: FyreNode) {
         self.node = node
@@ -115,7 +115,7 @@ public struct NodeView: View {
         case .element where node.isHidden:
             // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
             EmptyView()
-        case .element where node.depth.isTooDeep(outer: outerDepth):
+        case .element where node.depth.isTooDeep(outer: opener?.depth):
             let _ = reportDepth()
             EmptyView()
         case .element:

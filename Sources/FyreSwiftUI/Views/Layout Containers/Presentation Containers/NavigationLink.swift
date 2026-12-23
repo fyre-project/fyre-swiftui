@@ -96,7 +96,7 @@ struct NavigationLink: View {
                         node.childrenViews(in: "destination")
                     }
                 }
-                .environment(\.fyreOuterDepth, node.depth)
+                .environment(\.fyreOpener, node)
             } label: {
                 labelView
             }

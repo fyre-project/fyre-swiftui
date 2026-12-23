@@ -193,6 +193,9 @@ public final class FyreNode: Identifiable {
     /// (VSS §12.1), or `nil` when styles were not pre-resolved by the engine.
     public internal(set) var resolvedStyleStatements: [String]?
 
+    /// How many modifiers the engine has resolved. A view that asks is not updated when that changes.
+    var numberOfModifiers: Int { _resolvedStyleStatements?.count ?? 0 }
+
     /// Whether this node has any effective style statements or inline `style="..."` syntax.
     public var hasEffectiveStyle: Bool {
         if let statements = resolvedStyleStatements {
@@ -234,6 +237,7 @@ public final class FyreNode: Identifiable {
     /// SwiftUI build the view again.
     private var viewState: FyreViewState
 
+    /// How deep the element is. If a change decides whether it is drawn, the views that read ``isHidden`` are updated.
     @ObservationIgnored
     private(set) var depth: FyreDepth
 
@@ -445,7 +449,7 @@ public final class FyreNode: Identifiable {
         for child in self.rawChildren {
             child.parent = self
         }
-        updateDepth()
+        depth = FyreDepth(of: self)
         addViewStateToAncestors()
         if attributes["disabled"] != nil {
             isDisabledAttribute = presenceBool(for: "disabled")
@@ -471,8 +475,18 @@ public final class FyreNode: Identifiable {
     }
 
     /// Counts how deep this node is now. The one around it has to know its own depth already.
-    func updateDepth() {
-        depth = FyreDepth(of: self)
+    /// After a change of styles, `onlyStyles` takes much less time.
+    func updateDepth(onlyStyles: Bool = false) {
+        let previous = depth
+        let next = onlyStyles ? previous.countingModifiers(of: self) : FyreDepth(of: self)
+        guard next != previous else { return }
+        // The view only has to know near the limit. Counted from the start of a sheet, nothing is deeper than this.
+        if previous.isTooDeep() || next.isTooDeep() {
+            // Each view of an element reads this one. To observe one property more would take time on every page.
+            withMutation(keyPath: \.isHidden) { depth = next }
+        } else {
+            depth = next
+        }
     }
 
     private func addViewStateToAncestors() {
