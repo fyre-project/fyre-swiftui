@@ -30,6 +30,7 @@ CI runs these on every push that changes more than documents. You can run each o
 | The scripts | `shellcheck scripts/*.sh` |
 
 - **While you work,** `swift test` and `./scripts/lint.sh` tell you most of it. `./scripts/lint.sh --fix` repairs most of what SwiftLint reports.
+- **On the oldest systems that we support,** SwiftUI works differently in some places. `./scripts/test-simulators.sh ios@oldest` runs the tests there (or `tvos@oldest`, `watchos@oldest`, `visionos@oldest`). Get the system first: `xcodebuild -downloadPlatform iOS -buildVersion 18.6`.
 - **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`. CI attaches that folder to the run. Xcode opens the `.xcresult` files in it.
 - **When GitHub has no free Mac,** it cancels a job after 25 minutes. The Retry workflow then starts it again, up to 25 times. A test that failed is not run again by itself.
 - **When another commit follows** before the Macs are free, only the newer one is tested on them. It has the older one in it.

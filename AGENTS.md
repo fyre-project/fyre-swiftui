@@ -47,6 +47,7 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/test-simulators.sh tvos                # tvOS 18+ Simulator (FyreShowcaseTests)
 ./scripts/test-simulators.sh watchos             # watchOS 11+ Simulator (FyreShowcaseWatchTests)
 ./scripts/test-simulators.sh visionos            # visionOS 2+ Simulator (FyreShowcaseTests)
+./scripts/test-simulators.sh ios@oldest          # The oldest iOS that we support (or tvos@oldest, watchos@oldest, visionos@oldest)
 
 # Run the 16-screen showcase via SwiftPM (macOS)
 swift run FyrePreviewApp
