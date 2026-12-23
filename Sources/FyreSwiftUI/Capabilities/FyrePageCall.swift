@@ -56,9 +56,13 @@ enum FyrePageJSON {
     static func response(_ value: (any Encodable)?) throws -> FyreCallResponse {
         guard let value else { return .value(json: "null") }
         if let data = value as? Data { return .bytes(data) }
+        return .value(json: try text(value))
+    }
+
+    static func text(_ value: any Encodable) throws -> String {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return .value(json: String(decoding: try encoder.encode(value), as: UTF8.self))
+        return String(decoding: try encoder.encode(value), as: UTF8.self)
     }
 }

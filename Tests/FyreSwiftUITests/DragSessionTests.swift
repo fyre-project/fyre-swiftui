@@ -6,7 +6,6 @@ import FyreBridge
 import FyreSwiftUI
 import FyreTestSupport
 
-/// Drags a string from a pasteboard of its own onto the page, as AppKit would. The mouse stays where it is.
 @MainActor
 @Suite("Drag sessions", .oneAtATime)
 struct DragSessionTests {
@@ -29,16 +28,16 @@ struct DragSessionTests {
                 return (name, detail ?? "")
             }
         }
-        let drag = Drag(of: "card", in: page.window)
+        let drag = Drag(of: ["card" as NSString], in: page.window)
         defer { drag.draggingPasteboard.releaseGlobally() }
         var operation: NSDragOperation = []
         let isAccepted = await waitUntil {
-            guard let destination = destination(in: page.hosting) else { return false }
+            guard let destination = page.dropDestination else { return false }
             operation = destination.draggingEntered(drag)
             return !operation.isEmpty
         }
         #expect(isAccepted)
-        let destination = try #require(destination(in: page.hosting))
+        let destination = try #require(page.dropDestination)
         operation = destination.draggingUpdated(drag)
         #expect(operation == .move)
         #expect(destination.performDragOperation(drag))
@@ -58,50 +57,5 @@ struct DragSessionTests {
         page.close()
         await engine.shutdown()
     }
-
-    /// The view that SwiftUI gets drops in.
-    private func destination(in view: NSView) -> NSView? {
-        var views = [view]
-        while let view = views.popLast() {
-            if !view.registeredDraggedTypes.isEmpty { return view }
-            views += view.subviews
-        }
-        return nil
-    }
-}
-
-@MainActor
-private final class Drag: NSObject, NSDraggingInfo {
-    let draggingPasteboard = NSPasteboard(name: .init("fyre-test-\(UUID())"))
-    let draggingDestinationWindow: NSWindow?
-    let draggingLocation: NSPoint
-    let draggingSourceOperationMask: NSDragOperation = [.move, .copy, .generic]
-    let draggedImageLocation = NSPoint.zero
-    let draggedImage: NSImage? = nil
-    let draggingSource: Any? = nil
-    let draggingSequenceNumber = 1
-    var draggingFormation = NSDraggingFormation.default
-    var animatesToDestination = false
-    var numberOfValidItemsForDrop = 1
-    let springLoadingHighlight = NSSpringLoadingHighlight.none
-
-    init(of text: String, in window: NSWindow) {
-        draggingDestinationWindow = window
-        let size = window.contentLayoutRect.size
-        draggingLocation = NSPoint(x: size.width / 2, y: size.height / 2)
-        super.init()
-        draggingPasteboard.clearContents()
-        draggingPasteboard.writeObjects([text as NSString])
-    }
-
-    func slideDraggedImage(to screenPoint: NSPoint) {}
-    func resetSpringLoading() {}
-    func enumerateDraggingItems(
-        options: NSDraggingItemEnumerationOptions,
-        for view: NSView?,
-        classes: [AnyClass],
-        searchOptions: [NSPasteboard.ReadingOptionKey: Any],
-        using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
-    ) {}
 }
 #endif

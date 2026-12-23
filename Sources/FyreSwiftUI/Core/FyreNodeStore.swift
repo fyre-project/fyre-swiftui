@@ -3,10 +3,12 @@ import Observation
 import FyreBridge
 
 extension RenderCommit {
-    /// Whether this is a full copy of the page, which needs no commit before it.
-    var isFullCopy: Bool {
-        if case .resetDocument = ops.first { true } else { false }
+    /// The root of the page, if this is a full copy of it. A full copy needs no commit before it.
+    var rootID: FyreNodeID? {
+        if case .resetDocument(let document) = ops.first { document.root.id } else { nil }
     }
+
+    var isFullCopy: Bool { rootID != nil }
 }
 
 /// Owns the authoritative, reactive ``FyreNode`` tree for a single tab session
