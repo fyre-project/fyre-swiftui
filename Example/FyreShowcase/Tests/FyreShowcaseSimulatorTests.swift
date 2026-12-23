@@ -8,7 +8,9 @@ import UniformTypeIdentifiers
 @testable import FyreBridge
 @testable import FyreSwiftUI
 @testable import FyreShowcaseKit
-#if os(watchOS)
+#if os(iOS)
+import UIKit
+#elseif os(watchOS)
 @testable import FyreShowcaseWatch
 #endif
 
@@ -843,6 +845,84 @@ struct FyreShowcaseSimulatorTests {
         await controller.shutdown()
     }
 }
+
+#if os(iOS)
+@MainActor
+@Suite("Composed words", .oneAtATime)
+struct ComposedWordTests {
+    // The words that an input method composes, without an input method. SwiftUI on iOS sends them before they are finished.
+    @Test("The page hears which word the user composes, and when", arguments: ["TextField", "TextEditor"])
+    func reportsWords(control: String) async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
+                FyreSubtreeNode(id: 3, kind: .element, tagName: "Form", children: [
+                    FyreSubtreeNode(id: 2, kind: .element, tagName: control, controlState: .text(value: "ab")),
+                ]),
+            ])),
+            .setFocus(nodeID: 2),
+        ])
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 300))
+        defer { window.close() }
+        var focusedInput: (any UITextInput)? {
+            var views: [UIView] = [window.window]
+            while let view = views.popLast() {
+                if view.isFirstResponder { return view as? any UITextInput }
+                views += view.subviews
+            }
+            return nil
+        }
+        #expect(await waitUntil { focusedInput != nil && session.pendingFocusNodeID == 2 })
+        let input = try #require(focusedInput)
+        // The form still moves while the keyboard appears.
+        #expect(await waitUntilStill { (input as? UIView).map { $0.convert($0.bounds, to: nil) } } != nil)
+        input.selectedTextRange = input.position(from: input.beginningOfDocument, offset: 1)
+            .flatMap { input.textRange(from: $0, to: $0) }
+
+        /// Waits until everything that has happened so far has reached the engine.
+        func settle() async {
+            let count = host.recordedInputs.count { $0.event == .customEvent(nodeID: 1, name: "settled", detailJSON: nil) }
+            session.dispatchCustomEvent(1, name: "settled")
+            #expect(await waitUntil {
+                host.recordedInputs.count { $0.event == .customEvent(nodeID: 1, name: "settled", detailJSON: nil) } > count
+            })
+        }
+        func compose(_ text: String) async {
+            input.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
+            await settle()
+        }
+        await compose("か")
+        await compose("かな")
+        input.insertText("仮名")
+        await settle()
+        await compose("に")
+        input.unmarkText()
+        await settle()
+        await compose("ね")
+        await compose("")
+        await compose("の")
+        (input as? UIResponder)?.resignFirstResponder()
+        #expect(await waitUntil { host.recordedInputs.contains { $0.event == .focus(nodeID: nil) } })
+
+        let inputs = host.recordedInputs.compactMap { input -> String? in
+            switch input.event {
+            case .ime(2, let phase, let text): "\(phase) \(text)"
+            case .editControl(2, .text(let text, _, _), _, let isFinal): isFinal ? "final \(text)" : text
+            default: nil
+            }
+        }
+        #expect(inputs == [
+            "start ", "update か", "aかb", "update かな", "aかなb", "end 仮名", "a仮名b",
+            "start ", "update に", "a仮名にb", "end に",
+            "start ", "update ね", "a仮名にねb", "cancel ", "a仮名にb",
+            "start ", "update の", "a仮名にのb", "end の", "final a仮名にのb",
+        ])
+        await engine.shutdown()
+    }
+}
+#endif
 
 #if os(visionOS)
 @MainActor
