@@ -1,5 +1,6 @@
 import CCraneMock
 import Foundation
+import Synchronization
 
 /// Snapshot of layout, visibility, scroll, and text metrics for a single rendered node.
 public struct FyreNodeGeometry: Sendable, Equatable {
@@ -31,7 +32,16 @@ public struct FyreNodeGeometry: Sendable, Equatable {
 /// thread) can read layout boxes and perform hit-testing synchronously without hopping to the
 /// main actor or risking deadlock.
 public final class GeometrySnapshot: @unchecked Sendable {
+    /// What the client says about a scroll view.
+    enum ScrollReport: Sendable, Equatable {
+        case position(of: FyreNodeID, offsetY: Double, isFromUser: Bool)
+        case firstRow(of: FyreNodeID, FyreNodeID?)
+    }
+
     private let handle: OpaquePointer
+
+    /// Hears each report. The engine does not give them back, so a test listens here.
+    let onScrollReport = Mutex<(@Sendable (ScrollReport) -> Void)?>(nil)
 
     public init() {
         guard let ptr = crane_geometry_create() else {
@@ -120,12 +130,14 @@ public final class GeometrySnapshot: @unchecked Sendable {
             viewport_height: metrics.viewportHeight
         )
         crane_geometry_update_scroll(handle, nodeID, cScroll, isFromUser)
+        onScrollReport.withLock(\.self)?(.position(of: nodeID, offsetY: metrics.offsetY, isFromUser: isFromUser))
     }
 
     /// Says that `row` is the first row of a list on the screen, or `nil` if there is none. Call this when the list comes to
     /// rest, after its last ``updateScroll(_:metrics:isFromUser:)``: the next step makes it out of date.
     public func updateFirstRow(of scrollView: FyreNodeID, to row: FyreNodeID?) {
         crane_geometry_update_first_row(handle, scrollView, row ?? 0)
+        onScrollReport.withLock(\.self)?(.firstRow(of: scrollView, row))
     }
 
     /// Lets the engine read the scroll positions of a tab here, so that it can scroll a page back to where the user was.

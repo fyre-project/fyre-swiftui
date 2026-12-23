@@ -1137,6 +1137,11 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
     // MARK: - Inspection Helpers
 
+    /// How often a client has said that something has moved.
+    public var layoutUpdateCount: Int {
+        Int(querySummary()?.layoutUpdateCount ?? 0)
+    }
+
     public func geometrySnapshot(for tabID: FyreTabID) -> GeometrySnapshot? {
         swiftState.withLock { $0.geometries[tabID] }
     }

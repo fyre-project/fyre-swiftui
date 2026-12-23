@@ -676,22 +676,7 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
 
     /// Captures the active URL, title, and current scroll container offsets from `session`.
     @MainActor
-    public static func capture(from session: FyreTabSession) async -> FyreRestorableSessionState? {
-        await measureRows(of: session)
-        return captureMeasured(from: session)
-    }
-
-    /// Finds out where the rows of a scrolled list are, because its first row on the screen is saved.
-    @MainActor
-    static func measureRows(of session: FyreTabSession) async {
-        if scrolledContainers(in: session).contains(where: { $0.node.tagName != "ScrollView" }) {
-            await session.measure()
-        }
-    }
-
-    /// Takes the rows from where they were when somebody last asked.
-    @MainActor
-    static func captureMeasured(from session: FyreTabSession) -> FyreRestorableSessionState? {
+    public static func capture(from session: FyreTabSession) -> FyreRestorableSessionState? {
         guard let activeEntry = activeNavigationEntry(in: session.navigation),
               isSafeRestorableURL(activeEntry.url)
         else {
@@ -700,11 +685,10 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
 
         var offsets: [String: FyreSavedScrollOffset] = [:]
         for (node, metrics) in scrolledContainers(in: session) {
-            let row = node.tagName == "ScrollView" ? nil : node.firstRowOnScreen
             offsets[elementKey(for: node)] = FyreSavedScrollOffset(
                 x: metrics.offsetX,
                 y: metrics.offsetY,
-                row: row.map(elementKey)
+                row: node.firstRow.map(elementKey)
             )
         }
 
@@ -765,14 +749,8 @@ public final class FyreSessionStateRestorer {
     public init() {}
 
     /// Captures and encodes `session`'s active state for persistence.
-    public func captureEncodedData(from session: FyreTabSession) async -> Data? {
-        await FyreRestorableSessionState.measureRows(of: session)
-        return captureMeasuredData(from: session)
-    }
-
-    /// The same without asking where the rows are. A list then comes back to where they were when somebody last asked.
-    func captureMeasuredData(from session: FyreTabSession) -> Data? {
-        guard let state = FyreRestorableSessionState.captureMeasured(from: session) else {
+    public func captureEncodedData(from session: FyreTabSession) -> Data? {
+        guard let state = FyreRestorableSessionState.capture(from: session) else {
             return nil
         }
         guard let data = state.encodedData() else {
@@ -914,7 +892,7 @@ public final class FyreSessionStateRestorer {
     /// What follows the path of its address can hold a login token. It stays in the app, unless
     /// `isEligibleForSearch` is `true`.
     func advertise(_ session: FyreTabSession, in activity: NSUserActivity, isEligibleForSearch: Bool) {
-        guard var state = FyreRestorableSessionState.captureMeasured(from: session),
+        guard var state = FyreRestorableSessionState.capture(from: session),
               var address = URLComponents(url: state.currentURL, resolvingAgainstBaseURL: true)
         else {
             return
@@ -1023,10 +1001,6 @@ private struct FyreStateRestorationModifier: ViewModifier {
             baseContent
                 .userActivity(activityType, isActive: fingerprint.url != nil) { activity in
                     restorer.advertise(session, in: activity, isEligibleForSearch: isEligibleForSearch)
-                    Task {
-                        await FyreRestorableSessionState.measureRows(of: session)
-                        restorer.advertise(session, in: activity, isEligibleForSearch: isEligibleForSearch)
-                    }
                 }
                 .onContinueUserActivity(activityType) { activity in
                     _ = restorer.continueUserActivity(
@@ -1044,11 +1018,7 @@ private struct FyreStateRestorationModifier: ViewModifier {
     }
 
     private func persistCurrentState() {
-        // The system can stop an app in the background before all rows have answered.
-        storedStateData = restorer.captureMeasuredData(from: session) ?? storedStateData
-        Task {
-            storedStateData = await restorer.captureEncodedData(from: session) ?? storedStateData
-        }
+        storedStateData = restorer.captureEncodedData(from: session) ?? storedStateData
     }
 }
 

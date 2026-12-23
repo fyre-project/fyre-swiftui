@@ -652,7 +652,10 @@ public struct FyreRect: Sendable, Equatable {
     }
 }
 
-/// Scroll offset and content/viewport extents for a scrollable node.
+/// Where a scroll view is, and how much of its content fits in it.
+///
+/// The offset is `0` at the start, and the viewport is the part that no bar covers. So a scroll to an offset from here leads
+/// to the same place.
 public struct FyreScrollMetrics: Sendable, Equatable {
     public var offsetX: Double
     public var offsetY: Double

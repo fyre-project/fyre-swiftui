@@ -90,6 +90,135 @@ struct ReturnToPageTests {
         await tab.close()
     }
 
+    @Test("Every scroll view is where it was", arguments: Container.allCases, Loss.allCases)
+    func position(container: Container, loss: Loss) async throws {
+        let tab = try await EngineTab(container.page(rows: (0..<200).map { "Row \($0)" }))
+        let scrollView = try #require(tab.scrollView)
+        await tab.scroll(by: 1500)
+        let row = await tab.firstRow()
+        let position = scrollView.contentView.bounds.minY
+        #expect(position > 1400)
+
+        await tab.openHelp()
+        try await tab.lose(loss)
+        tab.session.goBack()
+        #expect(await tab.isBack())
+        #expect((tab.scrollView === scrollView) == (loss == .nothing))
+        #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 50 })
+        await tab.settle()
+        if loss == .nothing { #expect(scrollView.contentView.bounds.minY == position) }
+        #expect(await tab.firstRow() == row)
+
+        // The engine knows all of it again, and nothing moves the view afterwards.
+        let last = tab.scrollView?.contentView.bounds.minY
+        await tab.openHelp()
+        try await tab.lose(loss)
+        tab.session.goBack()
+        #expect(await tab.isBack())
+        #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - (last ?? 0)) < 5 })
+        #expect(tab.session.debugDiagnostics.isEmpty)
+        await tab.close()
+    }
+
+    @Test("A bar that covers the top of a view changes nothing about that", arguments: [Container.vStack, .list, .table], [1500, 100_000])
+    func bar(container: Container, distance: Int32) async throws {
+        let page = container.page(rows: (0..<200).map { "Row \($0)" })
+            .replacing(/^<(\w+)>/) { "<\($0.1) style='safeAreaPadding(.top, 50)'>" }
+        let tab = try await EngineTab(page)
+        await tab.scroll(by: distance)
+        let row = await tab.firstRow()
+        let position = try #require(tab.scrollView?.contentView.bounds.minY)
+        await tab.openHelp()
+        try await tab.lose(.views)
+        tab.session.goBack()
+        #expect(await tab.isBack())
+        #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 30 })
+        await tab.settle()
+        #expect(await tab.firstRow() == row)
+        if container == .vStack { #expect(tab.scrollView?.contentView.bounds.minY == position) }
+        await tab.close()
+    }
+
+    @Test("A page that an attribute has scrolled stays where the user has left it", arguments: Loss.allCases)
+    func attribute(loss: Loss) async throws {
+        let rows = (0..<200).map { "<Text id='row-\($0)' style='frame(height: 40)'>Row \($0)</Text>" }.joined()
+        let tab = try await EngineTab("<ScrollView scrollPosition='row-20'><VStack>\(rows)</VStack></ScrollView>")
+        #expect(await waitUntil { (tab.scrollView?.contentView.bounds.minY ?? 0) > 500 })
+        await tab.scroll(by: 1500)
+        let position = tab.scrollView?.contentView.bounds.minY
+        await tab.openHelp()
+        try await tab.lose(loss)
+        tab.session.goBack()
+        #expect(await tab.isBack())
+        #expect(await waitUntil { tab.scrollView?.contentView.bounds.minY == position })
+        await tab.settle()
+        #expect(tab.scrollView?.contentView.bounds.minY == position)
+        await tab.close()
+    }
+
+    @Test("After a reload, every scroll view is where it was", arguments: Container.allCases)
+    func reload(container: Container) async throws {
+        let tab = try await EngineTab(container.page(rows: (0..<200).map { "Row \($0)" }))
+        let scrollView = try #require(tab.scrollView)
+        await tab.scroll(by: 1500)
+        _ = await tab.firstRow()
+        let position = scrollView.contentView.bounds.minY
+        let root = tab.session.store.root
+        tab.session.reload()
+        #expect(await waitUntil { tab.session.store.root !== root && !tab.isFrozen })
+        await tab.settle()
+        #expect(tab.scrollView === scrollView)
+        #expect(scrollView.contentView.bounds.minY == position)
+        await tab.close()
+    }
+
+    @Test("A list that is still empty is no mistake, and goes back to its row when that comes", arguments: [Container.list, .form, .table])
+    func emptyAtFirst(container: Container) async throws {
+        let rows = (0..<200).map { "Row \($0)" }
+        let tab = try await EngineTab(container.page(rows: rows))
+        await tab.scroll(by: 1500)
+        let row = await tab.firstRow()
+
+        // The next page has no rows yet, and nothing of the old one is left.
+        tab.host.registerRoute("/home", vml: EngineTab.stack(container.page(rows: [])))
+        tab.session.navigation.maxCoveredPages = 0
+        let root = tab.session.store.root
+        tab.session.reload()
+        #expect(await waitUntil { tab.session.store.root !== root && !tab.isFrozen })
+        await tab.settle()
+        try await tab.add(container.page(rows: rows), to: container)
+        #expect(await waitUntil { (tab.scrollView?.contentView.bounds.minY ?? 0) > 1000 })
+        #expect(await tab.firstRow() == row)
+        #expect(tab.session.debugDiagnostics.isEmpty)
+        await tab.close()
+    }
+
+    @Test("Once the user scrolls, the engine leaves the page alone", arguments: [Container.list, .form, .table, .lazyVStack])
+    func userScrollsFirst(container: Container) async throws {
+        let rows = (0..<200).map { "Row \($0)" }
+        let tab = try await EngineTab(container.page(rows: rows))
+        await tab.scroll(by: 1500)
+        _ = await tab.firstRow()
+        tab.host.registerRoute("/home", vml: EngineTab.stack(container.page(rows: Array(rows[..<30]))))
+        tab.session.navigation.maxCoveredPages = 0
+        let root = tab.session.store.root
+        tab.session.reload()
+        #expect(await waitUntil { tab.session.store.root !== root && !tab.isFrozen })
+        await tab.settle()
+        await tab.scroll(by: -100)
+        await tab.scroll(by: 60)
+        let position = try #require(tab.scrollView?.contentView.bounds.minY)
+        try await tab.add(container.page(rows: Array(rows[30...])), to: container)
+        await tab.settle()
+        // A command would have come with the new rows, or right after the client has told their height.
+        let updates = tab.host.layoutUpdateCount
+        tab.session.notifyLayoutUpdated()
+        #expect(await waitUntil { tab.host.layoutUpdateCount > updates })
+        await tab.settle()
+        #expect(tab.scrollView?.contentView.bounds.minY == position)
+        await tab.close()
+    }
+
     @Test("Closed tabs and the pages that they have covered are gone")
     func closedTabs() async throws {
         weak var geometry: GeometrySnapshot?
@@ -115,6 +244,133 @@ struct ReturnToPageTests {
             await tab.close()
         }
         #expect(await waitUntil { geometry == nil && root == nil && covered == nil })
+    }
+}
+
+/// Who moves a scroll view, and which row is the first one after that.
+@MainActor
+@Suite("Reports of scroll views", .oneAtATime)
+struct ScrollReportTests {
+    typealias Container = KeptPageTests.Container
+
+    enum Mover: CaseIterable {
+        case wheel, trackpad, scrollBar, keyboard, page, pageWithAnimation, newRows, largerWindow
+
+        var isUser: Bool { [.wheel, .trackpad, .scrollBar, .keyboard].contains(self) }
+    }
+
+    @Test("The engine hears whether the user scrolls", arguments: Container.allCases, Mover.allCases)
+    func mover(container: Container, mover: Mover) async throws {
+        let rows = (0..<200).map { "Row \($0)" }
+        let tab = try await EngineTab(container.page(rows: rows))
+        let scrollView = try #require(tab.scrollView)
+        // The scroll bar of a trackpad is only there while somebody scrolls.
+        if mover == .scrollBar { scrollView.scrollerStyle = .legacy }
+        if mover.isUser {
+            await tab.scroll(by: 200)
+        } else {
+            // A scroll of the user goes on for a moment. At its end, a view moves when it gets larger.
+            tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: mover == .largerWindow ? 199 : 50)])
+            #expect(await waitUntil { scrollView.contentView.bounds.minY > 0 })
+        }
+        _ = await tab.firstRow()
+        await tab.settle()
+        let start = scrollView.contentView.bounds.minY
+        let node = try #require(tab.scrollNode)
+        let reports = ScrollReports(to: tab.session.geometry)
+        let updates = tab.host.layoutUpdateCount
+        // However long the page takes to scroll on a busy machine, nobody takes that for the user.
+        let time = StoppedTime()
+        if !mover.isUser { tab.session.sleep = time.wait }
+
+        switch mover {
+        case .wheel: tab.window.scroll(scrollView, by: 300)
+        case .trackpad: tab.window.scroll(scrollView, by: 300, isTouching: true)
+        case .scrollBar: tab.dragScrollBar(of: scrollView)
+        case .keyboard: tab.pressEnd(in: scrollView)
+        case .page: tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100)])
+        case .pageWithAnimation: tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100, animated: true)])
+        case .newRows: try await tab.add(container.page(rows: ["New"]), to: container)
+        case .largerWindow: tab.window.window.setContentSize(CGSize(width: 320, height: 600))
+        }
+
+        #expect(await waitUntil { !reports.all.isEmpty })
+        await tab.settle()
+        let users = reports.all.compactMap { report in
+            if case .position(node.id, _, let isFromUser) = report { isFromUser } else { nil }
+        }
+        #expect(Set(users) == [mover.isUser], "\(reports.all)")
+        #expect((scrollView.contentView.bounds.minY == start) == (mover == .newRows))
+        #expect(await waitUntil { tab.host.layoutUpdateCount > updates })
+        time.goOn()
+        await tab.close()
+    }
+
+    @Test("The first row comes once, when a list has come to rest", arguments: [Container.list, .form, .table])
+    func firstRow(container: Container) async throws {
+        let tab = try await EngineTab(container.page(rows: (0..<200).map { "Row \($0)" }))
+        let reports = ScrollReports(to: tab.session.geometry)
+        func rows() -> [FyreNodeID?] {
+            reports.all.compactMap { if case .firstRow(_, let row) = $0 { .some(row) } else { nil } }
+        }
+        let time = StoppedTime()
+        tab.session.sleep = time.wait
+        for step in 1...20 {
+            await tab.scroll(by: 37)
+            #expect(await waitUntil { reports.all.count >= step })
+        }
+        #expect(rows().isEmpty)
+        time.goOn()
+        #expect(await waitUntil { !rows().isEmpty })
+        await tab.settle()
+        #expect(try rows() == [#require(tab.scrollNode?.firstRowOnScreen).id])
+
+        // At the start there can be something above the first row, so the position says it all.
+        await tab.scroll(by: -10_000)
+        await tab.scroll(by: 500)
+        #expect(await waitUntil { rows().count == 2 })
+        await tab.settle()
+        #expect(rows().count == 2)
+        await tab.close()
+    }
+
+    @Test("The engine hears of a longer page without a scroll", arguments: Container.allCases)
+    func longerPage(container: Container) async throws {
+        let tab = try await EngineTab(container.page(rows: (0..<50).map { "Row \($0)" }))
+        let node = try #require(tab.scrollNode)
+        func height() -> Double { tab.session.geometry.scrollPosition(for: node.id)?.contentHeight ?? 0 }
+        #expect(await waitUntil { height() > 0 })
+        await tab.settle()
+        let before = height()
+        let updates = tab.host.layoutUpdateCount
+        try await tab.add(container.page(rows: (50..<60).map { "Row \($0)" }), to: container)
+        #expect(await waitUntil { height() > before })
+        #expect(await waitUntil { tab.host.layoutUpdateCount > updates })
+        await tab.close()
+    }
+}
+
+/// Time that stands still until ``goOn()``.
+@MainActor
+private final class StoppedTime {
+    private var isStopped = true
+
+    func wait(for duration: Duration) async {
+        _ = await waitUntil(timeout: .seconds(3600)) { !self.isStopped }
+    }
+
+    func goOn() { isStopped = false }
+}
+
+/// Everything that the client says about scroll views from now on.
+@MainActor
+private final class ScrollReports {
+    private(set) var all: [GeometrySnapshot.ScrollReport] = []
+
+    init(to geometry: GeometrySnapshot) {
+        geometry.onScrollReport.withLock { [weak self] in
+            $0 = { report in MainActor.assumeIsolated { self?.all.append(report) } }
+        }
     }
 }
 
@@ -177,9 +433,58 @@ private final class EngineTab {
         return isBack
     }
 
+    /// Adds the rows of another page to the container of this one, as a script would.
+    func add(_ page: String, to container: KeptPageTests.Container) async throws {
+        var nextID = try #require(host.allocateNodeIDs(count: 2_000, in: session.id))
+        let copy = FyreNode(subtree: try LocalVMLParser.parse(page, manifest: .standard, startingNodeID: &nextID))
+        let parent = try #require(rowParent)
+        let new = Self.rowParent(in: copy)?.children.filter { $0.tagName != "TableColumn" } ?? []
+        var previous = parent.children.last?.id
+        var ops: [RenderOp] = []
+        for row in new {
+            ops.append(.insertSubtree(parentID: parent.id, previousSiblingID: previous, node: Self.subtree(row)))
+            previous = row.id
+        }
+        host.emitOps(tabID: session.id, ops: ops)
+        let last = previous
+        #expect(await waitUntil { last.flatMap(self.session.store.node(for:)) != nil })
+        await settle()
+    }
+
+    private static func subtree(_ node: FyreNode) -> FyreSubtreeNode {
+        FyreSubtreeNode(
+            id: node.id, kind: node.kind, tagName: node.tagName, textValue: node.textValue, attributes: node.attributes,
+            children: node.children.map(subtree)
+        )
+    }
+
     // MARK: Elements
 
     func node(_ id: String) -> FyreNode? { session.store.root?.descendant(withID: id) }
+
+    var scrollNode: FyreNode? { session.store.root?.outermostScrollContainers.first }
+
+    private var rowParent: FyreNode? { session.store.root.flatMap(Self.rowParent) }
+
+    /// The element with the rows. Around those of a stack is a scroll view.
+    private static func rowParent(in root: FyreNode) -> FyreNode? {
+        guard let container = root.outermostScrollContainers.first else { return nil }
+        return container.tagName == "ScrollView" ? container.children.first : container
+    }
+
+    func command(toRow index: Int, animated: Bool = false) -> RenderOp {
+        let rows = rowParent?.children.filter { $0.tagName != "TableColumn" } ?? []
+        return .scrollIntoView(nodeID: rows[index].id, anchor: .top, animated: animated)
+    }
+
+    /// The text of the first row on the screen, once the view has come to rest.
+    func firstRow() async -> String? {
+        guard let node = scrollNode else { return nil }
+        if node.tagName != "ScrollView" { #expect(await waitUntil { node.firstRow != nil }) }
+        await session.measure()
+        let row = node.tagName == "ScrollView" ? node.children.first?.firstRowOfStack(below: node) : node.firstRowOnScreen
+        return row?.textContent
+    }
 
     var textOfEngine: String? {
         var nodes = [host.currentRoot(for: session.id)].compactMap(\.self)
@@ -220,11 +525,60 @@ private final class EngineTab {
         #expect(await waitUntil { self.textOfEngine == expected })
     }
 
+    func scroll(by distance: Int32) async {
+        guard let scrollView else { return }
+        window.scroll(scrollView, by: distance)
+        await settle()
+    }
+
+    func dragScrollBar(of scrollView: NSScrollView) {
+        guard let scroller = scrollView.verticalScroller else { return }
+        let knob = scroller.rect(for: .knob)
+        func event(_ type: NSEvent.EventType, _ distance: CGFloat) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type,
+                location: scroller.convert(NSPoint(x: knob.midX, y: knob.midY + distance), to: nil),
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.window.windowNumber,
+                context: nil,
+                eventNumber: 1,
+                clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1
+            )
+        }
+        for (type, distance) in [(NSEvent.EventType.leftMouseDragged, 20.0), (.leftMouseDragged, 40), (.leftMouseUp, 40)] {
+            event(type, distance).map { NSApplication.shared.postEvent($0, atStart: false) }
+        }
+        event(.leftMouseDown, 0).map(scroller.mouseDown)
+    }
+
+    /// Sends what the End key does to the view that would get it.
+    func pressEnd(in scrollView: NSScrollView) {
+        if let table = scrollView.documentView as? NSTableView {
+            window.window.makeFirstResponder(table)
+            table.scrollToEndOfDocument(nil)
+        } else {
+            scrollView.pageDown(nil)
+        }
+    }
+
     /// Waits until nothing moves any more.
     func settle() async {
         _ = await waitUntilStill {
             window.layout()
             return [all(NSScrollView.self).map(\.contentView.bounds)]
+        }
+    }
+}
+
+private extension FyreNode {
+    /// The first child that is not above the start of `scrollView`.
+    func firstRowOfStack(below scrollView: FyreNode) -> FyreNode? {
+        guard let top = scrollView.lastReportedFrame.map({ $0.y + scrollView.topInset }) else { return nil }
+        return children.first { child in
+            guard child.lastReportedIsRendered, let frame = child.lastReportedFrame else { return false }
+            return frame.y + frame.height > top + 1
         }
     }
 }

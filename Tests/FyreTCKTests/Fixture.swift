@@ -208,10 +208,11 @@ extension Fixture {
         }
     }
 
-    func navigationEvent() throws -> FyreNavigationEvent {
+    /// The scenarios leave out the tab.
+    func navigationEvent(tabID: FyreTabID? = nil) throws -> FyreNavigationEvent {
         let hints: [FyrePresentationHint?] = [nil, .push, .replace, .sheet, .fullScreenCover, .popToRoot]
         return FyreNavigationEvent(
-            tabID: try number("tab_id"),
+            tabID: try tabID ?? number("tab_id"),
             kind: try choice("kind", of: [
                 .committed, .sameDocumentPush, .sameDocumentReplace, .sameDocumentTraverse,
             ]),

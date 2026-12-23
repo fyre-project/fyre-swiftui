@@ -14,11 +14,36 @@ struct FyreScrollContainer: ViewModifier {
     private struct Position: Equatable {
         let metrics: FyreScrollMetrics
         let topInset: Double
+
+        /// A list at its start also shows what is above its first row, so that row says nothing.
+        var isAtStart: Bool { metrics.offsetX <= 0 && metrics.offsetY <= 0 }
     }
 
     /// Does not update the view, because it changes at every step of a scroll.
-    private final class LastPosition {
-        var value: Position?
+    private final class Movement {
+        var position: Position?
+        var phase = ScrollPhase.idle
+        /// Whether the page or the client moves the view, and not the user.
+        var isByPage = false
+        /// The ``FyreNode/viewID`` of the element that the user can scroll here, and the last command before that. If the
+        /// user comes back to the element later, it is where the user has left it.
+        var viewID: FyreNodeID?
+        var lastCommandBefore: UInt64 = 0
+        /// Waits until the view has come to rest.
+        var rest: Task<Void, Never>?
+    }
+
+    /// What `<ScrollView scrollPosition="row-20" scrollPositionAnchor="top">` asks for.
+    private struct AttributeTarget: Equatable {
+        let row: String
+        let anchor: UnitPoint?
+
+        @MainActor
+        init?(of node: FyreNode) {
+            guard node.tagName == "ScrollView", let row = node.attributeValue(for: "scrollPosition"), !row.isEmpty else { return nil }
+            self.row = row
+            anchor = node.attributeValue(for: "scrollPositionAnchor", strategy: UnitPointParseStrategy())
+        }
     }
 
     /// What the page has asked for with `scrollPosition(id:)`. Another element counts as another page.
@@ -42,7 +67,7 @@ struct FyreScrollContainer: ViewModifier {
 
     @State private var position = ScrollPosition()
     @State private var rowExchange = RowExchange()
-    @State private var lastPosition = LastPosition()
+    @State private var movement = Movement()
     @State private var lastCommandID: UInt64 = 0
     /// Repeats the last scroll. The next command stops it.
     @State private var repetition: Task<Void, Never>?
@@ -69,17 +94,30 @@ struct FyreScrollContainer: ViewModifier {
                 } action: { _, position in
                     report(position)
                 }
-                .onReturn(to: node, isFrozen: liveSession == nil) { lastPosition.value.map(report) }
+                .onReturn(to: node, isFrozen: liveSession == nil) {
+                    movement.phase = .idle
+                    movement.position.map(report)
+                }
                 .onScrollPhaseChange { oldPhase, newPhase in
-                    if newPhase == .idle { rowExchange.toldRows.formIntersection([rowExchange.row].compactMap(\.self)) }
+                    movement.phase = newPhase
+                    movement.rest?.cancel()
+                    if newPhase == .idle {
+                        rowExchange.toldRows.formIntersection([rowExchange.row].compactMap(\.self))
+                        waitForRest(.zero)
+                    }
                     guard newPhase != .animating else { return }
-                    if oldPhase == .animating, newPhase == .idle { correction?() }
+                    if oldPhase == .animating, newPhase == .idle, let correction {
+                        scrollByPage()
+                        correction()
+                    }
                     correction = nil
                 }
                 .onAppear {
+                    if movement.viewID != node.viewID { scrollToAttributeTarget(with: proxy) }
                     scrollToRequestedRow()
                     carryOutCommands(with: proxy)
                 }
+                .onChange(of: AttributeTarget(of: node)) { scrollToAttributeTarget(with: proxy) }
                 .onChange(of: rowRequest) { scrollToRequestedRow() }
                 .onChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
                 #if os(macOS)
@@ -92,15 +130,83 @@ struct FyreScrollContainer: ViewModifier {
     }
 
     private func report(_ position: Position) {
-        lastPosition.value = position
+        let last = movement.position
+        if position != last { node.firstRow = nil }
+        movement.position = position
         node.topInset = position.topInset
         guard let liveSession, liveSession.store.node(for: node.id) === node else { return }
         // For a form that does not scroll, SwiftUI reports the position of a scroll view inside it.
         if node.tagName == "Form", !formScrolls, node.shownChildren.contains(where: { !$0.outermostScrollContainers.isEmpty }) {
             return
         }
-        liveSession.geometry.updateScroll(node.id, metrics: position.metrics, isFromUser: false)
+        liveSession.geometry.updateScroll(
+            node.id, metrics: position.metrics, isFromUser: isMovedByUser(from: last, to: position)
+        )
+        if let row = node.firstRow {
+            liveSession.geometry.updateFirstRow(of: node.id, to: row.id)
+        } else if movement.phase == .idle {
+            waitForRest(.milliseconds(100))
+        }
         liveSession.notifyLayoutUpdated()
+    }
+
+    /// Whether the user has scrolled from `last` to `position`, and not the page, the client or a new layout.
+    private func isMovedByUser(from last: Position?, to position: Position) -> Bool {
+        guard var old = last?.metrics, (old.offsetX, old.offsetY) != (position.metrics.offsetX, position.metrics.offsetY)
+        else { return false }
+        switch movement.phase {
+        case .tracking, .interacting, .decelerating:
+            return true
+        case .animating:
+            return false
+        default:
+            // SwiftUI names no phase for a list and for a tap on the status bar. Nothing else moves a view of the same size,
+            // unless a new layout has left it behind the end of its content.
+            guard !movement.isByPage, old.isScrolled(toX: old.offsetX, y: old.offsetY) else { return false }
+            old.offsetX = position.metrics.offsetX
+            old.offsetY = position.metrics.offsetY
+            return old == position.metrics
+        }
+    }
+
+    /// The page or the client is going to scroll.
+    private func scrollByPage() {
+        movement.isByPage = true
+        waitForRest(.milliseconds(100))
+    }
+
+    // MARK: - The first row
+
+    /// Tells the engine which row is the first one on the screen, once nothing has moved for a while. Not before, because
+    /// everything on the screen has to say where it is.
+    private func waitForRest(_ duration: Duration) {
+        movement.rest?.cancel()
+        guard let session = liveSession else { return }
+        movement.rest = Task {
+            await session.sleep(duration)
+            guard !Task.isCancelled else { return }
+            movement.isByPage = false
+            guard node.hasRows, node.firstRow == nil, movement.position?.isAtStart == false,
+                  session.store.node(for: node.id) === node else { return }
+            await session.measure()
+            guard !Task.isCancelled, session.store.node(for: node.id) === node else { return }
+            node.firstRow = node.firstRowOnScreen
+            session.geometry.updateFirstRow(of: node.id, to: node.firstRow?.id)
+            session.notifyLayoutUpdated()
+        }
+    }
+
+    // MARK: - The scrollPosition attribute
+
+    private func scrollToAttributeTarget(with proxy: ScrollViewProxy) {
+        guard let target = AttributeTarget(of: node) else { return }
+        scrollByPage()
+        if let row = node.descendant(withID: target.row) {
+            proxy.scrollTo(row, anchor: target.anchor)
+        } else {
+            // An id that the style of an element sets.
+            proxy.scrollTo(target.row, anchor: target.anchor)
+        }
     }
 
     // MARK: - The row of scrollPosition(id:)
@@ -128,6 +234,7 @@ struct FyreScrollContainer: ViewModifier {
         rowExchange.isPlaceOfPage = true
         repetition?.cancel()
         correction = nil
+        scrollByPage()
         if let target = node.descendant(withID: row) {
             position.scrollTo(id: target.baseRenderID, anchor: rowPosition.anchor)
         } else {
@@ -152,9 +259,19 @@ struct FyreScrollContainer: ViewModifier {
 
     private func carryOutCommands(with proxy: ScrollViewProxy) {
         guard let liveSession else { return }
+        if movement.viewID != node.viewID {
+            movement.viewID = node.viewID
+            movement.lastCommandBefore = liveSession.lastScrollCommandID
+        }
         // A command that an outer container passes on can come after a newer one. Then the newer one counts.
         for command in liveSession.takeScrollCommands(for: node) where command.id > lastCommandID {
             lastCommandID = command.id
+            if command.isForNewViews, command.id > movement.lastCommandBefore {
+                // One inside this view can still be new.
+                container(insideFor: command, in: liveSession).map { liveSession.pass(command, to: $0) }
+                continue
+            }
+            scrollByPage()
             rowExchange.row = nil
             rowExchange.toldRows = []
             rowExchange.isPlaceOfPage = false
@@ -168,12 +285,18 @@ struct FyreScrollContainer: ViewModifier {
             case let .node(nodeID, anchor):
                 guard let target = liveSession.store.node(for: nodeID) else { continue }
                 // The view of a container inside this one may only exist after this one has scrolled to it.
-                let inner = target.path(in: node).dropLast().first(where: \.isScrollContainer)
+                let inner = container(insideFor: command, in: liveSession)
                 scroll(to: inner ?? target, anchor: UnitPoint(anchor), animation: animation, with: proxy) {
                     inner.map { liveSession.pass(command, to: $0) }
                 }
             }
         }
+    }
+
+    /// The next container on the way to the element of a command.
+    private func container(insideFor command: FyreScrollCommand, in session: FyreTabSession) -> FyreNode? {
+        guard case .node(let nodeID, _) = command.target, let target = session.store.node(for: nodeID) else { return nil }
+        return target.path(in: node).dropLast().first(where: \.isScrollContainer)
     }
 
     /// On macOS 27.0, a new lazy stack goes back to its start when it has built its first rows.
@@ -252,6 +375,9 @@ extension FyreNode {
         kind == .element && ["ScrollView", "List", "Table", "Form"].contains(tagName)
     }
 
+    /// Whether this container shows rows. SwiftUI cannot scroll all of these to a position.
+    fileprivate var hasRows: Bool { tagName != "ScrollView" }
+
     /// The outermost element around this one that can scroll.
     var outermostScrollContainer: FyreNode? {
         var container: FyreNode?
@@ -287,13 +413,13 @@ extension FyreNode {
         }
         var stack = Array(children.reversed())
         while let node = stack.popLast() {
+            let isTableRow = node.tagName == "TableRow"
+            let isShown = isOnScreen(node) || (isTableRow && node.children.contains(where: isOnScreen))
+            // Most rows of a long list end here.
+            if !isShown, isTableRow || NodeView.isMeasured(node) { continue }
             if node.templateName == "header" || node.templateName == "footer" { continue }
-            if isOnScreen(node) || (node.tagName == "TableRow" && node.children.contains(where: isOnScreen)) {
-                return node
-            }
-            if !NodeView.isMeasured(node) {
-                stack.append(contentsOf: node.children.reversed())
-            }
+            if isShown { return node }
+            stack.append(contentsOf: node.children.reversed())
         }
         return nil
     }
@@ -331,13 +457,15 @@ private extension FyreScrollMetrics {
         func finite(_ value: CGFloat) -> Double {
             value.isFinite ? Double(value) : 0
         }
+        // SwiftUI measures from the edge of the view, but a scroll to a position ends below the bar that covers the edge.
+        let insets = geometry.contentInsets
         self.init(
-            offsetX: finite(geometry.contentOffset.x),
-            offsetY: finite(geometry.contentOffset.y),
+            offsetX: finite(geometry.contentOffset.x + insets.leading),
+            offsetY: finite(geometry.contentOffset.y + insets.top),
             contentWidth: finite(geometry.contentSize.width),
             contentHeight: finite(geometry.contentSize.height),
-            viewportWidth: finite(geometry.visibleRect.width),
-            viewportHeight: finite(geometry.visibleRect.height)
+            viewportWidth: finite(geometry.visibleRect.width - insets.leading - insets.trailing),
+            viewportHeight: finite(geometry.visibleRect.height - insets.top - insets.bottom)
         )
     }
 }

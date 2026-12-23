@@ -54,6 +54,8 @@ public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
     public let animated: Bool
     /// The container inside the first one that has its turn now.
     var innerContainerID: FyreNodeID?
+    /// Whether this says where the user has left the page. A view that is still there has never left that place.
+    var isForNewViews = false
 
     public init(id: UInt64, target: Target, animated: Bool) {
         self.id = id
@@ -216,13 +218,14 @@ public final class FyreTabSession: Identifiable {
     /// Bounded FIFO queue of the scroll commands that no view has carried out yet. The view may still have to appear.
     public private(set) var scrollCommands: [FyreScrollCommand] = []
 
-    private static let maxRetainedScrollCommands = 64
+    /// When the user comes back to a page, there can be one for each of 100 scroll views.
+    private static let maxRetainedScrollCommands = 128
 
     /// Changes when the scroll containers have to look for their commands.
     private(set) var scrollCommandRevision: UInt64 = 0
 
     @ObservationIgnored
-    private var nextScrollCommandID: UInt64 = 0
+    private(set) var lastScrollCommandID: UInt64 = 0
 
     /// Refcounted mounted destination map tracked by `@Observable` so
     /// ``isDestinationMounted(_:)`` triggers SwiftUI updates when a destination mounts/unmounts.
@@ -643,6 +646,10 @@ public final class FyreTabSession: Identifiable {
                 default:
                     break
                 }
+            }
+            if isNewCopy {
+                // They have all come with the copy.
+                for index in scrollCommands.indices { scrollCommands[index].isForNewViews = true }
             }
             for case .resetDocument(let document) in commit.ops {
                 if pageURL != document.url { pageURL = document.url }
@@ -1836,10 +1843,10 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func makeScrollCommand(_ target: FyreScrollCommand.Target, animated: Bool) -> FyreScrollCommand {
-        nextScrollCommandID &+= 1
-        if nextScrollCommandID == 0 { nextScrollCommandID = 1 }
+        lastScrollCommandID &+= 1
+        if lastScrollCommandID == 0 { lastScrollCommandID = 1 }
         let command = FyreScrollCommand(
-            id: nextScrollCommandID,
+            id: lastScrollCommandID,
             target: target,
             animated: animated && !clientProfile.reducedMotion
         )
@@ -1885,7 +1892,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func measureScrollContainers() {
-        let commandID = nextScrollCommandID
+        let commandID = lastScrollCommandID
         Task {
             await measure()
             lastMeasuredScrollCommandID = commandID

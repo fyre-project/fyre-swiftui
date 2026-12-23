@@ -411,6 +411,10 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var topInset: Double = 0
 
+    /// The first row of this list, table or form on the screen. `nil` at its start, and until it has come to rest.
+    @ObservationIgnored
+    weak var firstRow: FyreNode?
+
     /// Last inherited + explicit `zIndex` base order reported for this node.
     @ObservationIgnored
     var lastReportedZOrderBase: Int = 0

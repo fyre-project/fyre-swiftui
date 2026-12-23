@@ -455,7 +455,7 @@ struct AppLifecycleAndOfflineTests {
         )
 
         let restorer1 = FyreSessionStateRestorer()
-        let persistedData = try #require(await restorer1.captureEncodedData(from: session1))
+        let persistedData = try #require(restorer1.captureEncodedData(from: session1))
         let decoded = try #require(FyreRestorableSessionState.decode(from: persistedData))
         #expect(decoded.currentURL == ordersURL)
         #expect(decoded.title == "Order 42")
