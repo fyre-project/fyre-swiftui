@@ -65,6 +65,11 @@ extension FyreTabSession {
         page(for: navigation.frontEntry(of: place))
     }
 
+    /// The page that would be in front without sheets and covers.
+    var pageBelowSheets: FyreShownPage {
+        (navigation.path.last ?? navigation.rootEntry).map(shownPage(at:)) ?? page(for: nil)
+    }
+
     /// The page on the screen that has this inner stack.
     func page(withInnerStack id: FyreNodeID) -> FyreShownPage? {
         navigation.places.lazy.map(shownPage(at:)).first { $0.innerStack(id) != nil }
@@ -82,6 +87,13 @@ extension FyreTabSession {
         #else
         return false
         #endif
+    }
+
+    /// The address of the page with `node`.
+    ///
+    /// A page that is not covered is the one of the engine. The navigation can still, or already, be at another one.
+    func pageURL(of node: FyreNode) -> URL? {
+        navigation.coveredPage(with: node)?.url ?? pageURL
     }
 
     /// The files of the page with `node`.

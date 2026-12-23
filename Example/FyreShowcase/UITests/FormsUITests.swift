@@ -36,6 +36,33 @@ final class FormsUITests: ShowcaseUITestCase {
         expectField(field, and: "Display Name", toShow: "Fyre Swift", in: app)
     }
 
+    func testKeysOfAHardwareKeyboard() {
+        let app = open("/forms")
+        expectToExist(app.textFields.firstMatch)
+        app.typeKey("a", modifierFlags: [])
+        expectLastKey("a", in: app)
+
+        let field = app.textFields.firstMatch
+        scroll(.up, to: field, in: app)
+        focusAtEnd(field)
+        field.typeKey("b", modifierFlags: .shift)
+        expectField(field, and: "Display Name", toShow: "Fyre SwiftUIB", in: app)
+        expectLastKey("B", in: app)
+
+        let secureField = app.secureTextFields.firstMatch
+        scroll(.up, to: secureField, in: app)
+        secureField.tap()
+        expect(secureField, \.hasKeyboardFocus, true)
+        secureField.typeKey("c", modifierFlags: [])
+        expect(secureField, \.text, "•")
+        expectLastKey("B", in: app)
+    }
+
+    private func expectLastKey(_ key: String, in app: XCUIApplication) {
+        scroll(.down, to: value(nextTo: "Last Key", in: app), in: app)
+        expect(value(nextTo: "Last Key", in: app), \.label, key)
+    }
+
     func testTypingInTheSecureField() {
         let app = open("/forms")
         let field = app.secureTextFields.firstMatch

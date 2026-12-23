@@ -84,14 +84,6 @@ public final class NavigationCoordinator {
     /// The address of the page on top.
     var activeURL: URL? { topEntry?.url }
 
-    /// The address of the page that the engine shows. After the user has gone back, the engine needs a moment to follow.
-    private var enginePageURL: URL? { stackBeforePop?.top?.url ?? activeURL }
-
-    /// The address of the page with `node`.
-    func pageURL(of node: FyreNode) -> URL? {
-        coveredPage(with: node)?.url ?? enginePageURL
-    }
-
     /// Currently presented modal sheet entry, if any.
     public var activeSheet: StackEntry? {
         didSet {
@@ -215,7 +207,7 @@ public final class NavigationCoordinator {
 
     /// Processes a navigation event of the engine, and keeps the page with `currentRoot`, which the user leaves.
     public func handleNavigationEvent(_ event: FyreNavigationEvent, currentRoot: FyreNode?) {
-        handleNavigationEvent(event) { currentRoot.map { ($0, FyrePageFiles()) } }
+        handleNavigationEvent(event) { currentRoot.map { ($0, activeURL, FyrePageFiles()) } }
     }
 
     /// Processes a navigation event of the engine.
@@ -226,7 +218,7 @@ public final class NavigationCoordinator {
     func handleNavigationEvent(
         _ event: FyreNavigationEvent,
         innerStack: () -> FyreNodeID? = { nil },
-        leavePage: () -> (root: FyreNode, files: FyrePageFiles)?
+        leavePage: () -> (root: FyreNode, url: URL?, files: FyrePageFiles)?
     ) {
         isApplyingEngineNavigation = true
         defer { isApplyingEngineNavigation = false }
@@ -256,7 +248,7 @@ public final class NavigationCoordinator {
         if !isReplacement, maxCoveredPages > 0, let key = activeCommittedEntryKey ?? activeEntryKey,
            key != resolvedEntryKey, let page = leavePage()
         {
-            cover(page.root, files: page.files)
+            cover(page.root, url: page.url, files: page.files)
         }
         let isKnown = coveredPages.contains { $0.entryKey == resolvedEntryKey }
             || ([rootEntry, activeSheet, activeFullScreenCover] + path).contains { $0?.id == resolvedEntryKey }
@@ -535,13 +527,11 @@ public final class NavigationCoordinator {
     }
 
     /// Keeps the page that the engine has shown so far, because another one covers it.
-    func cover(_ root: FyreNode, files: FyrePageFiles) {
+    func cover(_ root: FyreNode, url: URL?, files: FyrePageFiles) {
         guard maxCoveredPages > 0, let key = activeCommittedEntryKey ?? activeEntryKey else { return }
         coveredPages.removeAll { $0.entryKey == key }
         coveredPages.append(
-            FyreCoveredPage(
-                entryKey: key, entryIndex: committedEntryIndex, url: enginePageURL, files: files, root: root
-            )
+            FyreCoveredPage(entryKey: key, entryIndex: committedEntryIndex, url: url, files: files, root: root)
         )
         dropOldestPages()
     }

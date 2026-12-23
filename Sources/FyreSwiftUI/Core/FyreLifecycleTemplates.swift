@@ -320,7 +320,7 @@ public final class FyreLifecycleTemplateStore {
     /// Lowercases scheme and host, omits default ports (`80` for `http`, `443` for `https`),
     /// rejects forbidden non-origin schemes (`file:`, `javascript:`, `data:`, etc.), and
     /// returns `nil` when `url` is `nil` or lacks a scheme or host.
-    public static func originKey(for url: URL?) -> String? {
+    public nonisolated static func originKey(for url: URL?) -> String? {
         guard let url,
               !FyreNode.containsURLInjectionBytes(url.absoluteString),
               let components = URLComponents(url: url, resolvingAgainstBaseURL: true),

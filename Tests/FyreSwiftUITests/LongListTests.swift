@@ -28,7 +28,8 @@ struct LongListTests {
 
         let appeared = try await page.appear()
         #expect(appeared.drawn >= 10)
-        expectFew(appeared, "appearing")
+        // SwiftUI asks the first 300 rows for their styles, also in a list written in Swift.
+        expectFew(appeared, "appearing", limit: collection == .styledRows ? 400 : Self.limit)
 
         let changed = try await page.changeFirstRow()
         expectFew(changed, "changing a row")
@@ -120,9 +121,14 @@ struct LongListTests {
         await page.engine.shutdown()
     }
 
-    private func expectFew(_ counts: RowCounts, _ situation: String, sourceLocation: SourceLocation = #_sourceLocation) {
+    private func expectFew(
+        _ counts: RowCounts,
+        _ situation: String,
+        limit: Int = limit,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
         #expect(
-            max(counts.built, counts.drawn) <= Self.limit,
+            max(counts.built, counts.drawn) <= limit,
             "\(situation): \(counts.built) rows were built and \(counts.drawn) drawn",
             sourceLocation: sourceLocation
         )
@@ -175,6 +181,8 @@ private final class LongPage {
         case rowsAndSection, movableRowsAndSection
         /// A `<List>` with a single child that holds the rows.
         case section, group
+        /// A `<List>` whose rows have a style in their Swift code.
+        case styledRows
     }
 
     private static let size = CGSize(width: 320, height: 400)
@@ -200,6 +208,10 @@ private final class LongPage {
         registry.registerView("Row") { node in
             counter.built.insert(node.id)
             return CountedRow(node: node, counter: counter)
+        }
+        registry.registerView("StyledRow") { node in
+            counter.built.insert(node.id)
+            return CountedRow(node: node, counter: counter).listRowBackground(SwiftUI.Color.red).deleteDisabled(true)
         }
         engine = FyreEngine(host: host, registry: registry)
         session = try await engine.openTab()
@@ -350,7 +362,7 @@ private final class LongPage {
             return FyreSubtreeNode(
                 id: elementID(index),
                 kind: .element,
-                tagName: "Row",
+                tagName: collection == .styledRows ? "StyledRow" : "Row",
                 attributes: ["id": "row-\(index)", "label": "Row \(index)"]
             )
         }
@@ -375,7 +387,7 @@ private final class LongPage {
         let rows = (0..<rowCount).map(row)
         let body: FyreSubtreeNode
         switch collection {
-        case .list:
+        case .list, .styledRows:
             body = FyreSubtreeNode(id: collectionID, kind: .element, tagName: "List", children: rows)
         case .reorderable:
             body = FyreSubtreeNode(

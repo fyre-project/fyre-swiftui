@@ -39,6 +39,32 @@ final class NavigationUITests: ShowcaseUITestCase {
         expectRoot(in: app, after: "Inline Destination")
     }
 
+    func testRenamingAPageInItsTitleBar() {
+        let app = open("/navigation")
+        let detail = row("Detail Screen #2", in: app)
+        expectToExist(detail)
+        detail.tap()
+
+        rename("Detail #2", to: "Draft", in: app)
+        expectToExist(app.navigationBars.buttons["Draft"])
+        // The page does not take this name.
+        rename("Draft", to: "Detail #1", in: app)
+        expectToExist(app.navigationBars.buttons["Draft"])
+        expectToBeGone(app.navigationBars.buttons["Detail #1"])
+    }
+
+    private func rename(_ title: String, to newTitle: String, in app: XCUIApplication) {
+        let bar = app.navigationBars.firstMatch
+        expectToExist(bar.buttons[title])
+        bar.buttons[title].tap()
+        expectToExist(app.buttons["Rename"])
+        app.buttons["Rename"].tap()
+        let field = bar.textFields.firstMatch
+        expectToExist(field)
+        field.typeText(newTitle + "\n")
+        expectToBeGone(field)
+    }
+
     private func openDetail(in app: XCUIApplication) {
         let detail = row("Detail Screen #1", in: app)
         expectToExist(detail)

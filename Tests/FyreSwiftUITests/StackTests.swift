@@ -100,18 +100,18 @@ struct StackTests {
         #expect(await waitUntil { site.fields == ["Mail 42"] && site.hasBackButton && site.tabs == ["Inbox", "Settings"] })
 
         // The other tab stays as it is, and can be used.
-        try site.choose(tab: "Settings")
+        try await site.choose(tab: "Settings")
         #expect(await waitUntil { site.fields == ["Options"] && !site.hasBackButton })
         try site.tap("/account")
         #expect(await waitUntil { site.fields == ["Account"] && site.hasBackButton && site.path == "/account" })
         #expect(site.selectedTab == "Settings")
 
         // The user goes on with the mail that is still there. Only this page can be used now.
-        try site.choose(tab: "Inbox")
+        try await site.choose(tab: "Inbox")
         #expect(await waitUntil { site.fields == ["Mail 42"] && site.path == "/42" && !site.isFrozen("/compose") })
         try await site.goBack()
         #expect(await waitUntil { site.fields == ["Messages"] && !site.hasBackButton && site.path == "/" && !site.isFrozen("/42") })
-        try site.choose(tab: "Settings")
+        try await site.choose(tab: "Settings")
         #expect(await waitUntil { site.fields == ["Account"] && site.path == "/account" })
         try await site.goBack()
         #expect(await waitUntil { site.fields == ["Options"] && !site.hasBackButton && !site.isFrozen("/account") })
@@ -139,7 +139,7 @@ struct StackTests {
             "/": Self.tabs(inbox: Self.screen("Messages"), settings: Self.screen("Options", linkTo: "/a"), attributes: attributes),
             "/a": Self.tabs(inbox: Self.screen("Messages"), settings: Self.screen("Account"), attributes: next),
         ])
-        try site.choose(tab: "Settings")
+        try await site.choose(tab: "Settings")
         #expect(await waitUntil { site.fields == ["Options"] })
         try site.tap("/a")
         // It only asks for another tab if the page before has not said the same.
@@ -191,18 +191,18 @@ struct StackTests {
         let site = try await Site(Self.mail)
         try site.tap("/42")
         #expect(await waitUntil { site.fields == ["Mail 42"] })
-        try site.choose(tab: "Settings")
+        try await site.choose(tab: "Settings")
         #expect(await waitUntil { site.fields == ["Options"] })
         try site.tap("/account")
         #expect(await waitUntil { site.fields == ["Account"] && site.path == "/account" })
-        try site.choose(tab: "Inbox")
+        try await site.choose(tab: "Inbox")
         #expect(await waitUntil { site.fields == ["Mail 42"] && site.path == "/42" })
         try await site.goBack()
         #expect(await waitUntil { site.fields == ["Messages"] && site.path == "/" && !site.isFrozen })
         // With a new page, everything after this place in the history is gone.
         try site.tap("/42")
         #expect(await waitUntil { site.fields == ["Mail 42"] && site.path == "/42" && !site.isFrozen })
-        try site.choose(tab: "Settings")
+        try await site.choose(tab: "Settings")
         #expect(await waitUntil { site.fields == ["Account"] && site.path == "/account" && !site.isFrozen })
         try await site.goBack()
         #expect(await waitUntil { site.fields == ["Options"] && site.path == "/42" && !site.isFrozen })
@@ -412,10 +412,15 @@ private final class Site {
     var tabs: [String] { tabBar.map { bar in (0..<bar.segmentCount).compactMap(bar.label) } ?? [] }
     var selectedTab: String? { tabBar.flatMap { $0.label(forSegment: $0.selectedSegment) } }
 
-    func choose(tab: String) throws {
-        let tabBar = try #require(tabBar)
-        tabBar.selectedSegment = try #require(tabs.firstIndex(of: tab))
-        tabBar.sendAction(tabBar.action, to: tabBar.target)
+    /// The page takes the choice only when SwiftUI has drawn what the engine has sent last.
+    func choose(tab: String) async throws {
+        let index = try #require(tabs.firstIndex(of: tab))
+        #expect(await waitUntil {
+            guard let tabBar else { return false }
+            tabBar.selectedSegment = index
+            tabBar.sendAction(tabBar.action, to: tabBar.target)
+            return session.store.navigationContainers.first { $0.tagName == "TabView" }?.shownTab == tab.lowercased()
+        })
     }
 
     func tap(_ path: String) throws {

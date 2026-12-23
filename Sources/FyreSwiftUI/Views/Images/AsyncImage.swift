@@ -180,12 +180,12 @@ struct AsyncImage: View {
         } else {
             let split = splitImageAndViewModifiers(from: parsedStyle)
             let templates = bucketTemplates()
-            let baseURL = FyreControlHelpers.pageURL(of: node, in: activeSession)
-            let resolvedURL = Self.resolveURL(for: node, baseURL: baseURL, context: imageContext)
+            let page = FyreControlHelpers.pageURL(of: node, in: activeSession)
+            let resolvedURL = Self.resolveURL(for: node, baseURL: page, context: imageContext)
 
             asyncImageContent(
                 resolvedURL: resolvedURL,
-                page: baseURL,
+                page: page,
                 scale: resolveScale(),
                 imageModifiers: split.imageModifiers,
                 templates: templates
@@ -294,7 +294,7 @@ struct AsyncImage: View {
 @MainActor
 private struct FyreManagedAsyncImage<Content: View>: View {
     private struct LoadKey: Equatable {
-        let url: URL?
+        let download: FyreDownload?
         let scale: CGFloat
     }
 
@@ -304,8 +304,7 @@ private struct FyreManagedAsyncImage<Content: View>: View {
     let loader: FyreImageLoader
     let content: (AsyncImagePhase) -> Content
 
-    @State private var loadedURL: URL?
-    @State private var loadedScale: CGFloat?
+    @State private var loaded: LoadKey?
     @State private var phase: AsyncImagePhase = .empty
 
     init(
@@ -322,14 +321,18 @@ private struct FyreManagedAsyncImage<Content: View>: View {
         self.content = content
     }
 
+    private var key: LoadKey {
+        LoadKey(download: url.map { FyreDownload($0, for: page) }, scale: scale)
+    }
+
     private var effectivePhase: AsyncImagePhase {
         guard let url else {
             return .empty
         }
-        if loadedURL == url, loadedScale == scale {
+        if loaded == key {
             return phase
         }
-        if let cached = loader.cachedImage(for: url) {
+        if let cached = loader.cachedImage(from: url, for: page) {
             return .success(cached.swiftUIImage(scale: scale))
         }
         return .empty
@@ -337,21 +340,16 @@ private struct FyreManagedAsyncImage<Content: View>: View {
 
     var body: some View {
         content(effectivePhase)
-            .task(id: LoadKey(url: url, scale: scale)) {
+            .task(id: key) {
+                loaded = key
                 guard let url else {
-                    loadedURL = nil
-                    loadedScale = nil
                     phase = .empty
                     return
                 }
-                if let cached = loader.cachedImage(for: url) {
-                    loadedURL = url
-                    loadedScale = scale
+                if let cached = loader.cachedImage(from: url, for: page) {
                     phase = .success(cached.swiftUIImage(scale: scale))
                     return
                 }
-                loadedURL = url
-                loadedScale = scale
                 phase = .empty
                 do {
                     let decoded = try await loader.loadImage(from: url, for: page)

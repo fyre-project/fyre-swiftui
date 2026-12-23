@@ -15,9 +15,9 @@ enum KeyboardFocus {
     /// Whether the user is composing a word with an input method (IME).
     static func isComposing(in session: FyreTabSession?) -> Bool {
         #if os(macOS)
-        editor(in: session)?.hasMarkedText() == true
+        textInput(in: session)?.hasMarkedText() == true
         #elseif os(iOS) || os(visionOS)
-        (view(in: session) as? any UITextInput)?.markedTextRange != nil
+        textInput(in: session)?.markedTextRange != nil
         #else
         false
         #endif
@@ -26,10 +26,10 @@ enum KeyboardFocus {
     /// What is selected in the control that the user is typing into, if it shows `text`. The positions count in UTF-16.
     static func selection(in text: String, of session: FyreTabSession?) -> Range<Int>? {
         #if os(macOS)
-        guard let editor = editor(in: session), editor.string == text else { return nil }
+        guard let editor = textInput(in: session), editor.string == text else { return nil }
         return Range(editor.selectedRange())
         #elseif os(iOS) || os(visionOS)
-        guard let input = view(in: session) as? any UITextInput, let selected = input.selectedTextRange,
+        guard let input = textInput(in: session), let selected = input.selectedTextRange,
               let all = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument),
               input.text(in: all) == text else { return nil }
         let start = input.offset(from: input.beginningOfDocument, to: selected.start)
@@ -43,9 +43,9 @@ enum KeyboardFocus {
     /// Whether the user is in a search field.
     static func isInSearchField(of session: FyreTabSession) -> Bool {
         #if os(macOS)
-        editor(in: session)?.delegate is NSSearchField
+        textInput(in: session)?.delegate is NSSearchField
         #else
-        view(in: session) is UISearchTextField
+        textInput(in: session) is UISearchTextField
         #endif
     }
 
@@ -63,12 +63,12 @@ enum KeyboardFocus {
     /// Selects part of the search field that has the focus, if it shows `text`. SwiftUI on macOS keeps a new
     /// `searchSelection` to itself until something else updates the field.
     static func selectInSearchField(_ range: NSRange, of text: String, in session: FyreTabSession) {
-        guard isInSearchField(of: session), let editor = editor(in: session), editor.string == text else { return }
+        guard isInSearchField(of: session), let editor = textInput(in: session), editor.string == text else { return }
         editor.setSelectedRange(range)
     }
 
     /// The text that has the focus. Each window remembers its own, also while another one has the keyboard.
-    private static func editor(in session: FyreTabSession?) -> NSTextView? {
+    static func textInput(in session: FyreTabSession?) -> NSTextView? {
         let editors = NSApplication.shared.windows
             .compactMap { $0.firstResponder as? NSTextView }
             .filter { isPart($0, of: session?.window) }
@@ -86,10 +86,11 @@ enum KeyboardFocus {
         }
     }
     #elseif os(iOS) || os(visionOS)
-    private static func view(in session: FyreTabSession?) -> UIView? {
+    /// The control that has the focus, if it takes text.
+    static func textInput(in session: FyreTabSession?) -> (any UITextInput)? {
         guard let view = UIResponder.current as? UIView else { return nil }
-        guard let scene = session?.window?.windowScene else { return view }
-        return view.window?.windowScene === scene ? view : nil
+        if let scene = session?.window?.windowScene, view.window?.windowScene !== scene { return nil }
+        return view as? any UITextInput
     }
     #endif
 }

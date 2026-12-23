@@ -36,7 +36,9 @@ struct SystemLog {
         let entries = try store.getEntries(matching: isFromFyre).compactMap { $0 as? OSLogEntryLog }
         // The clock of the log is a little behind, so a date would not tell which test an entry is from.
         guard let start = entries.lastIndex(where: { $0.composedMessage == start }) else { return [] }
-        return Array(entries[(start + 1)...])
+        // The store has given every entry twice once. Two messages never have the same time.
+        var known: Set<String> = []
+        return entries[(start + 1)...].filter { known.insert("\($0.date.timeIntervalSince1970) \($0.composedMessage)").inserted }
     }
 }
 #endif

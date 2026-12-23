@@ -563,8 +563,9 @@ struct ResiliencyTests {
         let host = LocalVMLMockHost()
         host.registerRoute("/page", vml: #"<AsyncImage src="\#(address)" scale="1e-300" />"#)
         let engine = FyreEngine(host: host)
-        _ = try await engine.imageLoader.loadImage(from: #require(URL(string: address)))
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        let page = URL(string: "https://fyre.local/page")
+        _ = try await engine.imageLoader.loadImage(from: #require(URL(string: address)), for: page)
+        let session = try await engine.openTab(url: page)
         #expect(await waitUntil { session.hasRenderedBody })
 
         #expect(NSHostingView(rootView: FyreView(session: session)).fittingSize.width == 100)

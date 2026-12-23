@@ -269,9 +269,6 @@ public struct FyreView: View {
             }
         }
         .background { StackOfAppReader(session: session) }
-        #if os(macOS) || os(iOS) || os(visionOS)
-        .background { FyreWindowReader(session: session) }
-        #endif
         #if os(iOS)
         .background {
             // The area of the page goes on under the bars, and the insets count from there, too.
@@ -281,7 +278,7 @@ public struct FyreView: View {
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
         #endif
-        .modifier(FyreDialogPresenter(session: session))
+        .modifier(FyreDialogPresenter(session: session, isPage: true))
         .modifier(FyreOutsideAddressModifier(session: session))
         .background {
             SwiftUI.Color.clear
@@ -760,6 +757,12 @@ private struct FyreRootDocumentView: View {
         documentBody
             // The screens below cover all the space that the page could use, however little it shows.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(PageKeyboardModifier(
+                session: session,
+                isPage: true,
+                isCovered: !session.hasRenderedBody || activeBodyTemplate?.presentation == .replace
+                    || session.pageBelowSheets.isFrozen
+            ))
             .overlay {
                 if let template = activeBodyTemplate, template.presentation == .replace {
                     FyreLifecycleTemplateView(
@@ -906,6 +909,8 @@ extension EnvironmentValues {
 @MainActor
 struct FyreDialogPresenter: ViewModifier {
     let session: FyreTabSession
+    /// Whether this is the page, and not something above it.
+    var isPage = false
     /// The element whose style has opened the content. The content closes when the page removes it.
     var openedBy: FyreNode?
     /// Whether the page still wants the content open. Some content only goes once the dialog in it has gone.
@@ -923,7 +928,7 @@ struct FyreDialogPresenter: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content
+        withKeyboard(content)
             .environment(\.fyreDialogHost, host)
             .onAppear {
                 host.isOpen = { [session, openedBy, isOpen] in
@@ -954,6 +959,12 @@ struct FyreDialogPresenter: ViewModifier {
             } message: { request in
                 SwiftUI.Text(dialogMessage(for: request))
             }
+    }
+
+    /// The page has its keyboard further inside, where no offline screen is.
+    @ViewBuilder
+    private func withKeyboard(_ content: Content) -> some View {
+        if isPage { content } else { content.modifier(PageKeyboardModifier(session: session)) }
     }
 
     /// Only the buttons answer. SwiftUI also sets this when the sheet around the dialog closes, and then the dialog
