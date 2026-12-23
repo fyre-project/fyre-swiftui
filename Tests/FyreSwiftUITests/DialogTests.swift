@@ -132,12 +132,26 @@ struct DialogTests {
         #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
         #expect(await waitUntil { page.dialog == nil })
         #expect(page.topWindow === page.window.window)
+        #expect(page.popovers.isEmpty)
 
         page.set(open: false, 0)
         await page.open(0)
         page.ask(.confirm(message: "Sure?"), id: 2)
         #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === page.topWindow })
         #expect(page.topWindow !== page.window.window)
+        await page.close()
+    }
+
+    @Test("A popover that the page closes stays closed when a script asks something at once")
+    func asksWhilePopoverCloses() async throws {
+        let page = try await Page([.popover])
+        await page.open(0)
+        page.set(open: false, 0)
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog?.sheetParent === page.window.window })
+        #expect(page.popovers.isEmpty)
+        page.press("OK")
+        #expect(await waitUntil { page.dialog == nil })
         await page.close()
     }
 
@@ -210,6 +224,11 @@ struct DialogTests {
         #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === page.window.window.attachedSheet })
         page.press("OK")
         #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
+
+        // Otherwise the alert still opens after the window has closed, and brings the window back.
+        page.set(open: false, 0)
+        page.set(open: false, 1)
+        #expect(await waitUntil { page.window.window.sheets.isEmpty })
         await page.close()
     }
 
@@ -387,6 +406,11 @@ private final class Page {
             top = next
         }
         return top
+    }
+
+    /// Also those that no longer belong to a window.
+    var popovers: [NSWindow] {
+        NSApp.windows.filter { $0.isVisible && Self.isPopover($0) }
     }
 
     private static func isPopover(_ window: NSWindow) -> Bool {

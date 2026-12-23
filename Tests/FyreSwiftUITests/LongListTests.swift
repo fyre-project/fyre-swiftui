@@ -19,10 +19,11 @@ struct LongListTests {
     private static let limit = 100
 
     @Test("<List> builds only the rows near the screen", arguments: [
-        LongPage.Collection.list, .rowsAndSection, .section, .group,
+        LongPage.Collection.list, .reorderable, .rowsAndSection, .section, .group,
     ])
     fileprivate func list(_ collection: LongPage.Collection) async throws {
-        let page = try await LongPage(collection, rowCount: Self.rowCount)
+        // On macOS 27.0, also a list of SwiftUI needs a second for each change of 10,000 rows that are `reorderable()`.
+        let page = try await LongPage(collection, rowCount: collection == .reorderable ? 1_000 : Self.rowCount)
         defer { page.closeWindow() }
 
         let appeared = try await page.appear()
@@ -41,8 +42,12 @@ struct LongListTests {
         expectFew(hidden, "hiding a row")
         #expect(hidden.time < .milliseconds(500))
 
-        let scrolled = try await page.scrollToEnd()
-        expectFew(scrolled, "scrolling to the end")
+        // On macOS 27.0, `ScrollViewProxy` cannot scroll a list with `reorderContainer`, also in SwiftUI alone.
+        let canScroll = if #available(macOS 27.3, *) { true } else { collection != .reorderable }
+        if canScroll {
+            let scrolled = try await page.scrollToEnd()
+            expectFew(scrolled, "scrolling to the end")
+        }
 
         await page.engine.shutdown()
     }
@@ -165,7 +170,7 @@ private struct CountedRow: View {
 @MainActor
 private final class LongPage {
     enum Collection {
-        case list, table, lazyVStack
+        case list, reorderable, table, lazyVStack
         /// A `<List>` with a `<Section>` in front of the rows.
         case rowsAndSection, movableRowsAndSection
         /// A `<List>` with a single child that holds the rows.
@@ -372,6 +377,14 @@ private final class LongPage {
         switch collection {
         case .list:
             body = FyreSubtreeNode(id: collectionID, kind: .element, tagName: "List", children: rows)
+        case .reorderable:
+            body = FyreSubtreeNode(
+                id: collectionID,
+                kind: .element,
+                tagName: "List",
+                attributes: ["style": "reorderable().reorderContainer(move: move)"],
+                children: rows
+            )
         case .rowsAndSection, .movableRowsAndSection:
             let section = FyreSubtreeNode(id: 2, kind: .element, tagName: "Section", children: [row(-1)])
             body = FyreSubtreeNode(
