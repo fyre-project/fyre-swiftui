@@ -204,15 +204,19 @@ extension FyreTCKTests {
             let names = rest.map { type(of: $0.modifier).baseName }
             #expect(names == styles.suffix(names.count).map { String($0.prefix { $0 != "(" }) }, "\(id) #\(element)")
         }
-        for arguments in ["text_arguments_by_id", "boolean_arguments_by_id"] where expected.has(arguments) {
-            for element in try expected.object(arguments).fields.keys.sorted() {
-                let parsed = parser.parse(statements: page.styles[element] ?? [])
-                let isNumber = page.styles[element]?.first?.contains(/\d/) == true || element == "word"
-                withKnownIssue("A number is neither a text nor true or false (#32)") {
-                    #expect(!parsed.hasIssues, "\(id) #\(element)")
-                } when: {
-                    isNumber
-                }
+        func modifier(of element: String) -> (any RuntimeViewModifier)? {
+            parser.parse(statements: page.styles[element] ?? []).modifiers.first?.viewModifier?.modifier
+        }
+        for (element, text) in try expected.optional("text_arguments_by_id", as: [String: String].self) ?? [:] {
+            guard case .navigationTitleWithSwiftUICoreText(SwiftUI.Text(text)) = modifier(of: element) as? NavigationTitleModifier else {
+                Issue.record("\(id) #\(element): \(String(describing: modifier(of: element)))")
+                continue
+            }
+        }
+        for (element, value) in try expected.optional("boolean_arguments_by_id", as: [String: Bool].self) ?? [:] {
+            guard case .disabled(value) = modifier(of: element) as? DisabledModifier else {
+                Issue.record("\(id) #\(element): \(String(describing: modifier(of: element)))")
+                continue
             }
         }
     }

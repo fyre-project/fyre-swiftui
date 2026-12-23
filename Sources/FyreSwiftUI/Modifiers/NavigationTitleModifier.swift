@@ -118,7 +118,7 @@ private struct NavigationTitleAttributeBody<Content: View>: View {
                 attrRef.inputBinding(node: activeNode, session: activeSession)
             } else {
                 Binding(
-                    get: { activeNode.attributeValue(for: attrRef.attributeName) ?? "" },
+                    get: { attrRef.text(on: activeNode) ?? "" },
                     set: { _ in }
                 )
             }

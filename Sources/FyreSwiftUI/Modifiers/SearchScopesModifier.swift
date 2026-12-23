@@ -101,7 +101,7 @@ private struct SearchScopesModifierBody: View {
             case .searchScopes(let selection, let scopes):
                 if #available(iOS 16.0, macOS 13.0, tvOS 16.4, *) {
                     let binding: Binding<String> = frozen
-                        ? Binding(get: { activeNode.attributeValue(for: selection.attributeName) ?? "" }, set: { _ in })
+                        ? Binding(get: { selection.text(on: activeNode) ?? "" }, set: { _ in })
                         : selection.changeBinding(node: activeNode, session: activeSession)
                     content.searchScopes(binding) {
                         scopes
@@ -115,7 +115,7 @@ private struct SearchScopesModifierBody: View {
             case .searchScopesWithActivation(let selection, let activation, let scopes):
                 if #available(iOS 16.4, macOS 13.3, tvOS 16.4, *) {
                     let binding: Binding<String> = frozen
-                        ? Binding(get: { activeNode.attributeValue(for: selection.attributeName) ?? "" }, set: { _ in })
+                        ? Binding(get: { selection.text(on: activeNode) ?? "" }, set: { _ in })
                         : selection.changeBinding(node: activeNode, session: activeSession)
                     content.searchScopes(binding, activation: activation) {
                         scopes

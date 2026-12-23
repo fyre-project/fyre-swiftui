@@ -20,8 +20,8 @@ struct ModifierFormTests {
     }
 
     @Test("Reordering, wrong", arguments: [
-        ("reorderable(collectionID: 3)", "collectionID"), ("reorderable(id: 3)", "id"),
-        ("reorderContainer(move: click)", "move"), ("reorderContainer(isEnabled: 1)", "isEnabled"),
+        ("reorderable(collectionID: .three)", "collectionID"), ("reorderable(id: 3)", "id"),
+        ("reorderContainer(move: click)", "move"), ("reorderContainer(isEnabled: 2)", "isEnabled"),
     ])
     func wrongReordering(style: String, argument: String) {
         #if !os(tvOS)
@@ -45,9 +45,9 @@ struct ModifierFormTests {
     }
 
     @Test("Dragging several items, wrong", arguments: [
-        ("dragContainer(in: 3)", "in"), ("draggable(containerItemID: 3)", "containerItemID"),
-        (#"dragContainerSelection("a")"#, "selection"), ("dragConfiguration(allowMove: 1)", "allowMove"),
-        ("dropConfiguration(operation: .swap)", "operation"), ("onDragSessionUpdated(3)", "event name"),
+        ("dragContainer(in: .three)", "in"), ("draggable(containerItemID: .three)", "containerItemID"),
+        (#"dragContainerSelection("a")"#, "selection"), ("dragConfiguration(allowMove: 2)", "allowMove"),
+        ("dropConfiguration(operation: .swap)", "operation"), ("onDragSessionUpdated(.moved)", "event name"),
         ("onDropSessionUpdated(drop)", "event name"),
     ])
     func wrongDraggingSeveral(style: String, argument: String) {

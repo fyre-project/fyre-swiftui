@@ -157,7 +157,7 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession {
-            let authoritativeValue = activeNode.attributeValue(for: binding.attributeName)
+            let authoritativeValue = binding.text(on: activeNode)
             content
                 .searchFocused($focusedField, equals: equals)
                 .onChange(of: focusedField) { _, newValue in
@@ -174,7 +174,7 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
                     }
 
                     // Suppress redundant echo when authoritative attribute already matches.
-                    let currentAuthoritative = activeNode.attributeValue(for: binding.attributeName)
+                    let currentAuthoritative = binding.text(on: activeNode)
                     if newValue == equals, currentAuthoritative == equals {
                         return
                     }

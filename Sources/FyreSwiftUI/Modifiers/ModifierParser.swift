@@ -356,75 +356,13 @@ public final class ModifierParser {
         registry: FyreElementRegistry,
         issues: inout [ModifierResolutionIssue]
     ) -> ParsedModifier {
-        var pass1Issues: [ModifierResolutionIssue] = []
-        let pass1Call = substituteCall(
-            call,
-            keepingRawArgIndices: [],
-            on: node,
-            issues: &pass1Issues
-        )
-        let pass1Modifier = ParsedModifier(pass1Call, registry: registry)
-        if pass1Modifier.didResolve {
-            appendBoundedIssues(pass1Issues, into: &issues)
-            return pass1Modifier
+        // As the engine does, leave `attr(…)` where the modifier reads the attribute by itself.
+        let references = call.arguments.indices.filter { index in
+            guard case .attr = call.arguments[index].expression else { return false }
+            return registry.takesAttributeName(call.arguments[index].label ?? "\(index)", of: call.name)
         }
-
-        // One-way `attr(...)` reference support for presentation/search modifiers
-        // (e.g. `sheet(isPresented: attr(showSheet), content: :sheet)`,
-        // `alert(attr(alertTitle), isPresented: attr(showAlert), actions: :actions)`):
-        // retry keeping top-level `.attr(...)` arguments intact so `NodeAttributeReference(syntax:)`
-        // binds downward reads cleanly while still substituting all other value `.attr(...)` arguments.
-        if registry.hasAnyModifier(named: call.name) {
-            let attrRefCandidateIndices = call.arguments.indices.filter { idx in
-                if case .attr = call.arguments[idx].expression {
-                    return true
-                }
-                return false
-            }
-
-            if !attrRefCandidateIndices.isEmpty {
-                let subsets = nonEmptySubsets(of: attrRefCandidateIndices)
-                for keepRawIndices in subsets {
-                    var attemptIssues: [ModifierResolutionIssue] = []
-                    let candidateCall = substituteCall(
-                        call,
-                        keepingRawArgIndices: keepRawIndices,
-                        on: node,
-                        issues: &attemptIssues
-                    )
-                    let candidateModifier = ParsedModifier(candidateCall, registry: registry)
-                    if candidateModifier.didResolve {
-                        appendBoundedIssues(attemptIssues, into: &issues)
-                        return candidateModifier
-                    }
-                }
-            }
-        }
-
-        appendBoundedIssues(pass1Issues, into: &issues)
-        return pass1Modifier
-    }
-
-    private static func nonEmptySubsets(of indices: [Int]) -> [Set<Int>] {
-        guard !indices.isEmpty else { return [] }
-        guard indices.count <= 4 else {
-            return [Set(indices)]
-        }
-
-        var result: [Set<Int>] = []
-        let count = indices.count
-        let totalMasks = 1 << count
-        for targetSize in 1...count {
-            for mask in 1..<totalMasks where mask.nonzeroBitCount == targetSize {
-                var subset: Set<Int> = []
-                subset.reserveCapacity(targetSize)
-                for bit in 0..<count where (mask & (1 << bit)) != 0 {
-                    subset.insert(indices[bit])
-                }
-                result.append(subset)
-            }
-        }
-        return result
+        let resolved = substituteCall(call, keepingRawArgIndices: Set(references), on: node, issues: &issues)
+        return ParsedModifier(resolved, registry: registry)
     }
 
     private static func appendBoundedIssues(
@@ -458,6 +396,12 @@ public final class ModifierParser {
             }
         }
         return ModifierCall(callee: resolvedCallee, arguments: resolvedArgs, rawSource: call.rawSource)
+    }
+
+    /// The value of `expr`, with every `attr(…)` in it replaced.
+    static func resolve(_ expr: ModifierExpr, on node: FyreNode) -> ModifierExpr {
+        var issues: [ModifierResolutionIssue] = []
+        return resolveExpr(expr, on: node, issues: &issues, depth: 0)
     }
 
     private static func resolveExpr(
@@ -646,29 +590,14 @@ public final class ModifierParser {
             guard !clean.isEmpty else { return nil }
             return .member(name: clean)
 
-        case .any, nil:
-            let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            switch trimmed {
-            case "true":
-                return .bool(true)
-            case "false":
-                return .bool(false)
-            default:
-                break
+        case .any:
+            return ModifierSyntaxParser.parseExpression(rawValue.trimmingCharacters(in: .whitespacesAndNewlines))
+
+        case nil:
+            guard rawValue.wholeMatch(of: /[-+]?([0-9]+(\.[0-9]+)?|\.[0-9]+)([eE][-+]?[0-9]+)?|true|false/) != nil else {
+                return .string(rawValue)
             }
-            if !trimmed.isEmpty, let intValue = Int(trimmed) {
-                return .integer(intValue)
-            }
-            if let doubleValue = FyreNumberParsing.parseDouble(trimmed) {
-                return .float(doubleValue)
-            }
-            if trimmed.hasPrefix("#"), FyreCSSColor.parseHex(String(trimmed.dropFirst())) != nil {
-                return .cssColor(trimmed)
-            }
-            if trimmed.hasPrefix("."), let parsed = ModifierSyntaxParser.parseExpression(trimmed) {
-                return parsed
-            }
-            return .string(rawValue)
+            return ModifierSyntaxParser.parseExpression(rawValue)
         }
     }
 

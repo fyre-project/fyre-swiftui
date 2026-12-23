@@ -56,15 +56,6 @@ extension TaskModifier: RuntimeViewModifier {
         if let stringValue = String(syntax: expr) {
             return .literal(stringValue)
         }
-        if let intValue = Int(syntax: expr) {
-            return .literal(String(intValue))
-        }
-        if let doubleValue = Double(finiteSyntax: expr) {
-            return .literal(String(doubleValue))
-        }
-        if let boolValue = Bool(syntax: expr) {
-            return .literal(boolValue ? "true" : "false")
-        }
         if let memberName = expr.memberName {
             return .literal(memberName)
         }
