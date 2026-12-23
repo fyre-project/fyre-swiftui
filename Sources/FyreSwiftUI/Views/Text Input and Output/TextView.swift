@@ -456,7 +456,7 @@ struct TextView: View {
                     case "Link":
                         let attributed = Self.inlineLinkAttributedString(for: child, baseURL: baseURL)
                         if let resolvedURL = attributed.runs.first?.link,
-                           child.boolAttribute("external") || child.attributeValue(for: "target") == "_blank"
+                           child.presenceBool(for: "external") || child.attributeValue(for: "target") == "_blank"
                         {
                             externalLinkURLs.insert(resolvedURL)
                         }

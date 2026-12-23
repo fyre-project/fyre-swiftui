@@ -212,7 +212,7 @@ struct RealityView: View {
 
         let rgba = child.attributeValue(for: "color").flatMap { FyreCSSColor.parseRGBA(from: $0) }
             ?? (r: 0.22, g: 0.74, b: 0.97, a: 1.0)
-        let metallic = parseBool(child.attributeValue(for: "metallic"), default: false)
+        let metallic = child.explicitBool(for: "metallic") ?? false
         let roughness = clampedFloat(child.attributeValue(for: "roughness"), default: 0.28, min: 0.0, max: 1.0)
 
         let px = clampedFloat(child.attributeValue(for: "x"), default: 0, min: -20, max: 20)
@@ -228,7 +228,7 @@ struct RealityView: View {
         let sy = clampedFloat(child.attributeValue(for: "scaleY"), default: uniformScale, min: 0.01, max: 10.0)
         let sz = clampedFloat(child.attributeValue(for: "scaleZ"), default: uniformScale, min: 0.01, max: 10.0)
 
-        let interactive = parseBool(child.attributeValue(for: "interactive"), default: true) && !child.isDisabled
+        let interactive = (child.explicitBool(for: "interactive") ?? true) && !child.isDisabled
 
         return FyreSpatialEntitySpec(
             nodeID: child.id,
@@ -393,18 +393,6 @@ struct RealityView: View {
         let f = Float(value)
         guard f.isFinite else { return fallback }
         return Swift.min(Swift.max(f, lower), upper)
-    }
-
-    private static func parseBool(_ raw: String?, default fallback: Bool) -> Bool {
-        guard let raw else { return fallback }
-        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "true", "1", "yes", "":
-            return true
-        case "false", "0", "no":
-            return false
-        default:
-            return fallback
-        }
     }
 }
 

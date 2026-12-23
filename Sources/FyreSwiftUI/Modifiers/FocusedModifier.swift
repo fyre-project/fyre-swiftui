@@ -95,7 +95,7 @@ private struct FocusedBoolBody<Content: View>: View {
                         if activeSession.pendingFocusNodeID != activeNode.id {
                             activeSession.setFocus(activeNode.id)
                         }
-                        if !activeNode.boolAttribute(binding.attributeName) {
+                        if !binding.value(on: activeNode) {
                             activeSession.dispatchCustomEvent(
                                 activeNode.id,
                                 name: "change",
@@ -107,7 +107,7 @@ private struct FocusedBoolBody<Content: View>: View {
                         if activeSession.pendingFocusNodeID == activeNode.id {
                             activeSession.setFocus(nil)
                         }
-                        if activeNode.boolAttribute(binding.attributeName) {
+                        if binding.value(on: activeNode) {
                             activeSession.dispatchCustomEvent(
                                 activeNode.id,
                                 name: "change",
@@ -117,14 +117,14 @@ private struct FocusedBoolBody<Content: View>: View {
                     }
                 }
                 .onAppear {
-                    let serverValue = activeNode.boolAttribute(binding.attributeName)
+                    let serverValue = binding.value(on: activeNode)
                     if isFocused != serverValue {
                         suppressedEchoValue = serverValue
                         isFocused = serverValue
                     }
                 }
                 .onChange(of: activeNode.attributes[binding.attributeName]) { _, _ in
-                    let serverValue = activeNode.boolAttribute(binding.attributeName)
+                    let serverValue = binding.value(on: activeNode)
                     if isFocused != serverValue {
                         suppressedEchoValue = serverValue
                         isFocused = serverValue

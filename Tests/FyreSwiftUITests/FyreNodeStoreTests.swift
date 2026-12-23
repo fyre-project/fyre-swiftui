@@ -804,26 +804,25 @@ struct FyreNodeStoreTests {
         #expect(node.attributeValue(for: "missing", strategy: StrictIntParseStrategy()) == nil)
     }
 
-    @Test("FyreNode boolAttribute follows HTML boolean semantics with exact case sensitivity")
-    func nodeBoolAttributeSemantics() {
-        let node = FyreNode(
-            id: 1,
-            kind: .element,
-            tagName: "Toggle",
-            attributes: [
-                "isOn": "true",
-                "emptyPresent": "",
-                "customValue": "yes",
-                "explicitFalse": "false",
-            ]
-        )
-
-        #expect(node.boolAttribute("isOn") == true)
-        #expect(node.boolAttribute("ison") == false)
-        #expect(node.boolAttribute("emptyPresent") == true)
-        #expect(node.boolAttribute("customValue") == true)
-        #expect(node.boolAttribute("explicitFalse") == false)
-        #expect(node.boolAttribute("absent") == false)
+    @Test("A warning about an attribute that is neither true nor false says what is allowed")
+    @MainActor
+    func unknownBooleans() async {
+        let events = await captureDiagnostics {
+            let node = FyreNode(
+                id: 1, kind: .element, tagName: "Toggle", attributes: ["isOn": "yes", "disabled": "no", "aria-hidden": ""]
+            )
+            #expect(node.explicitBool(for: "isOn") == nil)
+            #expect(node.explicitBool(for: "ison") == nil)
+            #expect(!node.isDisabled)
+            node.setAttribute("aria-hidden", value: "maybe")
+        }
+        #expect(events.map(\.code) == Array(repeating: "FYRE-ATTR-001", count: 4))
+        #expect(events.map(\.message) == [
+            #"Ignored disabled="no" (expected "", "true", "1", "disabled", "false" or "0")."#,
+            #"Ignored aria-hidden="" (expected "true", "1", "false" or "0")."#,
+            #"Ignored isOn="yes" (expected "true", "1", "false" or "0")."#,
+            #"Ignored aria-hidden="maybe" (expected "true", "1", "false" or "0")."#,
+        ])
     }
 
     @Test("FyreNode textContent, nonTemplateChildren, childNodes(in:default:), and hasTemplate")

@@ -475,7 +475,7 @@ public final class ModifierParser {
             // Reading `node.attributes[name]` on `@MainActor` establishes `@Observable` tracking
             // so views re-render reactively when referenced attributes mutate.
             if let rawValue = node.attributes[name] {
-                if let converted = convertAttributeValue(rawValue, typeHint: typeHint) {
+                if let converted = convertAttributeValue(rawValue, of: name, typeHint: typeHint) {
                     return converted
                 }
                 if let fallback {
@@ -566,6 +566,7 @@ public final class ModifierParser {
 
     private static func convertAttributeValue(
         _ rawValue: String,
+        of name: String,
         typeHint: ModifierAttrType?
     ) -> ModifierExpr? {
         switch typeHint {
@@ -573,14 +574,7 @@ public final class ModifierParser {
             return .string(rawValue)
 
         case .boolean:
-            switch rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-            case "true", "1":
-                return .bool(true)
-            case "false", "0":
-                return .bool(false)
-            default:
-                return nil
-            }
+            return FyreNode.parseBool(rawValue, for: name, isPresence: true).map(ModifierExpr.bool)
 
         case .integer:
             let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)

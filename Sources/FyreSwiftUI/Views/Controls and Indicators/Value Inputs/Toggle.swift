@@ -27,9 +27,9 @@ struct Toggle: View {
             return value
         }
         if node.attributeValue(for: "isOn") != nil {
-            return node.boolAttribute("isOn")
+            return node.explicitBool(for: "isOn") ?? false
         }
-        return node.boolAttribute("checked")
+        return node.presenceBool(for: "checked")
     }
 
     private var currentIsOn: Bool {

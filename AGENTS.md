@@ -151,9 +151,9 @@ struct Toggle: View {
             return value
         }
         if node.attributeValue(for: "isOn") != nil {
-            return node.boolAttribute("isOn")
+            return node.explicitBool(for: "isOn") ?? false
         }
-        return node.boolAttribute("checked")
+        return node.presenceBool(for: "checked")
     }
 
     private var isOn: Binding<Bool> {
@@ -174,6 +174,8 @@ struct Toggle: View {
     }
 }
 ```
+
+Read true and false with `presenceBool(for:)` where being there is enough (`disabled`, `checked`), and with `explicitBool(for:)` where the page has to say it (`isOn`, `showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 

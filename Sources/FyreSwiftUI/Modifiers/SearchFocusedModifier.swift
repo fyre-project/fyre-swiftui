@@ -84,7 +84,7 @@ private struct SearchFocusedBoolBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession {
-            let authoritativeValue = activeNode.boolAttribute(binding.attributeName)
+            let authoritativeValue = binding.value(on: activeNode)
             content
                 .searchFocused($isSearchFocused)
                 .onChange(of: isSearchFocused) { _, newValue in
@@ -101,7 +101,7 @@ private struct SearchFocusedBoolBody<Content: View>: View {
                     }
 
                     // Suppress redundant echo when authoritative attribute already matches.
-                    guard activeNode.boolAttribute(binding.attributeName) != newValue else { return }
+                    guard binding.value(on: activeNode) != newValue else { return }
                     activeSession.dispatchCustomEvent(
                         activeNode.id,
                         name: "change",

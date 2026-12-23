@@ -90,17 +90,20 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
     public static func parse(from attributes: [String: String], tagName: String = "") -> FyreAccessibilitySpec {
         guard !attributes.isEmpty else { return .empty }
 
+        func bool(_ name: String) -> Bool? {
+            attributes[name].flatMap { FyreNode.parseBool($0, for: name, isPresence: false) }
+        }
         let label = normalizedNonEmpty(attributes["aria-label"])
         // SwiftUI would give the label of a toolbar group to every item in it.
         let role = elementsWithOwnRole.contains(tagName) ? nil : normalizedNonEmpty(attributes["role"])?.lowercased()
             ?? (tagName == "ToolbarItemGroup" && label != nil ? "group" : nil)
         let hint = normalizedNonEmpty(attributes["aria-description"])
         let isDecoration = ["none", "presentation"].contains(role) && ["Image", "AsyncImage"].contains(tagName)
-        let hidden = parseAriaBool(attributes["aria-hidden"]) ?? (isDecoration ? true : nil)
+        let hidden = bool("aria-hidden") ?? (isDecoration ? true : nil)
         let checked = normalizedNonEmpty(attributes["aria-checked"])?.lowercased()
-        let selected = parseAriaBool(attributes["aria-selected"])
-        let expanded = parseAriaBool(attributes["aria-expanded"])
-        let disabled = parseAriaBool(attributes["aria-disabled"])
+        let selected = bool("aria-selected")
+        let expanded = bool("aria-expanded")
+        let disabled = bool("aria-disabled")
         let valueNow = normalizedNonEmpty(attributes["aria-valuenow"])
         let valueMin = normalizedNonEmpty(attributes["aria-valuemin"])
         let valueMax = normalizedNonEmpty(attributes["aria-valuemax"])
@@ -281,15 +284,6 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private static func parseAriaBool(_ raw: String?) -> Bool? {
-        guard let value = normalizedNonEmpty(raw)?.lowercased() else { return nil }
-        switch value {
-        case "true": return true
-        case "false": return false
-        default: return nil
-        }
     }
 }
 

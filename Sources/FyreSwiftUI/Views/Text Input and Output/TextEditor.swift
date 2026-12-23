@@ -202,12 +202,8 @@ struct TextEditor: View {
 
     @MainActor
     static func isRichTextMode(for node: FyreNode) -> Bool {
-        if let rawRich = node.attributeValue(for: "rich") {
-            let normalized = rawRich.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if normalized == "false" || normalized == "0" || normalized == "no" {
-                return false
-            }
-            return true
+        if node.attributeValue(for: "rich") != nil {
+            return node.presenceBool(for: "rich")
         }
         if let rawFormat = node.attributeValue(for: "format") {
             let normalized = rawFormat.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

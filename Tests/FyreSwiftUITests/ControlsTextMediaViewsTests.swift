@@ -568,7 +568,7 @@ struct ControlsTextMediaViewsTests {
                     .frame(width: 60, height: 40)
                     .clipShape(.rect(cornerRadius: 8))
                 SwiftUI.Gauge(value: 50, in: 50...51) { EmptyView() }
-                SwiftUI.ProgressView(timerInterval: june(1)...june(10), countsDown: false)
+                SwiftUI.ProgressView(timerInterval: june(1)...june(10))
                 SwiftUI.Color(.sRGB, red: 10 / 255, green: 20 / 255, blue: 30 / 255)
                 SwiftUI.ContentUnavailableView {
                     SwiftUI.Text("Nothing here")

@@ -94,17 +94,23 @@ extension FyreTCKTests {
 
     @Test("The client reads the values of boolean attributes as the kit does")
     @MainActor
-    func booleanAttributes() throws {
+    func booleanAttributes() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("vml/boolean_attributes.json")).objects("cases")
         #expect(cases.count == 85)
-        let wrong = try cases.filter { testCase in
+        for testCase in cases {
             let name = try testCase.string("attribute")
             let value = try testCase.optional("value", as: String.self)
-            let node = FyreNode(id: 1, kind: .element, tagName: "VStack", attributes: value.map { [name: $0] } ?? [:])
-            return try node.boolAttribute(name) != testCase.bool("expected")
-        }.map(\.fields)
-        withKnownIssue("Every value but false counts as true (#34)") {
-            #expect(wrong.isEmpty)
+            var actual: Bool?
+            FyreDiagnostics.resetDeduplication()
+            let events = try await captureDiagnostics {
+                let node = FyreNode(id: 1, kind: .element, tagName: "VStack", attributes: value.map { [name: $0] } ?? [:])
+                actual = try testCase.string("kind") == "presence"
+                    ? node.presenceBool(for: name)
+                    : node.explicitBool(for: name) ?? testCase.bool("default")
+            }
+            #expect(try actual == testCase.bool("expected"), "\(name): \(value ?? "missing")")
+            let code = try testCase.optional("diagnostic", as: String.self)
+            #expect(events.map(\.code) == (code.map { [$0] } ?? []), "\(name): \(value ?? "missing")")
         }
     }
 

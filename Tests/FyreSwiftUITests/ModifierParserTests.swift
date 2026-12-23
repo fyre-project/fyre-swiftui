@@ -883,7 +883,7 @@ struct ModifierParserTests {
         let mod1 = try #require(chainedBinding.modifiers.first?.viewModifier?.modifier as? SymbolEffectModifier)
         if case let .effectOptionsIsActive(effect, _, attr) = mod1 {
             #expect(effect == .bounceUp)
-            #expect(attr == "isActive")
+            #expect(attr.attributeName == "isActive")
         } else {
             Issue.record("Expected SymbolEffectModifier.effectOptionsIsActive(.bounceUp, isActive), got \(mod1)")
         }

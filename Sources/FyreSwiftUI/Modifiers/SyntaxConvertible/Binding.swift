@@ -121,9 +121,15 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         }
     }
 
+    /// Whether the attribute is true now.
+    @MainActor
+    func value(on node: FyreNode) -> Bool where Value == Bool {
+        node.explicitBool(for: attributeName) ?? false
+    }
+
     /// Creates a unidirectional SwiftUI `Binding<Bool>` for modal/sheet/dialog presentation modifiers.
     ///
-    /// Reads `node.boolAttribute(attributeName)` downward; on upward SwiftUI writeback, NEVER
+    /// Reads ``value(on:)`` downward; on upward SwiftUI writeback, NEVER
     /// mutates `node.attributes` and dispatches `"dismiss"` (when `false`) or `"change"` (when `true`).
     @MainActor
     public func presentationBinding(
@@ -135,10 +141,10 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
 
         return Binding(
             get: {
-                node.boolAttribute(attributeName)
+                value(on: node)
             },
             set: { newValue in
-                guard node.boolAttribute(attributeName) != newValue else { return }
+                guard value(on: node) != newValue else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, bool: newValue)
                 session.dispatchCustomEvent(
                     node.id,
@@ -174,10 +180,10 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
 
         return Binding(
             get: {
-                node.boolAttribute(attributeName)
+                value(on: node)
             },
             set: { newValue in
-                guard node.boolAttribute(attributeName) != newValue else { return }
+                guard value(on: node) != newValue else { return }
                 let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, bool: newValue)
                 session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
             }

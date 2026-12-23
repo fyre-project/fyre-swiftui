@@ -43,7 +43,7 @@ struct Link: View {
     }
 
     private func shouldOpenExternally(url: URL) -> Bool {
-        if node.boolAttribute("external") {
+        if node.presenceBool(for: "external", session: activeSession) {
             return true
         }
         if node.attributeValue(for: "target") == "_blank" {

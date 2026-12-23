@@ -849,16 +849,16 @@ struct FyreEngineAndSessionTests {
 
         swiftUIBinding.wrappedValue = true
         // Strictly unidirectional: local DOM attribute remains untouched until host commits.
-        #expect(node.boolAttribute("showDeleteAlert") == false)
+        #expect(node.explicitBool(for: "showDeleteAlert") != true)
         #expect(swiftUIBinding.wrappedValue == false)
 
         // Simulate authoritative host commit turning showDeleteAlert on, then user dismisses.
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 42, name: "showDeleteAlert", value: "true")])
-        #expect(await waitUntil { node.boolAttribute("showDeleteAlert") == true } == true)
+        #expect(await waitUntil { node.explicitBool(for: "showDeleteAlert") == true } == true)
         #expect(swiftUIBinding.wrappedValue == true)
 
         swiftUIBinding.wrappedValue = false
-        #expect(node.boolAttribute("showDeleteAlert") == true)
+        #expect(node.explicitBool(for: "showDeleteAlert") == true)
 
         #expect(await waitUntil { host.recordedInputs.count == 2 } == true)
         let events = host.recordedInputs.map(\.event)

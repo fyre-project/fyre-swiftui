@@ -58,7 +58,7 @@ struct ProgressView: View {
     }
 
     private var countsDown: Bool {
-        node.boolAttribute("countsDown")
+        node.explicitBool(for: "countsDown", session: activeSession) ?? true
     }
 
     private func resolveValue() -> Double? {

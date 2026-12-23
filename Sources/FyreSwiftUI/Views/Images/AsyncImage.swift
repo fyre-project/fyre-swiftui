@@ -117,11 +117,11 @@ struct AsyncImage: View {
     }
 
     private var isImagePlaceholder: Bool {
-        node.boolAttribute("image")
+        node.presenceBool(for: "image")
     }
 
     private var isErrorPlaceholder: Bool {
-        node.boolAttribute("error")
+        node.presenceBool(for: "error")
     }
 
     private func parseStyleOnce() -> ParsedModifierCollection? {
