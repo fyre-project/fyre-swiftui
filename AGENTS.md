@@ -300,3 +300,5 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 - `FYRE-NAV-004`: A page wanted to leave the app without a tap, or the app has named a site that cannot be its own.
 
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
+
+Passwords, a `nonce`, the `content` of a `<meta>` and the value of a hidden field go nowhere but to their field and to the engine. Whatever copies, saves or shows an element leaves them out with `FyreSecrets.hide`.

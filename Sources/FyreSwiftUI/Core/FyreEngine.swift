@@ -41,12 +41,9 @@ public final class FyreEngine {
     /// Whether ``start()`` has successfully started the engine host.
     public private(set) var isStarted: Bool = false
 
-    /// Latest live client platform/environment profile serialized into the
-    /// RFC 9110 `Accept: text/swiftui+vml; ...` header.
-    public private(set) var currentClientProfile: FyreClientProfile = .currentSystemDefault()
-
+    /// What the app set for all tabs. Without it, a new tab starts with what its window looks like.
     @ObservationIgnored
-    private var hasSyncedClientProfile: Bool = false
+    private(set) var defaultClientProfile: FyreClientProfile?
 
     @ObservationIgnored
     private var lastSentReachability: FyreReachabilityState?
@@ -276,7 +273,7 @@ public final class FyreEngine {
             }
             self.isStarted = true
             self.sendSites()
-            self.sendClientProfile()
+            self.sendDefaultClientProfile()
             self.sendChangedCapabilities()
         }
 
@@ -297,6 +294,17 @@ public final class FyreEngine {
     /// `host.createTab`, and cleans up (including dismissing buffered dialogs and closing
     /// the host tab in an uncancelled task) if cancelled or racing with ``shutdown()``.
     public func openTab(url: URL? = nil) async throws -> FyreTabSession {
+        try await openTab(url: url) { nil }
+    }
+
+    /// `windowProfile` says what the window of the tab looks like, if a ``FyreView`` opens the tab.
+    ///
+    /// Otherwise the tab gets what the app set for all tabs, or what the front window looks like.
+    func openTab(url: URL?, windowProfile: () -> FyreClientProfile?) async throws -> FyreTabSession {
+        func latestProfile() -> FyreClientProfile {
+            windowProfile() ?? defaultClientProfile ?? .current()
+        }
+
         pruneDeadSessions()
         if let url { addFirstSite(of: url) }
 
@@ -317,9 +325,6 @@ public final class FyreEngine {
         // A view that has just appeared reports its environment in this turn. Its `preferredColorScheme`
         // reaches the window in this turn too.
         await Task.yield()
-        if !hasSyncedClientProfile {
-            setClientProfile(.current())
-        }
         await maintenanceTask?.value
 
         if Task.isCancelled || shutdownEpoch != epoch || shutdownTask != nil {
@@ -337,7 +342,7 @@ public final class FyreEngine {
         }
 
         let geometry = GeometrySnapshot()
-        let profile = currentClientProfile
+        let profile = latestProfile()
         let tabID: FyreTabID
         do {
             tabID = try await host.createTab(initialURL: url, profile: profile, geometry: geometry)
@@ -367,13 +372,11 @@ public final class FyreEngine {
             throw CancellationError()
         }
 
-        let session = FyreTabSession(id: tabID, engine: self, geometry: geometry)
+        let session = FyreTabSession(id: tabID, engine: self, geometry: geometry, clientProfile: profile)
         session.setInitialOrigin(for: url)
         sessions[tabID] = WeakSessionBox(value: session)
         // The window can have changed while the tab opened.
-        if currentClientProfile != profile {
-            sendClientProfile()
-        }
+        session.setClientProfile(latestProfile())
 
         if let bufferedEvents = pendingEventsByTab.removeValue(forKey: tabID) {
             for event in bufferedEvents {
@@ -566,30 +569,26 @@ public final class FyreEngine {
 
     // MARK: - Environment & Memory Pressure
 
-    /// Synchronizes the live client platform/environment profile (`Accept: text/swiftui+vml; ...`)
-    /// with the host in strict FIFO order whenever runtime values (orientation, color scheme,
-    /// size classes, Dynamic Type, locale, or visionOS spatial mode) change.
+    /// Sets the client profile of all tabs, also of those that open later.
+    ///
+    /// A ``FyreView`` replaces it when it appears, and whenever its window changes. To show pages in dark mode, for
+    /// example, use `preferredColorScheme(_:)` on the view instead.
     public func setClientProfile(_ profile: FyreClientProfile) {
-        if hasSyncedClientProfile && currentClientProfile == profile {
-            return
+        if defaultClientProfile != profile {
+            defaultClientProfile = profile
+            sendDefaultClientProfile()
         }
-        hasSyncedClientProfile = true
-        currentClientProfile = profile
-        sendClientProfile()
+        for box in sessions.values {
+            box.value?.setClientProfile(profile)
+        }
     }
 
-    /// All windows still share one profile, so it goes to every open tab and to those that open later (tab `0`).
-    ///
     /// Does nothing until the host runs. ``start()`` sends what was set before.
-    private func sendClientProfile() {
-        guard isStarted, hasSyncedClientProfile else { return }
-        let profile = currentClientProfile
-        let tabIDs = [0] + sessions.keys.sorted()
+    private func sendDefaultClientProfile() {
+        guard isStarted, let profile = defaultClientProfile else { return }
         let host = self.host
         enqueueHostMaintenance {
-            for tabID in tabIDs {
-                await host.setClientProfile(profile, tabID: tabID)
-            }
+            await host.setClientProfile(profile, tabID: 0)
         }
     }
 
@@ -982,6 +981,7 @@ public final class FyreEngine {
         // A path alone has no site.
         guard firstSite == nil, url.scheme != nil, url.absoluteString != "about:blank" else { return }
         firstSite = site(of: url.absoluteString)
+        lifecycleTemplates.firstOrigin = FyreLifecycleTemplateStore.originKey(for: url)
         updateSites()
     }
 

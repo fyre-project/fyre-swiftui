@@ -51,14 +51,22 @@ struct AsyncImage: View {
         activeSession?.engine.imageLoader ?? Self.detachedImageLoader
     }
 
+    private var imageContext: FyreNode.FyreURLContext {
+        activeSession?.imageContext ?? .image
+    }
+
     @MainActor
-    static func resolveURL(for node: FyreNode, baseURL: URL?) -> ResolvedURL {
+    static func resolveURL(
+        for node: FyreNode,
+        baseURL: URL?,
+        context: FyreNode.FyreURLContext = .image
+    ) -> ResolvedURL {
         var firstInvalid: String?
 
         if let rawURL = node.attributeValue(for: "url") {
             let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
-                if let resolved = FyreNode.sanitizedURL(from: trimmed, relativeTo: baseURL, context: .image) {
+                if let resolved = FyreNode.sanitizedURL(from: trimmed, relativeTo: baseURL, context: context) {
                     return .valid(resolved)
                 }
                 firstInvalid = trimmed
@@ -68,7 +76,7 @@ struct AsyncImage: View {
         if let rawSrc = node.attributeValue(for: "src") {
             let trimmed = rawSrc.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
-                if let resolved = FyreNode.sanitizedURL(from: trimmed, relativeTo: baseURL, context: .image) {
+                if let resolved = FyreNode.sanitizedURL(from: trimmed, relativeTo: baseURL, context: context) {
                     return .valid(resolved)
                 }
                 if firstInvalid == nil {
@@ -175,7 +183,7 @@ struct AsyncImage: View {
             let split = splitImageAndViewModifiers(from: parsedStyle)
             let templates = bucketTemplates()
             let baseURL = FyreControlHelpers.activeURL(for: activeSession)
-            let resolvedURL = Self.resolveURL(for: node, baseURL: baseURL)
+            let resolvedURL = Self.resolveURL(for: node, baseURL: baseURL, context: imageContext)
 
             asyncImageContent(
                 resolvedURL: resolvedURL,
@@ -193,7 +201,7 @@ struct AsyncImage: View {
             category: .attribute,
             code: "FYRE-ATTR-001",
             message: "Cannot show image URL \"\(address.prefix(200))\" on <AsyncImage> — rendering failure fallback. \(reason)",
-            hint: FyreNode.FyreURLContext.image.rule,
+            hint: imageContext.rule,
             node: node,
             session: activeSession,
             dedupeKey: "asyncimage-url:\(node.id):\(address.hashValue)",

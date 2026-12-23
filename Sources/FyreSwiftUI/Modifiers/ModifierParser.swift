@@ -347,7 +347,7 @@ public final class ModifierParser {
     ) -> ParsedModifier {
         // As the engine does, leave `attr(…)` where the modifier reads the attribute by itself.
         let references = call.arguments.indices.filter { index in
-            guard case .attr = call.arguments[index].expression else { return false }
+            guard case .attr(let name, _, _) = call.arguments[index].expression, !node.isSecret(name) else { return false }
             return registry.takesAttributeName(call.arguments[index].label ?? "\(index)", of: call.name)
         }
         let resolved = substituteCall(call, keepingRawArgIndices: Set(references), on: node, issues: &issues)
@@ -407,7 +407,7 @@ public final class ModifierParser {
         case .attr(let name, let typeHint, let fallback):
             // Reading `node.attributes[name]` on `@MainActor` establishes `@Observable` tracking
             // so views re-render reactively when referenced attributes mutate.
-            if let rawValue = node.attributes[name] {
+            if let rawValue = node.attributes[name], !node.isSecret(name) {
                 if let converted = convertAttributeValue(rawValue, of: name, typeHint: typeHint) {
                     return converted
                 }

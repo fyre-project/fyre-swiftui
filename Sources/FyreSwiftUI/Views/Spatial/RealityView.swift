@@ -429,8 +429,9 @@ struct Model3D: View {
     var body: some View {
         let named = node.attributeValue(for: "named")?.trimmingCharacters(in: .whitespacesAndNewlines)
         let baseURL = FyreControlHelpers.activeURL(for: activeSession)
-        if let url = node.safeURL(for: "url", relativeTo: baseURL, context: .image, session: activeSession)
-            ?? node.safeURL(for: "src", relativeTo: baseURL, context: .image, session: activeSession)
+        let context = activeSession?.imageContext ?? .image
+        if let url = node.safeURL(for: "url", relativeTo: baseURL, context: context, session: activeSession)
+            ?? node.safeURL(for: "src", relativeTo: baseURL, context: context, session: activeSession)
         {
             RealityKit.Model3D(url: url) { phase in
                 renderPhase(phase)
