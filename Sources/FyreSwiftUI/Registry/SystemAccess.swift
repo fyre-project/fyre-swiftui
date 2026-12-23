@@ -28,7 +28,7 @@ struct SystemModifier<Modifier: RuntimeViewModifier & Sendable>: RuntimeViewModi
     nonisolated static var baseName: String { Modifier.baseName }
     nonisolated static var attributeReferences: [String] { Modifier.attributeReferences }
 
-    private let modifier: Modifier
+    let modifier: Modifier
 
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?

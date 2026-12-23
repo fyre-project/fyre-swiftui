@@ -94,12 +94,11 @@ struct FyreTransferTarget: DynamicProperty {
     /// `nil` on a frozen snapshot of a screen.
     ///
     /// Read it in `body`, so that a closure holds the element and does not read the environment later.
-    var element: FyreTransferElement? {
-        guard !isFrozenSnapshot, !fyreContext.isFrozenSnapshot,
-              let node = node ?? fyreContext.node, let session = session ?? fyreContext.session
-        else {
-            return nil
-        }
+    var element: FyreTransferElement? { (node ?? fyreContext.node).flatMap(element) }
+
+    /// The same for a control, which knows its element.
+    func element(for node: FyreNode) -> FyreTransferElement? {
+        guard !isFrozenSnapshot, !fyreContext.isFrozenSnapshot, let session = session ?? fyreContext.session else { return nil }
         return FyreTransferElement(node: node, session: session)
     }
 }
@@ -123,6 +122,14 @@ struct FyreTransferElement {
     }
 
     var readableTypes: [UTType] { allowsFiles ? [.data] : [.utf8PlainText, .url] }
+
+    #if os(macOS)
+    /// What a page can get from a service or a camera nearby. For these, SwiftUI only knows a type by its own name.
+    var typesFromServices: [UTType] {
+        let files = [UTType.fileURL, .pdf] + NSImage.imageTypes.compactMap { UTType($0) }
+        return [.utf8PlainText, .url] + (allowsFiles ? files : [])
+    }
+    #endif
 
     /// Tells the page what the user has dropped or pasted. Returns `false` if there is nothing in it for the page.
     @discardableResult
@@ -160,6 +167,15 @@ struct FyreTransferElement {
         let loading = FyreTransferItem.load(items)
         Task { receive(await loading.value, as: event, adding: detail) }
         return true
+    }
+
+    /// Hands out what the page offers, and tells the page. `nil` if there is nothing.
+    func offer(_ payloads: [FyreTransferPayload], as event: String) -> (() -> [NSItemProvider])? {
+        if payloads.isEmpty { return nil }
+        return {
+            session.dispatchCustomEvent(node.id, name: event, detailJSON: "{}", isFromUser: true)
+            return payloads.map(\.itemProvider)
+        }
     }
 
     func send(_ detail: FyreTransferDetail, as event: String) {
