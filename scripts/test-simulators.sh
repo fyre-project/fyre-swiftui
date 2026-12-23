@@ -22,6 +22,8 @@ Usage:
   ./scripts/test-simulators.sh watchos [device]   Run `FyreShowcaseWatchTests` on a watchOS 11+ Simulator
   ./scripts/test-simulators.sh visionos [device]  Run `FyreShowcaseTests` on a visionOS 2+ Simulator
   ./scripts/test-simulators.sh tvos watchos ...   Run several of these, one after the other
+  ./scripts/test-simulators.sh ios@oldest ...     Run the tests on the oldest iOS that we support, and in the same way
+                                                  `tvos@oldest`, `watchos@oldest` and `visionos@oldest`
 
 Device selectors accept a Simulator UDID, device name substring, or "Name@OS"
 (e.g. "iPhone 18 Pro", "iPad Pro 13-inch", "Apple Watch Ultra 4@27.0").
@@ -124,6 +126,31 @@ print(f"{udid}|{name}|{os_name}|{os_ver_str}")
 PY
 }
 
+# Creates a simulator with the oldest system that we support, and prints its UDID.
+create_oldest_simulator() {
+  python3 - "$1" <<'PY'
+import json, subprocess, sys
+
+platform, version = {
+    "ios": ("iOS", "18"), "tvos": ("tvOS", "18"), "watchos": ("watchOS", "11"), "visionos": ("xrOS", "2"),
+}[sys.argv[1]]
+
+def simctl(*arguments):
+    return subprocess.check_output(["xcrun", "simctl", *arguments], text=True).strip()
+
+runtimes = [
+    runtime for runtime in json.loads(simctl("list", "runtimes", "available", "-j"))["runtimes"]
+    if runtime["platform"] == platform and runtime["version"].split(".")[0] == version
+]
+if not runtimes:
+    name = platform.replace("xrOS", "visionOS")
+    sys.exit(f"error: Xcode has no simulator with {name} {version}. CONTRIBUTING.md says how to get one.")
+oldest = min(runtimes, key=lambda runtime: [int(part) for part in runtime["version"].split(".")])
+device = oldest["supportedDeviceTypes"][0]
+print(simctl("create", device["name"], device["identifier"], oldest["identifier"]))
+PY
+}
+
 print_failure_summary() {
   local log_file="$1"
   python3 - "$log_file" <<'PY' >&2
@@ -146,6 +173,8 @@ PY
 }
 
 RESULTS=()
+CREATED=()
+trap '(( ${#CREATED[@]} == 0 )) || xcrun simctl delete "${CREATED[@]}"' EXIT
 
 run_macos_tests() {
   mkdir -p "$LOG_DIR"
@@ -172,13 +201,19 @@ run_macos_tests() {
     ONLY_ACTIVE_ARCH=YES
 }
 
+# run_simulator_tests PLATFORM[@oldest] [DEVICE]
 run_simulator_tests() {
-  local platform_key="$1"
+  local platform_key="${1%@oldest}"
+  local log_name="${1/@/-}"
   local selector="${2:-}"
 
   ensure_project
   mkdir -p "$LOG_DIR"
 
+  if [[ "$1" == *@oldest ]]; then
+    selector="$(create_oldest_simulator "$platform_key")" || return 1
+    CREATED+=("$selector")
+  fi
   local resolved
   resolved="$(resolve_simulator "$platform_key" "$selector")" || return 1
   local udid name os_name os_ver
@@ -198,14 +233,14 @@ run_simulator_tests() {
   xcrun simctl bootstatus "$udid" -b >/dev/null || true
 
   # The engine has simulator libraries for Apple silicon only (issue #66).
-  run_scheme "$os_name ($device)" "$scheme" "$destination" "${platform_key}-simulator" "Test run with [1-9]" \
+  run_scheme "$os_name ($device)" "$scheme" "$destination" "${log_name}-simulator" "Test run with [1-9]" \
     -default-test-execution-time-allowance 120 \
     ARCHS=arm64 || status=1
 
   # The UI tests only run on an iPhone. On macOS they would take over the keyboard and mouse, and on an iPad the
   # showcase has a sidebar, which they do not know.
   if [[ "$name" == iPhone* ]]; then
-    run_scheme "$os_name UI tests ($device)" FyreShowcaseUITests "$destination" "${platform_key}-ui" "Executed [1-9]" \
+    run_scheme "$os_name UI tests ($device)" FyreShowcaseUITests "$destination" "${log_name}-ui" "Executed [1-9]" \
       -default-test-execution-time-allowance 1200 \
       -parallel-testing-enabled NO \
       ARCHS=arm64 || status=1
@@ -291,8 +326,8 @@ case "$cmd" in
   macos)
     run_macos_tests || status=1
     ;;
-  ios|tvos|watchos|visionos)
-    if [[ "$selector" =~ ^(ios|tvos|watchos|visionos)$ ]]; then
+  ios|tvos|watchos|visionos|ios@oldest|tvos@oldest|watchos@oldest|visionos@oldest)
+    if [[ "$cmd" == *@oldest || "$selector" =~ ^(ios|tvos|watchos|visionos)(@oldest)?$ ]]; then
       for platform in "$@"; do run_simulator_tests "$platform" || status=1; done
     else
       run_simulator_tests "$cmd" "$selector" || status=1

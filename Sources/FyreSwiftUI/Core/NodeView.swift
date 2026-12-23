@@ -152,7 +152,8 @@ public struct NodeView: View {
             EmptyView()
         case "vml":
             if let bodyNode = node.children.first(where: { $0.kind == .element && $0.tagName == "body" }) {
-                NodeView(node: bodyNode)
+                // Without `AnyView`, the type of this body would lead back to itself, and iOS 18 would crash.
+                AnyView(NodeView(node: bodyNode))
             } else {
                 let renderable = node.renderableNonTemplateChildren().filter { child in
                     !(child.kind == .element && Self.nonVisualDocumentTags.contains(child.tagName))

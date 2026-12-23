@@ -178,12 +178,15 @@ private struct Values {
             edgeInsets[.bottom] = edges.descendant("bottom") as? CGFloat
             edgeInsets[.trailing] = edges.descendant("trailing") as? CGFloat
         }
+        // tvOS and watchOS have no separators. Asking for them there crashes on tvOS 18 and watchOS 11.
+        #if os(iOS) || os(macOS) || os(visionOS)
         if let separators = view.trait("ListSeparatorConfiguration", "RowKey").map(Mirror.init(reflecting:)) {
             topSeparator = separators.descendant("top", "visibility") as? Visibility ?? topSeparator
             bottomSeparator = separators.descendant("bottom", "visibility") as? Visibility ?? bottomSeparator
             topSeparatorTint = separators.descendant("top", "color") as? Color
             bottomSeparatorTint = separators.descendant("bottom", "color") as? Color
         }
+        #endif
     }
 
     private func read<Value>(_ name: String, of view: _VariadicView.Children.Element, into value: inout Value) {
