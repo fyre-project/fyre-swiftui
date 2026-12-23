@@ -147,6 +147,7 @@ private final class Page {
                 kind: .element,
                 tagName: tagName,
                 attributes: ["isExpanded": "true"],
+                controlState: ["DisclosureGroup", "Section"].contains(tagName) ? .checked(true) : .none,
                 resolvedStyleStatements: style,
                 children: children
             )]
@@ -154,10 +155,8 @@ private final class Page {
     }
 
     func show(_ children: [FyreSubtreeNode]) {
-        let body = FyreSubtreeNode(id: 7, kind: .element, tagName: "body", children: children)
-        let vml = FyreSubtreeNode(id: 8, kind: .element, tagName: "vml", children: [body])
         host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [vml]))
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "body", children: children))
         ])
     }
 

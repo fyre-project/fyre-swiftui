@@ -32,13 +32,7 @@ struct Stepper: View {
 
     @MainActor
     static func resolveStep(for node: FyreNode, session: FyreTabSession?) -> Double {
-        let parsed: Double?
-        if case let .numeric(_, _, _, stepVal?) = node.controlState {
-            parsed = stepVal
-        } else {
-            parsed = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "step", session: session)
-        }
-        guard let parsed else { return 1.0 }
+        guard case let .numeric(_, _, _, parsed?) = node.controlState else { return 1.0 }
         guard parsed.isFinite, parsed > 0 else {
             FyreDiagnostics.emit(
                 code: .attr001,
@@ -65,18 +59,14 @@ struct Stepper: View {
         if case let .numeric(_, minVal?, _, _) = node.controlState {
             rawLower = minVal.isFinite ? minVal : nil
         } else {
-            rawLower = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "lowerBound", session: session)
-                ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "min", session: session)
-                ?? range?.lower
+            rawLower = range?.lower
         }
 
         let rawUpper: Double?
         if case let .numeric(_, _, maxVal?, _) = node.controlState {
             rawUpper = maxVal.isFinite ? maxVal : nil
         } else {
-            rawUpper = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "upperBound", session: session)
-                ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "max", session: session)
-                ?? range?.upper
+            rawUpper = range?.upper
         }
 
         if let low = rawLower, let high = rawUpper {
@@ -103,32 +93,23 @@ struct Stepper: View {
         lowerBound: Double?,
         session: FyreTabSession?
     ) -> Double {
-        let raw: Double
-        if case let .numeric(val, _, _, _) = node.controlState {
-            if val.isFinite {
-                raw = val
-            } else {
-                FyreDiagnostics.emit(
-                    code: .attr001,
-                    message: "Ignored non-finite Stepper control state value (\(val)).",
-                    hint: "Provide a finite number for <Stepper> value.",
-                    node: node,
-                    session: session,
-                    dedupeKey: "stepper-val-state:\(node.id)",
-                    deferSessionRecord: true
-                )
-                raw = lowerBound ?? 0.0
-            }
-        } else {
-            raw = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "value", session: session)
-                ?? lowerBound
-                ?? 0.0
+        guard case let .numeric(value, _, _, _) = node.controlState else { return lowerBound ?? 0.0 }
+        guard value.isFinite else {
+            FyreDiagnostics.emit(
+                code: .attr001,
+                message: "Ignored non-finite Stepper control state value (\(value)).",
+                hint: "Provide a finite number for <Stepper> value.",
+                node: node,
+                session: session,
+                dedupeKey: "stepper-val-state:\(node.id)",
+                deferSessionRecord: true
+            )
+            return lowerBound ?? 0.0
         }
-        return raw.isFinite ? raw : (lowerBound ?? 0.0)
+        return value
     }
 
-    /// Builds the updated `.numeric` control state without freezing attribute-sourced
-    /// `min`/`max`/`step` into `node.controlState`.
+    /// The state of the control with a new value.
     @MainActor
     static func updatedControlState(for node: FyreNode, value: Double) -> FyreControlState {
         if case let .numeric(_, existingMin, existingMax, existingStep) = node.controlState {

@@ -81,6 +81,41 @@ struct OwnSitesTests {
         await engine.shutdown()
     }
 
+    @Test("Another website that the app opens goes to the browser, and the engine hears nothing of it")
+    func appOpensOtherSite() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: home)
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "body"))])
+        let system = System()
+        let window = HostedWindow(FyreView(session: session).environment(\.openURL, system.action), size: Self.size)
+        #expect(await waitUntil { window.hasAppeared && session.store.root != nil })
+
+        session.navigate(to: news)
+        #expect(await waitUntil { system.opened == [news.absoluteString] })
+        // A path without a site belongs to the page.
+        session.navigate(to: URL(string: "/help")!)
+        #expect(await waitUntil { !host.recordedNavigations.isEmpty })
+        #expect(host.recordedNavigations.map(\.action) == [.navigate(url: URL(string: "/help")!)])
+        #expect(session.debugDiagnostics.isEmpty)
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("A tab that the app opens for another website sends it to the browser")
+    func tabForOtherSite() async throws {
+        let engine = FyreEngine(host: makeHost())
+        _ = try await engine.openTab(url: home)
+        let session = try await engine.openTab(url: news)
+        let system = System()
+        let window = HostedWindow(FyreView(session: session).environment(\.openURL, system.action), size: Self.size)
+        #expect(await waitUntil { system.opened == [news.absoluteString] })
+        #expect(!session.hasRenderedBody)
+        #expect(session.lastNavigationError?.contains("news.example") == true)
+        window.close()
+        await engine.shutdown()
+    }
+
     @Test("The app hears that a site cannot be its own", arguments: ["http://app.example", "app.example", "file:///"])
     func impossibleSite(address: String) async throws {
         let engine = FyreEngine(host: makeHost())

@@ -32,15 +32,8 @@ struct DatePicker: View {
     }
 
     private var currentDate: Date {
-        if case let .date(iso8601) = node.controlState {
-            return FyreDateParsing.parseISO8601DateTime(iso8601) ?? fallbackDate
-        }
-        if let parsed = node.attributeValue(for: "selection").flatMap(FyreDateParsing.parseISO8601DateTime)
-            ?? node.attributeValue(for: "value").flatMap(FyreDateParsing.parseISO8601DateTime)
-            ?? node.attributeValue(for: "date").flatMap(FyreDateParsing.parseISO8601DateTime) {
-            return parsed
-        }
-        return fallbackDate
+        guard case let .date(iso8601) = node.controlState else { return fallbackDate }
+        return FyreDateParsing.parseISO8601DateTime(iso8601) ?? fallbackDate
     }
 
     private func parseBoundDate(primary: String, fallback: String) -> Date? {

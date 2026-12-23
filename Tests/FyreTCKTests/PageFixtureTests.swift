@@ -120,6 +120,38 @@ extension FyreTCKTests {
         }
     }
 
+    @Test("A page shows what is in its <body>, with the styles of the <body>")
+    @MainActor
+    func pageBody() async throws {
+        let cases = try Fixture(contentsOf: Self.fixtures("vml/page_body.json")).objects("cases")
+        #expect(cases.count == 6)
+        for testCase in cases {
+            let id = try testCase.string("id")
+            let expected = try testCase.object("expected")
+            let registry = FyreElementRegistry.standard()
+            let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
+            let session = try await engine.openTab()
+            session.receiveCommit(RenderCommit(tabID: session.id, sequence: 1, ops: [
+                .resetDocument(root: try testCase.object("root").node()),
+            ]))
+            session.receiveCommit(RenderCommit(
+                tabID: session.id, sequence: 2, ops: try testCase.objects("ops").map { try $0.renderOp() }
+            ))
+
+            #expect(session.hasRenderedBody, "\(id)")
+            let body = try #require(session.store.root, "\(id)")
+            let shown = body.children.filter { $0.kind != .comment }.map(\.tagName)
+            #expect(try shown == expected.strings("shown"), "\(id)")
+            #expect(try body.resolvedStyleStatements ?? [] == expected.strings("styles_of_the_page"), "\(id)")
+            guard case .rendered = registry.renderViewResult(for: body) else {
+                Issue.record("\(id) is not shown")
+                continue
+            }
+            #expect(session.debugDiagnostics.isEmpty, "\(id)")
+            await engine.shutdown()
+        }
+    }
+
     // MARK: - Styles
 
     @Test("The media queries of a page follow the profile of its window")
@@ -155,7 +187,7 @@ extension FyreTCKTests {
     @MainActor
     func styles() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("vss/vss_conformance.json")).objects("cases")
-        #expect(cases.count == 23)
+        #expect(cases.count == 26)
         for testCase in cases {
             for part in testCase.has("subcases") ? try testCase.objects("subcases") : [testCase] {
                 try await checkStyles(part, id: "\(testCase.string("id")) \(part.fields["name"] ?? "")")
@@ -179,7 +211,10 @@ extension FyreTCKTests {
             testCase.string("vml"),
             vss: testCase.optional("vss"),
             capabilities: capabilities,
-            attributeReferences: testCase.optional("attribute_references") ?? []
+            manifest: FyreDialectManifest(
+                elements: testCase.has("elements") ? testCase.objects("elements").map { try $0.elementDefinition() } : [],
+                attributeReferences: testCase.optional("attribute_references") ?? []
+            )
         )
         let expected = try testCase.object("expected")
         for (element, styles) in try expected.get("resolved_styles_by_id", as: [String: [String]].self) {
@@ -234,12 +269,12 @@ extension FyreTCKTests {
         profile: FyreClientProfile? = nil,
         viewport: FyreViewportMetrics? = nil,
         capabilities: FyreDialectCapabilities? = nil,
-        attributeReferences: [String] = []
+        manifest: FyreDialectManifest = FyreDialectManifest()
     ) async throws -> StyledPage {
         let host = LocalVMLMockHost()
         try await host.start()
         if let capabilities { await host.setDialectCapabilities(capabilities) }
-        try await host.registerDialectManifest(FyreDialectManifest(attributeReferences: attributeReferences))
+        try await host.registerDialectManifest(manifest)
         if let vss { host.registerStylesheet("/styles/app.vss", vss: vss) }
 
         let link = #"<link rel="stylesheet" type="text/swiftui+vss" href="/styles/app.vss"/>"#

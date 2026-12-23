@@ -391,7 +391,10 @@ struct ScrollCommandTests {
 
     // MARK: - scrollPosition(id:)
 
-    private nonisolated static let stacks: [Container] = [.vStack, .lazyVStack, .reorderableStack]
+    /// On macOS 27.0, SwiftUI never says which row is at the top of a stack with `reorderContainer`.
+    private nonisolated static var stacks: [Container] {
+        if #available(macOS 27.3, *) { [.vStack, .lazyVStack, .reorderableStack] } else { [.vStack, .lazyVStack] }
+    }
 
     /// A page whose attribute `row` says which row is at the top. A row is 48 points high, with the space below it.
     private func following(_ container: Container, row: String) -> String {
@@ -589,7 +592,7 @@ private final class ScrollPage {
     }
 
     private func parse(_ vml: String) throws -> FyreSubtreeNode {
-        let root = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        let root = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
         var nodes = [root]
         while let node = nodes.popLast() {
             if let name = node.attributes["id"] { ids[name] = node.id }

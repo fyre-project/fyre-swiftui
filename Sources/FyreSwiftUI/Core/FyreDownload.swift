@@ -1,4 +1,5 @@
 import Foundation
+import FyreBridge
 
 /// What a loader keeps a file under: its address, and the origin of the page that has asked for it.
 ///
@@ -18,6 +19,6 @@ struct FyreDownload: Hashable, Sendable {
 extension URL {
     /// The scheme, the host and the port of a page. One without a host, such as `about:blank`, stands for itself.
     var origin: String {
-        FyreLifecycleTemplateStore.originKey(for: self) ?? absoluteString
+        FyreAddress(absoluteString)?.origin ?? absoluteString
     }
 }

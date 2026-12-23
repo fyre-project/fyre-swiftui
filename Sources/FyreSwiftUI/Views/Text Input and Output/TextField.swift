@@ -43,12 +43,7 @@ struct TextField: View {
     }
 
     private var currentText: String {
-        if case let .text(value, _, _) = node.controlState {
-            return value
-        }
-        return node.attributeValue(for: "value")
-            ?? node.attributeValue(for: "text")
-            ?? ""
+        node.typedText
     }
 
     private var axis: Axis {

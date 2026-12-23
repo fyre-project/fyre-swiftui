@@ -1,9 +1,11 @@
 import Foundation
 import Network
+import FyreBridge
 
 /// The addresses that a page gives, in an attribute, a style or a script.
 ///
-/// Each is read as a browser does, and what counts is where it leads and not how it is written (client-spec 5.3).
+/// ``FyreAddress`` reads each as a browser does, and what counts is where it leads and not how it is written
+/// (client-spec 5.3).
 extension FyreNode {
     /// What an address of a page is for.
     public enum FyreURLContext: String, Sendable, CaseIterable {
@@ -53,18 +55,20 @@ extension FyreNode {
         relativeTo page: URL? = nil,
         context: FyreURLContext
     ) -> URL? {
-        guard let url = resolvedURL(address, relativeTo: page) else { return nil }
-        let isAllowed = switch (context, url.scheme) {
-        case (.image, "data"), (.embeddedImage, "data"): imageTypes.contains(url.dataType)
+        // A browser reads an empty address as the page itself.
+        guard address.contains(where: { !$0.isWhitespace }),
+              let target = FyreAddress(address, relativeTo: page), !target.hasCredentials else { return nil }
+        let isAllowed = switch (context, target.scheme) {
+        case (.image, "data"), (.embeddedImage, "data"): imageTypes.contains(target.url.dataType)
         case (.embeddedImage, _): false
-        case (.image, "https"), (.font, "https"): isAllowedHost(of: url, on: page)
-        case (.image, "http"), (.font, "http"): isAllowedHost(of: url, on: page) && isOnThisComputer(page)
+        case (.image, "https"), (.font, "https"): isAllowedHost(of: target, on: page)
+        case (.image, "http"), (.font, "http"): isAllowedHost(of: target, on: page) && isOnThisComputer(page)
         case (_, "https"), (_, "http"): true
         case (.link, "mailto"), (.link, "tel"): true
-        case (.font, "data"): fontTypes.contains(url.dataType)
+        case (.font, "data"): fontTypes.contains(target.url.dataType)
         default: false
         }
-        return isAllowed ? url : nil
+        return isAllowed ? target.url : nil
     }
 
     /// Reads an address attribute. Reports `FYRE-ATTR-001` if there is one that is not allowed.
@@ -110,150 +114,27 @@ extension FyreNode {
     ///
     /// Anyone in the network can change what comes over http, so this only counts for a server on this computer.
     nonisolated static func site(of address: String) -> String? {
-        guard let url = resolvedURL(address, relativeTo: nil), let scheme = url.scheme, let site = url.site else { return nil }
-        let isSafe = scheme == "https" || ["localhost", "127.0.0.1", "::1"].contains(url.host())
-        return isSafe ? "\(scheme)://\(site)" : nil
-    }
-
-    // MARK: - Reading an Address
-
-    private nonisolated static let blanks = CharacterSet(charactersIn: "\0"..." ")
-    private nonisolated static let kept = CharacterSet.urlQueryAllowed.union(CharacterSet(charactersIn: "%"))
-    private nonisolated static let keptBeforeSplitting = kept.union(CharacterSet(charactersIn: "#[]\\"))
-
-    /// Resolves an address with the URL algorithm of browsers (https://url.spec.whatwg.org/). Returns `nil` if a
-    /// browser refuses it, and also if a website has a user name, which can hide where the address leads.
-    private nonisolated static func resolvedURL(_ address: String, relativeTo page: URL?) -> URL? {
-        var text = address.trimmingCharacters(in: blanks)
-        if text.utf8.contains(where: { $0 < 0x20 }) {
-            text.unicodeScalars.removeAll { "\t\n\r".unicodeScalars.contains($0) }
+        guard let target = FyreAddress(address), !target.hasCredentials else { return nil }
+        let isSafe = switch target.scheme {
+        case "https": true
+        case "http": ["localhost", "127.0.0.1", "[::1]"].contains(target.host)
+        default: false
         }
-        if text.utf8.count >= 5, text.prefix(5).lowercased() == "data:" {
-            return URL(string: "data:" + text.dropFirst(5))
-        }
-        text = escaped(text, keeping: keptBeforeSplitting)
-        guard !text.isEmpty else { return nil }
-
-        var rest = Substring(text)
-        var scheme: String?
-        if let match = text.prefixMatch(of: /([A-Za-z][A-Za-z0-9+.\-]*):/) {
-            let name = match.1.lowercased()
-            rest = rest[match.range.upperBound...]
-            guard name == "https" || name == "http" else {
-                return URL(string: name + ":" + escaped(rest, keeping: kept), encodingInvalidCharacters: false)
-            }
-            scheme = name
-        }
-
-        let fragment = rest.firstIndex(of: "#").map { rest[$0...] } ?? ""
-        rest = rest.dropLast(fragment.count)
-        var query = String(rest.firstIndex(of: "?").map { rest[$0...] } ?? "")
-        var path = String(rest.dropLast(query.count).replacing("\\", with: "/"))
-
-        let base = page.flatMap { resolvedURL($0.absoluteString, relativeTo: nil) }.flatMap { $0.site == nil ? nil : $0 }
-        guard let scheme = scheme ?? base?.scheme else { return nil }
-        var site = base?.site
-        if let base, scheme == base.scheme, !path.hasPrefix("//") {
-            let basePath = base.path(percentEncoded: true)
-            if path.isEmpty {
-                path = basePath
-                if query.isEmpty { query = base.query(percentEncoded: true).map { "?" + $0 } ?? "" }
-            } else if !path.hasPrefix("/") {
-                path = basePath.prefix(through: basePath.lastIndex(of: "/") ?? basePath.startIndex) + path
-            }
-        } else {
-            path = String(path.drop { $0 == "/" })
-            let host = path.prefix { $0 != "/" }
-            site = normalizedSite(host, scheme: scheme)
-            path = String(path.dropFirst(host.count))
-        }
-        guard let site else { return nil }
-
-        return URL(
-            string: "\(scheme)://\(site)"
-                + escaped(withoutDotSegments(path), keeping: kept)
-                + escaped(query, keeping: kept)
-                + (fragment.isEmpty ? "" : "#" + escaped(fragment.dropFirst(), keeping: kept)),
-            encodingInvalidCharacters: false
-        )
-    }
-
-    /// Escapes what `URL` does not take. What is escaped already stays as it is.
-    private nonisolated static func escaped(_ text: some StringProtocol, keeping kept: CharacterSet) -> String {
-        let escaped = text.addingPercentEncoding(withAllowedCharacters: kept) ?? ""
-        return escaped.contains("%") ? escaped.replacing(/%(?![0-9A-Fa-f]{2})/, with: "%25") : escaped
-    }
-
-    private nonisolated static func withoutDotSegments(_ path: String) -> String {
-        var result: [Substring] = []
-        var isFolder = false
-        for segment in path.split(separator: "/", omittingEmptySubsequences: false).dropFirst() {
-            let dots = segment.utf8.count > 6 ? nil : segment.lowercased().replacing("%2e", with: ".")
-            isFolder = dots == "." || dots == ".."
-            if dots == ".." {
-                _ = result.popLast()
-            } else if !isFolder {
-                result.append(segment)
-            }
-        }
-        return "/" + result.joined(separator: "/") + (isFolder && !result.isEmpty ? "/" : "")
-    }
-
-    /// The host and the port of a website, as a browser writes them.
-    private nonisolated static func normalizedSite(_ text: Substring, scheme: String) -> String? {
-        guard let match = text.wholeMatch(of: /(\[[0-9A-Fa-f:.]+\]|[^\[\]:@]+)(?::([0-9]*))?/),
-              let host = normalizedHost(match.1)
-        else {
-            return nil
-        }
-        guard let digits = match.2, !digits.isEmpty else { return host }
-        guard let port = UInt16(digits) else { return nil }
-        return port == (scheme == "https" ? 443 : 80) ? host : "\(host):\(port)"
-    }
-
-    private nonisolated static func normalizedHost(_ text: Substring) -> String? {
-        if text.hasPrefix("[") {
-            return IPv6Address(String(text.dropFirst().dropLast())).map { "[\($0)]" }
-        }
-        // Foundation knows how to write a name with other letters than those of ASCII.
-        var components = URLComponents()
-        components.host = text.removingPercentEncoding
-        guard let host = components.encodedHost?.lowercased(), host.wholeMatch(of: /[a-z0-9._\-]+/) != nil else {
-            return nil
-        }
-        // A name that ends with a number is an IPv4 address.
-        let name = host.hasSuffix(".") ? String(host.dropLast()) : host
-        return name.firstMatch(of: /(^|\.)([0-9]+|0x[0-9a-f]*)$/) == nil ? host : normalizedIPv4(name)
-    }
-
-    /// `2130706433`, `0x7f.1` and `0177.0.0.1` are all 127.0.0.1.
-    private nonisolated static func normalizedIPv4(_ text: String) -> String? {
-        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-        var address: UInt32 = 0
-        for (index, part) in parts.enumerated() {
-            let number = part.hasPrefix("0x")
-                ? UInt32("0" + part.dropFirst(2), radix: 16)
-                : UInt32(part, radix: part.hasPrefix("0") ? 8 : 10)
-            // The last number fills all bytes that are left.
-            let bits = index == parts.count - 1 ? 32 - 8 * index : 8
-            guard index < 4, let number, number >> bits == 0 else { return nil }
-            address = address << bits | number
-        }
-        return [24, 16, 8, 0].map { String(address >> $0 & 0xFF) }.joined(separator: ".")
+        return isSafe ? target.origin : nil
     }
 
     // MARK: - The Network of the User
 
     /// A page loads nothing from the network of the user, unless it comes from the same host itself.
-    private nonisolated static func isAllowedHost(of url: URL, on page: URL?) -> Bool {
-        guard let target = url.host() else { return false }
-        return Place(target) == .internet || target == host(of: page)
+    private nonisolated static func isAllowedHost(of target: FyreAddress, on page: URL?) -> Bool {
+        guard let host = host(of: target) else { return false }
+        return Place(host) == .internet || host == Self.host(of: page)
     }
 
     /// Like the check of the address, but also asks where the name of the host leads. A page whose own server is in the
     /// network of the user loads from there, too: a company can have its pages on one server and its images on another.
     nonisolated static func canLoad(from url: URL, on page: URL?, names: FyreNameLookup) async -> Bool {
-        guard let target = url.host() else { return false }
+        guard let target = host(of: url) else { return false }
         let own = host(of: page)
         if target == own { return true }
         guard let place = await names.addresses(of: target).map(Place.init).max(), place > .internet else { return true }
@@ -261,8 +142,13 @@ extension FyreNode {
         return place <= ownPlace
     }
 
-    private nonisolated static func host(of page: URL?) -> String? {
-        page.flatMap { resolvedURL($0.absoluteString, relativeTo: nil) }?.host()
+    private nonisolated static func host(of url: URL?) -> String? {
+        url.flatMap { FyreAddress($0.absoluteString) }.flatMap(host)
+    }
+
+    /// The system wants an IPv6 address without its brackets.
+    private nonisolated static func host(of address: FyreAddress) -> String? {
+        address.host.isEmpty ? nil : address.host.trimmingCharacters(in: ["[", "]"])
     }
 
     /// Whether a page comes over http from this computer, as during development.
@@ -323,13 +209,6 @@ extension URL {
 }
 
 private extension URL {
-    /// The host and the port of a website whose address is in its normal form.
-    var site: String? {
-        guard isWebsite else { return nil }
-        let parts = absoluteString.split(separator: "/", maxSplits: 3, omittingEmptySubsequences: false)
-        return parts.count > 2 ? String(parts[2]) : nil
-    }
-
     /// The type of what a `data:` address holds, such as `image/png`.
     var dataType: String {
         absoluteString.prefix { $0 != "," && $0 != ";" }.dropFirst("data:".count).lowercased()

@@ -101,7 +101,9 @@ private final class Page {
         session = try await engine.openTab()
         var nextID: FyreNodeID = 1
         host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: try LocalVMLParser.parse("<vml><body>\(vml)</body></vml>", startingNodeID: &nextID)),
+            .resetDocument(root: try LocalVMLParser.parse(
+                "<vml><body>\(vml)</body></vml>", manifest: .standard, startingNodeID: &nextID
+            )),
         ])
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
         #expect(await waitUntil { self.session.hasRenderedBody && self.window.hasAppeared })

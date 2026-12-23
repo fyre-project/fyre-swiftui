@@ -42,7 +42,7 @@ struct TextEditor: View {
     init(node: FyreNode) {
         self.node = node
         let richDraft = RichDraft()
-        if Self.isRichTextMode(for: node) { richDraft.show(Self.resolveText(for: node)) }
+        if Self.isRichTextMode(for: node) { richDraft.show(node.typedText) }
         _richDraft = State(initialValue: richDraft)
     }
 
@@ -59,7 +59,7 @@ struct TextEditor: View {
     }
 
     private var currentText: String {
-        Self.resolveText(for: node)
+        node.typedText
     }
 
     private var textBinding: Binding<String> {
@@ -238,16 +238,6 @@ struct TextEditor: View {
     }
 
     // MARK: - Rich Text / Markdown Helpers
-
-    @MainActor
-    static func resolveText(for node: FyreNode) -> String {
-        if case let .text(value, _, _) = node.controlState {
-            return value
-        }
-        return node.attributeValue(for: "value")
-            ?? node.attributeValue(for: "text")
-            ?? ""
-    }
 
     @MainActor
     static func isRichTextMode(for node: FyreNode) -> Bool {

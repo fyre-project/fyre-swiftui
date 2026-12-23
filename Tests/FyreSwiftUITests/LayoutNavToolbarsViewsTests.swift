@@ -489,7 +489,7 @@ struct LayoutNavToolbarsViewsTests {
             id: 600,
             kind: .element,
             tagName: "TabView",
-            attributes: ["selection": ""],
+            controlState: .selection(values: []),
             children: [tabEmptyValue, tabSecond, templateChild]
         )
 
@@ -497,7 +497,7 @@ struct LayoutNavToolbarsViewsTests {
         let tabs = TabView.resolveTabNodes(in: tabViewNode)
         #expect(tabs.map(\.id) == [601, 602])
 
-        // Empty selection="" attribute resolves to nil (falls back to defaultSelection).
+        // Without a selection, the client chooses the tab.
         #expect(TabView.authoritativeSelection(for: tabViewNode) == nil)
 
         // Explicit value="" is preserved as a selectable tab value.

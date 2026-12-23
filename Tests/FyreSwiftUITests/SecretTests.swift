@@ -13,6 +13,16 @@ import FyreTestSupport
 struct SecretTests {
     private static let home = URL(string: "https://app.example/")!
 
+    /// The built-in elements and one of an app, whose `pin` is a password, too.
+    private static let registry = {
+        let registry = FyreElementRegistry.standard()
+        registry.registerView(
+            "PinPad",
+            descriptor: FyreElementDescriptor(controlStateSchema: .text, valueAttributes: ["pin"], valueIsSecret: true)
+        ) { _ in SwiftUI.Text("PIN") }
+        return registry
+    }()
+
     private let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-secrets-\(UUID().uuidString)")
 
     @Test("What is typed into a password field is only in the field and in the messages to the engine")
@@ -30,6 +40,7 @@ struct SecretTests {
             <meta name="csrf" content="swordfish"/>
             <VStack template="error">
               <SecureField value="swordfish"/>
+              <PinPad pin="swordfish"/>
               <TextField hidden="true" value="swordfish"/>
               <Text nonce="swordfish">Failed</Text>
             </VStack>
@@ -38,6 +49,7 @@ struct SecretTests {
             <NavigationStack>
               <VStack>
                 <SecureField id="password" style="opacity(attr(value)).unknown(attr(text))"/>
+                <PinPad pin="swordfish" style="opacity(attr(pin))"/>
                 <TextField hidden="true" value="swordfish" style="hidden()"/>
                 <Text nonce="swordfish" style="opacity(attr(nonce))">Sign in</Text>
               </VStack>
@@ -51,7 +63,7 @@ struct SecretTests {
             if case .editControl = event { edits.withLock { $0.append(event) } }
         }
         let store = FyreLifecycleTemplateStore(cacheDirectory: folder)
-        let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
+        let engine = FyreEngine(host: host, registry: Self.registry, lifecycleTemplateStore: store)
         let session = try await engine.openTab(url: Self.home)
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
         #if DEBUG
@@ -122,7 +134,7 @@ struct SecretTests {
     func coveredPage() async throws {
         let field = FyreNode(
             id: 1, kind: .element, tagName: "SecureField", attributes: ["value": "old"],
-            controlState: .text(value: "swordfish", selectionStart: 2, selectionEnd: 4)
+            controlState: .text(value: "swordfish", selectionStart: 2, selectionEnd: 4), secrets: Self.registry.secrets
         )
         let page = FyreCoveredPage(entryKey: "home", root: field)
         #expect(field.attributes == ["value": "•••"])
@@ -140,6 +152,7 @@ struct SecretTests {
     @Test("For `attr()`, a secret does not exist", arguments: [
         ("SecureField", ["value": "swordfish"]),
         ("SecureField", ["text": "swordfish"]),
+        ("PinPad", ["pin": "swordfish"]),
         ("TextField", ["value": "swordfish", "hidden": ""]),
         ("SignInWithAppleButton", ["nonce": "swordfish"]),
         ("meta", ["content": "swordfish"]),
@@ -147,8 +160,10 @@ struct SecretTests {
     func attributes(tag: String, attributes: [String: String]) throws {
         let name = try #require(attributes.first { $0.value == "swordfish" }?.key)
         func parsed(_ style: String, _ attributes: [String: String]) -> ParsedModifierCollection {
-            let node = FyreNode(id: 1, kind: .element, tagName: tag, attributes: attributes)
-            return ModifierParser(registry: .standard()).parse(style, resolvingAttributesOf: node)
+            let node = FyreNode(
+                id: 1, kind: .element, tagName: tag, attributes: attributes, secrets: Self.registry.secrets
+            )
+            return ModifierParser(registry: Self.registry).parse(style, resolvingAttributesOf: node)
         }
         // A value of the wrong type, a value, a fallback, and an argument that takes the name of an attribute.
         for style in ["opacity(attr(\(name) type(<number>)))", "help(attr(\(name)))", "searchable(text: attr(\(name)))"] {

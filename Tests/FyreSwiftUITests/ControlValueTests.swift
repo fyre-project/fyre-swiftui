@@ -1,0 +1,220 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+import FyreBridge
+@testable import FyreSwiftUI
+import FyreTestSupport
+
+/// The engine reads the value of a control from the attributes that the registry names, and the view shows that value.
+@MainActor
+@Suite("Values of controls", .oneAtATime)
+struct ControlValueTests {
+    @Test("The engine learns where the value of each built-in control is")
+    func builtInControls() {
+        func number(_ tagName: String) -> FyreElementDefinitionSpec {
+            FyreElementDefinitionSpec(
+                tagName: tagName,
+                controlStateSchema: .numeric,
+                valueAttributes: ["value"],
+                minAttributes: ["min", "lowerBound"],
+                maxAttributes: ["max", "upperBound"],
+                stepAttributes: ["step"]
+            )
+        }
+        func control(_ tagName: String, _ schema: FyreControlStateSchema, _ attributes: String...) -> FyreElementDefinitionSpec {
+            FyreElementDefinitionSpec(
+                tagName: tagName,
+                controlStateSchema: schema,
+                valueAttributes: attributes,
+                valueIsSecret: tagName == "SecureField"
+            )
+        }
+        let expected = [
+            control("ColorPicker", .color, "selection", "value", "color"),
+            control("DatePicker", .date, "selection", "value", "date"),
+            control("DisclosureGroup", .checked, "isExpanded"),
+            control("List", .selection, "selection"),
+            control("Picker", .selection, "selection", "value"),
+            control("Section", .checked, "isExpanded"),
+            control("SecureField", .text, "value", "text"),
+            number("Slider"),
+            number("Stepper"),
+            control("TabView", .selection, "selection"),
+            control("Table", .selection, "selection"),
+            control("TextEditor", .text, "value", "text"),
+            control("TextField", .text, "value", "text"),
+            control("Toggle", .checked, "isOn", "checked"),
+        ]
+        let elements = FyreDialectManifest.standard.elements
+        let controls = elements.filter { $0.controlStateSchema != .none || !$0.valueAttributes.isEmpty }.map {
+            FyreElementDefinitionSpec(
+                tagName: $0.tagName,
+                controlStateSchema: $0.controlStateSchema,
+                valueAttributes: $0.valueAttributes,
+                valueIsSecret: $0.valueIsSecret,
+                minAttributes: $0.minAttributes,
+                maxAttributes: $0.maxAttributes,
+                stepAttributes: $0.stepAttributes
+            )
+        }
+        #expect(controls == expected)
+    }
+
+    enum Control: CaseIterable {
+        case list, table, section, disclosureGroup, tabView
+
+        var vml: String {
+            let texts = ["a", "b", "c"].map { "<Text id='\($0)'>\($0)</Text>" }.joined()
+            let rows = ["a", "b", "c"].map { "<TableRow id='\($0)'><Text>\($0)</Text></TableRow>" }.joined()
+            let tabs = ["a", "b", "c"].map { "<Tab title='\($0)' value='\($0)'><Text>\($0)</Text></Tab>" }.joined()
+            return switch self {
+            case .list: "<List id='it' selection='b'>\(texts)</List>"
+            case .table: "<Table id='it' selection='b'><TableColumn title='Name' />\(rows)</Table>"
+            case .section: """
+                <List style='listStyle(.sidebar)'>
+                    <Section id='it' isExpanded='true'><Text template='header'>Title</Text>\(texts)</Section>
+                </List>
+                """
+            case .disclosureGroup: """
+                <List><DisclosureGroup id='it' isExpanded='true'><Text template='label'>Title</Text>\(texts)</DisclosureGroup></List>
+                """
+            case .tabView: "<TabView id='it' selection='b'>\(tabs)</TabView>"
+            }
+        }
+
+        /// What the user chooses.
+        var edit: FyreControlState {
+            switch self {
+            case .list, .table, .tabView: .selection(values: ["a"])
+            case .section, .disclosureGroup: .checked(false)
+            }
+        }
+
+        /// What the page says after that. A page that opens a group again has heard before that it is closed.
+        var changes: [(attribute: String, value: String)] {
+            switch self {
+            case .list, .table, .tabView: [("selection", "c")]
+            case .section, .disclosureGroup: [("isExpanded", "false"), ("isExpanded", "true")]
+            }
+        }
+
+        /// What shows at first, after the user's edit, and after the change of the page.
+        var shown: [Int] {
+            switch self {
+            case .list, .table, .tabView: [1, 0, 2]
+            case .section, .disclosureGroup: [4, 1, 4]
+            }
+        }
+
+        /// The number of the row or tab that is selected, or how many rows there are.
+        @MainActor
+        func shows(in window: HostedWindow<FyreView>, _ session: FyreTabSession) -> Int? {
+            window.layout()
+            if self == .tabView {
+                let texts = session.store.root?.all { $0.tagName == "Text" } ?? []
+                return texts.firstIndex { session.geometry.isRendered($0.id) }
+            }
+            var views = [window.hosting as NSView]
+            while let view = views.popLast() {
+                switch (self, view) {
+                case (.list, let table as NSTableView), (.table, let table as NSTableView): return table.selectedRow
+                case (_, let table as NSTableView): return table.numberOfRows
+                default: views += view.subviews
+                }
+            }
+            return nil
+        }
+    }
+
+    @Test("A control shows what the page says, also after the user has changed it", arguments: Control.allCases)
+    func followsPage(control: Control) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: control.vml)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 300))
+        #expect(await waitUntil { control.shows(in: window, session) == control.shown[0] })
+
+        let node = try #require(session.store.root?.all { $0.explicitID == "it" }.first)
+        session.editControl(node.id, state: control.edit)
+        #expect(await waitUntil { control.shows(in: window, session) == control.shown[1] })
+        #expect(node.controlState == control.edit)
+
+        for (attribute, value) in control.changes {
+            host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: node.id, name: attribute, value: value)])
+        }
+        #expect(await waitUntil { control.shows(in: window, session) == control.shown[2] })
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("The engine reads the value of an element that only this app has")
+    func controlOfApp() async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerView(
+            "StarRating",
+            descriptor: FyreElementDescriptor(
+                controlStateSchema: .numeric, valueAttributes: ["stars", "value"], maxAttributes: ["max"]
+            )
+        ) { _ in SwiftUI.Text("Stars") }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<StarRating value='1' stars='4' max='5' />")
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let node = try #require(session.store.root?.all { $0.tagName == "StarRating" }.first)
+        #expect(node.controlState == .numeric(value: 4, min: nil, max: 5, step: nil))
+
+        host.emitOps(tabID: session.id, ops: [.removeAttribute(nodeID: node.id, name: "stars")])
+        #expect(await waitUntil { node.controlState == .numeric(value: 1, min: nil, max: 5, step: nil) })
+        await engine.shutdown()
+    }
+
+    /// The engine makes a value of anything, and says nothing about it.
+    @Test("The author hears of a value that is no number, or neither true nor false", arguments: [
+        ("<Slider value='much' />", "value"),
+        ("<Slider min='-inf' />", "min"),
+        ("<Slider upperBound='NaN' />", "upperBound"),
+        ("<Stepper step='0x1p2' />", "step"),
+        ("<Toggle isOn='yes' />", "isOn"),
+        ("<Toggle checked='yes' />", "checked"),
+        ("<DisclosureGroup isExpanded='' />", "isExpanded"),
+        ("<Slider value='1' min='0' max='2' step='0.5' />", nil),
+        ("<Toggle checked='' />", nil),
+        ("<Toggle isOn='false' checked='yes' />", nil),
+    ])
+    func wrongValues(vml: String, attribute: String?) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: vml)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        var messages: [String] = []
+        let observer = FyreDiagnostics.addObserver { messages.append("\($0.code) \($0.message)") }
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 300))
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        window.layout()
+        // A diagnostic from a view's body arrives in a task of its own.
+        await Task { @MainActor in }.value
+        FyreDiagnostics.removeObserver(observer)
+        #expect(messages.count == (attribute == nil ? 0 : 1), "\(messages)")
+        #expect(messages.allSatisfy { $0.hasPrefix("FYRE-ATTR-001") && $0.contains("\(attribute ?? "")=") })
+        window.close()
+        await engine.shutdown()
+    }
+}
+
+private extension FyreNode {
+    /// The elements of the page that match, from top to bottom.
+    func all(where matches: (FyreNode) -> Bool) -> [FyreNode] {
+        var found: [FyreNode] = []
+        var stack = [self]
+        while let node = stack.popLast() {
+            if matches(node) { found.append(node) }
+            stack += node.children.reversed()
+        }
+        return found
+    }
+}
+#endif

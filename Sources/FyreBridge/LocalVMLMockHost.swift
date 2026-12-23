@@ -39,16 +39,22 @@ public enum LocalVMLHostError: Error, Sendable, Equatable, CustomStringConvertib
 public enum LocalVMLParser {
     /// Parses a VML XML string into a `.document` root ``FyreSubtreeNode``.
     ///
-    /// Preserves exact casing for all tag names and attribute keys, and infers initial
-    /// ``FyreControlState`` for built-in SwiftUI/VML form controls.
-    public static func parse(_ vml: String, startingNodeID: inout FyreNodeID) throws -> FyreSubtreeNode {
+    /// Preserves exact casing for all tag names and attribute keys. `manifest` says which elements have a value, and in
+    /// which attribute. Without it, none has a ``FyreControlState``.
+    public static func parse(
+        _ vml: String, manifest: FyreDialectManifest? = nil, startingNodeID: inout FyreNodeID
+    ) throws -> FyreSubtreeNode {
         var cursor = startingNodeID
         var outWire = crane_owned_bytes_t()
         var outErr = crane_owned_bytes_t()
         var errLine: UInt32 = 0
         var errCol: UInt32 = 0
+        var manifestEncoder = CraneWireEncoder()
+        if let manifest { manifestEncoder.writeDialectManifest(manifest) }
         let status = withCraneBytes(vml) { vmlBytes in
-            crane_vml_parse_ex(vmlBytes, &cursor, false, &outWire, &outErr, &errLine, &errCol)
+            withCraneBytes(manifestEncoder.bytes) { manifestBytes in
+                crane_vml_parse_ex(vmlBytes, manifestBytes, &cursor, false, &outWire, &outErr, &errLine, &errCol)
+            }
         }
         defer {
             crane_bytes_free(outWire)
@@ -221,6 +227,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         case UInt32(CRANE_EVENT_MEASURE.rawValue):
             if let request = try? decoder.readMeasurementRequest() {
                 delegate.hostDidRequestMeasurement(tabID: request.tabID, mode: request.mode)
+            }
+        case UInt32(CRANE_EVENT_REQUEST_CANCELLED.rawValue):
+            if let request = try? decoder.readCancelledRequest() {
+                delegate.hostDidCancelRequest(request)
             }
         default:
             break
@@ -552,6 +562,11 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         crane_mock_host_set_simulated_offline(handle, offline)
     }
 
+    /// Moves the clock of the engine forward. It counts a tap for five seconds when a page wants to open the browser.
+    public func advanceClock(by duration: Duration) {
+        crane_mock_host_advance_clock(handle, UInt64(max(0, duration / .milliseconds(1))))
+    }
+
     /// Whether simulated network offline mode is currently active.
     public var isSimulatedOffline: Bool {
         crane_mock_host_is_simulated_offline(handle)
@@ -745,6 +760,12 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         var encoder = CraneWireEncoder(capacity: 128)
         encoder.writeOpenURLRequest(request)
         withCraneBytes(encoder.bytes) { crane_mock_host_emit_open_url(handle, $0) }
+    }
+
+    /// Sends an event with these bytes, also if they are broken. `kind` is a `crane_mock_event_kind`, such as 1 for a
+    /// commit.
+    public func emitEvent(kind: UInt32, tabID: FyreTabID, payload: Data) {
+        withCraneBytes(payload) { crane_mock_host_emit_event(handle, kind, tabID, $0) }
     }
 
     /// Asks the client where the elements of `tabID` are.

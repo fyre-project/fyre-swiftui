@@ -78,13 +78,7 @@ struct DisclosureGroup: View {
 
     @MainActor
     private static func authoritativeExpanded(for node: FyreNode) -> Bool? {
-        if case .checked(let isChecked) = node.controlState {
-            return isChecked
-        }
-        if node.attributes["isExpanded"] != nil {
-            return node.explicitBool(for: "isExpanded") ?? false
-        }
-        return nil
+        if case .checked(let isChecked) = node.controlState { isChecked } else { nil }
     }
 }
 #endif

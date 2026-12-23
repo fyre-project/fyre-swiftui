@@ -252,6 +252,8 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidRequestOpenURL(_ request: FyreOpenURLRequest)
     /// A page calls the app. Answer with ``FyreEngineHost/respondToCall(id:response:)``, exactly once.
     func hostDidRequestCall(_ call: FyreCall)
+    /// Nobody waits for the answer to a dialog or a call any more. Close what is shown for it, and send no answer.
+    func hostDidCancelRequest(_ request: FyreCancelledRequest)
     /// The engine wants to know where the elements of a tab are. Answer with
     /// ``FyreEngineHost/notifyLayoutUpdated(tabID:)`` once the ``GeometrySnapshot`` is up to date.
     func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode)
@@ -265,6 +267,8 @@ public extension FyreHostDelegate {
     func hostDidRequestOpenURL(_ request: FyreOpenURLRequest) {}
 
     func hostDidRequestCall(_ call: FyreCall) {}
+
+    func hostDidCancelRequest(_ request: FyreCancelledRequest) {}
 
     func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {}
 

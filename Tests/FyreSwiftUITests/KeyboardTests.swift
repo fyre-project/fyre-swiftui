@@ -281,7 +281,8 @@ struct KeyboardTests {
         let other = HostedWindow(SwiftUI.TextField("App", text: .constant("App")), size: CGSize(width: 100, height: 100))
         if isInSheet {
             await page.openSheetOfApp()
-            page.compose("か", in: try #require(page.window.window.attachedSheet))
+            let sheet: NSWindow = try #require(page.window.window.attachedSheet)
+            page.compose("か", in: sheet)
         } else {
             other.window.selectNextKeyView(nil)
             page.compose("か", in: other.window)
