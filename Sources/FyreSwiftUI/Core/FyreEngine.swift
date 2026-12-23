@@ -110,6 +110,11 @@ public final class FyreEngine {
     @ObservationIgnored
     private var fontLoadTasks: [UUID: Task<Void, Never>] = [:]
 
+    #if os(visionOS)
+    @ObservationIgnored
+    private(set) lazy var modelLoader = host.imageResourceFetcher.map { FyreModelLoader(fetcher: $0) } ?? FyreModelLoader()
+    #endif
+
     public init(
         host: any FyreEngineHost,
         registry: FyreElementRegistry = .standard(),

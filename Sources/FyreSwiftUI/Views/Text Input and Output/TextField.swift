@@ -291,7 +291,7 @@ struct TextField: View {
                 FyreControlHelpers.editText(
                     node,
                     text: newValue,
-                    selection: KeyboardFocus.selection(in: newValue),
+                    selection: KeyboardFocus.selection(in: newValue, of: activeSession),
                     authoritative: currentText,
                     draftState: $draftState,
                     session: session,

@@ -498,11 +498,7 @@ public final class FyreNodeStore {
 
     private func detachAndEvictSubtree(_ node: FyreNode) {
         if let parent = node.parent {
-            if parent.rawChildren.last === node {
-                parent.children.removeLast()
-            } else if let idx = parent.rawChildren.lastIndex(where: { $0 === node }) {
-                parent.children.remove(at: idx)
-            }
+            parent.removeChild(node)
             node.parent = nil
         } else if root === node {
             root = nil

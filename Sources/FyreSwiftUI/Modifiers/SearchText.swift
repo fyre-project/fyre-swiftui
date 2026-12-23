@@ -19,7 +19,7 @@ struct SearchText<Field: View>: View {
         // SwiftUI does not tell when the user leaves the field. So this ends when the page has the newest text.
         draft.text != nil && draft.text != pageText
         #else
-        KeyboardFocus.isInSearchField
+        KeyboardFocus.isInSearchField(of: session)
         #endif
     }
 
@@ -75,7 +75,7 @@ struct SearchText<Field: View>: View {
     }
 
     private func showPageText() {
-        hasWaitingText = isTyping && KeyboardFocus.isComposing
+        hasWaitingText = isTyping && KeyboardFocus.isComposing(in: session)
         if !hasWaitingText {
             draft.pageChanged(to: pageText, isTyping: isTyping)
         }
@@ -157,7 +157,9 @@ private struct SearchSelectionField: ViewModifier {
             .onChange(of: selection) { report(writtenPositions) }
             #if os(macOS)
             .background {
-                SidebarSearchReader { report(KeyboardFocus.selection(in: text()).map { [$0.lowerBound, $0.upperBound] }) }
+                SidebarSearchReader {
+                    report(KeyboardFocus.selection(in: text(), of: session).map { [$0.lowerBound, $0.upperBound] })
+                }
             }
             #endif
     }
@@ -181,9 +183,9 @@ private struct SearchSelectionField: ViewModifier {
               positions.count == 2, positions[0] >= 0, positions[0] <= positions[1] else {
             return
         }
-        if !KeyboardFocus.isInSearchField {
+        if !KeyboardFocus.isInSearchField(of: session) {
             picked = []
-        } else if picked.contains(positions) || KeyboardFocus.isComposing {
+        } else if picked.contains(positions) || KeyboardFocus.isComposing(in: session) {
             return
         }
         let text = text()
@@ -192,14 +194,15 @@ private struct SearchSelectionField: ViewModifier {
         knownText = text
         selection = TextSelection(clamped[0]..<clamped[1], in: text)
         #if os(macOS)
-        KeyboardFocus.selectInSearchField(NSRange(location: clamped[0], length: clamped[1] - clamped[0]), of: text)
+        let range = NSRange(location: clamped[0], length: clamped[1] - clamped[0])
+        KeyboardFocus.selectInSearchField(range, of: text, in: session)
         #endif
     }
 
     private func report(_ positions: [Int]?) {
         // Outside the field, nothing that changes the selection comes from the user. A new selection of the page
         // may still be on its way: what a new text of the same update does to the old one does not count.
-        guard !isFrozen, KeyboardFocus.isInSearchField, pageValue == shownValue, let positions, positions != known else {
+        guard !isFrozen, KeyboardFocus.isInSearchField(of: session), pageValue == shownValue, let positions, positions != known else {
             return
         }
         let text = text()
