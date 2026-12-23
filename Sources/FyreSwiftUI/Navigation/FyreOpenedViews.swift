@@ -49,6 +49,8 @@ enum FyreStackItem: Hashable {
 extension EnvironmentValues {
     /// The native stack that shows what the elements of a page open.
     @Entry var fyreStackID: FyreStackID?
+    /// Whether that stack is not around the elements. It begins in front of their page, or belongs to the app.
+    @Entry var fyreIsOutsideOfStack = false
 }
 
 extension FyreTabSession {
@@ -154,7 +156,7 @@ extension FyreTabSession {
     }
 
     /// The user has tapped a `<NavigationLink>` that has its destination inside.
-    private func openLink(_ id: FyreOpenedView.ID, in stackID: FyreStackID) {
+    func openLink(_ id: FyreOpenedView.ID, in stackID: FyreStackID) {
         var stack = [store.root].compactMap(\.self)
         while let node = stack.popLast() {
             guard node.viewID != id.nodeID else {
@@ -228,6 +230,7 @@ struct FyreOpenedViewContent: View {
             view.destination
                 .modifier(FrozenPage(isFrozen: session.isFrozen(pageWith: view.node)))
                 .environment(view.node)
+                .environment(\.fyreOuterDepth, view.node.depth)
         }
     }
 }

@@ -28,6 +28,7 @@ struct PageInStackOfApp: View {
             }
         }
         .environment(\.fyreStackID, .client(above: nil))
+        .environment(\.fyreIsOutsideOfStack, true)
         // The path of the stack belongs to the app. So each page opens the next one.
         .navigationDestination(isPresented: Binding(
             get: { items.count > position },

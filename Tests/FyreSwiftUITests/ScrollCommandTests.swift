@@ -388,6 +388,113 @@ struct ScrollCommandTests {
         defer { page.close() }
         #expect(await page.stillShows("text-150"))
     }
+
+    // MARK: - scrollPosition(id:)
+
+    private nonisolated static let stacks: [Container] = [.vStack, .lazyVStack, .reorderableStack]
+
+    /// A page whose attribute `row` says which row is at the top. A row is 48 points high, with the space below it.
+    private func following(_ container: Container, row: String) -> String {
+        container.page(rowCount: 200)
+            .replacing("<ScrollView", with: #"<ScrollView row="\#(row)" style="scrollPosition(id: attr(row), anchor: .top)""#)
+            .replacing(#"id="rows" style=""#, with: #"id="rows" style="scrollTargetLayout()."#)
+            .replacing(#"id="rows">"#, with: #"id="rows" style="scrollTargetLayout()">"#)
+    }
+
+    @Test("The page scrolls to a row with its attribute, and hears where the user scrolls", arguments: stacks)
+    func rowPosition(container: Container) async throws {
+        let page = try await ScrollPage(following(container, row: "row-150"))
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+        page.set("row", of: "it", to: "row-20")
+        #expect(await page.scrolls("it", to: 20 * 48))
+        #expect(page.toldRows.isEmpty)
+
+        page.userScrolls(by: 200)
+        #expect(await waitUntil { page.toldRows == ["row-24"] }, "\(page.toldRows)")
+        // The page writes down what it has heard, which moves nothing.
+        page.set("row", of: "it", to: "row-24")
+        #expect(await page.stillShows("text-25"))
+        #expect(page.metrics(of: "it")?.offsetY == 1160)
+        page.set("row", of: "it", to: "row-0")
+        #expect(await page.scrolls("it", to: 0))
+        #expect(page.toldRows == ["row-24"])
+    }
+
+    @Test("A page that answers late does not hold back the user")
+    func lateAnswer() async throws {
+        let page = try await ScrollPage(following(.lazyVStack, row: "row-0"))
+        defer { page.close() }
+        #expect(await page.stillShows("text-0"))
+        page.userScrolls(by: 200, isTouching: true)
+        #expect(await waitUntil { page.toldRows == ["row-4"] }, "\(page.toldRows)")
+        page.userScrolls(by: 200, isTouching: true)
+        #expect(await waitUntil { page.toldRows == ["row-4", "row-8"] }, "\(page.toldRows)")
+        page.set("row", of: "it", to: "row-4")
+        #expect(await page.stillShows("text-9"))
+        #expect(page.metrics(of: "it")?.offsetY == 400)
+    }
+
+    @Test("Of a command and the attribute, the newest one wins", arguments: stacks)
+    func rowPositionAndCommands(container: Container) async throws {
+        let page = try await ScrollPage(following(container, row: "row-20")) {
+            [.scrollIntoView(nodeID: $0("row-150"), anchor: .top)]
+        }
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+        page.set("row", of: "it", to: "row-30")
+        #expect(await page.scrolls("it", to: 30 * 48))
+        page.send([.scrollTo(nodeID: page.id("it"), x: 0, y: 300)])
+        #expect(await page.scrolls("it", to: 300))
+        page.userScrolls(by: 100)
+        #expect(await waitUntil { page.toldRows == ["row-8"] }, "\(page.toldRows)")
+        page.send([.scrollIntoView(nodeID: page.id("row-150"), anchor: .top)])
+        #expect(await page.stillShows("text-150"))
+        // The page has heard of this row, but it is no longer there.
+        page.set("row", of: "it", to: "row-8")
+        #expect(await page.scrolls("it", to: 8 * 48))
+        #expect(page.toldRows == ["row-8"])
+    }
+
+    @Test("A page also finds rows in a group, and ids that a style sets")
+    func rowPositionInGroups() async throws {
+        let rows = (0..<200).map(Container.lazyVStack.row)
+        let page = try await ScrollPage("""
+        <ScrollView id="it" row="row-150" style="scrollPosition(id: attr(row), anchor: .top)">
+            <LazyVStack style="scrollTargetLayout()">
+                \(rows[..<100].joined())<Group>\(rows[100...].joined())</Group><Text id="last" style="frame(height: 380).id('end')">End</Text>
+            </LazyVStack>
+        </ScrollView>
+        """)
+        defer { page.close() }
+        #expect(await page.stillShows("text-150"))
+        page.userScrolls(by: 100)
+        #expect(await waitUntil { page.toldRows == ["row-152"] }, "\(page.toldRows)")
+        page.set("row", of: "it", to: "row-199")
+        #expect(await page.stillShows("text-199"))
+        page.set("row", of: "it", to: "end")
+        #expect(await page.stillShows("last"))
+    }
+
+    @Test("The position is for the outer scroll view only")
+    func rowPositionAroundAnotherScrollView() async throws {
+        let rows = (0..<200).map(Container.vStack.row)
+        let page = try await ScrollPage("""
+        <ScrollView id="it" row="" style="scrollPosition(id: attr(row), anchor: .top)"><VStack style="scrollTargetLayout()">
+            <ScrollView id="inner" style="frame(height: 200)"><VStack>\(rows[100...].joined())</VStack></ScrollView>
+            \(rows[..<100].joined())
+        </VStack></ScrollView>
+        """)
+        defer { page.close() }
+        #expect(await page.stillShows("text-100"))
+        let inner = try #require(page.scrollViews.first { $0.frame.height == 200 })
+        page.userScrolls(inner, by: 100)
+        #expect(await page.scrolls("inner", to: 100))
+        page.set("row", of: "it", to: "row-50")
+        #expect(await page.stillShows("text-50"))
+        #expect(page.metrics(of: "inner")?.offsetY == 100)
+        #expect(page.toldRows.isEmpty)
+    }
 }
 
 /// A page in a window of 320 by 400 points.
@@ -451,6 +558,24 @@ private final class ScrollPage {
 
     func send(_ ops: [RenderOp]) {
         _ = host.emitOps(tabID: session.id, ops: ops)
+    }
+
+    func set(_ attribute: String, of name: String, to value: String) {
+        send([.setAttribute(nodeID: id(name), name: attribute, value: value)])
+    }
+
+    /// The rows of the `change` events for "it".
+    var toldRows: [String] {
+        host.recordedInputs.compactMap { input in
+            guard case .customEvent(id("it"), "change", let json?, false) = input.event else { return nil }
+            let detail = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String]
+            return detail?["attribute"] == "row" ? detail?["value"] : nil
+        }
+    }
+
+    func userScrolls(_ scrollView: NSScrollView? = nil, by distance: Int32, isTouching: Bool = false) {
+        guard let scrollView = scrollView ?? scrollViews.first else { return }
+        window?.scroll(scrollView, by: distance, isTouching: isTouching)
     }
 
     func add(

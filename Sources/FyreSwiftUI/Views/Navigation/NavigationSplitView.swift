@@ -43,6 +43,8 @@ struct NavigationSplitView: View {
     var body: some View {
         splitViewContent
             .environment(\.fyreEntryToLeave, nil)
+            // A column without a stack opens what is inside of a link in the next column.
+            .environment(\.fyreStackID, nil)
             .onChange(of: node.instanceID) { _, _ in
                 // What the user has hidden stays hidden if the page does not say what it wants.
                 if let requestedVisibility { columnVisibility = requestedVisibility }

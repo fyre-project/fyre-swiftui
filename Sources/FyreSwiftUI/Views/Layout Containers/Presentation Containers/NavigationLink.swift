@@ -20,6 +20,7 @@ struct NavigationLink: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreStackID) private var stackID
+    @Environment(\.fyreIsOutsideOfStack) private var isOutsideOfStack
     @Environment(\.openURL) private var openURL
 
     private var activeSession: FyreTabSession? {
@@ -82,14 +83,16 @@ struct NavigationLink: View {
                 }
             }
         } else if node.hasTemplate("destination") {
-            if stackID != nil {
-                // The view is a part of the path of the stack, or SwiftUI closes it when a page appears in front of it.
-                SwiftUI.NavigationLink(value: FyreStackItem.view(.init(of: node, template: "destination"))) {
-                    labelView
-                }
+            // The view is a part of the path of the stack, or SwiftUI closes it when a page appears in front of it.
+            let id = FyreOpenedView.ID(of: node, template: "destination")
+            if let activeSession, let stackID, isOutsideOfStack {
+                SwiftUI.Button { activeSession.openLink(id, in: stackID) } label: { labelView }
+            } else if stackID != nil {
+                SwiftUI.NavigationLink(value: FyreStackItem.view(id)) { labelView }
             } else {
                 SwiftUI.NavigationLink {
                     node.childrenViews(in: "destination")
+                        .environment(\.fyreOuterDepth, node.depth)
                 } label: {
                     labelView
                 }

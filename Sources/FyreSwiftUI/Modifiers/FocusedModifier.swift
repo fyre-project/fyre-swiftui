@@ -138,15 +138,7 @@ private struct FocusedBoolBody<Content: View>: View {
 
 // MARK: - Enum-style Focus
 
-@MainActor
-private enum FocusedEqualsCodec {
-    static let jsonEncoder = JSONEncoder()
-}
-
 private struct FocusedEqualsBody<Content: View>: View {
-    @MainActor
-    private static var jsonEncoder: JSONEncoder { FocusedEqualsCodec.jsonEncoder }
-
     let binding: NodeAttributeReference<String>
     let equals: String
     let content: Content
@@ -155,6 +147,7 @@ private struct FocusedEqualsBody<Content: View>: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreFocusAreas) private var areas
     @FocusState private var focusedField: String?
     @State private var hasSuppressedEcho = false
     @State private var suppressedEchoTarget: String?
@@ -163,18 +156,19 @@ private struct FocusedEqualsBody<Content: View>: View {
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
     private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
 
-    @MainActor
-    private static func encodeDetailJSON(_ value: String) -> String {
-        if let encoded = try? jsonEncoder.encode(value),
-           let json = String(data: encoded, encoding: .utf8) {
-            return #"{"value":\#(json)}"#
+    /// `defaultFocus` around the element finds it by its value.
+    @ViewBuilder
+    private var inArea: some View {
+        if let area = areas[binding.attributeName] {
+            content.focused(area, equals: equals)
+        } else {
+            content
         }
-        return #"{"value":null}"#
     }
 
     var body: some View {
         if let activeNode, let activeSession {
-            content
+            inArea
                 .focused($focusedField, equals: equals)
                 .onChange(of: focusedField) { _, newValue in
                     guard !effectiveFrozen else { return }

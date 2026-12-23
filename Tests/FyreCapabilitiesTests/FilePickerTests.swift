@@ -312,6 +312,33 @@ struct FilePickerTests {
         await page.close()
     }
 
+    @Test("A dialog for files that the user has closed stays closed until the page opens it again", arguments: [
+        "fileImporter(isPresented: attr(open), allowedContentTypes: [.pdf])",
+        "fileExporter(isPresented: attr(open), item: 'a,b')",
+        "fileMover(isPresented: attr(open), file: attr(file))",
+    ])
+    func staysClosed(style: String) async throws {
+        let page = try await FilePage("<TextField value=\"\"/><Text>Hello</Text>")
+        let record = try #require(try await pick([try page.file("report.pdf", "A report")], on: page).files.first)
+        page.set("file", to: record.id)
+        var openings = 0
+        let restorePanel = try answerPanels(with: []) { _, _ in openings += 1 }
+        defer { restorePanel() }
+        func dismissals() -> Int { page.events.count { $0.name == "dismiss" } }
+
+        page.open(style)
+        #expect(await waitUntil { dismissals() == 1 })
+        // The page changes, and still wants it open.
+        page.set("open", to: "1")
+        _ = await waitUntilStill { page.events.count + openings }
+        #expect(openings == 1)
+        page.set("open", to: "false")
+        page.set("open", to: "true")
+        #expect(await waitUntil { dismissals() == 2 })
+        #expect(openings == 2)
+        await page.close()
+    }
+
     // MARK: - Helpers
 
     /// Lets the page ask for files, and the user pick `files`, or press "Cancel" if there are none.

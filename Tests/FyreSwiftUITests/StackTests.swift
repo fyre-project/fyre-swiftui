@@ -85,6 +85,13 @@ struct StackTests {
         return "<VStack style=\"navigationTitle('\(text)')\"><TextField id=\"field-\(text)\" prompt=\"\(text)\"/>\(link)</VStack>"
     }
 
+    private static let linkWithDestination = """
+    <NavigationLink id="link">
+        <Text>Open</Text>
+        <VStack template="destination">\(screen("Inside", linkTo: "/2"))</VStack>
+    </NavigationLink>
+    """
+
     private static let mail = [
         "/": tabs(inbox: screen("Messages", linkTo: "/42"), settings: screen("Options", linkTo: "/account")),
         "/42": tabs(inbox: screen("Mail 42", linkTo: "/compose"), settings: screen("Options", linkTo: "/account")),
@@ -212,16 +219,10 @@ struct StackTests {
     @Test("A link opens its own view in the stack, and a page in front of it does not close it")
     func linkWithDestination() async throws {
         let site = try await Site([
-            "/": """
-            <NavigationStack>
-                <NavigationLink id="link"><Text>Open</Text><VStack template="destination">\(Self.screen("Inside", linkTo: "/2"))</VStack>\
-                </NavigationLink>
-            </NavigationStack>
-            """,
+            "/": "<NavigationStack>\(Self.linkWithDestination)</NavigationStack>",
             "/2": "<NavigationStack>\(Self.screen("Second"))</NavigationStack>",
         ])
-        #expect(await waitUntil { site.buttons.count == 1 })
-        #expect(try #require(site.buttons.first).press())
+        try site.press("Open")
         #expect(await waitUntil { site.fields == ["Inside"] && site.hasBackButton })
         try site.tap("/2")
         #expect(await waitUntil { site.fields == ["Second"] })
@@ -230,8 +231,38 @@ struct StackTests {
         try await site.goBack()
         #expect(await waitUntil { site.fields.isEmpty && !site.hasBackButton })
         // The engine has not moved, and the link works again.
-        #expect(try #require(site.buttons.first).press())
+        try site.press("Open")
         #expect(await waitUntil { site.fields == ["Inside"] })
+        await site.close()
+    }
+
+    @Test("A link opens its own view in front of the tabs, if the tab has no stack")
+    func linkInTab() async throws {
+        let site = try await Site(["/": """
+        <TabView>
+            <Tab title="Inbox" value="a"><VStack><TextField prompt="Messages"/>\(Self.linkWithDestination)</VStack></Tab>
+        </TabView>
+        """])
+        #expect(await waitUntil { site.fields == ["Messages"] })
+        try site.press("Open")
+        #expect(await waitUntil { site.fields == ["Inside"] && site.hasBackButton })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Messages"] && !site.hasBackButton })
+        await site.close()
+    }
+
+    @Test("A link in a column opens its own view in the next column, as in SwiftUI")
+    func linkInColumn() async throws {
+        let site = try await Site(["/": """
+        <NavigationSplitView>
+            <VStack template="sidebar"><TextField prompt="Boxes"/>\(Self.linkWithDestination)</VStack>
+            <TextField template="detail" prompt="Letter"/>
+        </NavigationSplitView>
+        """])
+        #expect(await waitUntil { Set(site.fields) == ["Boxes", "Letter"] })
+        try site.press("Open")
+        #expect(await waitUntil { Set(site.fields) == ["Boxes", "Inside"] })
+        #expect(!site.hasBackButton)
         await site.close()
     }
 
@@ -302,6 +333,22 @@ struct StackTests {
     }
 
     // MARK: - Inside of an App
+
+    @Test("In a stack of the app, a link opens its own view there")
+    func linkInStackOfApp() async throws {
+        let app = App()
+        let site = try await Site(["/": "<NavigationStack><VStack><TextField prompt='First'/>\(Self.linkWithDestination)</VStack></NavigationStack>"]) {
+            AnyView(AppScreens(app: app, page: $0))
+        }
+        app.path = ["fyre"]
+        #expect(await waitUntil { site.fields == ["First"] })
+        try site.press("Open")
+        #expect(await waitUntil { site.fields == ["Inside"] })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["First"] })
+        #expect(app.path == ["fyre"])
+        await site.close()
+    }
 
     @Test("In a stack of the app, all pages go into that one")
     func stackOfApp() async throws {
@@ -429,6 +476,12 @@ private final class Site {
         FyreControlHelpers.navigate(
             link, to: Self.url(path), session: session, fyreContext: FyreRenderContext(session: session), isFrozenSnapshot: false
         )
+    }
+
+    /// Presses the button or the link with this text.
+    func press(_ label: String) throws {
+        let button = window.accessibilityElements.flatMap(\.all).first { $0.role == "AXButton" && $0.label == label }
+        #expect(try #require(button).press())
     }
 
     /// Whether nobody can use the link to `path` now.

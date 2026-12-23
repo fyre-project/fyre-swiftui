@@ -78,6 +78,7 @@ private struct PageAloneView: View {
     var body: some View {
         ClientPageView(session: session, entry: entry)
             .environment(\.fyreStackID, .client(above: entry?.id ?? ""))
+            .environment(\.fyreIsOutsideOfStack, true)
             .environment(\.fyreEntryToLeave, isFirst ? nil : entry)
             #if os(iOS)
             .background(isFirst ? .clear : SwiftUI.Color(.systemBackground))

@@ -51,26 +51,19 @@ private struct AccessibilityDefaultFocusBody<Content: View>: View {
 
     var body: some View {
         if let node = node ?? fyreContext.node, let session = session ?? fyreContext.session {
-            let page = reference.changeBinding(node: node, session: session, isFromUser: false)
+            let page = reference.focusBinding(node: node, session: session)
                 .readOnly(isFrozenSnapshot || fyreContext.isFrozenSnapshot)
             content
-                .environment(\.fyreDefaultFocusArea, DefaultFocusArea(attribute: reference.attributeName, focus: $focus))
+                .transformEnvironment(\.fyreAccessibilityFocusAreas) { $0[reference.attributeName] = $focus }
                 .accessibilityDefaultFocus($focus, value)
-                .onChange(of: focus) { page.wrappedValue = focus }
-                .onAppear { if page.wrappedValue != nil { focus = page.wrappedValue } }
-                .onChange(of: page.wrappedValue) { focus = page.wrappedValue }
+                .connect(Binding(get: { focus }, set: { focus = $0 }), with: page, nowhere: nil)
         } else {
             content
         }
     }
 }
 
-/// The part of a page that has `accessibilityDefaultFocus`.
-struct DefaultFocusArea {
-    let attribute: String
-    let focus: AccessibilityFocusState<String?>.Binding
-}
-
 extension EnvironmentValues {
-    @Entry var fyreDefaultFocusArea: DefaultFocusArea?
+    /// The same as `fyreFocusAreas`, for `accessibilityDefaultFocus`.
+    @Entry var fyreAccessibilityFocusAreas: [String: AccessibilityFocusState<String?>.Binding] = [:]
 }

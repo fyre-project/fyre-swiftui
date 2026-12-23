@@ -86,6 +86,7 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
     private func inThisStack(_ content: some View) -> some View {
         content
             .environment(\.fyreStackID, id)
+            .environment(\.fyreIsOutsideOfStack, false)
             .fyreSessionEnvironment(session, namespace: fyreNamespace)
     }
 }
