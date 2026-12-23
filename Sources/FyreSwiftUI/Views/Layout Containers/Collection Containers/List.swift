@@ -125,7 +125,7 @@ struct List: View {
                 }
             } else {
                 SwiftUI.List {
-                    FyreRows(parent: node, container: FyreRowContainer())
+                    FyreRows(parent: node, container: FyreRowContainer(isList: true))
                 }
             }
         }
@@ -168,7 +168,7 @@ struct List: View {
     }
 
     private var selectableListRows: some View {
-        FyreRows(parent: node, container: FyreRowContainer(isSelectable: true))
+        FyreRows(parent: node, container: FyreRowContainer(isList: true, isSelectable: true))
     }
 
     // MARK: - Selection & Tag Helpers (Shared with Table / Section / Group)
