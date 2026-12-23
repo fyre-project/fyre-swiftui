@@ -75,12 +75,20 @@ enum KeyboardFocus {
         return editors.first { $0.window?.isKeyWindow == true } ?? editors.first
     }
 
+    /// The window that a text belongs to. In full screen, the toolbar of a window has another one.
+    static func window(of editor: NSTextView, in session: FyreTabSession?) -> NSWindow? {
+        guard let window = session?.window, isInToolbar(editor, of: window) else { return editor.window }
+        return window
+    }
+
     /// Sheets and popovers of a page have windows of their own, and in full screen the toolbar has one, too.
     private static func isPart(_ editor: NSTextView, of window: NSWindow?) -> Bool {
         guard let window, let own = editor.window else { return true }
-        if sequence(first: own, next: { $0.sheetParent ?? $0.parent }).contains(window) { return true }
-        let items = window.toolbar?.items ?? []
-        return items.contains { item in
+        return sequence(first: own, next: { $0.sheetParent ?? $0.parent }).contains(window) || isInToolbar(editor, of: window)
+    }
+
+    private static func isInToolbar(_ editor: NSTextView, of window: NSWindow) -> Bool {
+        (window.toolbar?.items ?? []).contains { item in
             let view = (item as? NSSearchToolbarItem)?.searchField ?? item.view
             return view.map(editor.isDescendant) == true
         }

@@ -60,7 +60,7 @@ final class PageKeyboard {
 
     private struct Composition {
         let nodeID: FyreNodeID
-        let control: ObjectIdentifier
+        weak var control: TextInput?
         /// The text around the word stays the same while the user composes it.
         let surroundings: Surroundings
         var word = ""
@@ -115,8 +115,8 @@ final class PageKeyboard {
         }
         observe([NSTextView.didChangeSelectionNotification]) { $0.reportComposition(in: $1) }
         observe([NSText.didEndEditingNotification]) { keyboard, control in
-            // A text field only finishes the word after this.
-            Task { keyboard.finishComposition(in: control) }
+            // A text field only finishes the word after this. An editor may not finish it at all, see `finishWord`.
+            if control.isFieldEditor { Task { keyboard.finishComposition(in: control) } }
         }
         #else
         observe([UITextField.textDidChangeNotification, UITextView.textDidChangeNotification]) {
@@ -181,7 +181,7 @@ final class PageKeyboard {
             // It is in the toolbar, which has a window of its own in full screen.
             return anchors.allObjects.contains(where: \.place.isSearching) && KeyboardFocus.textInput(in: session) === input
         }
-        let anchors = anchors(in: window)
+        let anchors = anchors(in: input.flatMap(self.window) ?? window)
         guard !anchors.isEmpty else { return false }
         // Without a focus, a key goes to the window, to the view around everything or to the sheet at the top.
         let isNowhere = focused === window
@@ -212,11 +212,11 @@ final class PageKeyboard {
             #endif
             return
         }
-        if composition?.control != ObjectIdentifier(control) {
-            guard !control.isSecure, !control.isSearchField, !anchors(in: control.window).isEmpty,
+        if composition?.control !== control {
+            guard !control.isSecure, !control.isSearchField, !anchors(in: window(of: control)).isEmpty,
                   let nodeID = session?.focusedTextControlID,
                   let surroundings = surroundingsOfNewWord(in: control) else { return }
-            composition = Composition(nodeID: nodeID, control: ObjectIdentifier(control), surroundings: surroundings)
+            composition = Composition(nodeID: nodeID, control: control, surroundings: surroundings)
         }
         guard let known = composition else { return }
         let word = text(in: control, between: known.surroundings)
@@ -231,7 +231,7 @@ final class PageKeyboard {
     }
 
     private func finishComposition(in control: TextInput) {
-        guard let known = composition, known.control == ObjectIdentifier(control) else { return }
+        guard let known = composition, known.control === control else { return }
         composition = nil
         let word = text(in: control, between: known.surroundings)
         if !known.word.isEmpty { session?.dispatchIME(known.nodeID, phase: word.isEmpty ? .cancel : .end, text: word) }
@@ -308,6 +308,21 @@ extension PageKeyboard {
         let isHeard = hasKeyboard(in: event.window, focused: event.window?.firstResponder)
         report(keyCode, typing: typed, isDown: isDown, modifiers: modifiers, isHeard: isHeard)
     }
+
+    /// Ends the word in a `<TextEditor>` that the user leaves. Returns what the editor shows, if the page does not know it
+    /// yet: SwiftUI keeps an unfinished word to itself.
+    ///
+    /// The word stays marked. If the input method finishes it only now, it replaces the word instead of adding it again.
+    func finishWord(in node: FyreNode) -> FyreControlState? {
+        guard let known = composition, known.nodeID == node.id, let editor = known.control, !editor.isFieldEditor else { return nil }
+        finishComposition(in: editor)
+        // A rich text editor hands over its words before they are finished.
+        guard !TextEditor.isRichEditor(node), editor.string != node.typedText else { return nil }
+        let selected = editor.selectedRange()
+        return .text(value: editor.string, selectionStart: selected.lowerBound, selectionEnd: selected.upperBound)
+    }
+
+    private func window(of control: NSTextView) -> NSWindow? { KeyboardFocus.window(of: control, in: session) }
 
     private func rememberCursor(in control: NSTextView) {
         cursor = (ObjectIdentifier(control), control.surroundingsOfSelection)
@@ -430,6 +445,8 @@ extension PageKeyboard {
         )
     }
 
+    private func window(of control: TextInput) -> UIWindow? { (control as? UIView)?.window }
+
     private func surroundingsOfNewWord(in control: TextInput) -> Surroundings? {
         guard let word = control.markedTextRange else { return nil }
         return Surroundings(
@@ -450,7 +467,6 @@ private extension FyreKeyModifiers {
 }
 
 private extension UITextInput {
-    var window: UIWindow? { (self as? UIView)?.window }
     var isSecure: Bool { isSecureTextEntry == true }
     var isSearchField: Bool { self is UISearchTextField }
     var isComposing: Bool { markedTextRange != nil }

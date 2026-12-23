@@ -100,12 +100,8 @@ private struct SearchFocusedBoolBody<Content: View>: View {
                         activeSession.setFocus(nil)
                     }
 
-                    // Suppress redundant echo when authoritative attribute already matches.
-                    guard binding.value(on: activeNode) != newValue else { return }
-                    activeSession.dispatchCustomEvent(
-                        activeNode.id,
-                        name: "change",
-                        detail: ["attribute": binding.attributeName, "value": newValue]
+                    binding.report(
+                        newValue, insteadOf: binding.value(on: activeNode), to: activeNode, in: activeSession, isFromUser: false
                     )
                 }
                 .onAppear(of: activeNode, id: true, isFrozen: frozen) {
@@ -129,16 +125,8 @@ private struct SearchFocusedBoolBody<Content: View>: View {
 
 // MARK: - Enum-style Search Focus
 
-@MainActor
-private enum SearchFocusedEqualsCodec {
-    static let jsonEncoder = JSONEncoder()
-}
-
 @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 private struct SearchFocusedEqualsBody<Content: View>: View {
-    @MainActor
-    private static var jsonEncoder: JSONEncoder { SearchFocusedEqualsCodec.jsonEncoder }
-
     let binding: NodeAttributeReference<String>
     let equals: String
     let content: Content
@@ -172,28 +160,7 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
                         activeSession.setFocus(nil)
                     }
 
-                    // Suppress redundant echo when authoritative attribute already matches.
-                    let currentAuthoritative = binding.text(on: activeNode)
-                    if newValue == equals, currentAuthoritative == equals {
-                        return
-                    }
-                    if newValue == nil, currentAuthoritative != equals {
-                        return
-                    }
-
-                    if let value = newValue {
-                        activeSession.dispatchCustomEvent(
-                            activeNode.id,
-                            name: "change",
-                            detail: ["attribute": binding.attributeName, "value": value]
-                        )
-                    } else {
-                        activeSession.dispatchCustomEvent(
-                            activeNode.id,
-                            name: "change",
-                            detail: ["attribute": binding.attributeName, "value": NSNull()]
-                        )
-                    }
+                    binding.reportFocus($focusedField, equals: equals, to: activeNode, in: activeSession)
                 }
                 .onAppear(of: activeNode, id: true, isFrozen: frozen) {
                     let desired: String? = (authoritativeValue == equals) ? equals : nil
