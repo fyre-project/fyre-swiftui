@@ -170,6 +170,23 @@ public final class FyreTabSession: Identifiable {
     weak var window: UIWindow?
     #endif
 
+    /// The last text control that has said that it got the focus, unless it has said that it lost it.
+    @ObservationIgnored
+    private var lastTextControlID: FyreNodeID?
+
+    /// The text control that the user is typing into. ``pendingFocusNodeID`` can also be an element that takes no text.
+    var focusedTextControlID: FyreNodeID? {
+        // A control that goes away does not say that it loses the focus.
+        guard let node = lastTextControlID.flatMap(store.node(for:)), node.lastReportedIsRendered else { return nil }
+        return node.id
+    }
+
+    #if os(iOS) || os(macOS) || os(visionOS)
+    /// What the page hears of the keyboard.
+    @ObservationIgnored
+    private(set) lazy var keyboard = PageKeyboard(session: self)
+    #endif
+
     /// What the Return key has reached, until it is sent.
     @ObservationIgnored
     private var pendingSubmits: [(nodeID: FyreNodeID, name: String, isField: Bool)] = []
@@ -240,7 +257,6 @@ public final class FyreTabSession: Identifiable {
     private var pendingGeometryUpdates: [FyreNodeID: PendingGeometryUpdate] = [:]
 
     /// The address of the page. The navigation event, which has it too, only comes after the page.
-    @ObservationIgnored
     private(set) var pageURL: URL?
 
     /// The font of each `<FontFace>` as the page has written it, when the client loaded it last.
@@ -595,7 +611,7 @@ public final class FyreTabSession: Identifiable {
                 let previousFiles = pageFiles
                 pageFiles = FyrePageFiles()
                 if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
-                    navigation.cover(previousRoot, files: previousFiles)
+                    navigation.cover(previousRoot, url: pageURL, files: previousFiles)
                     isNewPageWaiting = true
                     waitForEngine { $0.showNewPage() }
                 }
@@ -625,7 +641,7 @@ public final class FyreTabSession: Identifiable {
                 }
             }
             for case .resetDocument(let document) in commit.ops {
-                pageURL = document.url
+                if pageURL != document.url { pageURL = document.url }
                 if engine.isOwnSite(document.url.absoluteString) { engine.lifecycleTemplates.keepTemplates(of: document) }
             }
             loadFonts(after: commit)
@@ -772,7 +788,7 @@ public final class FyreTabSession: Identifiable {
         let previousPathEntries = navigation.path
         navigation.handleNavigationEvent(event) {
             // It is still the same document, so both pages have the same files.
-            isNewPageWaiting ? nil : store.leaveNodes().map { ($0, pageFiles) }
+            isNewPageWaiting ? nil : store.leaveNodes().map { ($0, pageURL, pageFiles) }
         }
         if isNewPageWaiting {
             isNewPageWaiting = false
@@ -780,7 +796,7 @@ public final class FyreTabSession: Identifiable {
         } else if navigation.activeCommittedEntryKey.flatMap(navigation.coveredPage) != nil {
             waitForEngine { $0.returnToPage() }
         }
-        pageURL = event.url
+        if pageURL != event.url { pageURL = event.url }
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
     }
 
@@ -1214,6 +1230,9 @@ public final class FyreTabSession: Identifiable {
     ///
     /// `isFinal` says that the user is done with this change, for example by leaving the text field.
     public func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false) {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        if case .text = state { keyboard.reportComposition() }
+        #endif
         outboundEditRevision &+= 1
         if outboundEditRevision == 0 { outboundEditRevision = 1 }
         let editRevision: UInt64
@@ -1314,6 +1333,14 @@ public final class FyreTabSession: Identifiable {
             pendingFocusNodeID = nodeID
         }
         dispatchInput(.focus(nodeID: nodeID))
+    }
+
+    func noteTextControl(_ nodeID: FyreNodeID, hasFocus: Bool) {
+        if hasFocus {
+            lastTextControlID = nodeID
+        } else if lastTextControlID == nodeID {
+            lastTextControlID = nil
+        }
     }
 
     /// Reports hover state changes for `nodeID`, coalescing duplicate consecutive identical states.

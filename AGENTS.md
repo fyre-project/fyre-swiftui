@@ -76,7 +76,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **To find out where an element is, ask first**, as the engine does: `host.emitMeasurement(tabID: session.id, mode: .untilStopped)`. While nobody asks, `session.geometry` only knows the viewport and the scroll positions.
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
-- **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
+- **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
 - **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning ([swift#93626](https://github.com/swiftlang/swift/issues/93626), fixed on Swift's `main`). Directly in a test function this does not happen.
@@ -181,6 +181,8 @@ A number also names `minAttributes`, `maxAttributes` and `stepAttributes`, and a
 Read other attributes that are true or false with `presenceBool(for:)` where being there is enough (`disabled`), and with `explicitBool(for:)` where the page has to say it (`showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
+
+A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`).
 
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 
@@ -306,6 +308,10 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 - `FYRE-NAV-004`: A page wanted to leave the app without a tap, or the app has named a site that cannot be its own.
 
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
+
+A page must not find out what pages of another origin have loaded. Say for which page you load or look up an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`.
+
+Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
 
 Only `FyreUserFile` knows where a file of the user is. Give files to a page with `FyrePageFiles`, and send neither an address nor the text of an error, which can name a folder.
 

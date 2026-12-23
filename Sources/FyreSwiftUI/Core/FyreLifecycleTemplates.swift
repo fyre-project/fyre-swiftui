@@ -332,7 +332,7 @@ public final class FyreLifecycleTemplateStore {
     ///
     /// Returns `nil` without an address, and for one that has no host or cannot have pages (`file:`, `javascript:`,
     /// `data:`, etc.).
-    public static func originKey(for url: URL?) -> String? {
+    public nonisolated static func originKey(for url: URL?) -> String? {
         guard let address = url.flatMap({ FyreAddress($0.absoluteString) }),
               !forbiddenOriginSchemes.contains(address.scheme) else { return nil }
         return address.origin

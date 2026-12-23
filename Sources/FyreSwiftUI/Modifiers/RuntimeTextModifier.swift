@@ -22,11 +22,11 @@ public protocol RuntimeTextModifier: SendableMetatype {
     /// Apply the modifier to `Text` content.
     func textBody(content: SwiftUI.Text) -> SwiftUI.Text
 
-    /// Context-aware variant receiving `fontRegistry` so custom fonts can observe
+    /// Context-aware variant receiving the `fonts` of the page so custom fonts can observe
     /// per-family remote font revisions and resolve CSS `@font-face` aliases.
     func textBody(
         content: SwiftUI.Text,
-        fontRegistry: FyreFontRegistry?
+        fonts: FyrePageFonts?
     ) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool)
 }
 
@@ -37,7 +37,7 @@ public extension RuntimeTextModifier {
 
     func textBody(
         content: SwiftUI.Text,
-        fontRegistry: FyreFontRegistry?
+        fonts: FyrePageFonts?
     ) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool) {
         (textBody(content: content), false)
     }
@@ -48,13 +48,13 @@ public extension RuntimeTextModifier {
 public struct AnyRuntimeTextModifier: @unchecked Sendable {
     public let supportsDirectTextApplication: Bool
     public let usesSizeDependentVariant: Bool?
-    private let _textBody: @MainActor (SwiftUI.Text, FyreFontRegistry?) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool)
+    private let _textBody: @MainActor (SwiftUI.Text, FyrePageFonts?) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool)
 
     public init<M: RuntimeTextModifier>(_ modifier: M) {
         self.supportsDirectTextApplication = modifier.supportsDirectTextApplication
         self.usesSizeDependentVariant = modifier.usesSizeDependentVariant
-        self._textBody = { @MainActor text, fontRegistry in
-            modifier.textBody(content: text, fontRegistry: fontRegistry)
+        self._textBody = { @MainActor text, fonts in
+            modifier.textBody(content: text, fonts: fonts)
         }
     }
 
@@ -64,8 +64,8 @@ public struct AnyRuntimeTextModifier: @unchecked Sendable {
 
     public func textBody(
         content: SwiftUI.Text,
-        fontRegistry: FyreFontRegistry?
+        fonts: FyrePageFonts?
     ) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool) {
-        _textBody(content, fontRegistry)
+        _textBody(content, fonts)
     }
 }

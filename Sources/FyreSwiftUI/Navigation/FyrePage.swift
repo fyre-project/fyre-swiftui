@@ -60,6 +60,13 @@ extension FyreTabSession {
         return shown(store.root, store.navigationStackNodes, isFrozen: isFrozen)
     }
 
+    /// The address of the page with `node`.
+    ///
+    /// A page that is not covered is the one of the engine. The navigation can still, or already, be at another one.
+    func pageURL(of node: FyreNode) -> URL? {
+        navigation.coveredPage(with: node)?.url ?? pageURL
+    }
+
     /// The files of the page with `node`.
     func files(ofPageWith node: FyreNode) -> FyrePageFiles {
         navigation.coveredPage(with: node)?.files ?? pageFiles

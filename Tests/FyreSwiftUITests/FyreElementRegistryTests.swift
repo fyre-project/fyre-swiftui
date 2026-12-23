@@ -160,6 +160,12 @@ private struct RegistryMockCapability: FyreCapabilityProvider {
     let version: Int
 }
 
+private struct StyledRow: View {
+    var body: some View {
+        if Bool.random() { OneText().moveDisabled(true) } else { OneText() }
+    }
+}
+
 @Suite("FyreElementRegistry Tests", .oneAtATime)
 @MainActor
 struct FyreElementRegistryTests {
@@ -180,6 +186,25 @@ struct FyreElementRegistryTests {
 
         registry.registerView("OneText") { _ in SeveralTexts() }
         #expect(!registry.isOneView("OneText"))
+    }
+
+    @Test("The type of an element tells whether it can have a style for the list around it")
+    func rowStyle() {
+        let registry = FyreElementRegistry()
+        registry.registerView("OneText") { _ in OneText() }
+        registry.registerView("OneOfTwo") { _ in OneOfTwo() }
+        registry.registerView("Styled") { _ in OneText().listRowBackground(SwiftUI.Color.red).padding() }
+        registry.registerView("StyledInside") { _ in StyledRow() }
+        #if !os(tvOS) && !os(watchOS)
+        registry.registerView("Separated") { _ in OneText().listRowSeparator(.hidden) }
+        #endif
+        #expect(!registry.hasRowStyle("OneText"))
+        #expect(!registry.hasRowStyle("OneOfTwo"))
+        #expect(registry.hasRowStyle("Styled"))
+        #expect(registry.hasRowStyle("StyledInside"))
+        #if !os(tvOS) && !os(watchOS)
+        #expect(registry.hasRowStyle("Separated"))
+        #endif
     }
 
     @Test("standard() registers built-in layout, container, navigation, and color VML views")

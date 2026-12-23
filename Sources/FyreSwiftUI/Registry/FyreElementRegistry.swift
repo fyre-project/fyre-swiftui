@@ -103,6 +103,8 @@ public final class FyreElementRegistry {
     private var contextSpecificModifierTags: Set<String> = []
     /// The elements that are always exactly one view.
     private var oneViewTags: Set<String> = []
+    /// Those of them that can have a style for the list around them.
+    private var rowStyleTags: Set<String> = []
     private var elementDescriptors: [String: FyreElementDescriptor] = [:] {
         didSet { knownSecrets = nil }
     }
@@ -184,6 +186,7 @@ public final class FyreElementRegistry {
         guard canRegister("element '<\(tagName)>'") else { return }
         viewBuilders[tagName] = builder
         oneViewTags.remove(tagName)
+        rowStyleTags.remove(tagName)
         lowercasedViewTags[tagName.lowercased()] = tagName
         if contextSpecificModifiers {
             contextSpecificModifierTags.insert(tagName)
@@ -270,12 +273,19 @@ public final class FyreElementRegistry {
 
     private func noteOneView<V: View>(_ type: V.Type, for tagName: String) {
         // A reserved tag, or one that came too late, has no builder.
-        if viewBuilders[tagName] != nil, type.isOneView { oneViewTags.insert(tagName) }
+        guard viewBuilders[tagName] != nil, type.isOneView else { return }
+        oneViewTags.insert(tagName)
+        if type.hasRowStyle { rowStyleTags.insert(tagName) }
     }
 
     /// Whether the element `tagName` is always exactly one view. A list builds its rows only near the screen if so.
     func isOneView(_ tagName: String) -> Bool {
         oneViewTags.contains(tagName)
+    }
+
+    /// Whether the Swift code of the element `tagName`, which is one view, can have a style such as `listRowBackground`.
+    func hasRowStyle(_ tagName: String) -> Bool {
+        rowStyleTags.contains(tagName)
     }
 
     /// Returns the ``FyreElementDescriptor`` metadata registered for `tagName`, if any.

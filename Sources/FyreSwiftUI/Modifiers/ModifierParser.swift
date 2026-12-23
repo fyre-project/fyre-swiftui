@@ -1167,16 +1167,16 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     @MainActor
     public func applyToText(
         _ text: SwiftUI.Text,
-        fontRegistry: FyreFontRegistry? = nil
+        fonts: FyrePageFonts? = nil
     ) -> (text: SwiftUI.Text, viewModifiers: ModifierCollection) {
-        let applied = applyToTextWithFontDisplay(text, fontRegistry: fontRegistry)
+        let applied = applyToTextWithFontDisplay(text, fonts: fonts)
         return (applied.text, applied.viewModifiers)
     }
 
     @MainActor
     func applyToTextWithFontDisplay(
         _ text: SwiftUI.Text,
-        fontRegistry: FyreFontRegistry? = nil
+        fonts: FyrePageFonts? = nil
     ) -> (
         text: SwiftUI.Text,
         viewModifiers: ModifierCollection,
@@ -1190,7 +1190,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
 
         for modifier in modifiers {
             if let textMod = modifier.textModifier, textMod.supportsDirectTextApplication {
-                let outcome = textMod.textBody(content: result, fontRegistry: fontRegistry)
+                let outcome = textMod.textBody(content: result, fonts: fonts)
                 result = outcome.text
                 if let variant = textMod.usesSizeDependentVariant {
                     usesSizeDependentVariant = variant
