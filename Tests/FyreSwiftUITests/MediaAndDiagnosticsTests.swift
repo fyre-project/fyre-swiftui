@@ -1379,7 +1379,7 @@ struct Phase2DeveloperExperienceTests {
         while let node = stack, node.tagName != "VStack" { stack = node.children.first }
         let texts = try #require(stack).children
         try #require(texts.count == 2)
-        #expect(await waitUntil { texts.allSatisfy { session.geometry.isRendered($0.id) } })
+        #expect(await waitUntil { texts.allSatisfy(\.lastReportedIsRendered) })
         let page = window.draw()
 
         session.setHighlightedNode(texts[0].id)

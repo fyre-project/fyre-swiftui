@@ -81,6 +81,23 @@ struct ScrollCommandTests {
         #expect(await page.scrolls("it", to: 500))
     }
 
+    @Test("A command that comes right after another one is not lost", arguments: 0..<12)
+    func quickCommands(yields: Int) async throws {
+        let page = try await ScrollPage(Container.vStack.page(rowCount: 200)) {
+            [.scrollTo(nodeID: $0("it"), x: 0, y: 300)]
+        }
+        defer { page.close() }
+        #expect(await page.scrolls("it", to: 300))
+        for _ in 0..<yields { await Task.yield() }
+        page.send([.scrollTo(nodeID: page.id("it"), x: 0, y: 500)])
+        #expect(await page.scrolls("it", to: 500))
+        for y in [100.0, 700] {
+            page.send([.scrollTo(nodeID: page.id("it"), x: 0, y: y)])
+            for _ in 0..<yields { await Task.yield() }
+        }
+        #expect(await page.scrolls("it", to: 700))
+    }
+
     @Test("Every container reports its position", arguments: Container.allCases)
     func reports(container: Container) async throws {
         let page = try await ScrollPage(container.page(rowCount: 200))
@@ -297,7 +314,7 @@ struct ScrollCommandTests {
         let page = try await ScrollPage(vml)
         page.navigate(to: "page", entryIndex: 0)
         let before = try await first(page)
-        let data = try #require(FyreSessionStateRestorer().captureEncodedData(from: page.session))
+        let data = try #require(await FyreSessionStateRestorer().captureEncodedData(from: page.session))
         page.close()
 
         let nextPage = try await ScrollPage(vml)
@@ -457,6 +474,7 @@ private final class ScrollPage {
 
     /// Whether the whole element is on screen, also once nothing moves any more.
     func stillShows(_ name: String) async -> Bool {
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let hasAppeared = await waitUntil { shows(name) }
         guard hasAppeared else { return false }
         _ = await waitUntilStill { session.geometry.layoutBox(for: id(name)) }

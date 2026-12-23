@@ -7,6 +7,54 @@ import Foundation
 /// or inverted numeric/range values are rejected or clamped once at the read boundary so
 /// individual views and add-ons never trap on malformed markup attributes.
 extension FyreNode {
+    // MARK: - True and False
+
+    /// Reads an attribute that only has to be there, such as `disabled`.
+    ///
+    /// `""`, `"true"`, `"1"` and the name of the attribute are true. Without the attribute, it is false.
+    public func presenceBool(for name: String, session: FyreTabSession? = nil) -> Bool {
+        bool(for: name, isPresence: true, session: session) ?? false
+    }
+
+    /// Reads an attribute that has to say `"true"`, `"1"`, `"false"` or `"0"`, such as `isOn`.
+    ///
+    /// Returns `nil` if it is missing or says something else. Then the default of SwiftUI counts.
+    public func explicitBool(for name: String, session: FyreTabSession? = nil) -> Bool? {
+        bool(for: name, isPresence: false, session: session)
+    }
+
+    /// The value of a boolean attribute (VML 3.4), or `nil` if it is not a known one.
+    nonisolated static func parseBool(_ raw: String, for name: String, isPresence: Bool) -> Bool? {
+        switch raw {
+        case "true", "1": true
+        case "false", "0": false
+        case "", name: isPresence ? true : nil
+        default: nil
+        }
+    }
+
+    func bool(for name: String, isPresence: Bool, session: FyreTabSession? = nil) -> Bool? {
+        guard let raw = attributeValue(for: name) else { return nil }
+        if let value = Self.parseBool(raw, for: name, isPresence: isPresence) { return value }
+        let allowed = isPresence
+            ? "\"\", \"true\", \"1\", \"\(name)\", \"false\" or \"0\""
+            : "\"true\", \"1\", \"false\" or \"0\""
+        FyreDiagnostics.emit(
+            severity: .warning,
+            category: .attribute,
+            code: "FYRE-ATTR-001",
+            message: "Ignored \(name)=\"\(raw)\" (expected \(allowed)).",
+            hint: "Write \(name)=\"true\" or \(name)=\"false\".",
+            node: self,
+            session: session,
+            dedupeKey: "attr-bool:\(id):\(name):\(raw)",
+            deferSessionRecord: true
+        )
+        return nil
+    }
+
+    // MARK: - Numbers
+
     /// Parses a finite decimal `Double` attribute (rejecting `NaN`, `+infinity`,
     /// `-infinity`, and C99 hexadecimal floating-point literals).
     public func finiteDouble(for name: String, session: FyreTabSession? = nil) -> Double? {

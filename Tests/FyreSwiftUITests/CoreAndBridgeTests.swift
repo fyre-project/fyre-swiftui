@@ -921,6 +921,7 @@ struct CoreAndBridgeTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
 
         func makeSameIDDoc(textA: String, textB: String) -> FyreSubtreeNode {
             FyreSubtreeNode(
@@ -1018,6 +1019,7 @@ struct CoreAndBridgeTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let text = FyreSubtreeNode(id: 3, kind: .text, textValue: "\n    Save\n    all\n")
         let button = FyreSubtreeNode(id: 2, kind: .element, tagName: "Button", children: [text])
         host.emitOps(tabID: session.id, ops: [
@@ -1045,6 +1047,7 @@ struct CoreAndBridgeTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let tabs = FyreSubtreeNode(
             id: 2,
             kind: .element,

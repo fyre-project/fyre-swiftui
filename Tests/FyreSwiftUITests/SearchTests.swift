@@ -104,6 +104,65 @@ struct SearchTests {
         await page.close()
     }
 
+    @Test("The page selects text of the search field", arguments: SearchModifiers.searchableOnes)
+    func selectsSearchText(modifier: SearchModifiers) async throws {
+        guard #available(macOS 26, *) else { return }
+        let page = try await SearchPage(modifier, style: "searchSelection(attr(picked))")
+        await page.answer("hello 🔥 world")
+        let sent = await page.sentSelections()
+        // Positions count in UTF-16, as in a text field: the flame takes two.
+        await page.pick("[6,8]")
+        #expect(await waitUntil { page.selection == NSRange(location: 6, length: 2) }, "\(String(describing: page.selection))")
+        await page.pick("[0,14]")
+        #expect(await waitUntil { page.selection == NSRange(location: 0, length: 14) }, "\(String(describing: page.selection))")
+        await page.pick("[3,3]")
+        #expect(await waitUntil { page.selection == NSRange(location: 3, length: 0) }, "\(String(describing: page.selection))")
+        // One patch with a new text and a selection in it.
+        await page.answer("goodbye for now", picking: "[8,11]")
+        #expect(await waitUntil { page.selection == NSRange(location: 8, length: 3) }, "\(String(describing: page.selection))")
+        #expect(page.text == "goodbye for now")
+        // What the page has selected is not news to it.
+        #expect(await page.sentSelections() == sent)
+        // Where a new text of the page leaves the cursor is not the doing of the user.
+        #expect(page.selectionsOfUser == [])
+        await page.close()
+    }
+
+    @Test("The page hears what the user selects in the search field", arguments: SearchModifiers.searchableOnes)
+    func reportsSearchSelection(modifier: SearchModifiers) async throws {
+        guard #available(macOS 26, *) else { return }
+        let page = try await SearchPage(modifier, style: "searchSelection(attr(picked))")
+        await page.answer("hello 🔥 world")
+        await page.select(NSRange(location: 6, length: 2))
+        #expect(await page.sentSelections().last == [6, 8])
+        await page.select(NSRange(location: 2, length: 0))
+        #expect(await page.sentSelections().last == [2, 2])
+        #expect(page.selectionsOfUser == [[6, 8], [2, 2]])
+
+        // An answer to an older selection leaves the newer one alone.
+        await page.pick("[6,8]")
+        #expect(page.selection == NSRange(location: 2, length: 0))
+        await page.pick("[0,1]")
+        #expect(await waitUntil { page.selection == NSRange(location: 0, length: 1) }, "\(String(describing: page.selection))")
+        await page.close()
+    }
+
+    @Test("Typing with a search selection keeps every letter in its place")
+    func typesWithSearchSelection() async throws {
+        guard #available(macOS 26, *) else { return }
+        let page = try await SearchPage(.searchable, style: "searchSelection(attr(picked))")
+        await page.press("a", "b", "c")
+        #expect(page.text == "abc")
+        #expect(page.selection == NSRange(location: 3, length: 0))
+        #expect(await waitUntil { page.hasSent([3, 3]) })
+        await page.pick("[0,3]")
+        #expect(await waitUntil { page.selection == NSRange(location: 0, length: 3) })
+        // The next letter replaces what the page has selected.
+        await page.press("x")
+        #expect(page.text == "x")
+        await page.close()
+    }
+
     @Test("A page can still listen for the focus of its search field")
     func leavesFocusToThePage() async throws {
         let page = try await SearchPage(.searchable, style: "searchFocused(attr(focused))")
@@ -122,6 +181,8 @@ enum SearchModifiers: String, CaseIterable {
     case searchable = "searchable(text: attr(query))"
     case searchableWithTokens = "searchable(text: attr(query), tokens: attr(tokens), token: :token)"
     case search = "search(text: attr(query))"
+
+    static let searchableOnes: [SearchModifiers] = [.searchable, .searchableWithTokens]
 }
 
 /// A page with a search field, in a window. The test plays the engine.
@@ -140,6 +201,7 @@ private final class SearchPage {
     init(_ modifier: SearchModifiers, style: String? = nil) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let text = FyreSubtreeNode(id: Self.textID, kind: .element, tagName: "Text", children: [
             FyreSubtreeNode(id: Self.textID + 1, kind: .text, textValue: "0")
         ])
@@ -211,6 +273,14 @@ private final class SearchPage {
         await settle()
     }
 
+    func answer(_ text: String, picking positions: String) async {
+        host.emitOps(tabID: session.id, ops: [
+            .setAttribute(nodeID: Self.listID, name: "query", value: text),
+            .setAttribute(nodeID: Self.listID, name: "picked", value: positions),
+        ])
+        await settle()
+    }
+
     /// Waits until everything that has happened so far shows.
     private func settle() async {
         for _ in 0..<2 {
@@ -219,6 +289,41 @@ private final class SearchPage {
             host.emitOps(tabID: session.id, ops: [.setText(nodeID: Self.textID + 1, text: text)])
             #expect(await waitUntil { self.session.geometry.renderedText(for: Self.textID) == text })
         }
+    }
+
+    var selection: NSRange? { editor?.selectedRange() }
+
+    /// The page says which part of the text is selected.
+    func pick(_ positions: String) async {
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: Self.listID, name: "picked", value: positions)])
+        await settle()
+    }
+
+    /// The user selects a part of the text.
+    func select(_ range: NSRange) async {
+        editor?.setSelectedRange(range)
+        await settle()
+    }
+
+    private var sentPositions: [[Int]] { positions { _ in true } }
+
+    var selectionsOfUser: [[Int]] { positions { $0 } }
+
+    private func positions(where isWanted: (_ isFromUser: Bool) -> Bool) -> [[Int]] {
+        host.recordedInputs.compactMap { input in
+            guard case .customEvent(Self.listID, "change", let detail?, let isFromUser) = input.event,
+                  isWanted(isFromUser) else { return nil }
+            let object = try? JSONSerialization.jsonObject(with: Data(detail.utf8)) as? [String: Any]
+            return object?["value"] as? [Int]
+        }
+    }
+
+    func hasSent(_ positions: [Int]) -> Bool { sentPositions.last == positions }
+
+    /// The selections that the client has sent.
+    func sentSelections() async -> [[Int]] {
+        _ = await sentTexts()
+        return sentPositions
     }
 
     /// The values of the events that the client has sent.

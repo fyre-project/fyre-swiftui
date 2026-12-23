@@ -95,7 +95,7 @@ private struct FocusedBoolBody<Content: View>: View {
                         if activeSession.pendingFocusNodeID != activeNode.id {
                             activeSession.setFocus(activeNode.id)
                         }
-                        if !activeNode.boolAttribute(binding.attributeName) {
+                        if !binding.value(on: activeNode) {
                             activeSession.dispatchCustomEvent(
                                 activeNode.id,
                                 name: "change",
@@ -107,7 +107,7 @@ private struct FocusedBoolBody<Content: View>: View {
                         if activeSession.pendingFocusNodeID == activeNode.id {
                             activeSession.setFocus(nil)
                         }
-                        if activeNode.boolAttribute(binding.attributeName) {
+                        if binding.value(on: activeNode) {
                             activeSession.dispatchCustomEvent(
                                 activeNode.id,
                                 name: "change",
@@ -117,14 +117,13 @@ private struct FocusedBoolBody<Content: View>: View {
                     }
                 }
                 .onAppear {
-                    let serverValue = activeNode.boolAttribute(binding.attributeName)
+                    let serverValue = binding.value(on: activeNode)
                     if isFocused != serverValue {
                         suppressedEchoValue = serverValue
                         isFocused = serverValue
                     }
                 }
-                .onChange(of: activeNode.attributes[binding.attributeName]) { _, _ in
-                    let serverValue = activeNode.boolAttribute(binding.attributeName)
+                .onChange(of: binding.value(on: activeNode)) { _, serverValue in
                     if isFocused != serverValue {
                         suppressedEchoValue = serverValue
                         isFocused = serverValue
@@ -190,7 +189,7 @@ private struct FocusedEqualsBody<Content: View>: View {
                         if activeSession.pendingFocusNodeID != activeNode.id {
                             activeSession.setFocus(activeNode.id)
                         }
-                        if activeNode.attributeValue(for: binding.attributeName) != equals {
+                        if binding.text(on: activeNode) != equals {
                             activeSession.dispatchCustomEvent(
                                 activeNode.id,
                                 name: "change",
@@ -202,7 +201,7 @@ private struct FocusedEqualsBody<Content: View>: View {
                         if activeSession.pendingFocusNodeID == activeNode.id {
                             activeSession.setFocus(nil)
                         }
-                        if activeNode.attributeValue(for: binding.attributeName) == equals {
+                        if binding.text(on: activeNode) == equals {
                             activeSession.dispatchCustomEvent(
                                 activeNode.id,
                                 name: "change",
@@ -212,14 +211,14 @@ private struct FocusedEqualsBody<Content: View>: View {
                     }
                 }
                 .onAppear {
-                    let target: String? = activeNode.attributeValue(for: binding.attributeName) == equals ? equals : nil
+                    let target: String? = binding.text(on: activeNode) == equals ? equals : nil
                     if focusedField != target {
                         suppressedEchoTarget = target
                         hasSuppressedEcho = true
                         focusedField = target
                     }
                 }
-                .onChange(of: activeNode.attributes[binding.attributeName]) { _, newValue in
+                .onChange(of: binding.text(on: activeNode)) { _, newValue in
                     let target: String? = newValue == equals ? equals : nil
                     if focusedField != target {
                         suppressedEchoTarget = target

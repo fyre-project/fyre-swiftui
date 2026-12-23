@@ -22,7 +22,7 @@ import FyreBridge
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 public enum SymbolEffectModifier: @unchecked Sendable {
     /// Indefinite effect controlled by a reactive `attr(name)` attribute read
-    case effectOptionsIsActive(AnySymbolEffect, options: SymbolEffectOptions, isActiveAttribute: String)
+    case effectOptionsIsActive(AnySymbolEffect, options: SymbolEffectOptions, isActive: NodeAttributeReference<Bool>)
     /// Indefinite effect controlled by a static Bool literal (`isActive: true` / `isActive: false`)
     case effectOptionsStaticActive(AnySymbolEffect, options: SymbolEffectOptions, isActive: Bool)
     /// Discrete effect triggered by value attribute changes
@@ -34,7 +34,7 @@ public enum SymbolEffectModifier: @unchecked Sendable {
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension SymbolEffectModifier: RuntimeViewModifier {
     public static var baseName: String { "symbolEffect" }
-    public static var attributeReferences: [String] { ["value"] }
+    public static var attributeReferences: [String] { ["isActive", "value"] }
 
     public init(syntax: ModifierCall) throws {
         var errors: [Error] = []
@@ -71,7 +71,7 @@ extension SymbolEffectModifier: RuntimeViewModifier {
             // Check for isActive: attr(name) or Bool literal
             if let isActiveArg {
                 if let ref = NodeAttributeReference<Bool>(syntax: isActiveArg.expression) {
-                    self = .effectOptionsIsActive(effect, options: options, isActiveAttribute: ref.attributeName)
+                    self = .effectOptionsIsActive(effect, options: options, isActive: ref)
                     return
                 } else if let boolValue = Bool(syntax: isActiveArg.expression) {
                     self = .effectOptionsStaticActive(effect, options: options, isActive: boolValue)
@@ -115,8 +115,8 @@ extension SymbolEffectModifier: RuntimeViewModifier {
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {
-        case .effectOptionsIsActive(let effect, let options, let isActiveAttribute):
-            SymbolEffectIsActiveBody(effect: effect, options: options, attributeName: isActiveAttribute, content: _content)
+        case .effectOptionsIsActive(let effect, let options, let isActive):
+            SymbolEffectIsActiveBody(effect: effect, options: options, isActive: isActive, content: _content)
         case .effectOptionsStaticActive(let effect, let options, let isActive):
             SymbolEffectActiveBody(effect: effect, options: options, isActive: isActive, content: _content)
         case .effectOptionsValue(let effect, let options, let valueAttribute):
@@ -132,7 +132,7 @@ extension SymbolEffectModifier: RuntimeViewModifier {
 private struct SymbolEffectIsActiveBody<Content: View>: View {
     let effect: AnySymbolEffect
     let options: SymbolEffectOptions
-    let attributeName: String
+    let isActive: NodeAttributeReference<Bool>
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -141,9 +141,7 @@ private struct SymbolEffectIsActiveBody<Content: View>: View {
     var body: some View {
         let activeNode = node ?? fyreContext.node
         if let activeNode {
-            let raw = activeNode.attributes[attributeName]
-            let isActive = raw != nil && raw != "false" && raw != "0"
-            SymbolEffectActiveBody(effect: effect, options: options, isActive: isActive, content: content)
+            SymbolEffectActiveBody(effect: effect, options: options, isActive: isActive.value(on: activeNode), content: content)
         } else {
             content
         }

@@ -154,7 +154,7 @@ struct Section: View {
             return expanded
         }
         if node.attributes["isExpanded"] != nil {
-            return node.boolAttribute("isExpanded")
+            return node.explicitBool(for: "isExpanded") ?? true
         }
         return nil
     }

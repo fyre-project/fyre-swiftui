@@ -35,3 +35,13 @@ extension SymbolRenderingModeModifier: RuntimeViewModifier {
         }
     }
 }
+
+/// On an `<Image>` the result stays an image, so that `resizable()` can follow, as in SwiftUI.
+extension SymbolRenderingModeModifier: RuntimeImageModifier {
+    public func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
+        switch self {
+        case .symbolRenderingMode(let mode):
+            content.symbolRenderingMode(mode)
+        }
+    }
+}
