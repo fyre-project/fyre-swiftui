@@ -38,7 +38,7 @@ struct ModifierFormTests {
             expectParses("draggable(\(payload), preview: :card)")
         }
         // Dropped on the app itself, the address of a file would open the file.
-        for payload in [#"URL(string: "file:///etc/hosts")"#, "3"] {
+        for payload in [#"URL(string: "file:///etc/hosts")"#, "[1, 2]"] {
             expectIssue("draggable(\(payload))", naming: "payload")
         }
         #endif
