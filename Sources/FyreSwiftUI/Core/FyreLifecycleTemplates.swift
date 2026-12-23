@@ -330,36 +330,12 @@ public final class FyreLifecycleTemplateStore {
 
     /// Computes a normalized origin key `"<scheme>://<host>[:<port>]"` for `url`.
     ///
-    /// Lowercases scheme and host, omits default ports (`80` for `http`, `443` for `https`),
-    /// rejects forbidden non-origin schemes (`file:`, `javascript:`, `data:`, etc.), and
-    /// returns `nil` when `url` is `nil` or lacks a scheme or host.
+    /// Returns `nil` without an address, and for one that has no host or cannot have pages (`file:`, `javascript:`,
+    /// `data:`, etc.).
     public static func originKey(for url: URL?) -> String? {
-        guard let url,
-              !FyreNode.containsURLInjectionBytes(url.absoluteString),
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: true),
-              let rawScheme = components.scheme?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !rawScheme.isEmpty,
-              !forbiddenOriginSchemes.contains(rawScheme),
-              let rawHost = components.host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !rawHost.isEmpty
-        else {
-            return nil
-        }
-
-        let formattedHost: String
-        if rawHost.contains(":"), !rawHost.hasPrefix("[") {
-            formattedHost = "[\(rawHost)]"
-        } else {
-            formattedHost = rawHost
-        }
-
-        if let port = components.port {
-            let isDefaultPort = (rawScheme == "http" && port == 80) || (rawScheme == "https" && port == 443)
-            if !isDefaultPort {
-                return "\(rawScheme)://\(formattedHost):\(port)"
-            }
-        }
-        return "\(rawScheme)://\(formattedHost)"
+        guard let address = url.flatMap({ FyreAddress($0.absoluteString) }),
+              !forbiddenOriginSchemes.contains(address.scheme) else { return nil }
+        return address.origin
     }
 
     public init(
