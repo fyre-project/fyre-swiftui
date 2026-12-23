@@ -47,10 +47,9 @@ private struct FindNavigatorModifierBody: View {
         if let activeNode, let activeSession {
             switch modifier {
             case .findNavigator(let isPresented):
-                if #available(iOS 16.0, macOS 26.0, *) {
-                    content.findNavigator(isPresented: effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession))
-                } else {
-                    content
+                let binding = effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
+                FyreStylePresentation(isPresented: binding) { binding, _ in
+                    content.findNavigator(isPresented: binding)
                 }
             }
         } else {

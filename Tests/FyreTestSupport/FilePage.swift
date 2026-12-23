@@ -77,15 +77,24 @@ public final class FilePage {
 
     /// Gives the first element another style, and turns its attribute `open` on. The page stays the same.
     public func open(_ style: String) {
+        guard let element else { return }
+        host.emitOps(tabID: session.id, ops: [.setResolvedStyles(nodeID: element.id, statements: [style])])
+        set("open", to: "true")
+    }
+
+    /// Gives an attribute of the first element another value.
+    public func set(_ name: String, to value: String) {
+        guard let element else { return }
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: element.id, name: name, value: value)])
+    }
+
+    private var element: FyreNode? {
         var elements = [session.store.root].compactMap(\.self)
         while let element = elements.popLast() {
-            guard element.tagName == "Text" else { elements += element.children; continue }
-            host.emitOps(tabID: session.id, ops: [
-                .setResolvedStyles(nodeID: element.id, statements: [style]),
-                .setAttribute(nodeID: element.id, name: "open", value: "true"),
-            ])
-            return
+            if element.tagName == "Text" { return element }
+            elements += element.children
         }
+        return nil
     }
 
     /// Drops `items` on the element, and says whether it takes them.

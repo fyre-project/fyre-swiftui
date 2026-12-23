@@ -18,10 +18,20 @@ struct AttributeReferenceTests {
 
     #if os(macOS)
     enum Layer: String, CaseIterable {
-        case sheet, popover, inspector, alert, confirmationDialog, navigationDestination
+        case sheet, popover, inspector, alert, confirmationDialog, navigationDestination, findNavigator
+
+        static var allCases: [Self] {
+            let layers: [Self] = [.sheet, .popover, .inspector, .alert, .confirmationDialog, .navigationDestination]
+            return if #available(macOS 26, *) { layers + [.findNavigator] } else { layers }
+        }
+
+        var content: String {
+            self == .findNavigator ? #"<TextEditor value="Text" />"# : Page.defaultContent
+        }
 
         func style(isPresented: String) -> String {
             switch self {
+            case .findNavigator: "findNavigator(isPresented: \(isPresented))"
             case .sheet, .popover, .inspector: "\(rawValue)(isPresented: \(isPresented), content: :inside)"
             case .alert, .confirmationDialog: "\(rawValue)('Title', isPresented: \(isPresented), actions: :inside)"
             case .navigationDestination: "\(rawValue)(isPresented: \(isPresented), destination: :inside)"
@@ -33,7 +43,9 @@ struct AttributeReferenceTests {
         (Source.styleAttribute, "attr(open)"), (.stylesheet, "attr(open type(boolean), false)"),
     ])
     func opensAndCloses(layer: Layer, form: (source: Source, value: String)) async throws {
-        let page = try await Page(#"open="0""#, style: layer.style(isPresented: form.value), in: form.source)
+        let page = try await Page(
+            #"open="0""#, style: layer.style(isPresented: form.value), in: form.source, content: layer.content
+        )
         await page.settle()
         #expect(!page.isOpen(layer))
 
@@ -58,7 +70,7 @@ struct AttributeReferenceTests {
         page.set("open", to: nil)
         #expect(await waitUntil { !page.isOpen(layer) })
         await page.settle()
-        #expect(page.events == dismissal)
+        #expect(page.events == dismissal, "\(page.events)")
         await page.close()
     }
 
@@ -135,18 +147,32 @@ struct AttributeReferenceTests {
         await page.close()
     }
 
-    @Test("The attribute of the default focus moves the focus to the field with that value")
+    @Test("The default focus moves the focus to the field with that value, and the attribute does, too")
     func defaultFocus() async throws {
         let page = try await Page(
             #"focus="""#, style: "defaultFocus(attr(focus), 'name')", in: .styleAttribute,
-            content: #"<TextField value="" /><TextField value="" focus="" style="focused(attr(focus), equals: 'name')" />"#
+            content: """
+            <TextField value="" focus="" style="focused(attr(focus), equals: 'mail')" />
+            <TextField value="" focus="" style="focused(attr(focus), equals: 'name')" />
+            """
         )
         await page.settle()
         page.set("focus", to: "name")
-        await withKnownIssue("`defaultFocus` knows nothing about the fields that `focused` names (#161)") {
-            let hasFocus = await waitUntil(timeout: .seconds(1)) { page.isInField(search: false) }
-            #expect(hasFocus)
-        }
+        #expect(await waitUntil { page.isInField(search: false) })
+        await page.settle()
+        #expect(page.events.isEmpty)
+        page.leaveField()
+        #expect(await waitUntil { page.changes == ["change focus=null"] }, "\(page.events)")
+        #expect(page.attribute("focus") == "name")
+        await page.settle()
+        #expect(!page.isInField(search: false))
+
+        // SwiftUI only looks for the default focus when the focus comes in. No test can make its window the key window,
+        // so the attribute brings it in here. SwiftUI then prefers the default.
+        page.forgetEvents()
+        page.set("focus", to: "mail")
+        #expect(await waitUntil { page.isInField(search: false) })
+        #expect(await waitUntil { page.changes == ["change focus=name"] }, "\(page.events)")
         await page.close()
     }
 
@@ -159,10 +185,7 @@ struct AttributeReferenceTests {
         )
         await page.settle()
         page.set("row", to: "row-30")
-        await withKnownIssue("The position that the client sets on every scroll view hides the one of the page (#160)") {
-            let hasScrolled = await waitUntil(timeout: .seconds(1)) { page.scrollOffset > 1000 }
-            #expect(hasScrolled)
-        }
+        #expect(await waitUntil { page.scrollOffset > 1000 })
         await page.close()
     }
     #else
@@ -192,6 +215,8 @@ struct AttributeReferenceTests {
 /// A page of the engine, in a window. The element with the id "it" has the style.
 @MainActor
 private final class Page {
+    nonisolated static let defaultContent = #"<Text>Page</Text><Button template="inside">Inside</Button>"#
+
     let window: HostedWindow<NavigationStack<NavigationPath, FyreView>>
     private let host = LocalVMLMockHost()
     private let engine: FyreEngine
@@ -205,7 +230,7 @@ private final class Page {
         _ attributes: String,
         style: String,
         in source: AttributeReferenceTests.Source,
-        content: String = #"<Text>Page</Text><Button template="inside">Inside</Button>"#,
+        content: String = defaultContent,
         tag: String = "VStack"
     ) async throws {
         let isInStylesheet = source == .stylesheet
@@ -252,8 +277,8 @@ private final class Page {
         host.currentRoot(for: session.id).flatMap { Self.element("it", in: $0) }?.attributes[name]
     }
 
-    /// The events of the client, with their details and "user" if they are from the user.
-    var events: [String] { heard.events }
+    /// What the element hears, with the details and "user" if it is from the user.
+    var events: [String] { heard.events(of: nodeID) }
 
     /// The new values in the `change` events. Their JSON has no fixed order.
     var changes: [String] {
@@ -292,6 +317,7 @@ private final class Page {
         switch layer {
         case .inspector: inspector?.isCollapsed == false
         case .navigationDestination: backButton != nil
+        case .findNavigator: editor?.isFindBarVisible == true
         default: layerWindow != nil
         }
     }
@@ -316,6 +342,10 @@ private final class Page {
         case .alert, .confirmationDialog: try #require(button(in: layerWindow)).performClick(nil)
         case .inspector: inspector?.isCollapsed = true
         case .navigationDestination: #expect(try #require(backButton).press())
+        case .findNavigator:
+            let item = NSMenuItem()
+            item.tag = NSTextFinder.Action.hideFindInterface.rawValue
+            (editor?.documentView as? NSTextView)?.performTextFinderAction(item)
         }
     }
 
@@ -330,6 +360,8 @@ private final class Page {
             .flatMap(\.splitViewItems).first { $0.behavior == .inspector }
     }
 
+    private var editor: NSScrollView? { views(NSScrollView.self).first { $0.documentView is NSTextView } }
+
     private var backButton: AccessibilityElement? {
         window.toolbarAccessibilityElements.flatMap(\.all).first { $0.label == "Back" }
     }
@@ -342,7 +374,7 @@ private final class Page {
 
     var scrollOffset: CGFloat { views(NSScrollView.self).first?.contentView.bounds.minY ?? 0 }
 
-    /// Whether the keyboard writes into the search field, or into the field that has the style `focused`.
+    /// Whether the keyboard writes into the search field, or into the last field, which has the style `focused`.
     func isInField(search: Bool) -> Bool {
         guard let field = (window.window.firstResponder as? NSTextView)?.delegate as? NSTextField else { return false }
         return search ? field is NSSearchField : field === views(NSTextField.self).filter(\.isEditable).last
@@ -366,18 +398,20 @@ private final class Page {
 }
 
 private final class HeardEvents: Sendable {
-    private let state = Mutex<(events: [String], settledText: String?)>(([], nil))
+    private let state = Mutex<(events: [(nodeID: FyreNodeID, text: String)], settledText: String?)>(([], nil))
 
-    var events: [String] { state.withLock(\.events) }
+    func events(of nodeID: FyreNodeID) -> [String] {
+        state.withLock { $0.events.filter { $0.nodeID == nodeID }.map(\.text) }
+    }
     var settledText: String? { state.withLock(\.settledText) }
 
     func add(_ event: FyreInputEvent) {
-        guard case let .customEvent(_, name, detail, isFromUser) = event else { return }
+        guard case let .customEvent(nodeID, name, detail, isFromUser) = event else { return }
         state.withLock {
             if name == "settled" {
                 $0.settledText = detail
             } else {
-                $0.events.append("\(name) \(detail ?? "")" + (isFromUser ? " user" : ""))
+                $0.events.append((nodeID, "\(name) \(detail ?? "")" + (isFromUser ? " user" : "")))
             }
         }
     }
