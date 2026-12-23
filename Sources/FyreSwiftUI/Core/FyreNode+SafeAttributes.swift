@@ -342,32 +342,7 @@ extension FyreNode {
         }
     }
 
-    // MARK: - File Name Extensions of Fonts & Control Characters
-
-    /// Canonical font filename extension allowlist (`ttf`, `otf`, `woff2`, `ttc`).
-    public nonisolated static let allowedFontExtensions: Set<String> = ["ttf", "otf", "woff2", "ttc"]
-
-    /// Returns `true` iff `raw` is a clean, allowed font file extension (`ttf`, `otf`, `woff2`, `ttc`)
-    /// with no path separators, traversal markers, dots, whitespace, or control bytes.
-    public nonisolated static func isAllowedFontExtension(_ raw: String) -> Bool {
-        sanitizedFontExtension(raw) != nil
-    }
-
-    /// Validates and lowercases a font filename extension against ``allowedFontExtensions``,
-    /// returning `nil` for empty, path-traversal, null-byte, multi-dot, or disallowed extensions.
-    public nonisolated static func sanitizedFontExtension(_ raw: String) -> String? {
-        guard !raw.isEmpty else { return nil }
-        for scalar in raw.unicodeScalars {
-            guard (scalar.value >= 0x30 && scalar.value <= 0x39)
-                || (scalar.value >= 0x41 && scalar.value <= 0x5A)
-                || (scalar.value >= 0x61 && scalar.value <= 0x7A)
-            else {
-                return nil
-            }
-        }
-        let lower = raw.lowercased()
-        return allowedFontExtensions.contains(lower) ? lower : nil
-    }
+    // MARK: - Control Characters
 
     /// Returns `true` if `raw` contains ASCII control characters (`0x00...0x1F`, `0x7F`),
     /// percent-encoded control bytes (`%00`, `%0d`, `%0a`, etc.), or backslashes (`\`, `%5c`).

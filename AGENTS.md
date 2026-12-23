@@ -47,6 +47,7 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/test-simulators.sh tvos                # tvOS 18+ Simulator (FyreShowcaseTests)
 ./scripts/test-simulators.sh watchos             # watchOS 11+ Simulator (FyreShowcaseWatchTests)
 ./scripts/test-simulators.sh visionos            # visionOS 2+ Simulator (FyreShowcaseTests)
+./scripts/test-simulators.sh ios@oldest          # The oldest iOS that we support (or tvos@oldest, watchos@oldest, visionos@oldest)
 
 # Run the 16-screen showcase via SwiftPM (macOS)
 swift run FyrePreviewApp
@@ -182,7 +183,7 @@ Read other attributes that are true or false with `presenceBool(for:)` where bei
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 
-A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`).
+A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`). Where it is registered, it also needs `FyreToolbarFocus`. Without that, it has no focus in a toolbar on a Mac.
 
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 
@@ -237,7 +238,7 @@ public protocol RuntimeShapeModifier {
 
 SwiftUI builds a view again when the modifiers around it are of other types than before. That closes the keyboard, moves the cursor and resets the scroll position. So `SlottedModifiers` (`StyleSlots.swift`) applies the style of every element that holds a control, a scroll view or an element of the app itself: each common modifier gets a slot that stays, with a value that changes nothing.
 
-- **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this.
+- **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this. Before version 26, a `clipShape` without an end does, too: it moves the view into the corner of the window.
 - **A scale or a rotation moves its view to a whole pixel**, also one that changes nothing. So only two kinds of elements have a `StyleEffect` from the start: those with slots, and those that a rule can scale or rotate, for example under the pointer. The engine names the second kind (`FyreNode.preparedModifiers`, client-spec 3.4). In SwiftUI, `rotation3DEffect`, `transformEffect`, `projectionEffect` and `geometryGroup` move a view in the same way.
 - **A modifier without a slot** builds the view again when it comes or goes, as in an app.
 - **A built-in element in which nobody types, scrolls or drags** goes into `FyreViewState.elementsWithoutState`, because slots cost time.

@@ -15,21 +15,29 @@ struct FyreDepth: Equatable {
 
     /// An empty page already needs about 130 KB on an iPhone. The rest of the 1 MB is for the views of the app around the
     /// page.
-    private static let maxStack = 720_000
+    fileprivate static let maxStack = 720_000
 
     /// The views of elements that are deeper than this are not kept, because that takes twice as much of the stack.
     private static let levelsWithKeptState = 20
 
     /// The root of the page.
     private(set) var page: FyreNodeID
+    /// How many nodes there are from the root to this one.
+    private(set) var position = 0
     /// `<vml>`, `<body>` and texts do not count. A `<body>` still takes its part of the stack.
     private(set) var levels = 0
     /// In halves of a button, such as buttons and pickers.
     private(set) var controls = 0
     /// In halves of a split view, such as tabs and split views.
     private(set) var panes = 0
-    /// In bytes.
-    private(set) var stack = 0
+    /// What the elements need without their modifiers, in bytes.
+    private(set) var views = 0
+    /// What the modifiers of all elements need, in bytes.
+    private(set) var modifiers = 0
+    /// What each modifier of this element needs, in bytes.
+    private(set) var perModifier = 0
+
+    private var stack: Int { views + modifiers }
 
     init(page: FyreNodeID) {
         self.page = page
@@ -38,20 +46,31 @@ struct FyreDepth: Equatable {
     @MainActor
     init(of node: FyreNode) {
         self = node.parent?.depth ?? FyreDepth(page: node.id)
+        position += 1
+        perModifier = 0
         guard node.kind == .element, node.tagName != "vml" else { return }
         if node.tagName != "body" { levels += 1 }
         let cost = Cost(of: node.tagName)
         controls += cost.controls
         panes += cost.panes
-        stack += cost.view + (allowsKeepingState ? cost.keptState : 0)
-            + cost.modifier * (node.resolvedStyleStatements?.count ?? 0)
+        views += cost.view + (allowsKeepingState ? cost.keptState : 0)
+        perModifier = cost.modifier
+        modifiers += perModifier * node.numberOfModifiers
+    }
+
+    /// The same with other modifiers, after styles have changed.
+    @MainActor
+    func countingModifiers(of node: FyreNode) -> FyreDepth {
+        var depth = self
+        depth.modifiers = (node.parent?.depth.modifiers ?? 0) + perModifier * node.numberOfModifiers
+        return depth
     }
 
     var allowsKeepingState: Bool { levels <= Self.levelsWithKeptState }
 
-    /// Whether an element is too deep to be drawn. `outer` is the element that has opened the sheet, the popover or the
-    /// view around it, because SwiftUI draws those on a stack of their own.
-    func isTooDeep(outer: FyreDepth?) -> Bool {
+    /// Whether an element is too deep to be drawn. `outer` is the depth of the element that has opened the sheet, the
+    /// popover or the view around it, because SwiftUI draws those on a stack of their own.
+    func isTooDeep(outer: FyreDepth? = nil) -> Bool {
         let outer = outer.flatMap { $0.page == page ? $0 : nil }
         return levels - (outer?.levels ?? 0) > Self.maxLevels
             || controls - (outer?.controls ?? 0) > 2 * Self.maxButtons
@@ -114,6 +133,33 @@ struct FyreDepth: Equatable {
     }
 }
 
+/// The most that an element of a page could need of the stack: that of the deepest element, together with the longest
+/// style at each position.
+///
+/// While that is below the limit, no style can make an element too deep. So nobody has to count again when one changes.
+struct FyrePageDepth {
+    private var views = 0
+    /// What the longest style at each position needs, in bytes.
+    private var modifiers: [Int] = []
+    private var allModifiers = 0
+
+    var canBeTooDeep: Bool { views + allModifiers > FyreDepth.maxStack }
+
+    /// Adds an element of the page, or one whose style has become longer.
+    @MainActor
+    mutating func add(_ node: FyreNode) {
+        let depth = node.depth
+        if depth.views > views { views = depth.views }
+        let style = depth.perModifier * node.numberOfModifiers
+        guard style > 0 else { return }
+        while modifiers.count <= depth.position { modifiers.append(0) }
+        let longest = modifiers[depth.position]
+        guard style > longest else { return }
+        modifiers[depth.position] = style
+        allModifiers += style - longest
+    }
+}
+
 extension FyreNode {
     /// How many elements of the page are inside each other where it is deepest.
     var levelsOfPage: Int {
@@ -133,6 +179,6 @@ extension FyreNode {
 }
 
 extension EnvironmentValues {
-    /// How deep the element is that has opened the sheet, the popover or the view around this one.
-    @Entry var fyreOuterDepth: FyreDepth?
+    /// The element that has opened the sheet, the popover or the view around this one.
+    @Entry var fyreOpener: FyreNode?
 }

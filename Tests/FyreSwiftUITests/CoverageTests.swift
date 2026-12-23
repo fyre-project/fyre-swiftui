@@ -48,8 +48,12 @@ struct CoverageTests {
         }
     }
 
+    private final class InThisBundle {}
+
     static func list(_ section: String) throws -> [Entry] {
-        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "SwiftUICoverage.txt")
+        // A real device does not have the source code, so the Xcode project puts a copy into the bundle.
+        let file = Bundle(for: InThisBundle.self).url(forResource: "SwiftUICoverage", withExtension: "txt")
+            ?? URL(filePath: #filePath).deletingLastPathComponent().appending(path: "SwiftUICoverage.txt")
         var current = ""
         var entries: [Entry] = []
         for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") {

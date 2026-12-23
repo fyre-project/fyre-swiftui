@@ -244,7 +244,7 @@ extension FyreElementRegistry {
                 jsMethods: ["focus", "blur"],
                 dispatchedEvents: ["input", "change", "submit", "focus", "blur"]
             )
-        ) { SecureField(node: $0) }
+        ) { SecureField(node: $0).modifier(FyreToolbarFocus()) }
         #if !os(tvOS) && !os(watchOS)
         registerView(
             "TextEditor",
@@ -258,7 +258,7 @@ extension FyreElementRegistry {
                 jsMethods: ["focus", "blur"],
                 dispatchedEvents: ["input", "change", "selectionchange", "focus", "blur"]
             )
-        ) { TextEditor(node: $0) }
+        ) { TextEditor(node: $0).modifier(FyreToolbarFocus()) }
         #endif
         // SwiftUI has no selection of a text field on Apple TV and Apple Watch, and none of a `<SecureField>` anywhere.
         #if os(tvOS) || os(watchOS)
@@ -280,7 +280,7 @@ extension FyreElementRegistry {
                 jsMethods: ["focus", "blur"],
                 dispatchedEvents: ["input", "change", "submit", "focus", "blur"] + selectionEvents
             )
-        ) { TextField(node: $0) }
+        ) { TextField(node: $0).modifier(FyreToolbarFocus()) }
         registerView(
             "Text",
             contextSpecificModifiers: true,
@@ -368,13 +368,13 @@ enum FyreControlHelpers {
         text: String,
         selection: Range<Int>? = nil,
         authoritative: String,
-        draftState: Binding<FyreTextDraftState>,
+        draftState: FyreTextDraftState,
         session: FyreTabSession?,
         fyreContext: FyreRenderContext,
         isFrozenSnapshot: Bool
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
-        let isEdit = draftState.wrappedValue.applyLocalEdit(
+        let isEdit = draftState.applyLocalEdit(
             text,
             authoritative: authoritative,
             isDisabled: isDisabled(node)
@@ -456,9 +456,27 @@ struct FyrePageFocus: ViewModifier {
                 if let newID { session?.noteTextControl(newID, hasFocus: true) }
             }
             .onReturn(to: node, isFrozen: isFrozen) {
-                if isFocused.wrappedValue, session?.store.focusedNodeID == nil { session?.setFocus(node.id) }
+                // A page that the next one replaces can also be told that it comes back, for a moment.
+                guard isFocused.wrappedValue, let store = session?.store, store.node(for: node.id) === node else { return }
+                if store.focusedNodeID == nil { session?.setFocus(node.id) }
             }
     }
+}
+
+/// Lets a text control in a toolbar have the focus, and say so.
+///
+/// On a Mac, SwiftUI runs what a toolbar item shows as a part of the page, up to the first container. A `FocusState` out
+/// there does not know the toolbar. So a text control gets a container around itself.
+struct FyreToolbarFocus: ViewModifier {
+    #if os(macOS)
+    @Environment(\.fyreIsInToolbar) private var isInToolbar
+
+    func body(content: Content) -> some View {
+        if isInToolbar { SwiftUI.HStack { content } } else { content }
+    }
+    #else
+    func body(content: Content) -> some View { content }
+    #endif
 }
 
 /// Changes whenever the page has a text for a text control.
@@ -477,20 +495,25 @@ struct FyrePageText: Equatable {
 
 /// What a text control shows: what the user has typed, until the page has another text.
 /// ``FyreNodeStore`` has already dropped the texts that answer an older edit.
-struct FyreTextDraftState: Equatable {
-    private var draftText: String?
+///
+/// It is an object, because the views in a row of a form or a list can update before the view that the row comes from. A
+/// `State` then still gives them the text from before, and SwiftUI would take back what the user has just typed.
+@MainActor
+@Observable
+final class FyreTextDraftState {
+    private(set) var draftText: String?
 
     func displayedText(authoritative: String) -> String {
         draftText ?? authoritative
     }
 
-    mutating func syncFromAuthoritative(_ text: String) {
+    func syncFromAuthoritative(_ text: String) {
         draftText = text
     }
 
     /// Records a local edit from SwiftUI `Binding.set`.
     /// Returns `true` when the edit should be dispatched to `session.editControl`.
-    mutating func applyLocalEdit(_ newValue: String, authoritative: String, isDisabled: Bool) -> Bool {
+    func applyLocalEdit(_ newValue: String, authoritative: String, isDisabled: Bool) -> Bool {
         guard !isDisabled else { return false }
         // When the text of the page changes, SwiftUI can write back the text that was there before.
         guard newValue != displayedText(authoritative: authoritative) else { return false }
@@ -681,9 +704,9 @@ enum FyreDateParsing {
         return calendar
     }
 
-    /// Parses ISO-8601 timestamps (including fractional seconds, lowercase `t`/`z`, UTC `Z`,
-    /// numeric offsets, Elixir space-separated timestamps, naive datetimes treated as UTC,
-    /// and exact `yyyy-MM-dd` calendar dates).
+    /// Reads a day (`2026-12-24`), or a day and a time (`2026-12-24T18:30:00Z`). The seconds, their
+    /// fraction and the time zone can be missing. A time without a zone is in UTC, and a day starts at
+    /// midnight where the user is. A space in place of the `T` is fine, and so are a small `t` and `z`.
     static func parseISO8601DateTime(_ raw: String) -> Date? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -699,6 +722,10 @@ enum FyreDateParsing {
         if normalized.contains("T"), normalized.hasSuffix("z") {
             let lastIdx = normalized.index(before: normalized.endIndex)
             normalized.replaceSubrange(lastIdx...lastIdx, with: "Z")
+        }
+        // The format styles need seconds, so `T18:30` becomes `T18:30:00`.
+        if normalized.count >= 16, normalized.dropFirst(16).first != ":" {
+            normalized.insert(contentsOf: ":00", at: normalized.index(normalized.startIndex, offsetBy: 16))
         }
 
         if let date = try? fractionalISO8601Style.parse(normalized) {

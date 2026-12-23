@@ -800,20 +800,17 @@ public struct FyreFontFacePayload: Sendable, Equatable {
     public let nodeID: FyreNodeID
     public var descriptor: FyreFontFaceDescriptor
     public let data: Data?
-    public let fileExtension: String?
 
     public init(
         tabID: FyreTabID,
         nodeID: FyreNodeID = 0,
         descriptor: FyreFontFaceDescriptor,
-        data: Data? = nil,
-        fileExtension: String? = nil
+        data: Data? = nil
     ) {
         self.tabID = tabID
         self.nodeID = nodeID
         self.descriptor = descriptor
         self.data = data
-        self.fileExtension = fileExtension
     }
 }
 

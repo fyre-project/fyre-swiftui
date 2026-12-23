@@ -15,7 +15,7 @@ Write a failing test first, then the code that makes it pass. [AGENTS.md](AGENTS
 
 ## Checks
 
-CI runs these on every push that changes more than documents. You can run each one yourself.
+GitHub runs all of these once a day on the newest commit of `main`, and before a release. After a push it only runs the last two, which need no Mac. So run the others yourself before you push.
 
 | Check | Command |
 | --- | --- |
@@ -30,10 +30,11 @@ CI runs these on every push that changes more than documents. You can run each o
 | The scripts | `shellcheck scripts/*.sh` |
 
 - **While you work,** `swift test` and `./scripts/lint.sh` tell you most of it. `./scripts/lint.sh --fix` repairs most of what SwiftLint reports.
-- **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`. CI attaches that folder to the run. Xcode opens the `.xcresult` files in it.
+- **On the oldest systems that we support,** SwiftUI works differently in some places. `./scripts/test-simulators.sh ios@oldest` runs the tests there (or `tvos@oldest`, `watchos@oldest`, `visionos@oldest`). Get the system first. Xcode 27 no longer offers it, but Xcode 26 does: `DEVELOPER_DIR=/Applications/Xcode_26.app/Contents/Developer xcodebuild -downloadPlatform iOS -buildVersion 18.6`.
+- **When a test fails,** its log and pictures of what it drew are in `.build/simulator-test-logs`. GitHub attaches that folder to the run. Xcode opens the `.xcresult` files in it.
 - **When GitHub has no free Mac,** it cancels a job after 25 minutes. The Retry workflow then starts it again, up to 25 times. A test that failed is not run again by itself.
-- **When another commit follows** before the Macs are free, only the newer one is tested on them. It has the older one in it.
-- **Speed is not checked in CI,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
+- **To run everything on GitHub now,** use `gh workflow run tests.yml`, with `--ref BRANCH` for another branch.
+- **Speed is not checked on GitHub,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
 
 ## Files you should not edit by hand
 
@@ -46,5 +47,6 @@ CI runs these on every push that changes more than documents. You can run each o
 ## Release a version
 
 1. Run `./scripts/benchmark.sh` on a Mac that has nothing else to do.
-2. In `CHANGELOG.md`, give the `Unreleased` section the version and the date: `## 0.1.0 (2027-01-31)`. Its notes are grouped as New, Breaking, Performance, Correctness and Fixes. In the README, name the version under "Installation". Merge both into `main`.
-3. Run `gh workflow run release.yml -f version=0.1.0`. This runs every check on `main` again. If they pass, it makes the tag and a GitHub release with that section of the changelog.
+2. Run `./scripts/test-simulators.sh ios@oldest tvos@oldest watchos@oldest visionos@oldest` on your own Mac. GitHub's Macs cannot get these systems.
+3. In `CHANGELOG.md`, give the `Unreleased` section the version and the date: `## 0.1.0 (2027-01-31)`. Its notes are grouped as New, Breaking, Performance, Correctness and Fixes. In the README, name the version under "Installation". Merge both into `main`.
+4. Run `gh workflow run release.yml -f version=0.1.0`. This runs every check on `main` again. If they pass, it makes the tag and a GitHub release with that section of the changelog.

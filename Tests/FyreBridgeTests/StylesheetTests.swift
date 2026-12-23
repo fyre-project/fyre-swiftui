@@ -425,7 +425,6 @@ struct StylesheetTests {
             display: .fallback
         )
         #expect(page.fontFaces.map(\.descriptor) == [display, mono])
-        #expect(page.fontFaces.map(\.fileExtension) == ["ttf", "otf"])
 
         await page.host.setClientProfile(FyreClientProfile(target: .ios, osVersion: "26.0", colorScheme: .dark), tabID: page.tabID)
         #expect(page.fontFaces.map(\.descriptor) == [display, mono, dark])

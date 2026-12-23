@@ -13,6 +13,7 @@ struct DeepPageTests {
     private static let style = [
         "padding(1)", "background(.blue)", "foregroundStyle(.white)", "cornerRadius(8)", "opacity(0.9)",
     ]
+    private static let longStyle = Array(repeating: style, count: 6).flatMap(\.self)
 
     @Test("A page with 50 styled stacks around a text field is drawn, and leaves room for the app around it")
     func drawsPageAtLimit() async throws {
@@ -93,15 +94,74 @@ struct DeepPageTests {
         await page.close()
     }
 
+    @Test("A page that gets long styles later needs no more of the stack, and is there again without them", arguments: [
+        false, true,
+    ], [nil, ".default"])
+    func countsStylesThatComeLater(inFullCopy: Bool, animation: String?) async throws {
+        let stacks = FyreNodeID(1_000)..<1_049
+        let page = try await Page(Page.nest(stacks.count, "VStack", around: [Page.text, Page.field]))
+        #expect(await waitUntil { page.showsText })
+        func setStyle(_ style: [String]) {
+            if inFullCopy {
+                page.show(Page.nest(stacks.count, "VStack", style: style, around: [Page.text, Page.field]), animation: animation)
+            } else {
+                page.change(stacks.map { .setResolvedStyles(nodeID: $0, statements: style) }, animation: animation)
+            }
+        }
+        setStyle(Self.longStyle)
+        #expect(await waitUntil { !page.showsText })
+        #expect(page.stack.bytes < 1_000_000)
+        setStyle([])
+        #expect(await waitUntil { page.showsText })
+        await page.close()
+    }
+
+    @Test("What a page adds inside of long styles that came later is not drawn where it is too deep")
+    func countsLaterStylesAroundNewElements() async throws {
+        var hasWarned = false
+        FyreDiagnostics.onEvent = { hasWarned = hasWarned || $0.code == "FYRE-VIEW-002" }
+        let stacks = FyreNodeID(1_000)..<1_020
+        let page = try await Page([Page.marker] + Page.nest(stacks.count, "VStack", around: []))
+        #expect(await waitUntil { page.showsMarker })
+        page.change(stacks.map { .setResolvedStyles(nodeID: $0, statements: Self.longStyle) })
+        let content = Page.nest(29, "HStack", firstID: 3_000, around: [Page.text, Page.field])[0]
+        page.change([.insertSubtree(parentID: stacks.lowerBound, previousSiblingID: nil, node: content)])
+        #expect(await waitUntil { hasWarned })
+        #expect(!page.showsText)
+        #expect(page.stack.bytes < 1_000_000)
+        await page.close()
+    }
+
+    @Test("A new style around 10,000 rows takes no time, because nothing in them is deep")
+    func countsAgainOnlyNearTheLimit() {
+        let rows = (0..<10_000).map {
+            FyreSubtreeNode(id: 1_000 + FyreNodeID($0), kind: .element, tagName: "HStack", resolvedStyleStatements: Self.style)
+        }
+        let list = FyreSubtreeNode(id: 2, kind: .element, tagName: "List", children: rows)
+        let store = FyreNodeStore()
+        func apply(_ op: RenderOp) {
+            store.apply(RenderCommit(tabID: 1, sequence: store.lastSequence + 1, ops: [op]))
+        }
+        apply(.resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "body", children: [list])))
+        let time = processorTime {
+            for _ in 0..<500 {
+                for style in [Self.style, []] { apply(.setResolvedStyles(nodeID: 2, statements: style)) }
+            }
+        }
+        #expect(store.lastSequence == 1_001)
+        #expect(time < .seconds(1))
+    }
+
     @Test("An element is drawn when the page moves it to where it is not too deep, and goes when it moves back")
     func followsElementThatMoves() async throws {
-        let shallow = Page.nest(10, "VStack", around: [Page.text])
+        let shallow = Page.nest(49, "VStack", around: [Page.text])
         let page = try await Page(shallow)
         #expect(await waitUntil { page.showsText })
         page.show(Page.nest(45, "HStack", firstID: 3_000, around: shallow))
         #expect(await waitUntil { !page.showsText })
         page.show(shallow)
         #expect(await waitUntil { page.showsText })
+        #expect(page.stack.bytes < 1_000_000)
         await page.close()
     }
 }
@@ -154,10 +214,14 @@ private final class Page {
         }
     }
 
-    func show(_ children: [FyreSubtreeNode]) {
-        host.emitOps(tabID: session.id, ops: [
+    func show(_ children: [FyreSubtreeNode], animation: String? = nil) {
+        change([
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "body", children: children))
-        ])
+        ], animation: animation)
+    }
+
+    func change(_ ops: [RenderOp], animation: String? = nil) {
+        host.emitOps(tabID: session.id, ops: ops, animation: animation)
     }
 
     func close() async {

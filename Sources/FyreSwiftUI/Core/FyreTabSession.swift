@@ -1264,7 +1264,14 @@ public final class FyreTabSession: Identifiable {
 
     /// Ends the edit of a text control, if the user has changed its text since the last end.
     func finishTextEdit(_ nodeID: FyreNodeID) {
-        guard let node = store.node(for: nodeID), let before = node.textHashBeforeEdit else { return }
+        guard let node = store.node(for: nodeID) else { return }
+        #if os(macOS)
+        if let state = keyboard.finishWord(in: node) {
+            editControl(nodeID, state: state, isFinal: true)
+            return
+        }
+        #endif
+        guard let before = node.textHashBeforeEdit else { return }
         node.textHashBeforeEdit = nil
         if node.typedText.hashValue != before {
             editControl(nodeID, state: node.controlState, isFinal: true)

@@ -11,9 +11,11 @@ import FyreTestSupport
 @MainActor
 @Suite("Keyboard", .oneAtATime)
 struct KeyboardTests {
-    @Test("The page hears a key once, before the control that has the focus uses it", arguments: [Page.textField, Page.textEditor])
-    func beforeTheControl(control: FyreNodeID) async throws {
-        let page = try await Page()
+    @Test("The page hears a key once, before the control that has the focus uses it", arguments: [
+        Page.textField, Page.textEditor,
+    ], [false, true])
+    func beforeTheControl(control: FyreNodeID, isInToolbar: Bool) async throws {
+        let page = try await Page(isInToolbar: isInToolbar)
         await page.focus(control)
         page.press("a", kVK_ANSI_A)
 
@@ -90,9 +92,11 @@ struct KeyboardTests {
         await page.close()
     }
 
-    @Test("Nothing that goes into a secure field is a key for the page, also when the user lets go of it later")
-    func secureField() async throws {
-        let page = try await Page()
+    @Test("Nothing that goes into a secure field is a key for the page, also when the user lets go of it later", arguments: [
+        false, true,
+    ])
+    func secureField(isInToolbar: Bool) async throws {
+        let page = try await Page(isInToolbar: isInToolbar)
         await page.focus(Page.textField)
         page.window.send(.keyDown, typing: "\t", keyCode: kVK_Tab)
         await page.focus(Page.secureField)
@@ -106,6 +110,61 @@ struct KeyboardTests {
             .key(nodeID: Page.textField, key: "Tab", code: "Tab", isDown: true, modifiers: []),
             .key(nodeID: Page.secureField, key: "Tab", code: "Tab", isDown: false, modifiers: []),
         ])
+        await page.close()
+    }
+
+    @Test("The page moves the focus from one text control to the next, and hears of words there", arguments: [false, true])
+    func movesFocus(isInToolbar: Bool) async throws {
+        let page = try await Page(isInToolbar: isInToolbar)
+        for control in [Page.textField, Page.secureField, Page.textEditor] {
+            page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: control)])
+            #expect(await waitUntil { page.focusedControl == control })
+            page.compose("か")
+        }
+        page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: nil)])
+        #expect(await waitUntil { page.focusedControl == nil })
+        await page.settle()
+
+        let words = await page.inputs().filter { if case .ime = $0 { true } else { false } }
+        #expect(words == [Page.textField, Page.textEditor].flatMap { control -> [FyreInputEvent] in
+            [(.start, ""), (.update, "か"), (.end, "か")].map { .ime(nodeID: control, phase: $0, text: $1) }
+        })
+        await page.close()
+    }
+
+    @Test("The page hears when the user goes into a text control, and when the user leaves it", arguments: [false, true])
+    func focusAndBlur(isInToolbar: Bool) async throws {
+        let page = try await Page(isInToolbar: isInToolbar)
+        for control in [Page.textField, Page.secureField, Page.textEditor] {
+            await page.focus(control)
+            page.window.window.makeFirstResponder(nil)
+            #expect(await waitUntil { page.session.pendingFocusNodeID == nil })
+        }
+        let focused = await page.inputs().filter { if case .focus = $0 { true } else { false } }
+        #expect(focused == [Page.textField, Page.secureField, Page.textEditor].flatMap { [.focus(nodeID: $0), .focus(nodeID: nil)] })
+        await page.close()
+    }
+
+    @Test("In full screen, the toolbar has a window of its own, and the page still hears the keys and words in it")
+    func toolbarInFullScreen() async throws {
+        let page = try await Page(isInToolbar: true)
+        let toolbar = try page.moveToolbar()
+        toolbar.window.makeFirstResponder(page.fields(in: toolbar.hosting)[0])
+        #expect(await waitUntil { page.session.pendingFocusNodeID == Page.textField })
+        toolbar.send(.keyDown, typing: "a", keyCode: kVK_ANSI_A)
+        page.compose("か", in: toolbar.window)
+        let heard = await page.inputs().filter {
+            switch $0 {
+            case .key, .ime: true
+            default: false
+            }
+        }
+        #expect(heard == [
+            .key(nodeID: Page.textField, key: "a", code: "KeyA", isDown: true, modifiers: []),
+            .ime(nodeID: Page.textField, phase: .start, text: ""),
+            .ime(nodeID: Page.textField, phase: .update, text: "か"),
+        ])
+        toolbar.close()
         await page.close()
     }
 
@@ -164,6 +223,25 @@ struct KeyboardTests {
         await page.close()
     }
 
+    @Test("After a move to the next page, the engine hears nothing more of the field that had the focus", arguments: [
+        false, true,
+    ])
+    func leavesFocusBehind(hasStack: Bool) async throws {
+        let page = try await Page(hasStack: hasStack)
+        page.navigate(.committed, to: "home", index: 0)
+        await page.focus(Page.textField)
+        page.replace(with: "Next")
+        await page.settle()
+        page.navigate(.committed, to: "next", index: 1)
+        #expect(await waitUntil { page.isShown("Next") })
+        await page.settle()
+
+        let focused = await page.inputs().filter { if case .focus(.some) = $0 { true } else { false } }
+        #expect(focused == [.focus(nodeID: Page.textField)])
+        #expect(page.session.pendingFocusNodeID == nil)
+        await page.close()
+    }
+
     @Test("A field that had the focus before another page covered it has lost it when the user comes back")
     func comesBack() async throws {
         let page = try await Page(hasStack: true)
@@ -203,7 +281,8 @@ struct KeyboardTests {
         let other = HostedWindow(SwiftUI.TextField("App", text: .constant("App")), size: CGSize(width: 100, height: 100))
         if isInSheet {
             await page.openSheetOfApp()
-            page.compose("か", in: try #require(page.window.window.attachedSheet))
+            let sheet: NSWindow = try #require(page.window.window.attachedSheet)
+            page.compose("か", in: sheet)
         } else {
             other.window.selectNextKeyView(nil)
             page.compose("か", in: other.window)
@@ -214,9 +293,9 @@ struct KeyboardTests {
         await page.close()
     }
 
-    @Test("A page that nobody sees hears nothing", arguments: Cover.allCases)
-    func coveredPage(cover: Cover) async throws {
-        let page = try await Page()
+    @Test("A page that nobody sees hears nothing, also with a search field", arguments: Cover.allCases, [false, true])
+    func coveredPage(cover: Cover, hasSearch: Bool) async throws {
+        let page = try await Page(hasSearch: hasSearch)
         await page.hide(behind: cover)
         page.press("a", kVK_ANSI_A)
         #expect(await page.keys() == [])
@@ -302,39 +381,48 @@ private final class Page {
     private let app = App()
     private var questions = 0
 
-    static var content: FyreSubtreeNode {
-        func element(_ id: FyreNodeID, _ name: String, _ attributes: [String: String] = [:]) -> FyreSubtreeNode {
-            FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes)
+    static var content: FyreSubtreeNode { content() }
+
+    private static func content(isInToolbar: Bool = false, hasSearch: Bool = false) -> FyreSubtreeNode {
+        func element(
+            _ id: FyreNodeID, _ name: String, _ attributes: [String: String] = [:], _ children: [FyreSubtreeNode] = []
+        ) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes, children: children)
         }
-        return FyreSubtreeNode(
-            id: Self.root, kind: .element, tagName: "VStack",
-            attributes: ["style": "sheet(isPresented: attr(open), content: :more)"],
-            children: [
-                element(Self.textField, "TextField"), element(Self.secureField, "SecureField"),
-                element(Self.textEditor, "TextEditor"),
-                FyreSubtreeNode(id: Self.text, kind: .element, tagName: "Text", children: [
-                    FyreSubtreeNode(id: 20, kind: .text, textValue: "Page"),
-                ]),
+        let controls = [(Self.textField, "TextField"), (Self.secureField, "SecureField"), (Self.textEditor, "TextEditor")].map {
+            isInToolbar
+                ? element($0 + 100, "ToolbarItem", ["template": "tools"], [element($0, $1, ["style": "frame(width: 80, height: 24)"])])
+                : element($0, $1)
+        }
+        return element(
+            Self.root, "VStack",
+            ["style": "sheet(isPresented: attr(open), content: :more)" + (isInToolbar ? ".toolbar(content: tools)" : "")
+                + (hasSearch ? ".searchable(text: attr(query))" : "")],
+            controls + [
+                element(Self.text, "Text", [:], [FyreSubtreeNode(id: 20, kind: .text, textValue: "Page")]),
                 element(14, "Rectangle", ["template": "more", "style": "frame(width: 50, height: 50)"]),
             ]
         )
     }
 
-    /// `hasStack` says whether the page is in a `<NavigationStack>`, and not in one of the app.
-    init(hasStack: Bool = false) async throws {
+    /// `hasStack` says whether the page is in a `<NavigationStack>`, and not in one of the app. `isInToolbar` says whether
+    /// its text controls are in the toolbar of the window.
+    init(hasStack: Bool = false, isInToolbar: Bool = false, hasSearch: Bool = false) async throws {
         let offline = "<Text template=\"disconnected\" presentation=\"replace\">Offline</Text>"
         engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(
             bundledTemplates: try FyreLifecycleTemplateSet(vml: offline), cacheDirectory: nil
         ))
         session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
-        let stack = FyreSubtreeNode(id: Self.stack, kind: .element, tagName: "NavigationStack", children: [Self.content])
+        let content = Self.content(isInToolbar: isInToolbar, hasSearch: hasSearch)
+        let stack = FyreSubtreeNode(id: Self.stack, kind: .element, tagName: "NavigationStack", children: [content])
         host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [hasStack ? stack : Self.content])),
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [hasStack ? stack : content])),
         ])
+        // A narrow window has no place for all items of a toolbar.
         window = HostedWindow(
-            Content(session: session, app: app, hasStack: hasStack), size: CGSize(width: 300, height: 300)
+            Content(session: session, app: app, hasStack: hasStack), size: CGSize(width: isInToolbar ? 900 : 300, height: 300)
         )
-        #expect(await waitUntil { self.fields.count == 4 })
+        #expect(await waitUntil { self.fields.count == (hasSearch ? 5 : 4) }, "\(fields)")
         window.window.makeFirstResponder(nil)
     }
 
@@ -345,13 +433,35 @@ private final class Page {
 
     /// The text field, the secure field and the editor of the page, and the text field of the app.
     private var fields: [NSView] {
+        // The toolbar is next to the content.
+        fields(in: window.hosting.superview ?? window.hosting)
+    }
+
+    func fields(in view: NSView) -> [NSView] {
         var found: [NSView] = []
-        var views = [window.hosting as NSView]
+        var views = [view]
         while let view = views.popLast() {
-            if (view as? NSTextField)?.isEditable == true || (view as? NSTextView)?.isEditable == true { found.append(view) }
-            views += view.subviews
+            // A text field that has the focus borrows a text view, which is inside of it then.
+            if let field = view as? NSTextField, field.isEditable {
+                found.append(field)
+            } else {
+                if (view as? NSTextView)?.isEditable == true { found.append(view) }
+                views += view.subviews
+            }
         }
-        return found.sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+        func place(_ view: NSView) -> (CGFloat, CGFloat) {
+            let frame = view.convert(view.bounds, to: nil)
+            return (-frame.midY.rounded(), frame.minX)
+        }
+        return found.sorted { place($0) < place($1) }
+    }
+
+    /// The text control of the page that the user can type into now.
+    var focusedControl: FyreNodeID? {
+        let editor = window.window.firstResponder as? NSTextView
+        // A text field borrows a text view, and is its delegate.
+        let index = fields.prefix(3).firstIndex { $0 === editor || $0 === editor?.delegate }
+        return index.map { Self.textField + FyreNodeID($0) }
     }
 
     func focus(_ nodeID: FyreNodeID) async {
@@ -365,6 +475,15 @@ private final class Page {
 
     func waitForFields(_ count: Int) async {
         #expect(await waitUntil { self.fields.count == count })
+    }
+
+    /// Puts the toolbar into a window of its own, as the system does in full screen.
+    func moveToolbar() throws -> HostedWindow<SwiftUI.Color> {
+        let item = window.window.toolbar?.items.lazy.compactMap(\.view).first
+        let toolbar = sequence(first: try #require(item), next: \.superview).first { "\(type(of: $0))" == "NSToolbarView" }
+        let other = HostedWindow(SwiftUI.Color.clear, size: CGSize(width: 900, height: 60))
+        other.hosting.addSubview(try #require(toolbar))
+        return other
     }
 
     func openSheetOfApp() async {

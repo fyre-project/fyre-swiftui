@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// Compares the toolbar that AppKit gets from a page with the one it gets from the same toolbar in SwiftUI.
@@ -52,6 +52,36 @@ struct ToolbarItemTests {
         await engine.shutdown()
     }
 
+    // A text control in a toolbar is in a container. In a form or an alert, that would change how it looks.
+    @Test("An element knows whether it is in a toolbar, and what a toolbar opens is not")
+    func placesInToolbar() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: """
+        <NavigationStack>
+            <VStack style="toolbar(content: tools)">
+                <Place id="page" />
+                <Place id="plain" template="tools" />
+                <ToolbarItem template="tools">
+                    <Button id="item" open="true" style="sheet(isPresented: attr(open), content: :more)">
+                        <Place id="label" />
+                        <Place id="sheet" template="more" />
+                    </Button>
+                </ToolbarItem>
+            </VStack>
+        </NavigationStack>
+        """)
+        let registry = FyreElementRegistry.standard()
+        var places: [String: Bool] = [:]
+        registry.registerView("Place") { node in Place { places[node.explicitID ?? ""] = $0 } }
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        let page = HostedWindow(FyreView(session: session), size: CGSize(width: 600, height: 300))
+        let expected = ["page": false, "plain": true, "label": true, "sheet": false]
+        #expect(await waitUntil { places == expected }, "\(places)")
+        page.close()
+        await engine.shutdown()
+    }
+
     @Test("A view says that a modifier of a toolbar item does nothing there")
     func onAView() async throws {
         guard #available(macOS 27, *) else { return }
@@ -77,6 +107,17 @@ struct ToolbarItemTests {
             let kind = item.view == nil ? item.itemIdentifier.rawValue : "item"
             return "\(kind) bordered=\(item.isBordered) priority=\(item.visibilityPriority.rawValue)"
         }
+    }
+}
+
+/// Tells whether it is in a toolbar.
+private struct Place: View {
+    let tell: (Bool) -> Void
+
+    @Environment(\.fyreIsInToolbar) private var isInToolbar
+
+    var body: some View {
+        SwiftUI.Text("Place").onAppear { tell(isInToolbar) }
     }
 }
 

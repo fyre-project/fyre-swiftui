@@ -1,7 +1,4 @@
-# CONTRIBUTING.md lists these checks, so everybody can run them too.
-#
-# GitHub has too few Macs, and cancels a job that has waited 25 minutes for one. So there are only a few jobs, which do
-# a lot each, one run waits for the other, and retry.yml starts those jobs again that never got a Mac.
+# The checks that need no Mac, for every push. tests.yml runs all others once a day.
 name: CI
 
 on:
@@ -12,14 +9,6 @@ on:
 
 permissions:
   contents: read
-
-# On `main` nothing stops a run that has started. Elsewhere a push replaces the run before it.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
-  cancel-in-progress: true
-
-env:
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
   copies:
@@ -34,95 +23,3 @@ jobs:
       - run: ./scripts/sync-crane-mock.sh --check
       - run: ./scripts/sync-crane-mock.sh
       - run: ./scripts/tck.sh check
-
-  turn:
-    name: Wait for the Macs
-    needs: copies
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    permissions:
-      actions: read
-    outputs:
-      is_newest: ${{ steps.wait.outputs.is_newest }}
-    steps:
-      - id: wait
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          runs() { gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --branch "$GITHUB_REF_NAME" --limit 50 "$@"; }
-          is_newest=true
-          while [[ "$GITHUB_WORKFLOW" == CI ]]; do
-            if newest="$(runs --json databaseId --jq '.[0].databaseId')" &&
-              others="$(runs --json databaseId,status --jq \
-                "map(select(.databaseId != $GITHUB_RUN_ID and .status != \"completed\")) | length")"
-            then
-              if [[ "$newest" != "$GITHUB_RUN_ID" ]]; then
-                echo "::notice::There is a newer commit. Its run tests this one, too."
-                is_newest=false
-                break
-              fi
-              [[ "$others" != 0 ]] || break
-            fi
-            sleep 60
-          done
-          echo "is_newest=$is_newest" >> "$GITHUB_OUTPUT"
-
-  macos:
-    name: macOS
-    needs: turn
-    if: needs.turn.outputs.is_newest == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The tests in a file that the project does not name would never run in a simulator.
-      - run: ./scripts/xcode-project.sh --check
-      # Each check runs even if the one before it failed. The time limit is not that of the job, which would skip the
-      # upload: a test that hangs leaves its log behind.
-      - run: ./scripts/test-simulators.sh macos
-        if: ${{ !cancelled() }}
-        timeout-minutes: 45
-      - run: ./scripts/tck.sh run
-        if: ${{ !cancelled() }}
-      - run: ./scripts/audit-release.sh
-        if: ${{ !cancelled() }}
-      # Without this, nobody notices that `scripts/benchmark.sh` cannot be built.
-      - run: swift test -c release --filter PerformanceAndFrameworkConformanceTests
-        if: ${{ !cancelled() }}
-      - name: Tests with the oldest Swift
-        run: swift test --scratch-path .build/oldest-swift
-        if: ${{ !cancelled() }}
-        timeout-minutes: 45
-        env:
-          # Swift 6.4, the version that Package.swift asks for.
-          DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: macos-logs
-          path: .build/simulator-test-logs
-
-  simulators:
-    name: ${{ matrix.name }}
-    needs: turn
-    if: needs.turn.outputs.is_newest == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: iOS, platforms: ios }
-          - { name: visionOS, platforms: visionos }
-          - { name: tvOS and watchOS, platforms: tvos watchos }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: ./scripts/test-simulators.sh ${{ matrix.platforms }}
-        timeout-minutes: 75
-      - run: ./scripts/build-devices.sh ${{ matrix.platforms }}
-        if: ${{ !cancelled() }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: ${{ matrix.name }} logs
-          path: .build/simulator-test-logs

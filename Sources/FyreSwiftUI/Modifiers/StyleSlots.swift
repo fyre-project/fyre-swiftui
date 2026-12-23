@@ -56,10 +56,14 @@ private final class StyleSlots {
 
     /// Room for what a later style adds, in the order in which most styles have it.
     private static func spareSlots(for viewState: FyreViewState) -> [any StyleSlot] {
-        let slots: [any StyleSlot] = [
+        var slots: [any StyleSlot] = [
             EnvironmentSlot(), ForegroundSlot(), TintSlot(), PaddingSlot(), FrameSlot(), BackgroundSlot(),
-            BackgroundShapeSlot(), ClipSlot(), OpacitySlot(), OverlaySlot(),
+            BackgroundShapeSlot(),
         ]
+        // Before version 26, a clip without an end moves the view into the corner of the window. So there, a view is
+        // built again when a clip comes or goes.
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) { slots.append(ClipSlot()) }
+        slots += [OpacitySlot(), OverlaySlot()] as [any StyleSlot]
         // SwiftUI has no shadow that changes nothing. Under a clear one, a `NavigationSplitView` moves up.
         return viewState.contains(.scrollPosition) ? slots : slots + [ShadowSlot()]
     }
