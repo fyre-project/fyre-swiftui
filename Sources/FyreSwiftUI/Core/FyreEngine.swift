@@ -981,6 +981,7 @@ public final class FyreEngine {
         // A path alone has no site.
         guard firstSite == nil, url.scheme != nil, url.absoluteString != "about:blank" else { return }
         firstSite = site(of: url.absoluteString)
+        lifecycleTemplates.firstOrigin = FyreLifecycleTemplateStore.originKey(for: url)
         updateSites()
     }
 

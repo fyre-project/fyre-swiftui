@@ -45,6 +45,23 @@ public enum FyreControlState: Sendable, Equatable {
     case color(cssValue: String)
 }
 
+extension FyreControlState: CustomReflectable {
+    /// What `print` and `dump` show. A state does not know its field, so it shows no text: that can be a password.
+    public var customMirror: Mirror {
+        let value: Any? = switch self {
+        case .none: nil
+        case .text: "•••"
+        case .checked(let isChecked): isChecked
+        case .selection(let values): values
+        case .numeric(let value, let min, let max, let step): (value: value, min: min, max: max, step: step)
+        case .date(let date): date
+        case .multiDate(let dates): dates
+        case .color(let color): color
+        }
+        return Mirror(self, unlabeledChildren: [value].compactMap(\.self), displayStyle: .enum)
+    }
+}
+
 /// Immutable snapshot of a node and its descendant subtree emitted in a ``RenderCommit``.
 ///
 /// Children are stored inside a reference-counted box with an iterative `deinit` so
@@ -159,6 +176,23 @@ public struct FyreSubtreeNode: Sendable, Equatable {
             }
         }
         return true
+    }
+}
+
+extension FyreSubtreeNode: CustomReflectable {
+    /// What `print` and `dump` show: everything but ``FyreSecrets``.
+    public var customMirror: Mirror {
+        Mirror(self, children: [
+            "id": id,
+            "kind": kind,
+            "tagName": tagName,
+            "textValue": textValue,
+            "attributes": FyreSecrets.hide(in: attributes, of: tagName),
+            "controlState": controlState,
+            "interactionStates": interactionStates,
+            "resolvedStyleStatements": resolvedStyleStatements as Any,
+            "childrenBox": childrenBox as Any,
+        ], displayStyle: .struct)
     }
 }
 

@@ -11,6 +11,8 @@ extension FyreNode {
         case link
         case share
         case image
+        /// An image that holds its own data, on a screen that loads nothing from the network.
+        case embeddedImage
         case font
 
         /// Tells the author of a page which addresses are allowed.
@@ -20,6 +22,7 @@ extension FyreNode {
             case .link: "A link leads to an https, http, mailto or tel address, without a user name."
             case .share: "Only an https or http address can be shared, without a user name."
             case .image: "An image has an https address outside of the user's network, or is written as data:image/png;base64,…"
+            case .embeddedImage: "An offline, loading or error screen loads nothing from the network. Its images are symbols, images of the app, or written as data:image/png;base64,…"
             case .font: "A font has an https address outside of the user's network, or is written as data:font/ttf;base64,…"
             }
         }
@@ -52,11 +55,12 @@ extension FyreNode {
     ) -> URL? {
         guard let url = resolvedURL(address, relativeTo: page) else { return nil }
         let isAllowed = switch (context, url.scheme) {
+        case (.image, "data"), (.embeddedImage, "data"): imageTypes.contains(url.dataType)
+        case (.embeddedImage, _): false
         case (.image, "https"), (.font, "https"): isAllowedHost(of: url, on: page)
         case (.image, "http"), (.font, "http"): isAllowedHost(of: url, on: page) && isOnThisComputer(page)
         case (_, "https"), (_, "http"): true
         case (.link, "mailto"), (.link, "tel"): true
-        case (.image, "data"): imageTypes.contains(url.dataType)
         case (.font, "data"): fontTypes.contains(url.dataType)
         default: false
         }
