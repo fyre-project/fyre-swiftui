@@ -198,13 +198,15 @@ struct FyreRows: View {
             .onDelete(perform: deleteAction.map { action in
                 { offsets in
                     // In a `<Group>`, SwiftUI counts from the start of the group.
-                    let indices = offsets.map { min(range.lowerBound + $0, range.upperBound - 1) }
+                    let indices = offsets.map { positionInPage(of: min(range.lowerBound + $0, range.upperBound - 1)) }
                     dispatch(action.eventName, detail: ["indices": indices])
                 }
             })
             .onMove(perform: moveAction.map { action in
                 { source, destination in
-                    dispatch(action.eventName, detail: ["fromOffsets": Array(source), "toOffset": destination])
+                    dispatch(action.eventName, detail: [
+                        "fromOffsets": source.map(positionInPage), "toOffset": positionInPage(of: destination),
+                    ])
                 }
             })
         if !isEditable {
@@ -213,11 +215,20 @@ struct FyreRows: View {
             editableRows.onInsert(of: insertAction.contentTypes) { index, providers in
                 dispatch(
                     insertAction.eventName,
-                    detail: ["index": range.lowerBound + index, "providerCount": providers.count]
+                    detail: ["index": positionInPage(of: range.lowerBound + index), "providerCount": providers.count]
                 )
             }
         } else {
             editableRows
+        }
+    }
+
+    /// The place of a row for the page, which also counts the hidden ones.
+    private func positionInPage(of index: Int) -> Int {
+        let siblings = parent.children
+        let end = items.indices.contains(index) ? siblings.firstIndex { $0 === items[index].node } : nil
+        return index + siblings[..<(end ?? siblings.endIndex)].count {
+            $0.isHidden && ($0.templateName == nil || (parent.tagName == "Section" && $0.templateName == "content"))
         }
     }
 

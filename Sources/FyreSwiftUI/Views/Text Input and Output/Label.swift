@@ -31,7 +31,7 @@ struct Label: View {
     private func bucketChildren() -> (title: [FyreNode], icon: [FyreNode]) {
         var title: [FyreNode] = []
         var icon: [FyreNode] = []
-        for child in node.children where child.isRenderableInContainer {
+        for child in node.renderableChildren {
             switch child.templateName {
             case nil, "title":
                 title.append(child)

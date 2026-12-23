@@ -153,6 +153,11 @@ public final class FyreNode: Identifiable {
             if isDisabledAttribute != nextDisabled {
                 isDisabledAttribute = nextDisabled
             }
+            let nextHidden = presenceBool(for: "hidden")
+            if isHidden != nextHidden {
+                isHidden = nextHidden
+                parent?.childIdentityDidChange()
+            }
             let nextAccessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
             if accessibilitySpec != nextAccessibilitySpec {
                 accessibilitySpec = nextAccessibilitySpec
@@ -197,6 +202,9 @@ public final class FyreNode: Identifiable {
 
     /// Separately tracked boolean evaluation of the `disabled` attribute.
     public private(set) var isDisabledAttribute: Bool
+
+    /// Whether the element has the `hidden` attribute. Then it is not on the screen and takes no space (VML 3.4).
+    public private(set) var isHidden: Bool
 
     /// Separately tracked DOM/ARIA accessibility semantics so nodes without ARIA changes
     /// do not re-invalidate on unrelated attribute mutations.
@@ -251,7 +259,7 @@ public final class FyreNode: Identifiable {
     /// `.setControlState` or `.resetDocument`.
     public var serverControlSyncRevision: UInt64 = 0
 
-    /// Monotonically incremented ONLY when a direct child's `templateName`, `explicitID`, or
+    /// Monotonically incremented ONLY when a direct child's `templateName`, `explicitID`, `isHidden`, or
     /// renderable whitespace status changes, giving parent containers O(1) `@Observable`
     /// invalidation instead of O(2N) per-child subscriptions.
     public private(set) var childStructureVersion: UInt64 = 0
@@ -374,6 +382,7 @@ public final class FyreNode: Identifiable {
         self.style = attributes["style"]
         self.resolvedStyleStatements = resolvedStyleStatements
         self.isDisabledAttribute = false
+        self.isHidden = false
         let accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
         self.accessibilitySpec = accessibilitySpec
         self.hasBeenDescribed = accessibilitySpec.describesElement
@@ -392,6 +401,9 @@ public final class FyreNode: Identifiable {
         addViewStateToAncestors()
         if attributes["disabled"] != nil {
             isDisabledAttribute = presenceBool(for: "disabled")
+        }
+        if attributes["hidden"] != nil {
+            isHidden = presenceBool(for: "hidden")
         }
         warnAboutAriaBooleans()
     }
@@ -502,7 +514,7 @@ public final class FyreNode: Identifiable {
                     parts.append(trimmed)
                 }
             case .element, .document, .documentFragment:
-                if current !== self, current.accessibilitySpec.hidden == true {
+                if current !== self, current.isHidden || current.accessibilitySpec.hidden == true {
                     continue
                 }
                 if let label = current.accessibilitySpec.label, current !== self {
@@ -588,7 +600,7 @@ public final class FyreNode: Identifiable {
         var stack = [self]
         while let node = stack.popLast() {
             if Self.controlsWithValue.contains(node.tagName) { return true }
-            stack += node.children
+            stack += node.shownChildren
         }
         return false
     }
@@ -611,27 +623,18 @@ public final class FyreNode: Identifiable {
         attributes[name].flatMap { try? strategy.parse($0) }
     }
 
-    /// Concatenated textual content of this node and its descendants (iterative, stack-safe).
+    /// The text of this node and its descendants, without the ones that are hidden (iterative, stack-safe).
     public var textContent: String {
         if kind == .text {
             return textValue
         }
-        guard !children.isEmpty else {
-            return ""
-        }
         var result = ""
-        var stack: [FyreNode] = []
-        stack.reserveCapacity(children.count)
-        for child in children.reversed() {
-            stack.append(child)
-        }
+        var stack: [FyreNode] = shownChildren.reversed()
         while let current = stack.popLast() {
             if current.kind == .text {
                 result.append(current.textValue)
-            } else if !current.children.isEmpty {
-                for child in current.children.reversed() {
-                    stack.append(child)
-                }
+            } else {
+                stack.append(contentsOf: current.shownChildren.reversed())
             }
         }
         return result
@@ -639,15 +642,38 @@ public final class FyreNode: Identifiable {
 
     // MARK: - Child & Template Helpers
 
-    /// Returns child nodes that do not declare a `template` attribute.
+    /// The child nodes that are not hidden.
+    ///
+    /// Reads `_isHidden`, which SwiftUI does not follow for each child, because `childStructureVersion` changes with it.
+    var shownChildren: [FyreNode] {
+        _ = childStructureVersion
+        return children.contains { $0._isHidden } ? children.filter { !$0._isHidden } : children
+    }
+
+    /// Whether this element or one around it is hidden.
+    var isInHiddenElement: Bool {
+        var next: FyreNode? = self
+        while let node = next {
+            if node.isHidden { return true }
+            next = node.parent
+        }
+        return false
+    }
+
+    /// The child nodes that a container shows, with or without a `template` attribute.
+    var renderableChildren: [FyreNode] {
+        shownChildren.filter(\.isRenderableInContainer)
+    }
+
+    /// Returns child nodes that do not declare a `template` attribute and are not hidden.
     public func nonTemplateChildren() -> [FyreNode] {
-        children.filter { $0.templateName == nil }
+        shownChildren.filter { $0.templateName == nil }
     }
 
     /// Returns non-template child nodes that produce visible render output,
-    /// excluding `.comment`, `.template`, and whitespace-only `.text` nodes.
+    /// excluding `.comment`, `.template`, whitespace-only `.text` and hidden nodes.
     public func renderableNonTemplateChildren() -> [FyreNode] {
-        children.filter { child in
+        shownChildren.filter { child in
             guard child.templateName == nil else { return false }
             switch child.kind {
             case .comment, .template:
@@ -660,18 +686,18 @@ public final class FyreNode: Identifiable {
         }
     }
 
-    /// Returns child nodes matching `template`, optionally including untemplated
+    /// Returns child nodes matching `template` that are not hidden, optionally including untemplated
     /// children when `default` is `true`.
     public func childNodes(in template: String, default: Bool = false) -> [FyreNode] {
-        children.filter {
+        shownChildren.filter {
             $0.templateName == template || (`default` && $0.templateName == nil)
         }
     }
 
-    /// Returns `true` if any direct child matches `template` (or has no `template`
+    /// Returns `true` if any direct child that is not hidden matches `template` (or has no `template`
     /// attribute when `default` is `true`).
     public func hasTemplate(_ template: String, default: Bool = false) -> Bool {
-        children.contains {
+        shownChildren.contains {
             $0.templateName == template || (`default` && $0.templateName == nil)
         }
     }
@@ -750,7 +776,8 @@ public final class FyreNode: Identifiable {
         for child in currentChildren where child.templateName == nil {
             nonTemplate.append(child)
         }
-        let computed = Self.disambiguatedChildren(nonTemplate)
+        // A hidden child still counts for the ids, so that hiding it does not change those of the others.
+        let computed = Self.disambiguatedChildren(nonTemplate).filter { !$0.node._isHidden }
         cachedNonTemplateDisambiguated = computed
         cachedNonTemplateChildrenVersion = childrenMutationVersion
         cachedNonTemplateStructureVersion = structureVersion
@@ -786,7 +813,7 @@ public final class FyreNode: Identifiable {
                 renderable.append(child)
             }
         }
-        let computed = Self.disambiguatedChildren(renderable)
+        let computed = Self.disambiguatedChildren(renderable).filter { !$0.node._isHidden }
         cachedRenderableNonTemplateDisambiguated = computed
         cachedRenderableChildrenVersion = childrenMutationVersion
         cachedRenderableStructureVersion = structureVersion
