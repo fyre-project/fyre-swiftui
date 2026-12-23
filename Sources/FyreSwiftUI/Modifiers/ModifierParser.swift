@@ -376,8 +376,8 @@ public final class ModifierParser {
         // binds downward reads cleanly while still substituting all other value `.attr(...)` arguments.
         if registry.hasAnyModifier(named: call.name) {
             let attrRefCandidateIndices = call.arguments.indices.filter { idx in
-                if case .attr = call.arguments[idx].expression {
-                    return true
+                if case .attr(let name, _, _) = call.arguments[idx].expression {
+                    return !node.isSecret(name)
                 }
                 return false
             }
@@ -474,7 +474,7 @@ public final class ModifierParser {
         case .attr(let name, let typeHint, let fallback):
             // Reading `node.attributes[name]` on `@MainActor` establishes `@Observable` tracking
             // so views re-render reactively when referenced attributes mutate.
-            if let rawValue = node.attributes[name] {
+            if let rawValue = node.attributes[name], !node.isSecret(name) {
                 if let converted = convertAttributeValue(rawValue, typeHint: typeHint) {
                     return converted
                 }

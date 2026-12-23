@@ -1,0 +1,201 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Synchronization
+import Testing
+import FyreBridge
+@testable import FyreSwiftUI
+import FyreTestSupport
+
+/// Every secret in these tests contains the word "swordfish".
+@MainActor
+@Suite("Passwords and other secrets", .oneAtATime)
+struct SecretTests {
+    private static let home = URL(string: "https://app.example/")!
+
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-secrets-\(UUID().uuidString)")
+
+    @Test("What is typed into a password field is only in the field and in the messages to the engine")
+    func password() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let systemLog = SystemLog()
+        var reports: [String] = []
+        let observer = FyreDiagnostics.addObserver { reports.append($0.formattedConsoleLine) }
+        defer { FyreDiagnostics.removeObserver(observer) }
+
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <vml>
+          <head>
+            <meta name="csrf" content="swordfish"/>
+            <VStack template="error">
+              <SecureField value="swordfish"/>
+              <TextField hidden="true" value="swordfish"/>
+              <Text nonce="swordfish">Failed</Text>
+            </VStack>
+          </head>
+          <body>
+            <NavigationStack>
+              <VStack>
+                <SecureField id="password" style="opacity(attr(value)).unknown(attr(text))"/>
+                <TextField hidden="true" value="swordfish" style="hidden()"/>
+                <Text nonce="swordfish" style="opacity(attr(nonce))">Sign in</Text>
+              </VStack>
+            </NavigationStack>
+          </body>
+        </vml>
+        """)
+        host.registerRoute("/next", vml: "<NavigationStack><Text>Welcome</Text></NavigationStack>")
+        let edits = Mutex<[FyreInputEvent]>([])
+        host.onInput { _, _, event in
+            if case .editControl = event { edits.withLock { $0.append(event) } }
+        }
+        let store = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
+        let session = try await engine.openTab(url: Self.home)
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
+        #if DEBUG
+        let tools = try await engine.startDevTools(FyreDevToolsOptions(enableMCP: true))
+        #endif
+
+        /// Everything that the client prints or gives away, by its name.
+        func outputs() async throws -> [String: String] {
+            var outputs = [
+                "diagnostics": reports.joined(separator: "\n"),
+                "accessibility": "\(window.accessibilityElements)",
+                "events": "\(edits.withLock(\.self))",
+                "system log": try await systemLog.entries(with: "[FYRE-CONSOLE-001]").map(\.composedMessage).joined(separator: "\n"),
+            ]
+            dump(session.debugDiagnostics, to: &outputs["stored diagnostics", default: ""])
+            dump(host.currentRoot(for: session.id), to: &outputs["tree of the engine", default: ""])
+            dump(session, to: &outputs["tab", default: ""])
+            dump(engine, to: &outputs["engine", default: ""])
+            #if DEBUG
+            dump(tools, to: &outputs["DevTools and MCP server", default: ""])
+            #endif
+            let state = try #require(FyreRestorableSessionState.capture(from: session)?.encodedData())
+            outputs["saved state"] = String(decoding: state, as: UTF8.self)
+            await store.flushPersistence()
+            for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+                let saved = try JSONDecoder().decode(SavedScreens.self, from: Data(contentsOf: file))
+                outputs["saved screens"] = saved.templates.values.map { String(decoding: $0, as: UTF8.self) }.joined()
+            }
+            return outputs
+        }
+
+        #expect(await waitUntil { window.passwordField != nil })
+        window.window.makeFirstResponder(window.passwordField)
+        for key in "swordfish" { window.press(KeyEquivalent(key)) }
+        #expect(await waitUntil { edits.withLock(\.count) == 9 })
+        #expect(window.passwordField?.stringValue == "swordfish")
+        let passwordID = try #require(passwordID(in: session))
+        let lastEdit = edits.withLock(\.last)
+        #expect(lastEdit == .editControl(nodeID: passwordID, state: .text(value: "swordfish"), editRevision: 9))
+
+        for (name, text) in try await outputs() {
+            #expect(!text.contains("swordfish"), "\(name)")
+            #expect(!text.isEmpty, "\(name)")
+        }
+
+        // Another page covers this one.
+        let key = try #require(session.navigation.activeEntryKey)
+        weak let node = session.store.node(for: passwordID)
+        #expect(node != nil)
+        session.navigate(to: URL(string: "https://app.example/next")!)
+        #expect(await waitUntil { session.navigation.path.count == 1 && window.passwordField == nil })
+        let covered = try #require(session.navigation.snapshot(for: key))
+        #expect(!Self.texts(in: covered).contains { $0.contains("swordfish") })
+        #expect(await waitUntil { node == nil })
+        for (name, text) in try await outputs() {
+            #expect(!text.contains("swordfish"), "\(name)")
+        }
+
+        session.goBack()
+        #expect(await waitUntil { window.passwordField != nil && session.navigation.path.isEmpty })
+        // The field has the text that the engine sends, and this engine loads the page again.
+        #expect(window.passwordField?.stringValue == "")
+
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("A covered page shows as many dots as before, but does not hold the password")
+    func coveredPage() async throws {
+        let field = FyreNode(
+            id: 1, kind: .element, tagName: "SecureField", attributes: ["value": "old"],
+            controlState: .text(value: "swordfish", selectionStart: 2, selectionEnd: 4)
+        )
+        let page = field.frozenSnapshot()
+        #expect(page.attributes == ["value": "•••"])
+        #expect(page.controlState == .text(value: "•••••••••"))
+
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let session = try await engine.openTab()
+        let view = FrozenNavigationSnapshotView(snapshot: page, preferredStackID: nil)
+            .fyreSessionEnvironment(session, namespace: nil)
+        await expectMatch(view) { SwiftUI.SecureField("", text: .constant("swordfish")) }
+        await engine.shutdown()
+    }
+
+    @Test("For `attr()`, a secret does not exist", arguments: [
+        ("SecureField", ["value": "swordfish"]),
+        ("SecureField", ["text": "swordfish"]),
+        ("TextField", ["value": "swordfish", "hidden": ""]),
+        ("SignInWithAppleButton", ["nonce": "swordfish"]),
+        ("meta", ["content": "swordfish"]),
+    ])
+    func attributes(tag: String, attributes: [String: String]) throws {
+        let name = try #require(attributes.first { $0.value == "swordfish" }?.key)
+        func parsed(_ style: String, _ attributes: [String: String]) -> ParsedModifierCollection {
+            let node = FyreNode(id: 1, kind: .element, tagName: tag, attributes: attributes)
+            return ModifierParser(registry: .standard()).parse(style, resolvingAttributesOf: node)
+        }
+        // A value of the wrong type, a value, a fallback, and an argument that takes the name of an attribute.
+        for style in ["opacity(attr(\(name) type(<number>)))", "help(attr(\(name)))", "searchable(text: attr(\(name)))"] {
+            #expect(!"\(parsed(style, attributes))".contains("swordfish"))
+            let messages = parsed(style, attributes).issues.map(\.message)
+            #expect(messages.contains("Attribute '\(name)' not found on <\(tag)> for attr(\(name))."), "\(messages)")
+        }
+        #expect(parsed("help(attr(\(name), \"Help\"))", attributes).issues.isEmpty)
+        // Every other attribute does.
+        #expect(parsed("help(attr(title))", ["title": "Help"]).issues.isEmpty)
+        #expect(parsed("searchable(text: attr(title))", ["title": "Help"]).issues.isEmpty)
+    }
+
+    private struct SavedScreens: Decodable {
+        let templates: [String: Data]
+    }
+
+    private func passwordID(in session: FyreTabSession) -> FyreNodeID? {
+        var stack = [session.store.root].compactMap(\.self)
+        while let node = stack.popLast() {
+            if node.explicitID == "password" { return node.id }
+            stack += node.children
+        }
+        return nil
+    }
+
+    /// The texts and values that a frozen page really holds, and not only what `dump` shows.
+    private static func texts(in page: FyreNodeSnapshot) -> [String] {
+        var texts: [String] = []
+        var stack = [page]
+        while let node = stack.popLast() {
+            texts += node.attributes.values
+            if case .text(let text, _, _) = node.controlState { texts.append(text) }
+            stack += node.children
+        }
+        return texts
+    }
+}
+
+private extension HostedWindow {
+    var passwordField: NSSecureTextField? {
+        var views = [hosting as NSView]
+        while let view = views.popLast() {
+            if let field = view as? NSSecureTextField { return field }
+            views += view.subviews
+        }
+        return nil
+    }
+}
+#endif

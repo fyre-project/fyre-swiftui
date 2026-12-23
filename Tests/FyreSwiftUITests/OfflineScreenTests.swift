@@ -1,17 +1,37 @@
 import Foundation
 import SwiftUI
+import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreSwiftUI
 import FyreTestSupport
 
-@Suite("Whose offline screen is kept, and how it looks after the next start", .oneAtATime)
+@Suite("Whose offline screen is kept, for how long, and how it looks after the next start", .oneAtATime)
 @MainActor
 struct OfflineScreenTests {
+    private static let app = "https://app.example"
+    private static let day: TimeInterval = 24 * 60 * 60
+    private static let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
     private let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-screens-\(UUID().uuidString)")
 
-    private func makeStore() -> FyreLifecycleTemplateStore {
-        FyreLifecycleTemplateStore(cacheDirectory: folder)
+    /// The store of an app that starts, or starts again, so many days after ``start``.
+    private func makeStore(day: Double = 0) -> FyreLifecycleTemplateStore {
+        let store = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        store.now = { Self.start + day * Self.day }
+        return store
+    }
+
+    private func screen(_ kind: FyreLifecycleTemplateKind, _ text: String) -> FyreDocument.LifecycleTemplate {
+        .init(kind: kind, root: FyreSubtreeNode(id: 2, kind: .element, tagName: "Text", textValue: text))
+    }
+
+    private func page(of site: String, screens: FyreDocument.LifecycleTemplate...) -> FyreDocument {
+        FyreDocument(
+            url: URL(string: site + "/")!,
+            lifecycleTemplates: screens,
+            root: FyreSubtreeNode(id: 1, kind: .element, tagName: "Text", textValue: site)
+        )
     }
 
     @Test("A screen belongs to the site of its page, not to the site before")
@@ -20,6 +40,7 @@ struct OfflineScreenTests {
         let host = ProgrammaticMockHost()
         let store = makeStore()
         let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
+        engine.additionalSites = ["https://evil.example"]
         let bank = URL(string: "https://bank.example/")!
         let evil = URL(string: "https://evil.example/")!
         let session = try await engine.openTab(url: bank)
@@ -49,6 +70,7 @@ struct OfflineScreenTests {
         let host = ProgrammaticMockHost()
         let store = makeStore()
         let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
+        engine.additionalSites = [Self.app, "https://other.example"]
         let session = try await engine.openTab()
         func show(_ site: String, screen: String?, clears: Bool = false) {
             let screens = screen.map {
@@ -79,6 +101,165 @@ struct OfflineScreenTests {
         #expect(nextStart.template(for: .disconnected, origin: "https://app.example") == nil)
         #expect(nextStart.template(for: .disconnected, origin: "https://other.example") != nil)
         await engine.shutdown()
+    }
+
+    @Test("Only the screens of the app's own sites are kept", arguments: ["https://news.example", "http://app.example"])
+    func screenOfAnotherSite(site: String) async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let host = ProgrammaticMockHost()
+        let store = makeStore()
+        let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
+        let session = try await engine.openTab(url: URL(string: Self.app))
+        host.emitOps(tabID: session.id, ops: [.resetDocument(page(of: site, screens: screen(.error, "Sign in")))])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(page(of: Self.app, screens: screen(.error, "Failed")))])
+        #expect(await waitUntil { store.template(for: .error, origin: Self.app) != nil })
+
+        #expect(store.template(for: .error, origin: site) == nil)
+        await store.flushPersistence()
+        #expect(makeStore().template(for: .error, origin: Self.app) != nil)
+        #expect(makeStore().template(for: .error, origin: site) == nil)
+        await engine.shutdown()
+    }
+
+    @Test("A screen counts for 30 days after its site has last sent it, in memory and on disk")
+    func expiry() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = makeStore()
+        func isKept(_ kind: FyreLifecycleTemplateKind, onDay day: Double) -> [Bool] {
+            store.now = { Self.start + day * Self.day }
+            return [store, makeStore(day: day)].map { $0.template(for: kind, origin: Self.app) != nil }
+        }
+        store.keepTemplates(of: page(of: Self.app, screens: screen(.disconnected, "Planted"), screen(.error, "Failed")))
+        await store.flushPersistence()
+        #expect(isKept(.disconnected, onDay: 29.9) == [true, true])
+        #expect(isKept(.disconnected, onDay: 30.1) == [false, false])
+
+        // The site sends only one of them again, and this one has not changed.
+        store.now = { Self.start + 20 * Self.day }
+        store.keepTemplates(of: page(of: Self.app, screens: screen(.error, "Failed")))
+        await store.flushPersistence()
+        #expect(isKept(.disconnected, onDay: 30.1) == [false, false])
+        #expect(isKept(.error, onDay: 49.9) == [true, true])
+        #expect(isKept(.error, onDay: 50.1) == [false, false])
+
+        // The clock was wrong when the site sent the screen.
+        store.now = { Self.start + 1_000 * Self.day }
+        store.keepTemplates(of: page(of: Self.app, screens: screen(.error, "Failed")))
+        await store.flushPersistence()
+        #expect(isKept(.error, onDay: 51) == [false, false])
+    }
+
+    @Test("A screen that has expired comes back when the site sends it again")
+    func renewal() {
+        let store = FyreLifecycleTemplateStore(cacheDirectory: nil)
+        let page = page(of: Self.app, screens: screen(.error, "Failed"))
+        store.keepTemplates(of: page)
+        store.now = { Date() + 31 * Self.day }
+        #expect(store.template(for: .error, origin: Self.app) == nil)
+
+        // The views hear about it.
+        let revision = store.revision
+        store.keepTemplates(of: page)
+        #expect(store.revision != revision)
+        #expect(store.template(for: .error, origin: Self.app) != nil)
+        store.keepTemplates(of: page)
+        #expect(store.revision == revision + 1)
+    }
+
+    @Test("The first site of the app keeps its screens, however many other sites have some")
+    func firstSite() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let host = ProgrammaticMockHost()
+        let store = makeStore()
+        let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
+        let others = (1...(FyreLifecycleTemplateStore.maxCachedOrigins + 3)).map { "https://\($0).example" }
+        engine.additionalSites = Set(others)
+        let session = try await engine.openTab(url: URL(string: Self.app))
+        for site in [Self.app] + others {
+            host.emitOps(tabID: session.id, ops: [.resetDocument(page(of: site, screens: screen(.error, "Failed")))])
+        }
+        #expect(await waitUntil { store.template(for: .error, origin: others.last) != nil })
+        await store.flushPersistence()
+
+        let nextStart = makeStore()
+        for store in [store, nextStart] {
+            #expect(store.template(for: .error, origin: Self.app) != nil)
+            #expect(store.template(for: .error, origin: others.last) != nil)
+        }
+        #expect(nextStart.template(for: .error, origin: others.first) == nil)
+        await engine.shutdown()
+    }
+
+    @Test("A screen loads nothing from the network, wherever it comes from", arguments: [
+        FyreLifecycleTemplateSource.liveRemoteHead, .cachedRemoteHead, .bundled,
+    ])
+    func network(source: FyreLifecycleTemplateSource) async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        let screen = """
+        <VStack template="error">
+          <AsyncImage url="https://cdn.example/tracker.png"/>
+          <AsyncImage src="/logo.png"/>
+          <FontFace family="Remote" src="https://cdn.example/font.ttf"/>
+          <AsyncImage url="data:image/png;base64,\(pixel)">
+            <Image template="phase.success" systemName="star.fill"/>
+          </AsyncImage>
+          <Image systemName="wifi.slash"/>
+        </VStack>
+        """
+        let screens = try FyreLifecycleTemplateSet(vml: screen)
+        var store = makeStore()
+        if source == .bundled {
+            store.setBundledTemplates(screens)
+        } else {
+            store.updateRemoteTemplates(screens, forOrigin: Self.app)
+            await store.flushPersistence()
+            if source == .cachedRemoteHead { store = makeStore() }
+        }
+        let template = try #require(store.template(for: .error, origin: Self.app))
+        #expect(template.source == source)
+
+        let downloads = Downloads()
+        let engine = FyreEngine(
+            host: ProgrammaticMockHost(),
+            imageLoader: FyreImageLoader(fetcher: downloads),
+            fontRegistry: FyreFontRegistry(fetcher: downloads, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+        )
+        let session = try await engine.openTab(url: URL(string: Self.app))
+        let view = FyreLifecycleTemplateView(
+            template: template, engine: engine, session: session, hasRenderedBody: false, onAction: { _ in }
+        )
+        let error = URLError(.badURL).localizedDescription
+        await expectMatch(view) {
+            SwiftUI.VStack {
+                SwiftUI.Text(error)
+                SwiftUI.Text(error)
+                SwiftUI.Image(systemName: "star.fill")
+                SwiftUI.Image(systemName: "wifi.slash")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.background)
+        }
+        #expect(downloads.addresses == [])
+        #expect(session.debugDiagnostics.map(\.code) == ["FYRE-ATTR-001", "FYRE-ATTR-001"])
+        await engine.shutdown()
+    }
+
+    /// Remembers what somebody has asked for, and has nothing to give.
+    private final class Downloads: FyreImageResourceFetcher, FyreFontResourceFetcher {
+        private let requested = Mutex<[String]>([])
+
+        var addresses: [String] { requested.withLock(\.self) }
+
+        func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
+            requested.withLock { $0.append(url.absoluteString) }
+            throw URLError(.notConnectedToInternet)
+        }
+
+        func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+            requested.withLock { $0.append(url.absoluteString) }
+            throw URLError(.notConnectedToInternet)
+        }
     }
 
     @Test("A saved screen keeps the styles of its stylesheet after the next start")

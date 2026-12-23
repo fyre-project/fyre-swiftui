@@ -81,7 +81,7 @@ struct DeviceNativeShowcaseTests {
         #expect(initialHeader.hasPrefix("text/swiftui+vml; target="))
 
         // Simulate a runtime update (dark mode + portrait + increased contrast + custom locale/tz).
-        var updated = controller.host.currentClientProfile
+        var updated = session.clientProfile
         updated.colorScheme = (updated.colorScheme == .dark) ? .light : .dark
         updated.orientation = (updated.orientation == .portrait) ? .landscape : .portrait
         updated.contrast = .increased
@@ -99,7 +99,7 @@ struct DeviceNativeShowcaseTests {
         #expect(refreshedSource.contains("contrast=increased"))
         #expect(refreshedSource.contains("locale=fr-FR"))
         #expect(refreshedSource.contains("tz=&quot;Europe/Paris&quot;"))
-        #expect(controller.host.currentClientProfile.acceptHeaderValue.contains(#"tz="Europe/Paris""#))
+        #expect(session.clientProfile.acceptHeaderValue.contains(#"tz="Europe/Paris""#))
         #expect(session.debugDiagnostics.isEmpty)
 
         await controller.shutdown()

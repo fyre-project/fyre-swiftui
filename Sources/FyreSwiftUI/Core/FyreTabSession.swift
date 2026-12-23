@@ -83,6 +83,10 @@ public final class FyreTabSession: Identifiable {
 
     public let id: FyreTabID
     public let engine: FyreEngine
+
+    /// What the window of this tab looks like. Media queries and the `Accept` header of requests come from it.
+    public private(set) var clientProfile: FyreClientProfile
+
     public let store: FyreNodeStore
     public let geometry: GeometrySnapshot
     public let navigation: NavigationCoordinator
@@ -277,6 +281,9 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var isLifecycleScreen: Bool = false
 
+    /// Which addresses an image can have. An offline, loading or error screen loads nothing from the network.
+    var imageContext: FyreNode.FyreURLContext { isLifecycleScreen ? .embeddedImage : .image }
+
     /// The tab that shows this offline, loading or error screen, if there is one yet.
     @ObservationIgnored
     private(set) weak var tabShowingScreen: FyreTabSession?
@@ -288,10 +295,12 @@ public final class FyreTabSession: Identifiable {
     public init(
         id: FyreTabID,
         engine: FyreEngine,
-        geometry: GeometrySnapshot = GeometrySnapshot()
+        geometry: GeometrySnapshot = GeometrySnapshot(),
+        clientProfile: FyreClientProfile? = nil
     ) {
         self.id = id
         self.engine = engine
+        self.clientProfile = clientProfile ?? engine.defaultClientProfile ?? .currentSystemDefault()
         self.hostRef = engine.host
         self.geometry = geometry
         self.store = FyreNodeStore(geometry: geometry)
@@ -577,7 +586,7 @@ public final class FyreTabSession: Identifiable {
             }
             processFontFaceDeclarations(from: commit)
 
-            for case .resetDocument(let document) in commit.ops {
+            for case .resetDocument(let document) in commit.ops where engine.isOwnSite(document.url.absoluteString) {
                 engine.lifecycleTemplates.keepTemplates(of: document)
             }
 
@@ -1093,7 +1102,7 @@ public final class FyreTabSession: Identifiable {
         let editRevision: UInt64
         if let node = store.node(for: nodeID) {
             if case .text = state {
-                node.textBeforeEdit = isFinal ? nil : node.textBeforeEdit ?? node.typedText
+                node.textHashBeforeEdit = isFinal ? nil : node.textHashBeforeEdit ?? node.typedText.hashValue
             }
             node.outboundEditRevision &+= 1
             if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
@@ -1109,10 +1118,10 @@ public final class FyreTabSession: Identifiable {
 
     /// Ends the edit of a text control, if the user has changed its text since the last end.
     func finishTextEdit(_ nodeID: FyreNodeID) {
-        guard let node = store.node(for: nodeID), let before = node.textBeforeEdit else { return }
-        node.textBeforeEdit = nil
+        guard let node = store.node(for: nodeID), let before = node.textHashBeforeEdit else { return }
+        node.textHashBeforeEdit = nil
         let text = node.typedText
-        if text != before {
+        if text.hashValue != before {
             editControl(nodeID, state: .text(value: text), isFinal: true)
         }
     }
@@ -1377,6 +1386,19 @@ public final class FyreTabSession: Identifiable {
         let tabID = id
         enqueueOutbound {
             await host.setVisibility(tabID: tabID, visible: visible)
+        }
+    }
+
+    /// Sets the ``clientProfile`` of this tab only.
+    ///
+    /// The ``FyreView`` of the tab replaces it when it appears, and whenever its window changes.
+    public func setClientProfile(_ profile: FyreClientProfile) {
+        guard !isInvalidated, clientProfile != profile else { return }
+        clientProfile = profile
+        let host = engine.host
+        let tabID = id
+        enqueueOutbound {
+            await host.setClientProfile(profile, tabID: tabID)
         }
     }
 
@@ -1665,7 +1687,7 @@ public final class FyreTabSession: Identifiable {
         let command = FyreScrollCommand(
             id: nextScrollCommandID,
             target: target,
-            animated: animated && !engine.currentClientProfile.reducedMotion
+            animated: animated && !clientProfile.reducedMotion
         )
         latestScrollCommand = command
         return command

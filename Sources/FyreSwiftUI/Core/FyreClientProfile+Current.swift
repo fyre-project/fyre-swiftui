@@ -125,7 +125,83 @@ extension FyreDisplayGamut {
         // Every Apple Watch that runs watchOS 11 shows P3.
         return .p3
         #else
-        return FyreClientProfile.frontTraits.displayGamut == .SRGB ? .srgb : .p3
+        return FyreDisplayGamut(FyreClientProfile.frontTraits)
         #endif
     }
+
+    #if !os(macOS) && !os(watchOS)
+    fileprivate init(_ traits: UITraitCollection) {
+        self = traits.displayGamut == .SRGB ? .srgb : .p3
+    }
+    #endif
 }
+
+#if os(macOS)
+/// An invisible view that says which colors its window can show. SwiftUI has no environment value for it.
+struct FyreDisplayGamutReader: NSViewRepresentable {
+    let onChange: @MainActor (FyreDisplayGamut) -> Void
+
+    final class ReaderView: NSView {
+        var onChange: (@MainActor (FyreDisplayGamut) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            report()
+        }
+
+        @objc func windowChangedScreen(_ notification: Notification) {
+            if notification.object as? NSWindow === window { report() }
+        }
+
+        private func report() {
+            guard let window else { return }
+            onChange?(window.canRepresent(.p3) ? .p3 : .srgb)
+        }
+    }
+
+    func makeNSView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.onChange = onChange
+        NotificationCenter.default.addObserver(
+            view,
+            selector: #selector(ReaderView.windowChangedScreen),
+            name: NSWindow.didChangeScreenNotification,
+            object: nil
+        )
+        return view
+    }
+
+    func updateNSView(_ view: ReaderView, context: Context) {}
+}
+#elseif !os(watchOS)
+/// An invisible view that says which colors its window can show. SwiftUI has no environment value for it.
+struct FyreDisplayGamutReader: UIViewRepresentable {
+    let onChange: @MainActor (FyreDisplayGamut) -> Void
+
+    final class ReaderView: UIView {
+        var onChange: (@MainActor (FyreDisplayGamut) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        func report() {
+            guard window != nil else { return }
+            onChange?(FyreDisplayGamut(traitCollection))
+        }
+    }
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.onChange = onChange
+        view.isUserInteractionEnabled = false
+        view.registerForTraitChanges([UITraitDisplayGamut.self]) { (view: ReaderView, _: UITraitCollection) in
+            view.report()
+        }
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) {}
+}
+#endif

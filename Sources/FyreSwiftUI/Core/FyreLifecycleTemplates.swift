@@ -180,34 +180,6 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
         return try FyreLifecycleTemplateSet(vml: vml, source: .bundled)
     }
 
-    /// The screens as they are kept in a file.
-    fileprivate var encoded: [String: Data] {
-        Dictionary(uniqueKeysWithValues: templates.values.map { template in
-            let saved = FyreDocument.LifecycleTemplate(
-                kind: template.kind,
-                presentation: template.presentation,
-                root: template.subtree
-            )
-            return (template.kind.rawValue, FyreWireCodec.encodeLifecycleTemplate(saved))
-        })
-    }
-
-    func merging(
-        _ incoming: FyreLifecycleTemplateSet,
-        sourceOverride: FyreLifecycleTemplateSource? = nil
-    ) -> FyreLifecycleTemplateSet {
-        guard !incoming.isEmpty else { return self }
-        var merged = templates
-        for (kind, template) in incoming.templates {
-            if let sourceOverride {
-                merged[kind] = template.withSource(sourceOverride)
-            } else {
-                merged[kind] = template
-            }
-        }
-        return FyreLifecycleTemplateSet(templates: merged)
-    }
-
     // MARK: - Helpers
 
     private static func parsePresentation(_ raw: String?) -> FyreLifecyclePresentation {
@@ -241,6 +213,8 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
 /// Manages VML §3.3 `<head>` lifecycle templates with a deterministic 4-tier cascade
 /// (live remote `<head>` -> disk-cached remote `<head>` -> bundled templates -> built-in fallback)
 /// and bounded, atomic, off-main-actor per-origin persistence.
+///
+/// A remote template counts for ``maxAge`` after its site has last sent it.
 @Observable
 @MainActor
 public final class FyreLifecycleTemplateStore {
@@ -253,57 +227,47 @@ public final class FyreLifecycleTemplateStore {
     /// Maximum number of per-origin cache files retained on disk.
     public nonisolated static let maxCachedOrigins: Int = 32
 
+    /// How long a template counts after its site has last sent it: 30 days. So one that somebody has smuggled into a
+    /// page does not stay.
+    public nonisolated static let maxAge: TimeInterval = 30 * 24 * 60 * 60
+
     private nonisolated static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
 
     private struct PersistedOriginTemplates: Codable, Sendable {
         let schemaVersion: Int
         let origin: String
-        let updatedAt: Date
+        /// When the site has last sent each of ``templates``.
+        let updatedAt: [String: Date]
         /// Each screen with its finished styles, as ``FyreWireCodec/encodeLifecycleTemplate(_:)`` writes it.
         let templates: [String: Data]
 
-        enum CodingKeys: String, CodingKey {
-            case schemaVersion
-            case origin
-            case updatedAt
-            case templates
-        }
-
-        init(
-            schemaVersion: Int = FyreLifecycleTemplateStore.cacheSchemaVersion,
-            origin: String,
-            updatedAt: Date = Date(),
-            templates: [String: Data]
-        ) {
-            self.schemaVersion = schemaVersion
+        init(_ sent: SentTemplates, origin: String) {
+            let sent = Dictionary(uniqueKeysWithValues: sent.map { ($0.key.rawValue, $0.value) })
+            self.schemaVersion = cacheSchemaVersion
             self.origin = origin
-            self.updatedAt = updatedAt
-            self.templates = templates
-        }
-
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self.schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
-            self.origin = try container.decode(String.self, forKey: .origin)
-            if let numericDate = try? container.decode(Double.self, forKey: .updatedAt) {
-                guard numericDate.isFinite else {
-                    throw DecodingError.dataCorruptedError(
-                        forKey: .updatedAt,
-                        in: container,
-                        debugDescription: "Non-finite updatedAt timestamp."
-                    )
-                }
-                self.updatedAt = Date(timeIntervalSinceReferenceDate: numericDate)
-            } else if let isoString = try? container.decode(String.self, forKey: .updatedAt),
-                      let parsed = ISO8601DateFormatter().date(from: isoString)
-            {
-                self.updatedAt = parsed
-            } else {
-                self.updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+            self.updatedAt = sent.mapValues(\.updatedAt)
+            self.templates = sent.mapValues {
+                FyreWireCodec.encodeLifecycleTemplate(.init(
+                    kind: $0.template.kind,
+                    presentation: $0.template.presentation,
+                    root: $0.template.subtree
+                ))
             }
-            self.templates = try container.decode([String: Data].self, forKey: .templates)
         }
     }
+
+    /// A template, and when its site has last sent it.
+    private struct SentTemplate: Sendable {
+        let template: FyreLifecycleTemplate
+        let updatedAt: Date
+
+        func counts(at now: Date) -> Bool {
+            // The clock can have been wrong, so a date in the future does not count forever either.
+            abs(now.timeIntervalSince(updatedAt)) < maxAge
+        }
+    }
+
+    private typealias SentTemplates = [FyreLifecycleTemplateKind: SentTemplate]
 
     /// Monotonically incremented whenever live, preloaded, bundled, or cleared template state changes.
     public private(set) var revision: UInt64 = 0
@@ -314,14 +278,22 @@ public final class FyreLifecycleTemplateStore {
     /// Directory holding per-origin SHA-256 JSON cache files, or `nil` for memory-only storage.
     public let cacheDirectory: URL?
 
+    /// The clock. Tests set it.
     @ObservationIgnored
-    private var liveByOrigin: [String: FyreLifecycleTemplateSet] = [:]
+    var now: () -> Date = { Date() }
+
+    /// The site of the first address that the app opens. Its templates are never pushed out by those of other sites.
+    @ObservationIgnored
+    var firstOrigin: String?
+
+    @ObservationIgnored
+    private var liveByOrigin: [String: SentTemplates] = [:]
 
     @ObservationIgnored
     private var liveOriginLRUOrder: [String] = []
 
     @ObservationIgnored
-    private var diskCachedByOrigin: [String: FyreLifecycleTemplateSet] = [:]
+    private var diskCachedByOrigin: [String: SentTemplates] = [:]
 
     @ObservationIgnored
     private var diskOriginLRUOrder: [String] = []
@@ -411,22 +383,25 @@ public final class FyreLifecycleTemplateStore {
         let normalizedOrigin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedOrigin.isEmpty else { return }
 
-        let existing = liveByOrigin[normalizedOrigin] ?? FyreLifecycleTemplateSet()
-        let merged = existing.merging(templates, sourceOverride: .liveRemoteHead)
-        let hadExisting = liveByOrigin[normalizedOrigin] != nil
-        liveByOrigin[normalizedOrigin] = merged
+        let now = now()
+        let incoming = templates.templates.mapValues {
+            SentTemplate(template: $0.withSource(.liveRemoteHead), updatedAt: now)
+        }
+        let existing = liveByOrigin[normalizedOrigin]?.filter { $0.value.counts(at: now) } ?? [:]
+        liveByOrigin[normalizedOrigin] = existing.merging(incoming) { _, new in new }
         touchLRU(&liveOriginLRUOrder, origin: normalizedOrigin) { evictedOrigin in
             liveByOrigin.removeValue(forKey: evictedOrigin)
         }
-        guard !hadExisting || merged != existing else {
-            return
+        if incoming.contains(where: { existing[$0.key]?.template != $0.value.template }) {
+            revision &+= 1
         }
-        revision &+= 1
 
         guard let cacheDirectory else { return }
-
+        let firstOrigin = firstOrigin
         enqueuePersistence {
-            Self.persistOriginTemplates(merged, origin: normalizedOrigin, in: cacheDirectory)
+            Self.persistOriginTemplates(
+                incoming, origin: normalizedOrigin, in: cacheDirectory, keeping: firstOrigin, now: now
+            )
         }
     }
 
@@ -469,11 +444,12 @@ public final class FyreLifecycleTemplateStore {
         if let rawOrigin = origin?.trimmingCharacters(in: .whitespacesAndNewlines),
            !rawOrigin.isEmpty
         {
-            if let live = liveByOrigin[rawOrigin]?[kind] {
-                return live
+            let now = now()
+            if let live = liveByOrigin[rawOrigin]?[kind], live.counts(at: now) {
+                return live.template
             }
-            if let cached = loadDiskCachedIfNeeded(forOrigin: rawOrigin)[kind] {
-                return cached
+            if let cached = loadDiskCachedIfNeeded(forOrigin: rawOrigin)[kind], cached.counts(at: now) {
+                return cached.template
             }
         }
 
@@ -521,17 +497,17 @@ public final class FyreLifecycleTemplateStore {
 
     // MARK: - Internal Disk Load & Serialized Off-Main-Actor Persistence
 
-    private func loadDiskCachedIfNeeded(forOrigin origin: String) -> FyreLifecycleTemplateSet {
+    private func loadDiskCachedIfNeeded(forOrigin origin: String) -> SentTemplates {
         if let cached = diskCachedByOrigin[origin] {
             return cached
         }
         if diskLoadedOrigins.contains(origin) || pendingClearAllCount > 0 {
-            return FyreLifecycleTemplateSet()
+            return [:]
         }
 
         diskLoadedOrigins.insert(origin)
         guard let cacheDirectory else {
-            return FyreLifecycleTemplateSet()
+            return [:]
         }
 
         let loaded = Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory)
@@ -554,9 +530,8 @@ public final class FyreLifecycleTemplateStore {
             order.remove(at: existingIdx)
         }
         order.append(origin)
-        while order.count > Self.maxCachedOrigins {
-            let evicted = order.removeFirst()
-            onEvict(evicted)
+        while order.count > Self.maxCachedOrigins, let index = order.firstIndex(where: { $0 != firstOrigin }) {
+            onEvict(order.remove(at: index))
         }
     }
 
@@ -587,12 +562,12 @@ public final class FyreLifecycleTemplateStore {
     private nonisolated static func readValidatedOriginTemplates(
         origin: String,
         in directory: URL
-    ) -> FyreLifecycleTemplateSet {
+    ) -> SentTemplates {
         let address = URL(string: origin)?.schemeAndHost ?? "<none>"
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else {
-            return FyreLifecycleTemplateSet()
+            return [:]
         }
 
         do {
@@ -601,13 +576,13 @@ public final class FyreLifecycleTemplateStore {
                 FyreLoggers.engine.warning(
                     "Ignoring non-regular lifecycle cache entry at \(fileURL.lastPathComponent, privacy: .public)"
                 )
-                return FyreLifecycleTemplateSet()
+                return [:]
             }
             if let fileSize = values.fileSize, fileSize > maxOriginCacheBytes {
                 FyreLoggers.engine.warning(
                     "Ignoring oversized lifecycle cache file (\(fileSize, privacy: .public) bytes > \(maxOriginCacheBytes, privacy: .public)) for origin \(address, privacy: .public)"
                 )
-                return FyreLifecycleTemplateSet()
+                return [:]
             }
 
             let data = try Data(contentsOf: fileURL)
@@ -615,7 +590,7 @@ public final class FyreLifecycleTemplateStore {
                 FyreLoggers.engine.warning(
                     "Ignoring oversized lifecycle cache payload (\(data.count, privacy: .public) bytes) for origin \(address, privacy: .public)"
                 )
-                return FyreLifecycleTemplateSet()
+                return [:]
             }
 
             let decoded = try JSONDecoder().decode(PersistedOriginTemplates.self, from: data)
@@ -623,39 +598,47 @@ public final class FyreLifecycleTemplateStore {
                 FyreLoggers.engine.warning(
                     "Ignoring lifecycle cache file with unsupported schemaVersion \(decoded.schemaVersion, privacy: .public) for origin \(address, privacy: .public)"
                 )
-                return FyreLifecycleTemplateSet()
+                return [:]
             }
             guard decoded.origin == origin else {
                 FyreLoggers.engine.warning(
                     "Ignoring lifecycle cache file with mismatched origin for \(address, privacy: .public)"
                 )
-                return FyreLifecycleTemplateSet()
+                return [:]
             }
 
-            var parsedTemplates: [FyreLifecycleTemplateKind: FyreLifecycleTemplate] = [:]
+            var parsedTemplates: SentTemplates = [:]
             for (kind, data) in decoded.templates {
-                guard let template = try? FyreWireCodec.decodeLifecycleTemplate(data), template.kind.rawValue == kind else {
+                guard let updatedAt = decoded.updatedAt[kind],
+                      let template = try? FyreWireCodec.decodeLifecycleTemplate(data),
+                      template.kind.rawValue == kind
+                else {
                     FyreLoggers.engine.warning(
                         "Ignoring corrupt cached lifecycle template '\(kind, privacy: .private)' for origin \(address, privacy: .public)"
                     )
                     continue
                 }
-                parsedTemplates[template.kind] = FyreLifecycleTemplate(template, source: .cachedRemoteHead)
+                parsedTemplates[template.kind] = SentTemplate(
+                    template: FyreLifecycleTemplate(template, source: .cachedRemoteHead),
+                    updatedAt: updatedAt
+                )
             }
 
-            return FyreLifecycleTemplateSet(templates: parsedTemplates)
+            return parsedTemplates
         } catch {
             FyreLoggers.engine.warning(
                 "Ignoring unreadable lifecycle cache file for origin \(address, privacy: .public): \(error.localizedDescription, privacy: .private)"
             )
-            return FyreLifecycleTemplateSet()
+            return [:]
         }
     }
 
     private nonisolated static func persistOriginTemplates(
-        _ incoming: FyreLifecycleTemplateSet,
+        _ incoming: SentTemplates,
         origin: String,
-        in directory: URL
+        in directory: URL,
+        keeping firstOrigin: String?,
+        now: Date
     ) {
         let address = URL(string: origin)?.schemeAndHost ?? "<none>"
         let fm = FileManager.default
@@ -671,13 +654,15 @@ public final class FyreLifecycleTemplateStore {
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
 
         // Preserve previously persisted kinds for this origin that were not overwritten by this page.
-        let merged = readValidatedOriginTemplates(origin: origin, in: directory).merging(incoming)
+        let merged = readValidatedOriginTemplates(origin: origin, in: directory)
+            .filter { $0.value.counts(at: now) }
+            .merging(incoming) { _, new in new }
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
 
         let encodedData = [merged, incoming].lazy
-            .compactMap { try? encoder.encode(PersistedOriginTemplates(origin: origin, templates: $0.encoded)) }
+            .compactMap { try? encoder.encode(PersistedOriginTemplates($0, origin: origin)) }
             .first { $0.count <= maxOriginCacheBytes }
         guard let encodedData else {
             FyreLoggers.engine.warning(
@@ -695,10 +680,10 @@ public final class FyreLifecycleTemplateStore {
             return
         }
 
-        pruneCacheDirectory(directory, keeping: fileURL)
+        pruneCacheDirectory(directory, keeping: [origin, firstOrigin].compactMap(\.self))
     }
 
-    private nonisolated static func pruneCacheDirectory(_ directory: URL, keeping keptFileURL: URL) {
+    private nonisolated static func pruneCacheDirectory(_ directory: URL, keeping keptOrigins: [String]) {
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(
             at: directory,
@@ -708,7 +693,7 @@ public final class FyreLifecycleTemplateStore {
             return
         }
 
-        let keptStandardized = keptFileURL.standardizedFileURL
+        let keptNames = keptOrigins.map { cacheFileURL(forOrigin: $0, in: directory).lastPathComponent }
         var cacheFiles: [(url: URL, modifiedAt: Date)] = []
         cacheFiles.reserveCapacity(entries.count)
 
@@ -721,8 +706,8 @@ public final class FyreLifecycleTemplateStore {
         guard cacheFiles.count > maxCachedOrigins else { return }
 
         cacheFiles.sort { lhs, rhs in
-            let lhsIsKept = lhs.url.standardizedFileURL == keptStandardized
-            let rhsIsKept = rhs.url.standardizedFileURL == keptStandardized
+            let lhsIsKept = keptNames.contains(lhs.url.lastPathComponent)
+            let rhsIsKept = keptNames.contains(rhs.url.lastPathComponent)
             if lhsIsKept != rhsIsKept {
                 return lhsIsKept
             }
