@@ -1324,6 +1324,10 @@ public final class ShowcaseController {
                 session: session
             )
 
+        // MARK: Screen 6 — Stacks, Grids & Adaptive
+        case "btn-layout-row":
+            await showLayoutRow("layout-row-40", tabID: tabID, session: session)
+
         // MARK: Screen 7 — Lists, Disclosures & Table
         case "btn-col-filter-all":
             await applyCollectionsFilter("all", tabID: tabID, session: session)
@@ -2035,6 +2039,11 @@ public final class ShowcaseController {
                 return
             }
             _ = await emitAndMeasureOps([op], tabID: tabID, session: session, signpostBenchmark: false)
+
+        case ("layout-rows", "change"):
+            let detail = try? JSONSerialization.jsonObject(with: Data((detailJSON ?? "").utf8)) as? [String: Any]
+            guard let row = detail?["value"] as? String else { return }
+            await showLayoutRow(row, tabID: tabID, session: session)
 
         case ("btn-system-rename", "rename"):
             await updateText(elementID: "buttons-system-status", text: "Rename", tabID: tabID, session: session)
@@ -2771,6 +2780,16 @@ public final class ShowcaseController {
             return
         }
         _ = await emitAndMeasureOps([op], tabID: tabID, session: session, signpostBenchmark: false)
+    }
+
+    /// Writes down which row is at the top of the layout page. The list scrolls there if it is not there yet.
+    private func showLayoutRow(_ row: String, tabID: FyreTabID, session: FyreTabSession) async {
+        let number = row.replacing("layout-row-", with: "")
+        let ops = [
+            attributeUpdateOp(elementID: "layout-rows", name: "row", value: row, tabID: tabID, session: session),
+            textUpdateOp(elementID: "layout-top-row", text: "Row \(number) is at the top", tabID: tabID, session: session),
+        ].compactMap(\.self)
+        _ = await emitAndMeasureOps(ops, tabID: tabID, session: session, signpostBenchmark: false)
     }
 
     private func allocateDialogID() -> UInt64 {
