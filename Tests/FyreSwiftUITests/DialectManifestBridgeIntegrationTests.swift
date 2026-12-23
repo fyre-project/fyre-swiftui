@@ -45,6 +45,7 @@ struct DialectManifestBridgeIntegrationTests {
         "inspector.isPresented": "inspector(isPresented: attr(on), content: :slot)",
         "keyframeAnimator.trigger": "keyframeAnimator(.jellyBounce, trigger: attr(number))",
         "navigationDestination.isPresented": "navigationDestination(isPresented: attr(on), destination: :slot)",
+        "navigationTitle.editing": "navigationTitle(editing: attr(text))",
         "onDrop.isTargeted": "onDrop(of: [.plainText], isTargeted: attr(on), perform: 'dropped')",
         "pageCommand.value": "pageCommand(value: attr(number), in: 0...9)",
         "phaseAnimator.trigger": "phaseAnimator(.float, trigger: attr(number))",
@@ -122,7 +123,7 @@ struct DialectManifestBridgeIntegrationTests {
             #expect(Set(arguments) == Set(listed), "\(file.lastPathComponent)")
             count += listed.isEmpty ? 0 : 1
         }
-        #expect(count >= 26)
+        #expect(count >= 27)
     }
 
     @Test("A modifier of the app can read an attribute by itself, too", arguments: [false, true])

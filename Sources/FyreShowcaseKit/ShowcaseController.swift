@@ -2027,6 +2027,15 @@ public final class ShowcaseController {
         session: FyreTabSession
     ) async {
         switch (elementID, name) {
+        case ("nav-detail-2", "change"):
+            let detail = try? JSONSerialization.jsonObject(with: Data((detailJSON ?? "").utf8)) as? [String: Any]
+            guard let title = detail?["value"] as? String, title != "Detail #1",
+                  let op = attributeUpdateOp(elementID: elementID, name: "title", value: title, tabID: tabID, session: session)
+            else {
+                return
+            }
+            _ = await emitAndMeasureOps([op], tabID: tabID, session: session, signpostBenchmark: false)
+
         case ("btn-system-rename", "rename"):
             await updateText(elementID: "buttons-system-status", text: "Rename", tabID: tabID, session: session)
         case ("btn-system-apple", "success"):

@@ -163,12 +163,13 @@ extension ShowcaseFixtures {
 
     public static let detail2VML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Detail #2">
-        <ScrollView style='navigationTitle("Detail #2")'>
+        <ScrollView id="nav-detail-2" title="Detail #2" style='navigationTitle(editing: attr(title)).toolbarTitleDisplayMode(.inline)'>
             <VStack spacing="20" style="padding(20).frame(maxWidth: 560).frame(maxWidth: .infinity)">
                 <VStack spacing="12" style="padding(24).frame(maxWidth: .infinity).background(.background, in: .rect(cornerRadius: 16, style: .continuous)).shadow(color: Color(white: 0, opacity: 0.08), radius: 14, x: 0, y: 4)">
                     <Image systemName="2.circle.fill" style="font(Font.system(size: 40)).foregroundStyle(.indigo)" />
                     <Text style="font(.title2).bold()">Detail Screen #2</Text>
                     <Text style="font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)">Route /detail/2 at stack depth 2. Pop one level with Back, or clear the entire stack using presentationHint: .popToRoot.</Text>
+                    <Text style="font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)">Tap the title to rename the page. It does not take the name "Detail #1", which is in use.</Text>
 
                     <HStack spacing="12" style="padding(.top, 8)">
                         <Button id="btn-nav-back" style="buttonStyle(.bordered).controlSize(.large)">
