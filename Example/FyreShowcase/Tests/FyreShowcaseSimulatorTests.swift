@@ -842,6 +842,35 @@ struct FyreShowcaseSimulatorTests {
         controller.engine.fontRegistry.clearDiskCache()
         await controller.shutdown()
     }
+
+    @Test("Two sites can load fonts with the same names, or with the one of a system font, and only get their own")
+    func fontsOfDifferentSites() async throws {
+        let registry = FyreFontRegistry()
+        /// How wide SwiftUI draws the letter A.
+        func width(of family: String, on page: URL?) -> Int? {
+            let name = registry.resolveCustomFont(family: family, on: page).coreTextName
+            return ImageRenderer(content: SwiftUI.Text("A").font(.custom(name, fixedSize: 20))).cgImage?.width
+        }
+        let systemWidth = width(of: "Georgia", on: nil)
+        let sites = [(URL(string: "https://app.example/"), 2000), (URL(string: "https://shop.example/"), 500)] as [(URL?, UInt16)]
+        for (page, width) in sites {
+            for name in ["Qeorgia", "Georgia"] {
+                let font = try await registry.registerFontFace(FyreFontFacePayload(
+                    tabID: 1,
+                    descriptor: FyreFontFaceDescriptor(family: "Brand \(name)"),
+                    data: BoxFont.file(named: name, width: width)
+                ), for: page)
+                #expect(font.postScriptNames == [name])
+            }
+        }
+        for name in ["Qeorgia", "Georgia"] {
+            for family in [name, "Brand \(name)"] {
+                #expect(sites.map { width(of: family, on: $0.0) } == [40, 10])
+            }
+        }
+        #expect(width(of: "Georgia", on: nil) == systemWidth)
+        #expect(registry.registeredFontCount == 4)
+    }
 }
 
 #if os(visionOS)

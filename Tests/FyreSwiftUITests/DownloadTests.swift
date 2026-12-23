@@ -603,28 +603,6 @@ struct FontsOfSitesTests {
     }
 }
 
-/// A font that only has the letter A, a box of any width.
-private enum BoxFont {
-    /// `name` has seven letters, like the one in the file. The width is in thousandths of the size.
-    static func file(named name: String = "Qeorgia", width: UInt16 = 2000) -> Data {
-        func bytes(_ numbers: some Sequence<UInt16>) -> [UInt8] { numbers.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] } }
-        return base
-            .replacing(bytes([2000]), with: bytes([width]))
-            .replacing(bytes("Qeorgia".utf16), with: bytes(name.utf16))
-    }
-
-    private static let base = Data(base64Encoded: """
-    AAEAAAAKAIAAAwAgT1MvMkUhSa0AAAEoAAAAYGNtYXAADACUAAABkAAAADRnbHlmTRZi8AAAAcwAAAAwaGVhZC9I1z4AAACsAAAANmhoZWEEsg1K
-    AAAA5AAAACRobXR4B9AAAAAAAYgAAAAGbG9jYQAYAAwAAAHEAAAABm1heHAABAAGAAABCAAAACBuYW1lAywTLwAAAfwAAABScG9zdAADAAAAAAJQ
-    AAAAIAABAAAAAQAAAuVSx18PPPUAAwPoAAAAAOdRSdEAAAAA51FJ0QAAAAABkAK8AAAAAwACAAAAAAAAAAEAAAMg/zgAAAfQAAAGQAGQAAEAAAAA
-    AAAAAAAAAAAAAAABAAEAAAACAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwfQAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-    AAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAAEEAQQMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAAH0AAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAU
-    AAQAIAAAAAQABAABAAAAQf//AAAAQf///8AAAQAAAAAAAAAMABgAAAABAAAAAAGQArwAAwAAMREhEQGQArz9RAABAAAAAAGQArwAAwAAMREhEQGQ
-    Arz9RAAAAAQANgADAAEECQABAA4AAAADAAEECQACAA4ADgADAAEECQAEAA4AAAADAAEECQAGAA4AAABRAGUAbwByAGcAaQBhAFIAZQBnAHUAbABh
-    AHIAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-    """, options: .ignoreUnknownCharacters)!
-}
-
 /// Answers every request with the same file, and remembers who has asked for what.
 private final class Fetcher: FyreImageResourceFetcher, FyreFontResourceFetcher {
     typealias Request = (url: URL, page: URL?)
