@@ -35,14 +35,15 @@ struct ReorderTests {
     #endif
 
     #if os(macOS)
-    @Test("People can drag the rows of a page as in SwiftUI")
-    func dragging() async throws {
+    /// The type of a row decides what a drag offers on macOS 27.0, and an id or a selection must not change that type.
+    @Test("People can drag the rows of a page as in SwiftUI", arguments: [
+        #"<Text id="a">A</Text><Text id="b">B</Text>"#, "<Text>A</Text><Text>B</Text>",
+    ], ["", #"selectionMode="single""#])
+    func dragging(rows: String, selection: String) async throws {
         guard #available(macOS 27, *) else { return }
         let host = LocalVMLMockHost()
         host.registerRoute("/page", vml: """
-        <List style="reorderable().reorderContainer(move: moved)">
-            <Text id="a">A</Text><Text id="b">B</Text>
-        </List>
+        <List \(selection) style="reorderable().reorderContainer(move: moved)">\(rows)</List>
         """)
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))

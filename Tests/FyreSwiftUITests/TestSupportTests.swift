@@ -91,6 +91,21 @@ struct TestSupportTests {
             #expect(try #require(window[kCGWindowLayer as String] as? Int32) < CGWindowLevelForKey(.desktopWindow))
         }
     }
+
+    @Test("A test that leaves a window open fails, and the window closes")
+    func windowIsLeftOpen() async throws {
+        let test = try #require(Test.current)
+        let trait: OneAtATimeTrait = .oneAtATime
+        try await withKnownIssue {
+            try await trait.provideScope(for: test, testCase: Test.Case.current) { @MainActor in
+                _ = HostedWindow(SwiftUI.Color.red, size: CGSize(width: 40, height: 50))
+            }
+        } matching: { issue in
+            issue.comments.contains { $0.rawValue.contains("InvisibleWindow (40 x ") }
+        }
+        let hasWindow = NSApplication.shared.windows.contains { $0.isVisible }
+        #expect(!hasWindow)
+    }
     #endif
 }
 

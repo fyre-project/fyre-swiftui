@@ -62,14 +62,14 @@ private struct FullScreenCoverModifierBody: View {
             switch modifier {
             case .isPresented(let isPresented, let coverContent):
                 let binding = isPresented.presentationBinding(node: activeNode, session: activeSession)
-                FyreStylePresentation(isPresented: binding) { binding in
+                FyreStylePresentation(isPresented: binding) { binding, state in
                     content.fullScreenCover(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
                         coverContent
                             .environment(activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
-                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
                     }
                 }
             }
