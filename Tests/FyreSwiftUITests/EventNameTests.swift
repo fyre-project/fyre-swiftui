@@ -156,8 +156,8 @@ struct EventNameTests {
         // These only ever send `change`, to say what the user did to a control.
         let fixedNames = [
             "AccessibilityDefaultFocusModifier", "AccessibilityFocusedModifier",
-            "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier", "SearchSelectionModifier",
-            "SearchableModifier", "TabViewCustomizationModifier"
+            "DefaultFocusModifier", "FocusedModifier", "ScrollPositionModifier", "SearchFocusedModifier",
+            "SearchSelectionModifier", "SearchableModifier", "TabViewCustomizationModifier"
         ]
         // `reorderable` only says what `reorderContainer` can move.
         let namelessNames = ["ReorderableModifier"]
