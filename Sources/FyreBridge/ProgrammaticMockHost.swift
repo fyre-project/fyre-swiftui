@@ -189,6 +189,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
             if let request = try? decoder.readMeasurementRequest() {
                 delegate.hostDidRequestMeasurement(tabID: request.tabID, mode: request.mode)
             }
+        case UInt32(CRANE_EVENT_REQUEST_CANCELLED.rawValue):
+            if let request = try? decoder.readCancelledRequest() {
+                delegate.hostDidCancelRequest(request)
+            }
         default:
             break
         }
@@ -818,6 +822,12 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         var encoder = CraneWireEncoder(capacity: 128)
         encoder.writeOpenURLRequest(request)
         withCraneBytes(encoder.bytes) { crane_mock_host_emit_open_url(handle, $0) }
+    }
+
+    /// Sends an event with these bytes, also if they are broken. `kind` is a `crane_mock_event_kind`, such as 1 for a
+    /// commit.
+    public func emitEvent(kind: UInt32, tabID: FyreTabID, payload: Data) {
+        withCraneBytes(payload) { crane_mock_host_emit_event(handle, kind, tabID, $0) }
     }
 
     /// Asks the client where the elements of `tabID` are.

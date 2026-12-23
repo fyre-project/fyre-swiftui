@@ -142,7 +142,8 @@ private struct NavigationPageView: View {
     }
 }
 
-/// The children of a `<NavigationStack>`, with its style if the stack around them belongs to another page.
+/// The children of a `<NavigationStack>`. If the stack around them belongs to another page, they have its style, and that
+/// of their `<body>`.
 private struct NavigationStackChildren: View {
     let node: FyreNode
     let isEnclosing: Bool
@@ -150,11 +151,19 @@ private struct NavigationStackChildren: View {
     @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
 
     var body: some View {
-        let modifiers = isEnclosing ? .empty : modifierParser?.parse(for: node).allAsViewModifiers ?? .empty
+        let pageBody = isEnclosing ? nil : node.pageBody
         node.childrenViews()
-            .modifier(modifiers.keeping(node.stateToKeep))
+            .modifier(modifiers(of: isEnclosing ? nil : node))
             .disabled(!isEnclosing && node.isDisabled)
             .environment(node)
+            .modifier(modifiers(of: pageBody))
+            .disabled(pageBody?.isDisabled == true)
+            .modifier(PageLanguage(node: pageBody))
+            .environment(node.pageBody)
+    }
+
+    private func modifiers(of element: FyreNode?) -> ModifierCollection {
+        (element.flatMap { modifierParser?.parse(for: $0).allAsViewModifiers } ?? .empty).keeping(node.stateToKeep)
     }
 }
 
@@ -433,6 +442,7 @@ struct FyreNavigationModalContentView: View {
                             )
                         }
                         .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
+                        .modifier(PageBodyModifier(node: stackNode.pageBody))
                     } else if let root = page.root {
                         NodeView(node: root).id(root.viewID)
                     } else {

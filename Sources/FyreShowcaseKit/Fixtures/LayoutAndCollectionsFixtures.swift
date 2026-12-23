@@ -239,9 +239,29 @@ extension ShowcaseFixtures {
             </LazyHStack>
           </ScrollView>
         </VStack>
+
+        <VStack alignment="leading" spacing="10" style="padding(14).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 16))">
+          <Label systemImage="arrow.up.and.down.text.horizontal" style="font(.headline).foregroundStyle(.mint)">
+            <Text>Scroll Position</Text>
+          </Label>
+          <HStack>
+            <Text id="layout-top-row" style="font(.subheadline).monospacedDigit()">Row 1 is at the top</Text>
+            <Spacer />
+            <Button id="btn-layout-row" style="buttonStyle(.bordered).controlSize(.small)">Go to Row 40</Button>
+          </HStack>
+          <ScrollView id="layout-rows" row="layout-row-1" style='scrollPosition(id: attr(row), anchor: .top).frame(height: 200).accessibilityIdentifier("layout-rows")'>
+            <LazyVStack alignment="leading" spacing="0" style="scrollTargetLayout()">
+              \(layoutRows)
+            </LazyVStack>
+          </ScrollView>
+        </VStack>
       </VStack>
     </ScrollView>
     """
+
+    private static let layoutRows = (1...100).map {
+        #"<Text id="layout-row-\#($0)" style="frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)">Row \#($0)</Text>"#
+    }.joined()
 
     // MARK: - Screen 7: Lists, Disclosures, GroupBox & Multi-Column Table
 

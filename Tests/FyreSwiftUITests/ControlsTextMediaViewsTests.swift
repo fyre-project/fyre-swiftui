@@ -298,28 +298,23 @@ struct ControlsTextMediaViewsTests {
 
     // MARK: - 7. Slider, Stepper, Toggle, DatePicker, MultiDatePicker, Picker, ShareLink, AsyncImage, ImageView
 
-    @Test("Slider and Stepper normalize ranges, validate step, emit FYRE-ATTR-001, and never freeze attribute bounds into controlState")
+    @Test("Slider and Stepper normalize ranges, validate step, emit FYRE-ATTR-001, and keep them in an edit")
     func sliderAndStepperEdgeCases() async {
         // Slider with only min="50" defaults upperBound to 51 (not flipping into 1...50).
         let minOnlySlider = FyreNode(
             id: 90_401,
             kind: .element,
             tagName: "Slider",
-            attributes: ["min": "50"]
+            controlState: .numeric(value: 0, min: 50, max: nil, step: nil)
         )
         #expect(Slider.resolveBounds(for: minOnlySlider, session: nil) == 50.0...51.0)
 
-        // Adversarial NaN + inverted bounds + oversized step emits FYRE-ATTR-001 and degrades safely.
+        // Inverted bounds + oversized step emits FYRE-ATTR-001 and degrades safely.
         let badSlider = FyreNode(
             id: 90_402,
             kind: .element,
             tagName: "Slider",
-            attributes: [
-                "value": "NaN",
-                "lowerBound": "100",
-                "upperBound": "0",
-                "step": "200",
-            ]
+            controlState: .numeric(value: 0, min: 100, max: 0, step: 200)
         )
         let sliderEvents = await captureDiagnostics {
             let bounds = Slider.resolveBounds(for: badSlider, session: nil)
@@ -327,19 +322,9 @@ struct ControlsTextMediaViewsTests {
             #expect(Slider.resolveStep(for: badSlider, in: bounds, session: nil) == nil)
             #expect(Slider.resolveCurrentValue(for: badSlider, in: bounds, session: nil) == 0.0)
         }
-        #expect(sliderEvents.filter { $0.code == "FYRE-ATTR-001" }.count >= 3)
+        #expect(sliderEvents.map(\.code) == ["FYRE-ATTR-001", "FYRE-ATTR-001"])
 
-        // Attribute-sourced min/max/step are NOT frozen into controlState on user edit.
-        let attrSlider = FyreNode(
-            id: 90_403,
-            kind: .element,
-            tagName: "Slider",
-            attributes: ["lowerBound": "0", "upperBound": "100", "step": "5"]
-        )
-        #expect(Slider.updatedControlState(for: attrSlider, value: 25) == .numeric(value: 25, min: nil, max: nil, step: nil))
-        #expect(Stepper.updatedControlState(for: attrSlider, value: 30) == .numeric(value: 30, min: nil, max: nil, step: nil))
-
-        // ControlState-sourced min/max/step ARE preserved when present.
+        // An edit keeps the range and the step.
         let stateSlider = FyreNode(
             id: 90_404,
             kind: .element,
@@ -348,25 +333,6 @@ struct ControlsTextMediaViewsTests {
         )
         #expect(Slider.updatedControlState(for: stateSlider, value: 12) == .numeric(value: 12, min: 0, max: 50, step: 2))
         #expect(Stepper.updatedControlState(for: stateSlider, value: 12) == .numeric(value: 12, min: 0, max: 50, step: 2))
-    }
-
-    @Test("Toggle respects explicit isOn=\"false\" over checked=\"true\"")
-    func toggleExplicitIsOnFalseTakesPrecedence() {
-        let node = FyreNode(
-            id: 90_501,
-            kind: .element,
-            tagName: "Toggle",
-            attributes: ["isOn": "false", "checked": "true"]
-        )
-        #expect(Toggle.resolveIsOn(for: node) == false)
-
-        let checkedOnly = FyreNode(
-            id: 90_502,
-            kind: .element,
-            tagName: "Toggle",
-            attributes: ["checked": "true"]
-        )
-        #expect(Toggle.resolveIsOn(for: checkedOnly) == true)
     }
 
     @Test("DatePicker clamping and MultiDatePicker equal start/end single-day range")

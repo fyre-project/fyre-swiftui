@@ -32,14 +32,7 @@ struct List: View {
         session ?? fyreContext.session
     }
 
-    private var usesSelection: Bool {
-        if case .selection = node.controlState {
-            return true
-        }
-        return node.attributes["selection"] != nil
-            || node.attributes["selectionMode"] != nil
-            || node.explicitBool(for: "allowsMultipleSelection") == true
-    }
+    private var usesSelection: Bool { Self.usesSelection(node) }
 
     private var allowsMultipleSelection: Bool {
         Self.resolvedAllowsMultipleSelection(for: node, latchedMultiSelect: latchedMultiSelect)
@@ -173,6 +166,20 @@ struct List: View {
 
     // MARK: - Selection & Tag Helpers (Shared with Table / Section / Group)
 
+    /// Whether the user can select rows. Every list has a state, so the page has to say it with an attribute.
+    @MainActor
+    static func usesSelection(_ node: FyreNode) -> Bool {
+        node.attributes["selection"] != nil
+            || node.attributes["selectionMode"] != nil
+            || node.explicitBool(for: "allowsMultipleSelection") == true
+    }
+
+    /// Whether the page writes the selection as a list, such as `["a", "b"]`. Then the user can select several rows.
+    @MainActor
+    private static func writesSelectionAsList(_ node: FyreNode) -> Bool {
+        node.attributeValue(for: "selection")?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("[") == true
+    }
+
     @MainActor
     static func rowTag(for child: FyreNode) -> String {
         if let styleTag = child.explicitStyleStringTag(), !styleTag.isEmpty {
@@ -210,11 +217,7 @@ struct List: View {
         if let explicit = explicitMultipleSelectionPreference(for: node) {
             return explicit
         }
-        if let raw = node.attributeValue(for: "selection")?.trimmingCharacters(in: .whitespacesAndNewlines),
-           raw.hasPrefix("[")
-        {
-            return true
-        }
+        if writesSelectionAsList(node) { return true }
         if case .selection(let values) = node.controlState, values.count > 1 {
             return true
         }
@@ -226,23 +229,15 @@ struct List: View {
         if let explicit = explicitMultipleSelectionPreference(for: node) {
             return explicit
         }
-        if let raw = node.attributeValue(for: "selection")?.trimmingCharacters(in: .whitespacesAndNewlines),
-           raw.hasPrefix("[")
-        {
-            return true
-        }
-        return latchedMultiSelect
+        return writesSelectionAsList(node) || latchedMultiSelect
     }
 
     @MainActor
     static func authoritativeValues(for node: FyreNode, session: FyreTabSession?) -> [String]? {
-        if case .selection(let values) = node.controlState {
-            return values
-        }
-        guard let raw = node.attributeValue(for: "selection") else {
-            return nil
-        }
-        return parseSelectionValues(raw, node: node, session: session)
+        guard case .selection(let values) = node.controlState else { return nil }
+        // The engine takes a list for a single value.
+        guard writesSelectionAsList(node), values.count == 1 else { return values }
+        return parseSelectionValues(values[0], node: node, session: session)
     }
 
     static func resolveSingleSelection(

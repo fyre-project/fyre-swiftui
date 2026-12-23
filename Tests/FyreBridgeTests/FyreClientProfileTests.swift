@@ -100,10 +100,10 @@ struct FyreClientProfileTests {
         )
 
         let tabID = try await host.createTab(initialURL: URL(string: "fyre://test/device"), geometry: GeometrySnapshot())
-        let root1 = try #require(host.currentRoot(for: tabID))
-        #expect(root1.attributes["target"] == "visionos")
-        #expect(root1.attributes["scheme"] == "dark")
-        #expect(root1.attributes["orient"] == "landscape")
+        let page1 = try #require(host.currentRoot(for: tabID)?.children.first)
+        #expect(page1.attributes["target"] == "visionos")
+        #expect(page1.attributes["scheme"] == "dark")
+        #expect(page1.attributes["orient"] == "landscape")
         #expect(host.lastRequestAcceptHeader(for: tabID)?.contains("spatial=immersive") == true)
 
         // Runtime profile update (e.g. rotating device & switching light mode) takes effect on next request.
@@ -118,10 +118,10 @@ struct FyreClientProfileTests {
         )
         await host.reload(tabID: tabID)
 
-        let root2 = try #require(host.currentRoot(for: tabID))
-        #expect(root2.attributes["target"] == "ios")
-        #expect(root2.attributes["scheme"] == "light")
-        #expect(root2.attributes["orient"] == "portrait")
+        let page2 = try #require(host.currentRoot(for: tabID)?.children.first)
+        #expect(page2.attributes["target"] == "ios")
+        #expect(page2.attributes["scheme"] == "light")
+        #expect(page2.attributes["orient"] == "portrait")
 
         await host.shutdown()
     }

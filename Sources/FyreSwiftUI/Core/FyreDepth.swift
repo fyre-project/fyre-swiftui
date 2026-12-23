@@ -22,7 +22,7 @@ struct FyreDepth: Equatable {
 
     /// The root of the page.
     private(set) var page: FyreNodeID
-    /// `<vml>`, `<body>` and texts do not count.
+    /// `<vml>`, `<body>` and texts do not count. A `<body>` still takes its part of the stack.
     private(set) var levels = 0
     /// In halves of a button, such as buttons and pickers.
     private(set) var controls = 0
@@ -38,8 +38,8 @@ struct FyreDepth: Equatable {
     @MainActor
     init(of node: FyreNode) {
         self = node.parent?.depth ?? FyreDepth(page: node.id)
-        guard node.kind == .element, node.tagName != "vml", node.tagName != "body" else { return }
-        levels += 1
+        guard node.kind == .element, node.tagName != "vml" else { return }
+        if node.tagName != "body" { levels += 1 }
         let cost = Cost(of: node.tagName)
         controls += cost.controls
         panes += cost.panes
@@ -82,7 +82,7 @@ struct FyreDepth: Equatable {
                 keptState = 3_000
             case "ProgressView":
                 view = 20_000
-            case "Group", "Section", "NamespaceContext":
+            case "Group", "Section", "NamespaceContext", "body":
                 keptState = 26_000
                 modifier = 1_800
             case "TextField", "SecureField":

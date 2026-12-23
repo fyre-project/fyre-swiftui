@@ -28,7 +28,7 @@ struct VMLViewAndEnvironmentTests {
 
     private func parseSingleRootElement(_ vml: String) throws -> FyreNode {
         var nextID: FyreNodeID = 1
-        let subtree = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        let subtree = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
         let document = FyreNode(subtree: subtree)
         return try #require(document.children.first { $0.kind == .element })
     }
@@ -150,7 +150,8 @@ struct VMLViewAndEnvironmentTests {
             id: 95_200,
             kind: .element,
             tagName: "Slider",
-            attributes: ["in": "0..<10", "step": "1"]
+            attributes: ["in": "0..<10"],
+            controlState: .numeric(value: 0, min: nil, max: nil, step: 1)
         )
         #expect(Slider.resolveBounds(for: directHalfOpenSlider, session: nil) == halfOpenBounds)
 
@@ -178,7 +179,8 @@ struct VMLViewAndEnvironmentTests {
             id: 95_201,
             kind: .element,
             tagName: "Slider",
-            attributes: ["in": "0...100", "lowerBound": "15", "upperBound": "85"]
+            attributes: ["in": "0...100"],
+            controlState: .numeric(value: 0, min: 15, max: 85, step: nil)
         )
         #expect(Slider.resolveBounds(for: fullOverrideDirect, session: nil) == 15.0...85.0)
 

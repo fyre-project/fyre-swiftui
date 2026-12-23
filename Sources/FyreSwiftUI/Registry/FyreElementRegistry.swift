@@ -10,6 +10,17 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     public let observedAttributes: [String]
     public let formAssociated: Bool
     public let controlStateSchema: FyreControlStateSchema
+    /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
+    /// below.
+    public let valueAttributes: [String]
+    /// Whether the value is a password. No style, log or saved file sees it then.
+    public let valueIsSecret: Bool
+    /// The attributes that hold the lowest value of a number, such as `min`.
+    public let minAttributes: [String]
+    /// The attributes that hold the highest value of a number, such as `max`.
+    public let maxAttributes: [String]
+    /// The attributes that hold the distance between two values of a number, such as `step`.
+    public let stepAttributes: [String]
     public let defaultAriaRole: String
     public let templateSlots: [String]
     public let jsProperties: [String]
@@ -20,6 +31,11 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         observedAttributes: [String] = [],
         formAssociated: Bool = false,
         controlStateSchema: FyreControlStateSchema = .none,
+        valueAttributes: [String] = [],
+        valueIsSecret: Bool = false,
+        minAttributes: [String] = [],
+        maxAttributes: [String] = [],
+        stepAttributes: [String] = [],
         defaultAriaRole: String = "",
         templateSlots: [String] = [],
         jsProperties: [String] = [],
@@ -29,6 +45,11 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         self.observedAttributes = observedAttributes
         self.formAssociated = formAssociated
         self.controlStateSchema = controlStateSchema
+        self.valueAttributes = valueAttributes
+        self.valueIsSecret = valueIsSecret
+        self.minAttributes = minAttributes
+        self.maxAttributes = maxAttributes
+        self.stepAttributes = stepAttributes
         self.defaultAriaRole = defaultAriaRole
         self.templateSlots = templateSlots
         self.jsProperties = jsProperties
@@ -84,7 +105,10 @@ public final class FyreElementRegistry {
     private var oneViewTags: Set<String> = []
     /// Those of them that can have a style for the list around them.
     private var rowStyleTags: Set<String> = []
-    private var elementDescriptors: [String: FyreElementDescriptor] = [:]
+    private var elementDescriptors: [String: FyreElementDescriptor] = [:] {
+        didSet { knownSecrets = nil }
+    }
+    private var knownSecrets: FyreSecrets?
     private var viewModifiers: [String: [RegisteredFactory<ViewModifierFactory>]] = [:]
     private var textModifiers: [String: [RegisteredFactory<TextModifierFactory>]] = [:]
     private var imageModifiers: [String: [RegisteredFactory<ImageModifierFactory>]] = [:]
@@ -213,6 +237,24 @@ public final class FyreElementRegistry {
     }
 
     /// Registers a typed SwiftUI view factory for an exact case-sensitive tag name.
+    ///
+    /// If people can change a value in the element, `descriptor` has to say what kind of value it is, and which attributes
+    /// hold it. The engine then reads these attributes, and the view gets the value from ``FyreNode/controlState``:
+    ///
+    /// ```swift
+    /// registry.registerView(
+    ///     "StarRating",
+    ///     descriptor: FyreElementDescriptor(
+    ///         controlStateSchema: .numeric,
+    ///         valueAttributes: ["stars", "value"], // The first one that the element has counts.
+    ///         maxAttributes: ["max"]
+    ///     )
+    /// ) { node in StarRating(node: node) }
+    /// ```
+    ///
+    /// The page writes `<StarRating stars="4" max="5"/>`, and the view reads `.numeric(value: 4, max: 5)`. It reports a
+    /// change with ``FyreTabSession/editControl(_:state:isFinal:)``. A field for a password also needs
+    /// `valueIsSecret: true`, so that no style, log or saved file sees what is typed there.
     public func registerView<V: View>(
         _ tagName: String,
         contextSpecificModifiers: Bool = false,
@@ -251,6 +293,26 @@ public final class FyreElementRegistry {
         elementDescriptors[tagName]
     }
 
+    /// Reports a value of a control that is no number, or neither true nor false. The engine reads the value, but says
+    /// nothing about a wrong one.
+    func reportWrongValue(of node: FyreNode, session: FyreTabSession?) {
+        guard let control = elementDescriptors[node.tagName], !control.valueAttributes.isEmpty else { return }
+        func check(_ attributes: [String], _ read: (String) -> Void) {
+            if let name = attributes.first(where: { node.attributeValue(for: $0) != nil }) { read(name) }
+        }
+        switch control.controlStateSchema {
+        case .checked:
+            // `checked` only has to be there, but `isOn` has to say it (VML 3.4).
+            check(control.valueAttributes) { _ = node.bool(for: $0, isPresence: !$0.hasPrefix("is"), session: session) }
+        case .numeric:
+            for attributes in [control.valueAttributes, control.minAttributes, control.maxAttributes, control.stepAttributes] {
+                check(attributes) { _ = node.finiteDouble(for: $0, session: session) }
+            }
+        case .none, .text, .selection, .date, .multiDate, .color:
+            break
+        }
+    }
+
     /// Renders a registered view for `node` using exact case-sensitive tag lookup
     /// inside a central error boundary, distinguishing successful renders from
     /// thrown-builder fallbacks and unregistered tags.
@@ -258,6 +320,7 @@ public final class FyreElementRegistry {
         for node: FyreNode,
         onError: (@MainActor (any Error) -> Void)? = nil
     ) -> ViewRenderResult {
+        if node.tagName == "body" { return .rendered(AnyView(PageBody(node: node))) }
         guard let builder = viewBuilders[node.tagName] else {
             return .unknown
         }
@@ -725,37 +788,47 @@ public final class FyreElementRegistry {
         let resolvedContentType = contentType ?? "text/\(dialect)+vml"
         let resolvedVSSMediaType = vssMediaType ?? "text/\(dialect)+vss"
 
-        let sortedTags = viewBuilders.keys.sorted()
-        var elements: [FyreElementDefinitionSpec] = []
-        elements.reserveCapacity(sortedTags.count)
-        for tagName in sortedTags {
-            let descriptor = elementDescriptors[tagName]
-            elements.append(
-                FyreElementDefinitionSpec(
-                    tagName: tagName,
-                    observedAttributes: descriptor?.observedAttributes ?? [],
-                    formAssociated: descriptor?.formAssociated ?? false,
-                    controlStateSchema: descriptor?.controlStateSchema ?? .none,
-                    defaultAriaRole: descriptor?.defaultAriaRole ?? "",
-                    templateSlots: descriptor?.templateSlots ?? [],
-                    contextSpecificModifiers: contextSpecificModifierTags.contains(tagName),
-                    jsProperties: descriptor?.jsProperties ?? [],
-                    jsMethods: descriptor?.jsMethods ?? [],
-                    dispatchedEvents: descriptor?.dispatchedEvents ?? []
-                )
-            )
-        }
-
         return FyreDialectManifest(
             dialect: dialect,
             contentType: resolvedContentType,
             vssMediaType: resolvedVSSMediaType,
-            elements: elements,
+            elements: elementDefinitions,
             modifiers: registeredModifierNames.sorted(),
             attributeReferences: attributeReferences.sorted(),
             nativeFunctions: nativeFunctions.keys.sorted(),
             capabilityIDs: capabilities.keys.sorted()
         )
+    }
+
+    private var elementDefinitions: [FyreElementDefinitionSpec] {
+        viewBuilders.keys.sorted().map { tagName in
+            let descriptor = elementDescriptors[tagName]
+            return FyreElementDefinitionSpec(
+                tagName: tagName,
+                observedAttributes: descriptor?.observedAttributes ?? [],
+                formAssociated: descriptor?.formAssociated ?? false,
+                controlStateSchema: descriptor?.controlStateSchema ?? .none,
+                valueAttributes: descriptor?.valueAttributes ?? [],
+                valueIsSecret: descriptor?.valueIsSecret ?? false,
+                minAttributes: descriptor?.minAttributes ?? [],
+                maxAttributes: descriptor?.maxAttributes ?? [],
+                stepAttributes: descriptor?.stepAttributes ?? [],
+                defaultAriaRole: descriptor?.defaultAriaRole ?? "",
+                templateSlots: descriptor?.templateSlots ?? [],
+                contextSpecificModifiers: contextSpecificModifierTags.contains(tagName),
+                jsProperties: descriptor?.jsProperties ?? [],
+                jsMethods: descriptor?.jsMethods ?? [],
+                dispatchedEvents: descriptor?.dispatchedEvents ?? []
+            )
+        }
+    }
+
+    /// Which attributes of the registered elements hold a password.
+    var secrets: FyreSecrets {
+        if let knownSecrets { return knownSecrets }
+        let secrets = FyreSecrets(elements: elementDefinitions)
+        knownSecrets = secrets
+        return secrets
     }
 
     /// Whether native SwiftUI Liquid Glass (`glassEffect`, `glassEffectID`, `glassEffectUnion`,

@@ -145,7 +145,7 @@ struct UserActionTests {
 
     @Test("A slider ends its edit when the thumb is let go")
     func movesSlider() async throws {
-        let page = try await Page(element("Slider", attributes: ["in": "0...100", "value": "0"], style: "frame(width: 200)"))
+        let page = try await Page(slider(at: 0))
         try await page.drag(from: 0.02, to: [0.5, 1])
         let messages = await page.messages { $0.contains { $0.hasSuffix("final") } }
             .filter { !$0.hasPrefix("editingChanged") }
@@ -157,7 +157,7 @@ struct UserActionTests {
 
     @Test("A slider that is let go where it was ends no edit")
     func holdsSlider() async throws {
-        let page = try await Page(element("Slider", attributes: ["in": "0...100", "value": "50"], style: "frame(width: 200)"))
+        let page = try await Page(slider(at: 50))
         try await page.drag(from: 0.5, to: [0.5])
         let messages = await page.messages { $0.contains("editingChanged 10 user") }
         #expect(!messages.contains { $0.hasSuffix("final") }, "\(messages)")
@@ -175,7 +175,7 @@ struct UserActionTests {
 
     @Test("A stepper ends its edit at once")
     func stepsStepper() async throws {
-        let page = try await Page(element("Stepper", attributes: ["value": "1"], text: "Count"))
+        let page = try await Page(element("Stepper", state: number(1), text: "Count"))
         let stepper = try #require(page.view(NSStepper.self))
         stepper.doubleValue += stepper.increment
         stepper.sendAction(stepper.action, to: stepper.target)
@@ -186,7 +186,7 @@ struct UserActionTests {
 
     @Test("Two quick steps of a stepper are two steps")
     func stepsTwice() async throws {
-        let page = try await Page(element("Stepper", attributes: ["value": "1"], text: "Count"))
+        let page = try await Page(element("Stepper", state: number(1), text: "Count"))
         let stepper = try #require(page.view(NSStepper.self))
         for _ in 1...2 {
             stepper.doubleValue += stepper.increment
@@ -209,9 +209,9 @@ struct UserActionTests {
 
     @Test("Picking a date ends the edit")
     func picksDate() async throws {
-        let page = try await Page(element("DatePicker", attributes: [
-            "selection": "2026-01-02T12:00:00Z", "displayedComponents": "date"
-        ]))
+        let page = try await Page(element(
+            "DatePicker", attributes: ["displayedComponents": "date"], state: .date(iso8601: "2026-01-02T12:00:00Z")
+        ))
         let picker = try #require(page.view(NSDatePicker.self))
         picker.dateValue += 86_400
         picker.sendAction(picker.action, to: picker.target)
@@ -222,7 +222,7 @@ struct UserActionTests {
 
     @Test("Picking a color ends the edit")
     func picksColor() async throws {
-        let page = try await Page(element("ColorPicker", attributes: ["selection": "#000000"], text: "Color"))
+        let page = try await Page(element("ColorPicker", state: .color(cssValue: "#000000"), text: "Color"))
         let well = try #require(page.view(NSColorWell.self))
         well.color = .red
         well.sendAction(well.action, to: well.target)
@@ -423,6 +423,7 @@ struct UserActionTests {
         _ tag: String,
         id: FyreNodeID = Page.controlID,
         attributes: [String: String] = [:],
+        state: FyreControlState = .none,
         style: String = "",
         text: String? = nil,
         children: [FyreSubtreeNode] = []
@@ -430,18 +431,28 @@ struct UserActionTests {
         var attributes = attributes
         if !style.isEmpty { attributes["style"] = style }
         let content = text.map { [FyreSubtreeNode(id: id + 1, kind: .text, textValue: $0)] } ?? children
-        return FyreSubtreeNode(id: id, kind: .element, tagName: tag, attributes: attributes, children: content)
+        return FyreSubtreeNode(
+            id: id, kind: .element, tagName: tag, attributes: attributes, controlState: state, children: content
+        )
+    }
+
+    private func number(_ value: Double) -> FyreControlState {
+        .numeric(value: value, min: nil, max: nil, step: nil)
+    }
+
+    private func slider(at value: Double) -> FyreSubtreeNode {
+        element("Slider", attributes: ["in": "0...100"], state: number(value), style: "frame(width: 200)")
     }
 
     private func picker() -> FyreSubtreeNode {
-        element("Picker", attributes: ["selection": "one"], style: "pickerStyle(.segmented)", children: [
+        element("Picker", state: .selection(values: ["one"]), style: "pickerStyle(.segmented)", children: [
             element("Text", id: 20, attributes: ["tag": "one"], text: "One"),
             element("Text", id: 22, attributes: ["tag": "two"], text: "Two"),
         ])
     }
 
     private func tabs() -> FyreSubtreeNode {
-        element("TabView", attributes: ["selection": "one"], children: ["one", "two"].enumerated().map { index, tag in
+        element("TabView", state: .selection(values: ["one"]), children: ["one", "two"].enumerated().map { index, tag in
             element("Tab", id: FyreNodeID(20 + 2 * index), attributes: ["value": tag, "title": tag], text: tag)
         })
     }

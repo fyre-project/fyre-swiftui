@@ -1041,7 +1041,7 @@ struct CoreAndBridgeTests {
             id: 2,
             kind: .element,
             tagName: "TabView",
-            attributes: ["selection": "first"],
+            controlState: .selection(values: ["first"]),
             children: [
                 FyreSubtreeNode(
                     id: 3,
@@ -1067,7 +1067,7 @@ struct CoreAndBridgeTests {
         defer { window.close() }
         #expect(await waitUntil { session.geometry.isRendered(10) })
 
-        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: 2, name: "selection", value: "second")])
+        host.emitOps(tabID: session.id, ops: [.setControlState(nodeID: 2, state: .selection(values: ["second"]))])
         #expect(await waitUntil { session.geometry.isRendered(20) && !session.geometry.isRendered(10) })
 
         let widthBefore = measuredWidth

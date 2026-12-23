@@ -128,6 +128,7 @@ struct LifecycleTemplatesTests {
     </vml>
     """
 
+    @MainActor
     private static func makeBundledTemplateSet() throws -> FyreLifecycleTemplateSet {
         try FyreLifecycleTemplateSet(vml: bundledLifecycleVML, source: .bundled)
     }
@@ -137,7 +138,7 @@ struct LifecycleTemplatesTests {
         let root = FyreSubtreeNode(id: 1, kind: .element, tagName: "Text", children: [
             FyreSubtreeNode(id: 2, kind: .text, textValue: text),
         ])
-        return FyreWireCodec.encodeLifecycleTemplate(.init(kind: kind, root: root)).base64EncodedString()
+        return FyreWireCodec.encodeLifecycleTemplate(.init(kind: kind, root: root), hiding: FyreSecrets()).base64EncodedString()
     }
 
     private static func makeIsolatedTempDirectory(label: String = "lifecycle") throws -> URL {
@@ -475,7 +476,7 @@ struct LifecycleTemplatesTests {
         #expect(session.activeOrigin == origin)
 
         var rawNextID: FyreNodeID = 1
-        let rawDocument = try LocalVMLParser.parse(remoteDocumentVML, startingNodeID: &rawNextID)
+        let rawDocument = try LocalVMLParser.parse(remoteDocumentVML, manifest: .standard, startingNodeID: &rawNextID)
         let rawStore = FyreNodeStore()
         #expect(rawStore.apply(RenderCommit(tabID: session.id, sequence: 1, ops: [.resetDocument(root: rawDocument)])) == .applied)
         let rawRoot = try #require(rawStore.root)

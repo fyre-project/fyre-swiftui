@@ -189,6 +189,8 @@ struct ProgrammaticMockHostTests {
             .init(tabID: tabID, event: input3),
         ])
 
+        host.emitDialog(FyreDialogRequest(id: 9, tabID: tabID, kind: .prompt(message: "Name", defaultText: "")))
+        host.emitDialog(FyreDialogRequest(id: 10, tabID: tabID, kind: .confirm(message: "Delete item?")))
         await host.respondToDialog(requestID: 9, response: .accepted(text: "Confirmed"))
         await host.respondToDialog(requestID: 10, response: .dismissed)
         #expect(host.recordedDialogResponses == [
