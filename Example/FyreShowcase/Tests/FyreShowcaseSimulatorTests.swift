@@ -329,14 +329,12 @@ struct FyreShowcaseSimulatorTests {
         geom.updateNode(2, frame: FyreRect(x: 0, y: 0, width: 100, height: 100), isRendered: true, zOrder: 5)
         #expect(geom.hitTest(x: 50, y: 50) == 2)
 
-        // Deep 1,500-level FyreNode + FyreNodeSnapshot iterative teardown without stack overflow
+        // A page of 1,500 levels is copied and goes away without a stack overflow
         var leaf = FyreNode(id: 1, kind: .text, textValue: "deep")
         for i in 2...1_500 {
             leaf = FyreNode(id: FyreNodeID(i), kind: .element, tagName: "VStack", children: [leaf])
         }
-        let snapshot = leaf.frozenSnapshot()
-        #expect(snapshot.id == 1_500)
-        _ = snapshot.toFyreNode()
+        #expect(leaf.copy().id == 1_500)
     }
 
     // MARK: 4. Live ShowcaseRootView Mounting, Geometry & Route Navigation

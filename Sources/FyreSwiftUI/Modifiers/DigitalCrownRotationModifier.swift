@@ -51,10 +51,10 @@ private struct DigitalCrownRotationModifierBody: View {
     private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
 
     var body: some View {
-        if !effectiveFrozen, let activeNode, let activeSession {
+        if let activeNode, let activeSession {
             switch modifier {
             case .attributeReference(let attrRef):
-                content.digitalCrownRotation(attrRef.changeBinding(node: activeNode, session: activeSession))
+                content.digitalCrownRotation(attrRef.changeBinding(node: activeNode, session: activeSession).readOnly(effectiveFrozen))
             }
         } else {
             content

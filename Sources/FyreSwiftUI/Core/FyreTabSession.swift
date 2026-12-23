@@ -285,8 +285,15 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var lastHoverStateByNode: [FyreNodeID: Bool] = [:]
 
+    /// Whether a new page has come, and its navigation event is still missing. Until then, the page before stays on the
+    /// screen: only the event says whether it stays below the new one, or whether the user comes back to it.
     @ObservationIgnored
-    private var pendingOutgoingSnapshot: (key: String, snapshot: FyreNodeSnapshot)?
+    private var isNewPageWaiting = false
+
+    /// Ends the wait for the engine after a second. It is there as long as a covered page stays on the screen because of
+    /// that wait.
+    @ObservationIgnored
+    private var endOfWait: Task<Void, Never>?
 
     /// Asks for a full copy of the page again. It is there as long as the tab waits for that copy.
     @ObservationIgnored
@@ -429,7 +436,8 @@ public final class FyreTabSession: Identifiable {
         for call in lifecycleLock.withLock({ $0.calls.values }) { call.cancel() }
         dialogPromotionTask?.cancel()
         dialogPromotionTask = nil
-        pendingOutgoingSnapshot = nil
+        endOfWait?.cancel()
+        endOfWait = nil
         stopWaitingForCopy()
         layoutUpdatePending = false
         geometryFlushPending = false
@@ -448,6 +456,7 @@ public final class FyreTabSession: Identifiable {
         lastSentCSSEnv = nil
         lastHoverStateByNode.removeAll(keepingCapacity: false)
         pageFiles = FyrePageFiles()
+        navigation.dropFiles()
         if pendingFocusNodeID != nil {
             pendingFocusNodeID = nil
         }
@@ -499,8 +508,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     func handleMemoryPressure() {
-        pendingOutgoingSnapshot = nil
-        navigation.evictAllSnapshots()
+        navigation.dropCoveredPages()
         store.shrinkIfNeeded()
     }
 
@@ -553,21 +561,19 @@ public final class FyreTabSession: Identifiable {
         // A copy of the same page has the same root, whether the tab has asked for it or not.
         let isNewPage = isNewCopy && commit.rootID != store.root?.id
 
-        var candidateOutgoing: (key: String, snapshot: FyreNodeSnapshot)?
-        if isNewPage,
-           navigation.maxSnapshots > 0,
-           navigation.rootEntry != nil,
-           let previousRoot = store.root,
-           let outgoingKey = navigation.activeCommittedEntryKey ?? navigation.activeEntryKey
-        {
-            candidateOutgoing = (key: outgoingKey, snapshot: previousRoot.frozenSnapshot())
-        }
+        if isNewPage, !isNewPageWaiting { returnToPage() }
+        let previousRoot = store.root
 
         let shrunkElements: [FyreNode] = commit.ops.compactMap { op in
             guard case let .removeNode(nodeID) = op else { return nil }
             return store.node(for: nodeID)?.enclosingElementWithoutView
         }
-        let result = applyAnimated(commit)
+        let result = animated(as: commit) {
+            let result = store.apply(commit)
+            // The page that the user has come back to shows what has changed in the same animation.
+            if result == .applied, !isNewPage, !isNewPageWaiting { returnToPage() }
+            return result
+        }
         switch result {
         case .applied:
             for node in shrunkElements where store.node(for: node.id) === node {
@@ -591,11 +597,14 @@ public final class FyreTabSession: Identifiable {
                 #endif
             }
             if isNewPage {
+                let previousFiles = pageFiles
                 pageFiles = FyrePageFiles()
-                pendingOutgoingSnapshot = candidateOutgoing
+                if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
+                    navigation.cover(previousRoot, files: previousFiles)
+                    isNewPageWaiting = true
+                    waitForEngine { $0.showNewPage() }
+                }
             }
-            // Note: do NOT clear `pendingOutgoingSnapshot` on intervening incremental commits
-            // arriving before the matching navigation event.
 
             // Keep `pendingFocusNodeID` synced when server updates focus, or removes the node
             // that had pending focus.
@@ -674,7 +683,6 @@ public final class FyreTabSession: Identifiable {
 
     /// Reports that a commit is missing or cannot be applied, and asks for a full copy of the page.
     private func repairLostCommit(_ message: String, hint: String) {
-        pendingOutgoingSnapshot = nil
         FyreDiagnostics.emit(
             code: .bridge001,
             message: message,
@@ -764,19 +772,52 @@ public final class FyreTabSession: Identifiable {
             connectionState = .connected
         }
 
+        // A script that hears of the way back often changes the address first, and the page later.
+        if !isNewPageWaiting, event.kind != .sameDocumentReplace { returnToPage() }
         let previousPathEntries = navigation.path
-        if let pending = pendingOutgoingSnapshot {
-            pendingOutgoingSnapshot = nil
-            navigation.handleNavigationEvent(
-                event,
-                outgoingSnapshot: pending.snapshot,
-                outgoingEntryKey: pending.key
-            )
-        } else {
-            navigation.handleNavigationEvent(event, currentRoot: store.root)
+        navigation.handleNavigationEvent(event) {
+            // It is still the same document, so both pages have the same files.
+            isNewPageWaiting ? nil : store.leaveNodes().map { ($0, pageFiles) }
+        }
+        if isNewPageWaiting {
+            isNewPageWaiting = false
+            returnToPage()
+        } else if navigation.activeCommittedEntryKey.flatMap(navigation.coveredPage) != nil {
+            waitForEngine { $0.returnToPage() }
         }
         pageURL = event.url
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
+    }
+
+    // MARK: - Going Back to a Page
+
+    /// Lets the page that the user has come back to show what the engine has now. It keeps its views.
+    private func returnToPage() {
+        endOfWait?.cancel()
+        endOfWait = nil
+        guard let page = navigation.uncover() else { return }
+        store.root?.takeViews(from: page.root)
+        keepOpenedViews(of: page.root)
+        pageFiles = page.files
+    }
+
+    /// Shows a new page without its navigation event.
+    private func showNewPage() {
+        endOfWait?.cancel()
+        endOfWait = nil
+        guard isNewPageWaiting else { return }
+        isNewPageWaiting = false
+        _ = navigation.uncover()
+    }
+
+    /// Runs `action` if the engine sends nothing for a second that ends the wait earlier.
+    private func waitForEngine(_ action: @escaping @MainActor (FyreTabSession) -> Void) {
+        endOfWait?.cancel()
+        endOfWait = Task { [weak self, sleep] in
+            await sleep(.seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            action(self)
+        }
     }
 
     func receiveDialog(_ request: FyreDialogRequest) {
@@ -901,8 +942,8 @@ public final class FyreTabSession: Identifiable {
     func receiveNavigationFailure(_ failure: FyreNavigationFailure) {
         guard !isInvalidated else { return }
 
-        pendingOutgoingSnapshot = nil
-        navigation.cancelPendingUserPop()
+        showNewPage()
+        navigation.undoUserPop()
 
         lastNavigationFailure = failure
         lastFailedNavigationURL = failure.url

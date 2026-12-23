@@ -131,36 +131,33 @@ private struct AccessibilityQuickActionModifierBody: View {
     }
 
     var body: some View {
-        if effectiveFrozen {
-            content
-        } else {
-            switch modifier {
-            case .styleContent(let style, let contentView):
+        switch modifier {
+        case .styleContent(let style, let contentView):
+            switch style {
+            case .outline:
+                content.accessibilityQuickAction(style: .outline) {
+                    propagated(contentView)
+                }
+            case .prompt:
+                content.accessibilityQuickAction(style: .prompt) {
+                    propagated(contentView)
+                }
+            }
+        case .styleIsActiveContent(let style, let isActive, let contentView):
+            if let activeNode, let activeSession {
+                let isActive = effectiveFrozen ? .constant(false) : isActive.changeBinding(node: activeNode, session: activeSession)
                 switch style {
                 case .outline:
-                    content.accessibilityQuickAction(style: .outline) {
+                    content.accessibilityQuickAction(style: .outline, isActive: isActive) {
                         propagated(contentView)
                     }
                 case .prompt:
-                    content.accessibilityQuickAction(style: .prompt) {
+                    content.accessibilityQuickAction(style: .prompt, isActive: isActive) {
                         propagated(contentView)
                     }
                 }
-            case .styleIsActiveContent(let style, let isActive, let contentView):
-                if let activeNode, let activeSession {
-                    switch style {
-                    case .outline:
-                        content.accessibilityQuickAction(style: .outline, isActive: isActive.changeBinding(node: activeNode, session: activeSession)) {
-                            propagated(contentView)
-                        }
-                    case .prompt:
-                        content.accessibilityQuickAction(style: .prompt, isActive: isActive.changeBinding(node: activeNode, session: activeSession)) {
-                            propagated(contentView)
-                        }
-                    }
-                } else {
-                    content
-                }
+            } else {
+                content
             }
         }
     }

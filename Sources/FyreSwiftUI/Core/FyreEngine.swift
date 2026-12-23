@@ -652,7 +652,7 @@ public final class FyreEngine {
     }
 
     /// Responds to system memory pressure by clearing modifier and image caches, evicting
-    /// all frozen navigation snapshots, shrinking node stores, and notifying the host in strict order.
+    /// all covered pages, shrinking node stores, and notifying the host in strict order.
     public func handleMemoryPressure(_ level: FyreMemoryPressureLevel) {
         modifierParser.clearCache()
         imageLoader.clearCache()

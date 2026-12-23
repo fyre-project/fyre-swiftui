@@ -5,7 +5,7 @@ import FyreBridge
 
 /// Synchronizes SwiftUI navigation state (`NavigationStack`, sheets, and
 /// full-screen covers) with engine-driven ``FyreNavigationEvent`` transitions
-/// and caches bounded LRU ``FyreNodeSnapshot``s for smooth swipe-back animations.
+/// and keeps the pages that the user can come back to.
 @Observable
 @MainActor
 public final class NavigationCoordinator {
@@ -49,66 +49,41 @@ public final class NavigationCoordinator {
     /// Entries pushed onto `NavigationStack` after ``rootEntry``.
     public var path: [StackEntry] = [] {
         didSet {
-            guard !isApplyingEngineNavigation, !isHandlingUserNavigation else { return }
-            let popCount = oldValue.count - path.count
-            guard popCount > 0 else { return }
-            let poppedFromIndex = oldValue.last?.entryIndex ?? currentEntryIndex
-            lastUserPoppedEntryKey = oldValue.last?.id
-            if let newTop = path.last {
-                currentEntryIndex = newTop.entryIndex
-            } else if let root = rootEntry {
-                currentEntryIndex = root.entryIndex
-            } else {
-                currentEntryIndex = max(0, currentEntryIndex - popCount)
-            }
-            let historySteps = max(popCount, poppedFromIndex - currentEntryIndex)
-            pendingUserPopTargetIndex = currentEntryIndex
-            pendingUserPopFromIndex = poppedFromIndex
-            onUserPop?(historySteps)
+            guard !isApplyingEngineNavigation, !isHandlingUserNavigation, path.count < oldValue.count else { return }
+            onUserPop?(userWentBack(from: Stack(path: oldValue, sheet: activeSheet, cover: activeFullScreenCover)))
         }
     }
 
     /// The root entry of the current navigation stack, if loaded.
     public private(set) var rootEntry: StackEntry?
 
-    /// The address of the page on top. The addresses in it are relative to this one.
-    var activeURL: URL? {
-        activeFullScreenCover?.url ?? activeSheet?.url ?? path.last?.url ?? rootEntry?.url
+    /// What the user sees in front of everything else.
+    var topEntry: StackEntry? { activeFullScreenCover ?? activeSheet ?? path.last ?? rootEntry }
+
+    /// What the user sees if there is no sheet or cover.
+    var topPageEntry: StackEntry? { path.last ?? rootEntry }
+
+    /// The address of the page on top.
+    var activeURL: URL? { topEntry?.url }
+
+    /// The address of the page that the engine shows. After the user has gone back, the engine needs a moment to follow.
+    private var enginePageURL: URL? { stackBeforePop?.top?.url ?? activeURL }
+
+    /// The address of the page with `node`.
+    func pageURL(of node: FyreNode) -> URL? {
+        coveredPage(with: node)?.url ?? enginePageURL
     }
 
     /// Currently presented modal sheet entry, if any.
     public var activeSheet: StackEntry? {
         didSet {
             guard !isApplyingEngineNavigation, !isHandlingUserNavigation else { return }
-            guard let dismissed = oldValue, activeSheet == nil else { return }
-            var poppedFromIndex = dismissed.entryIndex
-            // When dismissing a sheet that owns a nested full-screen cover, dismiss the
-            // nested cover as well so it is not left dangling or re-presented on root.
-            if let nestedCover = activeFullScreenCover, nestedCover.entryIndex >= dismissed.entryIndex {
-                poppedFromIndex = max(poppedFromIndex, nestedCover.entryIndex)
-                lastUserPoppedEntryKey = nestedCover.id
-                isHandlingUserNavigation = true
-                activeFullScreenCover = nil
-                isHandlingUserNavigation = false
-            } else {
-                lastUserPoppedEntryKey = dismissed.id
-            }
-
-            if let cover = activeFullScreenCover {
-                currentEntryIndex = cover.entryIndex
-            } else if let top = path.last {
-                currentEntryIndex = top.entryIndex
-            } else if let root = rootEntry {
-                currentEntryIndex = root.entryIndex
-            } else {
-                currentEntryIndex = max(0, poppedFromIndex - 1)
-            }
-
-            let historySteps = max(1, poppedFromIndex - currentEntryIndex)
-            pendingUserPopTargetIndex = currentEntryIndex
-            pendingUserPopFromIndex = poppedFromIndex
-            if historySteps > 1, let onUserPop {
-                onUserPop(historySteps)
+            guard oldValue != nil, activeSheet == nil else { return }
+            let stack = Stack(path: path, sheet: oldValue, cover: activeFullScreenCover)
+            closeCoverOnSheet()
+            let steps = userWentBack(from: stack)
+            if steps > 1, let onUserPop {
+                onUserPop(steps)
             } else {
                 onUserDismissSheet?()
             }
@@ -119,22 +94,10 @@ public final class NavigationCoordinator {
     public var activeFullScreenCover: StackEntry? {
         didSet {
             guard !isApplyingEngineNavigation, !isHandlingUserNavigation else { return }
-            guard let dismissed = oldValue, activeFullScreenCover == nil else { return }
-            lastUserPoppedEntryKey = dismissed.id
-            if let sheet = activeSheet {
-                currentEntryIndex = sheet.entryIndex
-            } else if let top = path.last {
-                currentEntryIndex = top.entryIndex
-            } else if let root = rootEntry {
-                currentEntryIndex = root.entryIndex
-            } else {
-                currentEntryIndex = max(0, dismissed.entryIndex - 1)
-            }
-            let historySteps = max(1, dismissed.entryIndex - currentEntryIndex)
-            pendingUserPopTargetIndex = currentEntryIndex
-            pendingUserPopFromIndex = dismissed.entryIndex
-            if historySteps > 1, let onUserPop {
-                onUserPop(historySteps)
+            guard oldValue != nil, activeFullScreenCover == nil else { return }
+            let steps = userWentBack(from: Stack(path: path, sheet: activeSheet, cover: oldValue))
+            if steps > 1, let onUserPop {
+                onUserPop(steps)
             } else {
                 onUserDismissFullScreenCover?()
             }
@@ -147,15 +110,21 @@ public final class NavigationCoordinator {
     /// The entry key of the most recently committed engine document.
     public private(set) var activeCommittedEntryKey: String?
 
-    /// Observable count of frozen snapshots currently retained in the LRU cache.
-    public private(set) var snapshotCount: Int = 0
+    /// The pages that the user can come back to. The one that was covered last is at the end.
+    private var coveredPages: [FyreCoveredPage] = []
 
-    /// Maximum number of frozen ``FyreNodeSnapshot``s retained in the LRU cache.
+    /// The views that pages have opened in front of themselves, in the order in which that happened.
+    var openedViews: [FyreOpenedView] = []
+
+    var coveredRoots: [FyreNode] { coveredPages.map(\.root) }
+
+    /// How many covered pages the client keeps.
+    public var coveredPageCount: Int { coveredPages.count }
+
+    /// How many covered pages the client keeps at most. An older one is empty until the engine has sent it again.
     @ObservationIgnored
-    public var maxSnapshots: Int = 16 {
-        didSet {
-            trimSnapshotsToLimit()
-        }
+    public var maxCoveredPages: Int = 16 {
+        didSet { dropOldestPages() }
     }
 
     /// Callback invoked when an external URL should be opened outside the engine.
@@ -179,59 +148,50 @@ public final class NavigationCoordinator {
     public var onUserDismissFullScreenCover: (@MainActor () -> Void)?
 
     @ObservationIgnored
-    private var snapshotsByKey: [String: FyreNodeSnapshot] = [:]
-
-    @ObservationIgnored
-    private var snapshotOrder: [String] = []
-
-    @ObservationIgnored
     private var isApplyingEngineNavigation: Bool = false
 
     @ObservationIgnored
     private var isHandlingUserNavigation: Bool = false
 
-    @ObservationIgnored
-    private var pendingUserPopTargetIndex: Int?
+    /// What is above the root page.
+    private struct Stack {
+        var path: [StackEntry]
+        var sheet: StackEntry?
+        var cover: StackEntry?
 
-    @ObservationIgnored
-    private var pendingUserPopFromIndex: Int?
+        var top: StackEntry? { cover ?? sheet ?? path.last }
+    }
 
+    /// What the user saw before going back, until the engine has followed.
     @ObservationIgnored
-    private var lastUserPoppedEntryKey: String?
+    private var stackBeforePop: Stack?
+
+    /// The place of the ``activeCommittedEntryKey`` in the history.
+    @ObservationIgnored
+    private var committedEntryIndex: Int = 0
 
     @ObservationIgnored
     private var syntheticKeyCounter: UInt64 = 0
 
-    public init(maxSnapshots: Int = 16) {
-        self.maxSnapshots = maxSnapshots
+    public init(maxCoveredPages: Int = 16) {
+        self.maxCoveredPages = maxCoveredPages
     }
 
     /// The entry key currently active at the top of the visual hierarchy.
-    public var activeEntryKey: String? {
-        activeFullScreenCover?.id ?? activeSheet?.id ?? path.last?.id ?? rootEntry?.id
-    }
+    public var activeEntryKey: String? { topEntry?.id }
 
     // MARK: - Engine-Driven Navigation
 
-    /// Processes a navigation event emitted by the engine, capturing a frozen
-    /// snapshot of the outgoing document tree before updating the stack.
+    /// Processes a navigation event of the engine, and keeps the page with `currentRoot`, which the user leaves.
     public func handleNavigationEvent(_ event: FyreNavigationEvent, currentRoot: FyreNode?) {
-        let shouldCapture = maxSnapshots > 0
-            && event.kind != .sameDocumentReplace
-            && event.presentationHint != .replace
-            && event.presentationHint != .popToRoot
-        let snapshot = shouldCapture ? currentRoot?.frozenSnapshot() : nil
-        handleNavigationEvent(event, outgoingSnapshot: snapshot, outgoingEntryKey: nil)
+        handleNavigationEvent(event) { currentRoot.map { ($0, FyrePageFiles()) } }
     }
 
-    /// Processes a navigation event emitted by the engine using a pre-captured
-    /// outgoing ``FyreNodeSnapshot`` (useful when `.resetDocument` commits arrive
-    /// immediately before the corresponding navigation event).
-    public func handleNavigationEvent(
-        _ event: FyreNavigationEvent,
-        outgoingSnapshot: FyreNodeSnapshot?,
-        outgoingEntryKey: String? = nil
-    ) {
+    /// Processes a navigation event of the engine.
+    ///
+    /// `leavePage` returns the page that the user leaves, if that has not been ``cover(_:)``ed yet. Nothing calls it if
+    /// the user stays on the page, or cannot come back to it.
+    func handleNavigationEvent(_ event: FyreNavigationEvent, leavePage: () -> (root: FyreNode, files: FyrePageFiles)?) {
         isApplyingEngineNavigation = true
         defer { isApplyingEngineNavigation = false }
 
@@ -255,28 +215,18 @@ public final class NavigationCoordinator {
             resolvedEntryKey = event.entryKey
         }
 
-        let resolvedOutgoingKey = outgoingEntryKey
-            ?? lastUserPoppedEntryKey
-            ?? activeCommittedEntryKey
-            ?? activeEntryKey
-        lastUserPoppedEntryKey = nil
-
-        let shouldStoreOutgoingSnapshot =
-            event.kind != .sameDocumentReplace
-            && event.presentationHint != .replace
-            && event.presentationHint != .popToRoot
-
-        if shouldStoreOutgoingSnapshot,
-           let outgoingSnapshot,
-           let outgoingKey = resolvedOutgoingKey,
-           outgoingKey != resolvedEntryKey
+        let isReplacement = event.kind == .sameDocumentReplace
+            || event.presentationHint == .replace || event.presentationHint == .popToRoot
+        if !isReplacement, maxCoveredPages > 0, let key = activeCommittedEntryKey ?? activeEntryKey,
+           key != resolvedEntryKey, let page = leavePage()
         {
-            storeSnapshot(outgoingSnapshot, forKey: outgoingKey)
-        } else if event.kind == .sameDocumentReplace || event.presentationHint == .replace,
-                  let outgoingKey = resolvedOutgoingKey,
-                  outgoingKey != resolvedEntryKey
-        {
-            evictSnapshot(forKey: outgoingKey)
+            cover(page.root, files: page.files)
+        }
+        let isKnown = coveredPages.contains { $0.entryKey == resolvedEntryKey }
+            || ([rootEntry, activeSheet, activeFullScreenCover] + path).contains { $0?.id == resolvedEntryKey }
+        if !isKnown {
+            // What came after this place in the history is gone.
+            coveredPages.removeAll { $0.entryIndex >= event.entryIndex }
         }
 
         let entry = StackEntry(
@@ -287,39 +237,19 @@ public final class NavigationCoordinator {
             presentationHint: event.presentationHint
         )
 
-        // Suppress intermediate step bounce-backs during a multi-step interactive user pop
-        // (e.g. popping 3 levels fires 3 sequential `goBack()` calls whose intermediate
-        // responses arrive with `targetIndex < entryIndex < poppedFromIndex`).
-        if let targetIndex = pendingUserPopTargetIndex {
-            let isIntermediatePopStep: Bool
-            if (event.kind == .sameDocumentTraverse || event.kind == .committed),
-               entry.presentationHint == nil,
-               entry.entryIndex > targetIndex,
-               let fromIndex = pendingUserPopFromIndex,
-               entry.entryIndex < fromIndex
-            {
-                isIntermediatePopStep = true
-            } else {
-                isIntermediatePopStep = false
-            }
-
-            if isIntermediatePopStep {
+        if let stackBeforePop {
+            // An engine that goes back step by step reports pages that the user has already left.
+            let isOnTheWay = (event.kind == .sameDocumentTraverse || event.kind == .committed)
+                && event.presentationHint == nil
+                && event.entryIndex > currentEntryIndex
+                && event.entryIndex < stackBeforePop.top?.entryIndex ?? 0
+            if isOnTheWay {
                 activeCommittedEntryKey = resolvedEntryKey
-                Self.logger.debug(
-                    "Suppressed intermediate user-pop step index \(event.entryIndex) while targeting \(targetIndex)"
-                )
+                committedEntryIndex = event.entryIndex
+                Self.logger.debug("Passed index \(event.entryIndex) on the way back to \(self.currentEntryIndex)")
                 return
             }
-
-            if entry.entryIndex <= targetIndex
-                || event.kind == .sameDocumentPush
-                || event.kind == .sameDocumentReplace
-                || entry.presentationHint != nil
-                || (pendingUserPopFromIndex.map { entry.entryIndex >= $0 } ?? false)
-            {
-                pendingUserPopTargetIndex = nil
-                pendingUserPopFromIndex = nil
-            }
+            self.stackBeforePop = nil
         }
 
         switch event.kind {
@@ -337,11 +267,12 @@ public final class NavigationCoordinator {
         }
 
         if entry.presentationHint == .popToRoot {
-            evictUnreachableSnapshots(keeping: [rootEntry?.id].compactMap { $0 })
+            coveredPages.removeAll { $0.entryKey != rootEntry?.id }
         }
 
         currentEntryIndex = event.entryIndex
         activeCommittedEntryKey = resolvedEntryKey
+        committedEntryIndex = event.entryIndex
         Self.logger.debug(
             "Navigation \(event.kind.rawValue, privacy: .public) -> index \(event.entryIndex) (\(event.url.schemeAndHost, privacy: .public))"
         )
@@ -354,114 +285,112 @@ public final class NavigationCoordinator {
     /// Ignored while an engine-driven navigation event is being applied so we
     /// never issue duplicate `goBack()` commands to the engine.
     public func handleUserPop(newPathCount: Int, goBackHandler: (Int) -> Void) {
-        guard !isApplyingEngineNavigation else { return }
-
-        let clampedCount = max(0, newPathCount)
-        let popCount = path.count - clampedCount
-        guard popCount > 0 else { return }
-
-        let poppedFromIndex = path.last?.entryIndex ?? currentEntryIndex
-        lastUserPoppedEntryKey = path.last?.id
-
+        guard !isApplyingEngineNavigation, newPathCount < path.count else { return }
+        let stack = Stack(path: path, sheet: activeSheet, cover: activeFullScreenCover)
         isHandlingUserNavigation = true
-        path.removeLast(popCount)
+        path.removeLast(path.count - max(0, newPathCount))
         isHandlingUserNavigation = false
-        if let newTop = path.last {
-            currentEntryIndex = newTop.entryIndex
-        } else if let root = rootEntry {
-            currentEntryIndex = root.entryIndex
-        } else {
-            currentEntryIndex = max(0, currentEntryIndex - popCount)
-        }
-        let historySteps = max(popCount, poppedFromIndex - currentEntryIndex)
-        pendingUserPopTargetIndex = currentEntryIndex
-        pendingUserPopFromIndex = poppedFromIndex
-
-        goBackHandler(historySteps)
+        goBackHandler(userWentBack(from: stack))
     }
 
     /// Handles user dismissal of the currently presented sheet.
     ///
     /// When the sheet owns a nested full-screen cover, dismisses the nested cover as well.
     public func handleSheetDismissed(goBackHandler: () -> Void) {
-        guard !isApplyingEngineNavigation else { return }
-        guard let dismissed = activeSheet else { return }
-
-        var poppedFromIndex = dismissed.entryIndex
-
+        guard !isApplyingEngineNavigation, activeSheet != nil else { return }
+        let stack = Stack(path: path, sheet: activeSheet, cover: activeFullScreenCover)
         isHandlingUserNavigation = true
         activeSheet = nil
-        if let nestedCover = activeFullScreenCover, nestedCover.entryIndex >= dismissed.entryIndex {
-            poppedFromIndex = max(poppedFromIndex, nestedCover.entryIndex)
-            lastUserPoppedEntryKey = nestedCover.id
-            activeFullScreenCover = nil
-        } else {
-            lastUserPoppedEntryKey = dismissed.id
-        }
         isHandlingUserNavigation = false
-
-        if let cover = activeFullScreenCover {
-            currentEntryIndex = cover.entryIndex
-        } else if let top = path.last {
-            currentEntryIndex = top.entryIndex
-        } else if let root = rootEntry {
-            currentEntryIndex = root.entryIndex
-        } else {
-            currentEntryIndex = max(0, poppedFromIndex - 1)
-        }
-        pendingUserPopTargetIndex = currentEntryIndex
-        pendingUserPopFromIndex = poppedFromIndex
-
+        closeCoverOnSheet()
+        _ = userWentBack(from: stack)
         goBackHandler()
-    }
-
-    /// Cancels any pending interactive user-pop suppression state (for example,
-    /// when a navigation request triggered by a user pop fails).
-    public func cancelPendingUserPop() {
-        pendingUserPopTargetIndex = nil
-        pendingUserPopFromIndex = nil
-        lastUserPoppedEntryKey = nil
     }
 
     /// Handles user dismissal of the currently presented full-screen cover.
     public func handleFullScreenCoverDismissed(goBackHandler: () -> Void) {
-        guard !isApplyingEngineNavigation else { return }
-        guard let dismissed = activeFullScreenCover else { return }
-
-        lastUserPoppedEntryKey = dismissed.id
-
+        guard !isApplyingEngineNavigation, activeFullScreenCover != nil else { return }
+        let stack = Stack(path: path, sheet: activeSheet, cover: activeFullScreenCover)
         isHandlingUserNavigation = true
         activeFullScreenCover = nil
         isHandlingUserNavigation = false
-        if let sheet = activeSheet {
-            currentEntryIndex = sheet.entryIndex
-        } else if let top = path.last {
-            currentEntryIndex = top.entryIndex
-        } else if let root = rootEntry {
-            currentEntryIndex = root.entryIndex
-        }
-        pendingUserPopTargetIndex = currentEntryIndex
-        pendingUserPopFromIndex = dismissed.entryIndex
-
+        _ = userWentBack(from: stack)
         goBackHandler()
     }
 
-    // MARK: - Snapshot Cache
-
-    /// Retrieves a cached frozen snapshot for `entryKey` without mutating cache order
-    /// (strictly read-only and safe to call from SwiftUI `View.body`).
-    public func snapshot(for entryKey: String) -> FyreNodeSnapshot? {
-        snapshotsByKey[entryKey]
+    /// Notes that the user has left the pages in `stack` that are no longer there, and returns how many steps back that
+    /// is in the history.
+    private func userWentBack(from stack: Stack) -> Int {
+        let previousIndex = stack.top?.entryIndex ?? currentEntryIndex
+        currentEntryIndex = topEntry?.entryIndex ?? max(0, previousIndex - 1)
+        // The user can go back once more before the engine has followed.
+        stackBeforePop = stackBeforePop ?? stack
+        return max(1, previousIndex - currentEntryIndex)
     }
 
-    /// Evicts all retained snapshots (for example, in response to memory pressure).
-    public func evictAllSnapshots() {
-        snapshotsByKey.removeAll()
-        snapshotOrder.removeAll()
-        syncSnapshotCount()
+    /// Without this, a cover on a sheet would open again on the page when the sheet closes.
+    private func closeCoverOnSheet() {
+        isHandlingUserNavigation = true
+        activeFullScreenCover = nil
+        isHandlingUserNavigation = false
     }
 
-    /// Resets all navigation stack state, active modals, and cached snapshots.
+    /// Opens the pages, the sheet and the cover again that the user has left, because the engine could not go back.
+    func undoUserPop() {
+        guard let stack = stackBeforePop else { return }
+        stackBeforePop = nil
+        isApplyingEngineNavigation = true
+        defer { isApplyingEngineNavigation = false }
+        // The engine can have gone a part of the way.
+        func isLeft(_ entry: StackEntry) -> Bool { entry.entryIndex <= committedEntryIndex }
+        path = stack.path.filter(isLeft)
+        activeSheet = stack.sheet.flatMap { isLeft($0) ? $0 : nil }
+        activeFullScreenCover = stack.cover.flatMap { isLeft($0) ? $0 : nil }
+        currentEntryIndex = committedEntryIndex
+    }
+
+    // MARK: - Covered Pages
+
+    func coveredPage(for entryKey: String) -> FyreCoveredPage? {
+        coveredPages.first { $0.entryKey == entryKey }
+    }
+
+    /// The covered page with `node`.
+    func coveredPage(with node: FyreNode) -> FyreCoveredPage? {
+        let root = node.root
+        return coveredPages.first { $0.root === root }
+    }
+
+    /// Keeps the page that the engine has shown so far, because another one covers it.
+    func cover(_ root: FyreNode, files: FyrePageFiles) {
+        guard maxCoveredPages > 0, let key = activeCommittedEntryKey ?? activeEntryKey else { return }
+        coveredPages.removeAll { $0.entryKey == key }
+        coveredPages.append(
+            FyreCoveredPage(
+                entryKey: key, entryIndex: committedEntryIndex, url: enginePageURL, files: files, root: root
+            )
+        )
+        dropOldestPages()
+    }
+
+    /// Takes the page away that the engine shows again.
+    func uncover() -> FyreCoveredPage? {
+        guard let index = coveredPages.firstIndex(where: { $0.entryKey == activeCommittedEntryKey }) else { return nil }
+        return coveredPages.remove(at: index)
+    }
+
+    /// Forgets all covered pages, for example when memory is short. One that is still on the screen stays.
+    public func dropCoveredPages() {
+        let shown = [topPageEntry, activeSheet, activeFullScreenCover].compactMap { $0?.id }
+        coveredPages.removeAll { !shown.contains($0.entryKey) }
+    }
+
+    /// Lets go of the files of all covered pages.
+    func dropFiles() {
+        for index in coveredPages.indices { coveredPages[index].files = FyrePageFiles() }
+    }
+
+    /// Resets all navigation stack state, active modals, and covered pages.
     public func reset() {
         isApplyingEngineNavigation = true
         defer { isApplyingEngineNavigation = false }
@@ -472,10 +401,10 @@ public final class NavigationCoordinator {
         activeFullScreenCover = nil
         currentEntryIndex = 0
         activeCommittedEntryKey = nil
-        pendingUserPopTargetIndex = nil
-        pendingUserPopFromIndex = nil
-        lastUserPoppedEntryKey = nil
-        evictAllSnapshots()
+        committedEntryIndex = 0
+        stackBeforePop = nil
+        coveredPages.removeAll()
+        openedViews.removeAll()
     }
 
     // MARK: - Private Transition Helpers
@@ -713,48 +642,7 @@ public final class NavigationCoordinator {
         }
     }
 
-    private func storeSnapshot(_ snapshot: FyreNodeSnapshot, forKey key: String) {
-        guard maxSnapshots > 0 else {
-            evictAllSnapshots()
-            return
-        }
-
-        snapshotsByKey[key] = snapshot
-        snapshotOrder.removeAll { $0 == key }
-        snapshotOrder.append(key)
-        trimSnapshotsToLimit()
-    }
-
-    private func evictSnapshot(forKey key: String) {
-        guard snapshotsByKey.removeValue(forKey: key) != nil else { return }
-        snapshotOrder.removeAll { $0 == key }
-        syncSnapshotCount()
-    }
-
-    private func evictUnreachableSnapshots(keeping retainedKeys: [String]) {
-        let keepSet = Set(retainedKeys)
-        let unreachableKeys = snapshotsByKey.keys.filter { !keepSet.contains($0) }
-        guard !unreachableKeys.isEmpty else { return }
-        for key in unreachableKeys {
-            snapshotsByKey.removeValue(forKey: key)
-        }
-        snapshotOrder.removeAll { !keepSet.contains($0) }
-        syncSnapshotCount()
-    }
-
-    private func trimSnapshotsToLimit() {
-        let limit = max(0, maxSnapshots)
-        while snapshotOrder.count > limit {
-            let evictedKey = snapshotOrder.removeFirst()
-            snapshotsByKey.removeValue(forKey: evictedKey)
-        }
-        syncSnapshotCount()
-    }
-
-    private func syncSnapshotCount() {
-        let count = snapshotsByKey.count
-        if snapshotCount != count {
-            snapshotCount = count
-        }
+    private func dropOldestPages() {
+        coveredPages.removeFirst(max(0, coveredPages.count - max(0, maxCoveredPages)))
     }
 }

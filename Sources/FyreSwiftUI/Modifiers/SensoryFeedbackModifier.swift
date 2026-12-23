@@ -202,6 +202,11 @@ extension SensoryFeedbackModifier: RuntimeViewModifier {
 /// Helper view that reads the attribute value from the node environment
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 26.0, *)
 private struct SensoryFeedbackModifierBody<Content: View>: View {
+    private struct Trigger: Equatable {
+        let nodeID: FyreNodeID?
+        let value: String
+    }
+
     let feedback: SensoryFeedback
     let attributeName: String
     let content: Content
@@ -212,14 +217,12 @@ private struct SensoryFeedbackModifierBody<Content: View>: View {
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        // A page that comes back with another value gives no feedback, like a new one.
+        let nodeID = isFrozenSnapshot || fyreContext.isFrozenSnapshot ? nil : activeNode?.id
+        let trigger = Trigger(nodeID: nodeID, value: activeNode?.attributes[attributeName] ?? "")
 
-        if !frozen, let activeNode {
-            // Read the attribute value to use as the feedback trigger
-            let value = activeNode.attributes[attributeName] ?? ""
-            content.sensoryFeedback(feedback, trigger: value)
-        } else {
-            content
+        content.sensoryFeedback(feedback, trigger: trigger) { old, new in
+            new.nodeID != nil && old.nodeID == new.nodeID
         }
     }
 }

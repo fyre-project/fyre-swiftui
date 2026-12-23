@@ -245,7 +245,7 @@ struct PerformanceAndFrameworkConformanceTests {
             for page in 2...5 {
                 probeSession.navigate(to: URL(string: "https://fyre.local/page/\(page)")!)
                 #expect(await waitUntil {
-                    FyreControlHelpers.activeURL(for: probeSession)?.path == "/page/\(page)"
+                    probeSession.navigation.activeURL?.path == "/page/\(page)"
                 } == true)
             }
             for step in 1...40 {
@@ -377,7 +377,7 @@ struct PerformanceAndFrameworkConformanceTests {
         for (url, expectedID) in routes {
             session.navigate(to: url)
             let loaded = await waitUntil {
-                FyreControlHelpers.activeURL(for: session) == url && Self.findNode(id: expectedID, in: session.store.root) != nil
+                session.navigation.activeURL == url && Self.findNode(id: expectedID, in: session.store.root) != nil
             }
             #expect(loaded == true, "Framework route \(url.path) failed to load expected node '\(expectedID)'")
 

@@ -59,7 +59,7 @@ private struct FileMoverModifierBody<Content: View>: View {
             switch modifier {
             case .fileMover(let isPresented, let id, let onCompletion):
                 content.fileMover(
-                    isPresented: isPresented.presentationBinding(node: element.node, session: element.session),
+                    isPresented: element.isPresented(isPresented),
                     file: id.flatMap { element.files[$0]?.url }
                 ) { result in
                     element.finishMove(of: id, to: try? result.get(), as: onCompletion)

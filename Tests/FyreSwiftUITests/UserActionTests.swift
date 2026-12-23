@@ -459,7 +459,10 @@ private struct GeometrySender: View {
 
     var body: some View {
         let send = events.send
-        SwiftUI.Color.clear.onAppear { onReady(send) }
+        let nodeID = events.nodeID ?? 0
+        SwiftUI.Color.clear.onAppear {
+            onReady { name, detail in send(name, ThrottledEventSender.Report(nodeID: nodeID, detail: detail)) }
+        }
     }
 }
 

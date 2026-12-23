@@ -91,15 +91,13 @@ struct FyreTransferTarget: DynamicProperty {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
-    /// `nil` on a frozen snapshot of a screen.
-    ///
     /// Read it in `body`, so that a closure holds the element and does not read the environment later.
     var element: FyreTransferElement? { (node ?? fyreContext.node).flatMap(element) }
 
     /// The same for a control, which knows its element.
     func element(for node: FyreNode) -> FyreTransferElement? {
-        guard !isFrozenSnapshot, !fyreContext.isFrozenSnapshot, let session = session ?? fyreContext.session else { return nil }
-        return FyreTransferElement(node: node, session: session)
+        guard let session = session ?? fyreContext.session else { return nil }
+        return FyreTransferElement(node: node, session: session, isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot)
     }
 }
 
@@ -109,11 +107,19 @@ struct FyreTransferElement {
     let session: FyreTabSession
     /// The files of the page with this element.
     let files: FyrePageFiles
+    /// Whether nobody can use the page now, because another one covers it. Then it hears of nothing.
+    let isFrozen: Bool
 
-    init(node: FyreNode, session: FyreTabSession) {
+    init(node: FyreNode, session: FyreTabSession, isFrozen: Bool = false) {
         self.node = node
         self.session = session
-        files = session.pageFiles
+        self.isFrozen = isFrozen
+        files = session.files(ofPageWith: node)
+    }
+
+    /// Whether the element's dialog for files is open.
+    func isPresented(_ reference: NodeAttributeReference<Bool>) -> Binding<Bool> {
+        isFrozen ? .constant(false) : reference.presentationBinding(node: node, session: session)
     }
 
     /// Whether the pages of this app can have files. If not, they only get texts.
@@ -163,7 +169,7 @@ struct FyreTransferElement {
             if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) { return allowsFiles }
             return readableTypes.contains { provider.hasItemConformingToTypeIdentifier($0.identifier) }
         }
-        guard isUseful else { return false }
+        guard !isFrozen, isUseful else { return false }
         let loading = FyreTransferItem.load(items)
         Task { receive(await loading.value, as: event, adding: detail) }
         return true
@@ -171,7 +177,7 @@ struct FyreTransferElement {
 
     /// Hands out what the page offers, and tells the page. `nil` if there is nothing.
     func offer(_ payloads: [FyreTransferPayload], as event: String) -> (() -> [NSItemProvider])? {
-        if payloads.isEmpty { return nil }
+        if isFrozen || payloads.isEmpty { return nil }
         return {
             session.dispatchCustomEvent(node.id, name: event, detailJSON: "{}", isFromUser: true)
             return payloads.map(\.itemProvider)
@@ -180,13 +186,13 @@ struct FyreTransferElement {
 
     func send(_ detail: FyreTransferDetail, as event: String) {
         // The tab can have gone on to another page in the meantime, which must not hear of it.
-        guard session.pageFiles === files, let json = try? FyrePageJSON.text(detail) else { return }
+        guard !isFrozen, session.pageFiles === files, let json = try? FyrePageJSON.text(detail) else { return }
         session.dispatchCustomEvent(node.id, name: event, detailJSON: json, isFromUser: true)
     }
 
     /// Tells the page whether a dialog has done its work. The error itself can name a folder.
     func send(success: Bool, as event: String) {
-        guard session.pageFiles === files else { return }
+        guard !isFrozen, session.pageFiles === files else { return }
         session.dispatchCustomEvent(node.id, name: event, detail: ["success": success], isFromUser: true)
     }
 
