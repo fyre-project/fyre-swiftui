@@ -101,9 +101,11 @@ struct WholePageTests {
         let fonts = FontServer()
         let host = LocalVMLMockHost()
         host.registerRoute("/login", vml: Self.page)
+        // Saved on disk, the error screen of this page would show up in other tests.
         let engine = FyreEngine(
             host: host,
-            fontRegistry: FyreFontRegistry(fetcher: fonts, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+            fontRegistry: FyreFontRegistry(fetcher: fonts, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)),
+            lifecycleTemplateStore: FyreLifecycleTemplateStore(cacheDirectory: nil)
         )
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/login"))
         #expect(await waitUntil { session.hasRenderedBody })
