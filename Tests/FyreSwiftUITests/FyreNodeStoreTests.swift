@@ -614,6 +614,8 @@ struct FyreNodeStoreTests {
         ([.removeNode(nodeID: 3), .removeNode(nodeID: 3)], "there is no node 3"),
         ([.removeNode(nodeID: 3), insert(7, into: 2, after: 3)], "node 3 is not a child of node 2"),
         ([insert(7, into: 3), insert(8, into: 2, after: 7)], "node 7 is not a child of node 2"),
+        ([insert(7, into: 2), .removeNode(nodeID: 2), insert(8, into: 2, after: 7)], "there is no node 2"),
+        ([insert(7, into: 2), .removeNode(nodeID: 7), insert(8, into: 2, after: 7)], "node 7 is not a child of node 2"),
         ([insert(7, into: 2), insert(7, into: 3)], "there already is a node 7"),
         ([insert(7, into: 4)], "node 4 cannot have children"),
         ([.resetDocument(root: FyreSubtreeNode(id: 1, kind: .document)), .setFocus(nodeID: 2)], "there is no node 2"),
