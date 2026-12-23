@@ -546,7 +546,7 @@ public final class FyreTabSession: Identifiable {
             guard case let .removeNode(nodeID) = op else { return nil }
             return store.node(for: nodeID)?.enclosingElementWithoutView
         }
-        let result = store.apply(commit)
+        let result = applyAnimated(commit)
         switch result {
         case .applied:
             for node in shrunkElements where store.node(for: node.id) === node {

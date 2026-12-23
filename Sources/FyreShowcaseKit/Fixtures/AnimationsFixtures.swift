@@ -331,7 +331,7 @@ extension ShowcaseFixtures {
                 </HStack>
                 <Text id="anim-tab-detail" style="font(.caption).foregroundStyle(.secondary)">Physical spring equations preserve velocity across mid-flight interruptions.</Text>
 
-                <VStack id="anim-hero-stage" heroExpanded="false" spacing="0" style="animation(.spring(duration: 0.52, bounce: 0.22), value: heroExpanded)">
+                <VStack id="anim-hero-stage" spacing="0">
                   <HStack id="anim-hero-card" spacing="12" style='padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.indigo.opacity(0.12), in: .rect(cornerRadius: 16)).matchedGeometryEffect(id: "heroBackdrop", in: animHero).transition(.blurReplace)'>
                     <ZStack style='frame(width: 42, height: 42).background(.linearGradient(colors: [.indigo, .purple, .pink], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 12)).matchedGeometryEffect(id: "heroIcon", in: animHero)'>
                       <Image systemName="wand.and.stars" style="font(.headline).foregroundStyle(.white)" />
