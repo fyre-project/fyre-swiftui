@@ -681,9 +681,9 @@ enum FyreDateParsing {
         return calendar
     }
 
-    /// Parses ISO-8601 timestamps (including fractional seconds, lowercase `t`/`z`, UTC `Z`,
-    /// numeric offsets, Elixir space-separated timestamps, naive datetimes treated as UTC,
-    /// and exact `yyyy-MM-dd` calendar dates).
+    /// Reads a day (`2026-12-24`), or a day and a time (`2026-12-24T18:30:00Z`). The seconds, their
+    /// fraction and the time zone can be missing. A time without a zone is in UTC, and a day starts at
+    /// midnight where the user is. A space in place of the `T` is fine, and so are a small `t` and `z`.
     static func parseISO8601DateTime(_ raw: String) -> Date? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -699,6 +699,10 @@ enum FyreDateParsing {
         if normalized.contains("T"), normalized.hasSuffix("z") {
             let lastIdx = normalized.index(before: normalized.endIndex)
             normalized.replaceSubrange(lastIdx...lastIdx, with: "Z")
+        }
+        // The format styles need seconds, so `T18:30` becomes `T18:30:00`.
+        if normalized.count >= 16, normalized.dropFirst(16).first != ":" {
+            normalized.insert(contentsOf: ":00", at: normalized.index(normalized.startIndex, offsetBy: 16))
         }
 
         if let date = try? fractionalISO8601Style.parse(normalized) {
