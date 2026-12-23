@@ -23,11 +23,17 @@ struct PageKeyboardModifier: ViewModifier {
             .focused($hasFocus)
             .onChange(of: hasFocus) { place.hasFocus = hasFocus }
             .onChange(of: isCovered, initial: true) { place.isCovered = isCovered }
+            .environment(\.fyreIsCovered, isCovered)
             .background { PageAnchor(session: session, place: place, isPage: isPage) }
     }
     #else
     func body(content: Content) -> some View { content }
     #endif
+}
+
+extension EnvironmentValues {
+    /// Whether nobody can use the page around an element now.
+    @Entry var fyreIsCovered = false
 }
 
 #if os(iOS) || os(macOS) || os(visionOS)
@@ -179,7 +185,8 @@ final class PageKeyboard {
         guard input?.isSecure != true else { return false }
         if let input, input.isSearchField {
             // It is in the toolbar, which has a window of its own in full screen.
-            return anchors.allObjects.contains(where: \.place.isSearching) && KeyboardFocus.textInput(in: session) === input
+            return anchors.allObjects.contains { $0.place.isSearching && !$0.place.isCovered }
+                && KeyboardFocus.textInput(in: session) === input
         }
         let anchors = anchors(in: input.flatMap(self.window) ?? window)
         guard !anchors.isEmpty else { return false }

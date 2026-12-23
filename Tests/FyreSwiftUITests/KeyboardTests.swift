@@ -293,9 +293,9 @@ struct KeyboardTests {
         await page.close()
     }
 
-    @Test("A page that nobody sees hears nothing", arguments: Cover.allCases)
-    func coveredPage(cover: Cover) async throws {
-        let page = try await Page()
+    @Test("A page that nobody sees hears nothing, also with a search field", arguments: Cover.allCases, [false, true])
+    func coveredPage(cover: Cover, hasSearch: Bool) async throws {
+        let page = try await Page(hasSearch: hasSearch)
         await page.hide(behind: cover)
         page.press("a", kVK_ANSI_A)
         #expect(await page.keys() == [])
@@ -383,7 +383,7 @@ private final class Page {
 
     static var content: FyreSubtreeNode { content() }
 
-    private static func content(isInToolbar: Bool = false) -> FyreSubtreeNode {
+    private static func content(isInToolbar: Bool = false, hasSearch: Bool = false) -> FyreSubtreeNode {
         func element(
             _ id: FyreNodeID, _ name: String, _ attributes: [String: String] = [:], _ children: [FyreSubtreeNode] = []
         ) -> FyreSubtreeNode {
@@ -396,7 +396,8 @@ private final class Page {
         }
         return element(
             Self.root, "VStack",
-            ["style": "sheet(isPresented: attr(open), content: :more)" + (isInToolbar ? ".toolbar(content: tools)" : "")],
+            ["style": "sheet(isPresented: attr(open), content: :more)" + (isInToolbar ? ".toolbar(content: tools)" : "")
+                + (hasSearch ? ".searchable(text: attr(query))" : "")],
             controls + [
                 element(Self.text, "Text", [:], [FyreSubtreeNode(id: 20, kind: .text, textValue: "Page")]),
                 element(14, "Rectangle", ["template": "more", "style": "frame(width: 50, height: 50)"]),
@@ -406,13 +407,13 @@ private final class Page {
 
     /// `hasStack` says whether the page is in a `<NavigationStack>`, and not in one of the app. `isInToolbar` says whether
     /// its text controls are in the toolbar of the window.
-    init(hasStack: Bool = false, isInToolbar: Bool = false) async throws {
+    init(hasStack: Bool = false, isInToolbar: Bool = false, hasSearch: Bool = false) async throws {
         let offline = "<Text template=\"disconnected\" presentation=\"replace\">Offline</Text>"
         engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(
             bundledTemplates: try FyreLifecycleTemplateSet(vml: offline), cacheDirectory: nil
         ))
         session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
-        let content = Self.content(isInToolbar: isInToolbar)
+        let content = Self.content(isInToolbar: isInToolbar, hasSearch: hasSearch)
         let stack = FyreSubtreeNode(id: Self.stack, kind: .element, tagName: "NavigationStack", children: [content])
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [hasStack ? stack : content])),
@@ -421,7 +422,7 @@ private final class Page {
         window = HostedWindow(
             Content(session: session, app: app, hasStack: hasStack), size: CGSize(width: isInToolbar ? 900 : 300, height: 300)
         )
-        #expect(await waitUntil { self.fields.count == 4 }, "\(fields)")
+        #expect(await waitUntil { self.fields.count == (hasSearch ? 5 : 4) }, "\(fields)")
         window.window.makeFirstResponder(nil)
     }
 
