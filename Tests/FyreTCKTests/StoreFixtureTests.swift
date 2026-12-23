@@ -11,7 +11,7 @@ extension FyreTCKTests {
     @MainActor
     func repairScenarios() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("store/sequence_and_atomicity.json")).objects("scenarios")
-        #expect(scenarios.count == 29)
+        #expect(scenarios.count == 30)
         for scenario in scenarios {
             try await run(scenario, id: scenario.string("id"))
         }

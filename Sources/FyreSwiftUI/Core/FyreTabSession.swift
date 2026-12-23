@@ -297,6 +297,9 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var lastHoverStateByNode: [FyreNodeID: Bool] = [:]
 
+    /// Whether the page needs to know where the pointer is. Only then the elements report it.
+    private(set) var isPointerWanted = false
+
     /// Whether a new page has come, and its navigation event is still missing. Until then, the page before stays on the
     /// screen: only the event says whether it stays below the new one, or whether the user comes back to it.
     @ObservationIgnored
@@ -592,7 +595,7 @@ public final class FyreTabSession: Identifiable {
             }
             if isNewCopy {
                 fontsOfElements = fontsOfElements.filter { store.node(for: $0.key) != nil }
-                lastHoverStateByNode.removeAll(keepingCapacity: true)
+                receiveHoverRequest(false)
                 stopWaitingForCopy()
                 if latestScrollCommand != nil {
                     latestScrollCommand = nil
@@ -959,6 +962,13 @@ public final class FyreTabSession: Identifiable {
             await measure()
             notifyLayoutUpdated()
         }
+    }
+
+    /// The page needs to know where the pointer is, or no longer does. A new page starts without this.
+    func receiveHoverRequest(_ isWanted: Bool) {
+        if isPointerWanted != isWanted { isPointerWanted = isWanted }
+        // The engine has forgotten where the pointer was, too.
+        if !isWanted { lastHoverStateByNode.removeAll(keepingCapacity: true) }
     }
 
     /// Returns once ``geometry`` and the nodes know where every element on the screen is now.

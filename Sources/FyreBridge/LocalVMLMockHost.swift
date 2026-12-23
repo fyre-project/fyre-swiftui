@@ -232,6 +232,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             if let request = try? decoder.readCancelledRequest() {
                 delegate.hostDidCancelRequest(request)
             }
+        case UInt32(CRANE_EVENT_HOVER.rawValue):
+            if let request = try? decoder.readHoverRequest() {
+                delegate.hostDidRequestHover(tabID: request.tabID, isWanted: request.isWanted)
+            }
         default:
             break
         }
@@ -771,6 +775,11 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     /// Asks the client where the elements of `tabID` are.
     public func emitMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {
         crane_mock_host_emit_measure(handle, tabID, mode.rawValue)
+    }
+
+    /// Says whether the page of `tabID` needs to know where the pointer is, as if a script had started or stopped to listen.
+    public func emitHover(tabID: FyreTabID, isWanted: Bool) {
+        crane_mock_host_emit_hover(handle, tabID, isWanted)
     }
 
     public func emitConsole(tabID: FyreTabID = 0, level: FyreConsoleLevel, message: String) {

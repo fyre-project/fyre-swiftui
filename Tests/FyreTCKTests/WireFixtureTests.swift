@@ -12,7 +12,7 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 27)
+        #expect(entries.count == 28)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -172,7 +172,8 @@ extension FyreTCKTests {
             try check(response, read: { try $0.readDialogResponse() }, write: { $0.writeDialogResponse($1) })
         case "DialectManifest":
             try check(json.dialectManifest(), read: { try $0.readDialectManifest() }, write: { $0.writeDialectManifest($1) })
-        case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle", "RequestCancelledBundle":
+        case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle",
+             "RequestCancelledBundle", "HoverBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -191,6 +192,10 @@ extension FyreTCKTests {
                         read: { try $0.readCancelledRequest() },
                         write: { $0.writeCancelledRequest($1) }
                     )
+                case "HoverBundle":
+                    let request = try decode(frame) { try $0.readHoverRequest() }
+                    #expect(try request.tabID == record.number("tab_id"))
+                    #expect(try request.isWanted == record.bool("is_wanted"))
                 case "ConnectionStateBundle":
                     try check(
                         record.connectionState(),

@@ -33,6 +33,16 @@ public struct FyreInteractionStates: OptionSet, Sendable, Equatable, Hashable {
     public static let checked = FyreInteractionStates(rawValue: 1 << 5)
 }
 
+/// The modifiers that a rule can give an element without a change of the page, for example under the pointer.
+/// Bit n stands for the name with index n in ``FyreDialectManifest/preparedModifiers``.
+public struct FyrePreparedModifiers: OptionSet, Sendable, Equatable, Hashable {
+    public let rawValue: UInt8
+
+    public init(rawValue: UInt8) {
+        self.rawValue = rawValue
+    }
+}
+
 /// Typed live control state synchronized between the engine and native UI controls.
 public enum FyreControlState: Sendable, Equatable {
     case none
@@ -112,6 +122,8 @@ public struct FyreSubtreeNode: Sendable, Equatable {
     /// Pre-split, `var()`/`attr()`-resolved VSS modifier statements emitted by the engine
     /// (VSS §12.1), or `nil` when styles were not pre-resolved by the engine.
     public let resolvedStyleStatements: [String]?
+    /// The modifiers that a rule can give the element while it is there.
+    public let preparedModifiers: FyrePreparedModifiers
     private let childrenBox: ChildrenBox?
 
     public var children: [FyreSubtreeNode] {
@@ -127,6 +139,7 @@ public struct FyreSubtreeNode: Sendable, Equatable {
         controlState: FyreControlState = .none,
         interactionStates: FyreInteractionStates = [],
         resolvedStyleStatements: [String]? = nil,
+        preparedModifiers: FyrePreparedModifiers = [],
         children: [FyreSubtreeNode] = []
     ) {
         self.id = id
@@ -137,6 +150,7 @@ public struct FyreSubtreeNode: Sendable, Equatable {
         self.controlState = controlState
         self.interactionStates = interactionStates
         self.resolvedStyleStatements = resolvedStyleStatements
+        self.preparedModifiers = preparedModifiers
         self.childrenBox = children.isEmpty ? nil : ChildrenBox(children)
     }
 
@@ -151,7 +165,8 @@ public struct FyreSubtreeNode: Sendable, Equatable {
                   a.attributes == b.attributes,
                   a.controlState == b.controlState,
                   a.interactionStates == b.interactionStates,
-                  a.resolvedStyleStatements == b.resolvedStyleStatements
+                  a.resolvedStyleStatements == b.resolvedStyleStatements,
+                  a.preparedModifiers == b.preparedModifiers
             else {
                 return false
             }
@@ -272,6 +287,8 @@ public enum RenderOp: Sendable, Equatable {
     case setResolvedStyles(nodeID: FyreNodeID, statements: [String]?)
     /// Sets resolved VSS modifier statements on `nodeID` by indexing into ``RenderCommit/styleTable``.
     case setInternedStyles(nodeID: FyreNodeID, indices: [Int])
+    /// Says anew which modifiers a rule can give the element while it is there.
+    case setPreparedModifiers(nodeID: FyreNodeID, modifiers: FyrePreparedModifiers)
 
     /// Replaces the page with elements that have no address, as in a test.
     public static func resetDocument(root: FyreSubtreeNode) -> RenderOp {
@@ -1002,6 +1019,9 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
     /// The arguments of modifiers that take the name of an attribute, such as `sheet.isPresented` or `focused.0`.
     /// There the engine leaves `attr(…)` as it is written.
     public let attributeReferences: [String]
+    /// The modifiers that the client can only apply smoothly if it has prepared the element from the start, at most 8.
+    /// ``FyrePreparedModifiers`` refers to them by their index.
+    public let preparedModifiers: [String]
     public let nativeFunctions: [String]
     public let capabilityIDs: [String]
 
@@ -1012,6 +1032,7 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
         elements: [FyreElementDefinitionSpec] = [],
         modifiers: [String] = [],
         attributeReferences: [String] = [],
+        preparedModifiers: [String] = [],
         nativeFunctions: [String] = [],
         capabilityIDs: [String] = []
     ) {
@@ -1021,6 +1042,7 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
         self.elements = elements
         self.modifiers = modifiers
         self.attributeReferences = attributeReferences
+        self.preparedModifiers = preparedModifiers
         self.nativeFunctions = nativeFunctions
         self.capabilityIDs = capabilityIDs
     }

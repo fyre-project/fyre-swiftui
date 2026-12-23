@@ -193,6 +193,9 @@ public final class FyreNode: Identifiable {
     /// (VSS §12.1), or `nil` when styles were not pre-resolved by the engine.
     public internal(set) var resolvedStyleStatements: [String]?
 
+    /// The modifiers that a rule can give this element without a change of the page, for example under the pointer.
+    public internal(set) var preparedModifiers: FyrePreparedModifiers
+
     /// Whether this node has any effective style statements or inline `style="..."` syntax.
     public var hasEffectiveStyle: Bool {
         if let statements = resolvedStyleStatements {
@@ -413,6 +416,7 @@ public final class FyreNode: Identifiable {
         controlState: FyreControlState = .none,
         interactionStates: FyreInteractionStates = [],
         resolvedStyleStatements: [String]? = nil,
+        preparedModifiers: FyrePreparedModifiers = [],
         children: [FyreNode] = [],
         parent: FyreNode? = nil,
         secrets: FyreSecrets = FyreSecrets()
@@ -429,6 +433,7 @@ public final class FyreNode: Identifiable {
         self.explicitID = attributes["id"]
         self.style = attributes["style"]
         self.resolvedStyleStatements = resolvedStyleStatements
+        self.preparedModifiers = preparedModifiers
         self.isDisabledAttribute = false
         self.isHidden = false
         let accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
@@ -518,6 +523,7 @@ public final class FyreNode: Identifiable {
             controlState: subtree.controlState,
             interactionStates: subtree.interactionStates,
             resolvedStyleStatements: subtree.resolvedStyleStatements,
+            preparedModifiers: subtree.preparedModifiers,
             parent: parent,
             secrets: secrets
         )
@@ -1016,6 +1022,7 @@ public final class FyreNode: Identifiable {
             controlState: controlState,
             interactionStates: interactionStates,
             resolvedStyleStatements: resolvedStyleStatements,
+            preparedModifiers: preparedModifiers,
             parent: parent,
             secrets: secrets
         )

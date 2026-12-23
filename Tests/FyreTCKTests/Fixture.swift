@@ -73,6 +73,7 @@ extension Fixture {
             controlState: has("control_state") ? try object("control_state").controlState() : .none,
             interactionStates: FyreInteractionStates(rawValue: UInt32(try optional("interaction_states", as: Int.self) ?? 0)),
             resolvedStyleStatements: try optional("resolved_style_statements"),
+            preparedModifiers: FyrePreparedModifiers(rawValue: UInt8(try optional("prepared_modifiers", as: Int.self) ?? 0)),
             children: try objects("children").map { try $0.node() }
         )
     }
@@ -154,6 +155,10 @@ extension Fixture {
         case "set_resolved_styles":
             .setResolvedStyles(nodeID: try number("node_id"), statements: try optional("statements"))
         case "set_interned_styles": .setInternedStyles(nodeID: try number("node_id"), indices: try get("indices"))
+        case "set_prepared_modifiers": .setPreparedModifiers(
+            nodeID: try number("node_id"),
+            modifiers: FyrePreparedModifiers(rawValue: UInt8(try int("prepared_modifiers")))
+        )
         case let op: throw Problem.field("op", in: op)
         }
     }
@@ -325,6 +330,7 @@ extension Fixture {
             elements: try objects("elements").map { try $0.elementDefinition() },
             modifiers: try strings("modifiers"),
             attributeReferences: try strings("attribute_references"),
+            preparedModifiers: try strings("prepared_modifiers"),
             nativeFunctions: try strings("native_functions"),
             capabilityIDs: try strings("capability_ids")
         )

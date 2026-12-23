@@ -72,7 +72,8 @@ struct CommitCheck {
 
         case .setAttribute(let nodeID, _, _), .removeAttribute(let nodeID, _), .setText(let nodeID, _),
              .setControlState(let nodeID, _, _), .setFocus(let nodeID?), .setInteractionStates(let nodeID, _),
-             .scrollTo(let nodeID, _, _, _), .scrollIntoView(let nodeID, _, _), .setResolvedStyles(let nodeID, _):
+             .scrollTo(let nodeID, _, _, _), .scrollIntoView(let nodeID, _, _), .setResolvedStyles(let nodeID, _),
+             .setPreparedModifiers(let nodeID, _):
             return problem(withTarget: nodeID)
         }
     }

@@ -321,6 +321,11 @@ public final class FyreNodeStore {
             if let node = nodesByID[nodeID], node.resolvedStyleStatements != resolved {
                 node.resolvedStyleStatements = resolved
             }
+
+        case .setPreparedModifiers(let nodeID, let modifiers):
+            if let node = nodesByID[nodeID], node.preparedModifiers != modifiers {
+                node.preparedModifiers = modifiers
+            }
         }
     }
 
@@ -365,6 +370,9 @@ public final class FyreNodeStore {
         }
         if node.resolvedStyleStatements != copy.resolvedStyleStatements {
             node.resolvedStyleStatements = copy.resolvedStyleStatements
+        }
+        if node.preparedModifiers != copy.preparedModifiers {
+            node.preparedModifiers = copy.preparedModifiers
         }
         // Until the engine has answered the newest edit, the value in the copy can be older than that.
         if node.acknowledgedEditRevision >= node.outboundEditRevision {
