@@ -237,7 +237,7 @@ public protocol RuntimeShapeModifier {
 
 SwiftUI builds a view again when the modifiers around it are of other types than before. That closes the keyboard, moves the cursor and resets the scroll position. So `SlottedModifiers` (`StyleSlots.swift`) applies the style of every element that holds a control, a scroll view or an element of the app itself: each common modifier gets a slot that stays, with a value that changes nothing.
 
-- **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this, and so do a neutral `scaleEffect` and `rotationEffect`.
+- **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this, and so do a neutral `scaleEffect` and `rotationEffect`. Before version 26, a `clipShape` without an end does, too: it moves the view into the corner of the window.
 - **A modifier without a slot** builds the view again when it comes or goes, as in an app.
 - **A built-in element in which nobody types, scrolls or drags** goes into `FyreViewState.elementsWithoutState`, because slots cost time.
 
