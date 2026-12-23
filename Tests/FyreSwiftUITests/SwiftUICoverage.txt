@@ -552,17 +552,17 @@ zIndex                                        ios macos tvos watchos visionos
 [elements]
 AngularGradient                               ios macos tvos watchos visionos
 AsyncImage                                    ios macos tvos watchos visionos
-Box                                           visionos                                        | own name of the client
+Box                                           ios macos tvos:26 visionos                      | own name of the client
 Button                                        ios macos tvos watchos visionos
 Capsule                                       ios macos tvos watchos visionos
 Circle                                        ios macos tvos watchos visionos
 Color                                         ios macos tvos watchos visionos
 ColorPicker                                   ios macos visionos
-Cone                                          visionos                                        | own name of the client
+Cone                                          ios macos tvos:26 visionos                      | own name of the client
 ContainerRelativeShape                        ios macos tvos watchos visionos
 ContentUnavailableView                        ios macos tvos watchos visionos
 ControlGroup                                  ios macos tvos visionos
-Cylinder                                      visionos                                        | own name of the client
+Cylinder                                      ios macos tvos:26 visionos                      | own name of the client
 DatePicker                                    ios macos watchos visionos
 DisclosureGroup                               ios macos visionos
 Divider                                       ios macos tvos watchos visionos
@@ -601,7 +601,7 @@ PasteButton                                   ios macos visionos
 Picker                                        ios macos tvos watchos visionos
 ProgressView                                  ios macos tvos watchos visionos
 RadialGradient                                ios macos tvos watchos visionos
-RealityView                                   ios macos tvos:26 visionos                      | ios macos tvos: not done yet (#136)
+RealityView                                   ios macos tvos:26 visionos
 Rectangle                                     ios macos tvos watchos visionos
 RenameButton                                  ios macos tvos watchos visionos
 RoundedRectangle                              ios macos tvos watchos visionos
@@ -613,7 +613,7 @@ SharePreview                                  ios macos watchos visionos
 SignInWithAppleButton                         ios macos tvos watchos visionos
 Slider                                        ios macos watchos visionos
 Spacer                                        ios macos tvos watchos visionos
-Sphere                                        visionos                                        | own name of the client
+Sphere                                        ios macos tvos:26 visionos                      | own name of the client
 Stepper                                       ios macos watchos visionos
 Tab                                           ios macos tvos watchos visionos
 Table                                         ios macos visionos
@@ -622,7 +622,7 @@ TableRow                                      ios macos visionos
 TabSection                                    ios macos tvos watchos visionos
 TabView                                       ios macos tvos watchos visionos
 Text                                          ios macos tvos watchos visionos
-Text3D                                        visionos                                        | own name of the client
+Text3D                                        ios macos tvos:26 visionos                      | own name of the client
 TextEditor                                    ios macos visionos
 TextField                                     ios macos tvos watchos visionos
 TextFieldLink                                 watchos
