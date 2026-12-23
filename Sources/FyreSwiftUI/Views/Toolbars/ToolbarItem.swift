@@ -72,7 +72,7 @@ public struct FyreToolbarContent: ToolbarContent {
         }
 
         let direct = node.childNodes(in: reference, default: false)
-        if direct.isEmpty {
+        if !node.children.contains(where: { $0.templateName == reference }) {
             FyreDiagnostics.emit(
                 severity: .warning,
                 category: .tag,
@@ -117,7 +117,7 @@ public struct FyreToolbarContent: ToolbarContent {
                     result.append(child)
                 }
             case .document, .documentFragment, .documentType:
-                let nested = child.children
+                let nested = child.shownChildren
                 for item in nested.reversed() {
                     stack.append(item)
                 }

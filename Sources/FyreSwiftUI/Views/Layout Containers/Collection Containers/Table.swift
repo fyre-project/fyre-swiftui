@@ -229,7 +229,8 @@ extension Table {
             )
         }
 
-        return columnNodes.enumerated().map { index, columnNode in
+        // The cells of a hidden column are hidden with it, so the others keep their number.
+        return columnNodes.enumerated().filter { !$1.isInHiddenElement }.map { index, columnNode in
             let label = columnNode.attributeValue(for: "title")?.trimmingCharacters(in: .whitespacesAndNewlines)
                 ?? TextView.normalizeTextSegment(columnNode.textContent)
             var column = SwiftUI.TableColumn(label) { (row: FyreTableRowItem) in
@@ -269,20 +270,13 @@ extension Table {
 
     @MainActor
     static func resolveRowNodes(in tableNode: FyreNode) -> [FyreNode] {
-        let templateContainers = tableNode.childNodes(in: "rows")
-        if !templateContainers.isEmpty {
-            return collectTemplateElements(named: "TableRow", from: templateContainers)
-        }
-        return collectElements(named: "TableRow", from: tableNode.nonTemplateChildren())
+        elements(named: "TableRow", template: "rows", in: tableNode, children: \.shownChildren)
     }
 
+    /// All columns, also the hidden ones, because a cell belongs to the column with the same number.
     @MainActor
     static func resolveColumnNodes(in tableNode: FyreNode) -> [FyreNode] {
-        let templateContainers = tableNode.childNodes(in: "columns")
-        if !templateContainers.isEmpty {
-            return collectTemplateElements(named: "TableColumn", from: templateContainers)
-        }
-        return collectElements(named: "TableColumn", from: tableNode.nonTemplateChildren())
+        elements(named: "TableColumn", template: "columns", in: tableNode, children: \.children)
     }
 
     @MainActor
@@ -323,42 +317,42 @@ extension Table {
                     deferSessionRecord: true
                 )
             }
-            let cells = child.renderableNonTemplateChildren()
+            let cells = child.children.filter { $0.templateName == nil && $0.isRenderableInContainer }
             items.append(FyreTableRowItem(id: uniqueID, node: child, cells: cells))
         }
         return items
     }
 
     @MainActor
-    private static func collectTemplateElements(named tagName: String, from containers: [FyreNode]) -> [FyreNode] {
-        var result: [FyreNode] = []
-        for container in containers where container.kind == .element {
-            if container.tagName == tagName {
-                result.append(container)
-            } else {
-                result.append(contentsOf: collectElements(named: tagName, from: container.children))
-            }
+    private static func elements(
+        named tagName: String,
+        template: String,
+        in tableNode: FyreNode,
+        children: (FyreNode) -> [FyreNode]
+    ) -> [FyreNode] {
+        let templateContainers = children(tableNode).filter { $0.templateName == template }
+        guard !templateContainers.isEmpty else {
+            return elements(named: tagName, from: children(tableNode).filter { $0.templateName == nil }, children: children)
         }
-        return result
+        return templateContainers.filter { $0.kind == .element }.flatMap {
+            $0.tagName == tagName ? [$0] : elements(named: tagName, from: children($0), children: children)
+        }
     }
 
     @MainActor
-    private static func collectElements(named tagName: String, from nodes: [FyreNode]) -> [FyreNode] {
+    private static func elements(
+        named tagName: String,
+        from nodes: [FyreNode],
+        children: (FyreNode) -> [FyreNode]
+    ) -> [FyreNode] {
         var result: [FyreNode] = []
-        var stack: [FyreNode] = []
-        stack.reserveCapacity(nodes.count)
-        for node in nodes.reversed() {
-            stack.append(node)
-        }
+        var stack: [FyreNode] = nodes.reversed()
         while let child = stack.popLast() {
             guard child.kind == .element else { continue }
             if child.tagName == tagName {
                 result.append(child)
             } else if child.tagName == "Group" {
-                let nested = child.nonTemplateChildren()
-                for item in nested.reversed() {
-                    stack.append(item)
-                }
+                stack.append(contentsOf: children(child).filter { $0.templateName == nil }.reversed())
             }
         }
         return result

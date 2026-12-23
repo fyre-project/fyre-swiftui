@@ -77,8 +77,9 @@ public final class FyreNodeStore {
     ///   `<NavigationStack>` whose trimmed explicit `id` matches `preferredID`, falling back
     ///   only to an anonymous `<NavigationStack>` (never one declaring a different `id`).
     /// - When `preferredID` is `nil` or empty, returns the first `<NavigationStack>` in document order.
+    /// - A hidden `<NavigationStack>` does not count.
     public func navigationStackNode(id preferredID: String? = nil) -> FyreNode? {
-        let stacks = navigationStackNodes
+        let stacks = navigationStackNodes.filter { !$0.isInHiddenElement }
         guard !stacks.isEmpty else { return nil }
         let normalizedPreferred = preferredID?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let preferred = normalizedPreferred, !preferred.isEmpty {

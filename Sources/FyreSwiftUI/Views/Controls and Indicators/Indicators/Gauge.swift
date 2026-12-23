@@ -173,7 +173,7 @@ struct Gauge: View {
         var currentValue: [FyreNode] = []
         var minValue: [FyreNode] = []
         var maxValue: [FyreNode] = []
-        for child in node.children where child.isRenderableInContainer {
+        for child in node.renderableChildren {
             switch child.templateName {
             case nil, "label":
                 label.append(child)

@@ -150,7 +150,7 @@ struct AsyncImage: View {
         var empty: [FyreNode] = []
         var success: [FyreNode] = []
         var failure: [FyreNode] = []
-        for child in node.children where child.isRenderableInContainer {
+        for child in node.renderableChildren {
             switch child.templateName {
             case "phase.empty":
                 empty.append(child)

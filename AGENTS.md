@@ -178,6 +178,8 @@ struct Toggle: View {
 
 Read true and false with `presenceBool(for:)` where being there is enough (`disabled`, `checked`), and with `explicitBool(for:)` where the page has to say it (`isOn`, `showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
+An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
+
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 
 ## Hand-Maintained Modifiers & `ModifierSyntaxParser`
@@ -225,6 +227,7 @@ public protocol RuntimeShapeModifier {
 3. Add any needed `SyntaxConvertible` (`init?(syntax: ModifierExpr)`) converters under `Sources/FyreSwiftUI/Modifiers/SyntaxConvertible/`.
 4. List the arguments that read an attribute by themselves (`NodeAttributeReference`) in `attributeReferences`, or the engine puts the value there and not the name.
 5. Register the modifier in `Sources/FyreSwiftUI/Modifiers/ModifierRegistration.swift` (`registerViewModifier`, `registerTextModifier`, `registerImageModifier`, or `registerShapeModifier`) with accurate `#if os(...)` and `#available(...)` guards for all 5 Apple platforms.
+6. If the modifier talks to the system by itself, and not only through the session, register it as `SystemModifier<…>`. Put such a control into a `SystemControl`. Both do nothing on an offline, loading or error screen (`SystemAccess.swift`).
 
 ### Modifiers That Come and Go
 

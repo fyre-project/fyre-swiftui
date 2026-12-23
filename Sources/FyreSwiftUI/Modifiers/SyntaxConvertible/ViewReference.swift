@@ -24,7 +24,7 @@ public struct ViewReference: View, SyntaxConvertible {
 
     public var body: some View {
         if let reference, let node {
-            if !node.hasTemplate(reference) {
+            if !node.children.contains(where: { $0.templateName == reference }) {
                 let _ = FyreDiagnostics.emit(
                     severity: .warning,
                     category: .tag,

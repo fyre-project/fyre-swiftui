@@ -109,6 +109,9 @@ public struct NodeView: View {
 
     public var body: some View {
         switch node.kind {
+        case .element where node.isHidden:
+            // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
+            EmptyView()
         case .element:
             elementBody
         case .text:

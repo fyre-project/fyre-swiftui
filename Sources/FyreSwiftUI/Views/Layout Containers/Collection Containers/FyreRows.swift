@@ -107,7 +107,7 @@ struct FyreRows: View {
                 .onDelete(perform: deleteAction.map { action in
                     { _ in
                         guard let index = items.firstIndex(where: { $0.id == child.id }) else { return }
-                        dispatch(action.eventName, detail: ["indices": [index]])
+                        dispatch(action.eventName, detail: ["indices": [positionInPage(of: index)]])
                     }
                 })
         } else {
@@ -229,11 +229,16 @@ struct FyreRows: View {
     private func listActions(_ rows: some DynamicViewContent, firstIndex: Int) -> some View {
         let editableRows = rows
             .onDelete(perform: deleteAction.map { action in
-                { offsets in dispatch(action.eventName, detail: ["indices": offsets.map { firstIndex + $0 }]) }
+                { offsets in
+                    let indices = offsets.map { positionInPage(of: firstIndex + $0) }
+                    dispatch(action.eventName, detail: ["indices": indices])
+                }
             })
             .onMove(perform: moveAction.map { action in
                 { source, destination in
-                    dispatch(action.eventName, detail: ["fromOffsets": Array(source), "toOffset": destination])
+                    dispatch(action.eventName, detail: [
+                        "fromOffsets": source.map(positionInPage), "toOffset": positionInPage(of: destination),
+                    ])
                 }
             })
         if !isEditable {
@@ -244,11 +249,20 @@ struct FyreRows: View {
                 FyreTransferElement(node: parent, session: session).receive(
                     providers.map { [$0] },
                     as: insertAction.eventName,
-                    adding: FyreTransferDetail(index: firstIndex + index)
+                    adding: FyreTransferDetail(index: positionInPage(of: firstIndex + index))
                 )
             }
         } else {
             editableRows
+        }
+    }
+
+    /// The place of a row for the page, which also counts the hidden ones.
+    private func positionInPage(of index: Int) -> Int {
+        let siblings = parent.children
+        let end = items.indices.contains(index) ? siblings.firstIndex { $0 === items[index].node } : nil
+        return index + siblings[..<(end ?? siblings.endIndex)].count {
+            $0.isHidden && ($0.templateName == nil || (parent.tagName == "Section" && $0.templateName == "content"))
         }
     }
 

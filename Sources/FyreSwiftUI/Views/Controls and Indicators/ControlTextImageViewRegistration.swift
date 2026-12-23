@@ -20,7 +20,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "button",
                 dispatchedEvents: ["click"]
             )
-        ) { EditButton(node: $0) }
+        ) { node in SystemControl(node: node) { EditButton(node: node) } }
         #endif
         #if os(iOS) || os(macOS) || os(visionOS)
         registerView(
@@ -30,13 +30,13 @@ extension FyreElementRegistry {
                 defaultAriaRole: "button",
                 dispatchedEvents: ["paste"]
             )
-        ) { PasteButton(node: $0) }
+        ) { node in SystemControl(node: node) { PasteButton(node: node) } }
         #endif
         // Has no attributes. It does what `renameAction` says, on the button or a view around it.
         registerView(
             "RenameButton",
             descriptor: FyreElementDescriptor(defaultAriaRole: "button")
-        ) { _ in SwiftUI.RenameButton() }
+        ) { node in SystemControl(node: node) { SwiftUI.RenameButton() } }
         registerView(
             "SignInWithAppleButton",
             descriptor: FyreElementDescriptor(
@@ -44,7 +44,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "button",
                 dispatchedEvents: ["success", "failure"]
             )
-        ) { SignInWithAppleButtonView(node: $0) }
+        ) { node in SystemControl(node: node) { SignInWithAppleButtonView(node: node) } }
         registerView(
             "ContentUnavailableView",
             descriptor: FyreElementDescriptor(
@@ -90,7 +90,7 @@ extension FyreElementRegistry {
                 templateSlots: ["label"],
                 dispatchedEvents: ["click"]
             )
-        ) { ShareLink(node: $0) }
+        ) { node in SystemControl(node: node) { ShareLink(node: node) } }
         registerView(
             "SharePreview",
             descriptor: FyreElementDescriptor(
@@ -110,7 +110,7 @@ extension FyreElementRegistry {
                 jsProperties: ["value"],
                 dispatchedEvents: ["input", "change"]
             )
-        ) { TextFieldLink(node: $0) }
+        ) { node in SystemControl(node: node) { TextFieldLink(node: node) } }
         #endif
         #if !os(watchOS)
         registerView(

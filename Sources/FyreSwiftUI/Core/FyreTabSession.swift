@@ -308,7 +308,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Whether this session belongs to an offline, loading or error screen instead of a tab.
     @ObservationIgnored
-    private var isLifecycleScreen: Bool = false
+    private(set) var isLifecycleScreen: Bool = false
 
     /// Which addresses an image can have. An offline, loading or error screen loads nothing from the network.
     var imageContext: FyreNode.FyreURLContext { isLifecycleScreen ? .embeddedImage : .image }
