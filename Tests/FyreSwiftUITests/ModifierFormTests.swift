@@ -184,6 +184,29 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Vision Pro: layout and drawing in space")
+    func layoutInSpace() {
+        #if os(visionOS)
+        for style in [
+            "padding3D()", "padding3D(20)", "padding3D(.front)", "padding3D([.front, .back], 20)",
+            "padding3D(EdgeInsets3D(front: 20, back: 10))",
+            "perspectiveRotationEffect(.degrees(45), axis: (x: 0, y: 1, z: 0))",
+            "perspectiveRotationEffect(.degrees(45), axis: (0, 1, 0), anchor: .top, anchorZ: 4, perspective: 0.5)",
+            "transform3DEffect(.identity)", "transform3DEffect(AffineTransform3D(translation: Vector3D(z: 20)))",
+            "transform3DEffect(AffineTransform3D(scale: Size3D(width: 2, height: 1, depth: 1), "
+                + "rotation: Rotation3D(angle: .degrees(30), axis: .y)))",
+            "onGeometryChange3D()", "onGeometryChange3D(action: moved)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("padding3D(.lid, 2)", naming: "edges")
+        expectIssue("padding3D(.front, .wide)", naming: "length")
+        expectIssue("perspectiveRotationEffect(.degrees(45))", naming: "axis")
+        expectIssue("transform3DEffect(.turned)", naming: "transform")
+        expectIssue("onGeometryChange3D(action: click)", naming: "action")
+        #endif
+    }
+
     @Test("Scrolling into view", arguments: [
         "onScrollVisibilityChange(shown)", "onScrollVisibilityChange(threshold: 0.9, shown)",
     ])

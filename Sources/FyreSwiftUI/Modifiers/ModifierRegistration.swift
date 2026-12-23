@@ -424,6 +424,10 @@ extension FyreElementRegistry {
         }
 
         #if os(visionOS)
+        registerViewModifier(OnGeometryChange3DModifier.self)
+        registerViewModifier(Padding3DModifier.self)
+        registerViewModifier(PerspectiveRotationEffectModifier.self)
+        registerViewModifier(Transform3DEffectModifier.self)
         if #available(visionOS 26.0, *) {
             registerViewModifier(AspectRatio3DModifier.self)
             registerViewModifier(BreakthroughEffectModifier.self)

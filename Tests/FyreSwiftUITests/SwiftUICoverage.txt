@@ -313,7 +313,7 @@ onDrop                                        ios macos visionos
 onDropSessionUpdated                          ios:27 macos:26 visionos:27
 onExitCommand                                 macos tvos
 onGeometryChange                              ios macos tvos watchos visionos
-onGeometryChange3D                            visionos                                        | not done yet (#135)
+onGeometryChange3D                            visionos
 onHover                                       ios macos visionos
 onImmersionChange                             visionos                                        | not done yet (#135)
 onInsert                                      ios macos tvos watchos visionos
@@ -344,12 +344,12 @@ ornament                                      visionos
 overlay                                       ios macos tvos watchos visionos
 overlayPreferenceValue                        ios macos tvos watchos visionos                 | takes code
 padding                                       ios macos tvos watchos visionos
-padding3D                                     visionos                                        | not done yet (#135)
+padding3D                                     visionos
 pageCommand                                   tvos
 paletteSelectionEffect                        ios macos visionos
 pasteDestination                              ios:27 macos
 persistentSystemOverlays                      ios macos tvos watchos visionos
-perspectiveRotationEffect                     visionos                                        | not done yet (#135)
+perspectiveRotationEffect                     visionos
 phaseAnimator                                 ios macos tvos watchos visionos
 pickerStyle                                   ios macos tvos watchos visionos
 pointerStyle                                  macos visionos
@@ -519,7 +519,7 @@ touchBarItemPrincipal                         macos
 tracking                                      ios macos tvos watchos visionos
 transaction                                   ios macos tvos watchos visionos                 | takes code
 transform                                     ios macos tvos watchos visionos
-transform3DEffect                             visionos                                        | not done yet (#135)
+transform3DEffect                             visionos
 transformAnchorPreference                     ios macos tvos watchos visionos                 | takes code
 transformEffect                               ios macos tvos watchos visionos
 transformEnvironment                          ios macos tvos watchos visionos                 | takes code
