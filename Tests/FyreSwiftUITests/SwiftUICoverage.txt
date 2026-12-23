@@ -202,7 +202,7 @@ gridColumnAlignment                           ios macos tvos watchos visionos
 groupBoxStyle                                 ios macos visionos
 handGestureShortcut                           ios macos tvos watchos
 handlesExternalEvents                         ios macos visionos                              | takes code: the app handles its links (#8)
-handPointerBehavior                           visionos                                        | not done yet (#135)
+handPointerBehavior                           visionos
 headerProminence                              ios macos tvos watchos visionos
 help                                          ios macos tvos watchos visionos
 hidden                                        ios macos tvos watchos visionos
@@ -210,7 +210,7 @@ highPriorityGesture                           ios macos tvos watchos visionos
 horizontalRadioGroupLayout                    macos
 hoverEffect                                   ios tvos visionos
 hoverEffectDisabled                           ios tvos visionos
-hoverEffectGroup                              visionos                                        | not done yet (#135)
+hoverEffectGroup                              visionos
 hueRotation                                   ios macos tvos watchos visionos
 id                                            ios macos tvos watchos visionos
 ignoresSafeArea                               ios macos tvos watchos visionos
@@ -532,7 +532,7 @@ typesettingLanguage                           ios macos tvos watchos visionos
 underline                                     ios macos tvos watchos visionos
 union                                         ios macos tvos watchos visionos
 unredacted                                    ios macos tvos watchos visionos
-upperLimbVisibility                           visionos                                        | not done yet (#135)
+upperLimbVisibility                           visionos
 userActivity                                  ios macos tvos watchos visionos
 visibilityPriority                            ios:27 macos:26.1 tvos:27 watchos:27 visionos:27
 visualEffect                                  ios macos tvos watchos visionos                 | takes code

@@ -207,6 +207,24 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Vision Pro: hands and eyes")
+    func handsAndEyes() {
+        #if os(visionOS)
+        for style in [
+            "handPointerBehavior(.drawing)", "handPointerBehavior(.inactive)", "handPointerBehavior(nil)",
+            "upperLimbVisibility(.hidden)", "hoverEffectGroup()", "hoverEffectGroup(in: cards)",
+            #"hoverEffectGroup(id: "card", in: cards, behavior: .followsGroup)"#,
+        ] {
+            expectParses(style)
+        }
+        expectIssue("handPointerBehavior(.writing)", naming: "behavior")
+        expectIssue("upperLimbVisibility(.gone)", naming: "visibility")
+        expectIssue("hoverEffectGroup(id: 3, in: cards)", naming: "id")
+        expectIssue(#"hoverEffectGroup(id: "card")"#, naming: "in")
+        expectIssue("hoverEffectGroup(in: cards, behavior: .leads)", naming: "behavior")
+        #endif
+    }
+
     @Test("Scrolling into view", arguments: [
         "onScrollVisibilityChange(shown)", "onScrollVisibilityChange(threshold: 0.9, shown)",
     ])
