@@ -191,7 +191,7 @@ struct AddressTests {
         func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
             asking.withLock { _ = $0.insert(page) }
             requested.withLock { _ = $0.insert(url.absoluteString) }
-            return FyreFontFetchResponse(data: bytes, mimeType: "font/ttf", statusCode: 200)
+            return FyreFontFetchResponse(data: bytes, statusCode: 200)
         }
     }
 }
