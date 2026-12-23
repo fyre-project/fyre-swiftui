@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class MenuUITests: ShowcaseUITestCase {
@@ -14,5 +15,14 @@ final class MenuUITests: ShowcaseUITestCase {
 
         app.buttons["Duplicate"].tap()
         expectToExist(app.staticTexts["Duplicate selected"])
+    }
+
+    func testPasteButtonGivesThePageTheText() {
+        UIPasteboard.general.string = "Ada"
+        let app = open("/buttons")
+        let button = app.buttons["Paste"]
+        scroll(.down, to: button, in: app)
+        button.tap()
+        expectToExist(app.staticTexts["Pasted: Ada"])
     }
 }
