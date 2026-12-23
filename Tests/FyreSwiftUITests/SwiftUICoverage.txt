@@ -81,7 +81,7 @@ buttonBorderShape                             ios macos tvos watchos visionos
 buttonRepeatBehavior                          ios macos tvos watchos visionos
 buttonSizing                                  ios:26 macos:26 tvos:26 watchos:26 visionos:26
 buttonStyle                                   ios macos tvos watchos visionos
-cameraAnchor                                  visionos                                        | not done yet (#135)
+cameraAnchor                                  visionos
 clipped                                       ios macos tvos watchos visionos
 clipShape                                     ios macos tvos watchos visionos
 colorEffect                                   ios macos tvos visionos
@@ -315,7 +315,7 @@ onExitCommand                                 macos tvos
 onGeometryChange                              ios macos tvos watchos visionos
 onGeometryChange3D                            visionos
 onHover                                       ios macos visionos
-onImmersionChange                             visionos                                        | not done yet (#135)
+onImmersionChange                             visionos
 onInsert                                      ios macos tvos watchos visionos
 onInteractiveResizeChange                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
 onKeyPress                                    ios macos tvos visionos
@@ -358,7 +358,7 @@ popover                                       ios macos visionos
 position                                      ios macos tvos watchos visionos
 preference                                    ios macos tvos watchos visionos                 | takes code
 preferredColorScheme                          ios macos tvos watchos visionos
-preferredSurroundingsEffect                   visionos                                        | not done yet (#135)
+preferredSurroundingsEffect                   visionos
 preferredWindowClippingMargins                visionos:26
 prefersDefaultFocus                           macos tvos watchos
 presentationBackground                        ios macos tvos watchos visionos
@@ -537,7 +537,7 @@ userActivity                                  ios macos tvos watchos visionos
 visibilityPriority                            ios:27 macos:26.1 tvos:27 watchos:27 visionos:27
 visualEffect                                  ios macos tvos watchos visionos                 | takes code
 visualEffect3D                                visionos                                        | takes code
-volumeBaseplateVisibility                     visionos                                        | not done yet (#135)
+volumeBaseplateVisibility                     visionos
 windowDismissBehavior                         macos
 windowFullScreenBehavior                      macos
 windowMinimizeBehavior                        macos

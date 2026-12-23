@@ -225,6 +225,24 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Vision Pro: the space around a window")
+    func aroundTheWindow() {
+        #if os(visionOS)
+        for style in [
+            "cameraAnchor()", "cameraAnchor(isActive: false)", "onImmersionChange(immersed)",
+            "onImmersionChange(initial: false, action: immersed)", "preferredSurroundingsEffect(.dark)",
+            "preferredSurroundingsEffect(.dim(intensity: 0.5))", "preferredSurroundingsEffect(.colorMultiply(.red))",
+            "preferredSurroundingsEffect(nil)", "volumeBaseplateVisibility(.hidden)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("cameraAnchor(isActive: 2)", naming: "isActive")
+        expectIssue("onImmersionChange(click)", naming: "event name")
+        expectIssue("preferredSurroundingsEffect(.black)", naming: "effect")
+        expectIssue("volumeBaseplateVisibility(.gone)", naming: "visibility")
+        #endif
+    }
+
     @Test("Scrolling into view", arguments: [
         "onScrollVisibilityChange(shown)", "onScrollVisibilityChange(threshold: 0.9, shown)",
     ])
