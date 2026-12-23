@@ -17,6 +17,12 @@ struct FyreEventSender: DynamicProperty {
         self.isFromUser = isFromUser
     }
 
+    /// Whether there is nothing to send to, as on a frozen snapshot of a screen. Read it in `body`.
+    var isMuted: Bool {
+        isFrozenSnapshot || fyreContext.isFrozenSnapshot
+            || (node ?? fyreContext.node) == nil || (session ?? fyreContext.session) == nil
+    }
+
     /// Does nothing on a frozen snapshot of a screen.
     var send: @MainActor (_ name: String, _ detail: [String: Any]) -> Void {
         let node = node ?? fyreContext.node
