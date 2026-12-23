@@ -63,18 +63,19 @@ private struct InspectorModifierBody: View {
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
             case .isPresented(let isPresented, let inspectorContent):
-                let binding = isPresented.presentationBinding(node: activeNode, session: activeSession)
-                content.inspector(isPresented: binding) {
-                    let opened = inspectorContent
-                        .environment(activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                        .environment(\.fyreContext, resolvedContext)
-                        .environment(\.fyreIsFrozenSnapshot, false)
-                    // A narrow window shows the inspector as a sheet. A wide one shows it as a part of the page.
-                    if horizontalSizeClass == .compact {
-                        opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
-                    } else {
-                        opened
+                FyreStylePresentation(isPresented: isPresented.presentationBinding(node: activeNode, session: activeSession)) { binding in
+                    content.inspector(isPresented: binding) {
+                        let opened = inspectorContent
+                            .environment(activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                            .environment(\.fyreContext, resolvedContext)
+                            .environment(\.fyreIsFrozenSnapshot, false)
+                        // A narrow window shows the inspector as a sheet. A wide one shows it as a part of the page.
+                        if horizontalSizeClass == .compact {
+                            opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                        } else {
+                            opened
+                        }
                     }
                 }
             }
