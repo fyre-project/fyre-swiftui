@@ -1049,7 +1049,12 @@ struct FyreStylePresentation<Content: View>: View {
             set: { newValue in
                 if !newValue, isPresented.wrappedValue {
                     state.isClosedByUser = true
-                    whenReopened({ isPresented.wrappedValue }, perform: { [state] in state.isClosedByUser = false })
+                // A find bar says twice that it has closed.
+                guard newValue != isOpen else { return }
+                    // A find bar closes while SwiftUI builds views. A binding then has an old value, and nobody sees it change.
+                    Task {
+                        whenReopened({ isPresented.wrappedValue }, perform: { [state] in state.isClosedByUser = false })
+                    }
                 }
                 isPresented.wrappedValue = newValue
             }

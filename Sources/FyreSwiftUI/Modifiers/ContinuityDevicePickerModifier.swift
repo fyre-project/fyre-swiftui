@@ -54,15 +54,16 @@ private struct ContinuityDevicePickerBody<Content: View>: View {
         let send = events.send
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         if let node = node ?? fyreContext.node, let session = session ?? fyreContext.session {
-            content.continuityDevicePicker(
-                isPresented: frozen ? .constant(false) : isPresented.presentationBinding(node: node, session: session)
-            ) { device in
-                var detail: [String: Any] = [:]
-                detail["id"] = device?.connectionID.uuidString
-                // Read by key: naming `AVCaptureDevice` makes the app link AVFoundation (client-spec 8.4).
-                let cameras = device?.value(forKey: "videoDevices") as? [NSObject]
-                detail["name"] = cameras?.first?.value(forKey: "localizedName") as? String
-                send(eventName, detail)
+            let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: node, session: session)
+            FyreStylePresentation(isPresented: binding) { binding, _ in
+                content.continuityDevicePicker(isPresented: binding) { device in
+                    var detail: [String: Any] = [:]
+                    detail["id"] = device?.connectionID.uuidString
+                    // Read by key: naming `AVCaptureDevice` makes the app link AVFoundation (client-spec 8.4).
+                    let cameras = device?.value(forKey: "videoDevices") as? [NSObject]
+                    detail["name"] = cameras?.first?.value(forKey: "localizedName") as? String
+                    send(eventName, detail)
+                }
             }
         } else {
             content

@@ -18,10 +18,20 @@ struct AttributeReferenceTests {
 
     #if os(macOS)
     enum Layer: String, CaseIterable {
-        case sheet, popover, inspector, alert, confirmationDialog, navigationDestination
+        case sheet, popover, inspector, alert, confirmationDialog, navigationDestination, findNavigator
+
+        static var allCases: [Self] {
+            let layers: [Self] = [.sheet, .popover, .inspector, .alert, .confirmationDialog, .navigationDestination]
+            return if #available(macOS 26, *) { layers + [.findNavigator] } else { layers }
+        }
+
+        var content: String {
+            self == .findNavigator ? #"<TextEditor value="Text" />"# : Page.defaultContent
+        }
 
         func style(isPresented: String) -> String {
             switch self {
+            case .findNavigator: "findNavigator(isPresented: \(isPresented))"
             case .sheet, .popover, .inspector: "\(rawValue)(isPresented: \(isPresented), content: :inside)"
             case .alert, .confirmationDialog: "\(rawValue)('Title', isPresented: \(isPresented), actions: :inside)"
             case .navigationDestination: "\(rawValue)(isPresented: \(isPresented), destination: :inside)"
@@ -33,7 +43,9 @@ struct AttributeReferenceTests {
         (Source.styleAttribute, "attr(open)"), (.stylesheet, "attr(open type(boolean), false)"),
     ])
     func opensAndCloses(layer: Layer, form: (source: Source, value: String)) async throws {
-        let page = try await Page(#"open="0""#, style: layer.style(isPresented: form.value), in: form.source)
+        let page = try await Page(
+            #"open="0""#, style: layer.style(isPresented: form.value), in: form.source, content: layer.content
+        )
         await page.settle()
         #expect(!page.isOpen(layer))
 
@@ -58,7 +70,7 @@ struct AttributeReferenceTests {
         page.set("open", to: nil)
         #expect(await waitUntil { !page.isOpen(layer) })
         await page.settle()
-        #expect(page.events == dismissal)
+        #expect(page.events == dismissal, "\(page.events)")
         await page.close()
     }
 
@@ -139,7 +151,10 @@ struct AttributeReferenceTests {
     func defaultFocus() async throws {
         let page = try await Page(
             #"focus="""#, style: "defaultFocus(attr(focus), 'name')", in: .styleAttribute,
-            content: #"<TextField value="" /><TextField value="" focus="" style="focused(attr(focus), equals: 'name')" />"#
+            content: """
+            <TextField value="" focus="" style="focused(attr(focus), equals: 'mail')" />
+            <TextField value="" focus="" style="focused(attr(focus), equals: 'name')" />
+            """
         )
         await page.settle()
         page.set("focus", to: "name")
@@ -200,6 +215,8 @@ struct AttributeReferenceTests {
 /// A page of the engine, in a window. The element with the id "it" has the style.
 @MainActor
 private final class Page {
+    nonisolated static let defaultContent = #"<Text>Page</Text><Button template="inside">Inside</Button>"#
+
     let window: HostedWindow<NavigationStack<NavigationPath, FyreView>>
     private let host = LocalVMLMockHost()
     private let engine: FyreEngine
@@ -213,7 +230,7 @@ private final class Page {
         _ attributes: String,
         style: String,
         in source: AttributeReferenceTests.Source,
-        content: String = #"<Text>Page</Text><Button template="inside">Inside</Button>"#,
+        content: String = defaultContent,
         tag: String = "VStack"
     ) async throws {
         let isInStylesheet = source == .stylesheet
@@ -300,6 +317,7 @@ private final class Page {
         switch layer {
         case .inspector: inspector?.isCollapsed == false
         case .navigationDestination: backButton != nil
+        case .findNavigator: editor?.isFindBarVisible == true
         default: layerWindow != nil
         }
     }
@@ -324,6 +342,10 @@ private final class Page {
         case .alert, .confirmationDialog: try #require(button(in: layerWindow)).performClick(nil)
         case .inspector: inspector?.isCollapsed = true
         case .navigationDestination: #expect(try #require(backButton).press())
+        case .findNavigator:
+            let item = NSMenuItem()
+            item.tag = NSTextFinder.Action.hideFindInterface.rawValue
+            (editor?.documentView as? NSTextView)?.performTextFinderAction(item)
         }
     }
 
@@ -337,6 +359,8 @@ private final class Page {
         views(NSSplitView.self).lazy.compactMap { $0.delegate as? NSSplitViewController }
             .flatMap(\.splitViewItems).first { $0.behavior == .inspector }
     }
+
+    private var editor: NSScrollView? { views(NSScrollView.self).first { $0.documentView is NSTextView } }
 
     private var backButton: AccessibilityElement? {
         window.toolbarAccessibilityElements.flatMap(\.all).first { $0.label == "Back" }
@@ -374,7 +398,7 @@ private final class Page {
 }
 
 private final class HeardEvents: Sendable {
-    private let state = Mutex<(events: [String], settledText: String?)>(([], nil))
+    private let state = Mutex<(events: [(nodeID: FyreNodeID, text: String)], settledText: String?)>(([], nil))
 
     func events(of nodeID: FyreNodeID) -> [String] {
         state.withLock { $0.events.filter { $0.nodeID == nodeID }.map(\.text) }
