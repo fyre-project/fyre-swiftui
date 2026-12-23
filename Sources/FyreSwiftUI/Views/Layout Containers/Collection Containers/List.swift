@@ -292,9 +292,7 @@ struct List: View {
                 return array
             }
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored malformed JSON array selection=\"\(trimmed)\" (expected a JSON array of strings).",
                 hint: "Provide valid JSON such as selection='[\"row1\", \"row2\"]' or a single row identifier.",
                 node: node,

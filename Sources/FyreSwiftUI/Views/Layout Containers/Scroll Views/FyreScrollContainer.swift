@@ -153,7 +153,7 @@ struct FyreFormRowID: Hashable {
 }
 
 @MainActor
-private extension ScrollViewProxy {
+extension ScrollViewProxy {
     /// Scrolls to `node` by each id that its view can have. SwiftUI ignores the others.
     func scrollTo(_ node: FyreNode, anchor: UnitPoint?) {
         #if !os(tvOS) && !os(watchOS)

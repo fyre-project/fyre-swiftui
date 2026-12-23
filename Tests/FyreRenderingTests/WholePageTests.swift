@@ -193,7 +193,7 @@ private final class FontServer: FyreFontResourceFetcher {
     private let requests = Mutex<[String]>([])
     var addresses: [String] { requests.withLock(\.self) }
 
-    func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
         requests.withLock { $0.append(url.absoluteString) }
         let font = CTFontCreateWithName("Courier" as CFString, 16, nil)
         let file = try #require(CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)

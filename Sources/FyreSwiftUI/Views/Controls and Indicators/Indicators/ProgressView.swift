@@ -42,9 +42,7 @@ struct ProgressView: View {
 
         if start > end {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Normalized inverted ProgressView timerInterval (start > end).",
                 hint: "Ensure 'timerInterval:start' is earlier than or equal to 'timerInterval:end'.",
                 node: node,
@@ -67,9 +65,7 @@ struct ProgressView: View {
                 return val
             }
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored non-finite ProgressView control state value (\(val)).",
                 hint: "Provide a finite number for <ProgressView> value.",
                 node: node,
@@ -88,9 +84,7 @@ struct ProgressView: View {
                 return maxVal
             }
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored non-positive ProgressView max control state (\(maxVal)) — fell back to 1.0.",
                 hint: "Provide a finite positive total/max value (> 0) for <ProgressView>.",
                 node: node,
@@ -106,9 +100,7 @@ struct ProgressView: View {
         guard let parsed else { return 1.0 }
         guard parsed > 0 else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored non-positive ProgressView total=\"\(parsed)\" (must be > 0) — fell back to 1.0.",
                 hint: "Provide a positive total value (> 0) on <ProgressView>.",
                 node: node,

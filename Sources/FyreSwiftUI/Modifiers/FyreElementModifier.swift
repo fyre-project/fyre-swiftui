@@ -41,9 +41,7 @@ struct FyreMisplacedModifier: ViewModifier {
     func body(content: Content) -> some View {
         content.onAppear {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .modifier,
-                code: "FYRE-MOD-003",
+                code: .mod003,
                 message: "Modifier '\(name)' only works on \(tagNames.map { "<\($0)>" }.joined(separator: " and ")).",
                 hint: "Move it to the style of such an element.",
                 node: node,

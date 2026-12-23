@@ -231,6 +231,59 @@ struct FyreNodeStoreTests {
         #expect(store.node(for: 31)?.parent === vstack)
     }
 
+    @Test("Adding a row takes no longer in a long list, wherever it goes", arguments: [
+        "after the last new one", "all after the same one", "one after each old one",
+    ])
+    func addRowsToLongList(places: String) throws {
+        let count: FyreNodeID = 10_000
+        let old = Array(1...count)
+        let new = old.map { count + $0 }
+        let middle = count / 2
+        let (siblings, expected): ([FyreNodeID], [FyreNodeID]) = switch places {
+        case "after the last new one": ([middle] + new.dropLast(), old[..<Int(middle)] + new + old[Int(middle)...])
+        case "all after the same one":
+            (new.map { _ in middle }, old[..<Int(middle)] + new.reversed() + old[Int(middle)...])
+        default: (old, zip(old, new).flatMap { [$0, $1] })
+        }
+
+        let store = FyreNodeStore()
+        let rows = old.map { FyreSubtreeNode(id: $0, kind: .element, tagName: "Text") }
+        let list = FyreSubtreeNode(id: 100_000, kind: .element, tagName: "List", children: rows)
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: list)])) == .applied)
+
+        let ops = zip(new, siblings).map { insert($0, into: list.id, after: $1) }
+        let time = processorTime {
+            #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: ops)) == .applied)
+        }
+        #expect(try #require(store.root).children.map(\.id) == expected)
+        #expect(time < .seconds(2), "Adding \(count) rows took \(time)")
+    }
+
+    @Test("Replacing rows one by one takes no longer in a long list, wherever they are", arguments: [
+        (first: 0, atEnd: false), (first: 2_500, atEnd: false), (first: 0, atEnd: true), (first: 2_500, atEnd: true),
+    ])
+    func replaceRowsInLongList(first: Int, atEnd: Bool) throws {
+        let old = Array(FyreNodeID(1)...10_000)
+        let new = (FyreNodeID(1)...5_000).map { 10_000 + $0 }
+        let end = first + new.count
+        let store = FyreNodeStore(geometry: GeometrySnapshot())
+        let rows = old.map { FyreSubtreeNode(id: $0, kind: .element, tagName: "Text") }
+        let list = FyreSubtreeNode(id: 100_000, kind: .element, tagName: "List", children: rows)
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: list)])) == .applied)
+
+        // Each new row takes the place of the old one, or goes to the end, as in a log.
+        let before = atEnd ? old.last : first == 0 ? nil : old[first - 1]
+        let ops = zip(zip(old[first...], [before] + new), new).flatMap { rows, row -> [RenderOp] in
+            [.removeNode(nodeID: rows.0), insert(row, into: list.id, after: rows.1)]
+        }
+        let time = processorTime {
+            #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: ops)) == .applied)
+        }
+        let expected = atEnd ? old[..<first] + old[end...] + new : old[..<first] + new + old[end...]
+        #expect(try #require(store.root).children.map(\.id) == Array(expected))
+        #expect(time < .seconds(1), "Replacing \(new.count) rows took \(time)")
+    }
+
     @Test("insertSubtree registers every nested descendant and wires parent back-links")
     func insertSubtreeNestedRegistersAllDescendantsAndParentLinks() throws {
         let store = FyreNodeStore()

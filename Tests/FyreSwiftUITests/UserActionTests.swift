@@ -347,6 +347,29 @@ struct UserActionTests {
         await page.close()
     }
 
+    @Test("After the newest value of a geometry modifier, no older one goes out")
+    func valuesInOrder() async throws {
+        var send: (@MainActor (String, [String: Double]) -> Void)?
+        let page = try await Page(element("Sender")) { registry in
+            registry.registerView("Sender") { _ in GeometrySender { send = $0 } }
+        }
+        #expect(await waitUntil { send != nil })
+        for width in [1.0, 2] { send?("seen", ["width": width]) }
+        // The second value starts to wait. Its time is up long before this thread goes on.
+        for _ in 0..<10 { await Task.yield() }
+        func sendAfterWork() {
+            // Not a wait: nothing else may run here.
+            // swiftlint:disable:next fixed_wait
+            Thread.sleep(forTimeInterval: 0.05)
+            send?("seen", ["width": 3])
+        }
+        sendAfterWork()
+        _ = await page.messages { $0.count >= 2 }
+        let values = page.details(of: "seen")
+        #expect(values.last == #"{"width":3}"#, "\(values)")
+        await page.close()
+    }
+
     // MARK: Input from the keyboard and the scroll view
 
     @Test("The page hears when an element scrolls into view and out of it, and not as from the user")
@@ -424,6 +447,22 @@ struct UserActionTests {
     }
 }
 
+/// Hands out what the modifiers for geometry send their events with.
+private struct GeometrySender: View {
+    let onReady: (@escaping @MainActor (String, [String: Double]) -> Void) -> Void
+
+    private var events = ThrottledEventSender()
+
+    init(onReady: @escaping (@escaping @MainActor (String, [String: Double]) -> Void) -> Void) {
+        self.onReady = onReady
+    }
+
+    var body: some View {
+        let send = events.send
+        SwiftUI.Color.clear.onAppear { onReady(send) }
+    }
+}
+
 /// A page with some elements in a stack, in a window, and what its engine hears.
 @MainActor
 private final class Page {
@@ -437,8 +476,12 @@ private final class Page {
     private let engine: FyreEngine
     private var changes = 0
 
-    init(_ elements: FyreSubtreeNode..., rootStyle: String = "") async throws {
-        engine = FyreEngine(host: host)
+    init(
+        _ elements: FyreSubtreeNode..., rootStyle: String = "", register: (FyreElementRegistry) -> Void = { _ in }
+    ) async throws {
+        let registry = FyreElementRegistry.standard()
+        register(registry)
+        engine = FyreEngine(host: host, registry: registry)
         session = try await engine.openTab()
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let marker = FyreSubtreeNode(id: Self.markerID, kind: .element, tagName: "Text", children: [

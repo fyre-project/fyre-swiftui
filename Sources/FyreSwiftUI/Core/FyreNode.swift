@@ -336,6 +336,37 @@ public final class FyreNode: Identifiable {
         }
     }
 
+    /// Where the last child was that somebody has looked for, unless that was at one of the ends.
+    @ObservationIgnored
+    private var lastFoundIndex = 0
+
+    /// Puts `child` after the one with this ID, or before all others.
+    func insertChild(_ child: FyreNode, after previousID: FyreNodeID?) {
+        children.insert(child, at: previousID.flatMap(indexOfChild).map { $0 + 1 } ?? 0)
+    }
+
+    func removeChild(_ child: FyreNode) {
+        if let index = indexOfChild(child.id) { children.remove(at: index) }
+    }
+
+    /// Starts at both ends and next to the last one, because the rows that change in a long list are mostly there.
+    private func indexOfChild(_ id: FyreNodeID) -> Int? {
+        let end = rawChildren.count
+        if rawChildren.last?.id == id { return end - 1 }
+        if rawChildren.first?.id == id { return 0 }
+        var before = min(lastFoundIndex, end - 1)
+        var after = before + 1
+        while before >= 0 || after < end {
+            for index in [before, after] where rawChildren.indices.contains(index) && rawChildren[index].id == id {
+                lastFoundIndex = index
+                return index
+            }
+            before -= 1
+            after += 1
+        }
+        return nil
+    }
+
     @ObservationIgnored
     nonisolated(unsafe) public weak var parent: FyreNode?
 

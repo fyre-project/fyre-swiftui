@@ -16,9 +16,7 @@ extension FyreTabSession {
 
         let name = ModifierResolutionIssue.truncateRawSyntax(text)
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .modifier,
-            code: "FYRE-MOD-002",
+            code: .mod002,
             message: "Unknown animation '\(name)' of an update. The update is applied without it.",
             hint: "Use one that the animation(...) modifier takes, such as '.bouncy' or '.easeInOut(duration: 0.3)'.",
             session: self,

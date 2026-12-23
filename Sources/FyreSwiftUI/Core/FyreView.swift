@@ -4,9 +4,6 @@ import os
 import SwiftUI
 import Synchronization
 import FyreBridge
-#if os(iOS)
-import UIKit
-#endif
 
 /// Reports the layout frame (in global hosting coordinates) of the startup Retry button
 /// when `FyreView` is presenting its startup error fallback.
@@ -92,6 +89,7 @@ public struct FyreView: View {
     @State private var lastViewportSize: CGSize = .zero
     @State private var lastSafeAreaInsets: EdgeInsets = EdgeInsets()
     @State private var keyboardHeight: Double = 0
+    @State private var display = FyreDisplay.current
     @State private var isContentVisible: Bool = false
     @State private var windowProfile: FyreClientProfile?
 
@@ -176,7 +174,9 @@ public struct FyreView: View {
             }
         }
         .modifier(
-            FyreWindowProfileModifier(session: activeSession, viewportSize: lastViewportSize) { profile in
+            FyreWindowProfileModifier(
+                session: activeSession, viewportSize: lastViewportSize, display: $display
+            ) { profile in
                 windowProfile = profile
             }
         )
@@ -245,7 +245,7 @@ public struct FyreView: View {
             lastSafeAreaInsets = newInsets
             syncCSSEnv(for: session, safeArea: newInsets)
         }
-        .onChange(of: displayScale) { _, _ in
+        .onChange(of: [displayScale, display.refreshRateHz]) { _, _ in
             if lastViewportSize.width > 0 || lastViewportSize.height > 0 {
                 updateViewport(for: session, size: lastViewportSize)
             }
@@ -273,19 +273,16 @@ public struct FyreView: View {
                 engine.flushStorage()
             }
         }
+        #if os(macOS) || os(iOS) || os(visionOS)
+        .background { FyreWindowReader(session: session) }
+        #endif
         #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            let inset = Self.keyboardBottomInset(from: notification)
-            if keyboardHeight != inset {
-                keyboardHeight = inset
-                syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
-            }
+        .background {
+            // The area of the page goes on under the bars, and the insets count from there, too.
+            FyreKeyboardReader(height: $keyboardHeight).ignoresSafeArea()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            if keyboardHeight != 0 {
-                keyboardHeight = 0
-                syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
-            }
+        .onChange(of: keyboardHeight) {
+            syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
         #endif
         .modifier(FyreDialogPresenter(session: session))
@@ -383,7 +380,7 @@ public struct FyreView: View {
             width: max(0, rawWidth),
             height: max(0, rawHeight),
             scaleFactor: safeScale,
-            refreshRateHz: FyreDisplayMetrics.currentRefreshRateHz()
+            refreshRateHz: display.refreshRateHz
         )
         session.setViewport(metrics)
     }
@@ -401,26 +398,10 @@ public struct FyreView: View {
             safeAreaRight: isRTL ? leading : trailing,
             safeAreaBottom: safeNonNegative(safeArea.bottom),
             safeAreaLeft: isRTL ? trailing : leading,
-            keyboardHeight: max(0, keyboardHeight)
+            keyboardHeight: keyboardHeight
         )
         session.setCSSEnv(env)
     }
-
-    #if os(iOS)
-    private static func keyboardBottomInset(from notification: Notification) -> Double {
-        guard let endFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else {
-            return 0
-        }
-        let activeScene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        let screenHeight = activeScene?.screen.bounds.height ?? 0
-        guard screenHeight > 0 else { return 0 }
-        let overlap = Double(screenHeight - endFrame.origin.y)
-        return overlap.isFinite ? max(0, overlap) : 0
-    }
-    #endif
 }
 
 // MARK: - Isolated Child Views & Presenters
@@ -431,6 +412,7 @@ public struct FyreView: View {
 private struct FyreWindowProfileModifier: ViewModifier {
     let session: FyreTabSession?
     let viewportSize: CGSize
+    @Binding var display: FyreDisplay
     let onChange: @MainActor (FyreClientProfile) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -445,8 +427,6 @@ private struct FyreWindowProfileModifier: ViewModifier {
     @Environment(\.timeZone) private var timeZone
     @Environment(\.displayScale) private var displayScale
     @Environment(\.fyreSpatialMode) private var fyreSpatialMode
-    /// SwiftUI has no environment value for it.
-    @State private var displayGamut = FyreDisplayGamut.current
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -480,7 +460,7 @@ private struct FyreWindowProfileModifier: ViewModifier {
             profile.displayScale = rawScale
         }
 
-        profile.displayGamut = displayGamut
+        profile.displayGamut = display.gamut
         profile.colorScheme = (colorScheme == .dark) ? .dark : .light
         profile.contrast = (colorSchemeContrast == .increased) ? .increased : .standard
         profile.reducedMotion = reduceMotion
@@ -501,7 +481,7 @@ private struct FyreWindowProfileModifier: ViewModifier {
             .onChange(of: session?.id) { report(profile) }
             #if !os(watchOS)
             .background {
-                FyreDisplayGamutReader { displayGamut = $0 }
+                FyreDisplayReader { display = $0 }
             }
             #endif
     }
@@ -937,6 +917,9 @@ struct FyreDialogPresenter: ViewModifier {
     /// The element whose style has opened the content. The content closes when the page removes it.
     var openedBy: FyreNode?
     /// Whether the page still wants the content open. Some content only goes once the dialog in it has gone.
+    ///
+    /// This must not read a `Binding`: while SwiftUI builds a view, that still has the value of when it was made. The dialog
+    /// would then open in a popover that is closing, and bring its window back for good.
     var isOpen: () -> Bool = { true }
 
     @State private var host = FyreDialogHost()
@@ -1038,39 +1021,48 @@ struct FyreDialogPresenter: ViewModifier {
     }
 }
 
+/// What the user has done with the content that a style has opened. Being an object, it also tells views inside the content
+/// at once.
+@MainActor
+@Observable
+final class FyreStyleContentState {
+    var isClosedByUser = false
+}
+
 /// Shows what a style opens. As with a binding in SwiftUI, what the user has closed stays closed until the page opens
 /// it again. Otherwise SwiftUI would bring it back when a script asks something before the page takes back the attribute.
 struct FyreStylePresentation<Content: View>: View {
     let isPresented: Binding<Bool>
     /// Whether the dialogs of scripts have to wait until it closes.
     var isAlert = false
-    @ViewBuilder let content: (Binding<Bool>) -> Content
+    @ViewBuilder let content: (Binding<Bool>, FyreStyleContentState) -> Content
 
     @Environment(\.fyreDialogHost) private var host
     @State private var id = UUID()
-    @State private var isClosed = false
+    @State private var state = FyreStyleContentState()
 
-    private var isOpen: Bool { isPresented.wrappedValue && !isClosed }
+    private var isOpen: Bool { isPresented.wrappedValue && !state.isClosedByUser }
 
     var body: some View {
-        content(Binding(
+        let binding = Binding(
             get: { isOpen },
             set: { newValue in
                 if !newValue, isPresented.wrappedValue {
-                    isClosed = true
-                    whenReopened({ isPresented.wrappedValue }, perform: { isClosed = false })
+                    state.isClosedByUser = true
+                    whenReopened({ isPresented.wrappedValue }, perform: { [state] in state.isClosedByUser = false })
                 }
                 isPresented.wrappedValue = newValue
             }
-        ))
-        .onChange(of: isAlert && isOpen, initial: true) { _, isBlocking in
-            if isBlocking {
-                host?.openAlerts.insert(id)
-            } else {
-                host?.openAlerts.remove(id)
+        )
+        content(binding, state)
+            .onChange(of: isAlert && isOpen, initial: true) { _, isBlocking in
+                if isBlocking {
+                    host?.openAlerts.insert(id)
+                } else {
+                    host?.openAlerts.remove(id)
+                }
             }
-        }
-        .onDisappear { host?.openAlerts.remove(id) }
+            .onDisappear { host?.openAlerts.remove(id) }
     }
 }
 

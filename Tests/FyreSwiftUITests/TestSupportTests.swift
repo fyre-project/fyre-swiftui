@@ -49,11 +49,9 @@ struct TestSupportTests {
     @Test("A test starts with fresh diagnostics and hears about warnings", arguments: 0..<2)
     func diagnosticsAreFresh(_: Int) async {
         let events = await captureDiagnostics {
-            FyreDiagnostics.emit(
-                severity: .warning, category: .modifier, code: "TEST", message: "Hello", dedupeKey: "hello"
-            )
+            FyreDiagnostics.emit(code: .mod001, message: "Hello", dedupeKey: "hello")
         }
-        #expect(events.map(\.code) == ["TEST"])
+        #expect(events.map(\.code) == ["FYRE-MOD-001"])
     }
 
     #if os(macOS)
@@ -92,6 +90,21 @@ struct TestSupportTests {
             #expect(window[kCGWindowAlpha as String] as? Double == 0)
             #expect(try #require(window[kCGWindowLayer as String] as? Int32) < CGWindowLevelForKey(.desktopWindow))
         }
+    }
+
+    @Test("A test that leaves a window open fails, and the window closes")
+    func windowIsLeftOpen() async throws {
+        let test = try #require(Test.current)
+        let trait: OneAtATimeTrait = .oneAtATime
+        try await withKnownIssue {
+            try await trait.provideScope(for: test, testCase: Test.Case.current) { @MainActor in
+                _ = HostedWindow(SwiftUI.Color.red, size: CGSize(width: 40, height: 50))
+            }
+        } matching: { issue in
+            issue.comments.contains { $0.rawValue.contains("InvisibleWindow (40 x ") }
+        }
+        let hasWindow = NSApplication.shared.windows.contains { $0.isVisible }
+        #expect(!hasWindow)
     }
     #endif
 }

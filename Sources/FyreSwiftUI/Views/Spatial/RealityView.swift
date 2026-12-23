@@ -101,6 +101,9 @@ private struct FyreSpatialSpecComponent: Component {
 /// * `<Cone height="0.18" radius="0.07" color="#22C55E" ... />`
 /// * `<Text3D text="Fyre" depth="0.012" fontSize="0.045" color="#FFFFFF" ... />`
 ///
+/// ## Templates
+/// * `phase.empty` - Shown until the scene is there.
+///
 /// A tap or click on any interactive child entity dispatches `FyreTabSession.activate(_:)` for that
 /// child element's `FyreNodeID`. Apple TV has no way to point at an entity.
 @available(tvOS 26.0, *)
@@ -121,7 +124,7 @@ struct RealityView: View {
 
     private var childEntityNodes: [(node: FyreNode, spec: FyreSpatialEntitySpec)] {
         var collected: [(FyreNode, FyreSpatialEntitySpec)] = []
-        collectEntities(from: node.shownChildren, into: &collected)
+        collectEntities(from: node.nonTemplateChildren(), into: &collected)
         return collected
     }
 
@@ -130,14 +133,7 @@ struct RealityView: View {
         let specs = entries.map(\.spec)
         let nodesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.node.id, $0.node) })
 
-        RealityKit.RealityView { content in
-            Self.syncEntities(specs: specs, in: &content)
-            _ = content.subscribe(to: AccessibilityEvents.Activate.self) { event in
-                activatedEntity = event.entity.name
-            }
-        } update: { content in
-            Self.syncEntities(specs: specs, in: &content)
-        }
+        scene(of: specs)
         #if !os(tvOS)
         .gesture(
             SpatialTapGesture()
@@ -151,6 +147,26 @@ struct RealityView: View {
             guard let name else { return }
             activate(name, in: nodesByID)
             activatedEntity = nil
+        }
+    }
+
+    @ViewBuilder
+    private func scene(of specs: [FyreSpatialEntitySpec]) -> some View {
+        let make: @MainActor @Sendable (inout SceneContent) async -> Void = { content in
+            Self.syncEntities(specs: specs, in: &content)
+            _ = content.subscribe(to: AccessibilityEvents.Activate.self) { event in
+                activatedEntity = event.entity.name
+            }
+        }
+        let update: @MainActor (inout SceneContent) -> Void = { content in
+            Self.syncEntities(specs: specs, in: &content)
+        }
+        if node.hasTemplate("phase.empty") {
+            RealityKit.RealityView(make: make, update: update) {
+                node.childrenViews(in: "phase.empty")
+            }
+        } else {
+            RealityKit.RealityView(make: make, update: update)
         }
     }
 
@@ -413,7 +429,7 @@ struct RealityView: View {
 /// Loads and displays a 3D USDZ / Reality asset asynchronously on visionOS.
 ///
 /// ## Attributes
-/// * `url` / `src` - Remote or local URL of a `.usdz` asset.
+/// * `url` / `src` - Address of a `.usdz` or `.reality` file of up to 200 MB. It has the same rules as that of an image.
 /// * `named` - Asset name in the app bundle.
 ///
 /// ## Templates
@@ -425,6 +441,8 @@ struct Model3D: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
+
+    private static let detachedLoader = FyreModelLoader()
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
@@ -447,9 +465,14 @@ struct Model3D: View {
         if let url = node.safeURL(for: "url", relativeTo: baseURL, context: context, session: activeSession)
             ?? node.safeURL(for: "src", relativeTo: baseURL, context: context, session: activeSession)
         {
-            RealityKit.Model3D(url: url) { phase in
-                renderPhase(phase)
-            }
+            DownloadedModel3D(
+                url: url,
+                page: baseURL,
+                loader: activeSession?.engine.modelLoader ?? Self.detachedLoader,
+                onFailure: { report($0, of: url) },
+                content: renderPhase
+            )
+            .id(url)
         } else if let named, !named.isEmpty {
             RealityKit.Model3D(named: named) { phase in
                 renderPhase(phase)
@@ -458,9 +481,7 @@ struct Model3D: View {
             failureFallbackView
                 .onAppear {
                     FyreDiagnostics.emit(
-                        severity: .warning,
-                        category: .attribute,
-                        code: "FYRE-ATTR-001",
+                        code: .attr001,
                         message: "<Model3D> requires either a valid 'url' or 'named' attribute.",
                         hint: "Provide url=\"https://.../model.usdz\" or named=\"BundleModel\" on <Model3D>.",
                         node: node,
@@ -470,6 +491,19 @@ struct Model3D: View {
                     )
                 }
         }
+    }
+
+    private func report(_ error: any Error, of url: URL) {
+        guard error as? FyreImageLoadError == .refusedAddress else { return }
+        FyreDiagnostics.emit(
+            code: .attr001,
+            message: "Refused to load a model from \(url.absoluteString).",
+            hint: "A model has an https address outside of the user's network, also after a redirect.",
+            address: url,
+            node: node,
+            session: activeSession,
+            dedupeKey: "model3d-url:\(node.id):\(url.absoluteString)"
+        )
     }
 
     @ViewBuilder
@@ -500,6 +534,56 @@ struct Model3D: View {
             SwiftUI.Image(systemName: "cube.transparent")
                 .font(.largeTitle)
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Shows a model as soon as the client has its file.
+@MainActor
+private struct DownloadedModel3D<Content: View>: View {
+    let url: URL
+    let page: URL?
+    let loader: FyreModelLoader
+    let onFailure: (any Error) -> Void
+    @ViewBuilder let content: (Model3DPhase) -> Content
+
+    @State private var download: (model: FyreModel, file: URL)?
+    @State private var error: (any Error)?
+    /// Whether RealityKit has opened the file, or could not do it.
+    @State private var isOpen = false
+
+    var body: some View {
+        SwiftUI.ZStack {
+            if let error {
+                content(.failure(error))
+            } else if !isOpen {
+                // The same view waits for the file and for RealityKit.
+                content(.empty)
+            }
+            if let download {
+                RealityKit.Model3D(url: download.file) { phase in
+                    if case .empty = phase {
+                        SwiftUI.EmptyView()
+                    } else {
+                        content(phase).onAppear { isOpen = true }
+                    }
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard download == nil else { return }
+        error = nil
+        let model = loader.model(at: url, for: page)
+        do {
+            download = (model, try await model.load())
+        } catch is CancellationError {
+            return
+        } catch {
+            self.error = error
+            onFailure(error)
         }
     }
 }

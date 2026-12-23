@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import FyreSwiftUI
 import Testing
 
@@ -6,7 +9,7 @@ import Testing
 /// Every suite that tests `FyreSwiftUI` needs it. Such tests run on the main actor, so running them side by
 /// side saves no time. They also share the screen, the keyboard focus and `FyreDiagnostics`, so side by side
 /// they would disturb each other. Each test starts with fresh diagnostics: nothing has been reported yet,
-/// nobody listens, and warnings count in release builds too.
+/// nobody listens, and warnings count in release builds too. On a Mac, a test fails if it leaves a window open.
 public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
     @TaskLocal private static var hasTurn = false
 
@@ -39,10 +42,29 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
                 FyreDiagnostics.minimumSeverity = .warning
                 FyreDiagnostics.onEvent = nil
                 FyreDiagnostics.resetDeduplication()
+                #if os(macOS)
+                defer { await closeWindows(leftBy: test) }
+                #endif
                 try await function()
             }
         }
     }
+
+    #if os(macOS)
+    /// A tab that opens without a view looks at the windows of the app. So a window must not stay for the next test.
+    @MainActor
+    private func closeWindows(leftBy test: Test) async {
+        var windows: [NSWindow] { NSApplication.shared.windows.filter(\.isVisible) }
+        // A sheet, a menu or a popover may still be on its way out.
+        guard await !waitUntil(timeout: .seconds(5), condition: { windows.isEmpty }) else { return }
+        let names = windows.map { "\(type(of: $0)) (\(Int($0.frame.width)) x \(Int($0.frame.height)))" }.joined(separator: ", ")
+        Issue.record("The test has left windows open: \(names)", sourceLocation: test.sourceLocation)
+        for window in windows {
+            window.sheetParent?.endSheet(window)
+            window.orderOut(nil)
+        }
+    }
+    #endif
 
     static func requireTurn() {
         precondition(hasTurn, "The suite of a test that creates a HostedWindow needs the .oneAtATime trait")

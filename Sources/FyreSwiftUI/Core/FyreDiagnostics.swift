@@ -27,17 +27,75 @@ public enum FyreDiagnosticCategory: String, Sendable, CaseIterable {
     case modifier
     case attribute
     case navigation
-    case presentation
     case environment
     case platform
     case bridge
     case capability
-    case commit
     case event
     case console
     case network
     case media
     case general
+}
+
+/// A problem that Fyre reports. It decides how serious that is and what it is about, as in every client
+/// (client-spec 11.1).
+public enum FyreDiagnosticCode: String, Sendable, CaseIterable {
+    case tag001 = "FYRE-TAG-001"
+    case tag002 = "FYRE-TAG-002"
+    case tag003 = "FYRE-TAG-003"
+    case tag004 = "FYRE-TAG-004"
+    case mod001 = "FYRE-MOD-001"
+    case mod002 = "FYRE-MOD-002"
+    case mod003 = "FYRE-MOD-003"
+    case mod004 = "FYRE-MOD-004"
+    case attr001 = "FYRE-ATTR-001"
+    case view001 = "FYRE-VIEW-001"
+    case view002 = "FYRE-VIEW-002"
+    case evt001 = "FYRE-EVT-001"
+    case evt002 = "FYRE-EVT-002"
+    case bridge001 = "FYRE-BRIDGE-001"
+    case env001 = "FYRE-ENV-001"
+    case nav001 = "FYRE-NAV-001"
+    case nav002 = "FYRE-NAV-002"
+    case nav003 = "FYRE-NAV-003"
+    case nav004 = "FYRE-NAV-004"
+    case call001 = "FYRE-CALL-001"
+    case reg001 = "FYRE-REG-001"
+    case lifecycle001 = "FYRE-LIFECYCLE-001"
+    case font001 = "FYRE-FONT-001"
+    case font002 = "FYRE-FONT-002"
+    case console001 = "FYRE-CONSOLE-001"
+    case devtools001 = "FYRE-DEVTOOLS-001"
+
+    /// A few problems are not always equally serious. The most serious severity comes last.
+    var row: (severities: [FyreDiagnosticSeverity], category: FyreDiagnosticCategory) {
+        switch self {
+        case .tag001, .tag002, .tag003: ([.warning], .tag)
+        case .tag004: ([.error], .tag)
+        case .mod001, .mod002, .mod003, .mod004: ([.warning], .modifier)
+        case .attr001: ([.warning], .attribute)
+        case .view001: ([.error], .view)
+        case .view002: ([.warning], .view)
+        case .evt001: ([.warning], .event)
+        case .evt002: ([.info, .warning], .event)
+        case .bridge001: ([.error], .bridge)
+        case .env001: ([.warning], .environment)
+        case .nav001, .nav002, .nav004: ([.warning], .navigation)
+        case .nav003: ([.warning, .error], .navigation)
+        case .call001: ([.warning], .capability)
+        case .reg001: ([.error], .general)
+        case .lifecycle001, .devtools001: ([.warning], .general)
+        case .font001, .font002: ([.warning], .media)
+        case .console001: ([.info, .warning, .error], .console)
+        }
+    }
+
+    /// `wanted` only counts if the code leaves a choice.
+    func severity(_ wanted: FyreDiagnosticSeverity?) -> FyreDiagnosticSeverity {
+        let severities = row.severities
+        return wanted.flatMap { severities.contains($0) ? $0 : nil } ?? severities[severities.count - 1]
+    }
 }
 
 /// A structured, developer-actionable runtime diagnostic emitted whenever Fyre
@@ -194,15 +252,16 @@ public enum FyreDiagnostics {
     /// Emits a structured runtime diagnostic to `os.Logger`, `stderr` (when enabled),
     /// ``onEvent``, and optionally schedules it onto `session.debugDiagnostics`.
     ///
+    /// `code` decides the severity and the category. Pass `severity` only for a code that is not always equally serious.
+    ///
     /// Pass `dedupeKey` when emitting from SwiftUI `View.body` or attribute getters so
     /// repeated re-renders of the same malformed node emit once rather than flooding logs.
     ///
     /// The system log keeps `message` and `hint` private. It shows the scheme and host of `address`,
     /// the one that the diagnostic is about.
     public static func emit(
-        severity: FyreDiagnosticSeverity,
-        category: FyreDiagnosticCategory,
-        code: String,
+        code: FyreDiagnosticCode,
+        severity: FyreDiagnosticSeverity? = nil,
         message: @autoclosure () -> String,
         hint: String? = nil,
         address: URL? = nil,
@@ -211,6 +270,8 @@ public enum FyreDiagnostics {
         dedupeKey: String? = nil,
         deferSessionRecord: Bool = false
     ) {
+        let severity = code.severity(severity)
+        let category = code.row.category
         guard severity >= minimumSeverity else { return }
         let session = session?.tabShowingScreen ?? session
 
@@ -223,7 +284,7 @@ public enum FyreDiagnostics {
         let event = FyreDiagnosticEvent(
             severity: severity,
             category: category,
-            code: code,
+            code: code.rawValue,
             nodeSummary: node.map { shortened(describe($0)) },
             // The stack trace of a script is of use only as a whole.
             message: category == .console ? message : shortened(message),
@@ -265,7 +326,7 @@ public enum FyreDiagnostics {
                     event.messageWithNode,
                     category: category.rawValue,
                     severity: severity,
-                    code: code,
+                    code: code.rawValue,
                     hint: hint,
                     logToOSLog: false
                 )
@@ -274,7 +335,7 @@ public enum FyreDiagnostics {
                     event.messageWithNode,
                     category: category.rawValue,
                     severity: severity,
-                    code: code,
+                    code: code.rawValue,
                     hint: hint,
                     logToOSLog: false
                 )
@@ -293,9 +354,7 @@ public enum FyreDiagnostics {
         for issue in parsed.issues {
             let dedupeKey = "mod:\(node.id):\(issue.code):\(issue.name):\(issue.rawSyntax)"
             emit(
-                severity: .warning,
-                category: .modifier,
-                code: issue.code,
+                code: FyreDiagnosticCode(rawValue: issue.code) ?? .mod002,
                 message: issue.message,
                 hint: issue.hint,
                 node: node,
@@ -339,11 +398,11 @@ public enum FyreDiagnostics {
             created = FyreLoggers.network
         case .modifier:
             created = FyreLoggers.modifiers
-        case .navigation, .presentation:
+        case .navigation:
             created = FyreLoggers.navigation
         case .media:
             created = FyreLoggers.media
-        case .view, .tag, .attribute, .commit:
+        case .view, .tag, .attribute:
             created = FyreLoggers.dom
         default:
             created = Logger(subsystem: FyreLoggers.subsystem, category: category.rawValue)

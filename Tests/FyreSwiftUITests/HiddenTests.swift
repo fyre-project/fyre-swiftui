@@ -69,7 +69,7 @@ struct HiddenTests {
         // The other text goes at once, which says when the page is up to date.
         page.set([("hidden", "part", ""), ("phase", "stack", "2"), ("hidden", "text", "")])
         #expect(await waitUntil { !page.isRendered("text") })
-        #expect(page.isRendered("part"))
+        #expect(page.isRendered("part") == (await animatesRemovedViews()))
         await page.close()
     }
 

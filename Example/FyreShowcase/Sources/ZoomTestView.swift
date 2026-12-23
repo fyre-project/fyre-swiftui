@@ -1,11 +1,9 @@
 #if os(iOS)
 import SwiftUI
-import UIKit
 import FyreBridge
 import FyreSwiftUI
 
-/// A red photo that zooms into a blue page, for `ZoomUITests`. It moves ten times slower than usual, so that the test can
-/// take pictures on the way.
+/// A red photo that zooms into a blue page, for `ZoomUITests`.
 struct ZoomTestView: View {
     static let launchArgument = "--zoom-test"
 
@@ -15,7 +13,6 @@ struct ZoomTestView: View {
         ZStack {
             if let session { FyreView(session: session) }
         }
-        .background { SlowWindow() }
         .task { session = try? await Self.open() }
     }
 
@@ -51,17 +48,5 @@ struct ZoomTestView: View {
         }
         return try await FyreEngine(host: host).openTab(url: URL(string: "https://fyre.local/photos"))
     }
-}
-
-private struct SlowWindow: UIViewRepresentable {
-    final class SlowView: UIView {
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            window?.layer.speed = 0.1
-        }
-    }
-
-    func makeUIView(context: Context) -> SlowView { SlowView() }
-    func updateUIView(_ view: SlowView, context: Context) {}
 }
 #endif

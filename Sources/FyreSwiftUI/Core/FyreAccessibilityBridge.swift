@@ -1,11 +1,6 @@
 import Foundation
 import SwiftUI
 import FyreBridge
-#if os(macOS)
-import AppKit
-#elseif canImport(UIKit) && !os(watchOS)
-import UIKit
-#endif
 
 // MARK: - Environment Keys
 
@@ -312,7 +307,7 @@ public enum FyreAccessibilityAnnouncementDispatcher {
     }
 }
 
-// MARK: - Dynamic Type Scale & Display Refresh Rate Helpers
+// MARK: - Dynamic Type Scale
 
 /// Maps SwiftUI `DynamicTypeSize` settings to continuous CSS `env(preferred-text-scale)` ratios
 /// relative to Apple's default `.large` (17 pt body) baseline.
@@ -333,32 +328,6 @@ public enum FyreDynamicTypeScale {
         case .accessibility5: return 53.0 / 17.0
         @unknown default: return 1.0
         }
-    }
-}
-
-/// Reports the active screen's native refresh rate (including ProMotion 120Hz displays).
-@MainActor
-public enum FyreDisplayMetrics {
-    public static func currentRefreshRateHz() -> Double {
-        #if os(macOS)
-        let fps = NSScreen.main?.maximumFramesPerSecond
-            ?? NSScreen.screens.map(\.maximumFramesPerSecond).max()
-            ?? 60
-        return fps > 0 ? Double(fps) : 60.0
-        #elseif os(iOS) || os(tvOS)
-        let activeScene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        if let fps = activeScene?.screen.maximumFramesPerSecond, fps > 0 {
-            return Double(fps)
-        }
-        return 60.0
-        #elseif os(visionOS)
-        return 90.0
-        #else
-        return 60.0
-        #endif
     }
 }
 

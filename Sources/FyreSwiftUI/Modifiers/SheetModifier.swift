@@ -72,14 +72,14 @@ private struct SheetModifierBody: View {
             switch modifier {
             case .isPresented(let isPresented, let sheetContent):
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
-                FyreStylePresentation(isPresented: binding) { binding in
+                FyreStylePresentation(isPresented: binding) { binding, state in
                     content.sheet(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
                         sheetContent
                             .environment(\.fyreContext, boundContext)
                             .environment(activeNode)
                             .environment(\.fyreOuterDepth, activeNode.depth)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
                     }
                 }
             }

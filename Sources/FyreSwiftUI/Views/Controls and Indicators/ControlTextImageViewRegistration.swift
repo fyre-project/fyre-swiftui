@@ -595,9 +595,7 @@ enum FyreNumberParsing {
         }
 
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Ignored invalid numeric attribute \(attribute)=\"\(trimmed)\" (expected a finite decimal number).",
             hint: "Provide a finite decimal number for '\(attribute)' instead of '\(trimmed)'.",
             node: node,
@@ -622,9 +620,7 @@ enum FyreNumberParsing {
         }
         if value < 0 {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: clampNegativeToZero
                     ? "Clamped negative attribute \(attribute)=\"\(value)\" to 0 (must be >= 0)."
                     : "Ignored negative attribute \(attribute)=\"\(value)\" (must be >= 0).",

@@ -50,9 +50,7 @@ struct NavigationStack: View {
         } else {
             // Resilient fallback if rendered outside a FyreTabSession environment.
             let _ = FyreDiagnostics.emit(
-                severity: .warning,
-                category: .environment,
-                code: "FYRE-ENV-001",
+                code: .env001,
                 message: "<NavigationStack> rendered without FyreTabSession in SwiftUI environment — falling back to static children.",
                 hint: "Host this view inside FyreView or attach .fyreSessionEnvironment(session).",
                 node: node,

@@ -387,9 +387,7 @@ extension FyreElementRegistry {
         if #available(tvOS 26.0, *) {
             registerView(
                 "RealityView",
-                descriptor: FyreElementDescriptor(
-                    templateSlots: ["phase.empty", "phase.failure"]
-                )
+                descriptor: FyreElementDescriptor(templateSlots: ["phase.empty"])
             ) { RealityView(node: $0) }
             registerView("Box") { _ in EmptyView() }
             registerView("Sphere") { _ in EmptyView() }

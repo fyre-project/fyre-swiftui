@@ -187,7 +187,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
             )
             // The view that it has opened stays open while another page covers it.
             let binding = isPresented.presentationBinding(node: activeNode, session: activeSession).readOnly(frozen)
-            FyreStylePresentation(isPresented: binding) { binding in
+            FyreStylePresentation(isPresented: binding) { binding, _ in
                 content.navigationDestination(isPresented: binding) {
                     destination
                         .modifier(FrozenPage(isFrozen: frozen))

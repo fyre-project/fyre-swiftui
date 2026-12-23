@@ -62,9 +62,7 @@ struct Slider: View {
                 rawLower = minVal
             } else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Ignored non-finite Slider lowerBound control state (\(minVal)) — fell back to 0.0.",
                     hint: "Provide a finite number for Slider lower bound.",
                     node: node,
@@ -87,9 +85,7 @@ struct Slider: View {
                 rawUpper = maxVal
             } else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Ignored non-finite Slider upperBound control state (\(maxVal)).",
                     hint: "Provide a finite number for Slider upper bound.",
                     node: node,
@@ -111,9 +107,7 @@ struct Slider: View {
 
         if rawLower > rawUpper {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Normalized inverted Slider range (\(rawLower)...\(rawUpper)) to \(rawUpper)...\(rawLower).",
                 hint: "Ensure 'lowerBound'/'min' is less than 'upperBound'/'max' on <Slider>.",
                 node: node,
@@ -133,9 +127,7 @@ struct Slider: View {
         }
 
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Widened degenerate or non-finite Slider range (\(low)...\(high)).",
             hint: "Ensure 'lowerBound' is strictly less than 'upperBound' with a finite span on <Slider>.",
             node: node,
@@ -172,9 +164,7 @@ struct Slider: View {
               stepCount.isFinite,
               stepCount <= Self.maxStepCount else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored invalid or excessive Slider step=\"\(rawStep)\" for range \(bounds.lowerBound)...\(bounds.upperBound) (step count must be finite and <= \(Int(Self.maxStepCount))).",
                 hint: "Provide a positive finite step <= (upperBound - lowerBound) producing at most \(Int(Self.maxStepCount)) steps.",
                 node: node,
@@ -199,9 +189,7 @@ struct Slider: View {
                 raw = val
             } else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Ignored non-finite Slider control state value (\(val)) — fell back to \(bounds.lowerBound).",
                     hint: "Provide a finite number for <Slider> value.",
                     node: node,

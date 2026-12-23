@@ -143,9 +143,7 @@ struct MultiDatePicker {
             } else if end < start {
                 if let node {
                     FyreDiagnostics.emit(
-                        severity: .warning,
-                        category: .attribute,
-                        code: "FYRE-ATTR-001",
+                        code: .attr001,
                         message: "Normalized inverted MultiDatePicker range (start > end).",
                         hint: "Ensure 'start'/'min' is earlier than or equal to 'end'/'max' on <MultiDatePicker>.",
                         node: node,

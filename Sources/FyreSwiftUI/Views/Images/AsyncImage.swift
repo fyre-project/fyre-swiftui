@@ -97,9 +97,7 @@ struct AsyncImage: View {
         }
         guard parsed > 0, CGFloat(parsed).isFinite else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored non-positive AsyncImage scale=\"\(parsed)\" (must be > 0) — fell back to 1.0.",
                 hint: "Provide a positive finite value (> 0) for 'scale' on <AsyncImage>.",
                 node: node,
@@ -187,6 +185,7 @@ struct AsyncImage: View {
 
             asyncImageContent(
                 resolvedURL: resolvedURL,
+                page: baseURL,
                 scale: resolveScale(),
                 imageModifiers: split.imageModifiers,
                 templates: templates
@@ -197,9 +196,7 @@ struct AsyncImage: View {
 
     private func reportUnusableURL(_ address: String, reason: String) {
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Cannot show image URL \"\(address.prefix(200))\" on <AsyncImage> — rendering failure fallback. \(reason)",
             hint: imageContext.rule,
             node: node,
@@ -209,15 +206,17 @@ struct AsyncImage: View {
         )
     }
 
-    /// A `data:` address holds the image itself, so a failure is a mistake in the page and not in the network.
-    private func reportUnusableDataURL(_ url: URL?, error: any Error) {
-        guard let url, url.isDataURL else { return }
+    /// A `data:` address holds the image itself, so a failure is a mistake in the page and not in the network. The same
+    /// goes for an address that is not allowed.
+    private func reportUnusableURL(_ url: URL?, error: any Error) {
+        guard let url, url.isDataURL || error as? FyreImageLoadError == .refusedAddress else { return }
         reportUnusableURL(url.absoluteString, reason: error.localizedDescription)
     }
 
     @ViewBuilder
     private func asyncImageContent(
         resolvedURL: ResolvedURL,
+        page: URL?,
         scale: CGFloat,
         imageModifiers: [AnyRuntimeImageModifier],
         templates: (empty: [FyreNode], success: [FyreNode], failure: [FyreNode])
@@ -247,6 +246,7 @@ struct AsyncImage: View {
 
             FyreManagedAsyncImage(
                 url: targetURL,
+                page: page,
                 scale: scale,
                 loader: activeImageLoader
             ) { phase in
@@ -271,7 +271,7 @@ struct AsyncImage: View {
                             }
                         }
                     case let .failure(error):
-                        let _ = reportUnusableDataURL(targetURL, error: error)
+                        let _ = reportUnusableURL(targetURL, error: error)
                         if !templates.failure.isEmpty {
                             ForEach(FyreNode.disambiguatedChildren(templates.failure)) { item in
                                 NodeView(node: item.node)
@@ -299,6 +299,7 @@ private struct FyreManagedAsyncImage<Content: View>: View {
     }
 
     let url: URL?
+    let page: URL?
     let scale: CGFloat
     let loader: FyreImageLoader
     let content: (AsyncImagePhase) -> Content
@@ -309,11 +310,13 @@ private struct FyreManagedAsyncImage<Content: View>: View {
 
     init(
         url: URL?,
+        page: URL?,
         scale: CGFloat,
         loader: FyreImageLoader,
         @ViewBuilder content: @escaping (AsyncImagePhase) -> Content
     ) {
         self.url = url
+        self.page = page
         self.scale = scale
         self.loader = loader
         self.content = content
@@ -351,7 +354,7 @@ private struct FyreManagedAsyncImage<Content: View>: View {
                 loadedScale = scale
                 phase = .empty
                 do {
-                    let decoded = try await loader.loadImage(from: url)
+                    let decoded = try await loader.loadImage(from: url, for: page)
                     guard !Task.isCancelled else { return }
                     phase = .success(decoded.swiftUIImage(scale: scale))
                 } catch is CancellationError {

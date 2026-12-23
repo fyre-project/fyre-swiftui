@@ -19,29 +19,9 @@ import UniformTypeIdentifiers
 /// ```
 #if os(iOS) || os(macOS) || os(visionOS)
 public enum DraggableModifier: @unchecked Sendable {
-    case draggable(payload: Payload, preview: ViewReference?)
+    case draggable(payload: FyreTransferPayload, preview: ViewReference?)
     /// One item of a `dragContainer`, from OS 27.
     case containerItem(id: String, namespace: String?)
-
-    public enum Payload: Sendable {
-        case text(String)
-        case address(URL)
-        case image(SwiftUI.Image)
-    }
-}
-
-extension DraggableModifier.Payload: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
-        if let text = String(syntax: syntax) {
-            self = .text(text)
-        } else if let address = URL(syntax: syntax) {
-            self = .address(address)
-        } else if let image = SwiftUI.Image(syntax: syntax) {
-            self = .image(image)
-        } else {
-            return nil
-        }
-    }
 }
 
 extension DraggableModifier: RuntimeViewModifier {
@@ -53,16 +33,7 @@ extension DraggableModifier: RuntimeViewModifier {
             return
         }
         try syntax.validateArguments(allowedLabels: ["preview"], maxUnlabeled: 1, modifier: "DraggableModifier")
-        guard let argument = syntax.unlabeledArgument(at: 0) else {
-            throw ModifierParseError.missingRequiredArgument(modifier: "DraggableModifier", argument: "payload")
-        }
-        guard let payload = Payload(syntax: argument.expression) else {
-            throw ModifierParseError.invalidArgumentValue(
-                modifier: "DraggableModifier",
-                argument: "payload",
-                reason: "expected a text, URL(string: \"https://…\") or Image(…)"
-            )
-        }
+        let payload = try syntax.payload(modifier: "DraggableModifier")
         let preview: ViewReference? = try syntax.parseOptionalArgument(named: "preview", modifier: "DraggableModifier")
         self = .draggable(payload: payload, preview: preview)
     }
@@ -87,8 +58,10 @@ extension DraggableModifier: RuntimeViewModifier {
     }
 }
 
-private struct DraggableModifierBody<Content: View>: View {
+struct DraggableModifierBody<Content: View>: View {
     let modifier: DraggableModifier
+    /// Whether the page has written `onDrag`.
+    var usesItemProvider = false
     let content: Content
 
     @Environment(\.namespaces) private var namespaces
@@ -143,6 +116,10 @@ private struct DraggableModifierBody<Content: View>: View {
 
     var body: some View {
         switch modifier {
+        case .draggable(let payload, let preview?) where usesItemProvider:
+            content.onDrag { payload.itemProvider } preview: { propagated(preview) }
+        case .draggable(let payload, nil) where usesItemProvider:
+            content.onDrag { payload.itemProvider }
         case .draggable(.text(let text), let preview):
             dragged(text, preview: preview)
         case .draggable(.address(let address), let preview):
