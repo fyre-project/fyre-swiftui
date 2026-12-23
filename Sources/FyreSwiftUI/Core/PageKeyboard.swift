@@ -181,7 +181,7 @@ final class PageKeyboard {
             // It is in the toolbar, which has a window of its own in full screen.
             return anchors.allObjects.contains(where: \.place.isSearching) && KeyboardFocus.textInput(in: session) === input
         }
-        let anchors = anchors(in: window)
+        let anchors = anchors(in: input.flatMap(self.window) ?? window)
         guard !anchors.isEmpty else { return false }
         // Without a focus, a key goes to the window, to the view around everything or to the sheet at the top.
         let isNowhere = focused === window
@@ -213,7 +213,7 @@ final class PageKeyboard {
             return
         }
         if composition?.control != ObjectIdentifier(control) {
-            guard !control.isSecure, !control.isSearchField, !anchors(in: control.window).isEmpty,
+            guard !control.isSecure, !control.isSearchField, !anchors(in: window(of: control)).isEmpty,
                   let nodeID = session?.focusedTextControlID,
                   let surroundings = surroundingsOfNewWord(in: control) else { return }
             composition = Composition(nodeID: nodeID, control: ObjectIdentifier(control), surroundings: surroundings)
@@ -308,6 +308,8 @@ extension PageKeyboard {
         let isHeard = hasKeyboard(in: event.window, focused: event.window?.firstResponder)
         report(keyCode, typing: typed, isDown: isDown, modifiers: modifiers, isHeard: isHeard)
     }
+
+    private func window(of control: NSTextView) -> NSWindow? { KeyboardFocus.window(of: control, in: session) }
 
     private func rememberCursor(in control: NSTextView) {
         cursor = (ObjectIdentifier(control), control.surroundingsOfSelection)
@@ -430,6 +432,8 @@ extension PageKeyboard {
         )
     }
 
+    private func window(of control: TextInput) -> UIWindow? { (control as? UIView)?.window }
+
     private func surroundingsOfNewWord(in control: TextInput) -> Surroundings? {
         guard let word = control.markedTextRange else { return nil }
         return Surroundings(
@@ -450,7 +454,6 @@ private extension FyreKeyModifiers {
 }
 
 private extension UITextInput {
-    var window: UIWindow? { (self as? UIView)?.window }
     var isSecure: Bool { isSecureTextEntry == true }
     var isSearchField: Bool { self is UISearchTextField }
     var isComposing: Bool { markedTextRange != nil }

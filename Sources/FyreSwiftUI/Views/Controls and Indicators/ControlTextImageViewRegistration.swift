@@ -229,7 +229,7 @@ extension FyreElementRegistry {
                 jsMethods: ["focus", "blur"],
                 dispatchedEvents: ["input", "change", "submit", "focus", "blur"]
             )
-        ) { SecureField(node: $0) }
+        ) { SecureField(node: $0).modifier(FyreToolbarFocus()) }
         #if !os(tvOS) && !os(watchOS)
         registerView(
             "TextEditor",
@@ -242,7 +242,7 @@ extension FyreElementRegistry {
                 jsMethods: ["focus", "blur"],
                 dispatchedEvents: ["input", "change", "selectionchange", "focus", "blur"]
             )
-        ) { TextEditor(node: $0) }
+        ) { TextEditor(node: $0).modifier(FyreToolbarFocus()) }
         #endif
         // SwiftUI has no selection of a text field on Apple TV and Apple Watch, and none of a `<SecureField>` anywhere.
         #if os(tvOS) || os(watchOS)
@@ -263,7 +263,7 @@ extension FyreElementRegistry {
                 jsMethods: ["focus", "blur"],
                 dispatchedEvents: ["input", "change", "submit", "focus", "blur"] + selectionEvents
             )
-        ) { TextField(node: $0) }
+        ) { TextField(node: $0).modifier(FyreToolbarFocus()) }
         registerView(
             "Text",
             contextSpecificModifiers: true,
@@ -444,6 +444,22 @@ struct FyrePageFocus: ViewModifier {
                 if store.focusedNodeID == nil { session?.setFocus(node.id) }
             }
     }
+}
+
+/// Lets a text control in a toolbar have the focus, and say so.
+///
+/// On a Mac, SwiftUI runs what a toolbar item shows as a part of the page, up to the first container. A `FocusState` out
+/// there does not know the toolbar. So a text control gets a container around itself.
+struct FyreToolbarFocus: ViewModifier {
+    #if os(macOS)
+    @Environment(\.fyreIsInToolbar) private var isInToolbar
+
+    func body(content: Content) -> some View {
+        if isInToolbar { SwiftUI.HStack { content } } else { content }
+    }
+    #else
+    func body(content: Content) -> some View { content }
+    #endif
 }
 
 /// Changes whenever the page has a text for a text control.
