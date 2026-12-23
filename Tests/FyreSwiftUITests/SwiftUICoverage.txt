@@ -382,8 +382,8 @@ previewLayout                                 ios macos tvos watchos visionos   
 privacySensitive                              ios macos tvos watchos visionos
 progressViewStyle                             ios macos tvos watchos visionos
 projectionEffect                              ios macos tvos watchos visionos
-realityViewCameraControls                     ios macos                                       | not done yet (#136)
-realityViewLayoutBehavior                     ios:26 macos:26 tvos:26 visionos:26             | ios macos tvos: not done yet (#136)
+realityViewCameraControls                     ios macos
+realityViewLayoutBehavior                     ios:26 macos:26 tvos:26 visionos:26
 redacted                                      ios macos tvos watchos visionos
 refreshable                                   ios macos tvos watchos visionos
 renameAction                                  ios macos tvos watchos visionos

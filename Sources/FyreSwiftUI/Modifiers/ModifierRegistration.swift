@@ -423,6 +423,16 @@ extension FyreElementRegistry {
             registerViewModifier(TextInputFormattingControlVisibilityModifier.self)
         }
 
+        #if !os(watchOS)
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *) {
+            registerViewModifier(RealityViewLayoutBehaviorModifier.self)
+        }
+        #endif
+
+        #if os(iOS) || os(macOS)
+        registerViewModifier(RealityViewCameraControlsModifier.self)
+        #endif
+
         #if os(visionOS)
         registerViewModifier(CameraAnchorModifier.self)
         registerViewModifier(HandPointerBehaviorModifier.self)
@@ -442,7 +452,6 @@ extension FyreElementRegistry {
             registerViewModifier(ManipulationGestureModifier.self)
             registerViewModifier(PreferredWindowClippingMarginsModifier.self)
             registerViewModifier(PresentationBreakthroughEffectModifier.self)
-            registerViewModifier(RealityViewLayoutBehaviorModifier.self)
             registerViewModifier(Rotation3DLayoutModifier.self)
             registerViewModifier(ScaledToFill3DModifier.self)
             registerViewModifier(ScaledToFit3DModifier.self)

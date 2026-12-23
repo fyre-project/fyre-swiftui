@@ -151,9 +151,21 @@ struct ModifierFormTests {
 
     @Test("The layout of a reality view")
     func realityViewLayout() {
-        #if os(visionOS)
+        #if !os(watchOS)
+        guard #available(iOS 26, macOS 26, tvOS 26, visionOS 26, *) else { return }
         expectParses("realityViewLayoutBehavior(.fixedSize)")
         expectIssue("realityViewLayoutBehavior(.wide)", naming: "layoutOption")
+        #endif
+    }
+
+    @Test("Turning the camera of a reality view")
+    func realityViewCameraControls() {
+        #if os(iOS) || os(macOS)
+        for controls in ["none", "orbit", "pan", "tilt", "dolly"] {
+            expectParses("realityViewCameraControls(.\(controls))")
+        }
+        expectIssue("realityViewCameraControls(.spin)", naming: "controls")
+        expectIssue("realityViewCameraControls()", naming: "controls")
         #endif
     }
 
