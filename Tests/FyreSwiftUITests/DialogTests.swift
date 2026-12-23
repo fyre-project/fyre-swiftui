@@ -132,6 +132,7 @@ struct DialogTests {
         #expect(await page.answers(1) == [.init(requestID: 1, response: .accepted(text: nil))])
         #expect(await waitUntil { page.dialog == nil })
         #expect(page.topWindow === page.window.window)
+        #expect(page.popovers.isEmpty)
 
         page.set(open: false, 0)
         await page.open(0)
@@ -139,17 +140,19 @@ struct DialogTests {
         #expect(await waitUntil { page.dialog != nil && page.dialog?.sheetParent === page.topWindow })
         #expect(page.topWindow !== page.window.window)
         await page.close()
+    }
 
-        try await withKnownIssue(
-            "A dialog that comes while a popover is closing brings its window back for good",
-            isIntermittent: true
-        ) {
-            let isGone = await waitUntil(timeout: .seconds(5)) { page.popovers.isEmpty }
-            #expect(isGone)
-        } when: {
-            layer == .popover
-        }
-        for popover in page.popovers { popover.orderOut(nil) }
+    @Test("A popover that the page closes stays closed when a script asks something at once")
+    func asksWhilePopoverCloses() async throws {
+        let page = try await Page([.popover])
+        await page.open(0)
+        page.set(open: false, 0)
+        page.ask(.confirm(message: "Sure?"))
+        #expect(await waitUntil { page.dialog?.sheetParent === page.window.window })
+        #expect(page.popovers.isEmpty)
+        page.press("OK")
+        #expect(await waitUntil { page.dialog == nil })
+        await page.close()
     }
 
     @Test("A dialog moves down when the page removes what has opened a layer", arguments: Layer.withContent)
@@ -405,6 +408,7 @@ private final class Page {
         return top
     }
 
+    /// Also those that no longer belong to a window.
     var popovers: [NSWindow] {
         NSApp.windows.filter { $0.isVisible && Self.isPopover($0) }
     }
