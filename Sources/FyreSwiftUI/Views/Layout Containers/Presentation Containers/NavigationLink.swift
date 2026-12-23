@@ -88,12 +88,15 @@ struct NavigationLink: View {
             }
         } else if node.hasTemplate("destination") {
             SwiftUI.NavigationLink {
-                if let activeSession {
-                    node.childrenViews(in: "destination")
-                        .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                } else {
-                    node.childrenViews(in: "destination")
+                SwiftUI.Group {
+                    if let activeSession {
+                        node.childrenViews(in: "destination")
+                            .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
+                    } else {
+                        node.childrenViews(in: "destination")
+                    }
                 }
+                .environment(\.fyreOuterDepth, node.depth)
             } label: {
                 labelView
             }

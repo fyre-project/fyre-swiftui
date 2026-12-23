@@ -77,6 +77,7 @@ private struct SheetModifierBody: View {
                         sheetContent
                             .environment(\.fyreContext, boundContext)
                             .environment(activeNode)
+                            .environment(\.fyreOuterDepth, activeNode.depth)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
                     }

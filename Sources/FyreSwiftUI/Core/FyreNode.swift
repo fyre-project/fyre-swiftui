@@ -230,14 +230,11 @@ public final class FyreNode: Identifiable {
     private var viewState: FyreViewState
 
     @ObservationIgnored
-    private var depth: Int
+    private(set) var depth: FyreDepth
 
     /// What the view of this element has to keep when its style or its ARIA attributes change.
-    ///
-    /// The main thread of an iPhone has 1 MB for its stack. Every level of nesting takes about 11 KB of it, and 19 KB
-    /// if its view is kept. So elements that are nested deeper than this are not kept.
     var stateToKeep: FyreViewState {
-        depth <= 32 ? viewState : []
+        depth.allowsKeepingState ? viewState : []
     }
 
     /// Monotonically incremented on each local ``FyreTabSession/editControl(_:state:)``
@@ -437,7 +434,7 @@ public final class FyreNode: Identifiable {
         self.interactionStates = interactionStates
         self.rawChildren = children
         self.parent = parent
-        self.depth = (parent?.depth ?? 0) + 1
+        self.depth = FyreDepth(page: id)
         self.viewState = children.reduce(into: kind == .element ? FyreViewState(tagName: tagName) : []) {
             $0.formUnion($1.viewState)
         }
@@ -447,6 +444,7 @@ public final class FyreNode: Identifiable {
         for child in self.rawChildren {
             child.parent = self
         }
+        updateDepth()
         addViewStateToAncestors()
         if attributes["disabled"] != nil {
             isDisabledAttribute = presenceBool(for: "disabled")
@@ -468,8 +466,12 @@ public final class FyreNode: Identifiable {
     /// Puts this element under another one, which does not hear about it.
     func move(to newParent: FyreNode?) {
         parent = newParent
-        depth = (newParent?.depth ?? 0) + 1
         addViewStateToAncestors()
+    }
+
+    /// Counts how deep this node is now. The one around it has to know its own depth already.
+    func updateDepth() {
+        depth = FyreDepth(of: self)
     }
 
     private func addViewStateToAncestors() {
