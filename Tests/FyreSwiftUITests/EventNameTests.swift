@@ -44,6 +44,7 @@ struct EventNameTests {
         "onScrollTargetVisibilityChange(action: §)",
         "onSubmit(action: §)",
         "onTapGesture(perform: §)",
+        "onScrollVisibilityChange(§)",
         "refreshable(action: §)",
         "renameAction(action: §)",
         "task(action: §)",
@@ -70,6 +71,8 @@ struct EventNameTests {
         #"onCommand("copy:", perform: §)"#,
         "onDeleteCommand(perform: §)",
         "onExitCommand(perform: §)",
+        "onModifierKeysChanged(§)",
+        "onMoveCommand(perform: §)",
         "pasteDestination(action: §)"
     ]
 

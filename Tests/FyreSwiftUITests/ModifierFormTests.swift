@@ -184,6 +184,110 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Scrolling into view", arguments: [
+        "onScrollVisibilityChange(shown)", "onScrollVisibilityChange(threshold: 0.9, shown)",
+    ])
+    func scrollVisibility(style: String) {
+        expectParses(style)
+    }
+
+    @Test("Scrolling into view, wrong", arguments: [
+        ("onScrollVisibilityChange(threshold: 2, shown)", "threshold"), ("onScrollVisibilityChange()", "event name"),
+        ("onScrollVisibilityChange(click)", "event name"),
+    ])
+    func wrongScrollVisibility(style: String, argument: String) {
+        expectIssue(style, naming: argument)
+    }
+
+    @Test("Pointers, keys and the Touch Bar of a Mac", arguments: [
+        "pointerStyle(.default)", "pointerStyle(nil)", "pointerStyle(.horizontalText)", "pointerStyle(.verticalText)",
+        "pointerStyle(.rectSelection)", "pointerStyle(.grabIdle)", "pointerStyle(.grabActive)", "pointerStyle(.link)",
+        "pointerStyle(.zoomIn)", "pointerStyle(.zoomOut)", "pointerStyle(.columnResize)", "pointerStyle(.rowResize)",
+        "pointerStyle(.columnResize(directions: .leading))", "pointerStyle(.rowResize(directions: [.up, .down]))",
+        "pointerStyle(.frameResize(position: .top))", "pointerStyle(.frameResize(position: .bottomTrailing))",
+        "pointerStyle(.frameResize(position: .leading, directions: .inward))",
+        "pointerStyle(.frameResize(position: .topLeading, directions: [.inward, .outward]))",
+        #"pointerStyle(.image(Image(systemName: "star"), hotSpot: .center))"#,
+        "onModifierKeysChanged(held)", "onModifierKeysChanged(mask: [.option, .shift], initial: false, held)",
+        "onMoveCommand(perform: moved)", "touchBar(:bar)",
+    ])
+    func macInput(style: String) {
+        #if os(macOS)
+        expectParses(style)
+        #endif
+    }
+
+    @Test("Pointers, keys and the Touch Bar of a Mac, wrong", arguments: [
+        ("pointerStyle(.hand)", "style"), ("pointerStyle()", "style"), ("pointerStyle(.frameResize(position: .middle))", "style"),
+        ("pointerStyle(.columnResize(directions: .up))", "style"), ("pointerStyle(.shape(.circle, size: .zero))", "style"),
+        ("onModifierKeysChanged(mask: .hyper, held)", "mask"), ("onModifierKeysChanged(initial: 1, held)", "initial"),
+        ("onModifierKeysChanged()", "event name"), ("onMoveCommand(perform: click)", "perform"),
+        ("touchBar()", "content"), ("touchBar(3)", "content"),
+    ])
+    func wrongMacInput(style: String, argument: String) {
+        #if os(macOS)
+        expectIssue(style, naming: argument)
+        #endif
+    }
+
+    @Test("The pointer of visionOS")
+    func visionPointer() {
+        #if os(visionOS)
+        expectParses("pointerStyle(.default)")
+        expectParses("pointerStyle(.shape(.circle, size: CGSize(width: 20, height: 20)))")
+        expectParses("pointerStyle(.shape(.rect(cornerRadius: 4), eoFill: true, size: CGSize(width: 20, height: 8)))")
+        expectIssue("pointerStyle(.shape(.circle))", naming: "style")
+        #endif
+    }
+
+    @Test("The remote of Apple TV", arguments: [
+        "pageCommand(value: attr(page), in: 0...9)", "pageCommand(value: attr(page), in: 1...9, step: 2)",
+        "onMoveCommand(perform: moved)", "onLongTouchGesture(perform: touched)",
+        "onLongTouchGesture(minimumDuration: 1, perform: touched, onTouchingChanged: touching)",
+        "continuityDevicePicker(isPresented: attr(open))",
+        "continuityDevicePicker(isPresented: attr(open), onDidConnect: connected)",
+    ])
+    func remote(style: String) {
+        #if os(tvOS)
+        expectParses(style)
+        #endif
+    }
+
+    @Test("The remote of Apple TV, wrong", arguments: [
+        ("pageCommand(value: 1, in: 0...3)", "value"), ("pageCommand(value: attr(page), in: 3)", "in"),
+        ("pageCommand(value: attr(page), in: 0...3, step: 0)", "step"), ("onLongTouchGesture(perform: click)", "perform"),
+        ("onLongTouchGesture(minimumDuration: -1, perform: touched)", "minimumDuration"),
+        ("onLongTouchGesture(onTouchingChanged: click, perform: touched)", "onTouchingChanged"),
+        ("continuityDevicePicker(isPresented: true)", "isPresented"),
+        ("continuityDevicePicker(isPresented: attr(open), onDidConnect: click)", "onDidConnect"),
+    ])
+    func wrongRemote(style: String, argument: String) {
+        #if os(tvOS)
+        expectIssue(style, naming: argument)
+        #endif
+    }
+
+    @Test("The camera button", arguments: [
+        "onCameraCaptureEvent(action: shot)", "onCameraCaptureEvent(isEnabled: false, action: shot)",
+        "onCameraCaptureEvent(primaryAction: shot, secondaryAction: other)",
+    ])
+    func cameraButton(style: String) {
+        #if os(iOS)
+        expectParses(style)
+        #endif
+    }
+
+    @Test("The camera button, wrong", arguments: [
+        ("onCameraCaptureEvent()", "action"), ("onCameraCaptureEvent(action: click)", "action"),
+        ("onCameraCaptureEvent(primaryAction: shot)", "secondaryAction"),
+        ("onCameraCaptureEvent(isEnabled: 1, action: shot)", "isEnabled"),
+    ])
+    func wrongCameraButton(style: String, argument: String) {
+        #if os(iOS)
+        expectIssue(style, naming: argument)
+        #endif
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)

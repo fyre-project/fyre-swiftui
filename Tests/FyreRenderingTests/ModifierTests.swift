@@ -85,6 +85,15 @@ struct ModifierTests {
         }
     }
 
+    #if os(macOS)
+    @Test func touchBarAndPointer() async throws {
+        let style = "touchBar(:bar).pointerStyle(.link)"
+        try await expectMatch(page(style: style, child: "<Button template='bar'>Done</Button>")) {
+            Card().touchBar { Button("Done") {} }.pointerStyle(.link)
+        }
+    }
+    #endif
+
     private func page(style: String, child: String = "") -> String {
         """
         <VStack style='\(style)'>
