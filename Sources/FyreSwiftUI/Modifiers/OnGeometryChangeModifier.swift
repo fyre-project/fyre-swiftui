@@ -57,8 +57,6 @@ extension OnGeometryChangeModifier: RuntimeViewModifier {
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 private struct OnGeometryChangeModifierBody<Content: View>: View {
-    private static var throttleInterval: Duration { .milliseconds(33) }
-
     private struct QuantizedPayload: Equatable, Sendable {
         let a: Double
         let b: Double
@@ -70,19 +68,16 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
     let eventName: String
     let content: Content
 
-    @Environment(FyreNode.self) private var node: FyreNode?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    private var events = ThrottledEventSender()
 
-    @State private var lastDispatchTime: ContinuousClock.Instant?
-    @State private var lastDispatchedPayload: QuantizedPayload?
-    @State private var pendingTrailingTask: Task<Void, Never>?
+    init(property: GeometryProperty, eventName: String, content: Content) {
+        self.property = property
+        self.eventName = eventName
+        self.content = content
+    }
 
     var body: some View {
-        let activeNode = node ?? fyreContext.node
-        let activeSession = session ?? fyreContext.session
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        let send = events.send
 
         SwiftUI.Group {
             switch property {
@@ -96,7 +91,7 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
                         c: 0,
                         d: 0
                     )
-                    emitThrottled(payload: payload, activeNode: activeNode, activeSession: activeSession, frozen: frozen)
+                    send(eventName, detail(of: payload))
                 }
             case .frame:
                 content.onGeometryChange(for: CGRect.self) { proxy in
@@ -108,7 +103,7 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
                         c: Self.quantize(newValue.width),
                         d: Self.quantize(newValue.height)
                     )
-                    emitThrottled(payload: payload, activeNode: activeNode, activeSession: activeSession, frozen: frozen)
+                    send(eventName, detail(of: payload))
                 }
             case .origin:
                 content.onGeometryChange(for: CGPoint.self) { proxy in
@@ -120,7 +115,7 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
                         c: 0,
                         d: 0
                     )
-                    emitThrottled(payload: payload, activeNode: activeNode, activeSession: activeSession, frozen: frozen)
+                    send(eventName, detail(of: payload))
                 }
             case .safeAreaInsets:
                 content.onGeometryChange(for: EdgeInsets.self) { proxy in
@@ -132,14 +127,11 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
                         c: Self.quantize(newValue.bottom),
                         d: Self.quantize(newValue.trailing)
                     )
-                    emitThrottled(payload: payload, activeNode: activeNode, activeSession: activeSession, frozen: frozen)
+                    send(eventName, detail(of: payload))
                 }
             }
         }
-        .onDisappear {
-            pendingTrailingTask?.cancel()
-            pendingTrailingTask = nil
-        }
+        .onDisappear { events.cancel() }
     }
 
     private static func quantize(_ value: CGFloat) -> Double {
@@ -149,49 +141,8 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
         return (doubleValue * 2.0).rounded() / 2.0
     }
 
-    private func emitThrottled(
-        payload: QuantizedPayload,
-        activeNode: FyreNode?,
-        activeSession: FyreTabSession?,
-        frozen: Bool
-    ) {
-        guard !frozen, let activeNode, let activeSession else { return }
-        if payload == lastDispatchedPayload, pendingTrailingTask == nil {
-            return
-        }
-
-        let now = ContinuousClock.now
-        if let lastTime = lastDispatchTime {
-            let elapsed = lastTime.duration(to: now)
-            if elapsed < Self.throttleInterval {
-                let remaining = max(Duration.milliseconds(1), Self.throttleInterval - elapsed)
-                pendingTrailingTask?.cancel()
-                pendingTrailingTask = Task { @MainActor in
-                    do {
-                        try await Task.sleep(for: remaining)
-                    } catch {
-                        return
-                    }
-                    guard !Task.isCancelled else { return }
-                    pendingTrailingTask = nil
-                    guard payload != lastDispatchedPayload else { return }
-                    lastDispatchTime = ContinuousClock.now
-                    lastDispatchedPayload = payload
-                    dispatch(payload: payload, nodeID: activeNode.id, session: activeSession)
-                }
-                return
-            }
-        }
-
-        pendingTrailingTask?.cancel()
-        pendingTrailingTask = nil
-        lastDispatchTime = now
-        lastDispatchedPayload = payload
-        dispatch(payload: payload, nodeID: activeNode.id, session: activeSession)
-    }
-
-    private func dispatch(payload: QuantizedPayload, nodeID: FyreNodeID, session: FyreTabSession) {
-        let detail: [String: Any] = switch property {
+    private func detail(of payload: QuantizedPayload) -> [String: Double] {
+        switch property {
         case .size:
             ["width": payload.a, "height": payload.b]
         case .frame:
@@ -201,6 +152,5 @@ private struct OnGeometryChangeModifierBody<Content: View>: View {
         case .safeAreaInsets:
             ["top": payload.a, "leading": payload.b, "bottom": payload.c, "trailing": payload.d]
         }
-        session.dispatchCustomEvent(nodeID, name: eventName, detail: detail)
     }
 }

@@ -44,7 +44,7 @@ private struct OnGeometryChange3DBody<Content: View>: View {
     let eventName: String
     let content: Content
 
-    private var events = FyreEventSender(isFromUser: false)
+    private var events = ThrottledEventSender()
 
     init(eventName: String, content: Content) {
         self.eventName = eventName
@@ -58,6 +58,7 @@ private struct OnGeometryChange3DBody<Content: View>: View {
         } action: { box in
             send(eventName, box.detail)
         }
+        .onDisappear { events.cancel() }
     }
 }
 #endif
