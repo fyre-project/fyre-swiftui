@@ -54,7 +54,9 @@ struct TextEditor: View {
     private var textBinding: Binding<String> {
         Binding(
             get: {
-                draftState.displayedText(authoritative: currentText)
+                // Reading the text of the page here, too, would let SwiftUI update the editor as soon as that changes. The draft
+                // would still be the old one, and SwiftUI would take back the word that the user has just composed.
+                draftState.draftText ?? currentText
             },
             set: { newValue in
                 applyLocalEdit(newValue, selection: KeyboardFocus.selection(in: newValue, of: activeSession))
@@ -132,8 +134,10 @@ struct TextEditor: View {
         )
     }
 
-    private var isRichEditor: Bool {
-        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) { isRichTextMode } else { false }
+    private var isRichEditor: Bool { Self.isRichEditor(node) }
+
+    static func isRichEditor(_ node: FyreNode) -> Bool {
+        if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) { isRichTextMode(for: node) } else { false }
     }
 
     /// The Markdown of the rich text. There is none if the page writes its Markdown in another way than this client, so

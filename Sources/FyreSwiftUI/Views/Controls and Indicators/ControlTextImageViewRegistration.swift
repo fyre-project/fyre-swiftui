@@ -479,7 +479,7 @@ struct FyrePageText: Equatable {
 /// What a text control shows: what the user has typed, until the page has another text.
 /// ``FyreNodeStore`` has already dropped the texts that answer an older edit.
 struct FyreTextDraftState: Equatable {
-    private var draftText: String?
+    private(set) var draftText: String?
 
     func displayedText(authoritative: String) -> String {
         draftText ?? authoritative
