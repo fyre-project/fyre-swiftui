@@ -137,19 +137,65 @@ struct FileTransferTests {
         await page.close()
     }
 
-    @Test("A page gets the files and texts that people paste")
-    func pastes() async throws {
-        let page = try await FilePage(#"<Text style="\#(Self.area).focusable().pasteDestination(action: pasted)">Here</Text>"#)
+    nonisolated static let pastes = ["pasteDestination(action: pasted)", "onPasteCommand(of: [.data], perform: pasted)"]
+
+    @Test("A page gets the files and texts that people paste", arguments: pastes)
+    func pastesFiles(style: String) async throws {
+        let page = try await FilePage(#"<Text style="\#(Self.area).focusable().\#(style)">Here</Text>"#)
         let file = try page.file("notes.txt", "Hello")
         // The Finder also puts the name of the file on the clipboard.
         let copied = NSPasteboardItem([.fileURL: file.dataRepresentation, .utf8PlainText: Data("notes.txt".utf8)])
-        try await paste([copied, "a text" as NSString], into: page)
+        let clipboard = Clipboard([copied, "a text" as NSString])
+        defer { clipboard.close() }
+        #expect(await page.edit(#selector(NSText.paste(_:))))
 
         let event = try #require(await page.event("pasted"))
         #expect(event.files.map(\.name) == ["notes.txt"])
         #expect(event.text == ["a text"])
         #expect(event.isFromUser)
         #expect(await page.text(of: try #require(event.files.first)) == "Hello")
+        await page.close()
+    }
+
+    @Test("A page gets every link that people paste", arguments: ["[.data]", "[.url, .plainText]"])
+    func pastesLinks(types: String) async throws {
+        let page = try await FilePage(#"<Text style="\#(Self.area).focusable().onPasteCommand(of: \#(types), perform: pasted)">Here</Text>"#)
+        let clipboard = Clipboard(Self.links.compactMap { NSURL(string: $0) })
+        defer { clipboard.close() }
+        #expect(await page.edit(#selector(NSText.paste(_:))))
+        #expect(await page.event("pasted")?.text == Self.links)
+        await page.close()
+    }
+
+    @Test("Without the file picker, a page gets no pasted files")
+    func pastesWithoutFilePicker() async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.unregisterCapability(id: FyreCapabilityID.filePicker)
+        let page = try await FilePage(
+            #"<Text style="\#(Self.area).focusable().onPasteCommand(of: [.data], perform: pasted)">Here</Text>"#, registry: registry
+        )
+        let clipboard = Clipboard([try page.file("notes.txt", "Hello") as NSURL, "a text" as NSString])
+        defer { clipboard.close() }
+        #expect(await page.edit(#selector(NSText.paste(_:))))
+        let event = try #require(await page.event("pasted"))
+        #expect(event.files.isEmpty && event.text == ["a text"])
+        await page.close()
+    }
+
+    @Test("A paste button gives the page files and texts")
+    func pasteButton() async throws {
+        let link = "https://fyre.dev/README.md"
+        let page = try await FilePage("<PasteButton/>")
+        let clipboard = Clipboard([try page.file("notes.txt", "Hello") as NSURL, "a text" as NSString, NSURL(string: link)!])
+        defer { clipboard.close() }
+        var button: AccessibilityElement? { page.window.accessibilityElements.flatMap(\.all).first { $0.role.hasPrefix("AXButton") } }
+        #expect(await waitUntil { button?.isEnabled == true })
+        page.window.click(content: CGRect(x: 0, y: 0, width: 320, height: 240))
+
+        let event = try #require(await page.event("paste"))
+        #expect(event.files.map(\.name) == ["notes.txt"])
+        #expect(event.text == ["a text", link])
+        #expect(event.isFromUser)
         await page.close()
     }
 
@@ -163,27 +209,6 @@ struct FileTransferTests {
         #expect(event.files.map(\.name) == ["notes.txt"])
         #expect(event.fields["index"] is Int)
         await page.close()
-    }
-
-    /// Pastes `items` from a pasteboard of their own. The clipboard of this Mac stays as it is.
-    private func paste(_ items: [any NSPasteboardWriting], into page: FilePage) async throws {
-        let clipboard = NSPasteboard(name: .init("fyre-test-\(UUID())"))
-        defer { clipboard.releaseGlobally() }
-        clipboard.writeObjects(items)
-        let getter = try #require(class_getClassMethod(NSPasteboard.self, #selector(getter: NSPasteboard.general)))
-        let answer: @convention(block) (AnyObject) -> NSPasteboard = { _ in clipboard }
-        let real = method_setImplementation(getter, imp_implementationWithBlock(answer))
-        defer { method_setImplementation(getter, real) }
-
-        let paste = #selector(NSText.paste(_:))
-        let window = page.window.window
-        let canPaste = await waitUntil {
-            if window.firstResponder === window { window.selectNextKeyView(nil) }
-            return window.firstResponder !== window && page.window.hosting.responds(to: paste)
-        }
-        #expect(canPaste)
-        page.window.hosting.perform(paste, with: nil)
-        #expect(await page.event("pasted") != nil)
     }
 }
 #endif

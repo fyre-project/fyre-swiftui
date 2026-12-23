@@ -2028,8 +2028,7 @@ public final class ShowcaseController {
             if let detailJSON,
                let data = detailJSON.data(using: .utf8),
                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let strings = obj["strings"] as? [String],
-               let first = strings.first, !first.isEmpty {
+               let first = (obj["text"] as? [String])?.first, !first.isEmpty {
                 let trimmed = first.trimmingCharacters(in: .whitespacesAndNewlines)
                 pastedSummary = "Pasted: \(String(trimmed.prefix(80)))"
             }

@@ -117,6 +117,7 @@ extension FyreElementRegistry {
         registerViewModifier(InteractiveDismissDisabledModifier.self)
         registerViewModifier(InvalidatableContentModifier.self)
         registerViewModifier(ItalicModifier.self)
+        registerViewModifier(SystemModifier<ItemProviderModifier>.self)
         registerViewModifier(KerningModifier.self)
         registerViewModifier(LabelStyleModifier.self)
         registerViewModifier(LabeledContentStyleModifier.self)
@@ -407,6 +408,7 @@ extension FyreElementRegistry {
         registerViewModifier(FileDialogBrowserOptionsModifier.self)
         registerViewModifier(FileDialogURLEnabledModifier.self)
         registerViewModifier(KeyboardShortcutModifier.self)
+        registerViewModifier(SystemModifier<OnDragModifier>.self)
         registerViewModifier(SystemModifier<OnDropModifier>.self)
         if #available(iOS 16.0, macOS 26.0, *) {
             registerViewModifier(FindDisabledModifier.self)
@@ -675,9 +677,13 @@ extension FyreElementRegistry {
         registerViewModifier(WindowFullScreenBehaviorModifier.self)
         registerViewModifier(WindowMinimizeBehaviorModifier.self)
         registerViewModifier(WindowResizeBehaviorModifier.self)
-        if #available(macOS 13.0, *) {
-            registerViewModifier(SystemModifier<ImportableFromServicesModifier>.self)
-        }
+        registerViewModifier(SystemModifier<ExportableToServicesModifier>.self)
+        registerViewModifier(SystemModifier<ExportsItemProvidersModifier>.self)
+        registerViewModifier(SystemModifier<ImportableFromServicesModifier>.self)
+        registerViewModifier(SystemModifier<ImportsItemProvidersModifier>.self)
+        registerViewModifier(SystemModifier<OnCopyCommandModifier>.self)
+        registerViewModifier(SystemModifier<OnCutCommandModifier>.self)
+        registerViewModifier(SystemModifier<OnPasteCommandModifier>.self)
         if #available(macOS 14.0, *) {
             registerViewModifier(ToolbarItemHiddenModifier.self)
         }

@@ -1,39 +1,17 @@
-//
-//  PasteButton.swift
-//  FyreSwiftUI
-//
-
 import SwiftUI
-import FyreBridge
 
 #if os(iOS) || os(macOS) || os(visionOS)
-
-/// Dispatches a `"paste"` custom event with the clipboard's `String` contents when tapped.
+/// Gives the page the files and texts on the clipboard, in a `paste` event.
 struct PasteButton: View {
     let node: FyreNode
 
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-
-    private var isDisabled: Bool {
-        FyreControlHelpers.isDisabled(node)
-    }
+    private let target = FyreTransferTarget()
 
     var body: some View {
-        SwiftUI.PasteButton(payloadType: String.self) { strings in
-            Task { @MainActor in
-                guard !isDisabled else { return }
-                FyreControlHelpers.dispatchCustomEvent(
-                    node,
-                    name: "paste",
-                    detail: ["strings": strings],
-                    isFromUser: true,
-                    session: session,
-                    fyreContext: fyreContext,
-                    isFrozenSnapshot: isFrozenSnapshot
-                )
-            }
+        let element = target.element(for: node)
+        SwiftUI.PasteButton(supportedContentTypes: element?.readableTypes ?? []) { providers in
+            guard !FyreControlHelpers.isDisabled(node) else { return }
+            element?.receive(providers.map { [$0] }, as: "paste")
         }
     }
 }
