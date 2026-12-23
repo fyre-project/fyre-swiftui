@@ -52,10 +52,10 @@ struct LifecycleScreenInputTests {
         let screen = try await Screen(.disconnected, showing: control)
 
         await screen.expectDropped()
-        // After it come those of the page behind the screen and of the diagnostics.
-        let button = screen.window.accessibilityElements.flatMap(\.all).first { $0.role.hasPrefix("AXButton") }
-        #expect(button?.label != nil)
-        #expect(button?.isEnabled == false)
+        // The two others belong to the diagnostics. VoiceOver finds none of the page behind the screen.
+        let buttons = screen.window.accessibilityElements.flatMap(\.all).filter { $0.role.hasPrefix("AXButton") }
+        #expect(buttons.count == 3)
+        #expect(buttons.filter { !$0.isEnabled }.map { $0.label != nil } == [true])
         await screen.close()
     }
 

@@ -27,7 +27,7 @@ final class StackUITests: ShowcaseUITestCase {
         swipeBack(in: app, to: 0.95)
         expectToExist(app.navigationBars["Inbox"])
         expectToExist(app.buttons["Open Mail"])
-        XCTAssertFalse(app.buttons["Log In"].exists)
+        expectToBeGone(app.staticTexts["Dear reader"])
     }
 
     func testAPageThatCoversTheTabsIsAlone() {
@@ -40,7 +40,7 @@ final class StackUITests: ShowcaseUITestCase {
         expectToExist(app.staticTexts["Dear writer"])
         expectToBeGone(app.keyboards.firstMatch)
         // VoiceOver finds nothing of the page below.
-        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        expectToBeGone(app.tabBars.firstMatch)
         XCTAssertFalse(app.staticTexts["Row 60"].exists)
 
         app.navigationBars["Letter"].buttons.firstMatch.tap()
@@ -59,6 +59,9 @@ final class StackUITests: ShowcaseUITestCase {
         app.buttons["Log In"].tap()
         expectToExist(app.navigationBars["Inbox"])
         expectToExist(app.tabBars.buttons["Settings"])
+        expectToBeGone(app.buttons["Log In"])
+        // The large title has the margin that it has in every stack.
+        XCTAssertGreaterThanOrEqual(app.navigationBars["Inbox"].staticTexts["Inbox"].frame.minX, 16)
         return app
     }
 
