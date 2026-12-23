@@ -400,21 +400,7 @@ enum FyreControlHelpers {
 
     @MainActor
     static func activeURL(for session: FyreTabSession?) -> URL? {
-        guard let navigation = (session?.tabShowingScreen ?? session)?.navigation else { return nil }
-        return navigation.activeFullScreenCover?.url
-            ?? navigation.activeSheet?.url
-            ?? navigation.path.last?.url
-            ?? navigation.rootEntry?.url
-    }
-
-    static func resolveURL(_ raw: String?, relativeTo baseURL: URL?) -> URL? {
-        guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if let baseURL, let resolved = URL(string: trimmed, relativeTo: baseURL)?.absoluteURL {
-            return resolved
-        }
-        return URL(string: trimmed)
+        (session?.tabShowingScreen ?? session)?.navigation.activeURL
     }
 }
 

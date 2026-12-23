@@ -894,6 +894,10 @@ public struct FyreLifecycleTemplateView: View {
             .environment(\.fyreContext, FyreRenderContext(session: screen))
             .environment(\.fyreAccessibilityFocus, nil)
             .environment(\.fyreLifecycleActionHandler, onAction)
+            .environment(\.openURL, OpenURLAction { _ in
+                screen.reportDropped()
+                return .discarded
+            })
     }
 
     /// Iteratively clones `template.subtree` with fresh unique node IDs, injecting

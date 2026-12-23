@@ -143,55 +143,30 @@ struct Stepper: View {
         return .numeric(value: value, min: nil, max: nil, step: nil)
     }
 
-    private func handleIncrement() {
-        guard !isDisabled else { return }
-        let bounds = Self.resolveBounds(for: node, session: activeSession)
-        let step = Self.resolveStep(for: node, session: activeSession)
-        let current = Self.resolveCurrentValue(for: node, lowerBound: bounds.lower, session: activeSession)
-        let candidate = current + step
-        let rawNext = bounds.upper.map { candidate.isFinite ? min(candidate, $0) : $0 } ?? candidate
-        guard rawNext.isFinite else { return }
-        let next = bounds.lower.map { max(rawNext, $0) } ?? rawNext
-        guard next != current else { return }
-        FyreControlHelpers.editControl(
-            node,
-            state: Self.updatedControlState(for: node, value: next),
-            session: session,
-            fyreContext: fyreContext,
-            isFrozenSnapshot: isFrozenSnapshot
-        )
-        FyreControlHelpers.dispatchCustomEvent(
-            node,
-            name: "increment",
-            detail: ["value": next, "step": step],
-            isFromUser: true,
-            session: session,
-            fyreContext: fyreContext,
-            isFrozenSnapshot: isFrozenSnapshot
-        )
+    /// SwiftUI reads and changes the value several times before it draws again when somebody taps quickly.
+    private var value: Binding<Double> {
+        Binding {
+            let bounds = Self.resolveBounds(for: node, session: activeSession)
+            return Self.resolveCurrentValue(for: node, lowerBound: bounds.lower, session: activeSession)
+        } set: { value in
+            change(to: value)
+        }
     }
 
-    private func handleDecrement() {
-        guard !isDisabled else { return }
-        let bounds = Self.resolveBounds(for: node, session: activeSession)
-        let step = Self.resolveStep(for: node, session: activeSession)
-        let current = Self.resolveCurrentValue(for: node, lowerBound: bounds.lower, session: activeSession)
-        let candidate = current - step
-        let rawNext = bounds.lower.map { candidate.isFinite ? max(candidate, $0) : $0 } ?? candidate
-        guard rawNext.isFinite else { return }
-        let next = bounds.upper.map { min(rawNext, $0) } ?? rawNext
-        guard next != current else { return }
+    private func change(to newValue: Double) {
+        let current = value.wrappedValue
+        guard !isDisabled, newValue.isFinite, newValue != current else { return }
         FyreControlHelpers.editControl(
             node,
-            state: Self.updatedControlState(for: node, value: next),
+            state: Self.updatedControlState(for: node, value: newValue),
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot
         )
         FyreControlHelpers.dispatchCustomEvent(
             node,
-            name: "decrement",
-            detail: ["value": next, "step": step],
+            name: newValue > current ? "increment" : "decrement",
+            detail: ["value": newValue, "step": Self.resolveStep(for: node, session: activeSession)],
             isFromUser: true,
             session: session,
             fyreContext: fyreContext,
@@ -214,23 +189,18 @@ struct Stepper: View {
 
     var body: some View {
         let bounds = Self.resolveBounds(for: node, session: activeSession)
-        let _ = Self.resolveStep(for: node, session: activeSession)
-        let current = Self.resolveCurrentValue(for: node, lowerBound: bounds.lower, session: activeSession)
-        let canIncrement = !isDisabled && (bounds.upper.map { current < $0 } ?? true)
-        let canDecrement = !isDisabled && (bounds.lower.map { current > $0 } ?? true)
-        let onIncrement: (() -> Void)? = canIncrement ? { handleIncrement() } : nil
-        let onDecrement: (() -> Void)? = canDecrement ? { handleDecrement() } : nil
+        let lowest = -Double.greatestFiniteMagnitude
+        let highest = Double.greatestFiniteMagnitude
 
         SwiftUI.Stepper(
-            label: {
-                node.childrenViews()
-            },
-            onIncrement: onIncrement,
-            onDecrement: onDecrement,
-            onEditingChanged: { isEditing in
-                handleEditingChanged(isEditing)
-            }
-        )
+            value: value,
+            in: (bounds.lower ?? lowest)...(bounds.upper ?? highest),
+            step: Self.resolveStep(for: node, session: activeSession)
+        ) {
+            node.childrenViews()
+        } onEditingChanged: { isEditing in
+            handleEditingChanged(isEditing)
+        }
     }
 }
 #endif

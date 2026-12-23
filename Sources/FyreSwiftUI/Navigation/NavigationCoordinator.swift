@@ -71,6 +71,11 @@ public final class NavigationCoordinator {
     /// The root entry of the current navigation stack, if loaded.
     public private(set) var rootEntry: StackEntry?
 
+    /// The address of the page on top. The addresses in it are relative to this one.
+    var activeURL: URL? {
+        activeFullScreenCover?.url ?? activeSheet?.url ?? path.last?.url ?? rootEntry?.url
+    }
+
     /// Currently presented modal sheet entry, if any.
     public var activeSheet: StackEntry? {
         didSet {

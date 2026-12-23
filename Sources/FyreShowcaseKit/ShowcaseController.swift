@@ -1210,11 +1210,10 @@ public final class ShowcaseController {
         case "btn-font-load-url":
             let raw = customFontURLText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let url = URL(string: raw),
-                  let scheme = url.scheme?.lowercased(),
-                  scheme == "http" || scheme == "https" else {
+                  url.scheme?.lowercased() == "https" else {
                 await updateRemoteFontStatus(
                     badge: "invalid url",
-                    status: "Enter a valid http:// or https:// URL pointing to a raw .ttf, .otf, or .ttc file.",
+                    status: "Enter a valid https:// URL pointing to a raw .ttf, .otf, or .ttc file.",
                     tabID: tabID,
                     session: session
                 )

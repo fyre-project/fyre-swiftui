@@ -262,7 +262,7 @@ struct DialectManifestBridgeIntegrationTests {
 
         let host = LocalVMLMockHost()
         host.registerRoute(
-            "https://fyre.local/bridge",
+            "https://app.example/bridge",
             vml: """
             <VStack id="root-stack">
               <Text id="headline">Bridge Ready</Text>
@@ -271,7 +271,7 @@ struct DialectManifestBridgeIntegrationTests {
         )
 
         let engine = FyreEngine(host: host, registry: registry)
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/bridge")!)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/bridge")!)
         #expect(await waitUntil { Self.findNode(withElementID: "headline", in: session.store.root) != nil } == true)
 
         let page = CallingPage(host: host, tabID: session.id)
@@ -301,11 +301,11 @@ struct DialectManifestBridgeIntegrationTests {
             registry.registerFunction("ping") { _ in }
 
             let host = LocalVMLMockHost()
-            host.registerRoute("https://fyre.local/leak", vml: "<Text id=\"t\">Hi</Text>")
+            host.registerRoute("https://app.example/leak", vml: "<Text id=\"t\">Hi</Text>")
 
             let engine = FyreEngine(host: host, registry: registry)
             weakEngine = engine
-            let session = try await engine.openTab(url: URL(string: "https://fyre.local/leak")!)
+            let session = try await engine.openTab(url: URL(string: "https://app.example/leak")!)
             weakSession = session
             #expect(await waitUntil { Self.findNode(withElementID: "t", in: session.store.root) != nil } == true)
 
