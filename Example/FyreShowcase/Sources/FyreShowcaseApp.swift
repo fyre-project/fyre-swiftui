@@ -74,6 +74,8 @@ struct FyreShowcaseApp: App {
         }
         #if os(macOS)
         .defaultSize(width: 1200, height: 800)
+        // The system can take its time to open the window, and then it comes in the middle of a test.
+        .defaultLaunchBehavior(Self.isRunningUnitTests ? .suppressed : .automatic)
         #endif
 
         #if os(visionOS)
