@@ -143,6 +143,29 @@ struct LifecycleScreenInputTests {
         await screen.close()
     }
 
+    @Test("VoiceOver does not reach the page behind a screen that covers all of it", arguments: [
+        FyreLifecycleTemplateKind.connecting, .disconnected, .error,
+    ], [("replace", false), ("overlay", true)])
+    func hidesPageFromVoiceOver(kind: FyreLifecycleTemplateKind, form: (presentation: String, showsPage: Bool)) async throws {
+        let page = FyreSubtreeNode(id: 2, kind: .element, tagName: "NavigationStack", children: [
+            FyreSubtreeNode(id: 3, kind: .element, tagName: "List", children: [
+                FyreSubtreeNode(id: 4, kind: .element, tagName: "Button", attributes: ["aria-label": "Pay"]),
+                FyreSubtreeNode(id: 5, kind: .element, tagName: "TextField", attributes: ["aria-label": "Name"]),
+            ]),
+        ])
+        let screen = try await Screen(kind, showing: "<Text>Details</Text>", presentation: form.presentation, above: page)
+        func reaches(_ label: String) -> Bool {
+            screen.window.accessibilityElements.flatMap(\.all).contains { $0.label == label || $0.value == label }
+        }
+
+        #expect(await waitUntil { reaches("Details") })
+        #expect(reaches("Pay") == form.showsPage)
+        #expect(reaches("Name") == form.showsPage)
+        screen.connect()
+        #expect(await waitUntil { !reaches("Details") && reaches("Pay") && reaches("Name") })
+        await screen.close()
+    }
+
     @Test("A tap does nothing before there is a tab either")
     func dropsTapsWithoutTab() async throws {
         let templates = try FyreLifecycleTemplateSet(vml: "<VStack template=\"launch\"><Button>Details</Button></VStack>")
@@ -197,6 +220,14 @@ private struct VoiceOverProbe: View {
 private final class Screen {
     static let size = CGSize(width: 300, height: 200)
 
+    static let buttons = FyreSubtreeNode(
+        id: 2,
+        kind: .element,
+        tagName: "ZStack",
+        attributes: ["style": "frame(maxWidth: .infinity, maxHeight: .infinity)"],
+        children: (3...20).map { FyreSubtreeNode(id: $0, kind: .element, tagName: "Button") }
+    )
+
     let window: HostedWindow<FyreView>
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine
@@ -205,9 +236,11 @@ private final class Screen {
     init(
         _ kind: FyreLifecycleTemplateKind,
         showing content: String,
+        presentation: String = "replace",
+        above page: FyreSubtreeNode = Screen.buttons,
         registry: FyreElementRegistry = .standard()
     ) async throws {
-        let template = "<VStack template=\"\(kind.rawValue)\" presentation=\"replace\">\(content)</VStack>"
+        let template = "<VStack template=\"\(kind.rawValue)\" presentation=\"\(presentation)\">\(content)</VStack>"
         engine = FyreEngine(
             host: host,
             registry: registry,
@@ -220,13 +253,6 @@ private final class Screen {
         self.session = session
 
         let url = try #require(URL(string: "https://fyre.local/page"))
-        let page = FyreSubtreeNode(
-            id: 2,
-            kind: .element,
-            tagName: "ZStack",
-            attributes: ["style": "frame(maxWidth: .infinity, maxHeight: .infinity)"],
-            children: (3...20).map { FyreSubtreeNode(id: $0, kind: .element, tagName: "Button") }
-        )
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [page]))
         ])
@@ -249,6 +275,11 @@ private final class Screen {
     func close() async {
         window.close()
         await engine.shutdown()
+    }
+
+    /// Takes the screen away.
+    func connect() {
+        host.emitConnectionState(tabID: session.id, state: .connected)
     }
 
     /// The `NSTextField` or `NSTextView` on the screen.

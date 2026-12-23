@@ -766,6 +766,8 @@ private struct FyreRootDocumentView: View {
         let activeBodyTemplate = session.hasRenderedBody ? resolveActiveBodyLifecycleTemplate() : nil
 
         documentBody
+            // `accessibilityHidden(false)` would show elements that the page hides.
+            .accessibilityHidden(true, isEnabled: activeBodyTemplate?.presentation == .replace)
             // The screens below cover all the space that the page could use, however little it shows.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay {
@@ -1047,10 +1049,10 @@ struct FyreStylePresentation<Content: View>: View {
         let binding = Binding(
             get: { isOpen },
             set: { newValue in
-                if !newValue, isPresented.wrappedValue {
-                    state.isClosedByUser = true
                 // A find bar says twice that it has closed.
                 guard newValue != isOpen else { return }
+                if !newValue, isPresented.wrappedValue {
+                    state.isClosedByUser = true
                     // A find bar closes while SwiftUI builds views. A binding then has an old value, and nobody sees it change.
                     Task {
                         whenReopened({ isPresented.wrappedValue }, perform: { [state] in state.isClosedByUser = false })
