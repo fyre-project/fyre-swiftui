@@ -328,11 +328,11 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var treePaintOrder: Int = 0
 
-    /// Cached last geometry frame reported for this node (used when paint order shifts).
+    /// Where this node was when somebody last asked. ``FyreTabSession/measure()`` brings it up to date.
     @ObservationIgnored
     var lastReportedFrame: FyreRect?
 
-    /// Whether this node's last reported geometry marked it as rendered.
+    /// Whether this node is on the screen. An element without a view of its own only knows it when somebody has asked.
     @ObservationIgnored
     var lastReportedIsRendered: Bool = false
 

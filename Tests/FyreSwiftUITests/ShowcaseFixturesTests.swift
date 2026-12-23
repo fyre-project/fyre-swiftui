@@ -724,7 +724,7 @@ struct ShowcaseFixturesTests {
         #expect(controller.selectedRoute == .typography)
         #expect(controller.displayedSession === activeSession)
         try await waitUntil {
-            (controller.sessionsByRoute[.typography]?.geometry.trackedNodeCount ?? 0) > 0
+            controller.sessionsByRoute[.typography]?.store.root?.children.first?.lastReportedIsRendered == true
         }
         #expect(controller.sessionsByRoute.count == 2)
         #expect(controller.displayedRoute == .typography)
@@ -1038,6 +1038,7 @@ struct ShowcaseFixturesTests {
             size: CGSize(width: 600, height: 780)
         )
         defer { window.close() }
+        session.receiveMeasurementRequest(.untilStopped)
         let nodesOnScreen = await waitUntilStill { window.hasAppeared ? session.geometry.trackedNodeCount : nil }
         #expect((nodesOnScreen ?? 0) > 0)
         await Task.yield()

@@ -84,7 +84,9 @@ public final class FyreTabSession: Identifiable {
     public let id: FyreTabID
     public let engine: FyreEngine
     public let store: FyreNodeStore
+    /// Where the elements were when the engine last asked. Scroll positions and the viewport are always up to date.
     public let geometry: GeometrySnapshot
+    let measurement = FyreMeasurement()
     public let navigation: NavigationCoordinator
 
     /// Currently active modal dialog requested by the engine, if any.
@@ -96,10 +98,6 @@ public final class FyreTabSession: Identifiable {
     /// Observable count of dialogs currently queued behind ``activeDialog``.
     public private(set) var pendingDialogCount: Int = 0
 
-    /// Observable count of nodes currently tracked in ``geometry``, updated only when
-    /// the count actually changes during geometry flushes or document mutations.
-    public private(set) var trackedGeometryCount: Int = 0
-
     /// Bounded ring of recent diagnostic messages (capped at 20 entries).
     public var debugDiagnostics: [FyreDebugDiagnostic] = []
 
@@ -109,7 +107,9 @@ public final class FyreTabSession: Identifiable {
 
     #if DEBUG
     /// Node currently highlighted by DevTools `Overlay.highlightNode` inspection, if any.
-    public private(set) var highlightedNodeID: FyreNodeID?
+    public private(set) var highlightedNodeID: FyreNodeID? {
+        didSet { updateWhoAsks() }
+    }
 
     /// Optional custom label displayed in the DevTools highlight callout pill.
     public private(set) var highlightLabel: String?
@@ -203,6 +203,16 @@ public final class FyreTabSession: Identifiable {
 
     @ObservationIgnored
     private var geometryFlushPending: Bool = false
+
+    /// Whether an observer of the page needs every change of the layout.
+    @ObservationIgnored
+    private var engineFollowsChanges = false {
+        didSet { updateWhoAsks() }
+    }
+
+    /// The newest scroll command that may move the largest scroll view, because the views have been measured since.
+    @ObservationIgnored
+    private var lastMeasuredScrollCommandID: UInt64 = 0
 
     @ObservationIgnored
     private var viewportUpdatePending: Bool = false
@@ -360,12 +370,10 @@ public final class FyreTabSession: Identifiable {
         layoutUpdatePending = false
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
+        measurement.finish()
         triggeredFontFaceDescriptors.removeAll(keepingCapacity: false)
         if lastNavigationFailure != nil {
             lastNavigationFailure = nil
-        }
-        if trackedGeometryCount != 0 {
-            trackedGeometryCount = 0
         }
         viewportUpdatePending = false
         latestPendingViewport = nil
@@ -520,7 +528,6 @@ public final class FyreTabSession: Identifiable {
                 }
                 #endif
             }
-            syncTrackedGeometryCount()
             if wasAwaitingResync {
                 awaitingResyncReset = false
                 pendingOutgoingSnapshot = nil
@@ -791,12 +798,33 @@ public final class FyreTabSession: Identifiable {
     /// A page wants to open an address outside of the tab. Nothing does that yet.
     func receiveOpenURL(_ request: FyreOpenURLRequest) {}
 
-    /// The engine wants to know where the elements are. ``geometry`` always knows, because every element still
-    /// reports each change.
+    /// The engine wants to know where the elements are, or no longer does.
     func receiveMeasurementRequest(_ mode: FyreMeasurementMode) {
-        if mode != .stop {
+        switch mode {
+        case .stop: engineFollowsChanges = false
+        case .untilStopped: engineFollowsChanges = true
+        case .once: break
+        }
+        guard mode != .stop else { return }
+        Task {
+            await measure()
             notifyLayoutUpdated()
         }
+    }
+
+    /// Returns once ``geometry`` and the nodes know where every element on the screen is now.
+    func measure() async {
+        guard !isInvalidated else { return }
+        await measurement.measure()
+        flushPendingGeometryUpdates()
+    }
+
+    private func updateWhoAsks() {
+        #if DEBUG
+        measurement.isContinuous = engineFollowsChanges || highlightedNodeID != nil
+        #else
+        measurement.isContinuous = engineFollowsChanges
+        #endif
     }
 
     func receiveNavigationFailure(_ failure: FyreNavigationFailure) {
@@ -1369,8 +1397,8 @@ public final class FyreTabSession: Identifiable {
         return sum
     }
 
-    /// Enqueues a node geometry update to be flushed in a single batched `GeometrySnapshot.updateNodes`
-    /// call on the next main-actor turn.
+    /// Enqueues a node geometry update to be flushed in a single batched `GeometrySnapshot.updateNodes` call: on the
+    /// next main-actor turn if somebody follows every change, or else with the next answer.
     func enqueueGeometryUpdate(
         node: FyreNode,
         frame: FyreRect,
@@ -1415,7 +1443,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func scheduleGeometryFlushIfNeeded() {
-        guard !isInvalidated, !geometryFlushPending else { return }
+        guard !isInvalidated, !geometryFlushPending, measurement.isFollowing else { return }
         geometryFlushPending = true
         Task { @MainActor [weak self] in
             await Task.yield()
@@ -1505,10 +1533,6 @@ public final class FyreTabSession: Identifiable {
 
         guard !batch.isEmpty else { return }
         geometry.updateNodes(batch)
-        if scrollCommands.contains(where: { scrollContainers(for: $0).count > 1 }) {
-            scrollCommandRevision &+= 1
-        }
-        syncTrackedGeometryCount()
         #if DEBUG
         if highlightedNodeID != nil {
             geometryRevision &+= 1
@@ -1524,13 +1548,6 @@ public final class FyreTabSession: Identifiable {
             width: frame.width,
             height: frame.height
         )
-    }
-
-    private func syncTrackedGeometryCount() {
-        let next = geometry.trackedNodeCount
-        if trackedGeometryCount != next {
-            trackedGeometryCount = next
-        }
     }
 
     /// Coalesces bursts of layout geometry updates into a single `notifyLayoutUpdated`
@@ -1612,17 +1629,32 @@ public final class FyreTabSession: Identifiable {
 
     /// The waiting commands for the view of `container`, which has to carry them out. They are handed out only once.
     func takeScrollCommands(for container: FyreNode) -> [FyreScrollCommand] {
+        var needsSizes = false
         let commands = scrollCommands.filter { command in
             let containers = scrollContainers(for: command)
             guard containers.count > 1 else { return containers.first === container }
             // Several scroll views are side by side. The largest on screen is the page, once their sizes are known.
+            guard command.id <= lastMeasuredScrollCommandID else {
+                needsSizes = true
+                return false
+            }
             let largest = containers.filter { geometry.isRendered($0.id) }.max { areaOnScreen(of: $0) < areaOnScreen(of: $1) }
             return largest === container
         }
         if !commands.isEmpty {
             scrollCommands.removeAll { commands.contains($0) }
         }
+        if needsSizes { measureScrollContainers() }
         return commands
+    }
+
+    private func measureScrollContainers() {
+        let commandID = nextScrollCommandID
+        Task {
+            await measure()
+            lastMeasuredScrollCommandID = commandID
+            scrollCommandRevision &+= 1
+        }
     }
 
     /// The elements that can carry out `command`. There can be more than one for the whole page.
@@ -1652,6 +1684,7 @@ public final class FyreTabSession: Identifiable {
         highlightLabel = nodeID == nil ? nil : label
         if nodeID != nil {
             geometryRevision &+= 1
+            Task { await measure() }
         }
     }
     #endif

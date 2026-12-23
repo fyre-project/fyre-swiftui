@@ -530,6 +530,7 @@ struct LifecycleTemplatesTests {
             )
             defer { window.close() }
 
+            session.receiveMeasurementRequest(.untilStopped)
             let bodyTracked = await waitUntil { session.geometry.layoutBox(for: bodyTextNode.id) != nil }
             #expect(bodyTracked == true)
             for headID in headDescendantIDs {

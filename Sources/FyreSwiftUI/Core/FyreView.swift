@@ -229,10 +229,10 @@ public struct FyreView: View {
             lastViewportSize = newSize
             updateViewport(for: session, size: newSize)
         }
-        .onGeometryChange(for: CGPoint.self) { proxy in
-            proxy.frame(in: .global).origin
-        } action: { newOrigin in
-            session.originInWindow = newOrigin
+        .background {
+            ViewTracker(measurement: session.measurement) { view in
+                session.originInWindow = view.frame.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
+            }
         }
         .onGeometryChange(for: EdgeInsets.self) { proxy in
             proxy.safeAreaInsets
