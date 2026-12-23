@@ -64,6 +64,31 @@ struct OfflineScreenTests {
         await engine.shutdown()
     }
 
+    @Test("A screen that cannot be saved is reported once for each site", arguments: [true, false])
+    func reportsWhatIsNotSaved(isTooLarge: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // There is a file in the place of the folder.
+        if !isTooLarge { try Data().write(to: folder) }
+        var events: [FyreDiagnosticEvent] = []
+        let token = FyreDiagnostics.addObserver { events.append($0) }
+        defer { FyreDiagnostics.removeObserver(token) }
+
+        let store = makeStore()
+        let text = String(repeating: "secret ", count: isTooLarge ? 30_000 : 1)
+        let sites = [Self.app, "https://other.example"]
+        for site in sites + sites { store.keepTemplates(of: page(of: site, screens: screen(.disconnected, text))) }
+        await store.flushPersistence()
+        // A diagnostic arrives in a task of its own. This one starts later, so it ends later.
+        await Task { @MainActor in }.value
+
+        #expect(events.map(\.code) == ["FYRE-LIFECYCLE-001", "FYRE-LIFECYCLE-001"])
+        for (event, site) in zip(events, sites) {
+            #expect(event.message.contains(site))
+            #expect(!event.formattedConsoleLine.contains(/secret|fyre-screens/))
+        }
+        #expect(makeStore().template(for: .disconnected, origin: Self.app) == nil)
+    }
+
     @Test("A page can clear the screens of its site, and only those")
     func clearedScreens() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -251,12 +276,12 @@ struct OfflineScreenTests {
 
         var addresses: [String] { requested.withLock(\.self) }
 
-        func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
             requested.withLock { $0.append(url.absoluteString) }
             throw URLError(.notConnectedToInternet)
         }
 
-        func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+        func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
             requested.withLock { $0.append(url.absoluteString) }
             throw URLError(.notConnectedToInternet)
         }

@@ -158,6 +158,43 @@ struct SearchTests {
         await page.close()
     }
 
+    @Test("The page selects text in its own window", arguments: SearchModifiers.searchableOnes)
+    func selectsInItsOwnWindow(modifier: SearchModifiers) async throws {
+        guard #available(macOS 26, *) else { return }
+        var pages: [SearchPage] = []
+        for _ in 1...2 { pages.append(try await SearchPage(modifier, style: "searchSelection(attr(picked))")) }
+        for page in pages {
+            await page.answer("shoes")
+            await page.pick("[5,5]")
+        }
+        #expect(pages.map(\.selection) == [NSRange(location: 5, length: 0), NSRange(location: 5, length: 0)])
+
+        await pages[1].pick("[0,5]")
+        #expect(pages.map(\.selection) == [NSRange(location: 5, length: 0), NSRange(location: 0, length: 5)])
+        await pages[0].pick("[1,3]")
+        #expect(pages.map(\.selection) == [NSRange(location: 1, length: 2), NSRange(location: 0, length: 5)])
+        for page in pages { await page.close() }
+    }
+
+    @Test("What the user does in the search field of another window does not count", arguments: SearchModifiers.allCases)
+    func ignoresOtherWindows(modifier: SearchModifiers) async throws {
+        let page = try await SearchPage(modifier)
+        let other = try await SearchPage(modifier)
+        await page.press("a", "b")
+        await other.compose("か")
+        await page.answer("page")
+        #expect(page.text == "page")
+
+        await page.press("!")
+        await page.answer("page")
+        #expect(page.text == "page!")
+        page.leave()
+        #expect(await waitUntil { page.text == "page" })
+        #expect(other.isComposing)
+        await other.close()
+        await page.close()
+    }
+
     @Test("Typing with a search selection keeps every letter in its place")
     func typesWithSearchSelection() async throws {
         guard #available(macOS 26, *) else { return }
@@ -200,9 +237,10 @@ struct SearchTests {
 enum SearchModifiers: String, CaseIterable {
     case searchable = "searchable(text: attr(query))"
     case searchableWithTokens = "searchable(text: attr(query), tokens: attr(tokens), token: :token)"
+    case searchableInSidebar = "searchable(text: attr(query), placement: .sidebar)"
     case search = "search(text: attr(query))"
 
-    static let searchableOnes: [SearchModifiers] = [.searchable, .searchableWithTokens]
+    static let searchableOnes: [SearchModifiers] = [.searchable, .searchableWithTokens, .searchableInSidebar]
 }
 
 /// A page with a search field, in a window. The test plays the engine.
@@ -215,7 +253,7 @@ private final class SearchPage {
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
-    let window: HostedWindow<NavigationStack<NavigationPath, FyreView>>
+    let window: HostedWindow<AnyView>
     private var changes = 0
 
     init(_ modifier: SearchModifiers, style: String? = nil) async throws {
@@ -225,19 +263,23 @@ private final class SearchPage {
         let text = FyreSubtreeNode(id: Self.textID, kind: .element, tagName: "Text", children: [
             FyreSubtreeNode(id: Self.textID + 1, kind: .text, textValue: "0")
         ])
+        let isInSidebar = modifier == .searchableInSidebar
         let list = FyreSubtreeNode(
             id: Self.listID,
             kind: .element,
-            tagName: "VStack",
-            attributes: ["query": "", "tokens": "[]"],
+            tagName: isInSidebar ? "List" : "VStack",
+            attributes: ["query": "", "tokens": "[]"].merging(isInSidebar ? ["template": "sidebar"] : [:]) { $1 },
             resolvedStyleStatements: [modifier.rawValue] + (style.map { [$0] } ?? []),
             children: [text]
         )
+        let splitView = FyreSubtreeNode(id: 5, kind: .element, tagName: "NavigationSplitView", children: [list])
         host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [list]))
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [isInSidebar ? splitView : list]))
         ])
         let view = FyreView(session: session)
-        window = HostedWindow(NavigationStack { view }, size: CGSize(width: 500, height: 200))
+        window = HostedWindow(
+            isInSidebar ? AnyView(view) : AnyView(NavigationStack { view }), size: CGSize(width: 700, height: 200)
+        )
         #expect(await waitUntil { self.field != nil })
         window.window.makeFirstResponder(field)
         await settle()

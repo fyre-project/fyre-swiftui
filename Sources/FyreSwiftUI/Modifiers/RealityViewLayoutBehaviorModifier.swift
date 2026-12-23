@@ -1,16 +1,16 @@
 import SwiftUI
 
-#if os(visionOS)
+#if !os(watchOS)
 import RealityKit
 
 /// How much room a `<RealityView>` takes: `style="realityViewLayoutBehavior(.fixedSize)"`, or `.centered`
 /// or `.flexible`.
-@available(visionOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *)
 public enum RealityViewLayoutBehaviorModifier: @unchecked Sendable {
     case realityViewLayoutBehavior(RealityViewLayoutOption)
 }
 
-@available(visionOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *)
 extension RealityViewLayoutBehaviorModifier: RuntimeViewModifier {
     public static var baseName: String { "realityViewLayoutBehavior" }
 
@@ -30,7 +30,7 @@ extension RealityViewLayoutBehaviorModifier: RuntimeViewModifier {
     }
 }
 
-@available(visionOS 26.0, *)
+@available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *)
 extension RealityViewLayoutOption: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "RealityViewLayoutOption") {

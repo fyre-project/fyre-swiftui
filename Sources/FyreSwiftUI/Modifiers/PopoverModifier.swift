@@ -82,13 +82,13 @@ private struct PopoverModifierBody: View {
             switch modifier {
             case .isPresented(let isPresented, let popoverContent):
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
-                FyreStylePresentation(isPresented: binding) { binding in
+                FyreStylePresentation(isPresented: binding) { binding, state in
                     content.popover(isPresented: binding) {
                         popoverContent
                             .environment(\.fyreContext, boundContext)
                             .environment(activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { binding.wrappedValue }))
+                            .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
                     }
                 }
             }

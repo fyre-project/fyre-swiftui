@@ -76,7 +76,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **To find out where an element is, ask first**, as the engine does: `host.emitMeasurement(tabID: session.id, mode: .untilStopped)`. While nobody asks, `session.geometry` only knows the viewport and the scroll positions.
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
-- **Show a view in a `HostedWindow`.** Its `send` shows a key to the page before the control gets it, as the system does. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
+- **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
 - **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning ([swift#93626](https://github.com/swiftlang/swift/issues/93626), fixed on Swift's `main`). Directly in a test function this does not happen.
@@ -295,7 +295,7 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 
 ## Diagnostics & Fault Isolation (`FyreDiagnostics`)
 
-`FyreSwiftUI` degrades gracefully on malformed VML rather than crashing the host app, emitting structured diagnostics (`FyreDiagnostics.emit(...)`) with stable error codes:
+`FyreSwiftUI` degrades gracefully on malformed VML rather than crashing the host app, emitting structured diagnostics (`FyreDiagnostics.emit(...)`) with stable error codes. The code alone decides how serious a problem is and what it is about: `FyreDiagnosticCode` holds the table of client-spec 11.1.
 - `FYRE-TAG-001` / `FYRE-TAG-002`: Unregistered tag / casing mismatch suggestion.
 - `FYRE-MOD-001`..`004`: Unknown modifier, invalid argument, modifier of another type of element, or syntax/budget error.
 - `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds), or an address that is not allowed.

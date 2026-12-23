@@ -601,6 +601,29 @@ struct TypingTests {
         #expect(await page.edits().last == Edit("ab仮", revision: 3))
         await page.close()
     }
+
+    /// A `TextField` loses its focus when one in another window gets it.
+    @Test("What the user does in another window does not count")
+    func ignoresOtherWindows() async throws {
+        var pages: [Page] = []
+        for _ in 1...2 { pages.append(try await Page(.textEditor)) }
+        for page in pages { await page.answer("hello", to: 0) }
+
+        // Both windows show the same text, and each says what is selected in it.
+        await pages[0].select(1..<3)
+        await pages[1].select(2..<5)
+        #expect(await pages[0].selectionEvents() == [1..<3])
+        #expect(await pages[1].selectionEvents() == [2..<5])
+
+        for (page, other) in [(pages[0], pages[1]), (pages[1], pages[0])] {
+            await other.compose("か")
+            await page.answer("set", to: 0)
+            #expect(page.text == "set")
+            #expect(other.composition == "か")
+            await other.compose("")
+        }
+        for page in pages { await page.close() }
+    }
 }
 
 enum TextControl: String, CaseIterable {

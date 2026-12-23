@@ -26,9 +26,7 @@ public struct ViewReference: View, SyntaxConvertible {
         if let reference, let node {
             if !node.children.contains(where: { $0.templateName == reference }) {
                 let _ = FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .tag,
-                    code: "FYRE-TAG-003",
+                    code: .tag003,
                     message: "Modifier referenced template slot '\(reference)', but no direct child with template=\"\(reference)\" was found.",
                     hint: "Add a child element with template=\"\(reference)\" inside <\(node.tagName)>.",
                     node: node,
@@ -41,9 +39,7 @@ public struct ViewReference: View, SyntaxConvertible {
         } else {
             if let reference {
                 let _ = FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .environment,
-                    code: "FYRE-ENV-001",
+                    code: .env001,
                     message: "Cannot resolve template slot '\(reference)' because enclosing FyreNode is missing from SwiftUI environment.",
                     hint: "Ensure ViewReference is rendered inside a Fyre NodeView hierarchy.",
                     session: session,

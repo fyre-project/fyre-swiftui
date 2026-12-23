@@ -156,9 +156,7 @@ struct TextView: View {
                 return .handled
             }
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Did not open '\(url.absoluteString)'.",
                 hint: FyreNode.FyreURLContext.link.rule,
                 node: node,
@@ -263,9 +261,7 @@ struct TextView: View {
                 upper = dateEnd
             } else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Normalized inverted date range on <Text> (dateStart > dateEnd).",
                     hint: "Ensure 'date:start'/'dateStart' is less than or equal to 'date:end'/'dateEnd'.",
                     node: node,
@@ -402,9 +398,7 @@ struct TextView: View {
                             plainText.append(nested.plainText)
                         } else {
                             FyreDiagnostics.emit(
-                                severity: .warning,
-                                category: .view,
-                                code: "FYRE-VIEW-002",
+                                code: .view002,
                                 message: "Nested <Text> exceeded maximum depth (\(Self.maxNestingDepth)) — flattening remaining text.",
                                 hint: "Reduce deeply nested <Text> elements.",
                                 node: child,
@@ -436,9 +430,7 @@ struct TextView: View {
                         }
                     default:
                         FyreDiagnostics.emit(
-                            severity: .warning,
-                            category: .view,
-                            code: "FYRE-VIEW-002",
+                            code: .view002,
                             message: "Unsupported child element '<\(child.tagName)>' inside <Text> — only <Text>, <Link>, and <Image> can be composed inline.",
                             hint: "Move '<\(child.tagName)>' outside <Text> or wrap siblings in an <HStack>.",
                             node: child,

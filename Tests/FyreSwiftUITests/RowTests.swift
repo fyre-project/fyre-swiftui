@@ -192,7 +192,8 @@ struct RowTests {
     }
 
     private nonisolated static let containers = [
-        "List", #"List selectionMode="single""#, #"List style="onMove(perform: move)""#, "Form", "LazyVStack", "LazyVGrid",
+        "List", #"List selectionMode="single""#, #"List style="onMove(perform: move)""#,
+        #"List style="reorderable().reorderContainer(move: move)""#, "Form", "LazyVStack", "LazyVGrid",
     ]
 
     @Test("Rows stay the same views when a section comes or goes anywhere", arguments: containers)

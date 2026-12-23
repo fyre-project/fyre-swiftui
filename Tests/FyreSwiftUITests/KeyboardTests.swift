@@ -151,6 +151,26 @@ struct KeyboardTests {
         await page.close()
     }
 
+    @Test("The page does not hear of a word that the user composes in another window, or in a sheet of the app", arguments: [
+        true, false,
+    ])
+    func wordElsewhere(isInSheet: Bool) async throws {
+        let page = try await Page()
+        await page.focus(Page.textField)
+        let other = HostedWindow(SwiftUI.TextField("App", text: .constant("App")), size: CGSize(width: 100, height: 100))
+        if isInSheet {
+            await page.openSheetOfApp()
+            page.compose("か", in: try #require(page.window.window.attachedSheet))
+        } else {
+            other.window.selectNextKeyView(nil)
+            page.compose("か", in: other.window)
+        }
+        other.close()
+        let words = await page.inputs().filter { if case .ime = $0 { true } else { false } }
+        #expect(words == [])
+        await page.close()
+    }
+
     @Test("A page that nobody sees hears nothing", arguments: Cover.allCases)
     func coveredPage(cover: Cover) async throws {
         let page = try await Page()
@@ -189,6 +209,7 @@ private final class Page {
     final class App {
         var showsPage = true
         var path: [Int] = []
+        var showsSheet = false
     }
 
     struct Content: View {
@@ -205,6 +226,7 @@ private final class Page {
                 }
                 SwiftUI.TextField("App", text: .constant("App"))
             }
+            .sheet(isPresented: Bindable(app).showsSheet) { SwiftUI.TextField("App", text: .constant("App")).padding() }
         }
     }
 
@@ -272,9 +294,16 @@ private final class Page {
         #expect(await waitUntil { self.fields.count == count })
     }
 
-    /// An input method composes a word in the control that has the focus.
-    func compose(_ text: String) {
-        let input = window.window.firstResponder as? NSTextView
+    func openSheetOfApp() async {
+        app.showsSheet = true
+        // The only field in it gets the focus at once.
+        #expect(await waitUntil { self.window.window.attachedSheet?.firstResponder is NSTextView })
+    }
+
+    /// An input method composes a word in the control that has the focus in a window.
+    func compose(_ text: String, in other: NSWindow? = nil) {
+        let input = (other ?? window.window).firstResponder as? NSTextView
+        #expect(input != nil)
         input?.setMarkedText(
             text,
             selectedRange: NSRange(location: text.utf16.count, length: 0),

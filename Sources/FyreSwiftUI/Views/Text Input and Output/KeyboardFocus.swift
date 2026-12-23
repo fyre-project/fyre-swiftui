@@ -9,27 +9,27 @@ import AppKit
 import UIKit
 #endif
 
-/// What the user is typing into.
+/// What the user is typing into on a page. Another window can show the same page, so only the one of the tab counts.
 @MainActor
 enum KeyboardFocus {
     /// Whether the user is composing a word with an input method (IME).
-    static var isComposing: Bool {
+    static func isComposing(in session: FyreTabSession?) -> Bool {
         #if os(macOS)
-        editors.contains { $0.hasMarkedText() }
+        textInput(in: session)?.hasMarkedText() == true
         #elseif os(iOS) || os(visionOS)
-        textInput?.markedTextRange != nil
+        textInput(in: session)?.markedTextRange != nil
         #else
         false
         #endif
     }
 
     /// What is selected in the control that the user is typing into, if it shows `text`. The positions count in UTF-16.
-    static func selection(in text: String) -> Range<Int>? {
+    static func selection(in text: String, of session: FyreTabSession?) -> Range<Int>? {
         #if os(macOS)
-        let editors = editors.filter { $0.string == text }
-        return (editors.first { $0.window?.isKeyWindow == true } ?? editors.first).flatMap { Range($0.selectedRange()) }
+        guard let editor = textInput(in: session), editor.string == text else { return nil }
+        return Range(editor.selectedRange())
         #elseif os(iOS) || os(visionOS)
-        guard let input = textInput, let selected = input.selectedTextRange,
+        guard let input = textInput(in: session), let selected = input.selectedTextRange,
               let all = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument),
               input.text(in: all) == text else { return nil }
         let start = input.offset(from: input.beginningOfDocument, to: selected.start)
@@ -41,11 +41,11 @@ enum KeyboardFocus {
 
     #if !os(tvOS) && !os(watchOS)
     /// Whether the user is in a search field.
-    static var isInSearchField: Bool {
+    static func isInSearchField(of session: FyreTabSession) -> Bool {
         #if os(macOS)
-        editors.contains { $0.delegate is NSSearchField }
+        textInput(in: session)?.delegate is NSSearchField
         #else
-        UIResponder.current is UISearchTextField
+        textInput(in: session) is UISearchTextField
         #endif
     }
 
@@ -60,19 +60,38 @@ enum KeyboardFocus {
     #endif
 
     #if os(macOS)
-    /// Selects part of the search field that has the focus and shows `text`. SwiftUI on macOS keeps a new
+    /// Selects part of the search field that has the focus, if it shows `text`. SwiftUI on macOS keeps a new
     /// `searchSelection` to itself until something else updates the field.
-    static func selectInSearchField(_ range: NSRange, of text: String) {
-        editors.first { $0.delegate is NSSearchField && $0.string == text }?.setSelectedRange(range)
+    static func selectInSearchField(_ range: NSRange, of text: String, in session: FyreTabSession) {
+        guard isInSearchField(of: session), let editor = textInput(in: session), editor.string == text else { return }
+        editor.setSelectedRange(range)
     }
 
-    /// The text that has the focus in each window.
-    private static var editors: [NSTextView] {
-        NSApplication.shared.windows.compactMap { $0.firstResponder as? NSTextView }
+    /// The text that has the focus. Each window remembers its own, also while another one has the keyboard.
+    static func textInput(in session: FyreTabSession?) -> NSTextView? {
+        let editors = NSApplication.shared.windows
+            .compactMap { $0.firstResponder as? NSTextView }
+            .filter { isPart($0, of: session?.window) }
+        return editors.first { $0.window?.isKeyWindow == true } ?? editors.first
+    }
+
+    /// Sheets and popovers of a page have windows of their own, and in full screen the toolbar has one, too.
+    private static func isPart(_ editor: NSTextView, of window: NSWindow?) -> Bool {
+        guard let window, let own = editor.window else { return true }
+        if sequence(first: own, next: { $0.sheetParent ?? $0.parent }).contains(window) { return true }
+        let items = window.toolbar?.items ?? []
+        return items.contains { item in
+            let view = (item as? NSSearchToolbarItem)?.searchField ?? item.view
+            return view.map(editor.isDescendant) == true
+        }
     }
     #elseif os(iOS) || os(visionOS)
-    /// The control that the user is typing into.
-    static var textInput: (any UITextInput)? { UIResponder.current as? any UITextInput }
+    /// The control that has the focus, if it takes text.
+    static func textInput(in session: FyreTabSession?) -> (any UITextInput)? {
+        guard let view = UIResponder.current as? UIView else { return nil }
+        if let scene = session?.window?.windowScene, view.window?.windowScene !== scene { return nil }
+        return view as? any UITextInput
+    }
     #endif
 }
 

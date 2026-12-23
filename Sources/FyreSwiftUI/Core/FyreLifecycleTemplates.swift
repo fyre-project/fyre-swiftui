@@ -1,7 +1,6 @@
 import CryptoKit
 import Foundation
 import Observation
-import os
 import SwiftUI
 import FyreBridge
 
@@ -559,11 +558,23 @@ public final class FyreLifecycleTemplateStore {
         return String(decoding: bytes, as: UTF8.self)
     }
 
+    /// Reports once for each site and reason that its saved screens do not count, or cannot be saved.
+    private nonisolated static func report(_ problem: String, of origin: String, hint: String? = nil) {
+        Task { @MainActor in
+            FyreDiagnostics.emit(
+                code: .lifecycle001,
+                message: "The launch, offline and error screens of \(origin) \(problem)",
+                hint: hint,
+                address: URL(string: origin),
+                dedupeKey: "saved-screens:\(origin):\(problem)"
+            )
+        }
+    }
+
     private nonisolated static func readValidatedOriginTemplates(
         origin: String,
         in directory: URL
     ) -> SentTemplates {
-        let address = URL(string: origin)?.schemeAndHost ?? "<none>"
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else {
@@ -573,37 +584,21 @@ public final class FyreLifecycleTemplateStore {
         do {
             let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values.isRegularFile == true else {
-                FyreLoggers.engine.warning(
-                    "Ignoring non-regular lifecycle cache entry at \(fileURL.lastPathComponent, privacy: .public)"
-                )
+                report("are not read, because something else is in the place of the saved file.", of: origin)
                 return [:]
             }
-            if let fileSize = values.fileSize, fileSize > maxOriginCacheBytes {
-                FyreLoggers.engine.warning(
-                    "Ignoring oversized lifecycle cache file (\(fileSize, privacy: .public) bytes > \(maxOriginCacheBytes, privacy: .public)) for origin \(address, privacy: .public)"
-                )
+            guard let fileSize = values.fileSize, fileSize <= maxOriginCacheBytes else {
+                report("are not read, because the saved file is larger than \(maxOriginCacheBytes / 1024) KB.", of: origin)
                 return [:]
             }
 
-            let data = try Data(contentsOf: fileURL)
-            guard data.count <= maxOriginCacheBytes else {
-                FyreLoggers.engine.warning(
-                    "Ignoring oversized lifecycle cache payload (\(data.count, privacy: .public) bytes) for origin \(address, privacy: .public)"
-                )
-                return [:]
-            }
-
-            let decoded = try JSONDecoder().decode(PersistedOriginTemplates.self, from: data)
+            let decoded = try JSONDecoder().decode(PersistedOriginTemplates.self, from: Data(contentsOf: fileURL))
             guard decoded.schemaVersion == cacheSchemaVersion else {
-                FyreLoggers.engine.warning(
-                    "Ignoring lifecycle cache file with unsupported schemaVersion \(decoded.schemaVersion, privacy: .public) for origin \(address, privacy: .public)"
-                )
+                report("are not read, because another version of the app has saved them.", of: origin)
                 return [:]
             }
             guard decoded.origin == origin else {
-                FyreLoggers.engine.warning(
-                    "Ignoring lifecycle cache file with mismatched origin for \(address, privacy: .public)"
-                )
+                report("are not read, because the saved file is the one of another site.", of: origin)
                 return [:]
             }
 
@@ -613,9 +608,7 @@ public final class FyreLifecycleTemplateStore {
                       let template = try? FyreWireCodec.decodeLifecycleTemplate(data),
                       template.kind.rawValue == kind
                 else {
-                    FyreLoggers.engine.warning(
-                        "Ignoring corrupt cached lifecycle template '\(kind, privacy: .private)' for origin \(address, privacy: .public)"
-                    )
+                    report("are not all read, because a saved one is damaged.", of: origin)
                     continue
                 }
                 parsedTemplates[template.kind] = SentTemplate(
@@ -626,9 +619,7 @@ public final class FyreLifecycleTemplateStore {
 
             return parsedTemplates
         } catch {
-            FyreLoggers.engine.warning(
-                "Ignoring unreadable lifecycle cache file for origin \(address, privacy: .public): \(error.localizedDescription, privacy: .private)"
-            )
+            report("are not read, because the saved file is damaged.", of: origin)
             return [:]
         }
     }
@@ -640,16 +631,8 @@ public final class FyreLifecycleTemplateStore {
         keeping firstOrigin: String?,
         now: Date
     ) {
-        let address = URL(string: origin)?.schemeAndHost ?? "<none>"
-        let fm = FileManager.default
-        do {
-            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        } catch {
-            FyreLoggers.engine.warning(
-                "Failed to create lifecycle template cache directory: \(error.localizedDescription, privacy: .public)"
-            )
-            return
-        }
+        // If this fails, writing the file does, too.
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
 
@@ -665,8 +648,10 @@ public final class FyreLifecycleTemplateStore {
             .compactMap { try? encoder.encode(PersistedOriginTemplates($0, origin: origin)) }
             .first { $0.count <= maxOriginCacheBytes }
         guard let encodedData else {
-            FyreLoggers.engine.warning(
-                "Skipped persisting lifecycle templates for origin \(address, privacy: .public): payload exceeds \(maxOriginCacheBytes, privacy: .public) byte limit"
+            report(
+                "are not saved, because they are larger than \(maxOriginCacheBytes / 1024) KB.",
+                of: origin,
+                hint: "Make the templates in the <head> smaller. An image of the app takes no space, unlike one in a data: address."
             )
             return
         }
@@ -674,9 +659,7 @@ public final class FyreLifecycleTemplateStore {
         do {
             try encodedData.write(to: fileURL, options: [.atomic])
         } catch {
-            FyreLoggers.engine.warning(
-                "Failed to persist lifecycle template cache for origin \(address, privacy: .public): \(error.localizedDescription, privacy: .public)"
-            )
+            report("are not saved, because the file cannot be written.", of: origin)
             return
         }
 

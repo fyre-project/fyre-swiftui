@@ -271,9 +271,7 @@ struct TabView: View {
             let value = Self.tabValue(for: item)
             if !seen.insert(value).inserted {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Duplicate tab selection value \"\(value)\" in <TabView> — tab selection may behave unpredictably.",
                     hint: "Ensure each <Tab> or child inside <TabView> has a unique 'value' or 'id' attribute.",
                     node: item,

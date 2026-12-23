@@ -383,13 +383,20 @@ extension FyreElementRegistry {
                 observedAttributes: ["width", "height", "points", "bezierPoints", "colors", "background", "smoothsColors", "colorSpace"]
             )
         ) { MeshGradientView(node: $0) }
+        #if !os(watchOS)
+        if #available(tvOS 26.0, *) {
+            registerView(
+                "RealityView",
+                descriptor: FyreElementDescriptor(templateSlots: ["phase.empty"])
+            ) { RealityView(node: $0) }
+            registerView("Box") { _ in EmptyView() }
+            registerView("Sphere") { _ in EmptyView() }
+            registerView("Cylinder") { _ in EmptyView() }
+            registerView("Cone") { _ in EmptyView() }
+            registerView("Text3D") { _ in EmptyView() }
+        }
+        #endif
         #if os(visionOS)
-        registerView(
-            "RealityView",
-            descriptor: FyreElementDescriptor(
-                templateSlots: ["phase.empty", "phase.failure"]
-            )
-        ) { RealityView(node: $0) }
         registerView(
             "Model3D",
             descriptor: FyreElementDescriptor(
@@ -397,11 +404,6 @@ extension FyreElementRegistry {
                 templateSlots: ["phase.empty", "phase.failure", "placeholder"]
             )
         ) { Model3D(node: $0) }
-        registerView("Box") { _ in EmptyView() }
-        registerView("Sphere") { _ in EmptyView() }
-        registerView("Cylinder") { _ in EmptyView() }
-        registerView("Cone") { _ in EmptyView() }
-        registerView("Text3D") { _ in EmptyView() }
         #endif
     }
 }

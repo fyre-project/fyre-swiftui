@@ -9,6 +9,8 @@ import SwiftUI
 /// Goes around the page, and around everything that it opens above itself.
 struct PageKeyboardModifier: ViewModifier {
     let session: FyreTabSession
+    /// Whether this is the page, and not something above it.
+    var isPage = false
     /// Whether an offline, loading or error screen covers the page.
     var isCovered = false
 
@@ -21,7 +23,7 @@ struct PageKeyboardModifier: ViewModifier {
             .focused($hasFocus)
             .onChange(of: hasFocus) { place.hasFocus = hasFocus }
             .onChange(of: isCovered, initial: true) { place.isCovered = isCovered }
-            .background { PageKeyboardAnchor(keyboard: session.keyboard, place: place) }
+            .background { PageAnchor(session: session, place: place, isPage: isPage) }
     }
     #else
     func body(content: Content) -> some View { content }
@@ -89,7 +91,8 @@ final class PageKeyboard {
 
     private func add(_ anchor: AnchorView) {
         // On an offline, loading or error screen, keys and words stay there.
-        guard session?.isLifecycleScreen == false else { return }
+        guard let session, !session.isLifecycleScreen else { return }
+        if anchor.isPage { session.window = anchor.window }
         if observers.isEmpty { listen() }
         anchors.add(anchor)
     }
@@ -173,16 +176,23 @@ final class PageKeyboard {
     /// into a secure field.
     private func hasKeyboard(in window: PlatformWindow?, focused: PlatformResponder?) -> Bool {
         let input = focused as? TextInput
-        let anchors = anchors.allObjects.filter { $0.window === window }
-        guard !anchors.isEmpty, !isCovered, input?.isSecure != true else { return false }
+        guard !isCovered, input?.isSecure != true else { return false }
+        if let input, input.isSearchField {
+            // It is in the toolbar, which has a window of its own in full screen.
+            return anchors.allObjects.contains(where: \.place.isSearching) && KeyboardFocus.textInput(in: session) === input
+        }
+        let anchors = anchors(in: window)
+        guard !anchors.isEmpty else { return false }
         // Without a focus, a key goes to the window, to the view around everything or to the sheet at the top.
         let isNowhere = focused === window
             || (focused as? PlatformView).map { view in anchors.contains { $0.isDescendant(of: view) } } == true
-        if isNowhere || anchors.contains(where: \.place.hasFocus) { return true }
-        guard let input else { return false }
-        return input.isSearchField
-            ? anchors.contains(where: \.place.isSearching)
-            : session?.focusedTextControlID != nil
+        return isNowhere || anchors.contains(where: \.place.hasFocus)
+            || input != nil && session?.focusedTextControlID != nil
+    }
+
+    /// None if the window belongs to the app around the page, as a sheet of the app above the page does.
+    private func anchors(in window: PlatformWindow?) -> [AnchorView] {
+        anchors.allObjects.filter { $0.window === window }
     }
 
     private var isCovered: Bool { anchors.allObjects.contains(where: \.place.isCovered) }
@@ -192,7 +202,7 @@ final class PageKeyboard {
     /// Before an edit reaches the page. It can have a word that is not finished yet, and SwiftUI writes the text of some
     /// controls before the system says that it has changed.
     func reportComposition() {
-        if let control = focusedInput { reportComposition(in: control) }
+        if let control = KeyboardFocus.textInput(in: session) { reportComposition(in: control) }
     }
 
     private func reportComposition(in control: TextInput) {
@@ -204,7 +214,8 @@ final class PageKeyboard {
             return
         }
         if composition?.control != ObjectIdentifier(control) {
-            guard !isCovered, !control.isSecure, !control.isSearchField, let nodeID = session?.focusedTextControlID,
+            guard !isCovered, !control.isSecure, !control.isSearchField, !anchors(in: control.window).isEmpty,
+                  let nodeID = session?.focusedTextControlID,
                   let surroundings = surroundingsOfNewWord(in: control) else { return }
             composition = Composition(nodeID: nodeID, control: ObjectIdentifier(control), surroundings: surroundings)
         }
@@ -235,13 +246,14 @@ final class PageKeyboard {
 #endif
 
 #if os(macOS)
-/// Tells the keyboard of a page in which window the page is.
-struct PageKeyboardAnchor: NSViewRepresentable {
-    let keyboard: PageKeyboard
+/// An invisible view behind the page, or behind something above it, that tells the tab in which window that is.
+struct PageAnchor: NSViewRepresentable {
+    let session: FyreTabSession
     let place: PageKeyboard.Place
+    var isPage = false
 
     func makeNSView(context: Context) -> PageKeyboard.AnchorView {
-        PageKeyboard.AnchorView(keyboard: keyboard, place: place)
+        PageKeyboard.AnchorView(keyboard: session.keyboard, place: place, isPage: isPage)
     }
 
     func updateNSView(_ view: PageKeyboard.AnchorView, context: Context) {}
@@ -250,11 +262,13 @@ struct PageKeyboardAnchor: NSViewRepresentable {
 extension PageKeyboard {
     final class AnchorView: NSView {
         let place: Place
+        let isPage: Bool
         private weak var keyboard: PageKeyboard?
 
-        init(keyboard: PageKeyboard, place: Place) {
+        init(keyboard: PageKeyboard, place: Place, isPage: Bool) {
             self.keyboard = keyboard
             self.place = place
+            self.isPage = isPage
             super.init(frame: .zero)
         }
 
@@ -296,10 +310,6 @@ extension PageKeyboard {
         report(keyCode, typing: typed, isDown: isDown, modifiers: modifiers, isHeard: isHeard)
     }
 
-    private var focusedInput: NSTextView? {
-        anchors.allObjects.compactMap(\.window).first(where: \.isKeyWindow)?.firstResponder as? NSTextView
-    }
-
     private func rememberCursor(in control: NSTextView) {
         cursor = (ObjectIdentifier(control), control.surroundingsOfSelection)
     }
@@ -334,13 +344,14 @@ private extension NSTextView {
     }
 }
 #elseif os(iOS) || os(visionOS)
-/// Tells the keyboard of a page in which window the page is.
-struct PageKeyboardAnchor: UIViewRepresentable {
-    let keyboard: PageKeyboard
+/// An invisible view behind the page, or behind something above it, that tells the tab in which window that is.
+struct PageAnchor: UIViewRepresentable {
+    let session: FyreTabSession
     let place: PageKeyboard.Place
+    var isPage = false
 
     func makeUIView(context: Context) -> PageKeyboard.AnchorView {
-        PageKeyboard.AnchorView(keyboard: keyboard, place: place)
+        PageKeyboard.AnchorView(keyboard: session.keyboard, place: place, isPage: isPage)
     }
 
     func updateUIView(_ view: PageKeyboard.AnchorView, context: Context) {}
@@ -349,14 +360,16 @@ struct PageKeyboardAnchor: UIViewRepresentable {
 extension PageKeyboard {
     final class AnchorView: UIView {
         let place: Place
+        let isPage: Bool
         private weak var keyboard: PageKeyboard?
         private lazy var recognizer = KeyRecognizer { [weak self] press, isDown in
             if let self { keyboard?.report(press, isDown: isDown, seenBy: self) }
         }
 
-        init(keyboard: PageKeyboard, place: Place) {
+        init(keyboard: PageKeyboard, place: Place, isPage: Bool) {
             self.keyboard = keyboard
             self.place = place
+            self.isPage = isPage
             super.init(frame: .zero)
             isUserInteractionEnabled = false
         }
@@ -402,7 +415,7 @@ extension PageKeyboard {
 
     private func report(_ press: UIPress, isDown: Bool, seenBy anchor: AnchorView) {
         // Every anchor in the window sees the key.
-        guard let key = press.key, anchors.allObjects.first(where: { $0.window === press.window }) === anchor else { return }
+        guard let key = press.key, anchors(in: press.window).first === anchor else { return }
         var typed = key.characters
         if !key.modifierFlags.isDisjoint(with: [.control, .command]) {
             typed = key.modifierFlags.contains(.shift)
@@ -417,8 +430,6 @@ extension PageKeyboard {
             isHeard: hasKeyboard(in: press.window, focused: press.responder)
         )
     }
-
-    private var focusedInput: TextInput? { KeyboardFocus.textInput }
 
     private func surroundingsOfNewWord(in control: TextInput) -> Surroundings? {
         guard let word = control.markedTextRange else { return nil }
@@ -440,6 +451,7 @@ private extension FyreKeyModifiers {
 }
 
 private extension UITextInput {
+    var window: UIWindow? { (self as? UIView)?.window }
     var isSecure: Bool { isSecureTextEntry == true }
     var isSearchField: Bool { self is UISearchTextField }
     var isComposing: Bool { markedTextRange != nil }

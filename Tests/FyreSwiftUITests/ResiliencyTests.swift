@@ -1303,7 +1303,7 @@ struct FyreDiagnosticsTests {
             presentationHint: .sheet
         )
         let sawSheetStall = await waitUntil {
-            events.contains { $0.code == "FYRE-NAV-001" && $0.severity == .error && $0.message.contains("/sheet") }
+            events.contains { $0.code == "FYRE-NAV-001" && $0.severity == .warning && $0.message.contains("/sheet") }
         }
         #expect(sawSheetStall == true)
 
@@ -1325,7 +1325,7 @@ struct FyreDiagnosticsTests {
             presentationHint: .popToRoot
         )
         let sawPopStall = await waitUntil {
-            events.contains { $0.code == "FYRE-NAV-002" && $0.severity == .error && $0.message.contains("/detail") }
+            events.contains { $0.code == "FYRE-NAV-002" && $0.severity == .warning && $0.message.contains("/detail") }
         }
         #expect(sawPopStall == true)
 

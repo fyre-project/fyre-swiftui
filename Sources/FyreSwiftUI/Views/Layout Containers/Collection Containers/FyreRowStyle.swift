@@ -21,6 +21,7 @@ struct FyreRowStyle: ViewModifier {
             .deleteDisabled(values.isDeleteDisabled)
             .moveDisabled(values.isMoveDisabled)
             .selectionDisabled(values.isSelectionDisabled)
+            .itemProvider(values.itemProvider)
             #if os(iOS) || os(macOS) || os(visionOS)
             .listRowSeparator(values.topSeparator, edges: .top)
             .listRowSeparator(values.bottomSeparator, edges: .bottom)
@@ -61,6 +62,7 @@ private struct Values {
     var isDeleteDisabled = false
     var isMoveDisabled = false
     var isSelectionDisabled = false
+    var itemProvider: (() -> NSItemProvider?)?
     var topSeparator = Visibility.automatic
     var bottomSeparator = Visibility.automatic
     var topSeparatorTint: Color?
@@ -88,6 +90,8 @@ private struct Values {
             isMoveDisabled = isDisabled
         case .selectionDisabled(let isDisabled as Bool) as SelectionDisabledModifier:
             isSelectionDisabled = isDisabled
+        case let modifier as SystemModifier<ItemProviderModifier>:
+            itemProvider = context.session?.isLifecycleScreen == true ? nil : modifier.modifier.action
         case .listRowSeparator(let visibility, let edges) as ListRowSeparatorModifier:
             if edges.contains(.top) { topSeparator = visibility }
             if edges.contains(.bottom) { bottomSeparator = visibility }

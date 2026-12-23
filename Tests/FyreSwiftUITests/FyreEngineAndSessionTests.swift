@@ -467,7 +467,7 @@ struct FyreEngineAndSessionTests {
         #expect(resynced == true)
         #expect(session.store.lastSequence == 1)
         #expect(session.store.node(for: 3)?.textValue == "Healthy")
-        #expect(session.debugDiagnostics.contains { $0.category == "commit" })
+        #expect(session.debugDiagnostics.contains { $0.category == "bridge" })
 
         // Host responds with a full resetDocument at sequence 6 -> recovers cleanly.
         let recoveredRoot = FyreSubtreeNode(

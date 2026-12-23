@@ -81,9 +81,8 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
             return resolved
         }
         FyreDiagnostics.emit(
+            code: .nav003,
             severity: .warning,
-            category: .navigation,
-            code: "FYRE-NAV-003",
             message: "Refused an address with scheme '\(incomingURL.scheme ?? "<none>")' and host '\(incomingURL.host() ?? "<none>")'",
             hint: "Only the app's own sites open. FyreEngine.additionalSites adds more of them.",
             address: incomingURL,
@@ -900,9 +899,8 @@ public final class FyreSessionStateRestorer {
             return try FyreRestorableSessionState.decodeStrict(from: data)
         } catch {
             FyreDiagnostics.emit(
+                code: .nav003,
                 severity: .warning,
-                category: .navigation,
-                code: "FYRE-NAV-003",
                 message: "Dropped a saved session: \(error)",
                 session: session
             )
