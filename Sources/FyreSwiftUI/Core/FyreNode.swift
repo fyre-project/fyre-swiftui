@@ -244,6 +244,16 @@ public final class FyreNode: Identifiable {
         return attributeValue(for: "value") ?? attributeValue(for: "text") ?? ""
     }
 
+    /// What the page or the user has selected in a text control. Without positions, the cursor is at the end.
+    var selectedPositions: Range<Int>? {
+        guard case let .text(_, start, end) = controlState, let start = start ?? end else { return nil }
+        return start..<max(start, end ?? start)
+    }
+
+    /// Whether the page has selected something in a text control that does not show it yet.
+    @ObservationIgnored
+    var hasNewSelection = false
+
     /// Highest outbound edit revision acknowledged by the engine via `.setControlState`.
     public var acknowledgedEditRevision: UInt64 = 0
 
@@ -385,6 +395,8 @@ public final class FyreNode: Identifiable {
         self.viewState = children.reduce(into: kind == .element ? FyreViewState(tagName: tagName) : []) {
             $0.formUnion($1.viewState)
         }
+
+        self.hasNewSelection = selectedPositions != nil
 
         for child in self.rawChildren {
             child.parent = self

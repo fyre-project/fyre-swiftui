@@ -18,12 +18,12 @@ accessibilityAdjustableAction                 ios macos tvos watchos visionos
 accessibilityChartDescriptor                  ios macos tvos watchos visionos                 | takes code
 accessibilityChildren                         ios macos tvos watchos visionos
 accessibilityCustomContent                    ios macos tvos watchos visionos
-accessibilityDefaultFocus                     ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#131)
+accessibilityDefaultFocus                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
 accessibilityDirectTouch                      ios macos tvos watchos visionos
 accessibilityDragPoint                        ios macos visionos
 accessibilityDropPoint                        ios macos visionos
 accessibilityElement                          ios macos tvos watchos visionos
-accessibilityFocused                          ios macos tvos watchos visionos                 | not done yet (#131)
+accessibilityFocused                          ios macos tvos watchos visionos
 accessibilityHeading                          ios macos tvos watchos visionos
 accessibilityHidden                           ios macos tvos watchos visionos
 accessibilityHint                             ios macos tvos watchos visionos

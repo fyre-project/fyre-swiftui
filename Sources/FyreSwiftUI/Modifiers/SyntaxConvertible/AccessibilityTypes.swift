@@ -84,6 +84,30 @@ extension AccessibilityTraits: SyntaxConvertible {
     }
 }
 
+// MARK: - AccessibilityTechnologies
+
+extension AccessibilityTechnologies: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        if case .array(let elements) = syntax {
+            let technologies = elements.compactMap(Self.parseSingle)
+            guard technologies.count == elements.count else { return nil }
+            self.init(technologies)
+        } else if let single = Self.parseSingle(syntax) {
+            self = single
+        } else {
+            return nil
+        }
+    }
+
+    private static func parseSingle(_ syntax: ModifierExpr) -> AccessibilityTechnologies? {
+        switch syntax.memberName(allowingBase: "AccessibilityTechnologies") {
+        case "voiceOver": .voiceOver
+        case "switchControl": .switchControl
+        default: nil
+        }
+    }
+}
+
 // MARK: - AccessibilityChildBehavior
 
 extension AccessibilityChildBehavior: SyntaxConvertible {

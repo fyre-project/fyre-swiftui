@@ -1,0 +1,87 @@
+//
+//  PageTextSelection.swift
+//  FyreSwiftUI
+//
+
+import SwiftUI
+import FyreBridge
+
+/// What is selected in a text control. All positions count in UTF-16.
+///
+/// The control only updates when the page selects something. When the user moves the cursor, an update would disturb
+/// typing, as in ``SteadyTextControl``. So SwiftUI writes into a box that no view watches.
+@MainActor
+struct PageTextSelection: DynamicProperty {
+    private final class Box {
+        /// A `TextSelection`, or the `AttributedTextSelection` of a rich text editor.
+        var selection: Any?
+        /// Whether the page has selected something that the control does not have yet.
+        var isWaiting = false
+        var isReporting = false
+    }
+
+    @State private var box = Box()
+    /// Changes when the control has to show another selection.
+    @State private(set) var revision = 0
+
+    /// Takes over what the page has selected, now that the control has the text of the page. `oldText` is the one that it
+    /// had before. `makeSelection` makes a selection of SwiftUI out of positions in the new text.
+    func pageChanged(
+        _ node: FyreNode, from oldText: String, isFocused: Bool, makeSelection: (Range<Int>) -> Any?
+    ) {
+        guard node.hasNewSelection || node.typedText != oldText else { return }
+        node.hasNewSelection = false
+        // A new text puts the cursor at its end. Without the focus, SwiftUI has to select everything on the Tab key.
+        let end = node.typedText.utf16.count
+        box.selection = (node.selectedPositions ?? (isFocused ? end..<end : nil)).flatMap(makeSelection)
+        box.isWaiting = true
+        revision += 1
+    }
+
+    /// Forgets a selection in a text that the control does not have any more.
+    func reset() { box.selection = nil }
+
+    /// What the user has selected in a control that shows `text`, if that is not what the page knows.
+    static func newSelection(
+        in text: String, known: Range<Int>?, of node: FyreNode, session: FyreTabSession?
+    ) -> Range<Int>? {
+        let end = text.utf16.count
+        guard session?.pendingFocusNodeID == node.id, !node.hasNewSelection, !KeyboardFocus.isComposing,
+              let selected = KeyboardFocus.selection(in: text), selected != known ?? end..<end else { return nil }
+        return selected
+    }
+
+    /// Gives the control its selection when it updates. When SwiftUI has written another one, `report` gets called.
+    func binding<Selection>(_ type: Selection.Type, report: @escaping @MainActor () -> Void) -> Binding<Selection?> {
+        box.isWaiting = false
+        return Binding(
+            get: { box.selection as? Selection },
+            set: { newValue in
+                guard !box.isWaiting else { return }
+                box.selection = newValue
+                guard !box.isReporting else { return }
+                box.isReporting = true
+                // SwiftUI writes the selection before the text that it belongs to.
+                Task {
+                    box.isReporting = false
+                    if !box.isWaiting { report() }
+                }
+            }
+        )
+    }
+}
+
+#if os(iOS) || os(macOS) || os(visionOS)
+extension TextSelection {
+    /// Selects these positions. They count in UTF-16, and one behind the end is the end.
+    init(_ positions: Range<Int>, in text: String) {
+        // SwiftUI 27 takes many positions behind an emoji or an accent for the end of the text, unless the text counts in
+        // UTF-16 like this one.
+        let text = NSString(characters: Array(text.utf16), length: text.utf16.count) as String
+        let positions = positions.clamped(to: 0..<text.utf16.count)
+        let start = String.Index(utf16Offset: positions.lowerBound, in: text)
+        let end = String.Index(utf16Offset: positions.upperBound, in: text)
+        self = start == end ? TextSelection(insertionPoint: start) : TextSelection(range: start..<end)
+    }
+}
+#endif

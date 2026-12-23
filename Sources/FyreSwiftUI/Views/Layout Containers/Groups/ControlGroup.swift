@@ -14,15 +14,23 @@ struct ControlGroup: View {
     var body: some View {
         if node.hasTemplate("label") {
             SwiftUI.ControlGroup {
-                node.childrenViews(in: "content", default: true)
+                content
             } label: {
                 node.childrenViews(in: "label")
             }
         } else {
             SwiftUI.ControlGroup {
-                node.childrenViews(in: "content", default: true)
+                content
             }
         }
+    }
+
+    private var content: some View {
+        #if os(macOS)
+        node.childrenViews(in: "content", default: true)
+        #else
+        node.childrenViews(in: "content", default: true).environment(\.fyreIsInMenu, true)
+        #endif
     }
 }
 #endif

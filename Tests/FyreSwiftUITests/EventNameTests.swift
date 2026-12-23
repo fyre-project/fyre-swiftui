@@ -100,7 +100,7 @@ struct EventNameTests {
         let reserved = [
             "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
             "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
-            "load", "error", "scroll", "wheel", "select", "copy", "cut", "paste", "drop",
+            "load", "error", "scroll", "wheel", "select", "selectionchange", "copy", "cut", "paste", "drop",
             "key", "keyPress", "mouseUp", "pointerDown", "touchstart", "drag", "dragEnd",
             "compositionend", "CLICK", "DragEnd"
         ]
@@ -149,6 +149,7 @@ struct EventNameTests {
             .appending(path: "Sources/FyreSwiftUI/Modifiers")
         // These only ever send `change`, to say what the user did to a control.
         let fixedNames = [
+            "AccessibilityDefaultFocusModifier", "AccessibilityFocusedModifier",
             "DefaultFocusModifier", "FocusedModifier", "SearchFocusedModifier", "SearchSelectionModifier",
             "SearchableModifier", "TabViewCustomizationModifier"
         ]

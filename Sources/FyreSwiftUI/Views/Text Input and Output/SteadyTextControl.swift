@@ -11,13 +11,15 @@ import SwiftUI
 /// (FB26086693).
 struct SteadyTextControl<Control: View, Value: Equatable>: View, @MainActor Equatable {
     let text: Value
+    /// ``PageTextSelection/revision``
+    var selection = 0
     let instanceID: UInt64
     let isFrozen: Bool
     /// The attributes it reads update the control by themselves.
     @ViewBuilder let control: () -> Control
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.text == rhs.text && lhs.instanceID == rhs.instanceID && lhs.isFrozen == rhs.isFrozen
+        lhs.text == rhs.text && lhs.selection == rhs.selection && lhs.instanceID == rhs.instanceID && lhs.isFrozen == rhs.isFrozen
     }
 
     var body: some View {
