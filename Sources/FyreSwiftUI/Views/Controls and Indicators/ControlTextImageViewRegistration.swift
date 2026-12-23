@@ -439,7 +439,9 @@ struct FyrePageFocus: ViewModifier {
                 if let newID { session?.noteTextControl(newID, hasFocus: true) }
             }
             .onReturn(to: node, isFrozen: isFrozen) {
-                if isFocused.wrappedValue, session?.store.focusedNodeID == nil { session?.setFocus(node.id) }
+                // A page that the next one replaces can also be told that it comes back, for a moment.
+                guard isFocused.wrappedValue, let store = session?.store, store.node(for: node.id) === node else { return }
+                if store.focusedNodeID == nil { session?.setFocus(node.id) }
             }
     }
 }

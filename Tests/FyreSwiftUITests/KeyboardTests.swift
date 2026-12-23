@@ -164,6 +164,25 @@ struct KeyboardTests {
         await page.close()
     }
 
+    @Test("After a move to the next page, the engine hears nothing more of the field that had the focus", arguments: [
+        false, true,
+    ])
+    func leavesFocusBehind(hasStack: Bool) async throws {
+        let page = try await Page(hasStack: hasStack)
+        page.navigate(.committed, to: "home", index: 0)
+        await page.focus(Page.textField)
+        page.replace(with: "Next")
+        await page.settle()
+        page.navigate(.committed, to: "next", index: 1)
+        #expect(await waitUntil { page.isShown("Next") })
+        await page.settle()
+
+        let focused = await page.inputs().filter { if case .focus(.some) = $0 { true } else { false } }
+        #expect(focused == [.focus(nodeID: Page.textField)])
+        #expect(page.session.pendingFocusNodeID == nil)
+        await page.close()
+    }
+
     @Test("A field that had the focus before another page covered it has lost it when the user comes back")
     func comesBack() async throws {
         let page = try await Page(hasStack: true)
