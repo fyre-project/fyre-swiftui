@@ -14,7 +14,7 @@ extension FyreTCKTests {
     @MainActor
     func typingScenarios() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("store/sequence_and_atomicity.json")).objects("typing_scenarios")
-        #expect(scenarios.count == 18)
+        #expect(scenarios.count == 19)
         for scenario in scenarios {
             let id = try scenario.string("id")
             // SwiftUI's rich text editor is the only control that hands over a word before it is finished.
@@ -109,12 +109,7 @@ private final class TextFieldPage {
         #expect(await waitUntil(timeout: .seconds(5)) { self.text == text }, place)
         if let editor {
             let range = editor.selectedRange()
-            let selection: [Int] = try expected.get("selection_utf16")
-            withKnownIssue("The kit does not know yet that a page can select text without changing it (#151)") {
-                #expect([range.location, range.location + range.length] == selection, place)
-            } when: {
-                place == "same_text_leaves_the_cursor_alone, step 4"
-            }
+            #expect([range.location, range.location + range.length] == (try expected.get("selection_utf16")), place)
         }
         let edits = host.recordedInputs.compactMap { input -> UInt64? in
             if case .editControl(_, _, let revision, _) = input.event { revision } else { nil }

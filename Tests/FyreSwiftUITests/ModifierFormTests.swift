@@ -249,7 +249,7 @@ struct ModifierFormTests {
     }
 
     @Test("The focus of VoiceOver, wrong", arguments: [
-        ("accessibilityFocused(true)", "binding"), ("accessibilityFocused(attr(focus), equals: 1)", "equals"),
+        ("accessibilityFocused(true)", "binding"), ("accessibilityFocused(attr(focus), equals: [1])", "equals"),
         ("accessibilityFocused(attr(isFocused), technologies: .braille)", "technologies"),
     ])
     func wrongVoiceOverFocus(style: String, argument: String) {

@@ -17,9 +17,9 @@ extension AccessibilityFocusedModifier: RuntimeViewModifier {
     public init(syntax: ModifierCall) throws {
         let modifier = "AccessibilityFocusedModifier"
         try syntax.validateArguments(allowedLabels: ["equals", "technologies"], maxUnlabeled: 1, modifier: modifier)
-        guard let binding = syntax.unlabeledArgument(at: 0)?.expression,
-              let isFocused = NodeAttributeReference<Bool>(syntax: binding),
-              let focus = NodeAttributeReference<String?>(syntax: binding) else {
+        guard let binding = syntax.unlabeledArgument(at: 0),
+              let isFocused = NodeAttributeReference<Bool>(syntax: binding.expression),
+              let focus = NodeAttributeReference<String?>(syntax: binding.expression) else {
             throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "binding")
         }
         let technologies = try syntax.argument(named: "technologies").map {
