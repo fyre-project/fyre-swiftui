@@ -66,18 +66,6 @@ public final class HostedWindow<Content: View> {
         }
     }
 
-    /// Scrolls down as the wheel of a mouse does, or as fingers that stay on a trackpad.
-    public func scroll(_ scrollView: NSScrollView, by distance: Int32, isTouching: Bool = false) {
-        let event = CGEvent(
-            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -distance, wheel2: 0, wheel3: 0
-        )
-        if isTouching {
-            event?.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(NSEvent.Phase.began.rawValue))
-        }
-        if let event = event.flatMap(NSEvent.init) { scrollView.scrollWheel(with: event) }
-        layout()
-    }
-
     /// Sends one event of the keyboard as the system does: the app sees it first, and then the view with the keyboard
     /// focus in this window, or in a sheet of it. `keyCode` says where the key is, such as `kVK_ANSI_C`.
     ///
@@ -120,6 +108,18 @@ public final class HostedWindow<Content: View> {
             isARepeat: isRepeat,
             keyCode: UInt16(keyCode)
         )
+    }
+
+    /// Scrolls down as the wheel of a mouse does, or as fingers that stay on a trackpad.
+    public func scroll(_ scrollView: NSScrollView, by distance: Int32, isTouching: Bool = false) {
+        let event = CGEvent(
+            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -distance, wheel2: 0, wheel3: 0
+        )
+        if isTouching {
+            event?.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(NSEvent.Phase.began.rawValue))
+        }
+        if let event = event.flatMap(NSEvent.init) { scrollView.scrollWheel(with: event) }
+        layout()
     }
 
     public func close() {

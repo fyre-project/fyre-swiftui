@@ -66,6 +66,7 @@ private struct FullScreenCoverModifierBody: View {
                     content.fullScreenCover(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
                         coverContent
                             .environment(activeNode)
+                            .environment(\.fyreOuterDepth, activeNode.depth)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)

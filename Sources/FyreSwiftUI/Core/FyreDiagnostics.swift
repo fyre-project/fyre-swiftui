@@ -262,7 +262,7 @@ public enum FyreDiagnostics {
     public static func emit(
         code: FyreDiagnosticCode,
         severity: FyreDiagnosticSeverity? = nil,
-        message: String,
+        message: @autoclosure () -> String,
         hint: String? = nil,
         address: URL? = nil,
         node: FyreNode? = nil,
@@ -280,6 +280,7 @@ public enum FyreDiagnostics {
             guard recordDedupeKey(scopedKey) else { return }
         }
 
+        let message = message()
         let event = FyreDiagnosticEvent(
             severity: severity,
             category: category,

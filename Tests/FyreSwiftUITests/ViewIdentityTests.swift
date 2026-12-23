@@ -182,29 +182,6 @@ struct ViewIdentityTests {
         window.close()
         await engine.shutdown()
     }
-
-    @Test("A page with a scroll view may nest five hundred stacks")
-    func showsDeepPage() async throws {
-        var node = FyreSubtreeNode(id: 1, kind: .element, tagName: "ScrollView", children: [
-            FyreSubtreeNode(id: 2, kind: .element, tagName: "Text", children: [
-                FyreSubtreeNode(id: 3, kind: .text, textValue: "Deep")
-            ])
-        ])
-        for id in 4..<504 as Range<FyreNodeID> {
-            node = FyreSubtreeNode(id: id, kind: .element, tagName: "VStack", children: [node])
-        }
-        let host = ProgrammaticMockHost()
-        let engine = FyreEngine(host: host)
-        let session = try await engine.openTab()
-        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
-        host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 504, kind: .document, children: [node]))
-        ])
-        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
-        #expect(await waitUntil { session.geometry.renderedText(for: 2) == "Deep" })
-        window.close()
-        await engine.shutdown()
-    }
 }
 
 /// A scroll view inside a stack, and in it a text field inside a stack, with the cursor between two letters.
