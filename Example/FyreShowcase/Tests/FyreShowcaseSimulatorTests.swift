@@ -709,7 +709,7 @@ struct FyreShowcaseSimulatorTests {
         #expect(spec.resolvedHeadingLevel == .h2)
         #expect(spec.livePoliteness == .polite)
         #expect(FyreDynamicTypeScale.scaleFactor(for: .large) == 1.0)
-        #expect(FyreDisplayMetrics.currentRefreshRateHz() >= 60.0)
+        #expect(FyreDisplay.current.refreshRateHz >= 60.0)
         #expect(FyreFilePickerCoordinator.resolveContentTypes(from: ["image/*", ".pdf"]).contains(.pdf))
     }
 

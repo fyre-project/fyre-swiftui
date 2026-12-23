@@ -59,9 +59,7 @@ public struct FyreToolbarContent: ToolbarContent {
         guard let reference else { return [] }
         guard let node else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .environment,
-                code: "FYRE-ENV-001",
+                code: .env001,
                 message: "Cannot resolve toolbar template slot '\(reference)' because enclosing FyreNode is missing from SwiftUI environment.",
                 hint: "Ensure the toolbar modifier is applied inside a Fyre NodeView hierarchy.",
                 session: session,
@@ -74,9 +72,7 @@ public struct FyreToolbarContent: ToolbarContent {
         let direct = node.childNodes(in: reference, default: false)
         if !node.children.contains(where: { $0.templateName == reference }) {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .tag,
-                code: "FYRE-TAG-003",
+                code: .tag003,
                 message: "Toolbar modifier referenced template slot '\(reference)', but no direct child with template=\"\(reference)\" was found.",
                 hint: "Add a child element (such as <ToolbarItem template=\"\(reference)\">) inside <\(node.tagName)>.",
                 node: node,
@@ -347,9 +343,7 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
             return id
         }
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Customizable <\(node.tagName)> is missing a stable 'id' attribute — falling back to ephemeral node ID '\(node.id)', which breaks persisted toolbar customization.",
             hint: "Add a stable, unique id=\"...\" attribute to <\(node.tagName)> inside customizable toolbars.",
             node: node,

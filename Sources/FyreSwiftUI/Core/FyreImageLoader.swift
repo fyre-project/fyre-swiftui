@@ -142,7 +142,7 @@ extension URLSessionConfiguration {
 /// Default `URLSession`-backed ``FyreImageResourceFetcher`` enforcing `http`/`https` allowlisting, a check of
 /// every redirect, HTTP 2xx status validation, streaming byte caps, and prompt task cancellation.
 public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
-    private static let sharedClient = StreamingClient(configuration: .fyreDownloads, ownsSession: false)
+    private static let sharedClient = StreamingClient(configuration: .fyreDownloads, ownsSession: false, names: .system)
 
     private let client: StreamingClient
     private let ownsClient: Bool
@@ -154,8 +154,12 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
         self.ownsClient = false
     }
 
-    public init(configuration: URLSessionConfiguration) {
-        self.client = StreamingClient(configuration: configuration, ownsSession: true)
+    public convenience init(configuration: URLSessionConfiguration) {
+        self.init(configuration: configuration, names: .system)
+    }
+
+    init(configuration: URLSessionConfiguration, names: FyreNameLookup) {
+        self.client = StreamingClient(configuration: configuration, ownsSession: true, names: names)
         self.ownsClient = true
     }
 
@@ -172,14 +176,14 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
         client.invalidate()
     }
 
-    public func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
+    public func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
         guard url.isWebsite else {
             throw FyreImageLoadError.unsupportedScheme(url.scheme?.lowercased() ?? "")
         }
         guard maxBytes > 0 else {
             throw FyreImageLoadError.responseTooLarge(limitBytes: 0)
         }
-        return try await client.fetch(url: url, maxBytes: maxBytes)
+        return try await client.fetch(url: url, for: page, maxBytes: maxBytes)
     }
 
     /// Weak-referencing `URLSessionDataDelegate` trampoline that breaks the strong
@@ -243,6 +247,7 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
     /// without per-byte async overhead or unbounded memory growth.
     private final class StreamingClient: @unchecked Sendable {
         private struct ActiveTransfer {
+            let page: URL?
             let maxBytes: Int
             var statusCode: Int?
             var mimeType: String?
@@ -254,9 +259,11 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
         private let lock = Mutex<[Int: ActiveTransfer]>([:])
         private let ownsSession: Bool
         private let session: URLSession
+        private let names: FyreNameLookup
 
-        init(configuration: URLSessionConfiguration, ownsSession: Bool) {
+        init(configuration: URLSessionConfiguration, ownsSession: Bool, names: FyreNameLookup) {
             self.ownsSession = ownsSession
+            self.names = names
             let trampoline = DelegateTrampoline()
             // Without a queue the session makes a serial one. Only that keeps the pieces of a download in order.
             self.session = URLSession(configuration: configuration, delegate: trampoline, delegateQueue: nil)
@@ -275,7 +282,8 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
             handleSessionInvalidated()
         }
 
-        func fetch(url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        func fetch(url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
+            guard await FyreNode.canLoad(from: url, on: page, names: names) else { throw FyreImageLoadError.refusedAddress }
             try Task.checkCancellation()
 
             var request = URLRequest(url: url)
@@ -291,6 +299,7 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
                             return true
                         }
                         transfers[taskID] = ActiveTransfer(
+                            page: page,
                             maxBytes: maxBytes,
                             continuation: continuation
                         )
@@ -322,23 +331,17 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
             newRequest request: URLRequest,
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
-            // The first address has passed the check for its page, so it can stand in for the page.
-            let page = task.originalRequest?.url
-            guard let address = request.url?.absoluteString,
-                  let target = FyreNode.sanitizedURL(from: address, relativeTo: page, context: .image),
-                  target.isWebsite
-            else {
-                lock.withLock { transfers in
-                    guard var entry = transfers[task.taskIdentifier] else { return }
-                    entry.failure = FyreImageLoadError.refusedAddress
-                    transfers[task.taskIdentifier] = entry
+            // Without a page, the app itself has asked for the first address.
+            let page = lock.withLock { $0[task.taskIdentifier]?.page } ?? task.originalRequest?.url
+            Task { [self] in
+                let next = await request.checkedRedirect(on: page, context: .image, names: names)
+                if next == nil {
+                    lock.withLock { $0[task.taskIdentifier]?.failure = FyreImageLoadError.refusedAddress }
+                    // Otherwise the redirect itself counts as the answer.
+                    task.cancel()
                 }
-                completionHandler(nil)
-                return
+                completionHandler(next)
             }
-            var request = request
-            request.url = target
-            completionHandler(request)
         }
 
         func handleResponse(
@@ -559,7 +562,10 @@ public final class FyreImageLoader: Sendable {
     /// Concurrent callers for the same `url` share a single underlying fetch + decode task.
     /// Cancelling one caller unblocks only that caller; the underlying fetch is cancelled
     /// only when all waiters for `url` have cancelled.
-    public func loadImage(from url: URL) async throws -> FyreDecodedImage {
+    ///
+    /// `page` is the address of the page that shows the image. Without it, no name of a server may lead into the network
+    /// of the user.
+    public func loadImage(from url: URL, for page: URL? = nil) async throws -> FyreDecodedImage {
         if let cached = cachedImage(for: url) {
             return cached
         }
@@ -568,7 +574,7 @@ public final class FyreImageLoader: Sendable {
         let signpost = FyreSignposts.beginInterval("ImageLoad")
         defer { FyreSignposts.endInterval("ImageLoad", signpost) }
 
-        let (entryID, sharedTask) = acquireOrCreateInFlight(for: url)
+        let (entryID, sharedTask) = acquireOrCreateInFlight(for: url, on: page)
         let released = Mutex<Bool>(false)
 
         let releaseWaiter: @Sendable () -> Void = { [weak self] in
@@ -680,7 +686,9 @@ public final class FyreImageLoader: Sendable {
 
     // MARK: - Internal Coalescing & LRU Storage
 
-    private func acquireOrCreateInFlight(for url: URL) -> (UUID, Task<FyreDecodedImage, any Error>) {
+    private func acquireOrCreateInFlight(
+        for url: URL, on page: URL?
+    ) -> (UUID, Task<FyreDecodedImage, any Error>) {
         state.withLock { state in
             if var existing = state.inFlight[url] {
                 existing.activeWaiters += 1
@@ -696,7 +704,7 @@ public final class FyreImageLoader: Sendable {
                 do {
                     let data = url.isDataURL
                         ? try Self.embeddedData(in: url)
-                        : try await fetcher.fetchImageData(from: url, maxBytes: config.maxDownloadBytes).data
+                        : try await fetcher.fetchImageData(from: url, for: page, maxBytes: config.maxDownloadBytes).data
                     try Task.checkCancellation()
                     if data.count > config.maxDownloadBytes {
                         throw FyreImageLoadError.responseTooLarge(limitBytes: config.maxDownloadBytes)

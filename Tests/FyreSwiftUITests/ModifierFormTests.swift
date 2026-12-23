@@ -390,6 +390,8 @@ struct ModifierFormTests {
     @Test("The camera button", arguments: [
         "onCameraCaptureEvent(action: shot)", "onCameraCaptureEvent(isEnabled: false, action: shot)",
         "onCameraCaptureEvent(primaryAction: shot, secondaryAction: other)",
+        "onCameraCaptureEvent(defaultSoundDisabled: true, action: shot)",
+        "onCameraCaptureEvent(defaultSoundDisabled: true, primaryAction: shot, secondaryAction: other)",
     ])
     func cameraButton(style: String) {
         #if os(iOS)
@@ -401,6 +403,7 @@ struct ModifierFormTests {
         ("onCameraCaptureEvent()", "action"), ("onCameraCaptureEvent(action: click)", "action"),
         ("onCameraCaptureEvent(primaryAction: shot)", "secondaryAction"),
         ("onCameraCaptureEvent(isEnabled: 1, action: shot)", "isEnabled"),
+        ("onCameraCaptureEvent(defaultSoundDisabled: 1, action: shot)", "defaultSoundDisabled"),
     ])
     func wrongCameraButton(style: String, argument: String) {
         #if os(iOS)

@@ -141,8 +141,8 @@ struct SystemLogTests {
         // The report about the font arrives in a task of its own. This one starts later, so it ends later.
         await Task { @MainActor in }.value
 
-        FyreDiagnostics.emit(severity: .error, category: .general, code: "TEST-001", message: "The last message")
-        #expect(try await systemLog.entries(with: "[TEST-001]").count == 1)
+        FyreDiagnostics.emit(code: .reg001, message: "The last message")
+        #expect(try await systemLog.entries(with: "[FYRE-REG-001]").count == 1)
     }
 
     @Test("A diagnostic leaves out the middle of a long attribute")

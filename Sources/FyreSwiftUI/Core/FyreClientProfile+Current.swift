@@ -13,7 +13,7 @@ extension FyreClientProfile {
     @MainActor
     static func current() -> FyreClientProfile {
         var profile = currentSystemDefault()
-        profile.displayGamut = .current
+        profile.displayGamut = FyreDisplay.current.gamut
         #if os(macOS)
         let app: NSApplication? = NSApp
         let window = frontWindow
@@ -87,7 +87,7 @@ extension FyreClientProfile {
     }
 
     @MainActor
-    private static var frontWindow: UIWindow? { frontScene?.keyWindow ?? frontScene?.windows.first }
+    fileprivate static var frontWindow: UIWindow? { frontScene?.keyWindow ?? frontScene?.windows.first }
 
     @MainActor
     fileprivate static var frontTraits: UITraitCollection {
@@ -114,35 +114,40 @@ extension FyreClientProfile {
     }
 }
 
-extension FyreDisplayGamut {
-    /// The colors that the app's front window can show.
+/// What the screen of a window can show.
+struct FyreDisplay: Equatable {
+    // Every Apple Watch that runs watchOS 11 shows P3.
+    var gamut = FyreDisplayGamut.p3
+    var refreshRateHz = 60.0
+
+    /// The screen of the app's front window.
     @MainActor
-    static var current: FyreDisplayGamut {
-        #if os(macOS)
-        let showsP3 = FyreClientProfile.frontWindow?.canRepresent(.p3) ?? NSScreen.main?.canRepresent(.p3)
-        return showsP3 == false ? .srgb : .p3
-        #elseif os(watchOS)
-        // Every Apple Watch that runs watchOS 11 shows P3.
-        return .p3
+    static var current: FyreDisplay {
+        #if os(watchOS)
+        FyreDisplay()
+        #elseif os(macOS)
+        FyreDisplay(of: FyreClientProfile.frontWindow)
         #else
-        return FyreDisplayGamut(FyreClientProfile.frontTraits)
+        FyreDisplay(of: FyreClientProfile.frontWindow, traits: FyreClientProfile.frontTraits)
         #endif
     }
-
-    #if !os(macOS) && !os(watchOS)
-    fileprivate init(_ traits: UITraitCollection) {
-        self = traits.displayGamut == .SRGB ? .srgb : .p3
-    }
-    #endif
 }
 
 #if os(macOS)
-/// An invisible view that says which colors its window can show. SwiftUI has no environment value for it.
-struct FyreDisplayGamutReader: NSViewRepresentable {
-    let onChange: @MainActor (FyreDisplayGamut) -> Void
+extension FyreDisplay {
+    @MainActor
+    fileprivate init(of window: NSWindow?) {
+        gamut = (window?.canRepresent(.p3) ?? NSScreen.main?.canRepresent(.p3)) == false ? .srgb : .p3
+        if let rate = (window?.screen ?? .main)?.maximumFramesPerSecond, rate > 0 { refreshRateHz = Double(rate) }
+    }
+}
+
+/// An invisible view that says what the screen of its window can show. SwiftUI has no environment value for it.
+struct FyreDisplayReader: NSViewRepresentable {
+    let onChange: @MainActor (FyreDisplay) -> Void
 
     final class ReaderView: NSView {
-        var onChange: (@MainActor (FyreDisplayGamut) -> Void)?
+        var onChange: (@MainActor (FyreDisplay) -> Void)?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -155,7 +160,7 @@ struct FyreDisplayGamutReader: NSViewRepresentable {
 
         private func report() {
             guard let window else { return }
-            onChange?(window.canRepresent(.p3) ? .p3 : .srgb)
+            onChange?(FyreDisplay(of: window))
         }
     }
 
@@ -174,21 +179,39 @@ struct FyreDisplayGamutReader: NSViewRepresentable {
     func updateNSView(_ view: ReaderView, context: Context) {}
 }
 #elseif !os(watchOS)
-/// An invisible view that says which colors its window can show. SwiftUI has no environment value for it.
-struct FyreDisplayGamutReader: UIViewRepresentable {
-    let onChange: @MainActor (FyreDisplayGamut) -> Void
+extension FyreDisplay {
+    @MainActor
+    fileprivate init(of window: UIWindow?, traits: UITraitCollection) {
+        gamut = traits.displayGamut == .SRGB ? .srgb : .p3
+        #if os(visionOS)
+        refreshRateHz = 90
+        #else
+        if let rate = window?.windowScene?.screen.maximumFramesPerSecond, rate > 0 { refreshRateHz = Double(rate) }
+        #endif
+    }
+}
+
+/// An invisible view that says what the screen of its window can show. SwiftUI has no environment value for it.
+struct FyreDisplayReader: UIViewRepresentable {
+    let onChange: @MainActor (FyreDisplay) -> Void
 
     final class ReaderView: UIView {
-        var onChange: (@MainActor (FyreDisplayGamut) -> Void)?
+        var onChange: (@MainActor (FyreDisplay) -> Void)?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             report()
         }
 
+        /// UIKit does not tell when a window moves to another screen. It mostly changes its size there.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
         func report() {
-            guard window != nil else { return }
-            onChange?(FyreDisplayGamut(traitCollection))
+            guard let window else { return }
+            onChange?(FyreDisplay(of: window, traits: traitCollection))
         }
     }
 
@@ -199,6 +222,70 @@ struct FyreDisplayGamutReader: UIViewRepresentable {
         view.registerForTraitChanges([UITraitDisplayGamut.self]) { (view: ReaderView, _: UITraitCollection) in
             view.report()
         }
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) {}
+}
+#endif
+
+extension CGRect {
+    /// How much of the height of a page is under the keyboard.
+    func height(under keyboard: CGRect) -> Double {
+        let covered = intersection(keyboard).height
+        return covered.isFinite ? covered : 0
+    }
+}
+
+#if os(iOS)
+/// An invisible view behind a whole page that says how much of it is under the keyboard.
+struct FyreKeyboardReader: UIViewRepresentable {
+    @Binding var height: Double
+
+    final class ReaderView: UIView {
+        var onChange: (@MainActor (Double) -> Void)?
+        /// Where the keyboard is on its screen.
+        private var keyboard: (frame: CGRect, screen: UIScreen)?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            report()
+        }
+
+        @objc func keyboardMoves(_ notification: Notification) {
+            guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+                  let screen = notification.object as? UIScreen else { return }
+            keyboard = (frame, screen)
+            report()
+        }
+
+        @objc func keyboardHides() {
+            keyboard = nil
+            report()
+        }
+
+        private func report() {
+            guard let keyboard, window?.windowScene?.screen === keyboard.screen else {
+                onChange?(0)
+                return
+            }
+            onChange?(bounds.height(under: convert(keyboard.frame, from: keyboard.screen.coordinateSpace)))
+        }
+    }
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.isUserInteractionEnabled = false
+        view.onChange = { if height != $0 { height = $0 } }
+        let center = NotificationCenter.default
+        center.addObserver(
+            view, selector: #selector(ReaderView.keyboardMoves),
+            name: UIResponder.keyboardWillChangeFrameNotification, object: nil
+        )
+        center.addObserver(
+            view, selector: #selector(ReaderView.keyboardHides),
+            name: UIResponder.keyboardWillHideNotification, object: nil
+        )
         return view
     }
 

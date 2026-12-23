@@ -217,9 +217,7 @@ extension Table {
 
         if columnNodes.isEmpty && rowCount > 0 {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .view,
-                code: "FYRE-VIEW-002",
+                code: .view002,
                 message: "<Table> has \(rowCount) <TableRow> element(s) but zero <TableColumn> definitions — table content cannot render.",
                 hint: "Add at least one <TableColumn title=\"...\" /> child to <Table>.",
                 node: node,
@@ -306,9 +304,7 @@ extension Table {
                 }
                 uniqueID = candidate
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Duplicate <TableRow> id=\"\(baseID)\" detected — disambiguated as \"\(uniqueID)\".",
                     hint: "Ensure every <TableRow> in a <Table> has a unique non-empty 'id' attribute.",
                     node: child,
