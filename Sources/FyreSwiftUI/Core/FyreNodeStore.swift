@@ -330,6 +330,7 @@ public final class FyreNodeStore {
             }
             node.move(to: parent)
             update(node, from: copy)
+            node.updateDepth()
             return node
         }
 

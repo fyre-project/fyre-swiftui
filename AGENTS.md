@@ -300,6 +300,7 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 - `FYRE-MOD-001`..`004`: Unknown modifier, invalid argument, modifier of another type of element, or syntax/budget error.
 - `FYRE-ATTR-001`: Invalid or non-finite control attribute (sanitized to safe bounds), or an address that is not allowed.
 - `FYRE-VIEW-001`: Throwing view builder isolated with children fallback.
+- `FYRE-VIEW-002`: Something that SwiftUI cannot show, such as an element that is too deep inside others (`FyreDepth.swift`).
 - `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization / input from a stale node, or from an offline, loading or error screen.
 - `FYRE-CALL-001`: Refused a call from a page, because it needs a tap or the site is not one of the app's own. Also a modifier that opens a dialog for files in an app without `fyre.filePicker`.
 - `FYRE-NAV-003`: Navigation route failure surfaced via a non-blocking banner with Retry/Dismiss. Also a deep link or saved session that was refused, without a banner.
