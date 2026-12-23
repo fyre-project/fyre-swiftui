@@ -1489,8 +1489,8 @@ struct FyreDiagnosticsTests {
     await engine.shutdown()
     }
 
-    @Test("FyreSessionModalHost presents sheets without NavigationStack even when navigation.path is non-empty")
-    func modalHostPresentsSheetWithoutNavigationStackAndNonEmptyPath() async throws {
+    @Test("A page without a stack is pushed like any other, and a sheet opens in front of it")
+    func pageWithoutStack() async throws {
         let host = LocalVMLMockHost()
     let page1VML = "<VStack><Text>Page 1</Text></VStack>"
     let page2VML = "<VStack><Text>Page 2</Text></VStack>"
@@ -1511,13 +1511,11 @@ struct FyreDiagnosticsTests {
     )
     defer { window.close() }
 
-    // Push Page 2 (no NavigationStack anywhere -> path.count == 1, hasMountedDestination == false).
     _ = host.loadVML(page2VML, into: session.id, url: url2, presentationHint: .push)
     #expect(await waitUntil { Self.isTextRendered("Page 2", in: session) })
     #expect(session.navigation.path.count == 1)
-    #expect(session.hasMountedDestination == false)
+    #expect(session.hasMountedDestination)
 
-    // Present sheet: FyreSessionModalHost must present it because no NavigationDestinationContentView is mounted!
     _ = host.loadVML(sheetVML, into: session.id, url: sheetURL, presentationHint: .sheet)
     #expect(await waitUntil { window.window.sheets.count == 1 })
     #expect(session.navigation.activeSheet != nil)

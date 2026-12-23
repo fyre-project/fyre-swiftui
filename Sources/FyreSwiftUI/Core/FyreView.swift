@@ -210,18 +210,13 @@ public struct FyreView: View {
 
     @ViewBuilder
     private func sessionContent(for session: FyreTabSession) -> some View {
-        FyreSessionModalHost(
+        FyreRootDocumentView(
             session: session,
-            navigation: session.navigation,
-            namespace: fyreNamespace
-        ) {
-            FyreRootDocumentView(
-                session: session,
-                reachability: activeReachability,
-                autoReloadOnReconnect: autoReloadOnReconnect
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
+            reachability: activeReachability,
+            autoReloadOnReconnect: autoReloadOnReconnect
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(FyreModalPresenter(session: session, item: nil))
         .fyreSessionEnvironment(session, namespace: fyreNamespace)
         .environment(\.navigationTransitionNamespace, fyreNamespace)
         #if os(iOS) || os(visionOS)
@@ -273,6 +268,7 @@ public struct FyreView: View {
                 engine.flushStorage()
             }
         }
+        .background { StackOfAppReader(session: session) }
         #if os(macOS) || os(iOS) || os(visionOS)
         .background { FyreWindowReader(session: session) }
         #endif
@@ -725,12 +721,8 @@ private struct FyreRootDocumentView: View {
 
     @ViewBuilder
     private var documentBody: some View {
-        // Sheets and covers are above this page.
-        let page = session.page(for: session.navigation.topPageEntry)
-        if session.hasRenderedBody, let root = page.root ?? session.store.root {
-            NodeView(node: root)
-                .id(root.viewID)
-                .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.navigationStacks.isEmpty))
+        if session.hasRenderedBody {
+            ClientNavigationStack(session: session)
         } else if let template = resolveColdStartLifecycleTemplate() {
             FyreLifecycleTemplateView(
                 template: template,
@@ -1403,138 +1395,6 @@ private struct FyreDiagnosticsOverlay: View {
     }
 }
 #endif
-
-/// Hosts coordinator-driven modal sheets and full-screen covers at the `FyreView`
-/// level whenever no pushed `NavigationStack` destination is mounted — supporting
-/// root screens, pages without a `<NavigationStack>`, and full-screen covers
-/// stacked cleanly on top of an active sheet across all Apple platforms.
-@MainActor
-private struct FyreSessionModalHost<Content: View>: View {
-    let session: FyreTabSession
-    @Bindable var navigation: NavigationCoordinator
-    let namespace: Namespace.ID
-    let content: Content
-
-    init(
-        session: FyreTabSession,
-        navigation: NavigationCoordinator,
-        namespace: Namespace.ID,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.session = session
-        self.navigation = navigation
-        self.namespace = namespace
-        self.content = content()
-    }
-
-    /// Presents modals at the `FyreView` host whenever no `NavigationDestinationContentView`
-    /// is mounted to own them (including root screens AND non-`NavigationStack` multi-page flows).
-    private var shouldPresentAtRoot: Bool {
-        !session.hasMountedDestination
-    }
-
-    private var rootSheetBinding: Binding<NavigationCoordinator.StackEntry?> {
-        Binding(
-            get: { shouldPresentAtRoot ? navigation.activeSheet : nil },
-            set: { newValue in
-                if shouldPresentAtRoot {
-                    navigation.activeSheet = newValue
-                }
-            }
-        )
-    }
-
-    /// Presents a cover directly on root content only when no sheet is active.
-    private var directCoverBinding: Binding<NavigationCoordinator.StackEntry?> {
-        Binding(
-            get: {
-                (shouldPresentAtRoot && navigation.activeSheet == nil)
-                    ? navigation.activeFullScreenCover
-                    : nil
-            },
-            set: { newValue in
-                if shouldPresentAtRoot && navigation.activeSheet == nil {
-                    navigation.activeFullScreenCover = newValue
-                }
-            }
-        )
-    }
-
-    /// Presents a cover nested INSIDE the active sheet so presenting a cover over
-    /// a sheet never collides on UIKit or AppKit.
-    private var nestedCoverBinding: Binding<NavigationCoordinator.StackEntry?> {
-        Binding(
-            get: {
-                (shouldPresentAtRoot && navigation.activeSheet != nil)
-                    ? navigation.activeFullScreenCover
-                    : nil
-            },
-            set: { newValue in
-                if shouldPresentAtRoot && navigation.activeSheet != nil {
-                    navigation.activeFullScreenCover = newValue
-                }
-            }
-        )
-    }
-
-    var body: some View {
-        // Read observable properties synchronously so SwiftUI tracks changes across macOS/iOS.
-        let _ = session.hasMountedDestination
-        let _ = navigation.activeSheet
-        let _ = navigation.activeFullScreenCover
-
-        #if os(macOS)
-        content
-            .sheet(item: rootSheetBinding, onDismiss: session.removeClosedDialogHosts) { entry in
-                FyreNavigationModalContentView(
-                    entry: entry,
-                    isTop: navigation.activeFullScreenCover == nil
-                )
-                .fyreSessionEnvironment(session, namespace: namespace)
-                .environment(\.fyreZOrder, 1_800_000_000)
-                .modifier(FyreDialogPresenter(session: session, isOpen: { rootSheetBinding.wrappedValue != nil }))
-                .sheet(item: nestedCoverBinding, onDismiss: session.removeClosedDialogHosts) { coverEntry in
-                    FyreNavigationModalContentView(entry: coverEntry, isTop: true)
-                        .fyreSessionEnvironment(session, namespace: namespace)
-                        .environment(\.fyreZOrder, 1_950_000_000)
-                        .modifier(FyreDialogPresenter(session: session, isOpen: { nestedCoverBinding.wrappedValue != nil }))
-                }
-            }
-            .background(
-                SwiftUI.Color.clear
-                    .sheet(item: directCoverBinding, onDismiss: session.removeClosedDialogHosts) { entry in
-                        FyreNavigationModalContentView(entry: entry, isTop: true)
-                            .fyreSessionEnvironment(session, namespace: namespace)
-                            .environment(\.fyreZOrder, 1_800_000_000)
-                            .modifier(FyreDialogPresenter(session: session, isOpen: { directCoverBinding.wrappedValue != nil }))
-                    }
-            )
-        #else
-        content
-            .sheet(item: rootSheetBinding, onDismiss: session.removeClosedDialogHosts) { entry in
-                FyreNavigationModalContentView(
-                    entry: entry,
-                    isTop: navigation.activeFullScreenCover == nil
-                )
-                .fyreSessionEnvironment(session, namespace: namespace)
-                .environment(\.fyreZOrder, 1_800_000_000)
-                .modifier(FyreDialogPresenter(session: session, isOpen: { rootSheetBinding.wrappedValue != nil }))
-                .fullScreenCover(item: nestedCoverBinding, onDismiss: session.removeClosedDialogHosts) { coverEntry in
-                    FyreNavigationModalContentView(entry: coverEntry, isTop: true)
-                        .fyreSessionEnvironment(session, namespace: namespace)
-                        .environment(\.fyreZOrder, 1_950_000_000)
-                        .modifier(FyreDialogPresenter(session: session, isOpen: { nestedCoverBinding.wrappedValue != nil }))
-                }
-            }
-            .fullScreenCover(item: directCoverBinding, onDismiss: session.removeClosedDialogHosts) { entry in
-                FyreNavigationModalContentView(entry: entry, isTop: true)
-                    .fyreSessionEnvironment(session, namespace: namespace)
-                    .environment(\.fyreZOrder, 1_800_000_000)
-                    .modifier(FyreDialogPresenter(session: session, isOpen: { directCoverBinding.wrappedValue != nil }))
-            }
-        #endif
-    }
-}
 
 #if os(iOS) || os(visionOS)
 /// Supplies a live mutable `Binding<EditMode>` on iOS, iPadOS and visionOS whenever `FyreView` is hosted

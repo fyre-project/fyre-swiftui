@@ -6,49 +6,29 @@
 import FyreBridge
 import SwiftUI
 
-extension EnvironmentValues {
-    /// Indicates whether a view is hosted inside an engine-coordinated `NavigationStack`
-    /// whose path is bound to `[NavigationCoordinator.StackEntry]`.
-    @Entry var fyreInsideCoordinatedNavigationStack: Bool = false
-}
-
-/// Engine-coordinated SwiftUI `NavigationStack` driven by `session.navigation` (`NavigationCoordinator`).
-///
-/// - Pushes and pops reflect `session.navigation.path`.
-/// - User swipe-back / Back taps shorten `session.navigation.path`, which calls `session.goBack()`.
-/// - A page that another one covers keeps its views, but nobody can use it until the user comes back.
-/// - Presents modal sheets and full-screen covers bound to `activeSheet` / `activeFullScreenCover`.
-/// - Declarative `<NavigationLink>` children work seamlessly inside root and pushed views.
+/// A `<NavigationStack>` further inside of a page, for example in a tab, or the one of a sheet. The outermost one of any
+/// other page stands for the stack that the client keeps around every page, ``ClientNavigationStack``.
 struct NavigationStack: View {
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreNamespace) private var fyreNamespace
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    private var resolvedNamespace: Namespace.ID? {
-        fyreNamespace ?? fyreContext.namespace
-    }
-
-    private var stackID: String? {
-        node.explicitID
-    }
+    @Environment(\.fyreStackID) private var stackID
 
     var body: some View {
-        if let activeSession {
-            AttachedNavigationStackView(
-                session: activeSession,
-                navigation: activeSession.navigation,
-                preferredStackID: stackID,
-                fallbackNode: node,
-                fyreNamespace: resolvedNamespace
-            )
+        if let session = session ?? fyreContext.session, session.isInStackOfApp == true, stackID != nil {
+            // All pages open in the stack of the app.
+            node.childrenViews()
+        } else if let session = session ?? fyreContext.session {
+            CoordinatedNavigationStack(
+                session: session, id: .element(node.viewID), fyreNamespace: fyreNamespace ?? fyreContext.namespace
+            ) {
+                InnerPageView(session: session, entry: nil, stackID: node.viewID, node: node)
+            } page: { entry in
+                InnerPageView(session: session, entry: entry, stackID: node.viewID, node: nil)
+            }
         } else {
-            // Resilient fallback if rendered outside a FyreTabSession environment.
             let _ = FyreDiagnostics.emit(
                 code: .env001,
                 message: "<NavigationStack> rendered without FyreTabSession in SwiftUI environment — falling back to static children.",
@@ -62,98 +42,153 @@ struct NavigationStack: View {
     }
 }
 
-/// Hosts `SwiftUI.NavigationStack` with the pages of `NavigationCoordinator.path`, and the views that they have opened.
-private struct AttachedNavigationStackView: View {
+/// A native stack with the pages of the tab and the views that they have opened.
+struct CoordinatedNavigationStack<Root: View, Page: View>: View {
     let session: FyreTabSession
-    let navigation: NavigationCoordinator
-    let preferredStackID: String?
-    let fallbackNode: FyreNode
+    let id: FyreStackID
     let fyreNamespace: Namespace.ID?
+    @ViewBuilder let root: Root
+    @ViewBuilder let page: (NavigationCoordinator.StackEntry) -> Page
 
     var body: some View {
-        let stackID = fallbackNode.viewID
         // Read here, so that SwiftUI follows it.
-        let _ = session.stackItems(in: stackID)
+        let _ = session.stackItems(in: id)
         let items = Binding(
-            get: { session.stackItems(in: stackID) },
-            set: { session.setStackItems($0, in: stackID) }
+            get: { session.stackItems(in: id) },
+            set: { session.setStackItems($0, in: id) }
         )
         SwiftUI.NavigationStack(path: items) {
-            NavigationPageView(
-                session: session,
-                entry: navigation.rootEntry,
-                preferredStackID: preferredStackID,
-                enclosingNode: fallbackNode
-            )
-            .environment(\.fyreStackID, stackID)
-            .fyreSessionEnvironment(session, namespace: fyreNamespace)
-            .environment(\.fyreInsideCoordinatedNavigationStack, true)
-            .navigationDestination(for: FyreStackItem.self) { item in
-                SwiftUI.Group {
-                    switch item {
-                    case .page(let entry):
-                        NavigationDestinationContentView(
-                            entry: entry,
-                            preferredStackID: preferredStackID,
-                            fallbackNode: fallbackNode
-                        )
-                    case .view(let id):
-                        FyreOpenedViewContent(id: id, session: session)
-                    }
+            inThisStack(root)
+                .navigationDestination(for: FyreStackItem.self) { item in
+                    inThisStack(
+                        SwiftUI.Group {
+                            switch item {
+                            case .page(let entry): page(entry)
+                            case .view(let id): FyreOpenedViewContent(id: id, session: session)
+                            }
+                        }
+                        .modifier(StackItemView(session: session, stackID: id, item: item))
+                    )
                 }
-                .environment(\.fyreStackID, stackID)
-                .fyreSessionEnvironment(session, namespace: fyreNamespace)
-                .environment(\.fyreInsideCoordinatedNavigationStack, true)
-            }
+        }
+    }
+
+    private func inThisStack(_ content: some View) -> some View {
+        content
+            .environment(\.fyreStackID, id)
+            .fyreSessionEnvironment(session, namespace: fyreNamespace)
+    }
+}
+
+/// Says what the client's own stack shows, and shows sheets in front of it.
+struct StackItemView: ViewModifier {
+    let session: FyreTabSession
+    let stackID: FyreStackID
+    let item: FyreStackItem
+
+    func body(content: Content) -> some View {
+        if case .client = stackID {
+            content
+                .onAppear { session.noteDestinationMounted(entryID: item.mountKey) }
+                .onDisappear { session.noteDestinationUnmounted(entryID: item.mountKey) }
+                .modifier(FyreModalPresenter(session: session, item: item))
+        } else {
+            content
         }
     }
 }
 
-/// The page of one history entry inside a `NavigationStack`.
+/// What a page has in an inner stack.
 ///
 /// Its structure does not depend on whether another page covers it. Otherwise SwiftUI would build its views again.
-private struct NavigationPageView: View {
+private struct InnerPageView: View {
     let session: FyreTabSession
+    /// `nil` stands for the first page.
     let entry: NavigationCoordinator.StackEntry?
-    let preferredStackID: String?
-    /// The `<NavigationStack>` that this page is shown in. Its style is already on the stack itself.
-    let enclosingNode: FyreNode
+    let stackID: FyreNodeID
+    /// The stack itself, which has the elements of the first page until the user opens another one.
+    let node: FyreNode?
+
+    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreEntryToLeave) private var entryToLeave
 
     var body: some View {
-        let page = session.page(for: entry)
+        let shownEntry = entry ?? firstEntry
+        let page = shownEntry.map { session.page(for: $0) }
         SwiftUI.Group {
-            if let root = page.root {
-                if let stack = stack(of: page) {
-                    NavigationStackChildren(node: stack, isEnclosing: stack === enclosingNode)
-                } else {
-                    NodeView(node: root).id(root.viewID)
-                }
+            if let stack = page?.innerStack(stackID) ?? node {
+                stack.childrenViews()
             } else {
                 SwiftUI.Color.clear
             }
         }
-        .modifier(FrozenPage(isFrozen: page.isFrozen))
+        .environment(\.fyreEntryToLeave, nil)
+        .toolbar { FyreBackButton(entry: entry == nil ? entryToLeave : nil, session: session) }
+        .modifier(FrozenPage(isFrozen: page?.isFrozen ?? isFrozenSnapshot))
+        .modifier(ComesBackWhenTapped(isLeft: isLeft, stackID: stackID, session: session))
     }
 
-    /// The stack whose children the page shows. While a hidden stack goes away, it must not show what is in another one.
-    private func stack(of page: FyreShownPage) -> FyreNode? {
-        if enclosingNode.isInHiddenElement, enclosingNode.root === page.root { return enclosingNode }
-        return page.navigationStacks.navigationStack(id: preferredStackID)
+    private var firstEntry: NavigationCoordinator.StackEntry? {
+        guard let stack = session.navigation.innerStack(stackID) else { return nil }
+        return session.hidesPath(of: stack) ? stack.path.last : stack.first
+    }
+
+    /// Whether this is the page in front of its stack, but the engine has left it for one in another stack.
+    private var isLeft: Bool {
+        guard let entry = entry ?? firstEntry, let stack = session.navigation.innerStack(stackID), stack.path.last == entry else {
+            return false
+        }
+        return session.navigation.topPlace?.id == stack.placeID && session.navigation.topEntry != entry
     }
 }
 
-/// The children of a `<NavigationStack>`, with its style if the stack around them belongs to another page.
-private struct NavigationStackChildren: View {
+/// Two stacks can be next to each other, each with another page. The engine only has one of them. The other one comes back
+/// as soon as the user touches it.
+private struct ComesBackWhenTapped: ViewModifier {
+    let isLeft: Bool
+    let stackID: FyreNodeID
+    let session: FyreTabSession
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if isLeft {
+                SwiftUI.Color.clear.contentShape(.rect).onTapGesture { session.useInnerStack(stackID) }
+            }
+        }
+    }
+}
+
+/// The page that belongs to an entry of the client's own stack.
+struct ClientPageView: View {
+    let session: FyreTabSession
+    let entry: NavigationCoordinator.StackEntry?
+
+    var body: some View {
+        let page = entry.map(session.shownPage(at:)) ?? session.page(for: nil)
+        SwiftUI.Group {
+            if let stack = page.clientStack {
+                ClientStackContent(node: stack).id(stack.viewID)
+            } else if let root = page.root {
+                NodeView(node: root).id(root.viewID)
+            } else {
+                SwiftUI.Color.clear
+            }
+        }
+        .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks.isEmpty))
+    }
+}
+
+/// The children of the outermost `<NavigationStack>` of a page. Its style applies to them, and not to other pages.
+private struct ClientStackContent: View {
     let node: FyreNode
-    let isEnclosing: Bool
 
     @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
 
     var body: some View {
-        let modifiers = isEnclosing ? .empty : modifierParser?.parse(for: node).allAsViewModifiers ?? .empty
+        let modifiers = modifierParser?.parse(for: node).allAsViewModifiers ?? .empty
         node.childrenViews()
             .modifier(modifiers.keeping(node.stateToKeep))
-            .disabled(!isEnclosing && node.isDisabled)
+            .disabled(node.isDisabled)
             .environment(node)
     }
 }
@@ -176,290 +211,52 @@ struct FrozenPage: ViewModifier {
     }
 }
 
-/// Renders an unwrapped `<NavigationStack>`'s children with its `style="..."` modifiers
-/// and `.disabled(node.isDisabled)` applied cleanly without distributing styles across siblings
-/// (used inside modals, where no outer `NodeView` wraps `node`).
-private struct StyledNavigationStackContent: View {
-    let node: FyreNode
-    let session: FyreTabSession?
-    let fyreContext: FyreRenderContext
-
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-
-    private var activeParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? session?.engine.modifierParser
-    }
-
-    private var resolvedModifierCollection: ModifierCollection {
-        guard node.hasEffectiveStyle else {
-            return .empty
-        }
-        let parsed = activeParser?.parse(for: node)
-            ?? ModifierParser.parseStatic(for: node)
-        if parsed.hasIssues {
-            FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: session)
-        }
-        return parsed.allAsViewModifiers
-    }
-
-    @ViewBuilder
-    private var singleContainerContent: some View {
-        let renderable = node.renderableNonTemplateChildren()
-        if renderable.count == 1 {
-            NodeView(node: renderable[0]).id(renderable[0].viewID)
-        } else if renderable.isEmpty {
-            SwiftUI.EmptyView()
-        } else {
-            SwiftUI.VStack(spacing: 0) {
-                ForEach(FyreNode.disambiguatedChildren(renderable)) { item in
-                    NodeView(node: item.node)
-                }
-            }
-        }
-    }
-
-    var body: some View {
-        let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-        let boundContext: FyreRenderContext = if fyreContext.isAttached {
-            fyreContext.withNode(node).withFrozenSnapshot(frozen)
-        } else {
-            FyreRenderContext(
-                session: session,
-                node: node,
-                namespace: fyreContext.namespace,
-                isFrozenSnapshot: frozen
-            )
-        }
-
-        singleContainerContent
-            .modifier(resolvedModifierCollection.keeping(node.stateToKeep))
-            .disabled(node.isDisabled)
-            .environment(node)
-            .environment(\.fyreContext, boundContext)
-    }
-}
-
-private struct NavigationDestinationContentView: View {
-    let entry: NavigationCoordinator.StackEntry
-    let preferredStackID: String?
-    let fallbackNode: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreNamespace) private var fyreNamespace
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    private var resolvedNamespace: Namespace.ID? {
-        fyreNamespace ?? fyreContext.namespace
-    }
-
-    var body: some View {
-        if let activeSession {
-            // Read observable navigation & mount-state properties synchronously so SwiftUI tracks updates.
-            let _ = activeSession.navigation.path
-            let _ = activeSession.navigation.activeSheet
-            let _ = activeSession.navigation.activeFullScreenCover
-            let isMounted = activeSession.isDestinationMounted(entry.id)
-            let isTopDestination = activeSession.navigation.path.last?.id == entry.id
-            // Gate modal ownership strictly on `isDestinationMounted(entry.id)` so ownership
-            // with `FyreSessionModalHost` (`!session.hasMountedDestination`) is mutually exclusive.
-            let ownsModals = isMounted && isTopDestination
-
-            let sheetBinding = Binding<NavigationCoordinator.StackEntry?>(
-                get: { ownsModals ? activeSession.navigation.activeSheet : nil },
-                set: { newValue in
-                    if activeSession.isDestinationMounted(entry.id),
-                       activeSession.navigation.path.last?.id == entry.id
-                    {
-                        activeSession.navigation.activeSheet = newValue
-                    }
-                }
-            )
-
-            // Present fullScreenCover / macOS cover sheet on the outer destination ONLY when
-            // no sheet is active; when a sheet IS active, nest the cover inside the sheet content
-            // so SwiftUI/UIKit never drops simultaneous sibling modal presentations.
-            let outerCoverBinding = Binding<NavigationCoordinator.StackEntry?>(
-                get: {
-                    (ownsModals && activeSession.navigation.activeSheet == nil)
-                        ? activeSession.navigation.activeFullScreenCover
-                        : nil
-                },
-                set: { newValue in
-                    if activeSession.isDestinationMounted(entry.id),
-                       activeSession.navigation.path.last?.id == entry.id,
-                       activeSession.navigation.activeSheet == nil
-                    {
-                        activeSession.navigation.activeFullScreenCover = newValue
-                    }
-                }
-            )
-
-            let nestedCoverBinding = Binding<NavigationCoordinator.StackEntry?>(
-                get: {
-                    (ownsModals && activeSession.navigation.activeSheet != nil)
-                        ? activeSession.navigation.activeFullScreenCover
-                        : nil
-                },
-                set: { newValue in
-                    if activeSession.isDestinationMounted(entry.id),
-                       activeSession.navigation.path.last?.id == entry.id,
-                       activeSession.navigation.activeSheet != nil
-                    {
-                        activeSession.navigation.activeFullScreenCover = newValue
-                    }
-                }
-            )
-
-            let destinationContent = NavigationPageView(
-                session: activeSession,
-                entry: entry,
-                preferredStackID: preferredStackID,
-                enclosingNode: fallbackNode
-            )
-
-            #if os(macOS)
-            destinationContent
-                .onAppear {
-                    activeSession.noteDestinationMounted(entryID: entry.id)
-                }
-                .onDisappear {
-                    activeSession.noteDestinationUnmounted(entryID: entry.id)
-                }
-                .sheet(item: sheetBinding, onDismiss: activeSession.removeClosedDialogHosts) { modalEntry in
-                    FyreNavigationModalContentView(
-                        entry: modalEntry,
-                        isTop: activeSession.navigation.activeFullScreenCover == nil
-                    )
-                    .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                    .environment(\.fyreInsideCoordinatedNavigationStack, false)
-                    .environment(\.fyreZOrder, 1_800_000_000)
-                    .modifier(FyreDialogPresenter(session: activeSession, isOpen: { sheetBinding.wrappedValue != nil }))
-                    .sheet(item: nestedCoverBinding, onDismiss: activeSession.removeClosedDialogHosts) { coverEntry in
-                        FyreNavigationModalContentView(entry: coverEntry, isTop: true)
-                            .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                            .environment(\.fyreInsideCoordinatedNavigationStack, false)
-                            .environment(\.fyreZOrder, 1_950_000_000)
-                            .modifier(FyreDialogPresenter(session: activeSession, isOpen: { nestedCoverBinding.wrappedValue != nil }))
-                    }
-                }
-                .background(
-                    SwiftUI.Color.clear
-                        .sheet(item: outerCoverBinding, onDismiss: activeSession.removeClosedDialogHosts) { coverEntry in
-                            FyreNavigationModalContentView(entry: coverEntry, isTop: true)
-                                .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                                .environment(\.fyreInsideCoordinatedNavigationStack, false)
-                                .environment(\.fyreZOrder, 1_800_000_000)
-                                .modifier(FyreDialogPresenter(session: activeSession, isOpen: { outerCoverBinding.wrappedValue != nil }))
-                        }
-                )
-            #else
-            destinationContent
-                .onAppear {
-                    activeSession.noteDestinationMounted(entryID: entry.id)
-                }
-                .onDisappear {
-                    activeSession.noteDestinationUnmounted(entryID: entry.id)
-                }
-                .sheet(item: sheetBinding, onDismiss: activeSession.removeClosedDialogHosts) { modalEntry in
-                    FyreNavigationModalContentView(
-                        entry: modalEntry,
-                        isTop: activeSession.navigation.activeFullScreenCover == nil
-                    )
-                    .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                    .environment(\.fyreInsideCoordinatedNavigationStack, false)
-                    .environment(\.fyreZOrder, 1_800_000_000)
-                    .modifier(FyreDialogPresenter(session: activeSession, isOpen: { sheetBinding.wrappedValue != nil }))
-                    .fullScreenCover(item: nestedCoverBinding, onDismiss: activeSession.removeClosedDialogHosts) { coverEntry in
-                        FyreNavigationModalContentView(entry: coverEntry, isTop: true)
-                            .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                            .environment(\.fyreInsideCoordinatedNavigationStack, false)
-                            .environment(\.fyreZOrder, 1_950_000_000)
-                            .modifier(FyreDialogPresenter(session: activeSession, isOpen: { nestedCoverBinding.wrappedValue != nil }))
-                    }
-                }
-                .fullScreenCover(item: outerCoverBinding, onDismiss: activeSession.removeClosedDialogHosts) { coverEntry in
-                    FyreNavigationModalContentView(entry: coverEntry, isTop: true)
-                        .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                        .environment(\.fyreInsideCoordinatedNavigationStack, false)
-                        .environment(\.fyreZOrder, 1_800_000_000)
-                        .modifier(FyreDialogPresenter(session: activeSession, isOpen: { outerCoverBinding.wrappedValue != nil }))
-                }
-            #endif
-        } else {
-            fallbackNode.childrenViews()
-        }
-    }
-}
-
-/// Renders the page of a modal sheet or full-screen cover.
-///
-/// When the modal document contains a `<NavigationStack>`, wraps its children in an isolated
-/// unbound `SwiftUI.NavigationStack` so modal `navigationTitle` and toolbar items render properly
-/// without binding to the root coordinator's `path`.
+/// The page of a sheet or a full-screen cover. It has a stack of its own.
 struct FyreNavigationModalContentView: View {
+    let session: FyreTabSession
     let entry: NavigationCoordinator.StackEntry
     let isTop: Bool
 
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreNamespace) private var fyreNamespace
-
     @AccessibilityFocusState private var modalAccessibilityFocus: FyreNodeID?
 
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    private var resolvedNamespace: Namespace.ID? {
-        fyreNamespace ?? fyreContext.namespace
-    }
-
     var body: some View {
+        let page = session.shownPage(at: entry)
         SwiftUI.Group {
-            if let activeSession {
-                let page = activeSession.page(for: entry)
-                SwiftUI.Group {
-                    if let stackNode = page.navigationStacks.first {
-                        SwiftUI.NavigationStack {
-                            StyledNavigationStackContent(
-                                node: stackNode,
-                                session: activeSession,
-                                fyreContext: fyreContext.withFrozenSnapshot(page.isFrozen)
-                            )
-                        }
-                        .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                    } else if let root = page.root {
-                        NodeView(node: root).id(root.viewID)
-                    } else {
-                        SwiftUI.Color.clear
+            if let stack = page.clientStack {
+                NodeView(node: stack).id(stack.viewID)
+            } else if let root = page.root {
+                if page.containers.isEmpty {
+                    CoordinatedNavigationStack(
+                        session: session, id: .client(above: entry.id), fyreNamespace: fyreNamespace
+                    ) {
+                        NodeView(node: root).id(root.viewID).withoutNavigationBar(true)
+                    } page: { _ in
+                        SwiftUI.EmptyView()
                     }
+                } else {
+                    NodeView(node: root).id(root.viewID)
                 }
-                .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
-                .environment(\.fyreInsideCoordinatedNavigationStack, false)
-                .modifier(FrozenPage(isFrozen: page.isFrozen))
             } else {
                 SwiftUI.Color.clear
             }
         }
+        .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.navigationStacks.isEmpty))
+        .environment(\.fyreAccessibilityFocus, $modalAccessibilityFocus)
         .onAppear {
-            activeSession?.noteModalMounted(entryID: entry.id)
-            if isTop, let focusID = activeSession?.store.focusedNodeID {
+            session.noteModalMounted(entryID: entry.id)
+            if isTop, let focusID = session.store.focusedNodeID {
                 modalAccessibilityFocus = focusID
             }
         }
-        .onChange(of: activeSession?.store.focusedNodeID) { _, newFocus in
-            guard isTop, activeSession?.activeDialog == nil else { return }
+        .onChange(of: session.store.focusedNodeID) { _, newFocus in
+            guard isTop, session.activeDialog == nil else { return }
             if modalAccessibilityFocus != newFocus {
                 modalAccessibilityFocus = newFocus
             }
         }
         .onDisappear {
-            activeSession?.noteModalUnmounted(entryID: entry.id)
+            session.noteModalUnmounted(entryID: entry.id)
         }
     }
 }

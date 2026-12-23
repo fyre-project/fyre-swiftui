@@ -1,0 +1,449 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+import FyreBridge
+@testable import FyreSwiftUI
+import FyreTestSupport
+
+/// The client keeps one native stack around every page, and a page can have others further inside.
+@MainActor
+@Suite("Stacks", .oneAtATime)
+struct StackTests {
+    // MARK: - Every Page
+
+    @Test("From any page to any page there is a way back", arguments: [false, true], [false, true])
+    func anyPage(firstHasStack: Bool, secondHasStack: Bool) async throws {
+        func page(_ text: String, hasStack: Bool) -> String {
+            let element = "<ScrollView style=\"navigationTitle('\(text) title')\"><Text>\(text)</Text></ScrollView>"
+            return hasStack ? "<NavigationStack>\(element)</NavigationStack>" : element
+        }
+        let site = try await Site(["/": page("List", hasStack: firstHasStack), "/42": page("Order", hasStack: secondHasStack)])
+        #expect(await waitUntil { site.texts == ["List"] })
+        #expect(!site.hasBackButton)
+        site.open("/42")
+        #expect(await waitUntil { site.texts == ["Order"] && site.hasBackButton && site.title == "Order title" })
+        site.session.setStackItems([], in: .client(above: nil))
+        #expect(await waitUntil { site.texts == ["List"] && !site.hasBackButton && site.path == "/" })
+        await site.close()
+    }
+
+    @Test("The page behind a sheet stays, whether or not the pages have a stack", arguments: [false, true], [false, true])
+    func sheet(firstHasStack: Bool, sheetHasStack: Bool) async throws {
+        func page(_ text: String, hasStack: Bool) -> String {
+            hasStack ? "<NavigationStack><Text>\(text)</Text></NavigationStack>" : "<VStack><Text>\(text)</Text></VStack>"
+        }
+        let site = try await Site(["/": page("Behind", hasStack: firstHasStack)])
+        site.show(page("Sheet", hasStack: sheetHasStack), at: "/sheet", as: .sheet)
+        #expect(await waitUntil { site.sheetTexts == ["Sheet"] })
+        #expect(site.texts == ["Behind"])
+        await site.close()
+    }
+
+    @Test("The style of a stack applies to its own page")
+    func styleOfStack() async throws {
+        let site = try await Site([
+            "/": "<NavigationStack style='disabled(true)'><Button><Text>First</Text></Button></NavigationStack>",
+            "/2": "<NavigationStack><Button><Text>Second</Text></Button></NavigationStack>",
+        ])
+        #expect(await waitUntil { site.buttons.map(\.isEnabled) == [false] })
+        site.open("/2")
+        #expect(await waitUntil { site.buttons.map(\.isEnabled) == [true] })
+        await site.close()
+    }
+
+    // MARK: - Stacks Inside of a Page
+
+    @Test("Each stack shows its own children", arguments: [
+        "<HStack><NavigationStack>One</NavigationStack><NavigationStack>Two</NavigationStack></HStack>",
+        "<HStack><NavigationStack id='a'>One</NavigationStack><NavigationStack id='b'>Two</NavigationStack></HStack>",
+        "<NavigationStack><VStack><Text>One</Text><NavigationStack><Text>Two</Text></NavigationStack></VStack></NavigationStack>",
+        """
+        <NavigationStack id='a'><VStack><Text>One</Text><NavigationStack id='b'><Text>Two</Text></NavigationStack></VStack>\
+        </NavigationStack>
+        """,
+    ])
+    func ownChildren(page: String) async throws {
+        let page = page.replacing(">One</Nav", with: "><Text>One</Text></Nav").replacing(">Two</Nav", with: "><Text>Two</Text></Nav")
+        let site = try await Site(["/": page])
+        #expect(await waitUntil { site.texts == ["One", "Two"] })
+        await site.close()
+    }
+
+    /// Two tabs with a stack in each of them, and what every page has in both.
+    private static func tabs(inbox: String, settings: String, attributes: String = "") -> String {
+        """
+        <TabView id="tabs" \(attributes)>
+            <Tab title="Inbox" value="inbox"><NavigationStack>\(inbox)</NavigationStack></Tab>
+            <Tab title="Settings" value="settings"><NavigationStack>\(settings)</NavigationStack></Tab>
+        </TabView>
+        """
+    }
+
+    private static func screen(_ text: String, linkTo path: String? = nil) -> String {
+        let link = path.map { "<NavigationLink id=\"\($0)\" destination=\"\($0)\"><Text>\($0)</Text></NavigationLink>" } ?? ""
+        return "<VStack style=\"navigationTitle('\(text)')\"><TextField id=\"field-\(text)\" prompt=\"\(text)\"/>\(link)</VStack>"
+    }
+
+    private static let mail = [
+        "/": tabs(inbox: screen("Messages", linkTo: "/42"), settings: screen("Options", linkTo: "/account")),
+        "/42": tabs(inbox: screen("Mail 42", linkTo: "/compose"), settings: screen("Options", linkTo: "/account")),
+        "/account": tabs(inbox: screen("Messages", linkTo: "/42"), settings: screen("Account")),
+        "/compose": "<NavigationStack>\(screen("New mail"))</NavigationStack>",
+    ]
+
+    @Test("A page with the same tabs appears in the stack of the link, and the tabs stay")
+    func pageInTab() async throws {
+        let site = try await Site(Self.mail)
+        #expect(await waitUntil { site.fields == ["Messages"] })
+        try site.tap("/42")
+        #expect(await waitUntil { site.fields == ["Mail 42"] && site.hasBackButton && site.tabs == ["Inbox", "Settings"] })
+
+        // The other tab stays as it is, and can be used.
+        try site.choose(tab: "Settings")
+        #expect(await waitUntil { site.fields == ["Options"] && !site.hasBackButton })
+        try site.tap("/account")
+        #expect(await waitUntil { site.fields == ["Account"] && site.hasBackButton && site.path == "/account" })
+        #expect(site.selectedTab == "Settings")
+
+        // The user goes on with the mail that is still there. Only this page can be used now.
+        try site.choose(tab: "Inbox")
+        #expect(await waitUntil { site.fields == ["Mail 42"] && site.path == "/42" && !site.isFrozen("/compose") })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Messages"] && !site.hasBackButton && site.path == "/" && !site.isFrozen("/42") })
+        try site.choose(tab: "Settings")
+        #expect(await waitUntil { site.fields == ["Account"] && site.path == "/account" })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Options"] && !site.hasBackButton && !site.isFrozen("/account") })
+        await site.close()
+    }
+
+    @Test("A page without the tabs covers them, and they are as before when the user comes back")
+    func pageOverTabs() async throws {
+        let site = try await Site(Self.mail)
+        try site.tap("/42")
+        #expect(await waitUntil { site.fields == ["Mail 42"] })
+        try site.tap("/compose")
+        #expect(await waitUntil { site.fields == ["New mail"] && site.tabs.isEmpty && site.hasBackButton && site.title == "New mail" })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Mail 42"] && site.selectedTab == "Inbox" && site.path == "/42" })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Messages"] && site.path == "/" })
+        await site.close()
+    }
+
+    @Test("The user stays in a tab, unless the next page asks for another one", arguments: ["", "selection='inbox'"], [false, true])
+    func selectedTab(attributes: String, asksForAnother: Bool) async throws {
+        let next = asksForAnother ? "selection='inbox'" : attributes
+        let site = try await Site([
+            "/": Self.tabs(inbox: Self.screen("Messages"), settings: Self.screen("Options", linkTo: "/a"), attributes: attributes),
+            "/a": Self.tabs(inbox: Self.screen("Messages"), settings: Self.screen("Account"), attributes: next),
+        ])
+        try site.choose(tab: "Settings")
+        #expect(await waitUntil { site.fields == ["Options"] })
+        try site.tap("/a")
+        // It only asks for another tab if the page before has not said the same.
+        let stays = next == attributes
+        #expect(await waitUntil { site.path == "/a" && site.fields == [stays ? "Account" : "Messages"] })
+        #expect(site.selectedTab == (stays ? "Settings" : "Inbox"))
+        await site.close()
+    }
+
+    @Test("A stack with the same id is the same one, wherever it is")
+    func stackWithID() async throws {
+        let site = try await Site([
+            "/": "<VStack><NavigationStack id='main'>\(Self.screen("One", linkTo: "/2"))</NavigationStack></VStack>",
+            "/2": "<HStack><VStack><NavigationStack id='main'>\(Self.screen("Two"))</NavigationStack></VStack></HStack>",
+        ])
+        try site.tap("/2")
+        #expect(await waitUntil { site.fields == ["Two"] && site.hasBackButton })
+        #expect(site.session.navigation.path.isEmpty)
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["One"] && site.path == "/" })
+        await site.close()
+    }
+
+    /// Two stacks next to each other, and what every page has in both.
+    private static func columns(_ left: String, _ right: String) -> String {
+        "<HStack><NavigationStack id='l'>\(left)</NavigationStack><NavigationStack id='r'>\(right)</NavigationStack></HStack>"
+    }
+
+    @Test("A page that another stack has left comes back when it is touched")
+    func stacksSideBySide() async throws {
+        let site = try await Site([
+            "/": Self.columns(Self.screen("L", linkTo: "/l1"), Self.screen("R", linkTo: "/r1")),
+            "/l1": Self.columns(Self.screen("L1", linkTo: "/l2"), Self.screen("R", linkTo: "/r1")),
+            "/r1": Self.columns(Self.screen("L", linkTo: "/l1"), Self.screen("R1")),
+        ])
+        try site.tap("/l1")
+        #expect(await waitUntil { site.path == "/l1" && site.texts(in: "l") == ["L1"] })
+        let left = try #require(site.stack("l"))
+        try site.tap("/r1")
+        #expect(await waitUntil { site.path == "/r1" && site.texts(in: "l") == ["L1"] && site.texts(in: "r") == ["R1"] })
+        site.session.useInnerStack(left)
+        #expect(await waitUntil { site.path == "/l1" && site.texts(in: "l") == ["L1"] && site.texts(in: "r") == ["R1"] })
+        #expect(!site.isFrozen("/l2"))
+        await site.close()
+    }
+
+    @Test("A page that the history has lost is loaded again when the user goes on with it")
+    func lostPage() async throws {
+        let site = try await Site(Self.mail)
+        try site.tap("/42")
+        #expect(await waitUntil { site.fields == ["Mail 42"] })
+        try site.choose(tab: "Settings")
+        #expect(await waitUntil { site.fields == ["Options"] })
+        try site.tap("/account")
+        #expect(await waitUntil { site.fields == ["Account"] && site.path == "/account" })
+        try site.choose(tab: "Inbox")
+        #expect(await waitUntil { site.fields == ["Mail 42"] && site.path == "/42" })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Messages"] && site.path == "/" && !site.isFrozen })
+        // With a new page, everything after this place in the history is gone.
+        try site.tap("/42")
+        #expect(await waitUntil { site.fields == ["Mail 42"] && site.path == "/42" && !site.isFrozen })
+        try site.choose(tab: "Settings")
+        #expect(await waitUntil { site.fields == ["Account"] && site.path == "/account" && !site.isFrozen })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Options"] && site.path == "/42" && !site.isFrozen })
+        await site.close()
+    }
+
+    @Test("A link opens its own view in the stack, and a page in front of it does not close it")
+    func linkWithDestination() async throws {
+        let site = try await Site([
+            "/": """
+            <NavigationStack>
+                <NavigationLink id="link"><Text>Open</Text><VStack template="destination">\(Self.screen("Inside", linkTo: "/2"))</VStack>\
+                </NavigationLink>
+            </NavigationStack>
+            """,
+            "/2": "<NavigationStack>\(Self.screen("Second"))</NavigationStack>",
+        ])
+        #expect(await waitUntil { site.buttons.count == 1 })
+        #expect(try #require(site.buttons.first).press())
+        #expect(await waitUntil { site.fields == ["Inside"] && site.hasBackButton })
+        try site.tap("/2")
+        #expect(await waitUntil { site.fields == ["Second"] })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Inside"] && site.path == "/" })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields.isEmpty && !site.hasBackButton })
+        // The engine has not moved, and the link works again.
+        #expect(try #require(site.buttons.first).press())
+        #expect(await waitUntil { site.fields == ["Inside"] })
+        await site.close()
+    }
+
+    // MARK: - Pages with Stacks of Their Own
+
+    @Test("A page with tabs has a back button, too, if it is not the first one")
+    func tabsAfterAnotherPage() async throws {
+        let site = try await Site([
+            "/": Self.screen("Login", linkTo: "/home"),
+            "/home": Self.tabs(inbox: Self.screen("Messages", linkTo: "/42"), settings: Self.screen("Options")),
+            "/42": Self.tabs(inbox: Self.screen("Mail 42"), settings: Self.screen("Options")),
+        ])
+        try site.tap("/home")
+        #expect(await waitUntil { site.fields == ["Messages"] && site.tabs.count == 2 && site.ownBackButton != nil })
+        try site.tap("/42")
+        #expect(await waitUntil { site.fields == ["Mail 42"] && site.hasBackButton && site.ownBackButton == nil })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["Messages"] && site.path == "/home" && site.ownBackButton != nil })
+        #expect(try #require(site.ownBackButton).press())
+        #expect(await waitUntil { site.fields == ["Login"] && site.path == "/" && site.tabs.isEmpty })
+        await site.close()
+    }
+
+    // MARK: - Sheets
+
+    @Test("A page opens in the stack of a sheet, and closing the sheet leaves both")
+    func pageInSheet() async throws {
+        let site = try await Site(["/": Self.screen("Behind")])
+        site.show("<NavigationStack>\(Self.screen("Sheet", linkTo: "/2"))</NavigationStack>", at: "/sheet", as: .sheet)
+        #expect(await waitUntil { site.sheetFields == ["Sheet"] })
+        site.host.registerRoute("/2", vml: "<NavigationStack>\(Self.screen("Second"))</NavigationStack>")
+        try site.tap("/2")
+        #expect(await waitUntil { site.sheetFields == ["Second"] && site.path == "/2" })
+        site.session.navigation.activeSheet = nil
+        #expect(await waitUntil { site.window.window.sheets.isEmpty && site.path == "/" && !site.isFrozen })
+        #expect(site.fields == ["Behind"])
+        await site.close()
+    }
+
+    @Test("A dialog that comes while a sheet is closing appears in what is below")
+    func dialogWhileSheetCloses() async throws {
+        let site = try await Site(["/": Self.screen("Behind")])
+        site.show(Self.screen("Sheet"), at: "/sheet", as: .sheet)
+        #expect(await waitUntil { site.sheetFields == ["Sheet"] })
+        site.session.navigation.activeSheet = nil
+        site.host.emitDialog(FyreDialogRequest(
+            id: 1, tabID: site.session.id, origin: "https://fyre.local", kind: .alert(message: "Saved")
+        ))
+        #expect(await waitUntil { site.sheetTexts.contains("Saved") && site.sheetFields.isEmpty })
+        site.session.respondToDialog(requestID: 1, response: .accepted(text: nil))
+        #expect(await waitUntil { site.window.window.sheets.isEmpty })
+        await site.close()
+    }
+
+    // MARK: - Inside of an App
+
+    @Test("In a stack of the app, all pages go into that one")
+    func stackOfApp() async throws {
+        let app = App()
+        let site = try await Site([
+            "/": "<NavigationStack>\(Self.screen("First", linkTo: "/tabs"))</NavigationStack>",
+            "/tabs": Self.tabs(inbox: Self.screen("Messages"), settings: Self.screen("Options")),
+        ]) { AnyView(AppScreens(app: app, page: $0)) }
+        #expect(await waitUntil { site.fields == ["App"] })
+        app.path = ["fyre"]
+        #expect(await waitUntil { site.fields == ["First"] && site.title == "First" && site.hasBackButton })
+        try site.tap("/tabs")
+        #expect(await waitUntil { site.fields == ["Messages"] && site.path == "/tabs" })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["First"] && site.path == "/" && !site.isFrozen })
+        #expect(app.path == ["fyre"])
+        try await site.goBack()
+        #expect(await waitUntil { app.path.isEmpty && site.fields == ["App"] })
+        await site.close()
+    }
+}
+
+/// An app that shows Fyre on a screen that it has pushed.
+@Observable
+private final class App { var path: [String] = [] }
+
+private struct AppScreens: View {
+    @Bindable var app: App
+    let page: FyreView
+
+    var body: some View {
+        SwiftUI.NavigationStack(path: $app.path) {
+            SwiftUI.TextField("App", text: .constant(""))
+                .navigationDestination(for: String.self) { _ in page.environment(\.fyreIsInNavigationStack, true) }
+        }
+    }
+}
+
+/// An app in a window, and its server.
+@MainActor
+private final class Site {
+    let host = LocalVMLMockHost()
+    let engine: FyreEngine
+    let session: FyreTabSession
+    let window: HostedWindow<AnyView>
+
+    init(_ pages: [String: String], around: (FyreView) -> AnyView = { AnyView($0) }) async throws {
+        for (path, page) in pages { host.registerRoute(path, vml: page) }
+        engine = FyreEngine(host: host)
+        session = try await engine.openTab(url: Site.url("/"))
+        window = HostedWindow(around(FyreView(session: session)), size: CGSize(width: 600, height: 400))
+        _ = await waitUntil(timeout: .seconds(3)) { !self.texts.isEmpty }
+    }
+
+    static func url(_ path: String) -> URL { URL(string: "https://fyre.local\(path)")! }
+
+    func open(_ path: String) { session.navigate(to: Self.url(path)) }
+
+    func show(_ page: String, at path: String, as hint: FyrePresentationHint) {
+        _ = host.loadVML(page, into: session.id, url: Self.url(path), presentationHint: hint)
+    }
+
+    /// The address of the page that the engine has now.
+    var path: String? { session.pageURL?.path() }
+    var texts: [String] { texts(in: window.accessibilityElements) }
+    var sheetTexts: [String] { texts(in: window.sheetAccessibilityElements) }
+    var buttons: [AccessibilityElement] { window.accessibilityElements.flatMap(\.all).filter { $0.role == "AXButton" } }
+    var title: String { window.window.title }
+    var fields: [String] { fields(in: [window.window.contentView]) }
+    var sheetFields: [String] { fields(in: window.window.sheets.map(\.contentView)) }
+
+    private func fields(in views: [NSView?]) -> [String] {
+        var found: [String] = []
+        var views = views.compactMap(\.self)
+        while let view = views.popLast() {
+            if let field = view as? NSTextField, field.isEditable, let placeholder = field.placeholder { found.append(placeholder) }
+            views += view.subviews.reversed()
+        }
+        return found
+    }
+
+    /// The texts of the page in front of a stack.
+    func texts(in stackID: String) -> [String] {
+        guard let id = stack(stackID) else { return [] }
+        let entry = session.navigation.innerStack(id)?.path.last
+        let page = session.page(for: entry ?? session.navigation.topPlace.map(session.navigation.frontEntry))
+        return page.innerStack(id).map { $0.renderableChildren.compactMap { $0.children.first?.attributes["prompt"] } } ?? []
+    }
+
+    func stack(_ id: String) -> FyreNodeID? { session.store.navigationContainers.first { $0.explicitID == id }?.viewID }
+
+    /// Whether nobody can use the page that the engine has now.
+    var isFrozen: Bool { session.store.root.map(session.isFrozen(pageWith:)) != false }
+
+    /// The back button of a page that no native stack has.
+    var ownBackButton: AccessibilityElement? {
+        window.toolbarAccessibilityElements.flatMap(\.all).first { $0.role.hasPrefix("AXButton") && $0.label == "Back" && !hasBackButton }
+    }
+
+    private var tabBar: NSSegmentedControl? {
+        var views = (window.window.toolbar?.items ?? []).compactMap(\.view)
+        while let view = views.popLast() {
+            if let tabBar = view as? NSSegmentedControl { return tabBar }
+            views += view.subviews
+        }
+        return nil
+    }
+    var tabs: [String] { tabBar.map { bar in (0..<bar.segmentCount).compactMap(bar.label) } ?? [] }
+    var selectedTab: String? { tabBar.flatMap { $0.label(forSegment: $0.selectedSegment) } }
+
+    func choose(tab: String) throws {
+        let tabBar = try #require(tabBar)
+        tabBar.selectedSegment = try #require(tabs.firstIndex(of: tab))
+        tabBar.sendAction(tabBar.action, to: tabBar.target)
+    }
+
+    func tap(_ path: String) throws {
+        let link = try #require(node(path))
+        #expect(!isFrozen(path))
+        FyreControlHelpers.navigate(
+            link, to: Self.url(path), session: session, fyreContext: FyreRenderContext(session: session), isFrozenSnapshot: false
+        )
+    }
+
+    /// Whether nobody can use the link to `path` now.
+    func isFrozen(_ path: String) -> Bool { node(path).map(session.isFrozen(pageWith:)) != false }
+
+    private func node(_ id: String) -> FyreNode? {
+        var stack = [session.store.root].compactMap(\.self)
+        while let node = stack.popLast() {
+            if node.explicitID == id { return node }
+            stack += node.children
+        }
+        return nil
+    }
+
+    func goBack() async throws {
+        #expect(await waitUntil { hasBackButton })
+        let item = window.window.toolbar?.items.first { $0.itemIdentifier.rawValue.hasSuffix("navigationStack.back") }
+        let button = (item?.view?.accessibilityElements ?? []).flatMap(\.all).first { $0.role.hasPrefix("AXButton") }
+        #expect(try #require(button).press())
+    }
+
+    var hasBackButton: Bool {
+        window.window.toolbar?.items.contains { $0.itemIdentifier.rawValue.hasSuffix("navigationStack.back") } == true
+    }
+    private func texts(in elements: [AccessibilityElement]) -> [String] {
+        elements.flatMap(\.all).filter { $0.role == "AXStaticText" }.compactMap { $0.value ?? $0.label }
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
+    }
+}
+
+extension NSTextField {
+    fileprivate var placeholder: String? { placeholderString ?? placeholderAttributedString?.string }
+}
+#endif

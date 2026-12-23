@@ -12,6 +12,7 @@ struct NavigationSplitView: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreEntryToLeave) private var entryToLeave
     @State private var columnVisibility: NavigationSplitViewVisibility
 
     init(node: FyreNode) {
@@ -41,6 +42,7 @@ struct NavigationSplitView: View {
 
     var body: some View {
         splitViewContent
+            .environment(\.fyreEntryToLeave, nil)
             .onChange(of: node.instanceID) { _, _ in
                 // What the user has hidden stays hidden if the page does not say what it wants.
                 if let requestedVisibility { columnVisibility = requestedVisibility }
@@ -86,6 +88,7 @@ struct NavigationSplitView: View {
                         node.childrenViews()
                     }
                 }
+                .toolbar { FyreBackButton(entry: entryToLeave, session: session) }
             } content: {
                 node.childrenViews(in: "content")
             } detail: {
@@ -109,6 +112,7 @@ struct NavigationSplitView: View {
                         node.childrenViews()
                     }
                 }
+                .toolbar { FyreBackButton(entry: entryToLeave, session: session) }
             } detail: {
                 SwiftUI.Group {
                     if hasDetail {
@@ -123,7 +127,7 @@ struct NavigationSplitView: View {
             let children = Self.positionalChildren(for: node)
             if children.count >= 3 {
                 SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
-                    NodeView(node: children[0])
+                    NodeView(node: children[0]).toolbar { FyreBackButton(entry: entryToLeave, session: session) }
                 } content: {
                     NodeView(node: children[1])
                 } detail: {
@@ -133,13 +137,13 @@ struct NavigationSplitView: View {
                 }
             } else if children.count == 2 {
                 SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
-                    NodeView(node: children[0])
+                    NodeView(node: children[0]).toolbar { FyreBackButton(entry: entryToLeave, session: session) }
                 } detail: {
                     NodeView(node: children[1])
                 }
             } else if let first = children.first {
                 SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
-                    NodeView(node: first)
+                    NodeView(node: first).toolbar { FyreBackButton(entry: entryToLeave, session: session) }
                 } detail: {
                     EmptyView()
                 }

@@ -122,6 +122,10 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     public private(set) var viewID: FyreNodeID
 
+    /// The value of the tab that a `<TabView>` shows.
+    @ObservationIgnored
+    var shownTab: String?
+
     public let kind: FyreNodeKind
     public let tagName: String
     public var textValue: String {
@@ -942,12 +946,17 @@ public final class FyreNode: Identifiable {
     ///
     /// Two elements are the same if their parents are, if they have the same kind, tag and `id`, and if as many such
     /// elements come before them.
-    func takeViews(from previous: FyreNode) {
+    ///
+    /// `content` gets each `<NavigationStack>` of that copy. It returns the one whose elements are the same as those in the
+    /// new one, or `nil` if there is none.
+    func takeViews(from previous: FyreNode, inStack content: (FyreNode) -> FyreNode? = { $0 }) {
         guard Element(self) == Element(previous) else { return }
         var stack = [(node: self, previous: previous)]
         while let (node, previous) = stack.popLast() {
             node.takeView(of: previous)
-            guard !node.rawChildren.isEmpty, !previous.rawChildren.isEmpty else { continue }
+            let isStack = previous.tagName == "NavigationStack"
+            guard let previous = isStack ? content(previous) : previous,
+                  !node.rawChildren.isEmpty, !previous.rawChildren.isEmpty else { continue }
             var candidates = Dictionary(grouping: previous.rawChildren.reversed(), by: Element.init)
             for child in node.rawChildren {
                 if let match = candidates[Element(child)]?.popLast() {
@@ -958,23 +967,7 @@ public final class FyreNode: Identifiable {
         }
     }
 
-    /// Takes over the views of `previous`, which is an element of the page before this one, and of all that is around it,
-    /// if both elements are at the same place.
-    func takeViewsOfAncestors(from previous: FyreNode) {
-        var pairs: [(node: FyreNode, previous: FyreNode)] = []
-        var next = (node: self as FyreNode?, previous: previous as FyreNode?)
-        while let node = next.node, let previous = next.previous {
-            guard Element(node) == Element(previous) else { return }
-            pairs.append((node, previous))
-            next = (node.parent, previous.parent)
-        }
-        guard next.node == nil, next.previous == nil else { return }
-        for (node, previous) in pairs {
-            node.takeView(of: previous)
-        }
-    }
-
-    private func takeView(of previous: FyreNode) {
+    func takeView(of previous: FyreNode) {
         viewID = previous.viewID
         // What the view is built from may only grow, or SwiftUI builds it again.
         viewState.formUnion(previous.viewState)
@@ -982,6 +975,13 @@ public final class FyreNode: Identifiable {
         hasHadFocus = hasHadFocus || previous.hasHadFocus
         // The engine has sent the page again. The user keeps what is selected in a text that is still the same.
         if id != previous.id, typedText == previous.typedText { hasNewSelection = false }
+        if tagName == "TabView" { takeSelectedTab(from: previous) }
+    }
+
+    /// The user stays in the same tab, unless this page asks for another one than the page before it.
+    func takeSelectedTab(from previous: FyreNode) {
+        shownTab = previous.shownTab
+        if attributes["selection"] == previous.attributes["selection"] { controlState = previous.controlState }
     }
 
     /// The same page in new nodes, which have the same views.

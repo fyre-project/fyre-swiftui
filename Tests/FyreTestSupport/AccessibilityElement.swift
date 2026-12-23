@@ -73,6 +73,11 @@ extension HostedWindow {
         withAccessibility { hosting.accessibilityElements }
     }
 
+    /// What the sheets in front of the window tell VoiceOver.
+    public var sheetAccessibilityElements: [AccessibilityElement] {
+        withAccessibility { window.sheets.compactMap(\.contentView).flatMap(\.accessibilityElements) }
+    }
+
     /// The elements that VoiceOver finds in the toolbar.
     public var toolbarAccessibilityElements: [AccessibilityElement] {
         withAccessibility { (window.toolbar?.items ?? []).compactMap(\.view).flatMap(\.accessibilityElements) }
@@ -90,7 +95,7 @@ extension HostedWindow {
 
 extension NSObject {
     @MainActor
-    fileprivate var accessibilityElements: [AccessibilityElement] {
+    public var accessibilityElements: [AccessibilityElement] {
         (attribute("accessibilityChildren", "AXChildren") as? [NSObject] ?? []).map(AccessibilityElement.init)
     }
 

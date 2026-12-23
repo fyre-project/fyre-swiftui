@@ -1,17 +1,30 @@
 import SwiftUI
 import FyreBridge
 
-/// A view that a page has opened in front of itself with `navigationDestination(isPresented:)`.
+/// A view that a page has opened in front of itself: with `navigationDestination(isPresented:)`, or with a
+/// `<NavigationLink>` around its `destination`.
 ///
 /// When the path of a native stack changes, SwiftUI closes all views that the same modifier of its own has opened. So here
 /// they are a part of the path, and stay when another page covers them.
 struct FyreOpenedView: Identifiable {
-    let id = UUID()
-    /// The ``FyreNode/viewID`` of the `<NavigationStack>` that shows it.
-    let stackID: FyreNodeID
-    /// The element with the modifier.
+    struct ID: Hashable {
+        /// The ``FyreNode/viewID`` of the element that has opened it.
+        let nodeID: FyreNodeID
+        let template: String
+
+        @MainActor
+        init(of node: FyreNode, template: String) {
+            nodeID = node.viewID
+            self.template = template
+        }
+    }
+
+    let id: ID
+    let stackID: FyreStackID
+    /// The element that has opened it.
     var node: FyreNode
-    let isPresented: NodeAttributeReference<Bool>
+    /// `nil` for a link: only the user closes its view.
+    let isPresented: NodeAttributeReference<Bool>?
     let destination: ViewReference
     /// Whether the user has closed it. As with a binding in SwiftUI, it stays closed until the page opens it again.
     var isClosed = false
@@ -23,22 +36,54 @@ struct FyreOpenedView: Identifiable {
 enum FyreStackItem: Hashable {
     case page(NavigationCoordinator.StackEntry)
     case view(FyreOpenedView.ID)
+
+    /// What ``FyreTabSession/registerMountedDestination(_:)`` counts.
+    var mountKey: String {
+        switch self {
+        case .page(let entry): entry.id
+        case .view(let id): "\(id.nodeID):\(id.template)"
+        }
+    }
 }
 
 extension EnvironmentValues {
-    /// The ``FyreNode/viewID`` of the `<NavigationStack>` around a view, if its path is that of the tab.
-    @Entry var fyreStackID: FyreNodeID?
+    /// The native stack that shows what the elements of a page open.
+    @Entry var fyreStackID: FyreStackID?
 }
 
 extension FyreTabSession {
-    /// The pages of the history, each with the views that it has opened in this stack.
-    func stackItems(in stackID: FyreNodeID) -> [FyreStackItem] {
-        openedItems(of: navigation.rootEntry, in: stackID)
-            + navigation.path.flatMap { [.page($0)] + openedItems(of: $0, in: stackID) }
+    /// What is in front of the client's own stack, as soon as SwiftUI shows it. It shows the sheets and covers.
+    var itemWithModals: FyreStackItem? {
+        guard case .stack(let below) = layers.last?.id, let item = stackItems(in: .client(above: below)).last,
+              isDestinationMounted(item.mountKey) else { return nil }
+        return item
     }
 
-    private func openedItems(of entry: NavigationCoordinator.StackEntry?, in stackID: FyreNodeID) -> [FyreStackItem] {
-        guard !navigation.openedViews.isEmpty, let root = page(for: entry).root else { return [] }
+    /// The pages in a native stack, each with the views that it has opened there.
+    func stackItems(in stackID: FyreStackID) -> [FyreStackItem] {
+        let (first, path) = pages(in: stackID)
+        return openedItems(of: first, in: stackID) + path.flatMap { [.page($0.entry)] + openedItems(of: $0.page, in: stackID) }
+    }
+
+    /// The first page in a native stack, and those in front of it.
+    private func pages(
+        in stackID: FyreStackID
+    ) -> (first: FyreShownPage?, path: [(entry: NavigationCoordinator.StackEntry, page: FyreShownPage)]) {
+        switch stackID {
+        case .element(let id):
+            guard let stack = navigation.innerStack(id) else { return (page(withInnerStack: id), []) }
+            if let last = stack.path.last, hidesPath(of: stack) { return (page(for: last), []) }
+            return (page(for: stack.first), stack.path.map { ($0, page(for: $0)) })
+        case .client(let below):
+            let first = below.flatMap { below in navigation.places.first { $0.id == below } } ?? navigation.rootEntry
+            var path: [NavigationCoordinator.StackEntry] = []
+            for case .stack(let entries) in layers.filter({ $0.id == .stack(above: below) }).map(\.content) { path = entries }
+            return (first.map(shownPage(at:)) ?? page(for: nil), path.map { ($0, shownPage(at: $0)) })
+        }
+    }
+
+    private func openedItems(of page: FyreShownPage?, in stackID: FyreStackID) -> [FyreStackItem] {
+        guard !navigation.openedViews.isEmpty, let root = page?.root else { return [] }
         return navigation.openedViews
             .filter { $0.stackID == stackID && $0.node.isOnPage(root) && isOpen($0) }
             .map { .view($0.id) }
@@ -46,7 +91,7 @@ extension FyreTabSession {
 
     /// Whether the page and the user want it open. What a closed view has opened goes with it.
     private func isOpen(_ view: FyreOpenedView) -> Bool {
-        guard !view.isClosed, view.isPresented.value(on: view.node) else { return false }
+        guard !view.isClosed, view.isPresented?.value(on: view.node) != false else { return false }
         var node = view.node
         while let parent = node.parent {
             let outer = navigation.openedViews.first {
@@ -59,29 +104,40 @@ extension FyreTabSession {
     }
 
     /// The user has gone back.
-    func setStackItems(_ items: [FyreStackItem], in stackID: FyreNodeID) {
-        let removed = Set(stackItems(in: stackID)).subtracting(items)
+    func setStackItems(_ items: [FyreStackItem], in stackID: FyreStackID) {
+        let shown = Set(stackItems(in: stackID))
+        for case .view(let id) in items where !shown.contains(.view(id)) { openLink(id, in: stackID) }
+        let removed = shown.subtracting(items)
         guard !removed.isEmpty else { return }
-        let path = navigation.path.filter { items.contains(.page($0)) }
-        let roots = ([navigation.rootEntry] + path).map { page(for: $0).root }
+        let (first, path) = pages(in: stackID)
+        let left = path.filter { items.contains(.page($0.entry)) }
+        let roots = [first?.root] + left.map(\.page.root)
         for view in navigation.openedViews.reversed() where removed.contains(.view(view.id)) {
             // The others go with their page.
             if roots.contains(where: { $0.map(view.node.isOnPage) == true }) { close(view) }
         }
-        if path.count < navigation.path.count { navigation.path = path }
+        guard left.count < path.count else { return }
+        switch stackID {
+        case .element(let id): perform(navigation.goBack(inInnerStack: id, to: left.count))
+        case .client: goBack(from: path[left.count].entry)
+        }
     }
 
     private func close(_ view: FyreOpenedView) {
         guard let index = navigation.openedViews.firstIndex(where: { $0.id == view.id }) else { return }
+        guard let isPresented = view.isPresented else {
+            navigation.openedViews.remove(at: index)
+            return
+        }
         let isFrozen = isFrozen(pageWith: view.node)
         navigation.openedViews[index].isClosed = true
         navigation.openedViews[index].owesDismissal = isFrozen
         letPageReopen(navigation.openedViews[index])
-        if !isFrozen { view.isPresented.presentationBinding(node: view.node, session: self).wrappedValue = false }
+        if !isFrozen { isPresented.presentationBinding(node: view.node, session: self).wrappedValue = false }
     }
 
     private func letPageReopen(_ view: FyreOpenedView) {
-        whenReopened({ view.isPresented.value(on: view.node) }, perform: { [weak self] in
+        whenReopened({ view.isPresented?.value(on: view.node) == true }, perform: { [weak self] in
             guard let index = self?.navigation.openedViews.firstIndex(where: { $0.id == view.id }) else { return }
             self?.navigation.openedViews[index].isClosed = false
         })
@@ -89,40 +145,56 @@ extension FyreTabSession {
 
     /// Opens a view in front of its page, or in front of the last one that the page has opened.
     func open(
-        _ destination: ViewReference, of node: FyreNode, isPresented: NodeAttributeReference<Bool>, in stackID: FyreNodeID
+        _ destination: ViewReference, of node: FyreNode, isPresented: NodeAttributeReference<Bool>, in stackID: FyreStackID
     ) {
+        open(FyreOpenedView(
+            id: .init(of: node, template: destination.reference ?? ""), stackID: stackID, node: node, isPresented: isPresented,
+            destination: destination
+        ))
+    }
+
+    /// The user has tapped a `<NavigationLink>` that has its destination inside.
+    private func openLink(_ id: FyreOpenedView.ID, in stackID: FyreStackID) {
+        var stack = [store.root].compactMap(\.self)
+        while let node = stack.popLast() {
+            guard node.viewID != id.nodeID else {
+                let destination = ViewReference(reference: id.template)
+                open(FyreOpenedView(id: id, stackID: stackID, node: node, isPresented: nil, destination: destination))
+                return
+            }
+            stack += node.rawChildren
+        }
+    }
+
+    private func open(_ view: FyreOpenedView) {
         let roots = [store.root].compactMap(\.self) + navigation.coveredRoots
         navigation.openedViews.removeAll { view in !roots.contains(where: view.node.isOnPage) }
         // One that is closed opens again by itself.
-        let isKnown = navigation.openedViews.contains {
-            $0.node === node && $0.destination.reference == destination.reference
-        }
-        guard !isKnown else { return }
-        navigation.openedViews.append(
-            FyreOpenedView(stackID: stackID, node: node, isPresented: isPresented, destination: destination)
-        )
+        guard !navigation.openedViews.contains(where: { $0.id == view.id }) else { return }
+        navigation.openedViews.append(view)
     }
 
-    /// Lets the views that `previous` has opened go on with the new nodes of the page.
-    func keepOpenedViews(of previous: FyreNode) {
+    /// Lets the views that `previous` has opened go on with the new nodes of the page. Those that are in `stack` stay with
+    /// the old ones.
+    func keepOpenedViews(of previous: FyreNode, exceptIn stack: FyreNode? = nil) {
         let indices = navigation.openedViews.indices.filter { navigation.openedViews[$0].node.isOnPage(previous) }
         guard !indices.isEmpty, let root = store.root else { return }
         var nodes: [FyreNodeID: FyreNode] = [:]
-        var stack = [root]
-        while let node = stack.popLast() {
+        var next = [root]
+        while let node = next.popLast() {
             nodes[node.viewID] = node
-            stack += node.rawChildren
+            if node !== stack { next += node.rawChildren }
         }
         for index in indices {
             let view = navigation.openedViews[index]
             guard let node = nodes[view.node.viewID] else { continue }
             navigation.openedViews[index].node = node
             guard view.isClosed else { continue }
-            navigation.openedViews[index].isClosed = view.isPresented.value(on: node)
+            navigation.openedViews[index].isClosed = view.isPresented?.value(on: node) == true
             letPageReopen(navigation.openedViews[index])
             if view.owesDismissal {
                 navigation.openedViews[index].owesDismissal = false
-                view.isPresented.presentationBinding(node: node, session: self).wrappedValue = false
+                view.isPresented?.presentationBinding(node: node, session: self).wrappedValue = false
             }
         }
     }

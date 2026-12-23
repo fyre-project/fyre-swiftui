@@ -49,6 +49,11 @@ struct TabView: View {
         return fallbackTabChildren.map { Self.tabValue(for: $0) }
     }
 
+    private struct ShownTab: Equatable {
+        let nodeID: FyreNodeID
+        let value: String
+    }
+
     private var authoritativeSelection: String? {
         Self.authoritativeSelection(for: node)
     }
@@ -81,12 +86,17 @@ struct TabView: View {
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot
                 )
+                node.shownTab = newValue
+                activeSession?.useInnerStack(inTabsOf: node)
             }
         )
     }
 
     var body: some View {
         tabContent
+            .onChange(of: ShownTab(nodeID: node.id, value: currentSelection), initial: true) { _, shown in
+                node.shownTab = shown.value
+            }
             .onChange(of: node.id) { _, _ in
                 hasLocalOverride = false
                 // The tab of the user stays if the page does not say which one it wants.
@@ -361,6 +371,12 @@ struct TabView: View {
 
     @MainActor
     static func tabValue(for tabNode: FyreNode) -> String {
+        explicitValue(ofTab: tabNode) ?? String(tabNode.viewID)
+    }
+
+    /// The value that the page gives to a tab.
+    @MainActor
+    static func explicitValue(ofTab tabNode: FyreNode) -> String? {
         if let styleTag = tabNode.explicitStyleStringTag(), !styleTag.isEmpty {
             return styleTag
         }
@@ -370,7 +386,15 @@ struct TabView: View {
         if let explicitID = tabNode.explicitID, !explicitID.isEmpty {
             return explicitID
         }
-        return String(tabNode.viewID)
+        return nil
+    }
+
+    /// The value of the tab that `node` shows.
+    @MainActor
+    static func shownTab(of node: FyreNode) -> String? {
+        if let shownTab = node.shownTab ?? authoritativeSelection(for: node) { return shownTab }
+        let tabs = resolveTabNodes(in: node)
+        return (tabs.first ?? node.renderableNonTemplateChildren().first).map(tabValue)
     }
 
     @MainActor

@@ -18,17 +18,12 @@ struct NavigationLink: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @Environment(\.fyreInsideCoordinatedNavigationStack) private var insideCoordinatedNavigationStack
+    @Environment(\.fyreStackID) private var stackID
     @Environment(\.openURL) private var openURL
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
-    }
-
-    private var resolvedNamespace: Namespace.ID? {
-        fyreNamespace ?? fyreContext.namespace
     }
 
     private var destinationURLString: String? {
@@ -52,7 +47,7 @@ struct NavigationLink: View {
                 labelView
             }
         } else if let value {
-            if insideCoordinatedNavigationStack || activeSession != nil {
+            if activeSession != nil {
                 SwiftUI.Button {
                     guard !node.isDisabled else { return }
                     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -87,15 +82,17 @@ struct NavigationLink: View {
                 }
             }
         } else if node.hasTemplate("destination") {
-            SwiftUI.NavigationLink {
-                if let activeSession {
-                    node.childrenViews(in: "destination")
-                        .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                } else {
-                    node.childrenViews(in: "destination")
+            if stackID != nil {
+                // The view is a part of the path of the stack, or SwiftUI closes it when a page appears in front of it.
+                SwiftUI.NavigationLink(value: FyreStackItem.view(.init(of: node, template: "destination"))) {
+                    labelView
                 }
-            } label: {
-                labelView
+            } else {
+                SwiftUI.NavigationLink {
+                    node.childrenViews(in: "destination")
+                } label: {
+                    labelView
+                }
             }
         } else {
             labelView
