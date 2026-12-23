@@ -1077,6 +1077,9 @@ public final class ShowcaseController {
                 session: session
             )
 
+        case .key(_, let key, _, isDown: true, _):
+            await updateText(elementID: "sync-key", text: key, tabID: tabID, session: session)
+
         case .key, .ime, .focus, .hover:
             break
         }

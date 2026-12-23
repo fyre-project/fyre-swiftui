@@ -155,6 +155,23 @@ public final class FyreTabSession: Identifiable {
     /// focus transfer can tell whether another field already claimed focus.
     public private(set) var pendingFocusNodeID: FyreNodeID?
 
+    /// The last text control that has said that it got the focus, unless it has said that it lost it.
+    @ObservationIgnored
+    private var lastTextControlID: FyreNodeID?
+
+    /// The text control that the user is typing into. ``pendingFocusNodeID`` can also be an element that takes no text.
+    var focusedTextControlID: FyreNodeID? {
+        // A control that goes away does not say that it loses the focus.
+        guard let node = lastTextControlID.flatMap(store.node(for:)), node.lastReportedIsRendered else { return nil }
+        return node.id
+    }
+
+    #if os(iOS) || os(macOS) || os(visionOS)
+    /// What the page hears of the keyboard.
+    @ObservationIgnored
+    private(set) lazy var keyboard = PageKeyboard(session: self)
+    #endif
+
     /// What the Return key has reached, until it is sent.
     @ObservationIgnored
     private var pendingSubmits: [(nodeID: FyreNodeID, name: String, isField: Bool)] = []
@@ -1162,6 +1179,9 @@ public final class FyreTabSession: Identifiable {
     ///
     /// `isFinal` says that the user is done with this change, for example by leaving the text field.
     public func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false) {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        if case .text = state { keyboard.reportComposition() }
+        #endif
         outboundEditRevision &+= 1
         if outboundEditRevision == 0 { outboundEditRevision = 1 }
         let editRevision: UInt64
@@ -1262,6 +1282,14 @@ public final class FyreTabSession: Identifiable {
             pendingFocusNodeID = nodeID
         }
         dispatchInput(.focus(nodeID: nodeID))
+    }
+
+    func noteTextControl(_ nodeID: FyreNodeID, hasFocus: Bool) {
+        if hasFocus {
+            lastTextControlID = nodeID
+        } else if lastTextControlID == nodeID {
+            lastTextControlID = nil
+        }
     }
 
     /// Reports hover state changes for `nodeID`, coalescing duplicate consecutive identical states.

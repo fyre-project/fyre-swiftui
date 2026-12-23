@@ -102,9 +102,12 @@ private struct SearchCloser: View {
     let isFrozen: Bool
 
     @Environment(\.isSearching) private var isSearching
+    @State private var place = PageKeyboard.Place()
 
     var body: some View {
         SwiftUI.Color.clear
+            .background { PageKeyboardAnchor(keyboard: session.keyboard, place: place) }
+            .onChange(of: isSearching && !isFrozen, initial: true) { place.isSearching = isSearching && !isFrozen }
             .onChange(of: isSearching) { wasSearching, isSearching in
                 guard !isFrozen, wasSearching, !isSearching else { return }
                 session.dispatchCustomEvent(node.id, name: "dismiss", detailJSON: "{}", isFromUser: true)

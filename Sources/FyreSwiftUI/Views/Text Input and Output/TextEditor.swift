@@ -210,6 +210,7 @@ struct TextEditor: View {
             .onChange(of: isFocused) { _, focused in
                 guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
                 guard let activeSession else { return }
+                activeSession.noteTextControl(node.id, hasFocus: focused)
                 if focused {
                     guard !isDisabled else {
                         isFocused = false

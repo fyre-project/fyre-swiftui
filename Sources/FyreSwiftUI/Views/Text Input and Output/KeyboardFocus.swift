@@ -17,7 +17,7 @@ enum KeyboardFocus {
         #if os(macOS)
         editors.contains { $0.hasMarkedText() }
         #elseif os(iOS) || os(visionOS)
-        (UIResponder.current as? any UITextInput)?.markedTextRange != nil
+        textInput?.markedTextRange != nil
         #else
         false
         #endif
@@ -29,7 +29,7 @@ enum KeyboardFocus {
         let editors = editors.filter { $0.string == text }
         return (editors.first { $0.window?.isKeyWindow == true } ?? editors.first).flatMap { Range($0.selectedRange()) }
         #elseif os(iOS) || os(visionOS)
-        guard let input = UIResponder.current as? any UITextInput, let selected = input.selectedTextRange,
+        guard let input = textInput, let selected = input.selectedTextRange,
               let all = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument),
               input.text(in: all) == text else { return nil }
         let start = input.offset(from: input.beginningOfDocument, to: selected.start)
@@ -70,6 +70,9 @@ enum KeyboardFocus {
     private static var editors: [NSTextView] {
         NSApplication.shared.windows.compactMap { $0.firstResponder as? NSTextView }
     }
+    #elseif os(iOS) || os(visionOS)
+    /// The control that the user is typing into.
+    static var textInput: (any UITextInput)? { UIResponder.current as? any UITextInput }
     #endif
 }
 

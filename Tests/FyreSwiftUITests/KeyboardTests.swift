@@ -1,0 +1,321 @@
+#if os(macOS)
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+import Testing
+import FyreBridge
+@testable import FyreSwiftUI
+import FyreTestSupport
+
+/// The page hears every key while it has the keyboard, and no other (client-spec 4.2, `key`).
+@MainActor
+@Suite("Keyboard", .oneAtATime)
+struct KeyboardTests {
+    @Test("The page hears a key once, before the control that has the focus uses it", arguments: [Page.textField, Page.textEditor])
+    func beforeTheControl(control: FyreNodeID) async throws {
+        let page = try await Page()
+        await page.focus(control)
+        page.press("a", kVK_ANSI_A)
+
+        let inputs = await page.inputs().filter { if case .customEvent = $0 { false } else { true } }
+        let edit = FyreInputEvent.editControl(
+            nodeID: control, state: .text(value: "a", selectionStart: 1, selectionEnd: 1), editRevision: 1
+        )
+        #expect(inputs == [
+            .focus(nodeID: control),
+            .key(nodeID: control, key: "a", code: "KeyA", isDown: true, modifiers: []),
+            edit,
+            .key(nodeID: control, key: "a", code: "KeyA", isDown: false, modifiers: []),
+        ])
+        await page.close()
+    }
+
+    @Test("Without a focus, the page hears a key, too")
+    func withoutFocus() async throws {
+        let page = try await Page()
+        page.press("\u{1b}", kVK_Escape)
+        #expect(await page.keys() == [
+            .key(nodeID: nil, key: "Escape", code: "Escape", isDown: true, modifiers: []),
+            .key(nodeID: nil, key: "Escape", code: "Escape", isDown: false, modifiers: []),
+        ])
+        await page.close()
+    }
+
+    @Test("Keys have the names that they have in a browser", arguments: [
+        (kVK_ANSI_C, "C", .shift, "C", "KeyC", .shift),
+        (kVK_ANSI_C, "\u{3}", .control, "c", "KeyC", .control),
+        (kVK_ANSI_C, "c", .command, "c", "KeyC", .command),
+        (kVK_ANSI_E, "", .option, "Dead", "KeyE", .option),
+        (kVK_ANSI_Slash, "é", [], "é", "Slash", []),
+        (kVK_Space, " ", [], " ", "Space", []),
+        (kVK_Return, "\r", [], "Enter", "Enter", []),
+        (kVK_Tab, "\u{19}", .shift, "Tab", "Tab", .shift),
+        (kVK_Delete, "\u{7f}", [], "Backspace", "Backspace", []),
+        (kVK_ForwardDelete, "\u{f728}", .function, "Delete", "Delete", []),
+        (kVK_LeftArrow, "\u{f702}", [.numericPad, .function], "ArrowLeft", "ArrowLeft", []),
+        (kVK_UpArrow, "\u{f700}", [.numericPad, .function], "ArrowUp", "ArrowUp", []),
+        (kVK_F12, "\u{f70f}", .function, "F12", "F12", []),
+        (kVK_ANSI_Keypad7, "7", .numericPad, "7", "Numpad7", []),
+        (kVK_ANSI_KeypadEnter, "\u{3}", .numericPad, "Enter", "NumpadEnter", []),
+        (0x7F, "\u{f8ff}", [], "Unidentified", "", []),
+    ] as [(Int, String, NSEvent.ModifierFlags, String, String, FyreKeyModifiers)])
+    func names(
+        keyCode: Int, typed: String, flags: NSEvent.ModifierFlags, key: String, code: String, modifiers: FyreKeyModifiers
+    ) async throws {
+        let page = try await Page()
+        page.window.send(.keyDown, typing: typed, keyCode: keyCode, modifiers: flags)
+        #expect(await page.keys() == [.key(nodeID: nil, key: key, code: code, isDown: true, modifiers: modifiers)])
+        await page.close()
+    }
+
+    @Test("Shift and Command are keys, too, and a key that is held repeats")
+    func modifierKeysAndRepeats() async throws {
+        let page = try await Page()
+        page.window.send(.flagsChanged, keyCode: kVK_Shift, modifiers: .shift)
+        page.window.send(.flagsChanged, keyCode: kVK_RightShift, modifiers: .shift)
+        page.window.send(.flagsChanged, keyCode: kVK_Shift, modifiers: .shift)
+        page.window.send(.flagsChanged, keyCode: kVK_RightShift)
+        page.window.send(.flagsChanged, keyCode: kVK_Command, modifiers: .command)
+        page.window.send(.keyDown, typing: "x", keyCode: kVK_ANSI_X)
+        page.window.send(.keyDown, typing: "x", keyCode: kVK_ANSI_X, isRepeat: true)
+        #expect(await page.keys() == [
+            .key(nodeID: nil, key: "Shift", code: "ShiftLeft", isDown: true, modifiers: .shift),
+            .key(nodeID: nil, key: "Shift", code: "ShiftRight", isDown: true, modifiers: .shift),
+            .key(nodeID: nil, key: "Shift", code: "ShiftLeft", isDown: false, modifiers: .shift),
+            .key(nodeID: nil, key: "Shift", code: "ShiftRight", isDown: false, modifiers: []),
+            .key(nodeID: nil, key: "Meta", code: "MetaLeft", isDown: true, modifiers: .command),
+            .key(nodeID: nil, key: "x", code: "KeyX", isDown: true, modifiers: []),
+            .key(nodeID: nil, key: "x", code: "KeyX", isDown: true, modifiers: .repeat),
+        ])
+        await page.close()
+    }
+
+    @Test("Nothing that goes into a secure field is a key for the page, also when the user lets go of it later")
+    func secureField() async throws {
+        let page = try await Page()
+        await page.focus(Page.textField)
+        page.window.send(.keyDown, typing: "\t", keyCode: kVK_Tab)
+        await page.focus(Page.secureField)
+        page.window.send(.keyUp, typing: "\t", keyCode: kVK_Tab)
+        page.press("s", kVK_ANSI_S)
+        page.window.send(.keyDown, typing: "t", keyCode: kVK_ANSI_T)
+        await page.focus(Page.textField)
+        page.window.send(.keyUp, typing: "t", keyCode: kVK_ANSI_T)
+
+        #expect(await page.keys() == [
+            .key(nodeID: Page.textField, key: "Tab", code: "Tab", isDown: true, modifiers: []),
+            .key(nodeID: Page.secureField, key: "Tab", code: "Tab", isDown: false, modifiers: []),
+        ])
+        await page.close()
+    }
+
+    @Test("The page does not hear what the user types in the app around it, whatever it focuses", arguments: [nil, Page.text])
+    func appAroundThePage(focused: FyreNodeID?) async throws {
+        let page = try await Page()
+        page.focusFieldOfApp()
+        page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: focused)])
+        #expect(await waitUntil { page.session.pendingFocusNodeID == focused })
+        page.press("a", kVK_ANSI_A)
+        #expect(await page.keys() == [])
+        await page.close()
+    }
+
+    @Test("When the field with the focus goes, the page does not hear what the user types in the app next", arguments: [
+        RenderOp.setAttribute(nodeID: Page.textField, name: "hidden", value: ""), .removeNode(nodeID: Page.textField),
+    ])
+    func fieldGoesAway(change: RenderOp) async throws {
+        let page = try await Page()
+        await page.focus(Page.textField)
+        page.host.emitOps(tabID: page.session.id, ops: [change])
+        await page.waitForFields(3)
+        page.focusFieldOfApp()
+        page.compose("か")
+        page.press("a", kVK_ANSI_A)
+        let heard = await page.inputs().filter {
+            switch $0 {
+            case .key, .ime: true
+            default: false
+            }
+        }
+        #expect(heard == [])
+        await page.close()
+    }
+
+    @Test("Another window keeps its keys")
+    func otherWindow() async throws {
+        let page = try await Page()
+        let other = HostedWindow(SwiftUI.Text("App"), size: CGSize(width: 100, height: 100))
+        other.send(.keyDown, typing: "a", keyCode: kVK_ANSI_A)
+        other.close()
+        #expect(await page.keys() == [])
+        await page.close()
+    }
+
+    @Test("A page that nobody sees hears nothing", arguments: Cover.allCases)
+    func coveredPage(cover: Cover) async throws {
+        let page = try await Page()
+        await page.hide(behind: cover)
+        page.press("a", kVK_ANSI_A)
+        #expect(await page.keys() == [])
+        await page.close()
+    }
+
+    @Test("In a sheet of the page, the page hears the keys")
+    func sheet() async throws {
+        let page = try await Page()
+        page.host.emitOps(tabID: page.session.id, ops: [.setAttribute(nodeID: Page.root, name: "open", value: "true")])
+        #expect(await waitUntil { page.window.window.attachedSheet != nil })
+        let sheet = try #require(page.window.window.attachedSheet)
+        page.window.send(.keyDown, typing: "a", keyCode: kVK_ANSI_A, to: sheet)
+        #expect(await page.keys() == [.key(nodeID: nil, key: "a", code: "KeyA", isDown: true, modifiers: [])])
+        await page.close()
+    }
+
+    enum Cover: CaseIterable {
+        case nothing, screenOfApp, offlineScreen
+    }
+}
+
+/// A page next to a text field of the app. The test plays the engine.
+@MainActor
+private final class Page {
+    nonisolated static let root: FyreNodeID = 2
+    nonisolated static let textField: FyreNodeID = 10
+    nonisolated static let secureField: FyreNodeID = 11
+    nonisolated static let textEditor: FyreNodeID = 12
+    nonisolated static let text: FyreNodeID = 13
+
+    @Observable
+    final class App {
+        var showsPage = true
+        var path: [Int] = []
+    }
+
+    struct Content: View {
+        let session: FyreTabSession
+        let app: App
+
+        var body: some View {
+            SwiftUI.VStack {
+                if app.showsPage {
+                    SwiftUI.NavigationStack(path: Bindable(app).path) {
+                        FyreView(session: session)
+                            .navigationDestination(for: Int.self) { _ in SwiftUI.Text("Screen") }
+                    }
+                }
+                SwiftUI.TextField("App", text: .constant("App"))
+            }
+        }
+    }
+
+    let host = ProgrammaticMockHost()
+    let session: FyreTabSession
+    let window: HostedWindow<Content>
+    private let engine: FyreEngine
+    private let app = App()
+
+    init() async throws {
+        let offline = "<Text template=\"disconnected\" presentation=\"replace\">Offline</Text>"
+        engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(
+            bundledTemplates: try FyreLifecycleTemplateSet(vml: offline), cacheDirectory: nil
+        ))
+        session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        func element(_ id: FyreNodeID, _ name: String, _ attributes: [String: String] = [:]) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes)
+        }
+        let page = FyreSubtreeNode(
+            id: Self.root, kind: .element, tagName: "VStack",
+            attributes: ["style": "sheet(isPresented: attr(open), content: :more)"],
+            children: [
+                element(Self.textField, "TextField"), element(Self.secureField, "SecureField"),
+                element(Self.textEditor, "TextEditor"),
+                FyreSubtreeNode(id: Self.text, kind: .element, tagName: "Text", children: [
+                    FyreSubtreeNode(id: 20, kind: .text, textValue: "Page"),
+                ]),
+                element(14, "Rectangle", ["template": "more", "style": "frame(width: 50, height: 50)"]),
+            ]
+        )
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [page])),
+        ])
+        window = HostedWindow(Content(session: session, app: app), size: CGSize(width: 300, height: 300))
+        #expect(await waitUntil { self.fields.count == 4 })
+        window.window.makeFirstResponder(nil)
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
+    }
+
+    /// The text field, the secure field and the editor of the page, and the text field of the app.
+    private var fields: [NSView] {
+        var found: [NSView] = []
+        var views = [window.hosting as NSView]
+        while let view = views.popLast() {
+            if (view as? NSTextField)?.isEditable == true || (view as? NSTextView)?.isEditable == true { found.append(view) }
+            views += view.subviews
+        }
+        return found.sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+    }
+
+    func focus(_ nodeID: FyreNodeID) async {
+        window.window.makeFirstResponder(fields[Int(nodeID - Self.textField)])
+        #expect(await waitUntil { self.session.pendingFocusNodeID == nodeID })
+    }
+
+    func focusFieldOfApp() {
+        window.window.makeFirstResponder(fields.last)
+    }
+
+    func waitForFields(_ count: Int) async {
+        #expect(await waitUntil { self.fields.count == count })
+    }
+
+    /// An input method composes a word in the control that has the focus.
+    func compose(_ text: String) {
+        let input = window.window.firstResponder as? NSTextView
+        input?.setMarkedText(
+            text,
+            selectedRange: NSRange(location: text.utf16.count, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0)
+        )
+    }
+
+    func press(_ text: String, _ keyCode: Int) {
+        window.send(.keyDown, typing: text, keyCode: keyCode)
+        window.send(.keyUp, typing: text, keyCode: keyCode)
+    }
+
+    func hide(behind cover: KeyboardTests.Cover) async {
+        switch cover {
+        case .nothing:
+            app.showsPage = false
+            #expect(await waitUntil { self.fields.count == 1 })
+        case .screenOfApp:
+            app.path = [1]
+            #expect(await waitUntil { self.isShown("Screen") && !self.isShown("Page") })
+        case .offlineScreen:
+            host.emitConnectionState(tabID: session.id, state: .disconnected(reason: nil))
+            #expect(await waitUntil { self.isShown("Offline") })
+        }
+    }
+
+    private func isShown(_ text: String) -> Bool {
+        window.accessibilityElements.flatMap(\.all).contains { $0.value == text }
+    }
+
+    // MARK: What the page hears
+
+    func keys() async -> [FyreInputEvent] {
+        await inputs().filter { if case .key = $0 { true } else { false } }
+    }
+
+    func inputs() async -> [FyreInputEvent] {
+        let last = FyreInputEvent.customEvent(nodeID: Self.root, name: "last", detailJSON: nil)
+        session.dispatchCustomEvent(Self.root, name: "last")
+        #expect(await waitUntil { self.host.recordedInputs.last?.event == last })
+        return host.recordedInputs.map(\.event)
+    }
+}
+#endif

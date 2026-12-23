@@ -485,6 +485,79 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("The page hears which word the user composes", arguments: TextControl.withSelection)
+    func reportsComposition(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("👍🏽b")
+        await page.press(.leftArrow)
+        await page.compose("か")
+        await page.compose("かな")
+        await page.compose("仮名")
+        await page.insert("仮の")
+        #expect(page.text == "👍🏽仮のb")
+        await page.compose("に")
+        await page.compose("")
+
+        let compositions = await page.compositions()
+        #expect(compositions == [
+            .ime(nodeID: Page.controlID, phase: .start, text: ""),
+            .ime(nodeID: Page.controlID, phase: .update, text: "か"),
+            .ime(nodeID: Page.controlID, phase: .update, text: "かな"),
+            .ime(nodeID: Page.controlID, phase: .update, text: "仮名"),
+            .ime(nodeID: Page.controlID, phase: .end, text: "仮の"),
+            .ime(nodeID: Page.controlID, phase: .start, text: ""),
+            .ime(nodeID: Page.controlID, phase: .update, text: "に"),
+            .ime(nodeID: Page.controlID, phase: .cancel, text: ""),
+        ])
+        await page.close()
+    }
+
+    @Test("A composition starts before the first edit with its word, and ends before the last", arguments: TextControl.withSelection)
+    func ordersCompositionAndEdits(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.compose("か")
+        await page.insert("仮")
+
+        func edit(_ text: String, _ revision: UInt64) -> FyreInputEvent {
+            .editControl(
+                nodeID: Page.controlID, state: .text(value: text, selectionStart: 1, selectionEnd: 1), editRevision: revision
+            )
+        }
+        let isRich = control == .richTextEditor
+        let inputs = await page.inputs().filter { $0 != .focus(nodeID: Page.controlID) }
+        #expect(inputs == [
+            .ime(nodeID: Page.controlID, phase: .start, text: ""),
+            .ime(nodeID: Page.controlID, phase: .update, text: "か"),
+        ] + (isRich ? [edit("か", 1)] : []) + [
+            .ime(nodeID: Page.controlID, phase: .end, text: "仮"),
+            edit("仮", isRich ? 2 : 1),
+        ])
+        await page.close()
+    }
+
+    @Test("Leaving the control finishes the word", arguments: [TextControl.textField, .verticalTextField, .textEditor])
+    func finishesCompositionOnLeaving(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("a")
+        await page.compose("に")
+        page.leave()
+        #expect(await waitUntil { page.isFocusGone })
+
+        let compositions = await page.compositions()
+        #expect(compositions.last == .ime(nodeID: Page.controlID, phase: .end, text: "に"))
+        #expect(page.text == "aに")
+        await page.close()
+    }
+
+    @Test("The page hears no word from a secure field")
+    func keepsWordOfPassword() async throws {
+        let page = try await Page(.secureField)
+        await page.compose("か")
+        await page.insert("仮")
+        #expect(await page.compositions() == [])
+        await page.close()
+    }
+
     @Test("A correction waits for a composition, and shows if that is canceled", arguments: [TextControl.textField, .textEditor])
     func showsCorrectionAfterComposition(control: TextControl) async throws {
         let page = try await Page(control)
@@ -773,6 +846,11 @@ private final class Page {
         }
     }
 
+    /// What the page has heard about composed words.
+    func compositions() async -> [FyreInputEvent] {
+        await inputs().filter { if case .ime = $0 { true } else { false } }
+    }
+
     /// What the page has heard about the selection.
     func selectionEvents() async -> [Range<Int>] {
         await inputs().compactMap { input in
@@ -783,7 +861,7 @@ private final class Page {
         }
     }
 
-    private func inputs() async -> [FyreInputEvent] {
+    func inputs() async -> [FyreInputEvent] {
         await settle()
         let last = FyreInputEvent.customEvent(nodeID: Self.controlID, name: "last", detailJSON: nil)
         session.dispatchCustomEvent(Self.controlID, name: "last")

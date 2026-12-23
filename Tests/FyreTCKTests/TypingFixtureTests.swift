@@ -23,6 +23,9 @@ extension FyreTCKTests {
             for (index, step) in try scenario.objects("steps").enumerated() {
                 try await page.run(step, place: "\(id), step \(index + 1)")
             }
+            let composed = try scenario.objects("steps").filter { $0.has("ime") }
+                .map { "\(try $0.string("ime")) \(try $0.string("text"))" }
+            #expect(page.sentCompositions == composed, "\(id)")
             await page.close()
         }
     }
@@ -123,6 +126,12 @@ private final class TextFieldPage {
             #expect((session.store.lastSequence != applied) == (result == "applied"), place)
             let resyncRequests = try expected.int("resync_requests")
             #expect(host.resyncRequestCount == resyncRequests, place)
+        }
+    }
+
+    var sentCompositions: [String] {
+        host.recordedInputs.compactMap { input in
+            if case .ime(4, let phase, let text) = input.event { "\(phase) \(text)" } else { nil }
         }
     }
 
