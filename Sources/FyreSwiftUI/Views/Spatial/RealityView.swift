@@ -101,6 +101,9 @@ private struct FyreSpatialSpecComponent: Component {
 /// * `<Cone height="0.18" radius="0.07" color="#22C55E" ... />`
 /// * `<Text3D text="Fyre" depth="0.012" fontSize="0.045" color="#FFFFFF" ... />`
 ///
+/// ## Templates
+/// * `phase.empty` - Shown until the scene is there.
+///
 /// A tap or click on any interactive child entity dispatches `FyreTabSession.activate(_:)` for that
 /// child element's `FyreNodeID`. Apple TV has no way to point at an entity.
 @available(tvOS 26.0, *)
@@ -121,7 +124,7 @@ struct RealityView: View {
 
     private var childEntityNodes: [(node: FyreNode, spec: FyreSpatialEntitySpec)] {
         var collected: [(FyreNode, FyreSpatialEntitySpec)] = []
-        collectEntities(from: node.shownChildren, into: &collected)
+        collectEntities(from: node.nonTemplateChildren(), into: &collected)
         return collected
     }
 
@@ -130,14 +133,7 @@ struct RealityView: View {
         let specs = entries.map(\.spec)
         let nodesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.node.id, $0.node) })
 
-        RealityKit.RealityView { content in
-            Self.syncEntities(specs: specs, in: &content)
-            _ = content.subscribe(to: AccessibilityEvents.Activate.self) { event in
-                activatedEntity = event.entity.name
-            }
-        } update: { content in
-            Self.syncEntities(specs: specs, in: &content)
-        }
+        scene(of: specs)
         #if !os(tvOS)
         .gesture(
             SpatialTapGesture()
@@ -151,6 +147,26 @@ struct RealityView: View {
             guard let name else { return }
             activate(name, in: nodesByID)
             activatedEntity = nil
+        }
+    }
+
+    @ViewBuilder
+    private func scene(of specs: [FyreSpatialEntitySpec]) -> some View {
+        let make: @MainActor @Sendable (inout SceneContent) async -> Void = { content in
+            Self.syncEntities(specs: specs, in: &content)
+            _ = content.subscribe(to: AccessibilityEvents.Activate.self) { event in
+                activatedEntity = event.entity.name
+            }
+        }
+        let update: @MainActor (inout SceneContent) -> Void = { content in
+            Self.syncEntities(specs: specs, in: &content)
+        }
+        if node.hasTemplate("phase.empty") {
+            RealityKit.RealityView(make: make, update: update) {
+                node.childrenViews(in: "phase.empty")
+            }
+        } else {
+            RealityKit.RealityView(make: make, update: update)
         }
     }
 

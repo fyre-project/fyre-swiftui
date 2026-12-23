@@ -427,6 +427,31 @@ struct ControlsTextMediaViewsTests {
         #expect(dataNode.safeURL(for: "src", context: .link) == nil)
     }
 
+    @Test("<RealityView> shows its phase.empty until the scene is there")
+    func realityViewPlaceholder() async throws {
+        var events: [String] = []
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Loading") { _ in
+            SwiftUI.Text("Loading")
+                .onAppear { events.append("shown") }
+                .onDisappear { events.append("gone") }
+        }
+        let engine = FyreEngine(host: ProgrammaticMockHost(), registry: registry)
+        let scene = FyreNode(id: 1, kind: .element, tagName: "RealityView", children: [
+            FyreNode(id: 2, kind: .element, tagName: "Loading", attributes: ["template": "phase.empty"]),
+            FyreNode(id: 3, kind: .element, tagName: "Box"),
+        ])
+        let session = FyreTabSession(id: 1, engine: engine)
+        let window = HostedWindow(
+            NodeView(node: scene).fyreSessionEnvironment(session), size: CGSize(width: 100, height: 100)
+        )
+        defer { window.close() }
+        #expect(await waitUntil { events == ["shown", "gone"] })
+
+        let element = registry.makeDialectManifest().elements.first { $0.tagName == "RealityView" }
+        #expect(element?.templateSlots == ["phase.empty"])
+    }
+
     @Test("Picker recursively unwraps untagged Group and preserves Section structure")
     func pickerRecursiveGroupUnwrappingAndSections() {
         let optA = FyreNode(id: 90_701, kind: .element, tagName: "Text", attributes: ["tag": "a"])
