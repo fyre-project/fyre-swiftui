@@ -143,6 +143,42 @@ struct RowTests {
         await page.engine.shutdown()
     }
 
+    @Test("The Swift code of an element can say what people can do with its row", arguments: [0, 500])
+    func swiftCode(rowsBehind: Int) async throws {
+        let page = try await ListPage("""
+        <List selectionMode="single" id="list" style="onDelete(perform: remove).onMove(perform: move)">
+            <Text id="0">0</Text>
+            <Styled id="1" deleteDisabled="true" />
+            <Styled id="2" selectionDisabled="true" />
+            <Styled id="3" moveDisabled="true" tag="three" />
+            <Styled id="4" style="deleteDisabled(true)" />
+            \(String(repeating: "<Text>More</Text>", count: rowsBehind))
+        </List>
+        """)
+        defer { page.closeWindow() }
+        await page.expectRows(5 + rowsBehind)
+        #expect(page.rowActions.prefix(5).map(\.count) == [1, 0, 1, 1, 1])
+        #expect(try page.movableRows.prefix(4) == [0, 1, 2, 4])
+        try await page.selectEachRow(5)
+        #expect(page.selected == ["0", "1", "three", "4"])
+
+        try page.change("1", "deleteDisabled", to: "false")
+        let canDelete = await waitUntil { page.rowActions[1].count == 1 }
+        #expect(canDelete)
+        await page.engine.shutdown()
+    }
+
+    @Test("Swipe actions in the Swift code of an element replace the ones of the list")
+    func swipeActionsInSwiftCode() async throws {
+        let page = try await ListPage("""
+        <List style="onDelete(perform: remove)"><Text>Can go</Text><Swiped /></List>
+        """)
+        defer { page.closeWindow() }
+        await page.expectRows(2)
+        #expect(page.rowActions.map { $0.map(\.title) } == [["Delete"], ["Reply"]])
+        await page.engine.shutdown()
+    }
+
     @Test("Deleting a row says which child of the list it is, also in a long list", arguments: [0, 500])
     func deleting(rowsBehind: Int) async throws {
         let page = try await ListPage("""
@@ -368,6 +404,21 @@ private struct Views: View {
     }
 }
 
+/// Says with its attributes what people can do with its row.
+private struct Styled: View {
+    let node: FyreNode
+
+    private func isTrue(_ name: String) -> Bool { node.attributeValue(for: name) == "true" }
+
+    var body: some View {
+        SwiftUI.Text("Styled")
+            .tag(node.attributeValue(for: "tag") ?? node.explicitID ?? "")
+            .deleteDisabled(isTrue("deleteDisabled"))
+            .moveDisabled(isTrue("moveDisabled"))
+            .selectionDisabled(isTrue("selectionDisabled"))
+    }
+}
+
 /// What the `<Stateful>` rows show, by their `id`.
 @MainActor
 private final class States {
@@ -415,6 +466,8 @@ private final class ListPage {
         let states = states
         registry.registerView("Stateful") { Stateful(node: $0, states: states) }
         registry.registerView("Views") { Views(node: $0) }
+        registry.registerView("Styled") { Styled(node: $0) }
+        registry.registerView("Swiped") { _ in SwiftUI.Text("Swiped").swipeActions { SwiftUI.Button("Reply") {} } }
         engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab()
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
@@ -472,9 +525,9 @@ private final class ListPage {
     }
 
     /// Selects one row after the other.
-    func selectEachRow() async throws {
+    func selectEachRow(_ count: Int? = nil) async throws {
         let table = try #require(tableView)
-        for row in 0..<table.numberOfRows {
+        for row in 0..<(count ?? table.numberOfRows) {
             table.selectRowIndexes([row], byExtendingSelection: false)
             _ = await waitUntilStill { self.selected.count }
         }

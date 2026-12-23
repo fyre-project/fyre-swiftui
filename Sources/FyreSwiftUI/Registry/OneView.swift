@@ -6,6 +6,20 @@ extension View {
     /// SwiftUI finds that out in the same way, from the type alone. An `AnyView` could show anything, so it does not
     /// count as one.
     nonisolated static var isOneView: Bool { showsOneView(self, depth: 0) }
+
+    /// Whether a view of this type can have a style for the list around it, such as `listRowBackground`.
+    nonisolated static var hasRowStyle: Bool { hasTrait(self, depth: 0) }
+}
+
+/// SwiftUI calls it a trait when a view says something to its container.
+private func hasTrait(_ type: Any.Type, depth: Int) -> Bool {
+    guard depth < 100 else { return true }
+    if let type = type as? any NestedViews.Type { return type.parts.contains { hasTrait($0, depth: depth + 1) } }
+    if type == Never.self { return false }
+    if isFromSwiftUI(type) { return String(describing: type).contains(/Trait|ListRow/) }
+    if let type = type as? any View.Type { return hasTrait(body(of: type), depth: depth + 1) }
+    if let type = type as? any ViewModifier.Type { return hasTrait(body(of: type), depth: depth + 1) }
+    return false
 }
 
 /// A view that contains itself goes on without an end. So the search stops at some depth.
@@ -52,6 +66,23 @@ extension SwiftUI.DisclosureGroup: CountedViews {}
 
 @available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *)
 extension TupleContent: CountedViews {}
+
+/// A type that shows the views of these other types, or one of them.
+private protocol NestedViews {
+    static var parts: [Any.Type] { get }
+}
+
+extension SwiftUI.Group: NestedViews {
+    static var parts: [Any.Type] { [Content.self] }
+}
+
+extension _ConditionalContent: NestedViews {
+    static var parts: [Any.Type] { [TrueContent.self, FalseContent.self] }
+}
+
+extension ModifiedContent: NestedViews {
+    static var parts: [Any.Type] { [Content.self, Modifier.self] }
+}
 
 extension SwiftUI.Group: CountedViews {
     static func showsOne(depth: Int) -> Bool { showsOneView(Content.self, depth: depth) }
