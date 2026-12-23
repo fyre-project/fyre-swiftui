@@ -6,9 +6,9 @@ import FyreBridge
 /// lifecycle templates, declarative `<FontFace>`, offline-cached vs uncached PWA routes,
 /// HTTP 503 failing route, and interactive button/input event handlers.
 enum StarterRoutes {
-    static let homeURL: URL = URL(string: "fyre://starter/")!
-    static let uncachedURL: URL = URL(string: "fyre://starter/uncached-orders")!
-    static let errorURL: URL = URL(string: "fyre://starter/server-error")!
+    static let homeURL: URL = URL(string: "https://starter.fyre.local/")!
+    static let uncachedURL: URL = URL(string: "https://starter.fyre.local/uncached-orders")!
+    static let errorURL: URL = URL(string: "https://starter.fyre.local/server-error")!
 
     /// App-bundled VML §3.3 `<head>` lifecycle templates packed into the SwiftUI app binary.
     /// Used on a fresh install with no network before any server `<head>` has ever been downloaded.

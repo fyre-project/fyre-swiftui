@@ -16,6 +16,7 @@ struct Group: View {
         dynamicListActions.onDelete?.ownerNodeID == node.id
             || dynamicListActions.onMove?.ownerNodeID == node.id
             || dynamicListActions.onInsert?.ownerNodeID == node.id
+            || dynamicListActions.reorderable?.ownerNodeID == node.id
     }
 
     var body: some View {

@@ -36,6 +36,8 @@ extension Task where Failure == any Error {
 /// Errors raised while fetching or decoding remote images through ``FyreImageLoader``.
 public enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
     case unsupportedScheme(String)
+    /// A page may not load from this address, or from the one that the server has redirected to.
+    case refusedAddress
     case invalidHTTPStatus(Int)
     case responseTooLarge(limitBytes: Int)
     case emptyResponse
@@ -46,6 +48,8 @@ public enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
         switch self {
         case .unsupportedScheme(let scheme):
             return "Unsupported image URL scheme '\(scheme)'."
+        case .refusedAddress:
+            return "The image has an address that is not allowed."
         case .invalidHTTPStatus(let status):
             return "Image request failed with HTTP status \(status)."
         case .responseTooLarge(let limitBytes):
@@ -135,11 +139,9 @@ extension URLSessionConfiguration {
     }
 }
 
-/// Default `URLSession`-backed ``FyreImageResourceFetcher`` enforcing `http`/`https` allowlisting,
-/// HTTP 2xx status validation, streaming byte caps, and prompt task cancellation.
+/// Default `URLSession`-backed ``FyreImageResourceFetcher`` enforcing `http`/`https` allowlisting, a check of
+/// every redirect, HTTP 2xx status validation, streaming byte caps, and prompt task cancellation.
 public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
-    private static let allowedSchemes: Set<String> = ["http", "https"]
-
     private static let sharedClient = StreamingClient(configuration: .fyreDownloads, ownsSession: false)
 
     private let client: StreamingClient
@@ -171,11 +173,8 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
     }
 
     public func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
-        let scheme = url.scheme?.lowercased() ?? ""
-        guard Self.allowedSchemes.contains(scheme),
-              FyreNode.sanitizedURL(from: url.absoluteString, context: .image) != nil
-        else {
-            throw FyreImageLoadError.unsupportedScheme(scheme)
+        guard url.isWebsite else {
+            throw FyreImageLoadError.unsupportedScheme(url.scheme?.lowercased() ?? "")
         }
         guard maxBytes > 0 else {
             throw FyreImageLoadError.responseTooLarge(limitBytes: 0)
@@ -323,19 +322,22 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
             newRequest request: URLRequest,
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
-            let scheme = request.url?.scheme?.lowercased() ?? ""
-            guard let targetURL = request.url,
-                  FyreDefaultImageFetcher.allowedSchemes.contains(scheme),
-                  FyreNode.sanitizedURL(from: targetURL.absoluteString, context: .image) != nil
+            // The first address has passed the check for its page, so it can stand in for the page.
+            let page = task.originalRequest?.url
+            guard let address = request.url?.absoluteString,
+                  let target = FyreNode.sanitizedURL(from: address, relativeTo: page, context: .image),
+                  target.isWebsite
             else {
                 lock.withLock { transfers in
                     guard var entry = transfers[task.taskIdentifier] else { return }
-                    entry.failure = FyreImageLoadError.unsupportedScheme(scheme)
+                    entry.failure = FyreImageLoadError.refusedAddress
                     transfers[task.taskIdentifier] = entry
                 }
                 completionHandler(nil)
                 return
             }
+            var request = request
+            request.url = target
             completionHandler(request)
         }
 

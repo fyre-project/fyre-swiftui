@@ -950,7 +950,7 @@ extension ShowcaseFixtures {
                     </VStack>
                 </AsyncImage>
 
-                <AsyncImage id="media-async-fallback" url="https://127.0.0.1:1/fyre-demo-fallback.png">
+                <AsyncImage id="media-async-fallback" url="https://images.invalid/fyre-demo-fallback.png">
                     <VStack template="phase.empty" spacing="4" style="frame(maxWidth: .infinity, minHeight: 56).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 10, style: .continuous))">
                         <ProgressView style="progressViewStyle(.circular)" />
                     </VStack>

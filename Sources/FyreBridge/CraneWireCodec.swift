@@ -308,15 +308,20 @@ struct CraneWireEncoder {
     }
 
     /// Strictly iterative pre-order encoder matching `wire.zig:writeSubtreeNode`.
-    mutating func writeSubtreeNode(_ root: FyreSubtreeNode) {
+    mutating func writeSubtreeNode(_ root: FyreSubtreeNode, hidingSecrets: Bool = false) {
         var stack: [FyreSubtreeNode] = [root]
         while let node = stack.popLast() {
             writeU64(node.id)
             writeU8(node.kind.rawValue)
             writeString(node.tagName)
             writeString(node.textValue)
-            writeAttributes(node.attributes)
-            writeControlState(node.controlState)
+            let (attributes, tagName) = (node.attributes, node.tagName)
+            writeAttributes(hidingSecrets ? FyreSecrets.hide(in: attributes, of: tagName) : attributes)
+            writeControlState(
+                hidingSecrets
+                    ? FyreSecrets.hide(in: node.controlState, of: tagName, attributes: attributes)
+                    : node.controlState
+            )
             writeU32(node.interactionStates.rawValue)
             writeOptStringList(node.resolvedStyleStatements)
             let children = node.children
@@ -327,7 +332,7 @@ struct CraneWireEncoder {
         }
     }
 
-    mutating func writeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate) {
+    mutating func writeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate, hidingSecrets: Bool = false) {
         switch template.kind {
         case .launch: writeU8(0)
         case .connecting: writeU8(1)
@@ -339,7 +344,7 @@ struct CraneWireEncoder {
         case .overlay: writeU8(1)
         case .replace: writeU8(2)
         }
-        writeSubtreeNode(template.root)
+        writeSubtreeNode(template.root, hidingSecrets: hidingSecrets)
     }
 
     mutating func writeScrollAnchor(_ anchor: FyreScrollAnchor) {
@@ -1747,10 +1752,10 @@ public enum FyreWireCodec {
         }
     }
 
-    /// Encodes a screen from the `<head>` of a page, so that it can be kept in a file.
+    /// Encodes a screen from the `<head>` of a page, so that it can be kept in a file. It leaves out ``FyreSecrets``.
     public static func encodeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate) -> Data {
         var encoder = CraneWireEncoder(capacity: 512)
-        encoder.writeLifecycleTemplate(template)
+        encoder.writeLifecycleTemplate(template, hidingSecrets: true)
         return Data(encoder.bytes)
     }
 

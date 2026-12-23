@@ -37,9 +37,33 @@ struct DownloadTests {
         #expect(server.requests.filter { $0.lowercased().contains("cookie:") } == [])
         #expect(HTTPCookieStorage.shared.cookies(for: server.url)?.map(\.name) == ["session"])
     }
+
+    @Test("A download follows a redirect only to an address that is allowed, too", arguments: Kind.allCases)
+    func checksRedirects(kind: Kind) async throws {
+        let target = try await LocalServer()
+        defer { target.stop() }
+        let server = try await LocalServer(redirects: [
+            "/moved": "/other",
+            // Here, the same server has another name. A page could reach any device in the network of the user this way.
+            "/away": "http://localhost:\(target.url.port ?? 0)/",
+            "/twice": "/away",
+            "/file": "file:///etc/hosts",
+            "/data": "data:image/png;base64,AA==",
+        ])
+        defer { server.stop() }
+
+        try await kind.download(from: server.url.appending(path: "moved"))
+        #expect(server.paths == ["/moved", "/other"])
+        for path in ["away", "twice", "file", "data"] {
+            await #expect(throws: (any Error).self, "\(path)") {
+                try await kind.download(from: server.url.appending(path: path))
+            }
+        }
+        #expect(target.paths == [])
+    }
 }
 
-/// Answers every request on this computer with "OK", and remembers what was asked.
+/// Answers every request on this computer with "OK" or a redirect, and remembers what was asked.
 private final class LocalServer: Sendable {
     let url: URL
     private let listener: NWListener
@@ -51,18 +75,29 @@ private final class LocalServer: Sendable {
 
     var requests: [String] { received.requests.withLock(\.self) }
 
-    init(headers: [String]) async throws {
+    /// The path of each request.
+    var paths: [String] { requests.map(Self.path) }
+
+    private static func path(in request: String) -> String {
+        request.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+    }
+
+    init(headers: [String] = [], redirects: [String: String] = [:]) async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
         let received = Received()
-        let answer = (["HTTP/1.1 200 OK", "Content-Length: 2", "Connection: close"] + headers + ["", "OK"])
-            .joined(separator: "\r\n")
+        let answer: @Sendable (String) -> String = { request in
+            let redirect = redirects[Self.path(in: request)]
+            let start = redirect.map { ["HTTP/1.1 302 Found", "Location: \($0)"] } ?? ["HTTP/1.1 200 OK"]
+            return (start + ["Content-Length: 2", "Connection: close"] + headers + ["", "OK"]).joined(separator: "\r\n")
+        }
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
-                received.requests.withLock { $0.append(String(decoding: data ?? Data(), as: UTF8.self)) }
-                connection.send(content: Data(answer.utf8), completion: .contentProcessed { _ in connection.cancel() })
+                let request = String(decoding: data ?? Data(), as: UTF8.self)
+                received.requests.withLock { $0.append(request) }
+                connection.send(content: Data(answer(request).utf8), completion: .contentProcessed { _ in connection.cancel() })
             }
         }
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in

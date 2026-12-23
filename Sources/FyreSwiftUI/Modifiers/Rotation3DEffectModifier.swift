@@ -49,7 +49,7 @@ extension Rotation3DEffectModifier: RuntimeViewModifier {
 
     /// Parse a tuple expression like `(x: 1, y: 0, z: 0)` or `(1, 0, 0)` with finite,
     /// non-zero entries. Rejects degenerate `(0, 0, 0)` axes and mixed/duplicate labels.
-    private static func parseAxisTuple(syntax: ModifierExpr) -> (x: CGFloat, y: CGFloat, z: CGFloat)? {
+    static func parseAxisTuple(syntax: ModifierExpr) -> (x: CGFloat, y: CGFloat, z: CGFloat)? {
         guard case .tuple(let elements) = syntax,
               elements.count == 3 else {
             return nil

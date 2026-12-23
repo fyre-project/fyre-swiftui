@@ -135,12 +135,12 @@ private final class DeviceNativeStateBox: Sendable {
     }
 }
 
-/// Thread-safe bridge forwarding `@Sendable` host client-profile updates into a cancellable FIFO `AsyncStream`.
+/// Thread-safe bridge forwarding the tab of each `@Sendable` host client-profile update into a cancellable FIFO `AsyncStream`.
 private final class ClientProfileStreamBox: Sendable {
-    private let storage = Mutex<AsyncStream<FyreClientProfile>.Continuation?>(nil)
+    private let storage = Mutex<AsyncStream<FyreTabID>.Continuation?>(nil)
 
-    func replace(with continuation: AsyncStream<FyreClientProfile>.Continuation?) {
-        let previous = storage.withLock { current -> AsyncStream<FyreClientProfile>.Continuation? in
+    func replace(with continuation: AsyncStream<FyreTabID>.Continuation?) {
+        let previous = storage.withLock { current -> AsyncStream<FyreTabID>.Continuation? in
             let old = current
             current = continuation
             return old
@@ -148,9 +148,9 @@ private final class ClientProfileStreamBox: Sendable {
         previous?.finish()
     }
 
-    func yield(_ profile: FyreClientProfile) {
+    func yield(_ tabID: FyreTabID) {
         storage.withLock { current in
-            _ = current?.yield(profile)
+            _ = current?.yield(tabID)
         }
     }
 
@@ -597,7 +597,7 @@ public final class ShowcaseController {
             }
         }
         if route == .deviceNative {
-            let profile = host.currentClientProfile
+            let profile = session?.clientProfile ?? host.currentClientProfile
             let header = profile.acceptHeaderValue
             let parsed = FyreAcceptHeader.parse(header, fallbackProfile: profile)
                 ?? FyreAcceptHeader(
@@ -633,8 +633,8 @@ public final class ShowcaseController {
         }
 
         let profileBox = self.clientProfileStreamBox
-        host.onClientProfileChanged { _, _, profile in
-            profileBox.yield(profile)
+        host.onClientProfileChanged { _, tabID, _ in
+            profileBox.yield(tabID)
         }
     }
 
@@ -662,12 +662,12 @@ public final class ShowcaseController {
         }
 
         if clientProfileConsumerTask == nil {
-            let (stream, continuation) = AsyncStream<FyreClientProfile>.makeStream()
+            let (stream, continuation) = AsyncStream<FyreTabID>.makeStream()
             clientProfileStreamBox.replace(with: continuation)
             clientProfileConsumerTask = Task { @MainActor [weak self] in
-                for await profile in stream {
+                for await tabID in stream {
                     guard let self, !Task.isCancelled else { break }
-                    await self.handleClientProfileUpdated(profile)
+                    await self.handleClientProfileUpdated(tabID: tabID)
                 }
             }
         }
@@ -1210,11 +1210,10 @@ public final class ShowcaseController {
         case "btn-font-load-url":
             let raw = customFontURLText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let url = URL(string: raw),
-                  let scheme = url.scheme?.lowercased(),
-                  scheme == "http" || scheme == "https" else {
+                  url.scheme?.lowercased() == "https" else {
                 await updateRemoteFontStatus(
                     badge: "invalid url",
-                    status: "Enter a valid http:// or https:// URL pointing to a raw .ttf, .otf, or .ttc file.",
+                    status: "Enter a valid https:// URL pointing to a raw .ttf, .otf, or .ttc file.",
                     tabID: tabID,
                     session: session
                 )
@@ -1978,15 +1977,15 @@ public final class ShowcaseController {
         }
     }
 
-    private func handleClientProfileUpdated(_ profile: FyreClientProfile) async {
-        guard lastRenderedDeviceNativeProfile != profile else { return }
-        lastRenderedDeviceNativeProfile = profile
-        guard let session = sessionsByRoute[.deviceNative] else { return }
-        await reloadDeviceNativeTab(tabID: session.id, session: session)
+    private func handleClientProfileUpdated(tabID: FyreTabID) async {
+        guard let session = sessionsByRoute[.deviceNative],
+              session.id == tabID,
+              lastRenderedDeviceNativeProfile != session.clientProfile else { return }
+        await reloadDeviceNativeTab(tabID: tabID, session: session)
     }
 
     private func reloadDeviceNativeTab(tabID: FyreTabID, session: FyreTabSession) async {
-        let profile = host.currentClientProfile
+        let profile = session.clientProfile
         lastRenderedDeviceNativeProfile = profile
         let header = profile.acceptHeaderValue
         let parsed = FyreAcceptHeader.parse(header, fallbackProfile: profile)

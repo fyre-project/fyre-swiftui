@@ -31,6 +31,10 @@ struct ShareLink: View {
         modifierParser ?? fyreContext.modifierParser ?? activeSession?.engine.modifierParser
     }
 
+    private var pageURL: URL? {
+        FyreControlHelpers.activeURL(for: activeSession)
+    }
+
     private var subject: String? {
         node.attributeValue(for: "subject")
     }
@@ -58,13 +62,13 @@ struct ShareLink: View {
                 .filter { !$0.isEmpty }
         }
         return rawList.filter { candidate in
-            if Self.hasDisallowedURLScheme(candidate) {
+            if Self.isAddress(candidate), Self.shareURL(from: candidate, page: pageURL) == nil {
                 FyreDiagnostics.emit(
                     severity: .warning,
                     category: .attribute,
                     code: "FYRE-ATTR-001",
-                    message: "Rejected disallowed URL scheme in <ShareLink> items entry \"\(candidate)\".",
-                    hint: "Use http, https, mailto, tel URLs or plain text in <ShareLink>.",
+                    message: "Refused the address \"\(candidate)\" in the items.",
+                    hint: FyreNode.FyreURLContext.share.rule,
                     node: node,
                     session: activeSession,
                     dedupeKey: "sharelink-disallowed:\(node.id):\(candidate)",
@@ -221,8 +225,9 @@ struct ShareLink: View {
                     }
                 }
             } else if let item, !item.isEmpty {
-                if Self.hasDisallowedURLScheme(item) {
-                    let _ = node.safeShareURL(for: "item", session: activeSession)
+                let shareURL = Self.shareURL(from: item, page: pageURL)
+                if shareURL == nil, Self.isAddress(item) {
+                    let _ = node.safeURL(for: "item", relativeTo: pageURL, context: .share, session: activeSession)
                     if !useDefaultLabel {
                         labelView(buckets.labels)
                     }
@@ -234,7 +239,7 @@ struct ShareLink: View {
                         modifierParser: activeModifierParser,
                         session: activeSession
                     )
-                    if let shareURL = Self.parsedShareURL(from: item) {
+                    if let shareURL {
                         if let previewBranch {
                             singleItemShareLinkWithPreview(
                                 item: shareURL,
@@ -392,29 +397,14 @@ struct ShareLink: View {
         }
     }
 
-    private static let disallowedShareSchemes: Set<String> = [
-        "file", "javascript", "data", "blob", "vbscript", "intent", "content", "about",
-    ]
-
-    static func hasDisallowedURLScheme(_ raw: String) -> Bool {
-        if FyreNode.containsURLInjectionBytes(raw) {
-            return true
-        }
-        let trimmed = raw.trimmingCharacters(in: CharacterSet(charactersIn: " "))
-        if trimmed.hasPrefix(":") || trimmed.hasPrefix("//") {
-            return true
-        }
-        guard let colon = trimmed.firstIndex(of: ":") else { return false }
-        let scheme = trimmed[..<colon].lowercased()
-        return disallowedShareSchemes.contains(scheme)
+    /// Whether an item is an address. Everything else is a text, also one with a colon such as `Meeting: 10 am`.
+    static func isAddress(_ item: String) -> Bool {
+        let start = /\s*((https?|file|javascript|data|blob|vbscript|intent|content|about):|\.{0,2}\/)/.ignoresCase()
+        return item.prefixMatch(of: start) != nil
     }
 
-    static func parsedShareURL(from raw: String) -> URL? {
-        FyreNode.sanitizedURL(
-            from: raw,
-            relativeTo: nil,
-            context: .share
-        )
+    static func shareURL(from item: String, page: URL?) -> URL? {
+        isAddress(item) ? FyreNode.sanitizedURL(from: item, relativeTo: page, context: .share) : nil
     }
 
     @ViewBuilder

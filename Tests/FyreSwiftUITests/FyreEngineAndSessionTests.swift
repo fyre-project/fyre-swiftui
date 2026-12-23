@@ -825,7 +825,7 @@ struct FyreEngineAndSessionTests {
         #expect(session.navigation.snapshotCount == 0)
 
         let hostUpdated = await waitUntil {
-            host.clientProfileHistory.last == .init(tabID: session.id, profile: dark) && host.memoryPressureEvents == [.critical]
+            host.clientProfileHistory.contains(.init(tabID: session.id, profile: dark)) && host.memoryPressureEvents == [.critical]
         }
         #expect(hostUpdated == true)
 

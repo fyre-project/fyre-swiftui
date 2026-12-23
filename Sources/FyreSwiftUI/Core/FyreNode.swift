@@ -57,7 +57,7 @@ struct FyreViewState: OptionSet {
         "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient", "Divider", "Spacer", "Gauge",
         "ProgressView", "ContentUnavailableView", "FontFace", "Button", "RenameButton", "SignInWithAppleButton",
         "Link", "Toggle", "Tab", "TabSection", "TableColumn", "TableRow",
-        "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu",
+        "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu",
         "vml", "body", "head", "link", "meta", "title", "script", "style",
     ]
 
@@ -230,9 +230,10 @@ public final class FyreNode: Identifiable {
     /// call targeting this node (wrapping `UInt64.max -> 1`).
     public var outboundEditRevision: UInt64 = 0
 
-    /// The text of a text control before the user has changed it, until the edit ends.
+    /// The hash of the text in a text control before the user has changed it, until the edit ends. This does not keep
+    /// the text itself, because that can be a password.
     @ObservationIgnored
-    var textBeforeEdit: String?
+    var textHashBeforeEdit: Int?
 
     /// The text that a text control holds.
     var typedText: String {
@@ -584,6 +585,11 @@ public final class FyreNode: Identifiable {
         attributes[name]
     }
 
+    /// Whether an attribute holds a password or another secret. For `attr()`, it does not exist (VSS 8.3).
+    func isSecret(_ name: String) -> Bool {
+        FyreSecrets.contains(name, of: tagName, attributes: attributes)
+    }
+
     /// Parses the exact case-sensitive attribute value for `name` using `strategy`.
     public func attributeValue<V, S: ParseStrategy>(
         for name: String,
@@ -831,6 +837,8 @@ public final class FyreNode: Identifiable {
 
     /// Captures an immutable, `Sendable` snapshot of this node and its entire
     /// descendant tree iteratively (used for frozen navigation back-stack rendering).
+    ///
+    /// It looks the same, but holds no passwords or other ``FyreSecrets``.
     public func frozenSnapshot() -> FyreNodeSnapshot {
         struct Frame {
             let node: FyreNode
@@ -858,8 +866,8 @@ public final class FyreNode: Identifiable {
                     kind: frame.node.kind,
                     tagName: frame.node.tagName,
                     textValue: frame.node.textValue,
-                    attributes: frame.node.attributes,
-                    controlState: frame.node.controlState,
+                    attributes: frame.node.attributesWithoutSecrets,
+                    controlState: frame.node.controlStateWithoutSecrets,
                     interactionStates: frame.node.interactionStates,
                     resolvedStyleStatements: frame.node.resolvedStyleStatements,
                     children: frame.builtChildren
@@ -876,12 +884,39 @@ public final class FyreNode: Identifiable {
             kind: kind,
             tagName: tagName,
             textValue: textValue,
-            attributes: attributes,
-            controlState: controlState,
+            attributes: attributesWithoutSecrets,
+            controlState: controlStateWithoutSecrets,
             interactionStates: interactionStates,
             resolvedStyleStatements: resolvedStyleStatements,
             children: []
         )
+    }
+
+    private var attributesWithoutSecrets: [String: String] {
+        FyreSecrets.hide(in: attributes, of: tagName)
+    }
+
+    private var controlStateWithoutSecrets: FyreControlState {
+        FyreSecrets.hide(in: controlState, of: tagName, attributes: attributes)
+    }
+}
+
+extension FyreNode: CustomReflectable {
+    /// What `dump` and the debugger show.
+    public nonisolated var customMirror: Mirror {
+        guard Thread.isMainThread else { return Mirror(self, children: ["id": id, "tagName": tagName]) }
+        let (attributes, controlState, textValue) = MainActor.assumeIsolated {
+            (attributesWithoutSecrets, controlState, textValue)
+        }
+        return Mirror(self, children: [
+            "id": id,
+            "kind": kind,
+            "tagName": tagName,
+            "textValue": textValue,
+            "attributes": attributes,
+            "controlState": controlState,
+            "children": rawChildren,
+        ])
     }
 }
 

@@ -93,6 +93,7 @@ public struct FyreView: View {
     @State private var lastSafeAreaInsets: EdgeInsets = EdgeInsets()
     @State private var keyboardHeight: Double = 0
     @State private var isContentVisible: Bool = false
+    @State private var windowProfile: FyreClientProfile?
 
     @Namespace private var fyreNamespace
 
@@ -174,7 +175,11 @@ public struct FyreView: View {
                 }
             }
         }
-        .modifier(FyreClientProfileSyncModifier(engine: engine, viewportSize: lastViewportSize))
+        .modifier(
+            FyreWindowProfileModifier(session: activeSession, viewportSize: lastViewportSize) { profile in
+                windowProfile = profile
+            }
+        )
         .modifier(
             FyreOptionalDeepLinkModifier(
                 configuration: deepLinkConfiguration,
@@ -284,6 +289,7 @@ public struct FyreView: View {
         }
         #endif
         .modifier(FyreDialogPresenter(session: session))
+        .modifier(FyreOutsideAddressModifier(session: session))
         .background {
             SwiftUI.Color.clear
                 .modifier(FyreFilePickerPresenter(coordinator: engine.filePickerCoordinator, tabID: session.id))
@@ -334,7 +340,7 @@ public struct FyreView: View {
         }
 
         do {
-            let opened = try await engine.openTab(url: url)
+            let opened = try await engine.openTab(url: url) { windowProfile }
             guard !Task.isCancelled, openGeneration == generation else {
                 let engineToClose = engine
                 Task { @MainActor in
@@ -352,9 +358,9 @@ public struct FyreView: View {
             hasAppliedInitialURL = true
             lastAppliedInitialURL = url
             startupError = nil
-            if let deferredURL = pendingDeepLinkURL {
+            if let deferredURL = pendingDeepLinkURL, let deepLinkConfiguration {
                 pendingDeepLinkURL = nil
-                opened.navigate(to: deferredURL)
+                FyreDeepLinkRouter(configuration: deepLinkConfiguration).handle(deferredURL, session: opened)
             }
         } catch is CancellationError {
             return
@@ -419,14 +425,13 @@ public struct FyreView: View {
 
 // MARK: - Isolated Child Views & Presenters
 
-/// Synchronizes live SwiftUI environment traits (orientation, size classes, color scheme,
-/// contrast, reduced motion/transparency, Dynamic Type, bold text, locale, RTL direction,
-/// timezone, calendar, and visionOS spatial mode) into `engine.setClientProfile(_:)`, so the
-/// RFC 9110 `Accept: text/swiftui+vml; ...` header updates in real time.
+/// Tells the session what its window looks like: orientation, size classes, color scheme, contrast, Reduce Motion,
+/// Dynamic Type, locale and everything else of the ``FyreClientProfile``.
 @MainActor
-private struct FyreClientProfileSyncModifier: ViewModifier {
-    let engine: FyreEngine
+private struct FyreWindowProfileModifier: ViewModifier {
+    let session: FyreTabSession?
     let viewportSize: CGSize
+    let onChange: @MainActor (FyreClientProfile) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -457,8 +462,8 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
         if viewportSize.width.isFinite, viewportSize.height.isFinite,
            viewportSize.width > 0, viewportSize.height > 0 {
             profile.orientation = viewportSize.width >= viewportSize.height ? .landscape : .portrait
-        } else {
-            profile.orientation = engine.currentClientProfile.orientation
+        } else if let session {
+            profile.orientation = session.clientProfile.orientation
         }
 
         #if !os(macOS)
@@ -491,21 +496,19 @@ private struct FyreClientProfileSyncModifier: ViewModifier {
     func body(content: Content) -> some View {
         let profile = computedProfile
         content
-            .onAppear {
-                sync(profile)
-            }
-            .onChange(of: profile) { _, updated in
-                sync(updated)
-            }
-            #if os(macOS)
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeScreenNotification)) { _ in
-                displayGamut = .current
+            .onAppear { report(profile) }
+            .onChange(of: profile) { report(profile) }
+            .onChange(of: session?.id) { report(profile) }
+            #if !os(watchOS)
+            .background {
+                FyreDisplayGamutReader { displayGamut = $0 }
             }
             #endif
     }
 
-    private func sync(_ profile: FyreClientProfile) {
-        engine.setClientProfile(profile)
+    private func report(_ profile: FyreClientProfile) {
+        onChange(profile)
+        session?.setClientProfile(profile)
     }
 }
 
@@ -545,11 +548,12 @@ private struct FyreOptionalDeepLinkModifier: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if let configuration {
-            content.fyreHandleDeepLinks(configuration: configuration) { resolvedURL in
+            content.onOpenURL { url in
                 if let activeSession {
-                    activeSession.navigate(to: resolvedURL)
+                    FyreDeepLinkRouter(configuration: configuration).handle(url, session: activeSession)
                 } else {
-                    onDeferredURL(resolvedURL)
+                    // The own sites are known once the tab is open.
+                    onDeferredURL(url)
                 }
             }
         } else {
@@ -866,6 +870,42 @@ private struct FyreNavigationErrorOverlay: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether the system can open a website.
+    @Entry var fyreHasBrowser = {
+        #if os(tvOS) || os(watchOS)
+        false
+        #else
+        true
+        #endif
+    }()
+}
+
+/// Opens what does not belong into the app: with the `openURL` of the app around it, which is the system unless the app
+/// has set another one, or in an alert if the system has no browser.
+@MainActor
+private struct FyreOutsideAddressModifier: ViewModifier {
+    let session: FyreTabSession
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.fyreHasBrowser) private var hasBrowser
+
+    func body(content: Content) -> some View {
+        let action = hasBrowser ? openURL : OpenURLAction { url in
+            #if os(watchOS)
+            if url.scheme == "tel" { return .systemAction }
+            #endif
+            session.showAddress(url)
+            return .handled
+        }
+        content
+            .environment(\.openURL, action)
+            .onChange(of: session.outsideAddress) {
+                if let url = session.takeOutsideAddress() { action(url) }
+            }
+    }
+}
+
 /// A place where the dialogs of scripts can appear: the page, or a sheet, cover or popover above it.
 @MainActor
 @Observable
@@ -945,6 +985,8 @@ struct FyreDialogPresenter: ViewModifier {
 
     private func dialogTitle(for request: FyreDialogRequest?) -> String {
         guard let request else { return "" }
+        // With several own sites, the user has to know which one asks.
+        if session.engine.sites.count > 1, let site = URL(string: request.origin)?.host() { return site }
         switch request.kind {
         case .alert:
             return "Alert"

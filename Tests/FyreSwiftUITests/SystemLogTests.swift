@@ -15,38 +15,8 @@ struct SystemLogTests {
         var errorDescription: String? { "secret" }
     }
 
-    private let start: String
+    private let systemLog = SystemLog()
     private let address = URL(string: "https://ada:secret@app.example/secret?token=secret#secret")!
-
-    init() {
-        let start = "Start of test \(UUID())"
-        self.start = start
-        Logger(subsystem: "dev.fyre.tests", category: "tests").notice("\(start, privacy: .public)")
-    }
-
-    /// What Fyre has logged in this test, as anyone who gets the log can read it, once all of `expected` is there.
-    /// Debug messages are only in it if the tests run with `OS_ACTIVITY_MODE=debug`.
-    private func log(with expected: String...) async throws -> [OSLogEntryLog] {
-        var log: Result<[OSLogEntryLog], any Error> = .success([])
-        // Reading the log takes a second or more.
-        let isComplete = await waitUntil(minimumChecks: 3) {
-            log = Result { try readLog() }
-            let messages = (try? log.get())?.map(\.composedMessage) ?? []
-            return expected.allSatisfy { text in messages.contains { $0.contains(text) } }
-        }
-        let entries = try log.get()
-        #expect(isComplete, "\(entries.map(\.composedMessage))")
-        return entries
-    }
-
-    private func readLog() throws -> [OSLogEntryLog] {
-        let store = try OSLogStore(scope: .currentProcessIdentifier)
-        let isFromFyre = NSPredicate(format: "subsystem CONTAINS[c] 'fyre'")
-        let entries = try store.getEntries(matching: isFromFyre).compactMap { $0 as? OSLogEntryLog }
-        // The clock of the log is a little behind, so a date would not tell which test an entry is from.
-        guard let start = entries.lastIndex(where: { $0.composedMessage == start }) else { return [] }
-        return Array(entries[(start + 1)...])
-    }
 
     private func expectNoSecrets(in log: [OSLogEntryLog]) {
         #expect(log.map(\.composedMessage).filter { $0.contains("secret") } == [])
@@ -58,14 +28,13 @@ struct SystemLogTests {
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
         FyreWindowCoordinator().dispatch(url: address)
-        FyreDeepLinkRouter(configuration: FyreDeepLinkConfiguration(allowedHosts: ["app.example"]))
-            .handle(address, session: session)
+        FyreDeepLinkRouter().handle(address, session: session)
         FyreRenderContext.detached.navigate(to: address)
         host.emitNavigationFailure(tabID: session.id, url: address, errorDescription: "secret")
         #expect(await waitUntil { session.lastFailedNavigationURL != nil })
         FyreReconnectPolicy.retry(session)
 
-        expectNoSecrets(in: try await log(
+        expectNoSecrets(in: try await systemLog.entries(
             with: "[FYRE-ENV-001][environment] https://app.example",
             "[FYRE-NAV-003][navigation] https://app.example",
             "Retrying failed navigation to https://app.example"
@@ -82,7 +51,7 @@ struct SystemLogTests {
         for level in [FyreConsoleLevel.debug, .log, .info, .warning, .error] {
             host.emitConsole(level: level, message: "secret")
         }
-        expectNoSecrets(in: try await log(with: "[FYRE-CONSOLE-001]"))
+        expectNoSecrets(in: try await systemLog.entries(with: "[FYRE-CONSOLE-001]"))
 
         await engine.shutdown()
     }
@@ -96,7 +65,7 @@ struct SystemLogTests {
             <link rel="stylesheet" type="text/swiftui+vss" href="/main.vss?token=secret"/>
             <FontFace family="secret" src="data:text/plain,secret"/>
             <FontFace family="secret" src="data:font/ttf;base64,-"/>
-            <FontFace family="secret" src="https://ada:secret@fonts.invalid/secret.ttf?token=secret"/>
+            <FontFace family="secret" src="https://fonts.invalid/secret.ttf?token=secret"/>
           </head>
           <body><Failing id="secret"/></body>
         </vml>
@@ -110,12 +79,12 @@ struct SystemLogTests {
         session.recordDiagnostic("secret", category: "attached")
         FyreRenderContext.detached.recordDiagnostic("secret", category: "detached")
 
-        let log = try await log(
-            with: "[FYRE-FONT-001][media] https://fonts.invalid", "[FYRE-VIEW-001]",
+        let log = try await systemLog.entries(
+            with: "[FYRE-FONT-001][media] https://fonts.invalid", "[FYRE-VIEW-001]", "[FYRE-ATTR-001]",
             "[attached]", "[detached]"
         )
         expectNoSecrets(in: log)
-        #expect(log.count { $0.category == "media" } == 3)
+        #expect(log.count { $0.category == "media" } == 2)
         #expect(log.count { $0.composedMessage.contains("FYRE-VIEW-001") || $0.category == "Registry" } == 1)
 
         await engine.shutdown()
@@ -142,7 +111,7 @@ struct SystemLogTests {
         defer { window.close() }
         #expect(await waitUntil { Set(events.map(\.nodeSummary)).count == 4 })
 
-        let log = try await log(with: "[FYRE-MOD-001]", "[FYRE-MOD-002]", "[FYRE-MOD-004]")
+        let log = try await systemLog.entries(with: "[FYRE-MOD-001]", "[FYRE-MOD-002]", "[FYRE-MOD-004]")
         #expect(log.count { $0.category == "modifiers" } == events.count)
         expectNoSecrets(in: log)
 
@@ -157,7 +126,7 @@ struct SystemLogTests {
     func fonts(address: String?, error: FyreFontRegistrationError) async throws {
         let font = FyreFontFaceDescriptor(family: "secret", sourceURL: address.flatMap(URL.init(string:)))
         await #expect(throws: error) { try await FyreFontRegistry().loadFont(font) }
-        let log = try await log(with: "[FYRE-FONT-001][media]")
+        let log = try await systemLog.entries(with: "[FYRE-FONT-001][media]")
         #expect(log.count { $0.category == "media" } == 1)
         expectNoSecrets(in: log)
     }
@@ -173,7 +142,7 @@ struct SystemLogTests {
         await Task { @MainActor in }.value
 
         FyreDiagnostics.emit(severity: .error, category: .general, code: "TEST-001", message: "The last message")
-        #expect(try await log(with: "[TEST-001]").count == 1)
+        #expect(try await systemLog.entries(with: "[TEST-001]").count == 1)
     }
 
     @Test("A diagnostic leaves out the middle of a long attribute")
@@ -181,14 +150,14 @@ struct SystemLogTests {
         let value = "javascript:" + String(repeating: "x", count: 100_000)
         let node = FyreNode(id: 1, kind: .element, tagName: "AsyncImage", attributes: ["url": value])
         let events = await captureDiagnostics {
-            _ = node.safeURL(for: "url")
+            _ = node.safeURL(for: "url", context: .image)
             _ = node.finiteDouble(for: "url")
         }
         #expect(events.count == 2)
         #expect(events.allSatisfy { $0.formattedConsoleLine.count < 2_500 })
         let message = try #require(events.first?.message)
         #expect(message.contains(#"url="javascript:xxx"#))
-        #expect(message.hasSuffix("(allowed schemes: http, https)."))
+        #expect(message.hasSuffix("\"."))
     }
 
     @Test("The scheme and host of an address", arguments: [

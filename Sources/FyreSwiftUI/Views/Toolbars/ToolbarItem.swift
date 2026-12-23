@@ -45,7 +45,7 @@ public struct FyreToolbarContent: ToolbarContent {
     @ToolbarContentBuilder
     public var body: some ToolbarContent {
         ForEach(FyreNode.disambiguatedChildren(resolvedItems)) { item in
-            FyreToolbarChildContent(child: item.node)
+            FyreToolbarChildContent(child: item.node, session: resolvedSession)
         }
     }
 
@@ -136,7 +136,7 @@ public struct FyreToolbarContent: ToolbarContent {
         while let child = stack.popLast() {
             guard child.kind == .element else { continue }
             switch child.tagName {
-            case "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu":
+            case "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu":
                 return true
             case "Group":
                 let nested = child.nonTemplateChildren()
@@ -195,15 +195,26 @@ public struct FyreCustomizableToolbarContent: CustomizableToolbarContent {
 @MainActor
 private struct FyreToolbarChildContent: ToolbarContent {
     let child: FyreNode
+    let session: FyreTabSession?
 
     @ToolbarContentBuilder
     var body: some ToolbarContent {
         if child.kind == .element {
             switch child.tagName {
             case "ToolbarItem":
-                ToolbarItem(node: child)
+                ToolbarItem(node: child, session: session)
             case "ToolbarItemGroup":
-                ToolbarItemGroup(node: child)
+                ToolbarItemGroup(node: child, session: session)
+            #if os(iOS) || os(macOS)
+            case "ToolbarSpacer":
+                if #available(iOS 26.0, macOS 26.0, *) {
+                    ToolbarSpacer(node: child, session: session)
+                } else {
+                    SwiftUI.ToolbarItem(placement: .automatic) {
+                        NodeView(node: child)
+                    }
+                }
+            #endif
             case "ToolbarTitleMenu":
                 ToolbarTitleMenu(node: child)
             default:
@@ -230,6 +241,19 @@ private struct FyreCustomizableToolbarChildContent: CustomizableToolbarContent {
             switch child.tagName {
             case "ToolbarItem", "ToolbarItemGroup":
                 CustomizableToolbarItem(node: child, session: session)
+            #if os(iOS) || os(macOS)
+            case "ToolbarSpacer":
+                if #available(iOS 26.0, macOS 26.0, *) {
+                    ToolbarSpacer(node: child, session: session)
+                } else {
+                    SwiftUI.ToolbarItem(
+                        id: CustomizableToolbarItem.resolvedItemID(for: child, session: session),
+                        placement: .automatic
+                    ) {
+                        NodeView(node: child)
+                    }
+                }
+            #endif
             case "ToolbarTitleMenu":
                 ToolbarTitleMenu(node: child)
             default:
@@ -254,16 +278,24 @@ private struct FyreCustomizableToolbarChildContent: CustomizableToolbarContent {
 /// Toolbar element for placing items.
 struct ToolbarItem: ToolbarContent {
     let node: FyreNode
+    var session: FyreTabSession?
+
+    @Environment(\.navigationTransitionNamespace) private var transitionNamespace
 
     var placement: ToolbarItemPlacement {
         node.attributeValue(for: "placement", strategy: ToolbarItemPlacementParseStrategy()) ?? .automatic
     }
 
     var body: some ToolbarContent {
+        let modifiers = node.elementModifiers(session: session)
         SwiftUI.ToolbarItem(placement: placement) {
             node.childrenViews()
                 .modifier(FyreUnwrappedElementModifier(node: node))
         }
+        .fyreTransitionSource(modifiers, in: transitionNamespace)
+        .fyreSharedBackground(modifiers)
+        .fyreVisibilityPriority(modifiers)
+        .fyreContentMargins(modifiers)
     }
 }
 
@@ -271,6 +303,8 @@ struct ToolbarItem: ToolbarContent {
 struct CustomizableToolbarItem: CustomizableToolbarContent {
     let node: FyreNode
     var session: FyreTabSession? = nil
+
+    @Environment(\.navigationTransitionNamespace) private var transitionNamespace
 
     var placement: ToolbarItemPlacement {
         node.attributeValue(for: "placement", strategy: ToolbarItemPlacementParseStrategy()) ?? .automatic
@@ -293,10 +327,15 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
     }
 
     var body: some CustomizableToolbarContent {
+        let modifiers = node.elementModifiers(session: session)
         SwiftUI.ToolbarItem(id: itemID, placement: placement) {
             node.childrenViews(in: "content", default: true)
                 .modifier(FyreUnwrappedElementModifier(node: node))
         }
+        .fyreTransitionSource(modifiers, in: transitionNamespace)
+        .fyreSharedBackground(modifiers)
+        .fyreVisibilityPriority(modifiers)
+        .fyreContentMargins(modifiers)
         .defaultCustomization(defaultVisibility, options: alwaysAvailable ? .alwaysAvailable : [])
         .customizationBehavior(customizationBehavior)
     }
