@@ -1,5 +1,7 @@
+import CoreText
 import Foundation
 import Network
+import SwiftUI
 import Synchronization
 import Testing
 import FyreBridge
@@ -202,12 +204,13 @@ struct DownloadTests {
 @MainActor
 struct DownloadsOfSitesTests {
     enum Kind: CaseIterable {
-        case image, model
+        case image, font, model
 
         /// A file that the loader accepts.
         var file: Data {
             switch self {
             case .image, .model: Self.pixel
+            case .font: BoxFont.file()
             }
         }
 
@@ -220,13 +223,20 @@ struct DownloadsOfSitesTests {
         private let load: @MainActor (URL, URL) async throws -> Any
         private var files: [Any] = []
 
-        init(of kind: Kind, fetcher: any FyreImageResourceFetcher = FyreDefaultImageFetcher()) {
+        init(
+            of kind: Kind,
+            images: any FyreImageResourceFetcher = FyreDefaultImageFetcher(),
+            fonts: any FyreFontResourceFetcher = FyreDefaultFontFetcher()
+        ) {
             switch kind {
             case .image:
-                let loader = FyreImageLoader(fetcher: fetcher)
+                let loader = FyreImageLoader(fetcher: images)
                 load = { try await loader.loadImage(from: $0, for: $1) }
+            case .font:
+                let registry = FyreFontRegistry(fetcher: fonts, cacheConfiguration: .init(maxDiskBytes: 0))
+                load = { try await registry.loadFont(FyreFontFaceDescriptor(family: "Brand", sourceURL: $0), for: $1) }
             case .model:
-                let loader = FyreModelLoader(fetcher: fetcher)
+                let loader = FyreModelLoader(fetcher: images)
                 load = { url, page in
                     let model = loader.model(at: url, for: page)
                     _ = try await model.load()
@@ -259,7 +269,7 @@ struct DownloadsOfSitesTests {
     @Test("Pages that ask at the same time only share the download of their own site", arguments: Kind.allCases)
     func asksAtTheSameTime(kind: Kind) async throws {
         let fetcher = Fetcher(kind.file, isHeld: true)
-        let loader = Loader(of: kind, fetcher: fetcher)
+        let loader = Loader(of: kind, images: fetcher, fonts: fetcher)
         let url = try #require(URL(string: "https://cdn.example/file"))
         let pages = ["https://a.example/1", "https://b.example/1", "https://a.example/2", "https://b.example/2"]
             .compactMap(URL.init(string:))
@@ -275,13 +285,19 @@ struct DownloadsOfSitesTests {
     func keepsNetworkOfUser(kind: Kind) async throws {
         let server = try await LocalServer(body: kind.file)
         defer { server.stop() }
-        let names = ["127.0.0.1": ["127.0.0.1"], "app.example": ["203.0.113.7"]]
-        let fetcher = FyreDefaultImageFetcher(configuration: .fyreDownloads, names: FyreNameLookup { names[$0] ?? [] })
-        let loader = Loader(of: kind, fetcher: fetcher)
+        let addresses = ["127.0.0.1": ["127.0.0.1"], "app.example": ["203.0.113.7"]]
+        let names = FyreNameLookup { addresses[$0] ?? [] }
+        let loader = Loader(
+            of: kind,
+            images: FyreDefaultImageFetcher(configuration: .fyreDownloads, names: names),
+            fonts: FyreDefaultFontFetcher(configuration: .fyreDownloads, names: names)
+        )
         try await loader.show(server.url, on: server.url)
-        await #expect(throws: FyreImageLoadError.refusedAddress) {
+        let error = await #expect(throws: (any Error).self) {
             try await loader.show(server.url, on: try #require(URL(string: "https://app.example/")))
         }
+        #expect(error is FyreFontRegistrationError || error is FyreImageLoadError)
+        #expect(error.map { "\($0)" } == "refusedAddress")
         #expect(server.paths.count == 1)
     }
 
@@ -289,10 +305,9 @@ struct DownloadsOfSitesTests {
     private let first = URL(string: "https://app.example/first")!
     private let second = URL(string: "https://shop.example/second")!
 
-    private static func document(_ url: URL, image: String) -> FyreDocument {
-        FyreDocument(url: url, root: FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: [
-            FyreSubtreeNode(id: 2, kind: .element, tagName: "AsyncImage", attributes: ["src": image]),
-        ]))
+    /// A page that is only an image. So its view takes the place of the one of the last page, and keeps its state.
+    private static func document(_ url: URL, id: FyreNodeID, image: String) -> FyreDocument {
+        FyreDocument(url: url, root: FyreSubtreeNode(id: id, kind: .element, tagName: "AsyncImage", attributes: ["src": image]))
     }
 
     /// The new page can be on the screen before the client hears of the navigation.
@@ -303,8 +318,8 @@ struct DownloadsOfSitesTests {
         let engine = FyreEngine(host: host, imageLoader: FyreImageLoader(fetcher: fetcher))
         let session = try await engine.openTab(url: first)
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
-        for page in [first, second] {
-            host.emitOps(tabID: session.id, ops: [.resetDocument(Self.document(page, image: "https://cdn.example/logo.png"))])
+        for (id, page) in [(1, first), (2, second)] as [(FyreNodeID, URL)] {
+            host.emitOps(tabID: session.id, ops: [.resetDocument(Self.document(page, id: id, image: "https://cdn.example/logo.png"))])
             #expect(await waitUntil { fetcher.requests.last?.page == page })
         }
         #expect(fetcher.requests.map(\.page) == [first, second])
@@ -312,40 +327,254 @@ struct DownloadsOfSitesTests {
         await engine.shutdown()
     }
 
-    @Test("The page below another one keeps its images, and asks for none in the name of the other")
-    func imagesOfPageBelow() async throws {
+    @Test("The copy of a page below another one loads its images for its own page")
+    func imagesOfFrozenPage() async throws {
         let fetcher = Fetcher(Kind.image.file)
         let host = LocalVMLMockHost()
-        host.registerRoute("/first", vml: "<VStack><AsyncImage src='first.png'/><AsyncImage src='//cdn.example/logo.png'/></VStack>")
-        host.registerRoute("/second", vml: "<VStack><AsyncImage src='second.png'/></VStack>")
+        host.registerRoute("/first", vml: "<NavigationStack><AsyncImage src='first.png'/></NavigationStack>")
+        host.registerRoute("/second", vml: "<NavigationStack><AsyncImage src='second.png'/></NavigationStack>")
         let engine = FyreEngine(host: host, imageLoader: FyreImageLoader(fetcher: fetcher))
         engine.additionalSites = ["https://shop.example"]
         let session = try await engine.openTab(url: first)
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
-        #expect(await waitUntil { fetcher.requests.count == 2 })
+        #expect(await waitUntil { fetcher.requests.count == 1 && engine.imageLoader.cachedEntryCount == 1 })
+        // Then the copy has to load the image again.
+        engine.imageLoader.clearCache()
         session.navigate(to: second)
-        #expect(await waitUntil { fetcher.requests.contains { $0.url.lastPathComponent == "second.png" } })
-        session.goBack()
-        #expect(await waitUntil { session.navigation.activeURL == first && session.pageURL == first })
-        // This request comes after all that the pages have made before.
-        let root = try #require(session.store.root)
-        host.emitOps(tabID: session.id, ops: [.insertSubtree(parentID: root.id, previousSiblingID: nil, node: FyreSubtreeNode(
-            id: try #require(host.allocateNodeID(in: session.id)), kind: .element, tagName: "AsyncImage", attributes: ["src": "last.png"]
-        ))])
-        #expect(await waitUntil { fetcher.requests.contains { $0.url.lastPathComponent == "last.png" } })
-        #expect(Set(fetcher.requests.map { "\($0.page?.host() ?? "") \($0.url)" }) == [
-            "app.example https://app.example/first.png", "app.example https://cdn.example/logo.png",
-            "shop.example https://shop.example/second.png", "app.example https://app.example/last.png",
+        #expect(await waitUntil { fetcher.requests.count == 3 })
+        #expect(fetcher.requests.map { "\($0.page?.host() ?? "") \($0.url)" }.sorted() == [
+            "app.example https://app.example/first.png", "app.example https://app.example/first.png",
+            "shop.example https://shop.example/second.png",
         ])
-        #expect(fetcher.requests.count == 4)
         window.close()
         await engine.shutdown()
     }
     #endif
 }
 
+/// Which fonts a page can use, and which names Core Text knows them by.
+@Suite("Fonts of different sites", .oneAtATime)
+@MainActor
+struct FontsOfSitesTests {
+    private let first = URL(string: "https://app.example/first")!
+    private let second = URL(string: "https://shop.example/second")!
+    private let address = URL(string: "https://cdn.example/font.ttf")!
+
+    private func makeRegistry(_ file: Data, folder: URL? = nil) -> (FyreFontRegistry, Fetcher) {
+        let fetcher = Fetcher(file)
+        let disk = FyreFontCacheConfiguration(cacheDirectory: folder, maxDiskBytes: folder == nil ? 0 : 1_000_000)
+        return (FyreFontRegistry(fetcher: fetcher, cacheConfiguration: disk), fetcher)
+    }
+
+    /// How wide `A` is on a page, in thousandths of the size of the font.
+    private func width(of family: String, on page: URL?, in registry: FyreFontRegistry) -> Double {
+        let name = registry.resolveCustomFont(family: family, on: page).coreTextName
+        let text = NSAttributedString(string: "A", attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName(name as CFString, 1000, nil),
+        ])
+        return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(text), nil, nil, nil).rounded()
+    }
+
+    /// `Verdana` is also the name of a font of the system.
+    @Test("Only the pages of a site can use a font that it has loaded, whatever the font is called", arguments: ["Qeorgia", "Verdana"])
+    func fontOfOneSite(name: String) async throws {
+        let withoutFont = width(of: name, on: nil, in: FyreFontRegistry())
+        let (registry, _) = makeRegistry(BoxFont.file(named: name))
+        let font = try await registry.loadFont(FyreFontFaceDescriptor(family: "Brand", sourceURL: address), for: first)
+        #expect(font.familyNames == [name])
+        #expect(font.postScriptNames == [name])
+        for family in ["Brand", "brand", name] {
+            #expect(width(of: family, on: first, in: registry) == 2000)
+            #expect(width(of: family, on: first.appending(path: "more"), in: registry) == 2000)
+            for other in [second, nil] {
+                #expect(width(of: family, on: other, in: registry) < 1000)
+                #expect(!registry.isRegistered(familyName: family, on: other))
+                #expect(registry.loadState(for: family, on: other) == .idle)
+            }
+        }
+        #expect(width(of: name, on: second, in: registry) == withoutFont)
+    }
+
+    @Test("Two sites can have different fonts with the same names")
+    func sameNames() async throws {
+        let registry = FyreFontRegistry()
+        for (page, width) in [(first, 2000), (second, 500)] as [(URL, UInt16)] {
+            let payload = FyreFontFacePayload(
+                tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand"), data: BoxFont.file(width: width)
+            )
+            _ = try await registry.registerFontFace(payload, for: page)
+        }
+        for family in ["Brand", "Qeorgia"] {
+            #expect(width(of: family, on: first, in: registry) == 2000)
+            #expect(width(of: family, on: second, in: registry) == 500)
+        }
+    }
+
+    @Test("Two sites that load the same font share it, and the app does not hold it twice")
+    func sharedFont() async throws {
+        let (registry, fetcher) = makeRegistry(BoxFont.file())
+        let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: address)
+        async let ofFirst = registry.loadFont(descriptor, for: first)
+        async let ofSecond = registry.loadFont(descriptor, for: second)
+        #expect(try await ofFirst == ofSecond)
+        #expect(fetcher.requests.count == 2)
+        #expect(registry.registeredFontCount == 1)
+    }
+
+    @Test("A font of the app is there for every page, unless the page has one of the same name")
+    func fontOfApp() async throws {
+        let (registry, _) = makeRegistry(BoxFont.file(width: 1500))
+        try await registry.loadFont(FyreFontFaceDescriptor(family: "Brand", sourceURL: address))
+        for family in ["Brand", "Qeorgia"] {
+            for page in [first, second, nil] {
+                #expect(width(of: family, on: page, in: registry) == 1500)
+                #expect(registry.isRegistered(familyName: family, on: page))
+            }
+        }
+        let own = FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand"), data: BoxFont.file())
+        _ = try await registry.registerFontFace(own, for: first)
+        #expect(width(of: "Brand", on: first, in: registry) == 2000)
+        #expect(width(of: "Brand", on: second, in: registry) == 1500)
+    }
+
+    @Test("After a restart, a site only finds its own fonts on the disk")
+    func fontsOnDisk() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: address)
+        let (registry, _) = makeRegistry(BoxFont.file(), folder: folder)
+        try await registry.loadFont(descriptor, for: first)
+
+        let (restarted, fetcher) = makeRegistry(BoxFont.file(), folder: folder)
+        try await restarted.loadFont(descriptor, for: first)
+        #expect(fetcher.requests.isEmpty)
+        #expect(width(of: "Brand", on: first, in: restarted) == 2000)
+        try await restarted.loadFont(descriptor, for: second)
+        #expect(fetcher.requests.map(\.page) == [second])
+    }
+
+    @Test("The files of an app that has ended go away, and those of a running one stay")
+    func filesOfEndedApps() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "dev.fyre.crane.fonts")
+        // No process has a number that large.
+        let ended = folder.appending(path: "99999999-\(UUID().uuidString)")
+        let running = folder.appending(path: "\(getpid())-\(UUID().uuidString)")
+        for folder in [ended, running] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        defer { try? FileManager.default.removeItem(at: running) }
+        let font = try FyreFontRegistry().registerFont(data: BoxFont.file())
+        #expect(!FileManager.default.fileExists(atPath: ended.path))
+        #expect(FileManager.default.fileExists(atPath: running.path))
+        #expect(font.fileURL.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == folder.lastPathComponent)
+    }
+
+    #if os(macOS)
+    /// The engine names the fonts of a page before the page itself, when the tab still shows the last one.
+    @Test("A tab loads the fonts of a page for that page, and draws them only there")
+    func fontsOfTab() async throws {
+        let host = LocalVMLMockHost()
+        for (path, font) in [("/first", "a"), ("/second", "b")] {
+            host.registerRoute(path, vml: """
+            <vml>
+                <head><style>@font-face { font-family: "\(font)"; src: url("https://cdn.example/\(font).ttf"); }</style></head>
+                <body><HStack spacing="0">
+                    <Text style='font(.custom("a", size: 20))'>A</Text>
+                    <HStack style='font(.custom("b", size: 20))'><Text>A</Text></HStack>
+                </HStack></body>
+            </vml>
+            """)
+        }
+        let (registry, fetcher) = makeRegistry(BoxFont.file())
+        let engine = FyreEngine(host: host, fontRegistry: registry)
+        engine.additionalSites = ["https://shop.example"]
+        let session = try await engine.openTab(url: first)
+        for (page, font) in [(first, "a"), (second, "b")] {
+            session.navigate(to: page)
+            #expect(await waitUntil { registry.isRegistered(familyName: font, on: page) })
+            let width = NSHostingView(rootView: FyreView(session: session)).fittingSize.width
+            // One letter is 40 points wide. The other one has the font of the system.
+            #expect(width > 45 && width < 70)
+        }
+        #expect(fetcher.requests.map { "\($0.page?.host() ?? "") \($0.url.lastPathComponent)" } == ["app.example a.ttf", "shop.example b.ttf"])
+        await engine.shutdown()
+    }
+
+    @Test("With other names, a font looks the same", arguments: [
+        "Arial.ttf", "STIXGeneral.otf", "STIXTwoText.ttf", "KefaIII.ttf", "Rockwell.ttc",
+    ])
+    func otherNames(file: String) throws {
+        let font = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
+        let faces = try [font, #require(FyreFontNames.adding("Mark", to: font))].map { data in
+            let descriptors = try #require(CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor])
+            return descriptors.map { CTFontCreateWithFontDescriptor($0, 20, nil) }
+        }
+        #expect(!faces[0].isEmpty)
+        #expect(faces[1].map { CTFontCopyPostScriptName($0) as String } == faces[0].map { "Mark\(CTFontCopyPostScriptName($0))" })
+        #expect(faces[1].map { CTFontCopyFamilyName($0) as String } == faces[0].map { "Mark\(CTFontCopyFamilyName($0))" })
+        #expect(faces[1].map { CTFontCopyFullName($0) as String } == faces[0].map { "Mark\(CTFontCopyFullName($0))" })
+        // Core Text knows by the name of this one how bold it is.
+        if file != "KefaIII.ttf" {
+            #expect(faces[1].map { CTFontCopyTraits($0) as NSDictionary } == faces[0].map { CTFontCopyTraits($0) as NSDictionary })
+        }
+        #expect(faces[1].map { CTFontGetBoundingBox($0) } == faces[0].map { CTFontGetBoundingBox($0) })
+    }
+    #endif
+
+    @Test("A font cannot fill the memory with its names")
+    func countlessNames() throws {
+        var font = BoxFont.file()
+        let table = try #require(font.firstRange(of: Data("name".utf8)))
+        font.replaceSubrange((table.upperBound + 4)..<(table.upperBound + 8), with: [0, 0, 2, 0x70])
+        #expect(font.count == 0x270)
+        // A thousand times the same 60,000 bytes.
+        font += [0, 0, 3, 0xE8, 0x2E, 0xE6]
+        for _ in 1...1000 { font += [0, 3, 0, 1, 4, 9, 0, 1, 0xEA, 0x60, 0, 0] }
+        font += Data(count: 60_000)
+        #expect(FyreFontNames.adding("Mark", to: font) == nil)
+    }
+
+    @Test("A damaged font does no harm")
+    func damagedFonts() {
+        let font = BoxFont.file()
+        #expect(FyreFontNames.adding("Mark", to: font) != nil)
+        for index in font.indices {
+            _ = FyreFontNames.adding("Mark", to: font.prefix(index))
+            for value in [0, 1, 0x7F, 0xFF] as [UInt8] {
+                var damaged = font
+                damaged[index] = value
+                _ = FyreFontNames.adding("Mark", to: damaged)
+                // The same as the first font of a collection.
+                _ = FyreFontNames.adding("Mark", to: Data("ttcf".utf8) + [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 16] + damaged)
+            }
+        }
+    }
+}
+
+/// A font that only has the letter A, a box of any width.
+private enum BoxFont {
+    /// `name` has seven letters, like the one in the file. The width is in thousandths of the size.
+    static func file(named name: String = "Qeorgia", width: UInt16 = 2000) -> Data {
+        func bytes(_ numbers: some Sequence<UInt16>) -> [UInt8] { numbers.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] } }
+        return base
+            .replacing(bytes([2000]), with: bytes([width]))
+            .replacing(bytes("Qeorgia".utf16), with: bytes(name.utf16))
+    }
+
+    private static let base = Data(base64Encoded: """
+    AAEAAAAKAIAAAwAgT1MvMkUhSa0AAAEoAAAAYGNtYXAADACUAAABkAAAADRnbHlmTRZi8AAAAcwAAAAwaGVhZC9I1z4AAACsAAAANmhoZWEEsg1K
+    AAAA5AAAACRobXR4B9AAAAAAAYgAAAAGbG9jYQAYAAwAAAHEAAAABm1heHAABAAGAAABCAAAACBuYW1lAywTLwAAAfwAAABScG9zdAADAAAAAAJQ
+    AAAAIAABAAAAAQAAAuVSx18PPPUAAwPoAAAAAOdRSdEAAAAA51FJ0QAAAAABkAK8AAAAAwACAAAAAAAAAAEAAAMg/zgAAAfQAAAGQAGQAAEAAAAA
+    AAAAAAAAAAAAAAABAAEAAAACAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwfQAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    AAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAAEEAQQMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAAH0AAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAU
+    AAQAIAAAAAQABAABAAAAQf//AAAAQf///8AAAQAAAAAAAAAMABgAAAABAAAAAAGQArwAAwAAMREhEQGQArz9RAABAAAAAAGQArwAAwAAMREhEQGQ
+    Arz9RAAAAAQANgADAAEECQABAA4AAAADAAEECQACAA4ADgADAAEECQAEAA4AAAADAAEECQAGAA4AAABRAGUAbwByAGcAaQBhAFIAZQBnAHUAbABh
+    AHIAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    """, options: .ignoreUnknownCharacters)!
+}
+
 /// Answers every request with the same file, and remembers who has asked for what.
-private final class Fetcher: FyreImageResourceFetcher {
+private final class Fetcher: FyreImageResourceFetcher, FyreFontResourceFetcher {
     typealias Request = (url: URL, page: URL?)
 
     private let file: Data
@@ -363,9 +592,18 @@ private final class Fetcher: FyreImageResourceFetcher {
     func release() { isHeld.withLock { $0 = false } }
 
     func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        await answer(url, for: page)
+        return FyreImageFetchResponse(data: file)
+    }
+
+    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
+        await answer(url, for: page)
+        return FyreFontFetchResponse(data: file)
+    }
+
+    private func answer(_ url: URL, for page: URL?) async {
         asked.withLock { $0.append((url, page)) }
         _ = await waitUntil { !self.isHeld.withLock(\.self) }
-        return FyreImageFetchResponse(data: file)
     }
 }
 

@@ -65,7 +65,7 @@ struct WholePageTests {
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 600))
         defer { window.close() }
         #expect(await settledDrawing { window.hasAppeared ? window.draw() : nil } != nil)
-        #expect(await waitUntil { engine.fontRegistry.isRegistered(familyName: "BrandSans") })
+        #expect(await waitUntil { engine.fontRegistry.isRegistered(familyName: "BrandSans", on: Self.address) })
         #expect(fonts.addresses == ["https://fyre.local/fonts/BrandSans-Bold.ttf"])
         await Task { @MainActor in }.value
 
@@ -107,10 +107,12 @@ struct WholePageTests {
             fontRegistry: FyreFontRegistry(fetcher: fonts, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)),
             lifecycleTemplateStore: FyreLifecycleTemplateStore(cacheDirectory: nil)
         )
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/login"))
+        let session = try await engine.openTab(url: Self.address)
         #expect(await waitUntil { session.hasRenderedBody })
         return (engine, session, fonts)
     }
+
+    private static let address = URL(string: "https://fyre.local/login")
 
     /// The example in section 16.1, word for word.
     private static let page = #"""

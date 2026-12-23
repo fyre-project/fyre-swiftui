@@ -6,7 +6,7 @@ import Foundation
 /// user has open, or show a file that its own request would not get.
 struct FyreDownload: Hashable, Sendable {
     let url: URL
-    private let origin: String?
+    let origin: String?
 
     /// `page` is the address of the page, or `nil` if the app itself asks.
     init(_ url: URL, for page: URL?) {

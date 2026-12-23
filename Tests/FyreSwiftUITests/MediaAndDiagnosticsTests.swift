@@ -998,6 +998,7 @@ struct Phase2FontRegistryTests {
         )
         let engine = FyreEngine(host: host, registry: .standard(), fontRegistry: customRegistry)
         let firstTab = try await engine.openTab()
+        let noPage = URL(string: "about:blank")
 
         // 1. Host-pushed @font-face (Crane delivery path) registers automatically on engine.fontRegistry.
         host.emitFontFace(
@@ -1009,10 +1010,10 @@ struct Phase2FontRegistryTests {
             )
         )
         let pushedRegistered = await waitUntil {
-            engine.fontRegistry.isRegistered(familyName: "CranePushedFont")
+            engine.fontRegistry.isRegistered(familyName: "CranePushedFont", on: noPage)
         }
         #expect(pushedRegistered == true)
-        #expect(engine.fontRegistry.resolveCustomFont(family: "CranePushedFont", weight: .bold).matchedAlias == true)
+        #expect(engine.fontRegistry.resolveCustomFont(family: "CranePushedFont", weight: .bold, on: noPage).matchedAlias == true)
 
         // 2. Declarative <FontFace> VML element triggers remote load and reactive swap on <Text>.
         let vml = """
@@ -1034,7 +1035,7 @@ struct Phase2FontRegistryTests {
             defer { window.close() }
 
             let elementLoaded = await waitUntil {
-                engine.fontRegistry.isRegistered(familyName: "DeclarativeWebFont")
+                engine.fontRegistry.isRegistered(familyName: "DeclarativeWebFont", on: session.pageURL)
             }
             #expect(elementLoaded == true)
             #expect(fetcher.fetchCount(for: remoteURL) == 1)

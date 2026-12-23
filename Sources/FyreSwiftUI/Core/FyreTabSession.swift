@@ -246,7 +246,7 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var fontsOfElements: [FyreNodeID: FyreFontFaceDescriptor] = [:]
 
-    /// Fonts with a relative address that have come before their page.
+    /// Fonts that have come before their page, or before the element that names them.
     @ObservationIgnored
     private var fontsBeforePage: [FyreFontFacePayload] = []
 
@@ -945,9 +945,8 @@ public final class FyreTabSession: Identifiable {
     /// The engine has found a font, in a stylesheet or in a `<FontFace>` anywhere on the page.
     func receiveFontFace(_ font: FyreFontFacePayload) {
         guard !isInvalidated else { return }
-        if font.data == nil, let address = font.descriptor.sourceURL, address.scheme == nil,
-           store.node(for: font.nodeID) == nil
-        {
+        // The engine names a font before the commit that needs it. Until then, the tab shows the last page.
+        if font.data == nil, store.node(for: font.nodeID) == nil {
             fontsBeforePage.append(font)
         } else {
             load(font)

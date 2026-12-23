@@ -770,6 +770,8 @@ public final class FyreEngine {
 
     /// Loads a font, and tells the element that it belongs to.
     func loadFontFace(_ payload: FyreFontFacePayload, for session: FyreTabSession) {
+        // The tab can be at another page when the task begins. Without a page, the font would be one of the app.
+        let page = session.pageURL ?? URL(string: "about:blank")
         let taskID = UUID()
         fontLoadTasks[taskID] = Task { [weak self, weak session, fontRegistry] in
             defer { self?.fontLoadTasks.removeValue(forKey: taskID) }
@@ -777,8 +779,8 @@ public final class FyreEngine {
             let event: String
             var detail = ["family": payload.descriptor.family]
             do {
-                guard let checked = try self?.checked(payload, for: session) else { return }
-                let font = try await fontRegistry.registerFontFace(checked, for: session?.pageURL)
+                guard let checked = try self?.checked(payload, on: page, of: session) else { return }
+                let font = try await fontRegistry.registerFontFace(checked, for: page)
                 event = "load"
                 detail["postScriptName"] = font.postScriptNames.first ?? ""
             } catch is CancellationError {
@@ -792,10 +794,11 @@ public final class FyreEngine {
         }
     }
 
-    /// Resolves the address of a font against the page of its tab. Throws if it is not allowed.
-    private func checked(_ payload: FyreFontFacePayload, for session: FyreTabSession?) throws -> FyreFontFacePayload {
+    /// Resolves the address of a font against its page. Throws if it is not allowed.
+    private func checked(
+        _ payload: FyreFontFacePayload, on page: URL?, of session: FyreTabSession?
+    ) throws -> FyreFontFacePayload {
         guard payload.data == nil, let address = payload.descriptor.sourceURL else { return payload }
-        let page = session?.pageURL
         if let url = FyreNode.sanitizedURL(from: address.absoluteString, relativeTo: page, context: .font) {
             var payload = payload
             payload.descriptor.sourceURL = url

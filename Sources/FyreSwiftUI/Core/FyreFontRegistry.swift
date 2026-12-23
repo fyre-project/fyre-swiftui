@@ -55,10 +55,37 @@ public struct FyreRegisteredFont: Sendable, Equatable {
     public let postScriptNames: [String]
     public let fileURL: URL
 
+    /// What Core Text has in front of these names. It is empty for a font of the app.
+    var mark = ""
+
     public init(familyNames: [String], postScriptNames: [String], fileURL: URL) {
         self.familyNames = familyNames
         self.postScriptNames = postScriptNames
         self.fileURL = fileURL
+    }
+}
+
+private extension FyreRegisteredFont {
+    /// The font with the names that it had before `FyreFontNames` has added the mark.
+    func removing(_ mark: String) -> FyreRegisteredFont {
+        var font = FyreRegisteredFont(
+            familyNames: familyNames.map { String($0.dropFirst(mark.count)) },
+            postScriptNames: postScriptNames.map { String($0.dropFirst(mark.count)) },
+            fileURL: fileURL
+        )
+        font.mark = mark
+        return font
+    }
+}
+
+/// The fonts that a page can use: its own, and those of the app.
+public struct FyrePageFonts: Sendable {
+    let registry: FyreFontRegistry
+    let page: URL?
+
+    public init(_ registry: FyreFontRegistry, of page: URL?) {
+        self.registry = registry
+        self.page = page
     }
 }
 
@@ -532,6 +559,9 @@ private final class FontObservationBox: @unchecked Sendable {
 /// remote HTTP/HTTPS font downloads with persistent disk caching, CSS `@font-face`
 /// family/weight/style aliasing, and reactive `@Observable` SwiftUI redraws (`font-display: swap`/`block`).
 ///
+/// The fonts of a page are only there for pages of the same origin. Core Text knows them for the whole app, but by names
+/// that only this registry knows (see ``FyreFontNames``). What the app itself registers is there for every page.
+///
 /// Uses non-deprecated `CTFontManagerRegisterFontsForURL` and `CTFontManagerCreateFontDescriptorsFromData`
 /// across all five Apple platforms (iOS, macOS, tvOS, watchOS, visionOS), deduplicating repeated
 /// registrations and reporting failures through ``FyreDiagnostics``.
@@ -541,10 +571,22 @@ public final class FyreFontRegistry: Sendable {
     private struct AliasEntry: Sendable, Equatable {
         let weight: FyreFontWeight
         let style: FyreFontStyle
-        let display: FyreFontDisplay
+        /// The name in Core Text.
         let postScriptName: String
-        let coreTextFamilyName: String
-        let sourceURL: URL?
+    }
+
+    /// A family as the pages of one origin know it, or the app itself.
+    private struct Family: Hashable, Sendable {
+        let name: String
+        let origin: String?
+
+        init(_ name: String, for page: URL?) {
+            self.name = FyreFontRegistry.normalizeFamily(name)
+            origin = page?.origin
+        }
+
+        /// The one of the same name that the app has.
+        var ofApp: Family { Family(name, for: nil) }
     }
 
     private struct InFlightLoad: Sendable {
@@ -561,21 +603,29 @@ public final class FyreFontRegistry: Sendable {
 
     private struct State: Sendable {
         var byURL: [URL: FyreRegisteredFont] = [:]
-        var byRemoteURL: [URL: FyreRegisteredFont] = [:]
+        var byDownload: [FyreDownload: FyreRegisteredFont] = [:]
         var byDigest: [String: FyreRegisteredFont] = [:]
         var ownedTempURLs: Set<URL> = []
         var coreTextRegisteredURLs: Set<URL> = []
         var registeredFamilyNames: Set<String> = []
         var registeredPostScriptNames: Set<String> = []
-        var aliasesByNormalizedFamily: [String: [AliasEntry]] = [:]
-        var loadStatesByNormalizedFamily: [String: FyreFontLoadState] = [:]
-        var activeBlockLoads: [String: ActiveBlockLoad] = [:]
-        var inFlightByURL: [URL: InFlightLoad] = [:]
+        var aliases: [Family: [AliasEntry]] = [:]
+        /// The fonts of pages by the names in their files, which Core Text does not know.
+        var ownNames: [Family: [AliasEntry]] = [:]
+        var loadStates: [Family: FyreFontLoadState] = [:]
+        var activeBlockLoads: [Family: ActiveBlockLoad] = [:]
+        var inFlight: [FyreDownload: InFlightLoad] = [:]
+
+        func faces(of family: Family) -> [AliasEntry]? {
+            aliases[family] ?? ownNames[family] ?? aliases[family.ofApp]
+        }
     }
 
     private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
 
     private let state: Mutex<State>
+    /// Two pages can get the same font at the same time.
+    private let registration = Mutex(())
     private let fetcher: any FyreFontResourceFetcher
     private let cacheConfiguration: FyreFontCacheConfiguration
     private let tempDirectory: URL
@@ -591,7 +641,7 @@ public final class FyreFontRegistry: Sendable {
         self.cacheConfiguration = cacheConfiguration
         self.tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("dev.fyre.crane.fonts", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("\(getpid())-\(UUID().uuidString)", isDirectory: true)
         self.diskCacheDirectory = cacheConfiguration.cacheDirectory
             ?? FileManager.default.fyreCacheDirectory(named: "dev.fyre.crane.fonts")
             ?? self.tempDirectory
@@ -618,10 +668,10 @@ public final class FyreFontRegistry: Sendable {
         return observerBox.getOrCreate().slot(for: normalized).revision
     }
 
-    /// Current loading state for `family`.
-    public func loadState(for family: String) -> FyreFontLoadState {
-        let normalized = Self.normalizeFamily(family)
-        return state.withLock { $0.loadStatesByNormalizedFamily[normalized] ?? .idle }
+    /// Current loading state for `family` on `page`, or for the app itself.
+    public func loadState(for family: String, on page: URL? = nil) -> FyreFontLoadState {
+        let family = Family(family, for: page)
+        return state.withLock { $0.loadStates[family] ?? $0.loadStates[family.ofApp] ?? .idle }
     }
 
     // MARK: - Local Registration
@@ -681,7 +731,6 @@ public final class FyreFontRegistry: Sendable {
         recordRegistration(
             metadata,
             digest: nil,
-            remoteURL: nil,
             isOwnedTempFile: false,
             registeredWithCoreText: registeredWithCoreText
         )
@@ -695,60 +744,84 @@ public final class FyreFontRegistry: Sendable {
     /// do not write duplicate files or re-register with CoreText.
     @discardableResult
     public func registerFont(data: Data, fileExtension: String = "ttf") throws -> FyreRegisteredFont {
+        let registered = try register(data, fileExtension: fileExtension, isFromPage: false)
+        notifyFamiliesChanged(Self.normalizedFamilies(from: registered))
+        return registered
+    }
+
+    /// Registers a font, unless it is there already. All pages share one with the same content, because none of them
+    /// can know its name in Core Text.
+    private func register(
+        _ data: Data,
+        fileExtension: String,
+        isFromPage: Bool,
+        address: URL? = nil
+    ) throws -> FyreRegisteredFont {
         try validateFontData(data)
-
-        let digest = Self.sha256Hex(data)
-        if let existing = state.withLock({ $0.byDigest[digest] }) {
-            return existing
-        }
-
-        guard let descriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor],
-              !descriptors.isEmpty else {
-            reportFailure(
-                code: .font001,
-                message: "Rejected invalid font byte payload (\(data.count) bytes) — CoreText found no font descriptors.",
-                hint: "Verify the server returned raw SFNT (.ttf/.otf/.ttc) font bytes rather than an HTML error page."
-            )
-            throw FyreFontRegistrationError.invalidFontData
-        }
-
-        let safeExtension = Self.sanitizedExtension(fileExtension, data: data)
-        let fileURL: URL
-        do {
-            try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
-            fileURL = tempDirectory
-                .appendingPathComponent("\(digest).\(safeExtension)", isDirectory: false)
-                .standardizedFileURL
-            if !FileManager.default.fileExists(atPath: fileURL.path) {
-                try data.write(to: fileURL, options: .atomic)
+        let digest = (isFromPage ? "page-" : "") + Self.sha256Hex(data)
+        return try registration.withLock { _ in
+            if let existing = state.withLock({ $0.byDigest[digest] }) {
+                return existing
             }
-        } catch {
-            reportFailure(
-                code: .font001,
-                message: "Failed to stage custom font file: \(error.localizedDescription)",
-                hint: "Check available disk space in the app temporary directory."
+            let mark = isFromPage ? "F" + String(UInt64.random(in: .min ... .max), radix: 36) : ""
+            let fileURL = tempDirectory
+                .appendingPathComponent("\(digest).\(Self.sanitizedExtension(fileExtension, data: data))", isDirectory: false)
+                .standardizedFileURL
+            guard let file = isFromPage ? FyreFontNames.adding(mark, to: data) : data,
+                  let descriptors = CTFontManagerCreateFontDescriptorsFromData(file as CFData) as? [CTFontDescriptor],
+                  !descriptors.isEmpty,
+                  // Core Text could get a name from another place in the file. Then all pages would find the font.
+                  descriptors.allSatisfy({ Self.names(of: $0).allSatisfy { $0.hasPrefix(mark) } })
+            else {
+                reportFailure(
+                    code: .font001,
+                    message: "Rejected invalid font byte payload (\(data.count) bytes) — CoreText found no font descriptors.",
+                    hint: "Verify the server returned raw SFNT (.ttf/.otf/.ttc) font bytes rather than an HTML error page.",
+                    address: address
+                )
+                throw FyreFontRegistrationError.invalidFontData
+            }
+            let font = Self.extractMetadata(from: descriptors, fileURL: fileURL).removing(mark)
+
+            do {
+                removeFilesOfEndedApps()
+                try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+                try file.write(to: fileURL, options: .atomic)
+            } catch {
+                reportFailure(
+                    code: .font001,
+                    message: "Failed to stage custom font file: \(error.localizedDescription)",
+                    hint: "Check available disk space in the app temporary directory."
+                )
+                throw FyreFontRegistrationError.registrationFailed(error.localizedDescription)
+            }
+
+            let registeredWithCoreText: Bool
+            do {
+                registeredWithCoreText = try registerFileURLWithCoreText(fileURL, metadata: font)
+            } catch {
+                try? FileManager.default.removeItem(at: fileURL)
+                throw error
+            }
+            recordRegistration(
+                font,
+                digest: digest,
+                isOwnedTempFile: true,
+                registeredWithCoreText: registeredWithCoreText
             )
-            throw FyreFontRegistrationError.registrationFailed(error.localizedDescription)
+            return font
         }
+    }
 
-        let metadata = Self.extractMetadata(from: descriptors, fileURL: fileURL)
-        let registeredWithCoreText: Bool
-        do {
-            registeredWithCoreText = try registerFileURLWithCoreText(fileURL, metadata: metadata)
-        } catch {
-            try? FileManager.default.removeItem(at: fileURL)
-            throw error
+    /// An app that ends leaves its files behind. The name of each folder starts with the number of its process.
+    private func removeFilesOfEndedApps() {
+        let files = FileManager.default
+        guard !files.fileExists(atPath: tempDirectory.path) else { return }
+        for name in (try? files.contentsOfDirectory(atPath: tempDirectory.deletingLastPathComponent().path)) ?? [] {
+            if let process = pid_t(name.prefix { $0 != "-" }), kill(process, 0) != 0, errno == ESRCH {
+                try? files.removeItem(at: tempDirectory.deletingLastPathComponent().appendingPathComponent(name))
+            }
         }
-
-        recordRegistration(
-            metadata,
-            digest: digest,
-            remoteURL: nil,
-            isOwnedTempFile: true,
-            registeredWithCoreText: registeredWithCoreText
-        )
-        notifyFamiliesChanged(Self.normalizedFamilies(from: metadata))
-        return metadata
     }
 
     // MARK: - CSS @font-face & Remote Web Font Loading
@@ -765,8 +838,8 @@ public final class FyreFontRegistry: Sendable {
             let ext = payload.fileExtension
                 ?? payload.descriptor.sourceURL?.pathExtension
                 ?? "ttf"
-            let registered = try registerFont(data: data, fileExtension: ext)
-            bindAlias(for: payload.descriptor, registered: registered)
+            let registered = try register(data, fileExtension: ext, isFromPage: page != nil)
+            bindAlias(for: payload.descriptor, registered: registered, on: page)
             return registered
         }
         return try await loadFont(payload.descriptor, for: page, fileExtension: payload.fileExtension)
@@ -780,8 +853,8 @@ public final class FyreFontRegistry: Sendable {
     /// Rejects `file://` and all other local/unsafe schemes so untrusted VML/VSS `@font-face`
     /// rules cannot read arbitrary local files; use ``registerFont(at:)`` for trusted bundled fonts.
     ///
-    /// `page` is the address of the page that uses the font. Without it, no name of a server may lead into the network of
-    /// the user.
+    /// `page` is the address of the page that uses the font. Without it, the font belongs to the app itself and is there
+    /// for every page, and no name of a server may lead into the network of the user.
     @discardableResult
     public func loadFont(
         _ descriptor: FyreFontFaceDescriptor,
@@ -808,8 +881,8 @@ public final class FyreFontRegistry: Sendable {
                 throw FyreFontRegistrationError.invalidFontData
             }
             let safeExt = fileExtension.flatMap(FyreNode.sanitizedFontExtension) ?? "ttf"
-            let registered = try registerFont(data: data, fileExtension: safeExt)
-            bindAlias(for: descriptor, registered: registered)
+            let registered = try register(data, fileExtension: safeExt, isFromPage: page != nil)
+            bindAlias(for: descriptor, registered: registered, on: page)
             return registered
         }
 
@@ -824,19 +897,27 @@ public final class FyreFontRegistry: Sendable {
             throw FyreFontRegistrationError.unsupportedScheme(scheme)
         }
 
-        let normalizedFamily = Self.normalizeFamily(descriptor.family)
+        let family = Family(descriptor.family, for: page)
+        let download = FyreDownload(url, for: page)
 
-        // 1. Fast path: already registered in memory for this remote URL.
-        if let existing = state.withLock({ $0.byRemoteURL[url] }) {
-            bindAlias(for: descriptor, registered: existing)
+        // 1. Fast path: a page of the same origin has already loaded it.
+        if let existing = state.withLock({ $0.byDownload[download] }) {
+            bindAlias(for: descriptor, registered: existing, on: page)
             return existing
         }
 
-        // 2. Fast path: persistent disk cache hit (<1 ms, zero network I/O).
-        if let cachedFileURL = findCachedDiskFile(for: url) {
+        // 2. Fast path: persistent disk cache hit (zero network I/O).
+        if let cachedFileURL = findCachedDiskFile(for: download) {
             do {
-                let registered = try registerDiskCachedFont(at: cachedFileURL, remoteURL: url)
-                bindAlias(for: descriptor, registered: registered)
+                let registered = try register(
+                    Data(contentsOf: cachedFileURL),
+                    fileExtension: cachedFileURL.pathExtension,
+                    isFromPage: page != nil
+                )
+                // Touch modification date so LRU keeps frequently used cached fonts warm.
+                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: cachedFileURL.path)
+                state.withLock { $0.byDownload[download] = registered }
+                bindAlias(for: descriptor, registered: registered, on: page)
                 return registered
             } catch {
                 // Corrupt or unreadable cached file — evict and re-download cleanly.
@@ -845,44 +926,47 @@ public final class FyreFontRegistry: Sendable {
         }
 
         // 3. Network download with in-flight URL coalescing and font-display tracking.
-        let startedBlockDisplay = beginLoadingState(for: normalizedFamily, display: descriptor.display)
+        let startedBlockDisplay = beginLoadingState(for: family, display: descriptor.display)
         if startedBlockDisplay {
-            notifyFamiliesChanged([normalizedFamily])
+            notifyFamiliesChanged([family.name])
         }
 
-        switch acquireOrCreateInFlightLoad(url: url, page: page, preferredExtension: fileExtension) {
+        switch acquireOrCreateInFlightLoad(download, page: page, preferredExtension: fileExtension) {
         case .alreadyRegistered(let existing):
-            bindAlias(for: descriptor, registered: existing)
-            endLoadingState(for: normalizedFamily, display: descriptor.display)
+            bindAlias(for: descriptor, registered: existing, on: page)
+            endLoadingState(for: family, display: descriptor.display)
             return existing
         case .inFlight(let entryID, let task):
             do {
                 let registered = try await withTaskCancellationHandler {
                     try await task.valueUnlessCancelled
                 } onCancel: {
-                    self.releaseInFlightWaiter(for: url, entryID: entryID)
+                    self.releaseInFlightWaiter(for: download, entryID: entryID)
                 }
-                bindAlias(for: descriptor, registered: registered)
-                endLoadingState(for: normalizedFamily, display: descriptor.display)
+                bindAlias(for: descriptor, registered: registered, on: page)
+                endLoadingState(for: family, display: descriptor.display)
                 return registered
             } catch {
                 let failedState: FyreFontLoadState = (error is CancellationError)
                     ? .idle
                     : .failed(error.localizedDescription)
-                endLoadingState(for: normalizedFamily, display: descriptor.display, outcome: failedState)
-                notifyFamiliesChanged([normalizedFamily])
+                endLoadingState(for: family, display: descriptor.display, outcome: failedState)
+                notifyFamiliesChanged([family.name])
                 throw error
             }
         }
     }
 
     /// Manually associates a CSS `font-family` alias + weight/style with an already-registered font.
+    ///
+    /// Only pages of the same origin as `page` know it. Without a page, all of them do.
     public func bindAlias(
         for descriptor: FyreFontFaceDescriptor,
-        registered: FyreRegisteredFont
+        registered: FyreRegisteredFont,
+        on page: URL? = nil
     ) {
-        let normalizedFamily = Self.normalizeFamily(descriptor.family)
-        guard !normalizedFamily.isEmpty,
+        let family = Family(descriptor.family, for: page)
+        guard !family.name.isEmpty,
               let postScriptName = Self.selectBestPostScriptName(
                 from: registered,
                 weight: descriptor.weight,
@@ -891,39 +975,46 @@ public final class FyreFontRegistry: Sendable {
             return
         }
 
-        let coreTextFamily = registered.familyNames.first ?? postScriptName
-        let entry = AliasEntry(
-            weight: descriptor.weight,
-            style: descriptor.style,
-            display: descriptor.display,
-            postScriptName: postScriptName,
-            coreTextFamilyName: coreTextFamily,
-            sourceURL: descriptor.sourceURL
-        )
-
-        state.withLock { state in
-            var entries = state.aliasesByNormalizedFamily[normalizedFamily] ?? []
+        func entry(for name: String) -> AliasEntry {
+            AliasEntry(weight: descriptor.weight, style: descriptor.style, postScriptName: registered.mark + name)
+        }
+        func add(_ entry: AliasEntry, to entries: inout [AliasEntry]) {
             entries.removeAll { $0.weight == entry.weight && $0.style == entry.style }
             entries.append(entry)
-            state.aliasesByNormalizedFamily[normalizedFamily] = entries
-            state.loadStatesByNormalizedFamily[normalizedFamily] = .loaded
-            state.registeredFamilyNames.insert(descriptor.family)
         }
 
-        var affected = Self.normalizedFamilies(from: registered)
-        affected.insert(normalizedFamily)
-        notifyFamiliesChanged(affected)
+        state.withLock { state in
+            add(entry(for: postScriptName), to: &state.aliases[family, default: []])
+            state.loadStates[family] = .loaded
+            if page == nil {
+                state.registeredFamilyNames.insert(descriptor.family)
+            }
+            if !registered.mark.isEmpty {
+                for name in registered.familyNames {
+                    add(entry(for: postScriptName), to: &state.ownNames[Family(name, for: page), default: []])
+                }
+                for name in registered.postScriptNames {
+                    add(entry(for: name), to: &state.ownNames[Family(name, for: page), default: []])
+                }
+            }
+        }
+
+        notifyFamiliesChanged(Self.normalizedFamilies(from: registered).union([family.name]))
     }
 
     /// Resolves a CSS/VML custom font family + weight/italic request to the best registered
     /// CoreText PostScript name following CSS Fonts Level 4 weight & style matching.
+    ///
+    /// It only finds the fonts of pages of the same origin as `page`, and those of the app. Any other name stays as it is,
+    /// and leads to a font of the system or the app, or to none.
     public func resolveCustomFont(
         family: String,
         weight: FyreFontWeight = .regular,
-        isItalic: Bool = false
+        isItalic: Bool = false,
+        on page: URL? = nil
     ) -> FyreResolvedCustomFont {
-        let normalized = Self.normalizeFamily(family)
-        guard !normalized.isEmpty else {
+        let known = Family(family, for: page)
+        guard !known.name.isEmpty else {
             return FyreResolvedCustomFont(
                 coreTextName: family,
                 matchedAlias: false,
@@ -934,8 +1025,8 @@ public final class FyreFontRegistry: Sendable {
         }
 
         return state.withLock { state in
-            if let aliases = state.aliasesByNormalizedFamily[normalized], !aliases.isEmpty {
-                let best = Self.matchCSSAlias(in: aliases, targetWeight: weight, targetItalic: isItalic)
+            if let faces = state.faces(of: known) {
+                let best = Self.matchCSSAlias(in: faces, targetWeight: weight, targetItalic: isItalic)
                 return FyreResolvedCustomFont(
                     coreTextName: best.postScriptName,
                     matchedAlias: true,
@@ -946,7 +1037,7 @@ public final class FyreFontRegistry: Sendable {
             }
 
             let shouldHide: Bool
-            if let activeBlock = state.activeBlockLoads[normalized],
+            if let activeBlock = state.activeBlockLoads[known],
                activeBlock.activeCount > 0,
                ContinuousClock.now < activeBlock.deadline {
                 shouldHide = true
@@ -964,12 +1055,12 @@ public final class FyreFontRegistry: Sendable {
         }
     }
 
-    /// Returns all font family names (including registered CSS aliases) tracked by this registry.
+    /// Returns the family names (including CSS aliases) of the fonts that the app itself has registered.
     public var registeredFamilyNames: Set<String> {
         state.withLock { $0.registeredFamilyNames }
     }
 
-    /// Returns all PostScript font names registered through this registry.
+    /// Returns the PostScript names of the fonts that the app itself has registered.
     public var registeredPostScriptNames: Set<String> {
         state.withLock { $0.registeredPostScriptNames }
     }
@@ -979,21 +1070,20 @@ public final class FyreFontRegistry: Sendable {
         state.withLock { $0.byURL.count }
     }
 
-    /// Returns whether a font with `familyName` (exact or CSS alias, case-insensitive) is registered.
-    public func isRegistered(familyName: String) -> Bool {
-        let normalized = Self.normalizeFamily(familyName)
-        return state.withLock { state in
-            state.registeredFamilyNames.contains(familyName)
-                || (state.aliasesByNormalizedFamily[normalized]?.isEmpty == false)
-        }
+    /// Returns whether `page` can use a registered font with `familyName` (exact or CSS alias, case-insensitive).
+    ///
+    /// Without a page, only the fonts of the app itself count.
+    public func isRegistered(familyName: String, on page: URL? = nil) -> Bool {
+        let family = Family(familyName, for: page)
+        return state.withLock { $0.registeredFamilyNames.contains(familyName) || $0.faces(of: family) != nil }
     }
 
     /// Cancels any active remote font downloads and clears all cached font files from the disk cache directory.
     public func clearDiskCache() {
         let tasksToCancel: [Task<FyreRegisteredFont, any Error>] = state.withLock { state in
-            let tasks = state.inFlightByURL.values.map(\.task)
-            state.inFlightByURL.removeAll()
-            state.byRemoteURL.removeAll()
+            let tasks = state.inFlight.values.map(\.task)
+            state.inFlight.removeAll()
+            state.byDownload.removeAll()
             return tasks
         }
         for task in tasksToCancel {
@@ -1015,19 +1105,20 @@ public final class FyreFontRegistry: Sendable {
         ) = state.withLock { state in
             let urls = Array(state.coreTextRegisteredURLs)
             let tempFiles = state.ownedTempURLs
-            let downloads = state.inFlightByURL.values.map(\.task)
+            let downloads = state.inFlight.values.map(\.task)
             let timers = state.activeBlockLoads.values.compactMap(\.timeoutTask)
             state.byURL.removeAll(keepingCapacity: false)
-            state.byRemoteURL.removeAll(keepingCapacity: false)
+            state.byDownload.removeAll(keepingCapacity: false)
             state.byDigest.removeAll(keepingCapacity: false)
             state.ownedTempURLs.removeAll(keepingCapacity: false)
             state.coreTextRegisteredURLs.removeAll(keepingCapacity: false)
             state.registeredFamilyNames.removeAll(keepingCapacity: false)
             state.registeredPostScriptNames.removeAll(keepingCapacity: false)
-            state.aliasesByNormalizedFamily.removeAll(keepingCapacity: false)
-            state.loadStatesByNormalizedFamily.removeAll(keepingCapacity: false)
+            state.aliases.removeAll(keepingCapacity: false)
+            state.ownNames.removeAll(keepingCapacity: false)
+            state.loadStates.removeAll(keepingCapacity: false)
             state.activeBlockLoads.removeAll(keepingCapacity: false)
-            state.inFlightByURL.removeAll(keepingCapacity: false)
+            state.inFlight.removeAll(keepingCapacity: false)
             return (urls, tempFiles, downloads, timers)
         }
 
@@ -1057,63 +1148,52 @@ public final class FyreFontRegistry: Sendable {
     }
 
     private func acquireOrCreateInFlightLoad(
-        url: URL,
+        _ download: FyreDownload,
         page: URL?,
         preferredExtension: String?
     ) -> AcquiredFontLoad {
         state.withLock { state in
-            // Re-check registered cache inside the same lock as inFlightByURL to eliminate
+            // Re-check registered cache inside the same lock as inFlight to eliminate
             // the TOCTOU race where an earlier fetch finished between fast-path check and acquire.
-            if let existing = state.byRemoteURL[url] {
+            if let existing = state.byDownload[download] {
                 return .alreadyRegistered(existing)
             }
-            if var existing = state.inFlightByURL[url] {
+            if var existing = state.inFlight[download] {
                 existing.activeWaiters += 1
-                state.inFlightByURL[url] = existing
+                state.inFlight[download] = existing
                 return .inFlight(existing.id, existing.task)
             }
 
             let entryID = UUID()
             let maxBytes = self.cacheConfiguration.maxDownloadBytes
+            let url = download.url
 
             let task = Task.detached(priority: .userInitiated) { [weak self] () throws -> FyreRegisteredFont in
                 guard let self else { throw CancellationError() }
                 do {
                     let response = try await self.fetchFontData(from: url, for: page, maxBytes: maxBytes)
                     try Task.checkCancellation()
-                    try self.validateFontData(response.data)
-
-                    guard let descriptors = CTFontManagerCreateFontDescriptorsFromData(response.data as CFData) as? [CTFontDescriptor],
-                          !descriptors.isEmpty else {
-                        self.reportFailure(
-                            code: .font001,
-                            message: "Remote font '\(url.lastPathComponent)' did not contain valid CoreText font descriptors.",
-                            hint: "Verify the URL returns raw .ttf, .otf, or .ttc font bytes.",
-                            address: url
-                        )
-                        throw FyreFontRegistrationError.invalidFontData
-                    }
-
                     let inferredExt = preferredExtension
                         ?? Self.extensionFromMimeType(response.mimeType)
                         ?? (url.pathExtension.isEmpty ? nil : url.pathExtension)
                         ?? "ttf"
                     let safeExt = Self.sanitizedExtension(inferredExt, data: response.data)
-                    let registered = try self.persistAndRegisterRemoteFont(
-                        data: response.data,
-                        descriptors: descriptors,
-                        remoteURL: url,
-                        fileExtension: safeExt
+                    let registered = try self.register(
+                        response.data,
+                        fileExtension: safeExt,
+                        isFromPage: page != nil,
+                        address: url
                     )
-                    self.completeInFlightLoad(url: url, entryID: entryID)
+                    self.keepOnDisk(response.data, of: download, fileExtension: safeExt)
+                    self.completeInFlightLoad(download, entryID: entryID, registered: registered)
                     return registered
                 } catch {
-                    self.completeInFlightLoad(url: url, entryID: entryID)
+                    self.completeInFlightLoad(download, entryID: entryID, registered: nil)
                     throw error
                 }
             }
 
-            state.inFlightByURL[url] = InFlightLoad(id: entryID, task: task, activeWaiters: 1)
+            state.inFlight[download] = InFlightLoad(id: entryID, task: task, activeWaiters: 1)
             return .inFlight(entryID, task)
         }
     }
@@ -1143,123 +1223,61 @@ public final class FyreFontRegistry: Sendable {
             : Data(content.utf8)
     }
 
-    private func releaseInFlightWaiter(for url: URL, entryID: UUID) {
+    private func releaseInFlightWaiter(for download: FyreDownload, entryID: UUID) {
         let taskToCancel: Task<FyreRegisteredFont, any Error>? = state.withLock { state in
-            guard var entry = state.inFlightByURL[url], entry.id == entryID else {
+            guard var entry = state.inFlight[download], entry.id == entryID else {
                 return nil
             }
             entry.activeWaiters -= 1
             if entry.activeWaiters <= 0 {
-                state.inFlightByURL.removeValue(forKey: url)
+                state.inFlight.removeValue(forKey: download)
                 return entry.task
             }
-            state.inFlightByURL[url] = entry
+            state.inFlight[download] = entry
             return nil
         }
         taskToCancel?.cancel()
     }
 
-    private func completeInFlightLoad(url: URL, entryID: UUID) {
+    private func completeInFlightLoad(_ download: FyreDownload, entryID: UUID, registered: FyreRegisteredFont?) {
         state.withLock { state in
-            if state.inFlightByURL[url]?.id == entryID {
-                state.inFlightByURL.removeValue(forKey: url)
+            if let registered {
+                state.byDownload[download] = registered
+            }
+            if state.inFlight[download]?.id == entryID {
+                state.inFlight.removeValue(forKey: download)
             }
         }
     }
 
-    private func persistAndRegisterRemoteFont(
-        data: Data,
-        descriptors: [CTFontDescriptor],
-        remoteURL: URL,
-        fileExtension: String
-    ) throws -> FyreRegisteredFont {
-        let digest = Self.sha256Hex(data)
-        if let existing = state.withLock({ $0.byDigest[digest] }) {
-            state.withLock { $0.byRemoteURL[remoteURL] = existing }
-            return existing
-        }
-
-        let useDiskCache = cacheConfiguration.maxDiskBytes > 0 && cacheConfiguration.maxDiskEntries > 0
-        let targetDir = useDiskCache ? diskCacheDirectory : tempDirectory
-        let fileName = useDiskCache
-            ? "url-\(Self.sha256Hex(Data(remoteURL.absoluteString.utf8))).\(fileExtension)"
-            : "\(digest).\(fileExtension)"
-
-        let fileURL: URL
-        do {
-            try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
-            fileURL = targetDir.appendingPathComponent(fileName, isDirectory: false).standardizedFileURL
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            reportFailure(
-                code: .font001,
-                message: "Failed to persist downloaded font '\(remoteURL.lastPathComponent)': \(error.localizedDescription)",
-                hint: "Check available disk space in the app cache directory."
-            )
-            throw FyreFontRegistrationError.registrationFailed(error.localizedDescription)
-        }
-
-        let metadata = Self.extractMetadata(from: descriptors, fileURL: fileURL)
-        let registeredWithCoreText: Bool
-        do {
-            registeredWithCoreText = try registerFileURLWithCoreText(fileURL, metadata: metadata)
-        } catch {
-            try? FileManager.default.removeItem(at: fileURL)
-            throw error
-        }
-
-        if useDiskCache {
-            trimDiskCacheIfNeeded(preserving: fileURL)
-        }
-
-        recordRegistration(
-            metadata,
-            digest: digest,
-            remoteURL: remoteURL,
-            isOwnedTempFile: !useDiskCache,
-            registeredWithCoreText: registeredWithCoreText
-        )
-        notifyFamiliesChanged(Self.normalizedFamilies(from: metadata))
-        return metadata
+    private var usesDiskCache: Bool {
+        cacheConfiguration.maxDiskBytes > 0 && cacheConfiguration.maxDiskEntries > 0
     }
 
-    private func registerDiskCachedFont(at cachedFileURL: URL, remoteURL: URL) throws -> FyreRegisteredFont {
-        let canonicalURL = cachedFileURL.standardizedFileURL
-        if let existing = state.withLock({ $0.byURL[canonicalURL] }) {
-            state.withLock { $0.byRemoteURL[remoteURL] = existing }
-            return existing
-        }
-
-        guard let descriptors = CTFontManagerCreateFontDescriptorsFromURL(canonicalURL as CFURL) as? [CTFontDescriptor],
-              !descriptors.isEmpty else {
-            throw FyreFontRegistrationError.invalidFontData
-        }
-
-        let metadata = Self.extractMetadata(from: descriptors, fileURL: canonicalURL)
-        let registeredWithCoreText = try registerFileURLWithCoreText(canonicalURL, metadata: metadata)
-        // Touch modification date so LRU keeps frequently used cached fonts warm.
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: canonicalURL.path)
-
-        recordRegistration(
-            metadata,
-            digest: nil,
-            remoteURL: remoteURL,
-            isOwnedTempFile: false,
-            registeredWithCoreText: registeredWithCoreText
-        )
-        notifyFamiliesChanged(Self.normalizedFamilies(from: metadata))
-        return metadata
+    /// Where a download lies on the disk, without the ending. Each origin has files of its own.
+    private func cachedFileName(for download: FyreDownload) -> String {
+        "font-" + Self.sha256Hex(Data("\(download.origin ?? "") \(download.url.absoluteString)".utf8))
     }
 
-    private func findCachedDiskFile(for remoteURL: URL) -> URL? {
-        guard cacheConfiguration.maxDiskBytes > 0 && cacheConfiguration.maxDiskEntries > 0 else {
+    /// Saves a font for the next start of the app. Without space for it, the app downloads it again.
+    private func keepOnDisk(_ data: Data, of download: FyreDownload, fileExtension: String) {
+        guard usesDiskCache else { return }
+        let fileURL = diskCacheDirectory
+            .appendingPathComponent("\(cachedFileName(for: download)).\(fileExtension)", isDirectory: false)
+            .standardizedFileURL
+        try? FileManager.default.createDirectory(at: diskCacheDirectory, withIntermediateDirectories: true)
+        try? data.write(to: fileURL, options: .atomic)
+        trimDiskCacheIfNeeded(preserving: fileURL)
+    }
+
+    private func findCachedDiskFile(for download: FyreDownload) -> URL? {
+        guard usesDiskCache else {
             return nil
         }
-        let hash = Self.sha256Hex(Data(remoteURL.absoluteString.utf8))
-        let prefix = "url-\(hash)."
+        let name = cachedFileName(for: download)
         for ext in ["ttf", "otf", "ttc"] {
             let candidate = diskCacheDirectory
-                .appendingPathComponent("\(prefix)\(ext)", isDirectory: false)
+                .appendingPathComponent("\(name).\(ext)", isDirectory: false)
                 .standardizedFileURL
             if FileManager.default.fileExists(atPath: candidate.path) {
                 return candidate
@@ -1302,11 +1320,6 @@ public final class FyreFontRegistry: Sendable {
             if entry.url == protectedURL.standardizedFileURL {
                 continue
             }
-            // Don't delete files currently registered in this active process.
-            let isInUse = state.withLock { $0.byURL[entry.url] != nil }
-            if isInUse {
-                continue
-            }
             try? FileManager.default.removeItem(at: entry.url)
             totalSize = max(0, totalSize - entry.size)
             remainingCount -= 1
@@ -1315,32 +1328,32 @@ public final class FyreFontRegistry: Sendable {
 
     // MARK: - Block Display Lifecycle
 
-    private func beginLoadingState(for normalizedFamily: String, display: FyreFontDisplay) -> Bool {
-        guard !normalizedFamily.isEmpty else { return false }
+    private func beginLoadingState(for family: Family, display: FyreFontDisplay) -> Bool {
+        guard !family.name.isEmpty else { return false }
         let blockTimeout = cacheConfiguration.blockDisplayTimeout
         return state.withLock { state in
-            if state.aliasesByNormalizedFamily[normalizedFamily]?.isEmpty == false {
+            if state.aliases[family] != nil {
                 return false
             }
-            state.loadStatesByNormalizedFamily[normalizedFamily] = .loading(display: display)
+            state.loadStates[family] = .loading(display: display)
             guard display == .block, blockTimeout > .zero else {
                 return false
             }
 
             let deadline = ContinuousClock.now.advanced(by: blockTimeout)
-            if var existing = state.activeBlockLoads[normalizedFamily] {
+            if var existing = state.activeBlockLoads[family] {
                 existing.activeCount += 1
                 existing.deadline = max(existing.deadline, deadline)
-                state.activeBlockLoads[normalizedFamily] = existing
+                state.activeBlockLoads[family] = existing
                 return false
             }
 
             let timeoutTask = Task { [weak self] in
                 try? await Task.sleep(for: blockTimeout)
                 guard !Task.isCancelled, let self else { return }
-                self.notifyFamiliesChanged([normalizedFamily])
+                self.notifyFamiliesChanged([family.name])
             }
-            state.activeBlockLoads[normalizedFamily] = ActiveBlockLoad(
+            state.activeBlockLoads[family] = ActiveBlockLoad(
                 activeCount: 1,
                 deadline: deadline,
                 timeoutTask: timeoutTask
@@ -1351,24 +1364,24 @@ public final class FyreFontRegistry: Sendable {
 
     /// `outcome` is for a family that got no font. Only `bindAlias` makes a family `.loaded`, together with its name.
     private func endLoadingState(
-        for normalizedFamily: String,
+        for family: Family,
         display: FyreFontDisplay,
         outcome: FyreFontLoadState = .idle
     ) {
-        guard !normalizedFamily.isEmpty else { return }
+        guard !family.name.isEmpty else { return }
         let taskToCancel: Task<Void, Never>? = state.withLock { state in
-            if state.aliasesByNormalizedFamily[normalizedFamily]?.isEmpty != false {
-                state.loadStatesByNormalizedFamily[normalizedFamily] = outcome
+            if state.aliases[family] == nil {
+                state.loadStates[family] = outcome
             }
-            guard display == .block, var active = state.activeBlockLoads[normalizedFamily] else {
+            guard display == .block, var active = state.activeBlockLoads[family] else {
                 return nil
             }
             active.activeCount -= 1
             if active.activeCount <= 0 {
-                state.activeBlockLoads.removeValue(forKey: normalizedFamily)
+                state.activeBlockLoads.removeValue(forKey: family)
                 return active.timeoutTask
             }
-            state.activeBlockLoads[normalizedFamily] = active
+            state.activeBlockLoads[family] = active
             return nil
         }
         taskToCancel?.cancel()
@@ -1454,7 +1467,7 @@ public final class FyreFontRegistry: Sendable {
             // ("Font registration was unsuccessful.") when the font's PostScript names already
             // exist in the system or process catalog. Verify all extracted faces resolve before
             // treating the duplicate as an idempotent success.
-            if Self.allPostScriptNamesResolvableInCoreText(metadata.postScriptNames) {
+            if Self.allNamesResolvableInCoreText(of: metadata) {
                 FyreLoggers.media.debug(
                     "Font '\(fileURL.lastPathComponent, privacy: .public)' already available in CoreText (\(metadata.postScriptNames.joined(separator: ", "), privacy: .private))."
                 )
@@ -1469,7 +1482,7 @@ public final class FyreFontRegistry: Sendable {
             throw FyreFontRegistrationError.registrationFailed(description)
         }
 
-        if Self.allPostScriptNamesResolvableInCoreText(metadata.postScriptNames) {
+        if Self.allNamesResolvableInCoreText(of: metadata) {
             return false
         }
 
@@ -1481,10 +1494,10 @@ public final class FyreFontRegistry: Sendable {
         throw FyreFontRegistrationError.registrationFailed("Unknown CoreText registration error")
     }
 
-    private static func allPostScriptNamesResolvableInCoreText(_ postScriptNames: [String]) -> Bool {
-        guard !postScriptNames.isEmpty else { return false }
-        for name in postScriptNames {
-            let descriptor = CTFontDescriptorCreateWithNameAndSize(name as CFString, 0)
+    private static func allNamesResolvableInCoreText(of font: FyreRegisteredFont) -> Bool {
+        guard !font.postScriptNames.isEmpty else { return false }
+        for name in font.postScriptNames {
+            let descriptor = CTFontDescriptorCreateWithNameAndSize((font.mark + name) as CFString, 0)
             guard CTFontDescriptorCreateMatchingFontDescriptor(descriptor, nil) != nil else {
                 return false
             }
@@ -1495,7 +1508,6 @@ public final class FyreFontRegistry: Sendable {
     private func recordRegistration(
         _ font: FyreRegisteredFont,
         digest: String?,
-        remoteURL: URL?,
         isOwnedTempFile: Bool,
         registeredWithCoreText: Bool
     ) {
@@ -1504,17 +1516,16 @@ public final class FyreFontRegistry: Sendable {
             if let digest {
                 state.byDigest[digest] = font
             }
-            if let remoteURL {
-                state.byRemoteURL[remoteURL] = font
-            }
             if isOwnedTempFile {
                 state.ownedTempURLs.insert(font.fileURL)
             }
             if registeredWithCoreText {
                 state.coreTextRegisteredURLs.insert(font.fileURL)
             }
-            state.registeredFamilyNames.formUnion(font.familyNames)
-            state.registeredPostScriptNames.formUnion(font.postScriptNames)
+            if font.mark.isEmpty {
+                state.registeredFamilyNames.formUnion(font.familyNames)
+                state.registeredPostScriptNames.formUnion(font.postScriptNames)
+            }
         }
     }
 
@@ -1633,6 +1644,13 @@ public final class FyreFontRegistry: Sendable {
         }
 
         return pool[0]
+    }
+
+    /// All names that Core Text finds a font by.
+    private static func names(of font: CTFontDescriptor) -> [String] {
+        [kCTFontNameAttribute, kCTFontFamilyNameAttribute, kCTFontDisplayNameAttribute].compactMap {
+            CTFontDescriptorCopyAttribute(font, $0) as? String
+        }
     }
 
     private static func extractMetadata(

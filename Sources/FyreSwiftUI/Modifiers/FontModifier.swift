@@ -48,16 +48,20 @@ private struct CustomFontModifierBody<Content: View>: View {
 
     @Environment(FyreEngine.self) private var engine: FyreEngine?
     @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.fyreFrozenPageURL) private var frozenPageURL
 
-    private var activeFontRegistry: FyreFontRegistry? {
-        engine?.fontRegistry ?? fyreContext.engine?.fontRegistry ?? fyreContext.session?.engine.fontRegistry
+    private var fonts: FyrePageFonts? {
+        (engine ?? fyreContext.engine ?? fyreContext.session?.engine).map {
+            FyrePageFonts(
+                $0.fontRegistry, of: FyreControlHelpers.pageURL(for: fyreContext.session, frozen: frozenPageURL)
+            )
+        }
     }
 
     var body: some View {
-        let registry = activeFontRegistry
         // Subscribes ONLY to this family's @Observable slot so remote font registration swaps live.
-        let _ = registry?.revision(for: descriptor.family)
-        let resolved = descriptor.resolvedFont(using: registry)
+        let _ = fonts?.registry.revision(for: descriptor.family)
+        let resolved = descriptor.resolvedFont(using: fonts)
         content
             .font(resolved.font)
             .opacity(resolved.shouldHideForBlockDisplay ? 0 : 1)
@@ -66,19 +70,19 @@ private struct CustomFontModifierBody<Content: View>: View {
 
 extension FontModifier: RuntimeTextModifier {
     public func textBody(content: SwiftUI.Text) -> SwiftUI.Text {
-        textBody(content: content, fontRegistry: nil).text
+        textBody(content: content, fonts: nil).text
     }
 
     public func textBody(
         content: SwiftUI.Text,
-        fontRegistry: FyreFontRegistry?
+        fonts: FyrePageFonts?
     ) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool) {
         switch self {
         case .font(let value0):
             return (content.font(value0), false)
         case .custom(let descriptor):
-            let _ = fontRegistry?.revision(for: descriptor.family)
-            let resolved = descriptor.resolvedFont(using: fontRegistry)
+            let _ = fonts?.registry.revision(for: descriptor.family)
+            let resolved = descriptor.resolvedFont(using: fonts)
             return (content.font(resolved.font), resolved.shouldHideForBlockDisplay)
         }
     }
