@@ -113,7 +113,15 @@ private func drawing(
     )
     defer { window.close() }
     // The space that an iPhone keeps clear for its status bar would take up a whole small window.
+    #if os(macOS)
     window.hosting.safeAreaRegions = []
+    #else
+    // A stack has controllers of its own, which only take this from the one around them.
+    let space = window.window.safeAreaInsets
+    window.hosting.additionalSafeAreaInsets = UIEdgeInsets(
+        top: -space.top, left: -space.left, bottom: -space.bottom, right: -space.right
+    )
+    #endif
     #if os(tvOS)
     // Sooner or later the first button would get the focus, and grow.
     window.window.isUserInteractionEnabled = false

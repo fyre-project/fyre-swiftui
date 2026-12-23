@@ -139,6 +139,27 @@ struct StackTests {
         await site.close()
     }
 
+    @Test("What is around a stack keeps its views if the next page has a stack at the same place", arguments: [
+        ("<TabView><Tab><NavigationStack /></Tab></TabView>", "<TabView><Tab><NavigationStack /></Tab></TabView>", true),
+        ("<VStack><NavigationStack id='a' /></VStack>", "<VStack><NavigationStack id='a' /></VStack>", true),
+        ("<VStack><NavigationStack id='a' /></VStack>", "<VStack><NavigationStack id='b' /></VStack>", false),
+        ("<VStack><NavigationStack /></VStack>", "<HStack><NavigationStack /></HStack>", false),
+        ("<VStack><NavigationStack /></VStack>", "<VStack><ScrollView /></VStack>", false),
+    ])
+    func viewsAroundStack(first: String, second: String, keepsViews: Bool) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: first)
+        host.registerRoute("/2", vml: second)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: Site.url("/"))
+        #expect(await waitUntil { session.navigation.activeURL == Site.url("/") && session.store.root != nil })
+        let view = try #require(session.store.root?.children.first?.viewID)
+        session.navigate(to: Site.url("/2"))
+        #expect(await waitUntil { session.navigation.activeURL == Site.url("/2") && session.pageURL == Site.url("/2") })
+        #expect((session.store.root?.children.first?.viewID == view) == keepsViews)
+        await engine.shutdown()
+    }
+
     @Test("What is around a stack has the style of the page that has been opened last", arguments: [
         ["disabled=''", ""], ["style='disabled(true)'", ""], ["", "disabled=''"], ["", "style='disabled(true)'"],
     ])
@@ -445,6 +466,22 @@ struct StackTests {
         try site.press("Website")
         #expect(app.websites == [URL(string: "https://other.example/")])
         await site.close()
+    }
+
+    @Test("The developer hears of it when the stack of the app does not show a page")
+    func pageThatStackDoesNotShow() async throws {
+        let host = LocalVMLMockHost()
+        for path in ["/", "/2"] { host.registerRoute(path, vml: "<Text>\(path)</Text>") }
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: Site.url("/"))
+        #expect(await waitUntil { session.navigation.activeURL == Site.url("/") })
+        session.presentationWatchdogDelay = .milliseconds(40)
+        session.placeInApp = .stack
+        session.noteFyreViewMounted(true)
+        session.navigate(to: Site.url("/2"))
+        #expect(await waitUntil { session.debugDiagnostics.map(\.code) == ["FYRE-NAV-001"] })
+        session.noteFyreViewMounted(false)
+        await engine.shutdown()
     }
 
     enum PlaceInApp: CaseIterable { case stack, column, stackInColumn }

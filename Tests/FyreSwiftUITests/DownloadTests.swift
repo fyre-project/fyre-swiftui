@@ -560,7 +560,8 @@ struct FontsOfSitesTests {
         for (page, font) in [(first, "a"), (second, "b")] {
             session.navigate(to: page)
             #expect(await waitUntil { registry.isRegistered(familyName: font, on: page) })
-            let width = NSHostingView(rootView: FyreView(session: session)).fittingSize.width
+            let root = try #require(session.store.root)
+            let width = NSHostingView(rootView: NodeView(node: root).fyreSessionEnvironment(session)).fittingSize.width
             // One letter is 40 points wide. The other one has the font of the system.
             #expect(width > 45 && width < 70)
         }

@@ -1282,7 +1282,27 @@ public final class FyreTabSession: Identifiable {
             setWatchdog(task, forKey: key)
         }
 
-        // 2. Verify popped NavigationStack destinations actually unmount in SwiftUI.
+        // 2. Verify that the stack of the app shows the new page.
+        if placeInApp == .stack, let page = navigation.path.last, !isDestinationMounted(page.id) {
+            let key = "push:\(page.id)"
+            let delay = presentationWatchdogDelay
+            let task = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self, self.isMountedInFyreView, !self.isInvalidated else { return }
+                self.removeWatchdogEntry(forKey: key)
+                guard self.navigation.path.last?.id == page.id, !self.isDestinationMounted(page.id) else { return }
+                FyreDiagnostics.emit(
+                    code: .nav001,
+                    message: "The page '\(page.url.path)' never appeared in the NavigationStack of the app.",
+                    hint: "In a column of a split view, put a NavigationStack around the FyreView.",
+                    session: self,
+                    dedupeKey: "watchdog-push:\(page.id)"
+                )
+            }
+            setWatchdog(task, forKey: key)
+        }
+
+        // 3. Verify popped NavigationStack destinations actually unmount in SwiftUI.
         let currentPathIDs = Set(navigation.path.map(\.id))
         for entry in previousPathEntries where !currentPathIDs.contains(entry.id) {
             guard isDestinationMounted(entry.id) else { continue }

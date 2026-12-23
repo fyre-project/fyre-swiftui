@@ -110,7 +110,13 @@ struct NavigationContainerTests {
         // As the back button does it.
         session.navigation.path = []
         #expect(await waitUntil { session.navigation.rootEntry?.id == session.navigation.activeCommittedEntryKey })
-        let after = try #require(await settledDrawing(expected: before) { window.draw() })
+        let after = try #require(await settledDrawing(expected: before) {
+            #if os(macOS)
+            // The bar of the tabs has made the window larger.
+            window.window.setContentSize(size)
+            #endif
+            return window.draw()
+        })
         #expect(after.looksLike(before))
         window.close()
         await engine.shutdown()
