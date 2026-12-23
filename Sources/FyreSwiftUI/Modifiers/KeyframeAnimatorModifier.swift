@@ -74,9 +74,9 @@ public enum KeyframeAnimatorModifier: @unchecked Sendable {
         }
     }
 
-    case triggered(Preset, triggerAttribute: String)
+    case triggered(Preset, trigger: NodeAttributeReference<String>)
     case repeating(Preset, isRepeating: Bool)
-    case customTriggered([KeyframeStep], triggerAttribute: String)
+    case customTriggered([KeyframeStep], trigger: NodeAttributeReference<String>)
     case customRepeating([KeyframeStep], isRepeating: Bool)
 }
 
@@ -96,8 +96,8 @@ extension KeyframeAnimatorModifier: RuntimeViewModifier {
             let steps = try Self.parseKeyframeSteps(keyframesArg.expression)
             let playback = try Self.parsePlaybackMode(from: syntax)
             switch playback {
-            case .triggered(let attribute):
-                self = .customTriggered(steps, triggerAttribute: attribute)
+            case .triggered(let trigger):
+                self = .customTriggered(steps, trigger: trigger)
             case .repeating(let isRepeating):
                 self = .customRepeating(steps, isRepeating: isRepeating)
             }
@@ -122,8 +122,8 @@ extension KeyframeAnimatorModifier: RuntimeViewModifier {
 
         let playback = try Self.parsePlaybackMode(from: syntax)
         switch playback {
-        case .triggered(let attribute):
-            self = .triggered(preset, triggerAttribute: attribute)
+        case .triggered(let trigger):
+            self = .triggered(preset, trigger: trigger)
         case .repeating(let isRepeating):
             self = .repeating(preset, isRepeating: isRepeating)
         }
@@ -132,12 +132,12 @@ extension KeyframeAnimatorModifier: RuntimeViewModifier {
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {
-        case .triggered(let preset, let triggerAttribute):
-            KeyframeTriggeredBody(preset: preset, triggerAttribute: triggerAttribute, content: _content)
+        case .triggered(let preset, let trigger):
+            KeyframeTriggeredBody(preset: preset, trigger: trigger, content: _content)
         case .repeating(let preset, let isRepeating):
             KeyframeRepeatingBody(preset: preset, isRepeating: isRepeating, content: _content)
-        case .customTriggered(let steps, let triggerAttribute):
-            CustomKeyframeTriggeredBody(steps: steps, triggerAttribute: triggerAttribute, content: _content)
+        case .customTriggered(let steps, let trigger):
+            CustomKeyframeTriggeredBody(steps: steps, trigger: trigger, content: _content)
         case .customRepeating(let steps, let isRepeating):
             CustomKeyframeRepeatingBody(steps: steps, isRepeating: isRepeating, content: _content)
         }
@@ -146,7 +146,7 @@ extension KeyframeAnimatorModifier: RuntimeViewModifier {
     // MARK: - Parsing Helpers
 
     private enum PlaybackMode {
-        case triggered(String)
+        case triggered(NodeAttributeReference<String>)
         case repeating(Bool)
     }
 
@@ -164,9 +164,9 @@ extension KeyframeAnimatorModifier: RuntimeViewModifier {
 
         if let triggerArg {
             if let ref = NodeAttributeReference<String>(syntax: triggerArg.expression) {
-                return .triggered(ref.attributeName)
+                return .triggered(ref)
             } else if let ident = triggerArg.expression.identifierName {
-                return .triggered(ident)
+                return .triggered(NodeAttributeReference(attributeName: ident))
             } else {
                 throw ModifierParseError.invalidArgumentValue(
                     modifier: "KeyframeAnimatorModifier",
@@ -618,7 +618,7 @@ extension KeyframeAnimatorModifier {
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct CustomKeyframeTriggeredBody: View {
     let steps: [KeyframeAnimatorModifier.KeyframeStep]
-    let triggerAttribute: String
+    let trigger: NodeAttributeReference<String>
     let content: KeyframeAnimatorModifier.Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -627,7 +627,7 @@ private struct CustomKeyframeTriggeredBody: View {
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
-        let triggerValue = activeNode?.attributes[triggerAttribute] ?? ""
+        let triggerValue = activeNode.flatMap(trigger.text) ?? ""
         let reduced = reduceMotion
         let resolvedSteps = resolveCustomKeyframeSteps(steps, reduceMotion: reduced)
 
@@ -690,7 +690,7 @@ private func applyKeyframeTransform(
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct KeyframeTriggeredBody: View {
     let preset: KeyframeAnimatorModifier.Preset
-    let triggerAttribute: String
+    let trigger: NodeAttributeReference<String>
     let content: KeyframeAnimatorModifier.Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -699,7 +699,7 @@ private struct KeyframeTriggeredBody: View {
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
-        let triggerValue = activeNode?.attributes[triggerAttribute] ?? ""
+        let triggerValue = activeNode.flatMap(trigger.text) ?? ""
         let reduced = reduceMotion
 
         switch preset {

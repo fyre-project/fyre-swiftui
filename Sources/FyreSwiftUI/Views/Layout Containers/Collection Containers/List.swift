@@ -38,7 +38,7 @@ struct List: View {
         }
         return node.attributes["selection"] != nil
             || node.attributes["selectionMode"] != nil
-            || node.boolAttribute("allowsMultipleSelection")
+            || node.explicitBool(for: "allowsMultipleSelection") == true
     }
 
     private var allowsMultipleSelection: Bool {
@@ -125,7 +125,7 @@ struct List: View {
                 }
             } else {
                 SwiftUI.List {
-                    FyreRows(parent: node, container: FyreRowContainer())
+                    FyreRows(parent: node, container: FyreRowContainer(isList: true))
                 }
             }
         }
@@ -168,7 +168,7 @@ struct List: View {
     }
 
     private var selectableListRows: some View {
-        FyreRows(parent: node, container: FyreRowContainer(isSelectable: true))
+        FyreRows(parent: node, container: FyreRowContainer(isList: true, isSelectable: true))
     }
 
     // MARK: - Selection & Tag Helpers (Shared with Table / Section / Group)
@@ -202,12 +202,7 @@ struct List: View {
                 break
             }
         }
-        if let rawAllow = node.attributeValue(for: "allowsMultipleSelection")?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        {
-            return rawAllow != "false"
-        }
-        return nil
+        return node.explicitBool(for: "allowsMultipleSelection")
     }
 
     @MainActor

@@ -81,6 +81,7 @@ struct AccessibilityElementsTests {
             </HStack>
             <HStack style="overlay(.red.opacity(0.1))"><Button>Buy</Button><Spacer /></HStack>
             <HStack style="padding(8).background(.red, in: .capsule)"><Text>Price</Text><Spacer /></HStack>
+            <HStack aria-label="Name"><TextField value="Bob" style="frame(width: 80)" /><Spacer /></HStack>
         </VStack>
         """)
         await page.expect(SwiftUI.VStack {
@@ -101,6 +102,11 @@ struct AccessibilityElementsTests {
             .border(.red)
             SwiftUI.HStack { SwiftUI.Button("Buy") {}; SwiftUI.Spacer() }.overlay(.red.opacity(0.1))
             SwiftUI.HStack { SwiftUI.Text("Price"); SwiftUI.Spacer() }.padding(8).background(.red, in: .capsule)
+            SwiftUI.HStack {
+                SwiftUI.TextField("", text: .constant("Bob")).frame(width: 80)
+                SwiftUI.Spacer()
+            }
+            .accessibilityLabel("Name")
         }, atSamePlaces: true)
         await page.close()
     }
@@ -442,6 +448,7 @@ private final class Page<Root: View> {
     init(_ vml: String, in root: (FyreView) -> Root) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         var nextID: FyreNodeID = 1
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: try LocalVMLParser.parse(vml, startingNodeID: &nextID))

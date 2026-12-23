@@ -76,7 +76,7 @@ extension FyreElementRegistry {
         registerView(
             "Link",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["destination", "href", "target", "external", "disabled"],
+                observedAttributes: ["destination", "href", "disabled"],
                 defaultAriaRole: "link",
                 dispatchedEvents: ["click"]
             )

@@ -67,9 +67,9 @@ public enum PhaseAnimatorModifier: @unchecked Sendable {
     }
 
     case continuous(Preset)
-    case triggered(Preset, triggerAttribute: String)
+    case triggered(Preset, trigger: NodeAttributeReference<String>)
     case customContinuous([PhaseStep])
-    case customTriggered([PhaseStep], triggerAttribute: String)
+    case customTriggered([PhaseStep], trigger: NodeAttributeReference<String>)
 }
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
@@ -86,8 +86,8 @@ extension PhaseAnimatorModifier: RuntimeViewModifier {
             )
 
             let steps = try Self.parsePhaseSteps(phasesArg.expression)
-            if let triggerAttribute = try Self.parseOptionalTrigger(from: syntax) {
-                self = .customTriggered(steps, triggerAttribute: triggerAttribute)
+            if let trigger = try Self.parseOptionalTrigger(from: syntax) {
+                self = .customTriggered(steps, trigger: trigger)
             } else {
                 self = .customContinuous(steps)
             }
@@ -110,8 +110,8 @@ extension PhaseAnimatorModifier: RuntimeViewModifier {
             )
         }
 
-        if let triggerAttribute = try Self.parseOptionalTrigger(from: syntax) {
-            self = .triggered(preset, triggerAttribute: triggerAttribute)
+        if let trigger = try Self.parseOptionalTrigger(from: syntax) {
+            self = .triggered(preset, trigger: trigger)
         } else {
             self = .continuous(preset)
         }
@@ -122,25 +122,25 @@ extension PhaseAnimatorModifier: RuntimeViewModifier {
         switch self {
         case .continuous(let preset):
             PhaseAnimatorContinuousBody(preset: preset, content: _content)
-        case .triggered(let preset, let triggerAttribute):
-            PhaseAnimatorTriggeredBody(preset: preset, triggerAttribute: triggerAttribute, content: _content)
+        case .triggered(let preset, let trigger):
+            PhaseAnimatorTriggeredBody(preset: preset, trigger: trigger, content: _content)
         case .customContinuous(let phases):
             CustomPhaseAnimatorContinuousBody(phases: phases, content: _content)
-        case .customTriggered(let phases, let triggerAttribute):
-            CustomPhaseAnimatorTriggeredBody(phases: phases, triggerAttribute: triggerAttribute, content: _content)
+        case .customTriggered(let phases, let trigger):
+            CustomPhaseAnimatorTriggeredBody(phases: phases, trigger: trigger, content: _content)
         }
     }
 
     // MARK: - Parsing Helpers
 
-    private static func parseOptionalTrigger(from syntax: ModifierCall) throws -> String? {
+    private static func parseOptionalTrigger(from syntax: ModifierCall) throws -> NodeAttributeReference<String>? {
         guard let triggerArg = syntax.argument(named: "trigger") else {
             return nil
         }
         if let ref = NodeAttributeReference<String>(syntax: triggerArg.expression) {
-            return ref.attributeName
+            return ref
         } else if let ident = triggerArg.expression.identifierName {
-            return ident
+            return NodeAttributeReference(attributeName: ident)
         } else {
             throw ModifierParseError.invalidArgumentValue(
                 modifier: "PhaseAnimatorModifier",
@@ -338,7 +338,7 @@ private struct CustomPhaseAnimatorContinuousBody<Content: View>: View {
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct CustomPhaseAnimatorTriggeredBody<Content: View>: View {
     let phases: [PhaseAnimatorModifier.PhaseStep]
-    let triggerAttribute: String
+    let trigger: NodeAttributeReference<String>
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -347,7 +347,7 @@ private struct CustomPhaseAnimatorTriggeredBody<Content: View>: View {
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
-        let triggerValue = activeNode?.attributes[triggerAttribute] ?? ""
+        let triggerValue = activeNode.flatMap(trigger.text) ?? ""
         let reduced = reduceMotion
         let hasOpacityVariation = phases.contains { $0.opacity != phases[0].opacity }
 
@@ -435,7 +435,7 @@ private struct PhaseAnimatorContinuousBody<Content: View>: View {
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 private struct PhaseAnimatorTriggeredBody<Content: View>: View {
     let preset: PhaseAnimatorModifier.Preset
-    let triggerAttribute: String
+    let trigger: NodeAttributeReference<String>
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -444,7 +444,7 @@ private struct PhaseAnimatorTriggeredBody<Content: View>: View {
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
-        let triggerValue = activeNode?.attributes[triggerAttribute] ?? ""
+        let triggerValue = activeNode.flatMap(trigger.text) ?? ""
         content.phaseAnimator(PhaseAnimatorContinuousBody<Content>.phases(for: preset), trigger: triggerValue) { view, phase in
             PhaseAnimatorStyleApplier.apply(preset: preset, phase: phase, reduceMotion: reduceMotion, to: view)
         } animation: { phase in

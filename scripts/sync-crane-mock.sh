@@ -53,6 +53,8 @@ download() {
   # shellcheck disable=SC2046
   unset $(git rev-parse --local-env-vars)
   git init --quiet "$repository"
+  # Otherwise git can still tidy up in the background while the folder is being removed, which then fails.
+  git -C "$repository" config maintenance.auto false
   git -C "$repository" remote add origin "$REPOSITORY"
   # Without the filter, this would download the libraries for all other platforms, too.
   git -C "$repository" fetch --quiet --depth 1 --filter=blob:none origin "$1" >&2 ||

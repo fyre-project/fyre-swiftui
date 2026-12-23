@@ -149,7 +149,7 @@ public final class FyreNode: Identifiable {
             if style != nextStyle {
                 style = nextStyle
             }
-            let nextDisabled = attributes["disabled"].map { $0 != "false" } ?? false
+            let nextDisabled = presenceBool(for: "disabled")
             if isDisabledAttribute != nextDisabled {
                 isDisabledAttribute = nextDisabled
             }
@@ -158,6 +158,7 @@ public final class FyreNode: Identifiable {
                 accessibilitySpec = nextAccessibilitySpec
                 hasBeenDescribed = hasBeenDescribed || nextAccessibilitySpec.describesElement
             }
+            warnAboutAriaBooleans()
         }
     }
 
@@ -339,11 +340,11 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var treePaintOrder: Int = 0
 
-    /// Cached last geometry frame reported for this node (used when paint order shifts).
+    /// Where this node was when somebody last asked. ``FyreTabSession/measure()`` brings it up to date.
     @ObservationIgnored
     var lastReportedFrame: FyreRect?
 
-    /// Whether this node's last reported geometry marked it as rendered.
+    /// Whether this node is on the screen. An element without a view of its own only knows it when somebody has asked.
     @ObservationIgnored
     var lastReportedIsRendered: Bool = false
 
@@ -382,7 +383,7 @@ public final class FyreNode: Identifiable {
         self.explicitID = attributes["id"]
         self.style = attributes["style"]
         self.resolvedStyleStatements = resolvedStyleStatements
-        self.isDisabledAttribute = attributes["disabled"].map { $0 != "false" } ?? false
+        self.isDisabledAttribute = false
         let accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
         self.accessibilitySpec = accessibilitySpec
         self.hasBeenDescribed = accessibilitySpec.describesElement
@@ -401,6 +402,18 @@ public final class FyreNode: Identifiable {
             child.parent = self
         }
         addViewStateToAncestors()
+        if attributes["disabled"] != nil {
+            isDisabledAttribute = presenceBool(for: "disabled")
+        }
+        warnAboutAriaBooleans()
+    }
+
+    /// The accessibility of this element leaves out a value that is neither true nor false.
+    private func warnAboutAriaBooleans() {
+        guard !attributes.isEmpty else { return }
+        for name in ["aria-hidden", "aria-disabled", "aria-selected", "aria-expanded"] {
+            _ = explicitBool(for: name)
+        }
     }
 
     /// Puts this element under another one, which does not hear about it.
@@ -608,14 +621,6 @@ public final class FyreNode: Identifiable {
         strategy: S
     ) -> V? where S.ParseInput == String, S.ParseOutput == V {
         attributes[name].flatMap { try? strategy.parse($0) }
-    }
-
-    /// Evaluates an HTML-style boolean attribute (case-sensitive).
-    ///
-    /// Absent attributes evaluate to `false`. Present attributes evaluate to
-    /// `true` unless their value is explicitly `"false"`.
-    public func boolAttribute(_ name: String) -> Bool {
-        attributes[name].map { $0 != "false" } ?? false
     }
 
     /// Concatenated textual content of this node and its descendants (iterative, stack-safe).

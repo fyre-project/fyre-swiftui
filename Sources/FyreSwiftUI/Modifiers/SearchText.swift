@@ -24,7 +24,7 @@ struct SearchText<Field: View>: View {
     }
 
     private var pageText: String {
-        node.attributeValue(for: attribute.attributeName) ?? ""
+        attribute.text(on: node) ?? ""
     }
 
     private var text: Binding<String> {
@@ -116,7 +116,7 @@ private struct SearchCloser: View {
 /// The attribute that says which part of the search text is selected, and the element with `searchSelection`.
 struct SearchSelectionSource {
     let node: FyreNode
-    let attribute: String
+    let attribute: NodeAttributeReference<[Int]>
 }
 
 extension EnvironmentValues {
@@ -145,7 +145,7 @@ private struct SearchSelectionField: ViewModifier {
     @State private var knownText: String?
 
     private var pageValue: String? {
-        source.node.attributeValue(for: source.attribute)
+        source.attribute.text(on: source.node)
     }
 
     func body(content: Content) -> some View {
@@ -205,7 +205,7 @@ private struct SearchSelectionField: ViewModifier {
             source.node.id,
             name: "change",
             detailJSON: NodeAttributeReference<[Int]>.encodeRawJSONEventDetail(
-                attribute: source.attribute, rawJSON: "[\(positions[0]),\(positions[1])]"
+                attribute: source.attribute.attributeName, rawJSON: "[\(positions[0]),\(positions[1])]"
             ),
             isFromUser: isFromUser
         )

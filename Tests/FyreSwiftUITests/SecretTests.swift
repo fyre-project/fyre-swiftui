@@ -73,7 +73,7 @@ struct SecretTests {
             #if DEBUG
             dump(tools, to: &outputs["DevTools and MCP server", default: ""])
             #endif
-            let state = try #require(FyreRestorableSessionState.capture(from: session)?.encodedData())
+            let state = try #require(await FyreRestorableSessionState.capture(from: session)?.encodedData())
             outputs["saved state"] = String(decoding: state, as: UTF8.self)
             await store.flushPersistence()
             for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {

@@ -820,7 +820,7 @@ struct ResiliencyTests {
             var result: [String] = []
             @MainActor
             func walk(_ n: FyreNode) {
-                if n.tagName == "Text", session.geometry.isRendered(n.id) {
+                if n.tagName == "Text", n.lastReportedIsRendered {
                     result.append(n.textContent)
                 }
                 for c in n.children { walk(c) }
@@ -1025,7 +1025,7 @@ struct ResiliencyTests {
             var result: [String] = []
             @MainActor
             func walk(_ n: FyreNode) {
-                if n.tagName == "Text", session.geometry.isRendered(n.id) {
+                if n.tagName == "Text", n.lastReportedIsRendered {
                     result.append(n.textContent)
                 }
                 for c in n.children { walk(c) }
@@ -1432,6 +1432,7 @@ struct FyreDiagnosticsTests {
         let host = ProgrammaticMockHost()
     let engine = FyreEngine(host: host, registry: .standard())
     let session = try await engine.openTab()
+    host.emitMeasurement(tabID: session.id, mode: .untilStopped)
 
     let doc = FyreSubtreeNode(
         id: 1,
@@ -1560,7 +1561,7 @@ struct FyreDiagnosticsTests {
     private static func isTextRendered(_ text: String, in session: FyreTabSession) -> Bool {
         var stack = session.store.root.map { [$0] } ?? []
         while let node = stack.popLast() {
-            if node.tagName == "Text", node.textContent == text, session.geometry.isRendered(node.id) {
+            if node.tagName == "Text", node.textContent == text, node.lastReportedIsRendered {
                 return true
             }
             stack.append(contentsOf: node.children)

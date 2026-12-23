@@ -69,7 +69,7 @@ struct ImageView: View {
 
     private var isDecorative: Bool {
         guard case let .node(node) = source else { return false }
-        return node.boolAttribute("decorative")
+        return node.presenceBool(for: "decorative")
     }
 
     @ViewBuilder

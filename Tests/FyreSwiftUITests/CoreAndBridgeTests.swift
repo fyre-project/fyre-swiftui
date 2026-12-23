@@ -921,6 +921,7 @@ struct CoreAndBridgeTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
 
         func makeSameIDDoc(textA: String, textB: String) -> FyreSubtreeNode {
             FyreSubtreeNode(
@@ -1018,6 +1019,7 @@ struct CoreAndBridgeTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let text = FyreSubtreeNode(id: 3, kind: .text, textValue: "\n    Save\n    all\n")
         let button = FyreSubtreeNode(id: 2, kind: .element, tagName: "Button", children: [text])
         host.emitOps(tabID: session.id, ops: [
@@ -1045,6 +1047,7 @@ struct CoreAndBridgeTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         let tabs = FyreSubtreeNode(
             id: 2,
             kind: .element,
@@ -1188,23 +1191,18 @@ struct CoreAndBridgeTests {
         #expect(store.lastSequence == 1)
         #expect(store.node(for: 2)?.textValue == "Wrapped")
 
-        // 3. Wrap-aware resetDocument: UInt64.max - 1 -> 2 is fresh; stale UInt64.max after 2 is rejected.
-        let root2 = FyreSubtreeNode(id: 10, kind: .document, children: [FyreSubtreeNode(id: 11, kind: .text, textValue: "MaxMinus1")])
-        #expect(store.apply(RenderCommit(tabID: 1, sequence: UInt64.max - 1, ops: [.resetDocument(root: root2)])) == .sequenceGap(expected: 2, received: UInt64.max - 1))
+        // 3. A full copy may skip numbers. After the highest one, only 1 is newer.
+        let root2 = FyreSubtreeNode(id: 10, kind: .document, children: [FyreSubtreeNode(id: 11, kind: .text, textValue: "Max")])
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: UInt64.max, ops: [.resetDocument(root: root2)])) == .applied)
+        #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: [.resetDocument(root: root1)])) == .ignoredDuplicate)
+        #expect(store.root?.id == 10)
 
         let freshStore = FyreNodeStore()
-        #expect(freshStore.apply(RenderCommit(tabID: 1, sequence: UInt64.max - 1, ops: [.resetDocument(root: root2)])) == .applied)
+        #expect(freshStore.apply(RenderCommit(tabID: 1, sequence: UInt64.max, ops: [.resetDocument(root: root2)])) == .applied)
         let root3 = FyreSubtreeNode(id: 20, kind: .document, children: [FyreSubtreeNode(id: 21, kind: .text, textValue: "PostWrap")])
-        #expect(freshStore.apply(RenderCommit(tabID: 1, sequence: 2, ops: [.resetDocument(root: root3)])) == .applied)
-        #expect(freshStore.lastSequence == 2)
+        #expect(freshStore.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: root3)])) == .applied)
+        #expect(freshStore.lastSequence == 1)
         #expect(freshStore.node(for: 21)?.textValue == "PostWrap")
-
-        // Stale reset behind wrap boundary (UInt64.max when lastSequence == 2) must be rejected.
-        #expect(
-            freshStore.apply(RenderCommit(tabID: 1, sequence: UInt64.max, ops: [.resetDocument(root: root1)]))
-                == .sequenceGap(expected: 3, received: UInt64.max)
-        )
-        #expect(freshStore.root?.id == 20)
 
         // 4. resetDocument with duplicate node IDs is rejected atomically without clobbering live tree.
         let duplicateDoc = FyreSubtreeNode(
@@ -1215,12 +1213,12 @@ struct CoreAndBridgeTests {
                 FyreSubtreeNode(id: 51, kind: .element, tagName: "Text"),
             ]
         )
-        if case .invalidBatch = freshStore.apply(RenderCommit(tabID: 1, sequence: 3, ops: [.resetDocument(root: duplicateDoc)])) {
+        if case .invalidBatch = freshStore.apply(RenderCommit(tabID: 1, sequence: 2, ops: [.resetDocument(root: duplicateDoc)])) {
             // expected
         } else {
             Issue.record("Expected .invalidBatch for duplicate node IDs in resetDocument")
         }
-        #expect(freshStore.lastSequence == 2)
+        #expect(freshStore.lastSequence == 1)
         #expect(freshStore.root?.id == 20)
         #expect(freshStore.node(for: 50) == nil)
     }
@@ -1418,7 +1416,7 @@ struct CoreAndBridgeTests {
         host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .committed, url: url0, entryIndex: 0, entryKey: "k0"))
         #expect(await waitUntil { session.navigation.rootEntry?.id == "k0" } == true)
 
-        // Trigger sequence gap -> sets awaitingResyncReset = true.
+        // Trigger sequence gap -> the tab waits for a copy.
         host.emitOps(tabID: session.id, ops: [.setText(nodeID: 2, text: "Skipped")], sequence: 5)
         #expect(await waitUntil { host.resyncRequestCount == 1 } == true)
 

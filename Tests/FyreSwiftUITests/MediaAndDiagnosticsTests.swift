@@ -1064,6 +1064,112 @@ struct Phase2FontRegistryTests {
         controller.engine.fontRegistry.clearDiskCache()
         await controller.shutdown()
     }
+
+    // MARK: - What an Element Hears About Its Font
+
+    /// The `load` and `error` events that a page has got, each with the family of the font.
+    private final class FontEvents: Sendable {
+        private let events = Mutex<[String]>([])
+
+        var all: [String] { events.withLock(\.self).sorted() }
+
+        init(of host: LocalVMLMockHost) {
+            host.onInput { [weak self] _, _, event in
+                guard case .customEvent(_, let name, let detail, _) = event else { return }
+                let font = detail.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
+                self?.events.withLock { $0.append("\(name) \(font?["family"] as? String ?? "")") }
+            }
+        }
+    }
+
+    @Test("Every <FontFace> gets one `load` or `error`, without an attribute that asks for it")
+    @MainActor
+    func oneEventForEachFontElement() async throws {
+        let bytes = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial", "CourierNewPSMT"]))
+        let addresses = ["head", "body", "absolute", "new"].compactMap { URL(string: "https://app.example/shop/\($0).ttf") }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<Text>Start</Text>")
+        host.registerRoute("/shop/orders", vml: """
+        <vml>
+            <head>
+                <FontFace family="Head" src="head.ttf" />
+                <FontFace family="Refused in head" src="file:///secret.ttf" />
+            </head>
+            <body>
+                <VStack id="fonts">
+                    <FontFace family="Body" src="body.ttf" weight="650" />
+                    <FontFace family="Absolute" src="https://app.example/shop/absolute.ttf" />
+                    <FontFace id="missing" family="Missing" src="missing.ttf" />
+                    <FontFace family="Refused" src="file:///secret.ttf" />
+                </VStack>
+            </body>
+        </vml>
+        """)
+        let events = FontEvents(of: host)
+        let registry = FyreFontRegistry(
+            fetcher: MockFontFetcher(responses: Dictionary(uniqueKeysWithValues: addresses.map {
+                ($0, .success(FyreFontFetchResponse(data: bytes, mimeType: "font/ttf", statusCode: 200)))
+            })),
+            cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)
+        )
+        let engine = FyreEngine(host: host, fontRegistry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        session.navigate(to: try #require(URL(string: "https://app.example/shop/orders")))
+
+        var expected = [
+            "error Missing", "error Refused", "error Refused in head", "load Absolute", "load Body", "load Head",
+        ]
+        #expect(await waitUntil { events.all.count >= expected.count })
+        #expect(events.all == expected)
+
+        // An attribute that has nothing to do with the font changes nothing, and neither does a full copy of the page.
+        let root = try #require(session.store.root)
+        let page = try #require(host.currentRoot(for: session.id))
+        let missing = try #require(ShowcaseFixtures.findElement(withElementID: "missing", in: page))
+        host.emitOps(tabID: session.id, ops: [
+            .setAttribute(nodeID: missing.id, name: "class", value: "brand"),
+            .insertSubtree(parentID: root.id, previousSiblingID: nil, node: FyreSubtreeNode(
+                id: try #require(host.allocateNodeID(in: session.id)),
+                kind: .element,
+                tagName: "FontFace",
+                attributes: ["family": "Without address"]
+            )),
+        ])
+        await host.requestResync(tabID: session.id)
+        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: missing.id, name: "src", value: "new.ttf")])
+        expected += ["error Without address", "load Missing"]
+        #expect(await waitUntil { events.all.count >= expected.count })
+        #expect(events.all == expected.sorted())
+
+        await engine.shutdown()
+        registry.unregisterAll()
+    }
+
+    @Test("The event of a font goes to the tab that the engine names")
+    @MainActor
+    func fontEventGoesToItsTab() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let tabs = [try await engine.openTab(), try await engine.openTab()]
+        for tab in tabs {
+            let font = FyreSubtreeNode(id: 2, kind: .element, tagName: "Text")
+            let root = FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: [font])
+            tab.receiveCommit(RenderCommit(tabID: tab.id, sequence: 1, ops: [.resetDocument(root: root)]))
+        }
+        let address = URL(string: "file:///secret.ttf")
+        host.emitFontFace(FyreFontFacePayload(
+            tabID: tabs[1].id,
+            nodeID: 2,
+            descriptor: FyreFontFaceDescriptor(family: "Refused", sourceURL: address)
+        ))
+        #expect(await waitUntil { !host.recordedInputs.isEmpty })
+        #expect(host.recordedInputs.map(\.tabID) == [tabs[1].id])
+        guard case .customEvent(2, "error", _, false) = host.recordedInputs.first?.event else {
+            Issue.record("Got \(host.recordedInputs)")
+            return
+        }
+        await engine.shutdown()
+    }
 }
 
 // MARK: - Developer Experience Tests
@@ -1273,7 +1379,7 @@ struct Phase2DeveloperExperienceTests {
         while let node = stack, node.tagName != "VStack" { stack = node.children.first }
         let texts = try #require(stack).children
         try #require(texts.count == 2)
-        #expect(await waitUntil { texts.allSatisfy { session.geometry.isRendered($0.id) } })
+        #expect(await waitUntil { texts.allSatisfy(\.lastReportedIsRendered) })
         let page = window.draw()
 
         session.setHighlightedNode(texts[0].id)

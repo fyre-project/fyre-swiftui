@@ -5,6 +5,8 @@ import SwiftUI
 struct FyreRowContainer: Equatable {
     /// The direction in which a lazy stack or grid grows.
     var axis = Axis.vertical
+    /// Whether this is a `<List>`.
+    var isList = false
     /// Whether this is a `<List>` with a selection. Each of its rows needs a tag.
     var isSelectable = false
     /// Whether this is a `<Form>`. It gives a control its place only if the control is not inside a stack.
@@ -13,7 +15,7 @@ struct FyreRowContainer: Equatable {
     var groups: [FyreNode] = []
 
     static func == (a: Self, b: Self) -> Bool {
-        a.axis == b.axis && a.isSelectable == b.isSelectable && a.isForm == b.isForm
+        a.axis == b.axis && a.isList == b.isList && a.isSelectable == b.isSelectable && a.isForm == b.isForm
             && a.groups.elementsEqual(b.groups, by: ===)
     }
 }
@@ -25,8 +27,10 @@ extension EnvironmentValues {
 
 /// The children of a `<List>`, `<Form>`, `<Section>`, `<Group>`, lazy stack or lazy grid.
 ///
-/// A container builds only the rows near the screen if the type of a row says that it is one view. So neighbours that
-/// are one view each share a `ForEach`, and a child that can be more, such as a `<Section>`, gets its own.
+/// A container builds only the rows near the screen, because the type of a row says that it is one view.
+///
+/// All children share one `ForEach`. A row that moves to another one is a new row for SwiftUI, and loses what people type
+/// in it. So a `<Section>` that comes in front of a row must not change its `ForEach`.
 struct FyreRows: View {
     private let parent: FyreNode
     private let items: [FyreNode.DisambiguatedChildNode]
@@ -58,17 +62,23 @@ struct FyreRows: View {
     }
 
     var body: some View {
-        if let container, !container.isForm {
+        if isSplit {
             ForEach(runs) { run in
                 let children = Array(items[run.range])
-                if case .rows = run.id {
-                    editable(ForEach(children) { row($0, in: container) }, range: run.range)
+                if case .rows = run.id, let container {
+                    editable(ForEach(children) { row($0, in: container) }, firstIndex: run.range.lowerBound)
                 } else {
-                    editable(ForEach(children) { openRow($0.node) }, range: run.range)
+                    editable(ForEach(children) { openRows($0) }, firstIndex: run.range.lowerBound)
                 }
             }
         } else {
-            editable(ForEach(items) { openRow($0.node) }, range: items.indices)
+            editable(ForEach(items) { child in
+                if let container, !container.isForm, isOneView(child.node) {
+                    row(child, in: container)
+                } else {
+                    openRows(child)
+                }
+            })
         }
     }
 
@@ -89,6 +99,22 @@ struct FyreRows: View {
     }
 
     /// A child that can be any number of rows.
+    @ViewBuilder
+    private func openRows(_ child: FyreNode.DisambiguatedChildNode) -> some View {
+        if isEditable {
+            // In a `<Group>`, SwiftUI counts from the start of the group. The page needs the index of the group.
+            ForEach([child]) { openRow($0.node) }
+                .onDelete(perform: deleteAction.map { action in
+                    { _ in
+                        guard let index = items.firstIndex(where: { $0.id == child.id }) else { return }
+                        dispatch(action.eventName, detail: ["indices": [index]])
+                    }
+                })
+        } else {
+            openRow(child.node)
+        }
+    }
+
     @ViewBuilder
     private func openRow(_ child: FyreNode) -> some View {
         let holdsRows = child.kind == .element && (child.tagName == "Section" || child.tagName == "Group")
@@ -116,7 +142,20 @@ struct FyreRows: View {
         }
     }
 
-    // MARK: - Runs
+    // MARK: - Long lists
+
+    /// With more children than this, a `<List>` is long.
+    private static let longList = 500
+
+    /// Whether neighbours that are one view each share a `ForEach` of their own, as in a long `<List>`.
+    ///
+    /// To find a row, a `<List>` goes through the whole `ForEach` if one of its children can be more than one view. With
+    /// thousands of rows that takes seconds. But people can only move rows inside one `ForEach`.
+    private var isSplit: Bool {
+        guard container?.isList == true, items.count > Self.longList else { return false }
+        let canMove = actions.onMove?.ownerNodeID == parent.id || actions.reorderable?.ownerNodeID == parent.id
+        return !canMove || items.allSatisfy { isOneView($0.node) }
+    }
 
     /// Neighbours that share a `ForEach`.
     private struct Run: Identifiable {
@@ -126,7 +165,6 @@ struct FyreRows: View {
             case rows(Int)
             /// A child that can be any number of views.
             case child(FyreRenderID)
-            case all
         }
 
         let id: ID
@@ -147,11 +185,6 @@ struct FyreRows: View {
                 runs.append(Run(id: .child(items[end].id), range: end..<end + 1))
             }
             start = end + 1
-        }
-        // People can only move rows inside a `ForEach`, and only drop something on an empty list if it has one.
-        let canMove = actions.onMove?.ownerNodeID == parent.id || reorderable != nil
-        if runs.isEmpty || (runs.count > 1 && canMove) {
-            return [Run(id: .all, range: items.indices)]
         }
         return runs
     }
@@ -178,29 +211,25 @@ struct FyreRows: View {
         actions.onInsert.flatMap { $0.ownerNodeID == parent.id && canEdit && !$0.contentTypes.isEmpty ? $0 : nil }
     }
 
-    /// Lets people delete, move and insert `rows`, which are the children in `range`.
+    /// Lets people delete, move and insert `rows`, which are the children from `firstIndex` on.
     @ViewBuilder
-    private func editable(_ rows: some DynamicViewContent, range: Range<Int>) -> some View {
+    private func editable(_ rows: some DynamicViewContent, firstIndex: Int = 0) -> some View {
         #if !os(tvOS)
         if isEditable, let reorderable, #available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *) {
-            listActions(rows.reorderable(collectionID: reorderable.collectionID ?? ""), range: range)
+            listActions(rows.reorderable(collectionID: reorderable.collectionID ?? ""), firstIndex: firstIndex)
         } else {
-            listActions(rows, range: range)
+            listActions(rows, firstIndex: firstIndex)
         }
         #else
-        listActions(rows, range: range)
+        listActions(rows, firstIndex: firstIndex)
         #endif
     }
 
     @ViewBuilder
-    private func listActions(_ rows: some DynamicViewContent, range: Range<Int>) -> some View {
+    private func listActions(_ rows: some DynamicViewContent, firstIndex: Int) -> some View {
         let editableRows = rows
             .onDelete(perform: deleteAction.map { action in
-                { offsets in
-                    // In a `<Group>`, SwiftUI counts from the start of the group.
-                    let indices = offsets.map { min(range.lowerBound + $0, range.upperBound - 1) }
-                    dispatch(action.eventName, detail: ["indices": indices])
-                }
+                { offsets in dispatch(action.eventName, detail: ["indices": offsets.map { firstIndex + $0 }]) }
             })
             .onMove(perform: moveAction.map { action in
                 { source, destination in
@@ -213,7 +242,7 @@ struct FyreRows: View {
             editableRows.onInsert(of: insertAction.contentTypes) { index, providers in
                 dispatch(
                     insertAction.eventName,
-                    detail: ["index": range.lowerBound + index, "providerCount": providers.count]
+                    detail: ["index": firstIndex + index, "providerCount": providers.count]
                 )
             }
         } else {

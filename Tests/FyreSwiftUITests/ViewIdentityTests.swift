@@ -196,6 +196,7 @@ struct ViewIdentityTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 504, kind: .document, children: [node]))
         ])
@@ -226,6 +227,7 @@ private final class Page {
     init(style: String = "", attributes: [String: String] = [:]) async throws {
         engine = FyreEngine(host: host)
         session = try await engine.openTab()
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         func element(
             _ id: FyreNodeID,
             _ tagName: String,
