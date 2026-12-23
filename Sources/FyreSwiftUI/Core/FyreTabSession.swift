@@ -1096,7 +1096,7 @@ public final class FyreTabSession: Identifiable {
         let editRevision: UInt64
         if let node = store.node(for: nodeID) {
             if case .text = state {
-                node.textBeforeEdit = isFinal ? nil : node.textBeforeEdit ?? node.typedText
+                node.textHashBeforeEdit = isFinal ? nil : node.textHashBeforeEdit ?? node.typedText.hashValue
             }
             node.outboundEditRevision &+= 1
             if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
@@ -1112,10 +1112,10 @@ public final class FyreTabSession: Identifiable {
 
     /// Ends the edit of a text control, if the user has changed its text since the last end.
     func finishTextEdit(_ nodeID: FyreNodeID) {
-        guard let node = store.node(for: nodeID), let before = node.textBeforeEdit else { return }
-        node.textBeforeEdit = nil
+        guard let node = store.node(for: nodeID), let before = node.textHashBeforeEdit else { return }
+        node.textHashBeforeEdit = nil
         let text = node.typedText
-        if text != before {
+        if text.hashValue != before {
             editControl(nodeID, state: .text(value: text), isFinal: true)
         }
     }
