@@ -22,7 +22,8 @@ struct LongListTests {
         LongPage.Collection.list, .reorderable, .rowsAndSection, .section, .group,
     ])
     fileprivate func list(_ collection: LongPage.Collection) async throws {
-        let page = try await LongPage(collection, rowCount: Self.rowCount)
+        // On macOS 27.0, also a list of SwiftUI needs a second for each change of 10,000 rows that are `reorderable()`.
+        let page = try await LongPage(collection, rowCount: collection == .reorderable ? 1_000 : Self.rowCount)
         defer { page.closeWindow() }
 
         let appeared = try await page.appear()

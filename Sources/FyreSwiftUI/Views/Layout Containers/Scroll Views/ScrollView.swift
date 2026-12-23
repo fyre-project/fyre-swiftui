@@ -41,20 +41,26 @@ struct ScrollView: View {
             ) {
                 node.childrenViews()
             }
-            .onAppear {
-                guard let scrollPosition, !scrollPosition.isEmpty else { return }
-                proxy.scrollTo(scrollPosition, anchor: scrollPositionAnchor)
-            }
+            .onAppear { scroll(to: scrollPosition, anchor: scrollPositionAnchor, with: proxy) }
             .onChange(of: scrollPosition) { _, newValue in
-                guard let newValue, !newValue.isEmpty else { return }
-                proxy.scrollTo(newValue, anchor: scrollPositionAnchor)
+                scroll(to: newValue, anchor: scrollPositionAnchor, with: proxy)
             }
             .onChange(of: scrollPositionAnchor) { _, newAnchor in
-                guard let scrollPosition, !scrollPosition.isEmpty else { return }
-                proxy.scrollTo(scrollPosition, anchor: newAnchor)
+                scroll(to: scrollPosition, anchor: newAnchor, with: proxy)
             }
         }
         .modifier(FyreScrollContainer(node: node))
+    }
+
+    private func scroll(to id: String?, anchor: UnitPoint?, with proxy: ScrollViewProxy) {
+        guard let id, !id.isEmpty else { return }
+        var nodes = [node]
+        while let next = nodes.popLast() {
+            if next.explicitID == id { return proxy.scrollTo(next, anchor: anchor) }
+            nodes += next.children.reversed()
+        }
+        // An id that the style of an element sets.
+        proxy.scrollTo(id, anchor: anchor)
     }
 }
 

@@ -63,7 +63,7 @@ struct FyreRows: View {
 
     var body: some View {
         if reorderable != nil, let container, !container.isForm, items.allSatisfy({ isOneView($0.node) }) {
-            editable(ForEach(items) { reorderableRow($0, in: container) })
+            editable(ForEach(items) { reorderableRow($0.node, in: container) })
         } else if isSplit {
             ForEach(runs) { run in
                 let children = Array(items[run.range])
@@ -98,11 +98,10 @@ struct FyreRows: View {
 
     /// A child that is one row, for a container that has nothing else in it and lets people drag its rows.
     ///
-    /// On macOS 27.0, a drag only offers the row as an item if the type of the row says that it is one view. An `if`
-    /// around the row spoils that. So every row has a tag and an id here, also where nothing asks for them.
-    private func reorderableRow(_ child: FyreNode.DisambiguatedChildNode, in container: FyreRowContainer) -> some View {
-        let id = if case .element(_, let explicitID, _) = child.id { explicitID } else { child.renderID }
-        return styledRow(child.node, in: container).tag(List.rowTag(for: child.node)).id(id)
+    /// On macOS 27.0, a drag only offers the row as an item if its type is that of a single view, and if it has no other
+    /// id than in the `ForEach`. So here is no `if`, and every row has a tag, also where nothing asks for it.
+    private func reorderableRow(_ child: FyreNode, in container: FyreRowContainer) -> some View {
+        styledRow(child, in: container).tag(List.rowTag(for: child))
     }
 
     private func styledRow(_ child: FyreNode, in container: FyreRowContainer) -> some View {
