@@ -163,13 +163,13 @@ public struct FyreView: View {
     }
 
     public var body: some View {
-        StackOfApp { tab(isInStackOfApp: $0) }
+        StackOfApp(session: activeSession, item: item, nextView: view, content: tab)
     }
 
-    private func tab(isInStackOfApp: Bool) -> some View {
+    private func tab(in place: PlaceInApp) -> some View {
         SwiftUI.Group {
             if let session = activeSession {
-                sessionContent(for: session, isInStackOfApp: isInStackOfApp)
+                sessionContent(for: session, in: place)
                     .id(session.id)
             } else {
                 FyreStartupLifecycleContentView(
@@ -228,18 +228,17 @@ public struct FyreView: View {
     }
 
     @ViewBuilder
-    private func sessionContent(for session: FyreTabSession, isInStackOfApp: Bool) -> some View {
+    private func sessionContent(for session: FyreTabSession, in place: PlaceInApp) -> some View {
         let namespace = sharedNamespace ?? fyreNamespace
         FyreRootDocumentView(
             session: session,
-            isInStackOfApp: isInStackOfApp,
+            place: place,
             item: item,
             reachability: activeReachability,
             autoReloadOnReconnect: autoReloadOnReconnect
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: isInStackOfApp, initial: true) { session.isInStackOfApp = isInStackOfApp }
-        .modifier(NextPageInStackOfApp(session: session, item: item, isInStackOfApp: isInStackOfApp) { view(for: $0, in: session) })
+        .onChange(of: place, initial: true) { session.placeInApp = place }
         .modifier(FyreModalPresenter(session: session, item: item))
         .fyreSessionEnvironment(session, namespace: namespace)
         .environment(\.navigationTransitionNamespace, namespace)
@@ -675,7 +674,7 @@ private struct FyreStartupLifecycleContentView: View {
 @MainActor
 private struct FyreRootDocumentView: View {
     let session: FyreTabSession
-    let isInStackOfApp: Bool
+    let place: PlaceInApp
     let item: FyreStackItem?
     let reachability: FyreReachabilityMonitor?
     let autoReloadOnReconnect: Bool
@@ -749,10 +748,10 @@ private struct FyreRootDocumentView: View {
     @ViewBuilder
     private var documentBody: some View {
         if session.hasRenderedBody {
-            if isInStackOfApp {
-                PageInStackOfApp(session: session, item: item)
-            } else {
+            if place == .outside {
                 ClientNavigationStack(session: session)
+            } else {
+                PageInStackOfApp(session: session, item: item)
             }
         } else if let template = resolveColdStartLifecycleTemplate() {
             FyreLifecycleTemplateView(
@@ -915,7 +914,7 @@ private struct FyreOutsideAddressModifier: ViewModifier {
         }
         content
             .environment(\.openURL, action)
-            .onChange(of: session.outsideAddress) {
+            .onChange(of: session.outsideAddress, initial: true) {
                 if let url = session.takeOutsideAddress() { action(url) }
             }
     }

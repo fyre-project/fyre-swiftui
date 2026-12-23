@@ -295,6 +295,7 @@ public final class NavigationCoordinator {
             popToRoot(entry)
             arrival = sharedStack == nil ? .inFront : .inSharedStack
         } else if comeBack(to: entry, isFromUser: isFromUser) {
+            // It is in the stack in which it was.
         } else if isReplacement {
             replaceFront(with: entry, keepsPlace: sharedStack != nil || event.kind == .sameDocumentReplace)
             if !isKnown { arrival = sharedStack == nil ? .inFront : .inSharedStack }

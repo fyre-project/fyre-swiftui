@@ -971,7 +971,7 @@ struct FyreNodeStoreTests {
         let store = FyreNodeStore()
         var nextID: FyreNodeID = 1
         for (sequence, vml) in zip([1, 2] as [UInt64], [first, second]) {
-            let body = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+            let body = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
             let root = FyreSubtreeNode(id: nextID, kind: .document, children: [body])
             nextID += 1
             #expect(store.apply(RenderCommit(tabID: 1, sequence: sequence, ops: [.resetDocument(root: root)])) == .applied)

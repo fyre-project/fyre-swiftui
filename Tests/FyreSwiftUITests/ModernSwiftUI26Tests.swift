@@ -257,7 +257,7 @@ struct ModernSwiftUI26Tests {
             id: 100,
             kind: .element,
             tagName: "TabView",
-            attributes: ["selection": "albums"],
+            controlState: .selection(values: ["albums"]),
             children: [homeTab, librarySection, searchTab]
         )
 
@@ -501,13 +501,13 @@ struct ModernSwiftUI26Tests {
         #expect(TextEditor.isRichTextMode(for: richNode) == true)
         #expect(TextEditor.isRichTextMode(for: mdNode) == true)
         #expect(TextEditor.isRichTextMode(for: plainNode) == false)
-        #expect(TextEditor.resolveText(for: richNode) == "**Hello** *Fyre*")
-        #expect(TextEditor.resolveText(for: plainNode) == "Plain fallback")
+        #expect(richNode.typedText == "**Hello** *Fyre*")
+        #expect(plainNode.typedText == "Plain fallback")
 
         // Authoritative controlState.text update round-trips as Markdown single source of truth.
         session.editControl(richNode.id, state: .text(value: "**Updated** *Markdown*"))
-        #expect(TextEditor.resolveText(for: richNode) == "**Updated** *Markdown*")
-        let updatedAttr = TextEditor.attributedString(fromMarkdown: TextEditor.resolveText(for: richNode))
+        #expect(richNode.typedText == "**Updated** *Markdown*")
+        let updatedAttr = TextEditor.attributedString(fromMarkdown: richNode.typedText)
         #expect(String(updatedAttr.characters) == "Updated Markdown")
         #expect(TextEditor.markdown(from: updatedAttr) == "**Updated** *Markdown*")
 

@@ -796,7 +796,6 @@ public struct ShowcaseRootView: View {
             .navigationTitle("Fyre")
             .navigationDestination(for: ShowcaseRoute.self) { route in
                 WatchDemoDetailView(route: route, controller: controller)
-                    .environment(\.fyreIsInNavigationStack, true)
             }
         }
         .onChange(of: watchPath) { _, newPath in

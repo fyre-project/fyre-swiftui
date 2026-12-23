@@ -123,7 +123,7 @@ private final class ProbePage {
         model.probes = []
         model.probeIsFrozen = nil
         model.textIsFrozen = nil
-        let node = FyreNode(subtree: try LocalVMLParser.parse(vml, startingNodeID: &nextID))
+        let node = FyreNode(subtree: try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID))
         let window = HostedWindow(
             Page(model: model, node: node, session: session), size: CGSize(width: 300, height: 200)
         )

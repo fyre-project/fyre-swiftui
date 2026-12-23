@@ -308,7 +308,7 @@ struct CraneWireEncoder {
     }
 
     /// Strictly iterative pre-order encoder matching `wire.zig:writeSubtreeNode`.
-    mutating func writeSubtreeNode(_ root: FyreSubtreeNode, hidingSecrets: Bool = false) {
+    mutating func writeSubtreeNode(_ root: FyreSubtreeNode, hiding secrets: FyreSecrets? = nil) {
         var stack: [FyreSubtreeNode] = [root]
         while let node = stack.popLast() {
             writeU64(node.id)
@@ -316,11 +316,9 @@ struct CraneWireEncoder {
             writeString(node.tagName)
             writeString(node.textValue)
             let (attributes, tagName) = (node.attributes, node.tagName)
-            writeAttributes(hidingSecrets ? FyreSecrets.hide(in: attributes, of: tagName) : attributes)
+            writeAttributes(secrets?.hide(in: attributes, of: tagName) ?? attributes)
             writeControlState(
-                hidingSecrets
-                    ? FyreSecrets.hide(in: node.controlState, of: tagName, attributes: attributes)
-                    : node.controlState
+                secrets?.hide(in: node.controlState, of: tagName, attributes: attributes) ?? node.controlState
             )
             writeU32(node.interactionStates.rawValue)
             writeOptStringList(node.resolvedStyleStatements)
@@ -332,7 +330,7 @@ struct CraneWireEncoder {
         }
     }
 
-    mutating func writeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate, hidingSecrets: Bool = false) {
+    mutating func writeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate, hiding secrets: FyreSecrets? = nil) {
         switch template.kind {
         case .launch: writeU8(0)
         case .connecting: writeU8(1)
@@ -344,7 +342,7 @@ struct CraneWireEncoder {
         case .overlay: writeU8(1)
         case .replace: writeU8(2)
         }
-        writeSubtreeNode(template.root, hidingSecrets: hidingSecrets)
+        writeSubtreeNode(template.root, hiding: secrets)
     }
 
     mutating func writeScrollAnchor(_ anchor: FyreScrollAnchor) {
@@ -364,6 +362,7 @@ struct CraneWireEncoder {
             writeU8(0)
             writeString(document.url.absoluteString)
             writeOptString(document.title)
+            writeBool(document.isFromCache)
             writeBool(document.clearsSavedTemplates)
             writeU32(UInt32(document.lifecycleTemplates.count))
             for template in document.lifecycleTemplates {
@@ -548,6 +547,12 @@ struct CraneWireEncoder {
         writeString(call.argumentJSON)
     }
 
+    mutating func writeCancelledRequest(_ request: FyreCancelledRequest) {
+        writeU64(request.tabID)
+        writeU8(request.kind.rawValue)
+        writeU64(request.id)
+    }
+
     mutating func writeCallResponse(_ response: FyreCallResponse) {
         switch response {
         case let .value(json):
@@ -661,6 +666,11 @@ struct CraneWireEncoder {
         writeStringList(spec.observedAttributes)
         writeBool(spec.formAssociated)
         writeU8(spec.controlStateSchema.rawValue)
+        writeStringList(spec.valueAttributes)
+        writeBool(spec.valueIsSecret)
+        writeStringList(spec.minAttributes)
+        writeStringList(spec.maxAttributes)
+        writeStringList(spec.stepAttributes)
         writeString(spec.defaultAriaRole)
         writeStringList(spec.templateSlots)
         writeBool(spec.contextSpecificModifiers)
@@ -1086,6 +1096,7 @@ struct CraneWireDecoder {
     mutating func readDocument() throws -> FyreDocument {
         let url = try readURL()
         let title = try readOptString()
+        let isFromCache = try readBool()
         let clearsSavedTemplates = try readBool()
         let templateCount = try readCount()
         try checkListPrealloc(
@@ -1101,6 +1112,7 @@ struct CraneWireDecoder {
         return FyreDocument(
             url: url,
             title: title,
+            isFromCache: isFromCache,
             clearsSavedTemplates: clearsSavedTemplates,
             lifecycleTemplates: templates,
             root: try readSubtreeNode()
@@ -1382,6 +1394,14 @@ struct CraneWireDecoder {
         }
     }
 
+    mutating func readCancelledRequest() throws -> FyreCancelledRequest {
+        let tabID = try readU64()
+        guard let kind = FyreCancelledRequest.Kind(rawValue: try readU8()) else {
+            throw CraneWireError.invalidTag
+        }
+        return FyreCancelledRequest(tabID: tabID, kind: kind, id: try readU64())
+    }
+
     mutating func readMeasurementRequest() throws -> (tabID: FyreTabID, mode: FyreMeasurementMode) {
         let tabID = try readU64()
         guard let mode = FyreMeasurementMode(rawValue: try readU8()) else {
@@ -1636,6 +1656,11 @@ struct CraneWireDecoder {
         guard let schema = FyreControlStateSchema(rawValue: schemaRaw) else {
             throw CraneWireError.invalidTag
         }
+        let valueAttributes = try readStringList()
+        let valueIsSecret = try readBool()
+        let minAttributes = try readStringList()
+        let maxAttributes = try readStringList()
+        let stepAttributes = try readStringList()
         let defaultAriaRole = try readString()
         let templateSlots = try readStringList()
         let contextSpecificModifiers = try readBool()
@@ -1647,6 +1672,11 @@ struct CraneWireDecoder {
             observedAttributes: observedAttributes,
             formAssociated: formAssociated,
             controlStateSchema: schema,
+            valueAttributes: valueAttributes,
+            valueIsSecret: valueIsSecret,
+            minAttributes: minAttributes,
+            maxAttributes: maxAttributes,
+            stepAttributes: stepAttributes,
             defaultAriaRole: defaultAriaRole,
             templateSlots: templateSlots,
             contextSpecificModifiers: contextSpecificModifiers,
@@ -1664,7 +1694,7 @@ struct CraneWireDecoder {
         let contentType = try readString()
         let vssMediaType = try readString()
         let elemCount = try readCount()
-        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 31)
+        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 48)
         var elements: [FyreElementDefinitionSpec] = []
         elements.reserveCapacity(elemCount)
         for _ in 0..<elemCount {
@@ -1752,10 +1782,12 @@ public enum FyreWireCodec {
         }
     }
 
-    /// Encodes a screen from the `<head>` of a page, so that it can be kept in a file. It leaves out ``FyreSecrets``.
-    public static func encodeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate) -> Data {
+    /// Encodes a screen from the `<head>` of a page without its secrets, so that it can be kept in a file.
+    public static func encodeLifecycleTemplate(
+        _ template: FyreDocument.LifecycleTemplate, hiding secrets: FyreSecrets
+    ) -> Data {
         var encoder = CraneWireEncoder(capacity: 512)
-        encoder.writeLifecycleTemplate(template, hidingSecrets: true)
+        encoder.writeLifecycleTemplate(template, hiding: secrets)
         return Data(encoder.bytes)
     }
 

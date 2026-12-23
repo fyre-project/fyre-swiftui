@@ -255,6 +255,26 @@ struct KeptPageTests {
         await tab.close()
     }
 
+    @Test("Each page on the stack and in a sheet has the style of its own <body>")
+    func styleOfBody() async throws {
+        func page(_ body: String) -> TestTab.Markup { .stack("<VStack><TextField /></VStack>", body: body) }
+        let tab = try await TestTab(page(""))
+        func fields(in window: NSWindow?) -> [Bool] {
+            guard let content = window?.contentView else { return [] }
+            return tab.window.all(NSTextField.self, in: content).map(\.isEnabled)
+        }
+        #expect(await waitUntil { fields(in: tab.window.window) == [true] })
+        try tab.show(page("style='disabled(true)'"), key: "detail", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("detail") && fields(in: tab.window.window) == [false] })
+        try tab.show(page(""), key: "home", index: 0)
+        #expect(await waitUntil { tab.isTopOfStack("home") && fields(in: tab.window.window) == [true] })
+
+        try tab.show(page("disabled=''"), key: "sheet", index: 1, hint: .sheet)
+        #expect(await waitUntil { fields(in: tab.window.window.attachedSheet) == [false] })
+        #expect(fields(in: tab.window.window) == [true])
+        await tab.close()
+    }
+
     @Test("Nobody can use a page before the engine is there")
     func frozenPage() async throws {
         let home = TestTab.Markup.stack("<Button style='frame(width: 300, height: 300)'>Buy</Button>")

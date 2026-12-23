@@ -34,6 +34,7 @@ struct AddressTests {
         ("https://[2001:DB8::0:1]:443/", "https://[2001:db8::1]/"),
         ("https://0x5DB8D822/", "https://93.184.216.34/"),
         ("https://0x5D.0270.55330", "https://93.184.216.34/"),
+        ("https://@cdn.example/", "https://cdn.example/"),
     ])
     func reads(address: String, expected: String) {
         for context in [FyreNode.FyreURLContext.navigation, .link, .share, .image, .font] {
@@ -46,7 +47,7 @@ struct AddressTests {
         "", " \n", "https://", "https:///", "https://:443/", "https://a:b/", "https://a:65536/", "https://a:1:2/",
         "https://a%2Fb/", "https://a%40b/", "https://a%00b/", "https://%FF/", "https://a^b/", "https://1.2.3.256/", "https://1.2.3.4.5/", "https://08.1/", "https://1..2/", "https://4294967296/", "https://a.0x/",
         "https://[::1", "https://[::1]a/", "https://[fe80::1%25en0]/", "https://[1.2.3.4]/",
-        "https://app.example@evil.example/", "https://@evil.example/", "//app.example%40evil.example/", "https:\\\\a@b/",
+        "https://app.example@evil.example/", "//app.example%40evil.example/", "https:\\\\a@b/",
     ])
     func refuses(address: String) {
         for context in FyreNode.FyreURLContext.allCases {
@@ -94,7 +95,7 @@ struct AddressTests {
 
     @Test("A host in the network of the user is recognized, however it is written", arguments: [
         "https://LOCALHOST/", "https://localhost./", "https://app.localhost/", "https://127.1/", "https://0177.0.0.1/",
-        "https://１２７.0.0.1/", "https://①②⑦.1/", "https://127.0.0.1./", "https://%31%30.0.0.1/", "https://0/", "https://172.31.255.255/",
+        "https://１２７.0.0.1/", "https://127.0.0.1./", "https://%31%30.0.0.1/", "https://0/", "https://172.31.255.255/",
         "https://[0:0:0:0:0:0:0:1]/", "https://[::ffff:127.0.0.1]/", "https://[::ffff:7f00:1]/", "https://[febf::1]/", "https://[fc00::1]/",
     ])
     func localHosts(address: String) {

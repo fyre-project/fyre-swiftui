@@ -92,6 +92,30 @@ struct NavigationContainerTests {
         await engine.shutdown()
     }
 
+    @Test("An app can show a FyreView anywhere, and the next page looks as in SwiftUI", arguments: PlaceInApp.allCases)
+    func pageInApp(place: PlaceInApp) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/letters", vml: "<NavigationStack><List><Text>Letters</Text></List></NavigationStack>")
+        host.registerRoute("/letter", vml: #"<List style='navigationTitle("Letter")'><Text>Hello</Text></List>"#)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/letters"))
+        let size = CGSize(width: 500, height: 240)
+        let window = HostedWindow(AppScreens(place: place) { FyreView(session: session) }, size: size)
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        session.navigate(to: URL(string: "https://fyre.local/letter")!)
+        #expect(await waitUntil { session.hasMountedDestination })
+        window.close()
+
+        await expectMatch(AppScreens(place: place) { FyreView(session: session) }, size: size) {
+            AppScreens(place: place == .column ? .stackInColumn : place) {
+                List { Text("Letters") }.navigationDestination(isPresented: .constant(true)) {
+                    List { Text("Hello") }.navigationTitle("Letter")
+                }
+            }
+        }
+        await engine.shutdown()
+    }
+
     private static let tabsPage = """
     <TabView>
         <Tab title="One" systemImage="house" value="a">
@@ -102,5 +126,31 @@ struct NavigationContainerTests {
         </Tab>
     </TabView>
     """
+}
+
+enum PlaceInApp: CaseIterable { case stack, pushedInStack, column, stackInColumn, pushedInColumn }
+
+/// An app that shows `screen` in one of these places.
+private struct AppScreens<Screen: View>: View {
+    let place: PlaceInApp
+    @ViewBuilder let screen: Screen
+
+    var body: some View {
+        switch place {
+        case .stack: NavigationStack { screen }
+        case .pushedInStack: pushed
+        case .column: column { screen }
+        case .stackInColumn: column { NavigationStack { screen } }
+        case .pushedInColumn: column { pushed }
+        }
+    }
+
+    private var pushed: some View {
+        NavigationStack(path: .constant([1])) { Text("App").navigationDestination(for: Int.self) { _ in screen } }
+    }
+
+    private func column(@ViewBuilder detail: () -> some View) -> some View {
+        NavigationSplitView(preferredCompactColumn: .constant(.detail)) { Text("App") } detail: { detail() }
+    }
 }
 #endif

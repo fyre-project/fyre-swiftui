@@ -129,9 +129,15 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
 
 ## Form Controls & Bidirectional State (`FyreControlState`)
 
-Form controls (`Toggle`, `Slider`, `Stepper`, `TextField`, `SecureField`, `TextEditor`, `Picker`, `DatePicker`, `MultiDatePicker`, `ColorPicker`) treat `FyreNode` (`node.controlState` + `node.attributes`) as the authoritative host-synced model and send edits back through `FyreTabSession.editControl(_:state:)`:
+The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, and sends a new one when the page changes them. The user's edits go back through `FyreTabSession.editControl(_:state:)`:
 
 ```swift
+// Its value is `isOn`, or else `checked`.
+registerView(
+    "Toggle",
+    descriptor: FyreElementDescriptor(controlStateSchema: .checked, valueAttributes: ["isOn", "checked"])
+) { Toggle(node: $0) }
+
 struct Toggle: View {
     let node: FyreNode
 
@@ -148,13 +154,7 @@ struct Toggle: View {
 
     @MainActor
     static func resolveIsOn(for node: FyreNode) -> Bool {
-        if case let .checked(value) = node.controlState {
-            return value
-        }
-        if node.attributeValue(for: "isOn") != nil {
-            return node.explicitBool(for: "isOn") ?? false
-        }
-        return node.presenceBool(for: "checked")
+        if case let .checked(value) = node.controlState { value } else { false }
     }
 
     private var isOn: Binding<Bool> {
@@ -176,13 +176,27 @@ struct Toggle: View {
 }
 ```
 
-Read true and false with `presenceBool(for:)` where being there is enough (`disabled`, `checked`), and with `explicitBool(for:)` where the page has to say it (`isOn`, `showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
+A number also names `minAttributes`, `maxAttributes` and `stepAttributes`, and a password says `valueIsSecret: true`. Everything that hides secrets asks the registry for these attributes.
+
+Read other attributes that are true or false with `presenceBool(for:)` where being there is enough (`disabled`), and with `explicitBool(for:)` where the page has to say it (`showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 
 A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`).
 
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
+
+## Pages and Stacks
+
+The engine has one history, as a browser. The client shows every page of it in a native stack. SwiftUI cannot show a stack inside of another one, so this takes a few parts:
+
+- **`NavigationCoordinator`** knows which pages are in front of each other (`places`), and which ones the user has opened in the stacks inside of a page (`FyreInnerStack`). Views ask it, and never keep a copy.
+- **`FyreShownPage`** answers questions about one page: which stacks it has, in which one the user is, and which one of the next page is at the same place.
+- **`ClientNavigationStack`** is the stack around every page. A page with stacks or columns of its own stands alone (`FyreLayer`), and what covers it is in another native stack in front of it.
+- **`NavigationStack`** is the element. The outermost one of a page stands for the client's stack, so it only shows its children.
+- **`StackOfApp`** finds out whether the app has a stack around the `FyreView`. If so, all pages go into that one, each in a `FyreView` of its own.
+
+After a change to any of them, run `StackHistoryTests`: a hundred users who do whatever comes to their mind, and a simple model that says what they have to see.
 
 ## Hand-Maintained Modifiers & `ModifierSyntaxParser`
 
@@ -309,6 +323,8 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
 
 A page must not find out what pages of another origin have loaded. Say for which page you load or look up an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`.
+
+Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
 
 Only `FyreUserFile` knows where a file of the user is. Give files to a page with `FyrePageFiles`, and send neither an address nor the text of an error, which can name a folder.
 

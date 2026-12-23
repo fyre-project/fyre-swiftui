@@ -78,12 +78,12 @@ extension FyreTabSession {
     /// Whether a stack shows only its last page, without a way back.
     ///
     /// All stacks in a window of macOS share one toolbar, and a second back button in it ends the app. So of stacks that are
-    /// next to each other, only the one that the user is in has one. Tabs and the columns of a split view are no problem.
+    /// next to each other, only the one that the user is in has one. A stack in a sidebar never has one there.
     func hidesPath(of stack: FyreInnerStack) -> Bool {
         #if os(macOS)
         guard let last = stack.path.last, let place = navigation.places.first(where: { $0.id == stack.placeID }),
               navigation.frontEntry(of: place) != last, let node = shownPage(at: place).innerStack(stack.id) else { return false }
-        return node.isInSelectedTab && !node.ancestors.contains { $0.tagName == "NavigationSplitView" }
+        return node.isInSelectedTab && !node.isInSidebar
         #else
         return false
         #endif
@@ -194,6 +194,16 @@ extension FyreNode {
             guard node.tagName == "Tab" else { return node.tagName }
             let position = node.parent?.children.firstIndex { $0 === node } ?? 0
             return "Tab \(TabView.explicitValue(ofTab: node) ?? "#\(position)")"
+        }
+    }
+
+    /// Whether this element is in the first column of a `<NavigationSplitView>`.
+    var isInSidebar: Bool {
+        ancestors.contains { column in
+            guard let splitView = column.parent, splitView.tagName == "NavigationSplitView" else { return false }
+            if splitView.hasTemplate("sidebar") { return column.templateName == "sidebar" }
+            if splitView.hasTemplate("content") || splitView.hasTemplate("detail") { return column.templateName == nil }
+            return NavigationSplitView.positionalChildren(for: splitView).first === column
         }
     }
 

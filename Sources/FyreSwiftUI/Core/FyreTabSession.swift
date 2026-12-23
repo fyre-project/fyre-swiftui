@@ -170,8 +170,8 @@ public final class FyreTabSession: Identifiable {
     weak var window: UIWindow?
     #endif
 
-    /// Whether the app shows the tab in a `NavigationStack` of its own. All pages go into that one then.
-    var isInStackOfApp = false
+    /// Where the app shows the tab.
+    var placeInApp = PlaceInApp.outside
 
     /// The element that the user has used last. The next page appears in the stack around it.
     @ObservationIgnored
@@ -266,13 +266,9 @@ public final class FyreTabSession: Identifiable {
     /// The address of the page. The navigation event, which has it too, only comes after the page.
     private(set) var pageURL: URL?
 
-    /// The font of each element, as it was when the client loaded it last.
+    /// The font of each `<FontFace>` as the page has written it, when the client loaded it last.
     @ObservationIgnored
     private var fontsOfElements: [FyreNodeID: FyreFontFaceDescriptor] = [:]
-
-    /// Fonts that have come before their page, or before the element that names them.
-    @ObservationIgnored
-    private var fontsBeforePage: [FyreFontFacePayload] = []
 
     @ObservationIgnored
     private var geometryFlushPending: Bool = false
@@ -377,7 +373,7 @@ public final class FyreTabSession: Identifiable {
         self.clientProfile = clientProfile ?? engine.defaultClientProfile ?? .currentSystemDefault()
         self.hostRef = engine.host
         self.geometry = geometry
-        self.store = FyreNodeStore(geometry: geometry)
+        self.store = FyreNodeStore(geometry: geometry, secrets: engine.registry.secrets)
         self.navigation = NavigationCoordinator()
         self.lifecycleLock = Mutex(LifecycleState())
 
@@ -463,7 +459,6 @@ public final class FyreTabSession: Identifiable {
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
         measurement.finish()
         fontsOfElements.removeAll(keepingCapacity: false)
-        fontsBeforePage.removeAll(keepingCapacity: false)
         if lastNavigationFailure != nil {
             lastNavigationFailure = nil
         }
@@ -648,11 +643,11 @@ public final class FyreTabSession: Identifiable {
                     break
                 }
             }
-            loadFonts(after: commit)
-
-            for case .resetDocument(let document) in commit.ops where engine.isOwnSite(document.url.absoluteString) {
-                engine.lifecycleTemplates.keepTemplates(of: document)
+            for case .resetDocument(let document) in commit.ops {
+                if pageURL != document.url { pageURL = document.url }
+                if engine.isOwnSite(document.url.absoluteString) { engine.lifecycleTemplates.keepTemplates(of: document) }
             }
+            loadFonts(after: commit)
 
             let previouslyHadRenderedBody = hasRenderedBody
             let bodyRendered = Self.containsRenderableBody(in: store.root)
@@ -838,7 +833,7 @@ public final class FyreTabSession: Identifiable {
     /// The stack that the user is in on `page`, and the one at the same place on the page that the engine has now. Then the
     /// new page appears in that stack. `nil` if there is none.
     private func stackInUse(on page: FyreShownPage) -> (previous: FyreNode, new: FyreNode)? {
-        guard isOnSheet || !isInStackOfApp else { return nil }
+        guard isOnSheet || placeInApp == .outside else { return nil }
         let stacks = page.innerStacks(isOnSheet: isOnSheet)
         let newPage = self.page(for: nil)
         guard let previous = page.stackInUse(lastUsed: lastUsedNode, in: stacks),
@@ -951,26 +946,38 @@ public final class FyreTabSession: Identifiable {
         let engine = self.engine
         let task = Task { [weak self] in
             let response = await engine.response(to: call)
-            guard let self else { return }
-            lifecycleLock.withLock { _ = $0.calls.removeValue(forKey: call.id) }
             // A page that is gone gets no answer.
+            guard let self, !Task.isCancelled else { return }
+            lifecycleLock.withLock { _ = $0.calls.removeValue(forKey: call.id) }
             enqueueOutbound {
                 await engine.host.respondToCall(id: call.id, response: response)
             }
         }
-        // Closing the tab also closes a file picker or a share sheet that is still open.
+        // Cancelling it closes a file picker or a share sheet that is still open.
         lifecycleLock.withLock { $0.calls[call.id] = task }
+    }
+
+    /// Nobody waits for the answer to a dialog or a call any more, so it goes away without one.
+    func receiveCancellation(of request: FyreCancelledRequest) {
+        switch request.kind {
+        case .dialog:
+            pendingDialogs.removeAll { $0.id == request.id }
+            syncPendingDialogCount()
+            if activeDialog?.id == request.id {
+                activeDialog = nil
+                promoteNextPendingDialogIfNeeded()
+            }
+        case .call:
+            lifecycleLock.withLock { $0.calls.removeValue(forKey: request.id) }?.cancel()
+        }
     }
 
     /// A script or a redirect wants to leave the tab, for another website or a new window.
     func receiveOpenURL(_ request: FyreOpenURLRequest) {
         guard !isInvalidated else { return }
         let address = request.url.absoluteString
-        if !hasRenderedBody {
-            let message = "This page leads to another website: \(request.url.host() ?? address)"
-            receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? request.url, message: message)))
-        }
         guard request.hasUserActivation else {
+            reportOtherSite(request.url)
             FyreDiagnostics.emit(
                 code: .nav004,
                 message: "Did not open '\(address)', because the user has not tapped.",
@@ -980,22 +987,36 @@ public final class FyreTabSession: Identifiable {
             )
             return
         }
-        guard let url = FyreNode.sanitizedURL(from: address, context: .link) else {
+        guard request.target == .newWindow, engine.isOwnSite(address) else {
+            openOutside(request.url)
+            return
+        }
+        // An app with a single window shows the page in it.
+        if let openWindow = navigation.onWindowOpen { openWindow(request.url) } else { navigate(to: request.url) }
+    }
+
+    /// Opens an address of another website in the browser, or one like `mailto:` in the app that it belongs to.
+    private func openOutside(_ url: URL) {
+        guard !isInvalidated else { return }
+        reportOtherSite(url)
+        guard let allowed = FyreNode.sanitizedURL(from: url.absoluteString, context: .link) else {
             FyreDiagnostics.emit(
                 code: .attr001,
-                message: "Did not open '\(address)'.",
+                message: "Did not open '\(url.absoluteString)'.",
                 hint: FyreNode.FyreURLContext.link.rule,
-                address: request.url,
+                address: url,
                 session: self
             )
             return
         }
-        guard request.target == .newWindow, engine.isOwnSite(address) else {
-            outsideAddress = OutsideAddress(url: url)
-            return
-        }
-        // An app with a single window shows the page in it.
-        if let openWindow = navigation.onWindowOpen { openWindow(url) } else { navigate(to: url) }
+        outsideAddress = OutsideAddress(url: allowed)
+    }
+
+    /// Without a page, the tab shows an error screen instead of nothing.
+    private func reportOtherSite(_ url: URL) {
+        guard !hasRenderedBody else { return }
+        let message = "This page leads to another website: \(url.host() ?? url.absoluteString)"
+        receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? url, message: message)))
     }
 
     /// Returns the address that has to open outside of the app, but only once.
@@ -1091,55 +1112,42 @@ public final class FyreTabSession: Identifiable {
     /// The engine has found a font, in a stylesheet or in a `<FontFace>` anywhere on the page.
     func receiveFontFace(_ font: FyreFontFacePayload) {
         guard !isInvalidated else { return }
-        // The engine names a font before the commit that needs it. Until then, the tab shows the last page.
-        if font.data == nil, store.node(for: font.nodeID) == nil {
-            fontsBeforePage.append(font)
-        } else {
-            load(font)
-        }
+        if let node = store.node(for: font.nodeID) { fontsOfElements[node.id] = FontFaceView.descriptor(for: node) }
+        engine.loadFontFace(font, for: self)
     }
 
-    /// Loads the fonts of the elements that a commit adds or changes, and those that have waited for it.
+    /// The engine says nothing about a `<FontFace>` without an address, or when an attribute of one changes.
     private func loadFonts(after commit: RenderCommit) {
         for op in commit.ops {
             switch op {
             case .resetDocument(let document):
-                if pageURL != document.url { pageURL = document.url }
-                if let root = store.root { loadFonts(in: root) }
+                if let root = store.node(for: document.root.id) { loadFontsWithoutAddress(in: root) }
             case .insertSubtree(_, _, let subtree):
-                if let node = store.node(for: subtree.id) { loadFonts(in: node) }
+                if let node = store.node(for: subtree.id) { loadFontsWithoutAddress(in: node) }
             case .setAttribute(let nodeID, _, _), .removeAttribute(let nodeID, _):
                 if let node = store.node(for: nodeID) { loadFont(of: node) }
             default:
                 break
             }
         }
-        let waitingFonts = fontsBeforePage
-        fontsBeforePage.removeAll()
-        waitingFonts.forEach(load)
     }
 
-    private func loadFonts(in root: FyreNode) {
+    private func loadFontsWithoutAddress(in root: FyreNode) {
         var stack: [FyreNode] = [root]
         while let node = stack.popLast() {
-            loadFont(of: node)
-            stack.append(contentsOf: node.children.reversed())
+            if node.tagName == "FontFace", (node.attributeValue(for: "src") ?? "").allSatisfy(\.isWhitespace) {
+                loadFont(of: node)
+            }
+            stack.append(contentsOf: node.rawChildren.reversed())
         }
     }
 
+    /// Does nothing for a font that the element has already got.
     private func loadFont(of node: FyreNode) {
-        guard node.tagName == "FontFace", let descriptor = FontFaceView.descriptor(for: node) else { return }
-        load(FyreFontFacePayload(tabID: id, nodeID: node.id, descriptor: descriptor))
-    }
-
-    /// Does nothing for the font that an element has already got. The engine also names those of the elements that the
-    /// client has.
-    private func load(_ font: FyreFontFacePayload) {
-        if font.nodeID != 0 {
-            guard font.data != nil || fontsOfElements[font.nodeID] != font.descriptor else { return }
-            fontsOfElements[font.nodeID] = font.descriptor
-        }
-        engine.loadFontFace(font, for: self)
+        guard node.tagName == "FontFace", let descriptor = FontFaceView.descriptor(for: node),
+              fontsOfElements[node.id] != descriptor else { return }
+        fontsOfElements[node.id] = descriptor
+        engine.loadFontFace(FyreFontFacePayload(tabID: id, nodeID: node.id, descriptor: descriptor), for: self)
     }
 
     // MARK: - Presentation & Navigation Watchdog Hooks
@@ -1485,6 +1493,7 @@ public final class FyreTabSession: Identifiable {
     public func navigate(to url: URL) {
         engine.addFirstSite(of: url)
         requestedURL = url
+        guard engine.canShow(url, relativeTo: pageURL) else { return openOutside(url) }
         if !isInvalidated, !hasRenderedBody {
             if let origin = FyreLifecycleTemplateStore.originKey(for: url) {
                 if activeOrigin != origin {

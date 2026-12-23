@@ -287,7 +287,7 @@ struct ResiliencyTests {
             </Form>
         </NavigationStack>
         """
-        let subtree = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        let subtree = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
         let detachedRoot = FyreNode(subtree: subtree)
 
         // Render NodeView directly with ZERO FyreEngine / FyreTabSession / ModifierParser in SwiftUI environment.
@@ -550,7 +550,7 @@ struct ResiliencyTests {
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
         #expect(await waitUntil { session.hasRenderedBody })
 
-        let size = NSHostingView(rootView: FyreView(session: session)).fittingSize
+        let size = try fittingSize(of: session)
         #expect(max(size.width, size.height) > 90_000)
         #expect(max(size.width, size.height) < 210_000)
         await engine.shutdown()
@@ -568,8 +568,14 @@ struct ResiliencyTests {
         let session = try await engine.openTab(url: page)
         #expect(await waitUntil { session.hasRenderedBody })
 
-        #expect(NSHostingView(rootView: FyreView(session: session)).fittingSize.width == 100)
+        #expect(try fittingSize(of: session).width == 100)
         await engine.shutdown()
+    }
+
+    /// Without a window, because that would get as large as the page.
+    private func fittingSize(of session: FyreTabSession) throws -> CGSize {
+        let root = try #require(session.store.root)
+        return NSHostingView(rootView: NodeView(node: root).fyreSessionEnvironment(session)).fittingSize
     }
     #endif
 

@@ -23,13 +23,7 @@ struct Toggle: View {
 
     @MainActor
     static func resolveIsOn(for node: FyreNode) -> Bool {
-        if case let .checked(value) = node.controlState {
-            return value
-        }
-        if node.attributeValue(for: "isOn") != nil {
-            return node.explicitBool(for: "isOn") ?? false
-        }
-        return node.presenceBool(for: "checked")
+        if case let .checked(value) = node.controlState { value } else { false }
     }
 
     private var currentIsOn: Bool {

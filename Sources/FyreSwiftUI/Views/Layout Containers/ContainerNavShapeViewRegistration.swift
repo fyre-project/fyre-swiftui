@@ -77,6 +77,8 @@ extension FyreElementRegistry {
             "List",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                controlStateSchema: .selection,
+                valueAttributes: ["selection"],
                 defaultAriaRole: "list",
                 jsProperties: scrollProperties,
                 jsMethods: scrollMethods,
@@ -87,6 +89,8 @@ extension FyreElementRegistry {
             "Section",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["isExpanded"],
+                controlStateSchema: .checked,
+                valueAttributes: ["isExpanded"],
                 defaultAriaRole: "region",
                 templateSlots: ["content", "header", "footer"]
             )
@@ -96,6 +100,8 @@ extension FyreElementRegistry {
             "Table",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                controlStateSchema: .selection,
+                valueAttributes: ["selection"],
                 defaultAriaRole: "table",
                 templateSlots: ["columns", "rows"],
                 jsProperties: scrollProperties,
@@ -148,6 +154,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["isExpanded", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .checked,
+                valueAttributes: ["isExpanded"],
                 defaultAriaRole: "group",
                 templateSlots: ["content", "label"],
                 jsProperties: ["open"],
@@ -204,6 +211,7 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "disabled"],
                 controlStateSchema: .selection,
+                valueAttributes: ["selection"],
                 defaultAriaRole: "tablist",
                 jsProperties: ["selection"],
                 dispatchedEvents: ["change"]

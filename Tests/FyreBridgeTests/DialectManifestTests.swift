@@ -148,6 +148,10 @@ struct DialectManifestTests {
                     observedAttributes: ["value", "min", "max", "step"],
                     formAssociated: true,
                     controlStateSchema: .numeric,
+                    valueAttributes: ["value"],
+                    minAttributes: ["min"],
+                    maxAttributes: ["max"],
+                    stepAttributes: ["step"],
                     defaultAriaRole: "slider",
                     jsProperties: ["value"],
                     dispatchedEvents: ["input", "change"]
@@ -157,6 +161,8 @@ struct DialectManifestTests {
                     observedAttributes: ["value"],
                     formAssociated: true,
                     controlStateSchema: .text,
+                    valueAttributes: ["value"],
+                    valueIsSecret: true,
                     defaultAriaRole: "textbox"
                 ),
                 FyreElementDefinitionSpec(
@@ -164,6 +170,7 @@ struct DialectManifestTests {
                     observedAttributes: ["checked"],
                     formAssociated: true,
                     controlStateSchema: .checked,
+                    valueAttributes: ["checked"],
                     defaultAriaRole: "checkbox"
                 ),
                 FyreElementDefinitionSpec(
@@ -171,25 +178,29 @@ struct DialectManifestTests {
                     observedAttributes: ["values"],
                     formAssociated: true,
                     controlStateSchema: .selection,
+                    valueAttributes: ["values"],
                     defaultAriaRole: "listbox"
                 ),
                 FyreElementDefinitionSpec(
                     tagName: "BirthdayInput",
                     observedAttributes: ["value"],
                     formAssociated: true,
-                    controlStateSchema: .date
+                    controlStateSchema: .date,
+                    valueAttributes: ["value"]
                 ),
                 FyreElementDefinitionSpec(
                     tagName: "VacationDates",
                     observedAttributes: ["dates"],
                     formAssociated: true,
-                    controlStateSchema: .multiDate
+                    controlStateSchema: .multiDate,
+                    valueAttributes: ["dates"]
                 ),
                 FyreElementDefinitionSpec(
                     tagName: "SwatchPicker",
                     observedAttributes: ["color"],
                     formAssociated: true,
-                    controlStateSchema: .color
+                    controlStateSchema: .color,
+                    valueAttributes: ["color"]
                 ),
             ],
             modifiers: ["padding", "foregroundStyle"],
@@ -210,7 +221,7 @@ struct DialectManifestTests {
               <RatingBar value="3.5" min="0" max="5" step="0.5" />
               <PinInput value="4242" />
               <ConsentChip checked="true" />
-              <TagSelector values="swift,zig" />
+              <TagSelector values="swift,zig" multiple="true" />
               <BirthdayInput value="2026-12-13" />
               <VacationDates dates="2026-12-24,2026-12-25" />
               <SwatchPicker color="#FF3366" />

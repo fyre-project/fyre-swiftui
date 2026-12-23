@@ -8,8 +8,7 @@ import SwiftUI
 
 /// Container that presents content across selectable tabs.
 ///
-/// Reads selection from `node.controlState` (`.selection(values:)`) or the `selection` attribute,
-/// and reports selection changes via `session.editControl(node.id, state: .selection(values: [newValue]))`.
+/// Reads selection from `node.controlState` (`.selection(values:)`), and reports selection changes via `session.editControl(node.id, state: .selection(values: [newValue]))`.
 struct TabView: View {
     let node: FyreNode
 
@@ -335,13 +334,7 @@ struct TabView: View {
 
     @MainActor
     static func authoritativeSelection(for node: FyreNode) -> String? {
-        if case .selection(let values) = node.controlState {
-            return values.first
-        }
-        guard let raw = node.attributeValue(for: "selection") else {
-            return nil
-        }
-        return raw.isEmpty ? nil : raw
+        if case .selection(let values) = node.controlState { values.first } else { nil }
     }
 
     static func resolveSelection(

@@ -1,51 +1,92 @@
 import SwiftUI
 import FyreBridge
 
-extension EnvironmentValues {
-    /// Whether the app shows a `FyreView` in a `NavigationStack` that is in a split view.
-    ///
-    /// `FyreView` finds out by itself whether the app has a stack around it, and all pages go into that one. Only in a split
-    /// view it cannot tell a column with a stack from one without, and brings a stack of its own. So there the app has to say
-    /// it: `FyreView(url: url, engine: engine).environment(\.fyreIsInNavigationStack, true)`.
-    @Entry public var fyreIsInNavigationStack = false
+/// Where an app shows a `FyreView`.
+///
+/// SwiftUI cannot show a stack inside of another one. So in a stack of the app, all pages go into that one, and there is
+/// only one bar. A page that opens there covers the whole `FyreView`, with the dialogs, the banners and all else that this
+/// has around its page. So every page is in a `FyreView` of its own.
+enum PlaceInApp {
+    /// In a window, on a sheet or in a tab. The view has a stack inside.
+    case outside
+    /// In a stack of the app. The app has its path, so each page opens the next one.
+    case stack
+    /// In a column of a split view. SwiftUI only opens pages there if there is a stack, so the view brings one around itself.
+    case column
 }
 
-/// Finds out whether the app shows a `FyreView` in a `NavigationStack` of its own.
-///
-/// SwiftUI cannot show a stack inside of another one. So there, all pages go into the stack of the app, and there is only
-/// one bar. In a column of a split view, SwiftUI only shows other pages if there is a stack. So the view brings one.
+/// Finds out where the app shows a `FyreView`, and opens the pages after the first one if they are in a `FyreView` of their
+/// own.
 struct StackOfApp<Content: View>: View {
-    @ViewBuilder let content: (_ isInStackOfApp: Bool) -> Content
+    let session: FyreTabSession?
+    /// The page or the opened view that the `FyreView` shows. `nil` stands for the first page.
+    let item: FyreStackItem?
+    let nextView: (FyreStackItem, FyreTabSession) -> FyreView
+    @ViewBuilder let content: (PlaceInApp) -> Content
 
-    private enum Place { case outside, stack, column }
-
-    @Environment(\.fyreIsInNavigationStack) private var isInNavigationStack
-    @State private var place: Place?
-    @State private var canPush = false
+    /// Where the first page is.
+    @State private var place: PlaceInApp?
+    @State private var canOpenPages = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
-        switch isInNavigationStack ? .stack : place {
+        let place = item == nil ? place : session?.placeInApp
+        // Read here, so that SwiftUI follows it.
+        let _ = place == .outside ? nil : session?.stackItems(in: .app)
+        switch place {
         case .outside:
-            content(false)
+            content(.outside)
         case .stack:
-            content(true)
+            content(.stack).navigationDestination(item: nextItem, destination: destination)
+        case .column where item == nil:
+            // Not with `navigationDestination(item:)`: a stack that is not there from the start loses the first page of that.
+            SwiftUI.NavigationStack(path: items) {
+                content(.column).navigationDestination(for: FyreStackItem.self, destination: destination)
+            }
         case .column:
-            SwiftUI.NavigationStack { content(true) }
-        case nil where canPush:
+            content(.column)
+        case nil where canOpenPages:
             #if os(watchOS)
-            SwiftUI.Color.clear.onAppear { place = .stack }
+            SwiftUI.Color.clear.onAppear { self.place = .stack }
             #else
-            SplitViewFinder { place = $0 ? .column : .stack }
+            ColumnFinder { self.place = $0 ? .column : .stack }
             #endif
         case nil:
-            // Outside of stacks and split views, SwiftUI disables such a link.
-            SwiftUI.NavigationLink(value: 0) {
-                LinkReader { isEnabled in
-                    if isEnabled { canPush = true } else { place = .outside }
+            SwiftUI.Color.clear.background {
+                // Outside of stacks and split views, SwiftUI disables such a link.
+                SwiftUI.NavigationLink(value: 0) {
+                    LinkReader { isEnabled in
+                        if isEnabled { canOpenPages = true } else { self.place = .outside }
+                    }
                 }
+                .environment(\.isEnabled, true)
+                .hidden()
             }
-            .environment(\.isEnabled, true)
-            .hidden()
+        }
+    }
+
+    private var nextItem: Binding<FyreStackItem?> {
+        Binding(
+            get: { session?.item(after: item) },
+            set: { if $0 == nil { session?.goBack(to: item) } }
+        )
+    }
+
+    private var items: Binding<[FyreStackItem]> {
+        Binding(
+            get: { session?.stackItems(in: .app) ?? [] },
+            set: { session?.setStackItems($0, in: .app) }
+        )
+    }
+
+    @ViewBuilder
+    private func destination(_ next: FyreStackItem) -> some View {
+        if let session {
+            // Without `AnyView`, the type of a `FyreView` would contain itself.
+            AnyView(nextView(next, session))
+                .environment(\.openURL, openURL)
+                .modifier(NotesDestination(session: session, item: next))
+                .id(next)
         }
     }
 }
@@ -61,32 +102,46 @@ private struct LinkReader: View {
 }
 
 #if os(macOS)
-/// Says whether there is a split view around it.
-private struct SplitViewFinder: NSViewRepresentable {
-    let report: @MainActor (Bool) -> Void
+/// Says whether it is on the first page of a column. SwiftUI lets nobody know that, but the window does.
+private struct ColumnFinder: NSViewRepresentable {
+    let report: @MainActor (_ isFirstInColumn: Bool) -> Void
+
+    @Environment(\.isPresented) private var isPresented
 
     final class FinderView: NSView {
         var report: (@MainActor (Bool) -> Void)?
+        var isPresented = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard window != nil else { return }
-            report?(sequence(first: self as NSView, next: \.superview).contains { $0 is NSSplitView })
+            let isInColumn = sequence(first: self as NSView, next: \.superview).contains { $0 is NSSplitView }
+            guard isInColumn, isPresented else {
+                report?(isInColumn)
+                return
+            }
+            // A page further up in a stack counts as presented, but sometimes the first one does, too. It has no back button.
+            // SwiftUI adds that after this.
+            Task {
+                report?(window?.toolbar?.items.contains { $0.itemIdentifier.rawValue.hasSuffix("navigationStack.back") } != true)
+            }
         }
     }
 
     func makeNSView(context: Context) -> FinderView {
         let view = FinderView()
         view.report = report
+        view.isPresented = isPresented
         return view
     }
 
     func updateNSView(_ view: FinderView, context: Context) {}
 }
-#elseif !os(watchOS)
-/// Says whether there is a split view around it.
-private struct SplitViewFinder: UIViewRepresentable {
-    let report: @MainActor (Bool) -> Void
+#elseif os(watchOS)
+#else
+/// Says whether it is on the first page of a column. SwiftUI lets nobody know that, but its controllers do.
+private struct ColumnFinder: UIViewRepresentable {
+    let report: @MainActor (_ isFirstInColumn: Bool) -> Void
 
     final class FinderView: UIView {
         var report: (@MainActor (Bool) -> Void)?
@@ -94,7 +149,18 @@ private struct SplitViewFinder: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard window != nil else { return }
-            report?(sequence(first: self as UIResponder, next: \.next).contains { $0 is UISplitViewController })
+            let controllers = sequence(first: self as UIResponder, next: \.next).compactMap { $0 as? UIViewController }
+            let columns = controllers.lazy.compactMap { $0 as? UISplitViewController }.first
+            let stack = controllers.lazy.compactMap { $0 as? UINavigationController }.first
+            guard let columns, let position = stack?.viewControllers.firstIndex(where: controllers.contains) else {
+                report?(columns != nil)
+                return
+            }
+            // An iPhone shows all columns in one stack. The columns whose pages it has taken over have none left.
+            let empty = [UISplitViewController.Column.primary, .supplementary, .secondary].filter {
+                (columns.viewController(for: $0) as? UINavigationController)?.viewControllers.isEmpty == true
+            }
+            report?(position < max(1, empty.count))
         }
     }
 
@@ -108,39 +174,9 @@ private struct SplitViewFinder: UIViewRepresentable {
 }
 #endif
 
-/// Opens the page after the one of a `FyreView` in the stack of the app.
-///
-/// The path of that stack belongs to the app, so each page opens the next one. It covers the whole `FyreView`, with the
-/// dialogs, the banners and all else that this has around its page. So every page is in a `FyreView` of its own.
-struct NextPageInStackOfApp: ViewModifier {
-    let session: FyreTabSession
-    /// The page or the opened view that the view shows. `nil` stands for the first page.
-    let item: FyreStackItem?
-    let isInStackOfApp: Bool
-    let view: (FyreStackItem) -> FyreView
-
-    func body(content: Content) -> some View {
-        if isInStackOfApp {
-            // Read here, so that SwiftUI follows it.
-            let _ = session.item(after: item)
-            content.navigationDestination(item: Binding(
-                get: { session.item(after: item) },
-                set: { if $0 == nil { session.goBack(to: item) } }
-            )) { next in
-                // Without `AnyView`, the type of a `FyreView` would contain itself.
-                AnyView(view(next).environment(\.fyreIsInNavigationStack, true))
-                    .modifier(NotesDestination(session: session, item: next))
-                    .id(next)
-            }
-        } else {
-            content
-        }
-    }
-}
-
 extension FyreTabSession {
     /// What the `FyreView` in front shows in a stack of the app. `nil` stands for the first page.
-    var itemInFront: FyreStackItem? { isInStackOfApp ? stackItems(in: .app).last : nil }
+    var itemInFront: FyreStackItem? { placeInApp == .outside ? nil : stackItems(in: .app).last }
 
     /// What shows the sheets and covers: the `FyreView` in front, as soon as SwiftUI has shown it.
     var itemWithModals: FyreStackItem? {

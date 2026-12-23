@@ -58,7 +58,6 @@ extension FyreElementRegistry {
             "Gauge",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound"],
-                controlStateSchema: .numeric,
                 defaultAriaRole: "meter",
                 templateSlots: ["label", "currentValueLabel", "minimumValueLabel", "maximumValueLabel"],
                 jsProperties: ["value"]
@@ -106,6 +105,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["prompt", "value", "text", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .text,
+                valueAttributes: ["value", "text"],
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"],
                 dispatchedEvents: ["input", "change"]
@@ -129,6 +129,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["selection", "value", "color", "supportsOpacity", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .color,
+                valueAttributes: ["selection", "value", "color"],
                 defaultAriaRole: "button",
                 jsProperties: ["value"],
                 dispatchedEvents: ["input", "change"]
@@ -142,6 +143,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["selection", "value", "date", "displayedComponents", "start", "min", "end", "max", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .date,
+                valueAttributes: ["selection", "value", "date"],
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"],
                 dispatchedEvents: ["input", "change"]
@@ -155,6 +157,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["selection", "values", "value", "dates", "start", "min", "end", "max", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .multiDate,
+                valueAttributes: ["selection", "values", "value", "dates"],
                 defaultAriaRole: "grid",
                 jsProperties: ["values"],
                 dispatchedEvents: ["input", "change"]
@@ -167,6 +170,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["selection", "value", "label", "title", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .selection,
+                valueAttributes: ["selection", "value"],
                 defaultAriaRole: "listbox",
                 templateSlots: ["content", "label"],
                 jsProperties: ["value", "selectedOptions"],
@@ -180,6 +184,10 @@ extension FyreElementRegistry {
                 observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .numeric,
+                valueAttributes: ["value"],
+                minAttributes: ["min", "lowerBound"],
+                maxAttributes: ["max", "upperBound"],
+                stepAttributes: ["step"],
                 defaultAriaRole: "slider",
                 templateSlots: ["label", "minimumValueLabel", "maximumValueLabel"],
                 jsProperties: ["value"],
@@ -194,6 +202,10 @@ extension FyreElementRegistry {
                 observedAttributes: ["value", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .numeric,
+                valueAttributes: ["value"],
+                minAttributes: ["min", "lowerBound"],
+                maxAttributes: ["max", "upperBound"],
+                stepAttributes: ["step"],
                 defaultAriaRole: "spinbutton",
                 jsProperties: ["value"],
                 dispatchedEvents: ["input", "change", "increment", "decrement", "editingChanged"]
@@ -206,6 +218,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["isOn", "checked", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .checked,
+                valueAttributes: ["isOn", "checked"],
                 defaultAriaRole: "switch",
                 jsProperties: ["checked"],
                 dispatchedEvents: ["input", "change"]
@@ -224,6 +237,8 @@ extension FyreElementRegistry {
                 observedAttributes: ["value", "text", "prompt", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .text,
+                valueAttributes: ["value", "text"],
+                valueIsSecret: true,
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"],
                 jsMethods: ["focus", "blur"],
@@ -237,6 +252,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["value", "text", "rich", "format", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .text,
+                valueAttributes: ["value", "text"],
                 defaultAriaRole: "textbox",
                 jsProperties: ["value", "selectionStart", "selectionEnd"],
                 jsMethods: ["focus", "blur"],
@@ -258,6 +274,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["value", "text", "prompt", "axis", "format", "currencyCode", "nameStyle", "disabled"],
                 formAssociated: true,
                 controlStateSchema: .text,
+                valueAttributes: ["value", "text"],
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"] + selectionProperties,
                 jsMethods: ["focus", "blur"],

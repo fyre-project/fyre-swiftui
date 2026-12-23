@@ -46,9 +46,9 @@ struct StackTests {
             "/": "<NavigationStack style='disabled(true)'><Button><Text>First</Text></Button></NavigationStack>",
             "/2": "<NavigationStack><Button><Text>Second</Text></Button></NavigationStack>",
         ])
-        #expect(await waitUntil { site.buttons.map(\.isEnabled) == [false] })
+        #expect(await waitUntil { site.isEnabled("First") == false })
         site.open("/2")
-        #expect(await waitUntil { site.buttons.map(\.isEnabled) == [true] })
+        #expect(await waitUntil { site.isEnabled("Second") == true })
         await site.close()
     }
 
@@ -139,6 +139,26 @@ struct StackTests {
         await site.close()
     }
 
+    @Test("What is around a stack has the style of the page that has been opened last", arguments: [
+        ["disabled=''", ""], ["style='disabled(true)'", ""], ["", "disabled=''"], ["", "style='disabled(true)'"],
+    ])
+    func styleInTab(ofBodyAndStack attributes: [String]) async throws {
+        func page(_ button: String, _ attributes: [String]) -> String {
+            """
+            <vml><body \(attributes[0])><TabView><Tab title="Inbox" value="inbox"><NavigationStack \(attributes[1])>
+                <Button><Text>\(button)</Text></Button>
+            </NavigationStack></Tab></TabView></body></vml>
+            """
+        }
+        let site = try await Site(["/": page("First", ["", ""]), "/2": page("Second", attributes)])
+        #expect(await waitUntil { site.isEnabled("First") == true })
+        site.open("/2")
+        #expect(await waitUntil { site.isEnabled("Second") == false && site.hasBackButton })
+        site.session.goBack()
+        #expect(await waitUntil { site.isEnabled("First") == true })
+        await site.close()
+    }
+
     @Test("The user stays in a tab, unless the next page asks for another one", arguments: ["", "selection='inbox'"], [false, true])
     func selectedTab(attributes: String, asksForAnother: Bool) async throws {
         let next = asksForAnother ? "selection='inbox'" : attributes
@@ -190,6 +210,37 @@ struct StackTests {
         site.session.useInnerStack(left)
         #expect(await waitUntil { site.path == "/l1" && site.texts(in: "l") == ["L1"] && site.texts(in: "r") == ["R1"] })
         #expect(!site.isFrozen("/l2"))
+        await site.close()
+    }
+
+    /// SwiftUI ends the app when two columns of a window have a back button.
+    @Test("Each column can have a page, and only the one that the user is in has a back button")
+    func pagesInColumns() async throws {
+        func page(_ content: String, _ detail: String) -> String {
+            """
+            <NavigationSplitView>
+                <Text template="sidebar">Boxes</Text>
+                <NavigationStack template="content">\(content)</NavigationStack>
+                <NavigationStack template="detail">\(detail)</NavigationStack>
+            </NavigationSplitView>
+            """
+        }
+        let site = try await Site([
+            "/": page(Self.screen("List", linkTo: "/list"), Self.screen("Letter", linkTo: "/letter")),
+            "/list": page(Self.screen("Next List"), Self.screen("Letter", linkTo: "/letter")),
+            "/letter": page(Self.screen("List", linkTo: "/list"), Self.screen("Next Letter")),
+        ])
+        #expect(await waitUntil { Set(site.fields) == ["List", "Letter"] })
+        try site.tap("/list")
+        #expect(await waitUntil { Set(site.fields) == ["Next List", "Letter"] && site.hasBackButton })
+        try site.tap("/letter")
+        #expect(await waitUntil { Set(site.fields) == ["Next List", "Next Letter"] && site.path == "/letter" })
+        try await site.goBack()
+        #expect(await waitUntil { Set(site.fields) == ["Next List", "Letter"] })
+        site.session.useInnerStack(try #require(site.session.navigation.innerStacks.first?.id))
+        #expect(await waitUntil { site.path == "/list" && site.hasBackButton && !site.isFrozen })
+        try await site.goBack()
+        #expect(await waitUntil { Set(site.fields) == ["List", "Letter"] && !site.hasBackButton })
         await site.close()
     }
 
@@ -370,6 +421,29 @@ struct StackTests {
         await site.close()
     }
 
+    @Test("In a stack of the app, every page opens websites the way that the app has set around the FyreView")
+    func websiteInStackOfApp() async throws {
+        let app = App()
+        let site = try await Site([
+            "/": "<NavigationStack>\(Self.screen("First", linkTo: "/2"))</NavigationStack>",
+            "/2": "<Link destination='https://other.example/'><Text>Website</Text></Link>",
+        ]) { page in
+            let page = page.environment(\.openURL, OpenURLAction { url in
+                app.websites.append(url)
+                return .handled
+            })
+            // Without the action around the stack, a mistake would open the browser of whoever works on this Mac.
+            return AnyView(AppScreens(app: app, place: .stack, page: page).environment(\.openURL, OpenURLAction { _ in .handled }))
+        }
+        app.path = ["fyre"]
+        #expect(await waitUntil { site.fields == ["First"] })
+        try site.tap("/2")
+        #expect(await waitUntil { site.path == "/2" && site.isEnabled("Website") == true })
+        try site.press("Website")
+        #expect(app.websites == [URL(string: "https://other.example/")])
+        await site.close()
+    }
+
     enum PlaceInApp: CaseIterable { case stack, column, stackInColumn }
 
     @Test("A page that covers the whole FyreView has all that a page needs", arguments: PlaceInApp.allCases)
@@ -415,18 +489,21 @@ struct StackTests {
 
 /// An app that shows Fyre on a screen that it has pushed, or next to a sidebar.
 @Observable
-private final class App { var path: [String] = [] }
+private final class App {
+    var path: [String] = []
+    var websites: [URL] = []
+}
 
-private struct AppScreens: View {
+private struct AppScreens<Page: View>: View {
     @Bindable var app: App
     let place: StackTests.PlaceInApp
-    let page: FyreView
+    let page: Page
 
     var body: some View {
         switch place {
         case .stack: stack(around: page)
         case .column: split(page)
-        case .stackInColumn: split(stack(around: page.environment(\.fyreIsInNavigationStack, true)))
+        case .stackInColumn: split(stack(around: page))
         }
     }
 
@@ -469,7 +546,6 @@ private final class Site {
     var path: String? { session.pageURL?.path() }
     var texts: [String] { texts(in: window.accessibilityElements) }
     var sheetTexts: [String] { texts(in: window.sheetAccessibilityElements) }
-    var buttons: [AccessibilityElement] { window.accessibilityElements.flatMap(\.all).filter { $0.role == "AXButton" } }
     var title: String { window.window.title }
     var fields: [String] { fields(in: [window.window.contentView]) }
     var sheetFields: [String] { fields(in: window.window.sheets.map(\.contentView)) }
@@ -533,9 +609,12 @@ private final class Site {
     }
 
     /// Presses the button or the link with this text.
-    func press(_ label: String) throws {
-        let button = window.accessibilityElements.flatMap(\.all).first { $0.role == "AXButton" && $0.label == label }
-        #expect(try #require(button).press())
+    func press(_ label: String) throws { #expect(try #require(button(label)).press()) }
+
+    func isEnabled(_ label: String) -> Bool? { button(label)?.isEnabled }
+
+    private func button(_ label: String) -> AccessibilityElement? {
+        window.accessibilityElements.flatMap(\.all).first { ["AXButton", "AXLink"].contains($0.role) && $0.label == label }
     }
 
     /// Whether nobody can use the link to `path` now.

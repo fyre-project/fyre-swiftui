@@ -12,7 +12,7 @@ extension FyreTCKTests {
     @Test("The client knows which sites can belong to an app")
     func siteOrigins() throws {
         let origins = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json")).objects("origins")
-        #expect(origins.count == 13)
+        #expect(origins.count == 15)
         for origin in origins {
             #expect(try FyreNode.site(of: origin.string("address")) == origin.optional("origin"))
         }
@@ -22,11 +22,13 @@ extension FyreTCKTests {
     @MainActor
     func ownSites() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json")).objects("cases")
-        #expect(cases.count == 35)
+        #expect(cases.count == 41)
         for testCase in cases {
             let expected = try testCase.object("expected")
             // Some scripts and redirects stay in the engine, and the client hears nothing of them.
-            guard try expected.has("engine_sends") || testCase.string("via").contains("link") else { continue }
+            guard try expected.has("engine_sends") || ["link", "navigation_link", "app"].contains(testCase.string("via")) else {
+                continue
+            }
             let page = try await LinkPage(testCase)
             try await page.follow()
             try await page.check(expected, id: testCase.string("id"))
@@ -108,6 +110,8 @@ private final class LinkPage {
         let expected = try testCase.object("expected")
         if expected.has("engine_sends") {
             host.emitOpenURL(try expected.object("engine_sends").openURLRequest(tabID: session.id))
+        } else if try testCase.string("via") == "app" {
+            session.navigate(to: address)
         } else {
             window.click(content: CGRect(origin: .zero, size: Self.size))
         }
