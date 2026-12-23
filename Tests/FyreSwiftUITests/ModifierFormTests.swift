@@ -220,7 +220,7 @@ struct ModifierFormTests {
     @Test("Pointers, keys and the Touch Bar of a Mac, wrong", arguments: [
         ("pointerStyle(.hand)", "style"), ("pointerStyle()", "style"), ("pointerStyle(.frameResize(position: .middle))", "style"),
         ("pointerStyle(.columnResize(directions: .up))", "style"), ("pointerStyle(.shape(.circle, size: .zero))", "style"),
-        ("onModifierKeysChanged(mask: .hyper, held)", "mask"), ("onModifierKeysChanged(initial: 1, held)", "initial"),
+        ("onModifierKeysChanged(mask: .hyper, held)", "mask"), ("onModifierKeysChanged(initial: 2, held)", "initial"),
         ("onModifierKeysChanged()", "event name"), ("onMoveCommand(perform: click)", "perform"),
         ("touchBar()", "content"), ("touchBar(3)", "content"),
     ])
