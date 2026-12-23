@@ -106,7 +106,7 @@ final class FormsUITests: ShowcaseUITestCase {
         expect(stepper, \.label, "Batch Size: 3")
 
         for (button, batchSize) in [("Increment", "4"), ("Decrement", "3")] {
-            scroll(.up, to: stepper, in: app)
+            scroll(.up, to: stepper.buttons[button], in: app)
             stepper.buttons[button].tap()
             expect(stepper, \.label, "Batch Size: \(batchSize)")
             scroll(.down, to: value(nextTo: "Batch Size", in: app), in: app)
@@ -125,10 +125,11 @@ final class FormsUITests: ShowcaseUITestCase {
         }
     }
 
-    /// A tap at the right edge puts the cursor after the last character.
+    /// A tap on the right puts the cursor after the last character. On iOS 18, XCTest takes the whole row for the field,
+    /// but at its very edge a tap does nothing.
     private func focusAtEnd(_ field: XCUIElement) {
         expectToExist(field)
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         expect(field, \.hasKeyboardFocus, true)
     }
 
