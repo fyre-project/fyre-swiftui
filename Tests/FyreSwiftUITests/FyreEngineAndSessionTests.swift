@@ -485,6 +485,33 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
+    @Test("While the tab waits for a copy, a failed navigation and a broken copy lead to no other request")
+    func oneGapLeadsToOneRequest() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, registry: .standard())
+        let session = try await engine.openTab()
+        func receive(_ sequence: UInt64, _ op: RenderOp) {
+            session.receiveCommit(RenderCommit(tabID: session.id, sequence: sequence, ops: [op]))
+        }
+        func page(_ text: String, textID: FyreNodeID = 2) -> RenderOp {
+            let text = FyreSubtreeNode(id: textID, kind: .text, textValue: text)
+            return .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [text]))
+        }
+
+        receive(1, page("Old"))
+        receive(3, .setText(nodeID: 2, text: "After the gap"))
+        session.receiveNavigationFailure(url: try #require(URL(string: "https://fyre.local/")), errorDescription: "Offline")
+        receive(4, .setText(nodeID: 2, text: "After the failure"))
+        receive(5, page("Its text has the number of its document", textID: 1))
+        #expect(session.store.node(for: 2)?.textValue == "Old")
+        receive(6, page("Copy"))
+        #expect(session.store.node(for: 2)?.textValue == "Copy")
+
+        await engine.closeTab(session)
+        #expect(host.resyncRequestCount == 1)
+        await engine.shutdown()
+    }
+
     // MARK: - Trusted Input Dispatches
 
     @Test("FyreTabSession dispatches activate and all editControl variants accurately to host")

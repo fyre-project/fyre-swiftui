@@ -9,11 +9,6 @@ extension FyreTCKTests {
 
     /// Why the client does not follow a scenario yet.
     private static func knownProblem(with id: String) -> Comment? {
-        let repairs = [
-            "copy_with_an_old_number_is_ignored", "repeated_number_is_ignored", "one_gap_leads_to_one_request",
-            "asks_again_after_5_seconds",
-        ]
-        if repairs.contains(id) { return "The client asks for more copies than it needs (#41)" }
         let halves = [
             "first_commit_must_be_a_copy", "undecodable_commit_leads_to_one_request", "unknown_",
             "previous_sibling_of_another_parent",
@@ -43,14 +38,19 @@ extension FyreTCKTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
+        let time = ManualTime()
+        session.sleep = time.wait(for:)
         for (index, step) in try scenario.objects("steps").enumerated() {
             let place: Comment = "\(id), step \(index + 1)"
-            guard step.has("commit") else {
+            session.clearDiagnostics()
+            if let milliseconds = try step.optional("wait_ms", as: Int.self) {
+                await time.pass(.milliseconds(milliseconds))
+            } else if step.has("commit") {
+                session.receiveCommit(try step.object("commit").commit(tabID: session.id))
+            } else {
                 Issue.record("\(place): the client hears nothing about \(step.fields.keys.sorted())")
                 break
             }
-            session.clearDiagnostics()
-            session.receiveCommit(try step.object("commit").commit(tabID: session.id))
 
             // Requests leave the client one after the other, so a request for a copy is there before this event.
             let events = host.recordedInputs.count
@@ -60,7 +60,7 @@ extension FyreTCKTests {
             let expected = try step.object("expected")
             #expect(host.resyncRequestCount == (try expected.int("resync_requests")), place)
             #expect(String(session.store.lastSequence) == (try expected.string("last_applied_sequence_str")), place)
-            let isRefused = try expected.string("result") == "refused"
+            let isRefused = try expected.optional("result") == "refused"
             #expect(session.debugDiagnostics.contains { $0.code == "FYRE-BRIDGE-001" } == isRefused, place)
 
             let nodes = try expected.object("nodes")
@@ -75,5 +75,26 @@ extension FyreTCKTests {
             }
         }
         await engine.shutdown()
+    }
+}
+
+/// Time that only passes when a test says so.
+@MainActor
+private final class ManualTime {
+    private var now = Duration.zero
+    private var ends: [UUID: Duration] = [:]
+
+    func wait(for duration: Duration) async {
+        let id = UUID()
+        let end = now + duration
+        ends[id] = end
+        _ = await waitUntil(timeout: .seconds(3600)) { self.now >= end }
+        ends[id] = nil
+    }
+
+    /// Returns when everybody whose time is up has gone on.
+    func pass(_ duration: Duration) async {
+        now += duration
+        #expect(await waitUntil { self.ends.values.allSatisfy { $0 > self.now } })
     }
 }

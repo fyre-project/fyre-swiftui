@@ -228,8 +228,13 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private var pendingOutgoingSnapshot: (key: String, snapshot: FyreNodeSnapshot)?
 
+    /// Asks for a full copy of the page again. It is there as long as the tab waits for that copy.
     @ObservationIgnored
-    private var awaitingResyncReset: Bool = false
+    private var copyRetry: Task<Void, Never>?
+
+    /// Lets time pass. A test has a clock of its own.
+    @ObservationIgnored
+    var sleep: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
 
     /// Watchdog delay before flagging a SwiftUI sheet or pop transition that never materialized. A page that zooms
     /// back takes almost a second.
@@ -356,7 +361,7 @@ public final class FyreTabSession: Identifiable {
         dialogPromotionTask?.cancel()
         dialogPromotionTask = nil
         pendingOutgoingSnapshot = nil
-        awaitingResyncReset = false
+        stopWaitingForCopy()
         layoutUpdatePending = false
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
@@ -471,21 +476,14 @@ public final class FyreTabSession: Identifiable {
     func receiveCommit(_ commit: RenderCommit) {
         guard !isInvalidated else { return }
 
-        let startsWithReset: Bool
-        if case .resetDocument = commit.ops.first {
-            startsWithReset = true
-        } else {
-            startsWithReset = false
-        }
-
-        let isFreshReset = startsWithReset
-            && FyreNodeStore.isFreshResetSequence(commit.sequence, after: store.lastSequence)
-
-        let wasAwaitingResync = awaitingResyncReset && isFreshReset
+        let isNewCopy = commit.isFullCopy && FyreNodeStore.isNewer(commit.sequence, than: store.lastSequence)
+        let isWaitingForCopy = copyRetry != nil
+        // Until the copy arrives, nothing else fits the page.
+        guard isNewCopy || !isWaitingForCopy else { return }
 
         var candidateOutgoing: (key: String, snapshot: FyreNodeSnapshot)?
-        if isFreshReset,
-           !wasAwaitingResync,
+        if isNewCopy,
+           !isWaitingForCopy,
            navigation.maxSnapshots > 0,
            navigation.rootEntry != nil,
            let previousRoot = store.root,
@@ -504,7 +502,7 @@ public final class FyreTabSession: Identifiable {
             for node in shrunkElements where store.node(for: node.id) === node {
                 measureElementWithoutView(node, zOrderBase: node.lastReportedZOrderBase)
             }
-            if isFreshReset {
+            if isNewCopy {
                 triggeredFontFaceDescriptors.removeAll(keepingCapacity: true)
                 lastHoverStateByNode.removeAll(keepingCapacity: true)
                 if latestScrollCommand != nil {
@@ -521,8 +519,8 @@ public final class FyreTabSession: Identifiable {
                 #endif
             }
             syncTrackedGeometryCount()
-            if wasAwaitingResync {
-                awaitingResyncReset = false
+            if isWaitingForCopy {
+                stopWaitingForCopy()
                 pendingOutgoingSnapshot = nil
             } else if let candidateOutgoing {
                 pendingOutgoingSnapshot = candidateOutgoing
@@ -568,7 +566,7 @@ public final class FyreTabSession: Identifiable {
             if bodyRendered {
                 // Clear stale launch/connecting state (or recover on a fresh/first body commit)
                 // even when NWPathMonitor reports offline — e.g. a PWA Service Worker cache hit.
-                if isFreshReset
+                if isNewCopy
                     || !previouslyHadRenderedBody
                     || connectionState == .launch
                     || connectionState == .connecting
@@ -585,22 +583,21 @@ public final class FyreTabSession: Identifiable {
 
         case .sequenceGap(let expected, let received):
             repairLostCommit(
-                "RenderCommit sequence gap: expected \(expected), received \(received) — requesting full document resync.",
+                "RenderCommit sequence gap: expected \(expected), received \(received). Asking for a full copy of the page.",
                 hint: "Check that host commits are delivered strictly in order without dropping frames."
             )
 
         case .invalidBatch(let reason):
             repairLostCommit(
-                "RenderCommit sequence \(commit.sequence) rejected atomically (\(reason)) — requesting full document resync.",
+                "RenderCommit sequence \(commit.sequence) rejected as a whole: \(reason). Asking for a full copy of the page.",
                 hint: "Ensure commits never introduce duplicate node IDs, live-tree ID collisions, or ancestor cycles."
             )
         }
     }
 
-    /// Asks the engine for a full copy of the page, because a commit is missing or cannot be applied.
+    /// Reports that a commit is missing or cannot be applied, and asks for a full copy of the page.
     private func repairLostCommit(_ message: String, hint: String) {
         pendingOutgoingSnapshot = nil
-        awaitingResyncReset = true
         FyreDiagnostics.emit(
             severity: .warning,
             category: .commit,
@@ -609,11 +606,29 @@ public final class FyreTabSession: Identifiable {
             hint: hint,
             session: self
         )
+        // If the copy itself is broken, an engine that is asked at once would send the same one again and again.
+        if copyRetry == nil {
+            requestCopy()
+        }
+    }
+
+    /// Asks the engine for a full copy of the page, every five seconds until one arrives.
+    private func requestCopy() {
         let host = engine.host
         let tabID = id
         enqueueOutbound {
             await host.requestResync(tabID: tabID)
         }
+        copyRetry = Task { [weak self, sleep] in
+            await sleep(.seconds(5))
+            guard !Task.isCancelled else { return }
+            self?.requestCopy()
+        }
+    }
+
+    private func stopWaitingForCopy() {
+        copyRetry?.cancel()
+        copyRetry = nil
     }
 
     /// Iteratively determines whether `root` contains a committed renderable `<body>`
@@ -803,7 +818,6 @@ public final class FyreTabSession: Identifiable {
         guard !isInvalidated else { return }
 
         pendingOutgoingSnapshot = nil
-        awaitingResyncReset = false
         navigation.cancelPendingUserPop()
 
         lastNavigationFailure = failure

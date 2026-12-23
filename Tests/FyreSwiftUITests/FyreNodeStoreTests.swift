@@ -1091,8 +1091,8 @@ struct FyreNodeStoreTests {
         #expect(store.node(for: 4)?.textValue == "First")
     }
 
-    @Test("Duplicate resetDocument is ignored idempotently while strictly stale resetDocument is rejected")
-    func staleResetDocumentRejected() throws {
+    @Test("A full copy with a number that has already been applied is ignored")
+    func oldCopyIsIgnored() throws {
         let store = FyreNodeStore()
         #expect(
             store.apply(
@@ -1116,7 +1116,7 @@ struct FyreNodeStoreTests {
         let staleLower = store.apply(
             RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: staleRoot)])
         )
-        #expect(staleLower == .sequenceGap(expected: 3, received: 1))
+        #expect(staleLower == .ignoredDuplicate)
         #expect(store.root?.id == 1)
     }
 

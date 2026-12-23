@@ -3,6 +3,13 @@ import Observation
 import os
 import FyreBridge
 
+extension RenderCommit {
+    /// Whether this is a full copy of the page, which needs no commit before it.
+    var isFullCopy: Bool {
+        if case .resetDocument = ops.first { true } else { false }
+    }
+}
+
 /// Owns the authoritative, reactive ``FyreNode`` tree for a single tab session
 /// and applies atomic ``RenderCommit`` batches from the engine.
 @Observable
@@ -14,9 +21,9 @@ public final class FyreNodeStore {
     public enum ApplyResult: Sendable, Equatable {
         /// All operations in the commit were validated and applied atomically.
         case applied
-        /// Commit repeated the exact `lastSequence` and was ignored idempotently without mutation.
+        /// A commit with this number, or a newer one, has already been applied. Nothing changes.
         case ignoredDuplicate
-        /// Commit sequence was zero, non-contiguous, or a stale `.resetDocument` replay.
+        /// The number is zero, or at least one commit before this one is missing. Nothing changes.
         case sequenceGap(expected: UInt64, received: UInt64)
         /// One or more operations in the commit violated tree invariants (duplicate node ID,
         /// live-tree ID collision, or ancestor cycle); the entire batch was rolled back with
@@ -96,28 +103,17 @@ public final class FyreNodeStore {
         seq == UInt64.max ? 1 : seq &+ 1
     }
 
-    /// Returns whether `received` is a valid, strictly newer sequence than `last` on the
-    /// non-zero modular ring `1...UInt64.max` (rejecting `0`).
-    static func isFreshResetSequence(_ received: UInt64, after last: UInt64) -> Bool {
-        guard received != 0 else { return false }
-        guard last != 0 else { return true }
-        guard received != last else { return false }
-        let forwardDistance: UInt64
-        if received > last {
-            forwardDistance = received - last
-        } else {
-            forwardDistance = (UInt64.max - last) &+ received
-        }
-        return forwardDistance < (UInt64.max / 2)
+    /// Whether `sequence` comes after the last applied number.
+    static func isNewer(_ sequence: UInt64, than last: UInt64) -> Bool {
+        sequence > last || (sequence == 1 && last == UInt64.max)
     }
 
     /// Applies all operations in `commit` atomically on the main actor.
     ///
     /// - Rejects reserved `sequence == 0` with `.sequenceGap` and zero mutation.
-    /// - Ignores duplicate `sequence == lastSequence` idempotently with `.ignoredDuplicate`.
-    /// - Enforces monotonic non-zero sequence continuity (`commit.sequence == nextSequence(after: lastSequence)`,
-    ///   wrapping `UInt64.max -> 1`), unless the first operation in `commit.ops` is `.resetDocument`
-    ///   with a wrap-aware newer non-zero sequence.
+    /// - Ignores a number that has already been applied, with `.ignoredDuplicate`.
+    /// - Takes a full copy of the page with any newer number. Every other commit needs the next one,
+    ///   `nextSequence(after: lastSequence)`.
     /// - Stages and validates every operation in `commit.ops` BEFORE mutating any live node:
     ///   intra-subtree duplicate IDs, live-tree ID collisions, and ancestor cycles abort the
     ///   entire commit atomically with `.invalidBatch` and zero state mutation.
@@ -126,39 +122,14 @@ public final class FyreNodeStore {
         let signpost = FyreSignposts.beginInterval("ApplyCommit")
         defer { FyreSignposts.endInterval("ApplyCommit", signpost) }
 
-        let startsWithReset: Bool
-        if case .resetDocument = commit.ops.first {
-            startsWithReset = true
-        } else {
-            startsWithReset = false
-        }
-
         let expectedSequence = Self.nextSequence(after: lastSequence)
         guard commit.sequence != 0 else {
-            Self.logger.warning(
-                "RenderCommit with reserved sequence 0 rejected: expected \(expectedSequence)"
-            )
             return .sequenceGap(expected: expectedSequence, received: 0)
         }
-
-        if lastSequence != 0 && commit.sequence == lastSequence {
-            Self.logger.debug(
-                "Duplicate RenderCommit sequence \(commit.sequence) ignored idempotently"
-            )
+        guard Self.isNewer(commit.sequence, than: lastSequence) else {
             return .ignoredDuplicate
         }
-
-        if startsWithReset {
-            if !Self.isFreshResetSequence(commit.sequence, after: lastSequence) {
-                Self.logger.warning(
-                    "Stale resetDocument RenderCommit rejected: lastSequence \(self.lastSequence), received \(commit.sequence)"
-                )
-                return .sequenceGap(expected: expectedSequence, received: commit.sequence)
-            }
-        } else if commit.sequence != expectedSequence {
-            Self.logger.warning(
-                "RenderCommit sequence gap: expected \(expectedSequence), received \(commit.sequence)"
-            )
+        guard commit.isFullCopy || commit.sequence == expectedSequence else {
             return .sequenceGap(expected: expectedSequence, received: commit.sequence)
         }
 
