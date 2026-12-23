@@ -55,6 +55,13 @@ public final class FyreNodeStore {
     private var paintOrderDirty: Bool = false
 
     @ObservationIgnored
+    private var pageDepth = FyrePageDepth()
+
+    /// Whether an element has got more or fewer modifiers since somebody counted how deep the elements are.
+    @ObservationIgnored
+    private var hasOldDepths = false
+
+    @ObservationIgnored
     private let secrets: FyreSecrets
 
     /// Whether the user is composing a word with an input method (IME) in this text control.
@@ -143,6 +150,8 @@ public final class FyreNodeStore {
                 index += 1
             }
         }
+
+        if hasOldDepths, pageDepth.canBeTooDeep { updateDepths() }
 
         lastSequence = commit.sequence
         return .applied
@@ -236,6 +245,8 @@ public final class FyreNodeStore {
 
             // Another page has nodes of its own. The user may come back to those that are there now.
             let newRoot = makeTree(from: document.root, keeping: isNewPage ? [:] : previous)
+            pageDepth = FyrePageDepth()
+            hasOldDepths = false
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
             registerSubtree(newRoot, serverSyncRevision: resetSyncRev)
             if isNewPage, let previousStack {
@@ -312,15 +323,35 @@ public final class FyreNodeStore {
             break
 
         case .setResolvedStyles(let nodeID, let statements):
-            if let node = nodesByID[nodeID], node.resolvedStyleStatements != statements {
-                node.resolvedStyleStatements = statements
+            if let node = nodesByID[nodeID] {
+                setStyle(statements, of: node)
             }
 
         case .setInternedStyles(let nodeID, let indices):
-            let resolved = indices.map { styleTable[$0] }
-            if let node = nodesByID[nodeID], node.resolvedStyleStatements != resolved {
-                node.resolvedStyleStatements = resolved
+            if let node = nodesByID[nodeID] {
+                setStyle(indices.map { styleTable[$0] }, of: node)
             }
+        }
+    }
+
+    // MARK: - Styles
+
+    private func setStyle(_ statements: [String]?, of node: FyreNode) {
+        guard node.resolvedStyleStatements != statements else { return }
+        let previousNumber = node.numberOfModifiers
+        node.resolvedStyleStatements = statements
+        guard node.numberOfModifiers != previousNumber else { return }
+        hasOldDepths = true
+        if node.numberOfModifiers > previousNumber { pageDepth.add(node) }
+    }
+
+    /// Counts again how deep each element is.
+    private func updateDepths() {
+        hasOldDepths = false
+        var stack = [root].compactMap(\.self)
+        while let node = stack.popLast() {
+            node.updateDepth(onlyStyles: true)
+            stack += node.rawChildren
         }
     }
 
@@ -486,9 +517,11 @@ public final class FyreNodeStore {
 
     private func registerSubtree(_ rootNode: FyreNode, serverSyncRevision: UInt64?) {
         var discoveredStacks: [FyreNode] = []
+        var pageDepth = pageDepth
         var stack: [FyreNode] = [rootNode]
         while let current = stack.popLast() {
             nodesByID[current.id] = current
+            pageDepth.add(current)
             if let serverSyncRevision {
                 current.serverControlSyncRevision = serverSyncRevision
             }
@@ -502,6 +535,7 @@ public final class FyreNodeStore {
                 }
             }
         }
+        self.pageDepth = pageDepth
         if !discoveredStacks.isEmpty {
             navigationStackNodes.append(contentsOf: discoveredStacks)
         }

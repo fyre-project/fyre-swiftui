@@ -358,13 +358,15 @@ private struct FyreTableCellView: View {
     let row: FyreNode
     let cells: [FyreNode]
     let columnIndex: Int
+    @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     #if os(macOS)
     @Environment(\.fyreTableScroll) private var tableScroll
     #endif
 
     var body: some View {
-        if cells.indices.contains(columnIndex) {
+        // On a Mac, SwiftUI takes the environment away from cells that no row needs, and draws them once more.
+        if fyreContext.node != nil, cells.indices.contains(columnIndex) {
             NodeView(node: cells[columnIndex])
                 .modifier(FyreAccessibilityBridgeModifier(
                     node: row,
@@ -379,6 +381,8 @@ private struct FyreTableCellView: View {
                     }
                 }
                 #endif
+                // It also updates what was in such a cell until then, which still needs the page.
+                .environment(\.fyreContext, fyreContext)
         } else {
             EmptyView()
         }

@@ -417,7 +417,7 @@ struct LifecycleTemplatesTests {
         let fontFetcher = LifecycleMockFontFetcher(
             responses: [
                 fontURL: .success(
-                    FyreFontFetchResponse(data: sampleFontData, mimeType: "font/ttf", statusCode: 200)
+                    FyreFontFetchResponse(data: sampleFontData, statusCode: 200)
                 ),
             ]
         )
