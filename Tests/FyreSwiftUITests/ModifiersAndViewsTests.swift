@@ -147,8 +147,8 @@ struct ModifiersAndViewsTests {
         let engine = FyreEngine(host: host, registry: .standard())
         let session = try await engine.openTab()
 
-        let fieldA = FyreSubtreeNode(id: 10, kind: .element, tagName: "TextField", attributes: ["value": "A"])
-        let fieldB = FyreSubtreeNode(id: 11, kind: .element, tagName: "TextField", attributes: ["value": "B"])
+        let fieldA = FyreSubtreeNode(id: 10, kind: .element, tagName: "TextField", controlState: .text(value: "A"))
+        let fieldB = FyreSubtreeNode(id: 11, kind: .element, tagName: "TextField", controlState: .text(value: "B"))
         let root = FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: [fieldA, fieldB])
         host.emitCommit(RenderCommit(tabID: session.id, sequence: 1, ops: [.resetDocument(root: root)]))
         for _ in 0..<20 where session.store.root == nil {
@@ -362,7 +362,7 @@ struct ModifiersAndViewsTests {
             id: 92_100,
             kind: .element,
             tagName: "Slider",
-            attributes: ["min": "0", "max": "1e20", "step": "1"]
+            controlState: .numeric(value: 0, min: 0, max: 1e20, step: 1)
         )
         var resolvedStep: Double? = -1
         let sliderEvents = await captureDiagnostics {
@@ -1039,7 +1039,8 @@ struct ModifiersAndViewsTests {
             id: 92_610,
             kind: .element,
             tagName: "TextField",
-            attributes: ["format": "name", "value": "Ada Lovelace"]
+            attributes: ["format": "name"],
+            controlState: .text(value: "Ada Lovelace")
         )
 
         // 7. LabeledContent value without format resolves as .verbatim and renders cleanly

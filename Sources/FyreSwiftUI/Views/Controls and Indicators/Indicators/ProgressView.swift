@@ -60,41 +60,10 @@ struct ProgressView: View {
     }
 
     private func resolveValue() -> Double? {
-        if case let .numeric(val, _, _, _) = node.controlState {
-            if val.isFinite {
-                return val
-            }
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: "Ignored non-finite ProgressView control state value (\(val)).",
-                hint: "Provide a finite number for <ProgressView> value.",
-                node: node,
-                session: activeSession,
-                dedupeKey: "progress-val-state:\(node.id)",
-                deferSessionRecord: true
-            )
-            return nil
-        }
-        return FyreNumberParsing.parseFiniteDouble(node: node, attribute: "value", session: activeSession)
+        FyreNumberParsing.parseFiniteDouble(node: node, attribute: "value", session: activeSession)
     }
 
     private func resolveTotal() -> Double {
-        if case let .numeric(_, _, maxVal?, _) = node.controlState {
-            if maxVal.isFinite && maxVal > 0 {
-                return maxVal
-            }
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: "Ignored non-positive ProgressView max control state (\(maxVal)) — fell back to 1.0.",
-                hint: "Provide a finite positive total/max value (> 0) for <ProgressView>.",
-                node: node,
-                session: activeSession,
-                dedupeKey: "progress-total-state:\(node.id):\(maxVal)",
-                deferSessionRecord: true
-            )
-            return 1.0
-        }
-
         let parsed = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "total", session: activeSession)
             ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "max", session: activeSession)
         guard let parsed else { return 1.0 }

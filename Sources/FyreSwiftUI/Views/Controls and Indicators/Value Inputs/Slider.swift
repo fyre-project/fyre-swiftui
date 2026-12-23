@@ -73,10 +73,7 @@ struct Slider: View {
                 rawLower = 0.0
             }
         } else {
-            rawLower = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "lowerBound", session: session)
-                ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "min", session: session)
-                ?? resolvedInRange()?.lower
-                ?? 0.0
+            rawLower = resolvedInRange()?.lower ?? 0.0
         }
 
         let rawUpper: Double
@@ -96,9 +93,7 @@ struct Slider: View {
                 let fallback = max(rawLower + 1.0, 1.0)
                 rawUpper = fallback.isFinite ? fallback : 1.0
             }
-        } else if let parsedUpper = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "upperBound", session: session)
-            ?? FyreNumberParsing.parseFiniteDouble(node: node, attribute: "max", session: session)
-            ?? resolvedInRange()?.upper {
+        } else if let parsedUpper = resolvedInRange()?.upper {
             rawUpper = parsedUpper
         } else {
             let fallback = max(rawLower + 1.0, 1.0)
@@ -148,13 +143,7 @@ struct Slider: View {
         in bounds: ClosedRange<Double>,
         session: FyreTabSession?
     ) -> Double? {
-        let rawStep: Double?
-        if case let .numeric(_, _, _, stepVal?) = node.controlState {
-            rawStep = stepVal
-        } else {
-            rawStep = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "step", session: session)
-        }
-        guard let rawStep else { return nil }
+        guard case let .numeric(_, _, _, rawStep?) = node.controlState else { return nil }
 
         let span = bounds.upperBound - bounds.lowerBound
         let stepCount = span / rawStep
@@ -183,32 +172,23 @@ struct Slider: View {
         in bounds: ClosedRange<Double>,
         session: FyreTabSession?
     ) -> Double {
-        let raw: Double
-        if case let .numeric(val, _, _, _) = node.controlState {
-            if val.isFinite {
-                raw = val
-            } else {
-                FyreDiagnostics.emit(
-                    code: .attr001,
-                    message: "Ignored non-finite Slider control state value (\(val)) — fell back to \(bounds.lowerBound).",
-                    hint: "Provide a finite number for <Slider> value.",
-                    node: node,
-                    session: session,
-                    dedupeKey: "slider-val-state:\(node.id)",
-                    deferSessionRecord: true
-                )
-                raw = bounds.lowerBound
-            }
-        } else {
-            raw = FyreNumberParsing.parseFiniteDouble(node: node, attribute: "value", session: session)
-                ?? bounds.lowerBound
+        guard case let .numeric(value, _, _, _) = node.controlState else { return bounds.lowerBound }
+        guard value.isFinite else {
+            FyreDiagnostics.emit(
+                code: .attr001,
+                message: "Ignored non-finite Slider control state value (\(value)) — fell back to \(bounds.lowerBound).",
+                hint: "Provide a finite number for <Slider> value.",
+                node: node,
+                session: session,
+                dedupeKey: "slider-val-state:\(node.id)",
+                deferSessionRecord: true
+            )
+            return bounds.lowerBound
         }
-        guard raw.isFinite else { return bounds.lowerBound }
-        return min(max(raw, bounds.lowerBound), bounds.upperBound)
+        return min(max(value, bounds.lowerBound), bounds.upperBound)
     }
 
-    /// Builds the updated `.numeric` control state without freezing attribute-sourced
-    /// `min`/`max`/`step` into `node.controlState`.
+    /// The state of the control with a new value.
     @MainActor
     static func updatedControlState(for node: FyreNode, value: Double) -> FyreControlState {
         if case let .numeric(_, existingMin, existingMax, existingStep) = node.controlState {

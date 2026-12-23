@@ -53,12 +53,7 @@ struct Picker: View {
     }
 
     private var selectedValue: String {
-        if case let .selection(values) = node.controlState {
-            return values.first ?? ""
-        }
-        return node.attributeValue(for: "selection")
-            ?? node.attributeValue(for: "value")
-            ?? ""
+        if case let .selection(values) = node.controlState { values.first ?? "" } else { "" }
     }
 
     private var selection: Binding<String> {

@@ -66,6 +66,7 @@
 		A240C7CB147532C104504A4F /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6C08BC732018E545C49A91B /* Platform.swift */; };
 		A29C87248C20653E393FB9C5 /* HostedWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B3C22B7F77F17077A195701 /* HostedWindow.swift */; };
 		A3243748ED88C1AC1862B20A /* BackgroundApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E61753959883089B3A1EEB8 /* BackgroundApp.swift */; };
+		A6327E69B143156EE6E439FC /* StandardManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82ED70C485634F434550302 /* StandardManifest.swift */; };
 		A6DA64321C7036CF7F7EED57 /* OneAtATimeTrait.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A61A938FDC65E4008386D67 /* OneAtATimeTrait.swift */; };
 		A7074BE1B92633883CB975A5 /* CounterUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1650F7EBA7C9CAC63C52C37E /* CounterUITests.swift */; };
 		A8BAFAFD740AD76EB69470A3 /* StackUse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 647D28E7EA4ED7108C9AC272 /* StackUse.swift */; };
@@ -76,6 +77,7 @@
 		B9F59E8C9006BEBC65ABD25F /* LayoutUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2BA72BBC009A9F887575E30 /* LayoutUITests.swift */; };
 		BA548FFC8FBD5E0AF98C217F /* FilePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BAA1815380BC6B02F8AE2B7 /* FilePage.swift */; };
 		BFF0A06AF5B9B209E054112C /* ButtonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1095A4132985D6DB2BCD81E /* ButtonTests.swift */; platformFilters = (ios, tvos, xros, ); };
+		C236D3D5151387F9DAC14EB3 /* StandardManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82ED70C485634F434550302 /* StandardManifest.swift */; };
 		C3574458DE513481CFF267B4 /* MenuUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EC1CAE380312EF6E12F083 /* MenuUITests.swift */; };
 		C3C40D9B004EFDEC79D64D9C /* Drag.swift in Sources */ = {isa = PBXBuildFile; fileRef = D86726EA1A1173010CEF5C93 /* Drag.swift */; };
 		C693C61AFBF80CED26A5A1AD /* FyreBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 1DCFE9415EF7B5D16D04BEA7 /* FyreBridge */; };
@@ -92,6 +94,7 @@
 		EC1A11CEC5516560A06DE732 /* GradientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98DB43C48DFF86E627A181C2 /* GradientTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		EC2CEA0151D445505F423D0E /* StyleNameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBD9A75D779706A02880399 /* StyleNameTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		EDCD3620304E3DFBCBD47CED /* FyreShowcaseSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8D8E7823454953695217357 /* FyreShowcaseSimulatorTests.swift */; };
+		EF6BBD26D48147F632FE5F64 /* PageBodyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 707EE016641ACDF98D62226A /* PageBodyTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		F10A1F9E1D45D5321E01E18D /* FyreShowcaseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC95DC4EB130471E9DA4241F /* FyreShowcaseApp.swift */; };
 		F7136FD1D4C1F66145BE3180 /* FyreShowcaseKit in Frameworks */ = {isa = PBXBuildFile; productRef = F6CF67628C57A0D7E1888A47 /* FyreShowcaseKit */; };
 		F97F6750030AAFFD94120A8F /* CoverageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28BBD9772E2DF00709C5C427 /* CoverageTests.swift */; };
@@ -153,6 +156,7 @@
 		647D28E7EA4ED7108C9AC272 /* StackUse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StackUse.swift; sourceTree = "<group>"; };
 		65AA9BC0266B2F21E3307EFB /* FyreShowcaseUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FyreShowcaseUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		68E2E0BBFB758D9164BFDBDE /* Clipboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Clipboard.swift; sourceTree = "<group>"; };
+		707EE016641ACDF98D62226A /* PageBodyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageBodyTests.swift; sourceTree = "<group>"; };
 		7AF3E4C04EBA13422FDCFD4A /* NavigationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationUITests.swift; sourceTree = "<group>"; };
 		7B3C22B7F77F17077A195701 /* HostedWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostedWindow.swift; sourceTree = "<group>"; };
 		7E5A14F33CBA8D1DA9F96D3F /* CallingPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallingPage.swift; sourceTree = "<group>"; };
@@ -177,6 +181,7 @@
 		CD91647E27679B51DE836D26 /* WaitUntil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaitUntil.swift; sourceTree = "<group>"; };
 		D020E09FAB782FC73318D730 /* ShowcaseUITestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowcaseUITestCase.swift; sourceTree = "<group>"; };
 		D6C08BC732018E545C49A91B /* Platform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform.swift; sourceTree = "<group>"; };
+		D82ED70C485634F434550302 /* StandardManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StandardManifest.swift; sourceTree = "<group>"; };
 		D86726EA1A1173010CEF5C93 /* Drag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drag.swift; sourceTree = "<group>"; };
 		D90343A57DF4F1238AB76FF9 /* NavigationTransitionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationTransitionTests.swift; sourceTree = "<group>"; };
 		DDF919CFDA7D2A591B292274 /* FyreShowcaseTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FyreShowcaseTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -282,6 +287,7 @@
 				A34AACCD24025109B09764F8 /* LineAndSymbolTests.swift */,
 				B759CF85E0CCAE89D3A0D6FD /* ModifierTests.swift */,
 				D90343A57DF4F1238AB76FF9 /* NavigationTransitionTests.swift */,
+				707EE016641ACDF98D62226A /* PageBodyTests.swift */,
 				E175A59217EAEB2A03577367 /* PickerTests.swift */,
 				266B77985906B51601777DD0 /* ShapeTests.swift */,
 				4CBD9A75D779706A02880399 /* StyleNameTests.swift */,
@@ -352,6 +358,7 @@
 				D6C08BC732018E545C49A91B /* Platform.swift */,
 				9EB9B90AAB76EFBFE7C8DB43 /* ProcessorTime.swift */,
 				647D28E7EA4ED7108C9AC272 /* StackUse.swift */,
+				D82ED70C485634F434550302 /* StandardManifest.swift */,
 				CD91647E27679B51DE836D26 /* WaitUntil.swift */,
 			);
 			path = FyreTestSupport;
@@ -607,11 +614,13 @@
 				7B6A1623220F06D3225AF5F4 /* ModifierTests.swift in Sources */,
 				76477EF54BFDF4697040D664 /* NavigationTransitionTests.swift in Sources */,
 				4672AFF43484B6C91CA9581F /* OneAtATimeTrait.swift in Sources */,
+				EF6BBD26D48147F632FE5F64 /* PageBodyTests.swift in Sources */,
 				105720C0E7C566CDA2682AEA /* PickerTests.swift in Sources */,
 				EAFDFC346BD962C6E12011EF /* Platform.swift in Sources */,
 				73A9040373DE75020090637D /* ProcessorTime.swift in Sources */,
 				DFF4D7AAB2235561E1561F86 /* ShapeTests.swift in Sources */,
 				A8BAFAFD740AD76EB69470A3 /* StackUse.swift in Sources */,
+				A6327E69B143156EE6E439FC /* StandardManifest.swift in Sources */,
 				EC2CEA0151D445505F423D0E /* StyleNameTests.swift in Sources */,
 				69CD908147A4582095563CD2 /* StyleOrderTests.swift in Sources */,
 				7CB3EAFF057ECCE1421EF1C9 /* TextContentTypeTests.swift in Sources */,
@@ -678,6 +687,7 @@
 				A240C7CB147532C104504A4F /* Platform.swift in Sources */,
 				3EABAFEE4FB3CCFD7F1640B9 /* ProcessorTime.swift in Sources */,
 				56FE90BBD3AFFEA35D812999 /* StackUse.swift in Sources */,
+				C236D3D5151387F9DAC14EB3 /* StandardManifest.swift in Sources */,
 				9532402BC5368473F01C93A8 /* WaitUntil.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

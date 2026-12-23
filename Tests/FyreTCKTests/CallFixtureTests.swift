@@ -91,6 +91,85 @@ extension FyreTCKTests {
         }
     }
 
+    // MARK: - Requests That Nobody Waits For
+
+    @Test("The client closes a dialog and stops a call that the engine has cancelled, and sends no answer")
+    @MainActor
+    func cancelledRequests() async throws {
+        let scenarios = try Fixture(contentsOf: Self.fixtures("calls/cancelled_requests.json")).objects("scenarios")
+        #expect(scenarios.count == 7)
+        for scenario in scenarios {
+            let host = ProgrammaticMockHost()
+            let engine = FyreEngine(host: host)
+            let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+            session.dialogPromotionDelay = .zero
+            let picker = engine.filePickerCoordinator
+            let page = FyreSubtreeNode(id: 1, kind: .element, tagName: "body")
+            host.emitOps(tabID: session.id, ops: [.resetDocument(root: page)])
+            #expect(await waitUntil { session.hasRenderedBody })
+            var answers = 0
+            for (index, step) in try scenario.objects("steps").enumerated() {
+                let place: Comment = "\(try scenario.string("id")), step \(index + 1)"
+                if step.has("receives") {
+                    let event = try step.object("receives")
+                    switch try event.int("event_kind") {
+                    case 1:
+                        let isCopy = try event.bool("is_copy_of_the_same_page")
+                        host.emitOps(tabID: session.id, ops: [.resetDocument(root: isCopy ? page : FyreSubtreeNode(
+                            id: 2, kind: .element, tagName: "body"
+                        ))])
+                    case 3:
+                        host.emitDialog(FyreDialogRequest(
+                            id: try event.number("id"), tabID: session.id, kind: .confirm(message: "Sure?")
+                        ))
+                    case 9:
+                        host.emitCall(FyreCall(
+                            id: try event.number("id"), tabID: session.id, origin: "https://app.example",
+                            url: URL(string: "https://app.example/")!, hasUserActivation: true,
+                            target: try event.string("target"), method: try event.string("method"), argumentJSON: "{}"
+                        ))
+                    case let kind:
+                        #expect(kind == 11, place)
+                        var encoder = CraneWireEncoder()
+                        encoder.writeCancelledRequest(FyreCancelledRequest(
+                            tabID: session.id,
+                            kind: try event.string("kind") == "call" ? .call : .dialog,
+                            id: try event.number("id")
+                        ))
+                        host.emitEvent(kind: UInt32(kind), tabID: session.id, payload: Data(encoder.bytes))
+                    }
+                } else if step.has("work_finishes_for_call") {
+                    if let request = picker.activeRequest { picker.completeRequest(id: request.id, with: .success(.cancelled)) }
+                } else {
+                    #expect(try step.bool("user_answers_the_dialog"), place)
+                    session.respondToDialog(.accepted(text: nil))
+                }
+
+                let expected = try step.object("expected")
+                let dialog = try expected.optional("dialog_shown", as: NSNumber.self)?.uint64Value
+                let hasCall = try !expected.get("open_calls", as: [NSNumber].self).isEmpty
+                #expect(await waitUntil {
+                    session.activeDialog?.id == dialog && (picker.activeRequest != nil) == hasCall
+                }, place)
+                // An answer leaves the client before this event does.
+                let events = host.recordedInputs.count
+                session.dispatchCustomEvent(1, name: "last")
+                #expect(await waitUntil { host.recordedInputs.count > events }, place)
+                answers += expected.has("sends") ? 1 : 0
+                #expect(await waitUntil {
+                    host.recordedDialogResponses.count + host.recordedCallResponses.count == answers
+                }, place)
+                if expected.has("sends") {
+                    let sent = try expected.object("sends")
+                    let isCall = try sent.string("kind") == "call"
+                    let id = isCall ? host.recordedCallResponses.last?.callID : host.recordedDialogResponses.last?.requestID
+                    #expect(try id == sent.number("id"), place)
+                }
+            }
+            await engine.shutdown()
+        }
+    }
+
     // MARK: - Capabilities
 
     @Test("The client names the capabilities as the kit does")

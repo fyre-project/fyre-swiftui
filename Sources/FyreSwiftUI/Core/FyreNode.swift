@@ -124,6 +124,11 @@ public final class FyreNode: Identifiable {
 
     public let kind: FyreNodeKind
     public let tagName: String
+
+    /// Knows which attributes of an element hold a password or another secret.
+    @ObservationIgnored
+    let secrets: FyreSecrets
+
     public var textValue: String {
         didSet {
             let oldBlank = oldValue.allSatisfy(\.isXMLWhitespace)
@@ -248,10 +253,7 @@ public final class FyreNode: Identifiable {
 
     /// The text that a text control holds.
     var typedText: String {
-        if case let .text(value, _, _) = controlState {
-            return value
-        }
-        return attributeValue(for: "value") ?? attributeValue(for: "text") ?? ""
+        if case let .text(value, _, _) = controlState { value } else { "" }
     }
 
     /// What the page or the user has selected in a text control. Without positions, the cursor is at the end.
@@ -412,9 +414,11 @@ public final class FyreNode: Identifiable {
         interactionStates: FyreInteractionStates = [],
         resolvedStyleStatements: [String]? = nil,
         children: [FyreNode] = [],
-        parent: FyreNode? = nil
+        parent: FyreNode? = nil,
+        secrets: FyreSecrets = FyreSecrets()
     ) {
         self.id = id
+        self.secrets = secrets
         self.viewID = id
         self.instanceID = Self.allocateInstanceID()
         self.kind = kind
@@ -504,7 +508,7 @@ public final class FyreNode: Identifiable {
     }
 
     /// Creates a node from an engine ``FyreSubtreeNode``, but not its children.
-    convenience init(withoutChildren subtree: FyreSubtreeNode, parent: FyreNode? = nil) {
+    convenience init(withoutChildren subtree: FyreSubtreeNode, parent: FyreNode? = nil, secrets: FyreSecrets) {
         self.init(
             id: subtree.id,
             kind: subtree.kind,
@@ -514,14 +518,15 @@ public final class FyreNode: Identifiable {
             controlState: subtree.controlState,
             interactionStates: subtree.interactionStates,
             resolvedStyleStatements: subtree.resolvedStyleStatements,
-            parent: parent
+            parent: parent,
+            secrets: secrets
         )
     }
 
     /// Creates a `FyreNode` iteratively from an engine ``FyreSubtreeNode``,
     /// wiring all `parent` back-links across the subtree without call-stack recursion.
-    public convenience init(subtree: FyreSubtreeNode, parent: FyreNode? = nil) {
-        self.init(withoutChildren: subtree, parent: parent)
+    public convenience init(subtree: FyreSubtreeNode, parent: FyreNode? = nil, secrets: FyreSecrets = FyreSecrets()) {
+        self.init(withoutChildren: subtree, parent: parent, secrets: secrets)
 
         let rootSubtreeChildren = subtree.children
         if !rootSubtreeChildren.isEmpty {
@@ -532,7 +537,7 @@ public final class FyreNode: Identifiable {
                 var builtChildren: [FyreNode] = []
                 builtChildren.reserveCapacity(subtreeChildren.count)
                 for childSubtree in subtreeChildren {
-                    let childNode = FyreNode(withoutChildren: childSubtree, parent: currentNode)
+                    let childNode = FyreNode(withoutChildren: childSubtree, parent: currentNode, secrets: secrets)
                     builtChildren.append(childNode)
                     let grandChildren = childSubtree.children
                     if !grandChildren.isEmpty {
@@ -670,7 +675,7 @@ public final class FyreNode: Identifiable {
 
     /// Whether an attribute holds a password or another secret. For `attr()`, it does not exist (VSS 8.3).
     func isSecret(_ name: String) -> Bool {
-        FyreSecrets.contains(name, of: tagName, attributes: attributes)
+        secrets.contains(name, of: tagName, attributes: attributes)
     }
 
     /// Parses the exact case-sensitive attribute value for `name` using `strategy`.
@@ -935,7 +940,8 @@ public final class FyreNode: Identifiable {
         init(_ node: FyreNode) {
             kind = node.kind
             tagName = node.tagName
-            explicitID = node.explicitID
+            // A page has only one.
+            explicitID = node.tagName == "body" ? nil : node.explicitID
         }
     }
 
@@ -1010,7 +1016,8 @@ public final class FyreNode: Identifiable {
             controlState: controlState,
             interactionStates: interactionStates,
             resolvedStyleStatements: resolvedStyleStatements,
-            parent: parent
+            parent: parent,
+            secrets: secrets
         )
         copy.takeView(of: self)
         copy.treePaintOrder = treePaintOrder
@@ -1023,10 +1030,7 @@ public final class FyreNode: Identifiable {
 
     /// Forgets the password or another secret in this element. A field shows as many dots as before.
     func hideSecrets() {
-        if tagName == "SecureField", controlState == .none {
-            controlState = .text(value: typedText)
-        }
-        let hiddenState = controlStateWithoutSecrets
+        let hiddenState = secrets.hide(in: controlState, of: tagName, attributes: attributes)
         if controlState != hiddenState { controlState = hiddenState }
         let hiddenAttributes = attributesWithoutSecrets
         if attributes != hiddenAttributes { attributes = hiddenAttributes }
@@ -1034,11 +1038,7 @@ public final class FyreNode: Identifiable {
     }
 
     private var attributesWithoutSecrets: [String: String] {
-        FyreSecrets.hide(in: attributes, of: tagName)
-    }
-
-    private var controlStateWithoutSecrets: FyreControlState {
-        FyreSecrets.hide(in: controlState, of: tagName, attributes: attributes)
+        secrets.hide(in: attributes, of: tagName)
     }
 }
 

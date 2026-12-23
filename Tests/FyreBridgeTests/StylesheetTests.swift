@@ -31,7 +31,7 @@ struct StylesheetTests {
         (":has(> Image)", ["starred"]),
         (".card:has(+ Button)", ["plain"]),
         (".card:has(~ Button)", ["starred", "plain"]),
-        (":root", ["page"]),
+        (":root > *", ["page"]),
         ("#page > :first-child", ["starred"]),
         ("#page > :last-child", ["delete"]),
         ("#page > :nth-child(odd)", ["starred", "save"]),

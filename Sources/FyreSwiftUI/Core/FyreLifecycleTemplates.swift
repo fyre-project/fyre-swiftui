@@ -114,9 +114,16 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
     ///   inspects top-level element children carrying `template="launch|connecting|disconnected|error"`.
     /// - Strips the `template` attribute from each stored root ``FyreSubtreeNode`` so `NodeView`
     ///   renders the root directly.
-    public init(vml: String, source: FyreLifecycleTemplateSource = .bundled) throws {
+    ///
+    /// `registry` says where the controls on the screens have their values.
+    @MainActor
+    public init(
+        vml: String, registry: FyreElementRegistry = .standard(), source: FyreLifecycleTemplateSource = .bundled
+    ) throws {
         var nextID: FyreNodeID = 1
-        let document = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        let document = try LocalVMLParser.parse(
+            vml, manifest: registry.makeDialectManifest(), startingNodeID: &nextID
+        )
         let topLevelElements = document.children.filter { $0.kind == .element }
 
         let headElement = Self.findHeadElement(in: topLevelElements)
@@ -166,17 +173,19 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
     }
 
     /// Loads bundled VML lifecycle templates from `bundle`.
+    @MainActor
     public static func fromBundle(
         _ bundle: Bundle = .main,
         resource: String,
-        withExtension ext: String = "vml"
+        withExtension ext: String = "vml",
+        registry: FyreElementRegistry = .standard()
     ) throws -> FyreLifecycleTemplateSet {
         let normalizedExtension = ext.isEmpty ? nil : ext
         guard let url = bundle.url(forResource: resource, withExtension: normalizedExtension) else {
             throw FyreLifecycleTemplateError.resourceNotFound(resource: resource, extension: ext)
         }
         let vml = try String(contentsOf: url, encoding: .utf8)
-        return try FyreLifecycleTemplateSet(vml: vml, source: .bundled)
+        return try FyreLifecycleTemplateSet(vml: vml, registry: registry, source: .bundled)
     }
 
     // MARK: - Helpers
@@ -237,10 +246,10 @@ public final class FyreLifecycleTemplateStore {
         let origin: String
         /// When the site has last sent each of ``templates``.
         let updatedAt: [String: Date]
-        /// Each screen with its finished styles, as ``FyreWireCodec/encodeLifecycleTemplate(_:)`` writes it.
+        /// Each screen with its finished styles, as ``FyreWireCodec/encodeLifecycleTemplate(_:hiding:)`` writes it.
         let templates: [String: Data]
 
-        init(_ sent: SentTemplates, origin: String) {
+        init(_ sent: SentTemplates, origin: String, hiding secrets: FyreSecrets) {
             let sent = Dictionary(uniqueKeysWithValues: sent.map { ($0.key.rawValue, $0.value) })
             self.schemaVersion = cacheSchemaVersion
             self.origin = origin
@@ -250,7 +259,7 @@ public final class FyreLifecycleTemplateStore {
                     kind: $0.template.kind,
                     presentation: $0.template.presentation,
                     root: $0.template.subtree
-                ))
+                ), hiding: secrets)
             }
         }
     }
@@ -280,6 +289,10 @@ public final class FyreLifecycleTemplateStore {
     /// The clock. Tests set it.
     @ObservationIgnored
     var now: () -> Date = { Date() }
+
+    /// Which attributes hold a password. A file must not have it.
+    @ObservationIgnored
+    var secrets: () -> FyreSecrets = { FyreSecrets() }
 
     /// The site of the first address that the app opens. Its templates are never pushed out by those of other sites.
     @ObservationIgnored
@@ -317,36 +330,12 @@ public final class FyreLifecycleTemplateStore {
 
     /// Computes a normalized origin key `"<scheme>://<host>[:<port>]"` for `url`.
     ///
-    /// Lowercases scheme and host, omits default ports (`80` for `http`, `443` for `https`),
-    /// rejects forbidden non-origin schemes (`file:`, `javascript:`, `data:`, etc.), and
-    /// returns `nil` when `url` is `nil` or lacks a scheme or host.
+    /// Returns `nil` without an address, and for one that has no host or cannot have pages (`file:`, `javascript:`,
+    /// `data:`, etc.).
     public nonisolated static func originKey(for url: URL?) -> String? {
-        guard let url,
-              !FyreNode.containsURLInjectionBytes(url.absoluteString),
-              let components = URLComponents(url: url, resolvingAgainstBaseURL: true),
-              let rawScheme = components.scheme?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !rawScheme.isEmpty,
-              !forbiddenOriginSchemes.contains(rawScheme),
-              let rawHost = components.host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-              !rawHost.isEmpty
-        else {
-            return nil
-        }
-
-        let formattedHost: String
-        if rawHost.contains(":"), !rawHost.hasPrefix("[") {
-            formattedHost = "[\(rawHost)]"
-        } else {
-            formattedHost = rawHost
-        }
-
-        if let port = components.port {
-            let isDefaultPort = (rawScheme == "http" && port == 80) || (rawScheme == "https" && port == 443)
-            if !isDefaultPort {
-                return "\(rawScheme)://\(formattedHost):\(port)"
-            }
-        }
-        return "\(rawScheme)://\(formattedHost)"
+        guard let address = url.flatMap({ FyreAddress($0.absoluteString) }),
+              !forbiddenOriginSchemes.contains(address.scheme) else { return nil }
+        return address.origin
     }
 
     public init(
@@ -363,9 +352,10 @@ public final class FyreLifecycleTemplateStore {
         revision &+= 1
     }
 
-    /// Keeps the screens of `document` for the site of its address, in memory and on disk.
+    /// Keeps the screens of `document` for the site of its address, in memory and on disk. If the page comes from a cache,
+    /// its site has not sent anything, so nothing changes.
     func keepTemplates(of document: FyreDocument) {
-        guard let origin = Self.originKey(for: document.url) else { return }
+        guard !document.isFromCache, let origin = Self.originKey(for: document.url) else { return }
         if document.clearsSavedTemplates {
             clearCachedTemplates(forOrigin: origin)
         }
@@ -397,9 +387,10 @@ public final class FyreLifecycleTemplateStore {
 
         guard let cacheDirectory else { return }
         let firstOrigin = firstOrigin
+        let secrets = secrets()
         enqueuePersistence {
             Self.persistOriginTemplates(
-                incoming, origin: normalizedOrigin, in: cacheDirectory, keeping: firstOrigin, now: now
+                incoming, origin: normalizedOrigin, in: cacheDirectory, keeping: firstOrigin, hiding: secrets, now: now
             )
         }
     }
@@ -629,6 +620,7 @@ public final class FyreLifecycleTemplateStore {
         origin: String,
         in directory: URL,
         keeping firstOrigin: String?,
+        hiding secrets: FyreSecrets,
         now: Date
     ) {
         // If this fails, writing the file does, too.
@@ -645,7 +637,7 @@ public final class FyreLifecycleTemplateStore {
         encoder.outputFormatting = [.sortedKeys]
 
         let encodedData = [merged, incoming].lazy
-            .compactMap { try? encoder.encode(PersistedOriginTemplates($0, origin: origin)) }
+            .compactMap { try? encoder.encode(PersistedOriginTemplates($0, origin: origin, hiding: secrets)) }
             .first { $0.count <= maxOriginCacheBytes }
         guard let encodedData else {
             report(

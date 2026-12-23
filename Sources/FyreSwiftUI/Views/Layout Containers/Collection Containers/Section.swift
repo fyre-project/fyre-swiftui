@@ -34,10 +34,8 @@ struct Section: View {
     }
 
     private var isCollapsible: Bool {
-        if case .checked = node.controlState {
-            return true
-        }
-        return node.attributes["isExpanded"] != nil
+        // Every section has a state, so the attribute has to say that the user can close it. A wrong one says nothing.
+        node.explicitBool(for: "isExpanded", session: activeSession) != nil
     }
 
     private var authoritativeExpanded: Bool? {
@@ -148,12 +146,6 @@ struct Section: View {
 
     @MainActor
     private static func authoritativeExpanded(for node: FyreNode) -> Bool? {
-        if case .checked(let expanded) = node.controlState {
-            return expanded
-        }
-        if node.attributes["isExpanded"] != nil {
-            return node.explicitBool(for: "isExpanded") ?? true
-        }
-        return nil
+        if case .checked(let expanded) = node.controlState { expanded } else { nil }
     }
 }

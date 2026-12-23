@@ -255,6 +255,37 @@ struct KeptPageTests {
         await tab.close()
     }
 
+    @Test("Each page on the stack and in a sheet has the style of its own <body>")
+    func styleOfBody() async throws {
+        func page(_ body: String) -> TestTab.Markup { .stack("<VStack><TextField /></VStack>", body: body) }
+        let tab = try await TestTab(page(""))
+        func fields(in window: NSWindow?) -> [Bool] {
+            guard let content = window?.contentView else { return [] }
+            return tab.window.all(NSTextField.self, in: content).map(\.isEnabled)
+        }
+        #expect(await waitUntil { fields(in: tab.window.window) == [true] })
+        try tab.show(page("style='disabled(true)'"), key: "detail", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("detail") && fields(in: tab.window.window) == [false] })
+        try tab.show(page(""), key: "home", index: 0)
+        #expect(await waitUntil { tab.isTopOfStack("home") && fields(in: tab.window.window) == [true] })
+
+        try tab.show(page("disabled=''"), key: "sheet", index: 1, hint: .sheet)
+        #expect(await waitUntil { fields(in: tab.window.window.attachedSheet) == [false] })
+        #expect(fields(in: tab.window.window) == [true])
+        await tab.close()
+    }
+
+    @Test("A <body> with another `id` keeps the stack of the page before")
+    func idOfBody() async throws {
+        let content = Change.none.page(.vStack)
+        let tab = try await TestTab(.stack(content, body: "id='home'"))
+        let stackID = try #require(tab.stackID)
+        try tab.show(.stack("<Text>Detail</Text>", body: "id='detail'"), key: "detail", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("detail") && tab.session.hasMountedDestination })
+        #expect(tab.stackID == stackID)
+        await tab.close()
+    }
+
     @Test("Nobody can use a page before the engine is there")
     func frozenPage() async throws {
         let home = TestTab.Markup.stack("<Button style='frame(width: 300, height: 300)'>Buy</Button>")
@@ -680,12 +711,12 @@ private final class TestTab {
     struct Markup {
         let text: String
 
-        static func stack(_ children: String) -> Markup {
-            Markup(text: "<vml><body><NavigationStack>\(children)</NavigationStack></body></vml>")
+        static func stack(_ children: String, body attributes: String = "") -> Markup {
+            Markup(text: "<body \(attributes)><NavigationStack>\(children)</NavigationStack></body>")
         }
 
         static func plain(_ children: String) -> Markup {
-            Markup(text: "<vml><body>\(children)</body></vml>")
+            Markup(text: "<body>\(children)</body>")
         }
     }
 
@@ -712,16 +743,13 @@ private final class TestTab {
     }
 
     func parse(_ vml: String) throws -> FyreSubtreeNode {
-        let root = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        let root = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
         return root.kind == .document ? try #require(root.children.first) : root
     }
 
     /// Sends a page as an engine does: first its nodes, and then the event.
     func show(_ markup: Markup, key: String, index: Int, hint: FyrePresentationHint? = nil) throws {
-        let page = try LocalVMLParser.parse(markup.text, startingNodeID: &nextID)
-        let root = FyreSubtreeNode(id: nextID, kind: .document, children: page.kind == .document ? page.children : [page])
-        nextID += 1
-        send([.resetDocument(root: root)])
+        send([.resetDocument(root: try parse(markup.text))])
         event(.committed, key: key, index: index, hint: hint)
     }
 
@@ -795,9 +823,9 @@ private final class TestTab {
 }
 
 extension HostedWindow {
-    fileprivate func all<V: NSView>(_ type: V.Type) -> [V] {
+    fileprivate func all<V: NSView>(_ type: V.Type, in view: NSView? = nil) -> [V] {
         var found: [V] = []
-        var views = [hosting as NSView]
+        var views = [view ?? hosting]
         while let view = views.popLast() {
             if let match = view as? V { found.append(match) }
             views += view.subviews.reversed()

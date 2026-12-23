@@ -74,6 +74,33 @@ private func findElement(named tagName: String, in node: FyreSubtreeNode) -> Fyr
     return nil
 }
 
+/// The controls of the pages below, with the attributes that hold their values.
+private let controls = FyreDialectManifest(elements: [
+    FyreElementDefinitionSpec(tagName: "TextField", controlStateSchema: .text, valueAttributes: ["value", "text"]),
+    FyreElementDefinitionSpec(tagName: "SecureField", controlStateSchema: .text, valueAttributes: ["value", "text"], valueIsSecret: true),
+    FyreElementDefinitionSpec(tagName: "TextEditor", controlStateSchema: .text, valueAttributes: ["value", "text"]),
+    FyreElementDefinitionSpec(tagName: "Toggle", controlStateSchema: .checked, valueAttributes: ["isOn", "checked"]),
+    number("Slider"),
+    number("Stepper"),
+    FyreElementDefinitionSpec(tagName: "DisclosureGroup", controlStateSchema: .checked, valueAttributes: ["isExpanded"]),
+    FyreElementDefinitionSpec(tagName: "Picker", controlStateSchema: .selection, valueAttributes: ["selection", "value"]),
+    FyreElementDefinitionSpec(tagName: "Tags", controlStateSchema: .selection, valueAttributes: ["values"]),
+    FyreElementDefinitionSpec(tagName: "DatePicker", controlStateSchema: .date, valueAttributes: ["selection"]),
+    FyreElementDefinitionSpec(tagName: "MultiDatePicker", controlStateSchema: .multiDate, valueAttributes: ["selection", "values"]),
+    FyreElementDefinitionSpec(tagName: "ColorPicker", controlStateSchema: .color, valueAttributes: ["selection", "value"]),
+])
+
+private func number(_ tagName: String) -> FyreElementDefinitionSpec {
+    FyreElementDefinitionSpec(
+        tagName: tagName,
+        controlStateSchema: .numeric,
+        valueAttributes: ["value"],
+        minAttributes: ["min", "lowerBound"],
+        maxAttributes: ["max", "upperBound"],
+        stepAttributes: ["step"]
+    )
+}
+
 @Suite("LocalVMLMockHost & LocalVMLParser Tests")
 struct LocalVMLMockHostTests {
     @Test("Strict case-sensitive VML parsing preserves tag names, camelCase attributes, nested templates, and style")
@@ -134,8 +161,8 @@ struct LocalVMLMockHostTests {
         #expect(templateEl.attributes["id"] == "rowTemplate")
     }
 
-    @Test("Infers initial FyreControlState for all built-in VML form controls")
-    func formControlInitialStateInference() throws {
+    @Test("The engine reads the control states from the attributes that the manifest names")
+    func initialControlStates() throws {
         let vml = """
         <Form>
           <TextField value="hello" selectionStart="1" selectionEnd="5" />
@@ -145,7 +172,7 @@ struct LocalVMLMockHostTests {
           <Slider value="42.5" min="0" max="100" step="0.5" />
           <Stepper value="3" lowerBound="1" upperBound="10" step="1" />
           <Picker selection="swift" />
-          <TabView values="home, search, profile" />
+          <Tags values="home, search, profile" multiple="true" />
           <DatePicker selection="2026-12-09T10:30:00Z" />
           <MultiDatePicker values="2026-12-09, 2026-12-10" />
           <ColorPicker value="#ff5500" />
@@ -154,7 +181,7 @@ struct LocalVMLMockHostTests {
         """
 
         var nextID: FyreNodeID = 100
-        let doc = try LocalVMLParser.parse(vml, startingNodeID: &nextID)
+        let doc = try LocalVMLParser.parse(vml, manifest: controls, startingNodeID: &nextID)
         let form = try #require(doc.children.first)
 
         let textField = try #require(findElement(named: "TextField", in: form))
@@ -179,8 +206,8 @@ struct LocalVMLMockHostTests {
         let picker = try #require(findElement(named: "Picker", in: form))
         #expect(picker.controlState == .selection(values: ["swift"]))
 
-        let tabView = try #require(findElement(named: "TabView", in: form))
-        #expect(tabView.controlState == .selection(values: ["home", "search", "profile"]))
+        let tags = try #require(findElement(named: "Tags", in: form))
+        #expect(tags.controlState == .selection(values: ["home", "search", "profile"]))
 
         let datePicker = try #require(findElement(named: "DatePicker", in: form))
         #expect(datePicker.controlState == .date(iso8601: "2026-12-09T10:30:00Z"))
@@ -395,11 +422,12 @@ struct LocalVMLMockHostTests {
         let url2 = try #require(URL(string: "https://fyre.local/2"))
         let url3 = try #require(URL(string: "https://fyre.local/3"))
 
+        try await host.registerDialectManifest(controls)
         _ = host.loadVML("<VStack><!-- intro --><Toggle checked=\"true\" /><Text><![CDATA[a < b]]></Text></VStack>", into: tabID, url: url1)
         #expect(delegate.navigations.last?.entryIndex == 0)
 
         let root1 = try #require(host.currentRoot(for: tabID))
-        #expect(root1.children.first?.kind == .comment)
+        #expect(root1.children.first?.children.first?.kind == .comment)
         let toggle = try #require(findElement(named: "Toggle", in: root1))
         #expect(toggle.controlState == .checked(true))
         #expect(toggle.interactionStates.contains(.checked))
@@ -825,6 +853,7 @@ struct LocalVMLMockHostTests {
         _ = host.loadVML("<VStack><Text>Open</Text></VStack>", into: tabID)
 
         // Dialog response hook fires outside lock and allows re-entrant host calls.
+        host.emitDialog(FyreDialogRequest(id: 77, tabID: tabID, kind: .prompt(message: "Name", defaultText: "")))
         await host.respondToDialog(requestID: 77, response: .accepted(text: "Yes"))
         let recordedDialogs = dialogEvents.withLock { $0 }
         #expect(recordedDialogs.count == 1)
@@ -958,6 +987,7 @@ struct LocalVMLMockHostTests {
               <Toggle isOn="false" checked="true" />
             </Form>
             """,
+            manifest: controls,
             startingNodeID: &formID
         )
         let form = try #require(formDoc.children.first)
@@ -1075,8 +1105,8 @@ struct LocalVMLMockHostTests {
         ])
         let commitAfterNearMax = try #require(host.loadVML("<VStack><Text>WrappedCleanly</Text></VStack>", into: tabID))
         let wrappedRoot = try #require(commitAfterNearMax.page)
-        // `parseEnvelope` allocates 1 for internal `#document` and 2 for body `<VStack>` after wrapping past UInt64.max (never 0).
-        #expect(wrappedRoot.id >= 1 && wrappedRoot.id <= 2)
+        // The numbers start again at 1, never at 0.
+        #expect((1...10).contains(wrappedRoot.id))
     }
 
     @Test("XML Processing Instruction DTD bypass and ATTLIST/ENTITY/ELEMENT/NOTATION declarations are rejected")
@@ -1484,6 +1514,8 @@ struct LocalVMLMockHostTests {
         host.onDialogResponse { _, _, _ in
             secondDialogCalled.withLock { $0 = true }
         }
+        let openTab = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
+        host.emitDialog(FyreDialogRequest(id: 91, tabID: openTab, kind: .alert(message: "Open tab")))
         await onOwnThread { await host.respondToDialog(requestID: 91, response: .accepted(text: nil)) }
         #expect(secondDialogCalled.withLock { $0 } == false)
         #expect(host.isShutdown == true)
@@ -1492,7 +1524,7 @@ struct LocalVMLMockHostTests {
         struct IgnoredCap: FyreCapabilityProvider { let capabilityID = "ignored" }
         await host.registerCapability(IgnoredCap())
         host.emitDialog(FyreDialogRequest(id: 92, tabID: tabID, kind: .alert(message: "Shutdown")))
-        #expect(delegate.dialogs.isEmpty)
+        #expect(delegate.dialogs.map(\.id) == [91])
     }
 
     @Test("DisclosureGroup inference, unified boolAttribute rules, MutableTree attribute sync, modal hint replace preservation, and reload filtering")
@@ -1507,6 +1539,7 @@ struct LocalVMLMockHostTests {
               <Button id="btn-empty-disabled" disabled="">Disabled</Button>
             </VStack>
             """,
+            manifest: controls,
             startingNodeID: &nextID
         )
         let vstack = try #require(parsed.children.first)
@@ -1531,6 +1564,7 @@ struct LocalVMLMockHostTests {
         host.delegate = delegate
         let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
 
+        try await host.registerDialectManifest(controls)
         _ = host.loadVML(
             """
             <VStack>

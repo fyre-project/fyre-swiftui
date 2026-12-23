@@ -4,7 +4,8 @@ import FyreBridge
 /// Connects the position of the scroll view inside with an attribute: `scrollPosition(id: attr(row), anchor: .top)`.
 ///
 /// The page scrolls to a row by writing its `id` into the attribute. When the user scrolls, the element gets a `change`
-/// event with the `id` of the row that is at the anchor.
+/// event with the `id` of the row that is at the anchor. On OS 27.0, SwiftUI does not know this row if people can reorder
+/// the rows.
 public enum ScrollPositionModifier: @unchecked Sendable {
     case scrollPosition(id: NodeAttributeReference<String?>, anchor: UnitPoint?)
 }

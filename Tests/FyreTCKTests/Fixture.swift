@@ -104,6 +104,7 @@ extension Fixture {
         FyreDocument(
             url: try optional("url", as: String.self).flatMap(URL.init(string:)) ?? CraneWireDecoder.fallbackURL,
             title: try optional("title"),
+            isFromCache: try optional("is_from_cache") ?? false,
             clearsSavedTemplates: try optional("clears_saved_templates") ?? false,
             lifecycleTemplates: try optional("templates", as: [[String: Any]].self)?.map(Fixture.init).map { template in
                 FyreDocument.LifecycleTemplate(
@@ -292,6 +293,14 @@ extension Fixture {
         )
     }
 
+    func cancelledRequest() throws -> FyreCancelledRequest {
+        FyreCancelledRequest(
+            tabID: try number("tab_id"),
+            kind: try choice("kind", of: [.dialog, .call]),
+            id: try number("id")
+        )
+    }
+
     func callResponse() throws -> FyreCallResponse {
         switch try string("kind") {
         case "value": .value(json: try string("json"))
@@ -313,24 +322,32 @@ extension Fixture {
             dialect: try string("dialect"),
             contentType: try string("content_type"),
             vssMediaType: try string("vss_media_type"),
-            elements: try objects("elements").map { element in
-                FyreElementDefinitionSpec(
-                    tagName: try element.string("tag_name"),
-                    observedAttributes: try element.strings("observed_attributes"),
-                    formAssociated: try element.bool("form_associated"),
-                    controlStateSchema: try element.choice("control_state_schema", of: FyreControlStateSchema.allCases),
-                    defaultAriaRole: try element.string("default_aria_role"),
-                    templateSlots: try element.strings("template_slots"),
-                    contextSpecificModifiers: try element.bool("context_specific_modifiers"),
-                    jsProperties: try element.strings("js_properties"),
-                    jsMethods: try element.strings("js_methods"),
-                    dispatchedEvents: try element.strings("dispatched_events")
-                )
-            },
+            elements: try objects("elements").map { try $0.elementDefinition() },
             modifiers: try strings("modifiers"),
             attributeReferences: try strings("attribute_references"),
             nativeFunctions: try strings("native_functions"),
             capabilityIDs: try strings("capability_ids")
+        )
+    }
+
+    /// The cases for styles leave out what they do not need.
+    func elementDefinition() throws -> FyreElementDefinitionSpec {
+        FyreElementDefinitionSpec(
+            tagName: try string("tag_name"),
+            observedAttributes: try optional("observed_attributes") ?? [],
+            formAssociated: try optional("form_associated") ?? false,
+            controlStateSchema: try choice("control_state_schema", of: FyreControlStateSchema.allCases),
+            valueAttributes: try strings("value_attributes"),
+            valueIsSecret: try bool("value_is_secret"),
+            minAttributes: try optional("min_attributes") ?? [],
+            maxAttributes: try optional("max_attributes") ?? [],
+            stepAttributes: try optional("step_attributes") ?? [],
+            defaultAriaRole: try optional("default_aria_role") ?? "",
+            templateSlots: try optional("template_slots") ?? [],
+            contextSpecificModifiers: try optional("context_specific_modifiers") ?? false,
+            jsProperties: try optional("js_properties") ?? [],
+            jsMethods: try optional("js_methods") ?? [],
+            dispatchedEvents: try optional("dispatched_events") ?? []
         )
     }
 }

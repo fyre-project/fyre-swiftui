@@ -889,7 +889,7 @@ private struct FyreOutsideAddressModifier: ViewModifier {
         }
         content
             .environment(\.openURL, action)
-            .onChange(of: session.outsideAddress) {
+            .onChange(of: session.outsideAddress, initial: true) {
                 if let url = session.takeOutsideAddress() { action(url) }
             }
     }

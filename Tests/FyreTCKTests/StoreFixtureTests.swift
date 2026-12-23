@@ -31,11 +31,7 @@ extension FyreTCKTests {
                 await time.pass(.milliseconds(milliseconds))
             } else if let file = try step.optional("undecodable_commit", as: String.self) {
                 let bytes = try Data(contentsOf: Self.fixtures("wire").appending(path: file))
-                bytes.withUnsafeBytes { buffer in
-                    let pointer = buffer.bindMemory(to: UInt8.self).baseAddress
-                    var decoder = CraneWireDecoder(pointer: pointer, count: buffer.count)
-                    host.delegate?.receiveCommit(from: &decoder, tabID: session.id)
-                }
+                host.emitEvent(kind: 1, tabID: session.id, payload: bytes)
                 #expect(await waitUntil { !session.debugDiagnostics.isEmpty }, place)
             } else {
                 session.receiveCommit(try step.object("commit").commit(tabID: session.id))
@@ -64,6 +60,62 @@ extension FyreTCKTests {
             }
         }
         await engine.shutdown()
+    }
+
+    // MARK: - Saved Screens
+
+    @Test("The client keeps the screens of a site for 30 days, and a page from a cache changes nothing in them")
+    @MainActor
+    func savedScreens() async throws {
+        let fixture = try Fixture(contentsOf: Self.fixtures("navigation/saved_screens.json"))
+        let sites = try fixture.strings("sites")
+        let scenarios = try fixture.objects("scenarios")
+        #expect(scenarios.count == 10)
+        for scenario in scenarios {
+            let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-tck-\(UUID())")
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let store = FyreLifecycleTemplateStore(cacheDirectory: folder)
+            let engine = FyreEngine(host: ProgrammaticMockHost(), lifecycleTemplateStore: store)
+            engine.additionalSites = Set(sites)
+            let session = try await engine.openTab()
+            for step in try scenario.objects("steps") {
+                let day = try step.double("day")
+                let place: Comment = "\(try scenario.string("id")), day \(day)"
+                store.now = { Date(timeIntervalSinceReferenceDate: 800_000_000 + day * 24 * 60 * 60) }
+                if step.has("receives_document") {
+                    let document = try step.object("receives_document")
+                    let screens = try document.get("templates", as: [String: String].self)
+                    session.receiveCommit(RenderCommit(tabID: session.id, sequence: session.store.lastSequence + 1, ops: [
+                        .resetDocument(FyreDocument(
+                            url: try document.url("url"),
+                            isFromCache: try document.bool("is_from_cache"),
+                            clearsSavedTemplates: try document.bool("clears_saved_templates"),
+                            lifecycleTemplates: screens.compactMap { kind, text in
+                                FyreLifecycleTemplateKind(rawValue: kind).map { .init(kind: $0, root: Self.text(text)) }
+                            },
+                            root: FyreSubtreeNode(id: session.store.lastSequence + 1, kind: .element, tagName: "body")
+                        )),
+                    ]))
+                    await store.flushPersistence()
+                }
+                let expected = try step.get("expected", as: [String: [String: String]].self)
+                let nextStart = FyreLifecycleTemplateStore(cacheDirectory: folder)
+                nextStart.now = store.now
+                for site in sites {
+                    for kind in FyreLifecycleTemplateKind.allCases {
+                        for store in [store, nextStart] {
+                            let text = store.template(for: kind, origin: site)?.subtree.textValue
+                            #expect(text == expected[site]?[kind.rawValue], place)
+                        }
+                    }
+                }
+            }
+            await engine.shutdown()
+        }
+    }
+
+    private static func text(_ text: String) -> FyreSubtreeNode {
+        FyreSubtreeNode(id: 1, kind: .element, tagName: "Text", textValue: text)
     }
 }
 

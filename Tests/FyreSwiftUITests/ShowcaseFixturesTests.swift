@@ -129,7 +129,7 @@ struct ShowcaseFixturesTests {
 
         for doc in documents {
             var nextID: FyreNodeID = 1
-            let root = try LocalVMLParser.parse(doc.vml, startingNodeID: &nextID)
+            let root = try LocalVMLParser.parse(doc.vml, manifest: .standard, startingNodeID: &nextID)
             var visitedElements = 0
             var visitedStyles = 0
 
