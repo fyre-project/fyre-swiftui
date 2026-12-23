@@ -159,10 +159,7 @@ struct AttributeReferenceTests {
         )
         await page.settle()
         page.set("row", to: "row-30")
-        await withKnownIssue("The position that the client sets on every scroll view hides the one of the page (#160)") {
-            let hasScrolled = await waitUntil(timeout: .seconds(1)) { page.scrollOffset > 1000 }
-            #expect(hasScrolled)
-        }
+        #expect(await waitUntil { page.scrollOffset > 1000 })
         await page.close()
     }
     #else
