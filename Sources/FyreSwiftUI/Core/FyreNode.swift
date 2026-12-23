@@ -241,6 +241,10 @@ public final class FyreNode: Identifiable {
     /// call targeting this node (wrapping `UInt64.max -> 1`).
     public var outboundEditRevision: UInt64 = 0
 
+    /// The value, in JSON, that the page has last heard of an attribute, until it changes the attribute itself.
+    @ObservationIgnored
+    var toldValues: [String: String] = [:]
+
     /// The hash of the text in a text control before the user has changed it, until the edit ends. This does not keep
     /// the text itself, because that can be a password.
     @ObservationIgnored
@@ -631,6 +635,7 @@ public final class FyreNode: Identifiable {
     public func setAttribute(_ name: String, value: String) -> Bool {
         guard attributes[name] != value else { return false }
         attributes[name] = value
+        toldValues[name] = nil
         return true
     }
 
@@ -639,6 +644,7 @@ public final class FyreNode: Identifiable {
     public func removeAttribute(_ name: String) -> Bool {
         guard attributes[name] != nil else { return false }
         attributes.removeValue(forKey: name)
+        toldValues[name] = nil
         return true
     }
 
@@ -1018,6 +1024,7 @@ public final class FyreNode: Identifiable {
         copy.acknowledgedEditRevision = acknowledgedEditRevision
         copy.serverControlSyncRevision = serverControlSyncRevision
         copy.textHashBeforeEdit = textHashBeforeEdit
+        copy.toldValues = toldValues
         return copy
     }
 

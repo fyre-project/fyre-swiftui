@@ -353,6 +353,7 @@ public final class FyreNodeStore {
             node.textValue = copy.textValue
         }
         if node.attributes != copy.attributes {
+            node.toldValues = node.toldValues.filter { node.attributes[$0.key] == copy.attributes[$0.key] }
             node.attributes = copy.attributes
         }
         if node.interactionStates != copy.interactionStates {
