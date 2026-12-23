@@ -29,6 +29,23 @@ struct ControlsTextMediaViewsTests {
         #expect(FyreDateParsing.formatISO8601DateTime(standard) == "2024-03-14T15:19:26Z")
     }
 
+    @Test("A time can be without seconds, a fraction and a time zone (#202)", arguments: [
+        ("2026-12-24T18:30", "2026-12-24T18:30:00Z"),
+        ("2026-12-24 18:30", "2026-12-24T18:30:00Z"),
+        ("2026-12-24T18:30Z", "2026-12-24T18:30:00Z"),
+        ("2026-12-24t18:30z", "2026-12-24T18:30:00Z"),
+        ("2026-12-24T18:30+01:00", "2026-12-24T17:30:00Z"),
+        ("2026-12-24T18:30-0330", "2026-12-24T22:00:00Z"),
+        ("2026-12-24T18:30:15", "2026-12-24T18:30:15Z"),
+        ("2026-12-24T18:30:15+01:00", "2026-12-24T17:30:15Z"),
+        ("2026-12-24T18:30:15.123456Z", "2026-12-24T18:30:15Z"),
+        ("2026-12-24T23:59:59.9", "2026-12-24T23:59:59Z")
+    ])
+    func timesWithoutSeconds(raw: String, inUTC: String) throws {
+        let date = try #require(FyreDateParsing.parseISO8601DateTime(raw))
+        #expect(FyreDateParsing.formatISO8601DateTime(date) == inUTC)
+    }
+
     @Test("FyreDateParsing rejects impossible calendar dates (Feb 31, non-leap Feb 29) and trailing garbage")
     func dateParsingRejectsRolloverAndGarbage() {
         #expect(FyreDateParsing.parseCalendarDateComponents("2024-02-31") == nil)
@@ -40,6 +57,8 @@ struct ControlsTextMediaViewsTests {
         #expect(FyreDateParsing.parseISO8601DateTime("2024-02-31") == nil)
         #expect(FyreDateParsing.parseISO8601DateTime("2023-02-29") == nil)
         #expect(FyreDateParsing.parseISO8601DateTime("2024-03-14garbage") == nil)
+        #expect(FyreDateParsing.parseISO8601DateTime("2024-03-14T18") == nil)
+        #expect(FyreDateParsing.parseISO8601DateTime("2024-03-14T18:3") == nil)
         #expect(FyreDateParsing.parseCalendarDate("2024-02-31") == nil)
         #expect(FyreDateParsing.parseCalendarDate("2024-03-14garbage") == nil)
 
