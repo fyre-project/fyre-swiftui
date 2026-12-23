@@ -105,6 +105,33 @@ struct AccessibilityElementsTests {
         await page.close()
     }
 
+    @Test("An element that a page can move VoiceOver to is the same as in SwiftUI")
+    func focused() async throws {
+        guard #available(macOS 26, *) else { return }
+        struct Expected: SwiftUI.View {
+            @AccessibilityFocusState private var focus: String?
+            @AccessibilityFocusState(for: .voiceOver) private var isFocused: Bool
+
+            var body: some SwiftUI.View {
+                SwiftUI.VStack {
+                    SwiftUI.Text("Wrong password").padding(8).background(.red).accessibilityFocused($focus, equals: "error")
+                    SwiftUI.Button("Retry") {}.accessibilityFocused($isFocused)
+                }
+                .accessibilityDefaultFocus($focus, "error")
+            }
+        }
+        let page = try await Page("""
+        <VStack style="accessibilityDefaultFocus(attr(focus), .error)">
+            <Text focus="error" style="padding(8).background(.red).accessibilityFocused(attr(focus), equals: .error)">Wrong password</Text>
+            <Button isFocused="true" style="accessibilityFocused(attr(isFocused), technologies: .voiceOver)">Retry</Button>
+        </VStack>
+        """)
+        await page.expect(Expected(), atSamePlaces: true)
+        // Nobody has moved VoiceOver.
+        #expect(await page.sentEvents().isEmpty)
+        await page.close()
+    }
+
     @Test("aria-disabled disables an element and everything inside it")
     func disabled() async throws {
         let page = try await Page("""
@@ -471,6 +498,14 @@ private final class Page<Root: View> {
         let page = read().map(\.description).joined(separator: "\n")
         let expected = readExpected().map(\.description).joined(separator: "\n")
         #expect(isSame, "The page has\n\(page)\nSwiftUI has\n\(expected)", sourceLocation: sourceLocation)
+    }
+
+    /// The events that the client has sent.
+    func sentEvents() async -> [FyreInputEvent] {
+        let last = FyreInputEvent.customEvent(nodeID: 1, name: "last", detailJSON: nil)
+        session.dispatchCustomEvent(1, name: "last")
+        #expect(await waitUntil { self.host.recordedInputs.last?.event == last })
+        return host.recordedInputs.map(\.event).filter { $0 != last }
     }
 
     func node(id: String) -> FyreNode { nodes.first { $0.explicitID == id }! }

@@ -29,6 +29,8 @@ struct DialectManifestBridgeIntegrationTests {
     @MainActor
     func argumentsThatTakeAName() async throws {
         let styles = [
+            "accessibilityDefaultFocus.0": "accessibilityDefaultFocus(attr(text), 'name')",
+            "accessibilityFocused.0": "accessibilityFocused(attr(on))",
             "accessibilityQuickAction.isActive": "accessibilityQuickAction(style: .outline, isActive: attr(on), content: :slot)",
             "alert.isPresented": "alert('Title', isPresented: attr(on), actions: :slot)",
             "confirmationDialog.isPresented": "confirmationDialog('Title', isPresented: attr(on), actions: :slot)",

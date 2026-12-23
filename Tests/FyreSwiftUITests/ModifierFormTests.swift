@@ -239,6 +239,32 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("The focus of VoiceOver", arguments: [
+        "accessibilityFocused(attr(isFocused))", #"accessibilityFocused(attr(focus), equals: "error")"#,
+        "accessibilityFocused(attr(focus), equals: .error)", "accessibilityFocused(attr(isFocused), technologies: .voiceOver)",
+        "accessibilityFocused(attr(focus), equals: .error, technologies: [.voiceOver, .switchControl])",
+    ])
+    func voiceOverFocus(style: String) {
+        expectParses(style)
+    }
+
+    @Test("The focus of VoiceOver, wrong", arguments: [
+        ("accessibilityFocused(true)", "binding"), ("accessibilityFocused(attr(focus), equals: 1)", "equals"),
+        ("accessibilityFocused(attr(isFocused), technologies: .braille)", "technologies"),
+    ])
+    func wrongVoiceOverFocus(style: String, argument: String) {
+        expectIssue(style, naming: argument)
+    }
+
+    @Test("Where VoiceOver starts")
+    func defaultVoiceOverFocus() {
+        guard #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) else { return }
+        expectParses(#"accessibilityDefaultFocus(attr(focus), "error")"#)
+        expectParses("accessibilityDefaultFocus(attr(focus), .error)")
+        expectIssue("accessibilityDefaultFocus(attr(focus))", naming: "value")
+        expectIssue("accessibilityDefaultFocus(.error, .error)", naming: "binding")
+    }
+
     @Test("The pointer of visionOS")
     func visionPointer() {
         #if os(visionOS)

@@ -21,6 +21,7 @@ extension FyreElementRegistry {
         registerViewModifier(AccessibilityCustomContentModifier.self)
         registerViewModifier(AccessibilityDirectTouchModifier.self)
         registerViewModifier(AccessibilityElementModifier.self)
+        registerViewModifier(AccessibilityFocusedModifier.self)
         registerViewModifier(AccessibilityHeadingModifier.self)
         registerViewModifier(AccessibilityHiddenModifier.self)
         registerViewModifier(AccessibilityHintModifier.self)
@@ -285,6 +286,7 @@ extension FyreElementRegistry {
         }
 
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
+            registerViewModifier(AccessibilityDefaultFocusModifier.self)
             registerViewModifier(AssistiveAccessNavigationIconModifier.self)
             registerViewModifier(BackgroundExtensionEffectModifier.self)
             registerViewModifier(ButtonSizingModifier.self)

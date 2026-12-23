@@ -134,7 +134,7 @@ extension ShowcaseFixtures {
                                 <Text>Share</Text>
                             </Label>
                         </Button>
-                        <Button id="btn-menu-duplicate">
+                        <Button id="btn-menu-duplicate" style="accessibilityFocused(attr(isFocused))">
                             <Label systemImage="doc.on.doc">
                                 <Text>Duplicate</Text>
                             </Label>
