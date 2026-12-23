@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Notes when SwiftUI has shown `content`.
+/// Notes when SwiftUI has shown `content`, and turns Reduce Motion off for it.
 public struct HostedRoot<Content: View>: View {
     @MainActor
     private final class Appearance {
@@ -18,6 +18,9 @@ public struct HostedRoot<Content: View>: View {
     }
 
     public var body: some View {
-        content.onAppear { appearance.hasAppeared = true }
+        content
+            .onAppear { appearance.hasAppeared = true }
+            // Things move in the tests, whatever is set on this device. On GitHub's Mac, for example, they do not.
+            .environment(\._accessibilityReduceMotion, false)
     }
 }

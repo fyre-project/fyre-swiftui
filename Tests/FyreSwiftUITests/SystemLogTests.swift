@@ -112,7 +112,8 @@ struct SystemLogTests {
         #expect(await waitUntil { Set(events.map(\.nodeSummary)).count == 4 })
 
         let log = try await systemLog.entries(with: "[FYRE-MOD-001]", "[FYRE-MOD-002]", "[FYRE-MOD-004]")
-        #expect(log.count { $0.category == "modifiers" } == events.count)
+        let logged = log.filter { $0.category == "modifiers" }
+        #expect(logged.count == events.count, "\(logged.map { "\($0.date.timeIntervalSince1970) \($0.composedMessage)" })")
         expectNoSecrets(in: log)
 
         await engine.shutdown()

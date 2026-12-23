@@ -4,8 +4,8 @@ import SwiftUI
 
 /// A SwiftUI view in a real window that nobody sees.
 ///
-/// Someone may be working on this Mac. So the test process never becomes the active app, and never takes
-/// the keyboard focus. The window only says that it has the focus, because SwiftUI asks for it.
+/// Someone may be working on this Mac. So the test process never becomes the active app, never takes the
+/// keyboard focus, and plays no sound. The window only says that it has the focus, because SwiftUI asks for it.
 ///
 /// Windows share the main run loop, so the test's suite needs the ``Testing/Trait/oneAtATime`` trait.
 @MainActor
@@ -18,6 +18,7 @@ public final class HostedWindow<Content: View> {
 
     public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
+        _ = isSilent
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
         hosting.frame = NSRect(origin: .zero, size: size)
         window = InvisibleWindow(
@@ -135,6 +136,20 @@ public final class HostedWindow<Content: View> {
         }
     }
 }
+
+/// AppKit plays the alert sound for each key that no view uses, or that comes while no window really has the keyboard
+/// focus. So this process has no access to the sound service of the system.
+private let isSilent: Void = {
+    typealias SandboxInit = @convention(c) (
+        UnsafePointer<CChar>, UInt64, UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>
+    ) -> Int32
+    // The headers call it deprecated, but nothing else does this.
+    guard let function = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "sandbox_init") else { return }
+    var error: UnsafeMutablePointer<CChar>?
+    _ = unsafeBitCast(function, to: SandboxInit.self)(
+        #"(version 1) (allow default) (deny mach-lookup (global-name "com.apple.audio.SystemSoundServer-OSX"))"#, 0, &error
+    )
+}()
 
 /// A window that nobody sees, and that says it has the keyboard focus.
 ///

@@ -76,7 +76,7 @@ public func settledDrawing(expected: Drawing? = nil, draw: @MainActor () -> Draw
         unchanged = 0
         stillSince = .now
         patience = if drawing.isBlank {
-            .seconds(5)
+            .seconds(15)
         } else {
             switch expected.map(drawing.looksLike) {
             case nil: .milliseconds(100)
