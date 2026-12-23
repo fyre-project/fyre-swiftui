@@ -1329,7 +1329,7 @@ struct ModifiersAndViewsTests {
     func issue1594_multiArgForegroundStyleOnTextFallsThroughToViewModifier() async throws {
         let parser = makeStandardParser()
 
-        // 1-arg foregroundStyle applies directly on SwiftUI.Text without tripping the view barrier.
+        // 1-arg foregroundStyle applies directly on SwiftUI.Text.
         let singleStyle = parser.parse("bold().foregroundStyle(.red).italic()")
         #expect(!singleStyle.hasIssues)
         let singleEvents = await captureDiagnostics {
