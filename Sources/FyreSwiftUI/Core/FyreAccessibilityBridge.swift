@@ -426,11 +426,7 @@ struct FyreControlAttributes: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if Self.areOnControl(node) {
-            content.modifier(FyreAccessibilityAttributes(node: node, spec: node.accessibilitySpec))
-        } else {
-            content
-        }
+        content.modifier(FyreAccessibilityAttributes(node: node, spec: node.accessibilitySpec))
     }
 }
 
