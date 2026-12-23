@@ -441,6 +441,7 @@ struct Model3D: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.fyreFrozenPageURL) private var frozenPageURL
 
     private static let detachedLoader = FyreModelLoader()
 
@@ -460,19 +461,19 @@ struct Model3D: View {
 
     var body: some View {
         let named = node.attributeValue(for: "named")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseURL = FyreControlHelpers.activeURL(for: activeSession)
+        let page = FyreControlHelpers.pageURL(for: activeSession, frozen: frozenPageURL)
         let context = activeSession?.imageContext ?? .image
-        if let url = node.safeURL(for: "url", relativeTo: baseURL, context: context, session: activeSession)
-            ?? node.safeURL(for: "src", relativeTo: baseURL, context: context, session: activeSession)
+        if let url = node.safeURL(for: "url", relativeTo: page, context: context, session: activeSession)
+            ?? node.safeURL(for: "src", relativeTo: page, context: context, session: activeSession)
         {
             DownloadedModel3D(
                 url: url,
-                page: baseURL,
+                page: page,
                 loader: activeSession?.engine.modelLoader ?? Self.detachedLoader,
                 onFailure: { report($0, of: url) },
                 content: renderPhase
             )
-            .id(url)
+            .id(FyreDownload(url, for: page))
         } else if let named, !named.isEmpty {
             RealityKit.Model3D(named: named) { phase in
                 renderPhase(phase)

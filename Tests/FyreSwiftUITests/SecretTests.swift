@@ -131,7 +131,7 @@ struct SecretTests {
 
         let engine = FyreEngine(host: ProgrammaticMockHost())
         let session = try await engine.openTab()
-        let view = FrozenNavigationSnapshotView(snapshot: page, preferredStackID: nil)
+        let view = FrozenNavigationSnapshotView(snapshot: page, pageURL: nil, preferredStackID: nil)
             .fyreSessionEnvironment(session, namespace: nil)
         await expectMatch(view) { SwiftUI.SecureField("", text: .constant("swordfish")) }
         await engine.shutdown()

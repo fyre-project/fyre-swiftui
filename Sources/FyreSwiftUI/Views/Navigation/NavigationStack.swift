@@ -227,7 +227,11 @@ private struct NavigationRootContentView: View {
                     fallbackNode: fallbackNode
                 )
             } else if let frozenSnapshot {
-                FrozenNavigationSnapshotView(snapshot: frozenSnapshot, preferredStackID: preferredStackID)
+                FrozenNavigationSnapshotView(
+                    snapshot: frozenSnapshot,
+                    pageURL: activeSession.navigation.rootEntry?.url,
+                    preferredStackID: preferredStackID
+                )
             } else {
                 // Never render live session.store.root for an inactive background screen.
                 SwiftUI.Color.clear
@@ -331,7 +335,11 @@ private struct NavigationDestinationContentView: View {
                         fallbackNode: fallbackNode
                     )
                 } else if let frozenSnapshot {
-                    FrozenNavigationSnapshotView(snapshot: frozenSnapshot, preferredStackID: preferredStackID)
+                    FrozenNavigationSnapshotView(
+                        snapshot: frozenSnapshot,
+                        pageURL: entry.url,
+                        preferredStackID: preferredStackID
+                    )
                 } else {
                     // Never render live session.store.root for an inactive stack entry.
                     SwiftUI.Color.clear
@@ -461,7 +469,7 @@ struct FyreNavigationModalContentView: View {
                             .environment(\.fyreInsideCoordinatedNavigationStack, false)
                     }
                 } else if let snapshot = activeSession.navigation.snapshot(for: entry.id) {
-                    FrozenNavigationSnapshotView(snapshot: snapshot, preferredStackID: nil)
+                    FrozenNavigationSnapshotView(snapshot: snapshot, pageURL: entry.url, preferredStackID: nil)
                 } else {
                     SwiftUI.Color.clear
                 }
@@ -544,6 +552,7 @@ final class FrozenSnapshotMaterializer {
 /// and caching the materialized `FyreNode` across view-body re-evaluations.
 struct FrozenNavigationSnapshotView: View {
     let snapshot: FyreNodeSnapshot
+    let pageURL: URL?
     let preferredStackID: String?
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
@@ -551,8 +560,9 @@ struct FrozenNavigationSnapshotView: View {
 
     @State private var materializer = FrozenSnapshotMaterializer()
 
-    init(snapshot: FyreNodeSnapshot, preferredStackID: String?) {
+    init(snapshot: FyreNodeSnapshot, pageURL: URL?, preferredStackID: String?) {
         self.snapshot = snapshot
+        self.pageURL = pageURL
         self.preferredStackID = preferredStackID
     }
 
@@ -579,6 +589,7 @@ struct FrozenNavigationSnapshotView: View {
             }
         }
         .environment(\.fyreIsFrozenSnapshot, true)
+        .environment(\.fyreFrozenPageURL, pageURL)
         .environment(\.fyreContext, frozenContext)
         .environment(\.openURL, OpenURLAction { _ in .discarded })
         .allowsHitTesting(false)

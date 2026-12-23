@@ -5,6 +5,8 @@ import FyreBridge
 extension EnvironmentValues {
     @Entry public var fyreNamespace: Namespace.ID? = nil
     @Entry public var fyreIsFrozenSnapshot: Bool = false
+    /// The address of the page that a frozen snapshot shows. The tab itself can be at another one.
+    @Entry var fyreFrozenPageURL: URL?
     @Entry public var fyreZOrder: Int = 0
     /// The `zIndex` in the style of a `<Group>` around an element. Every element sets a `zIndex`, which would hide the
     /// one of the group.

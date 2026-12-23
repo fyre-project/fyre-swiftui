@@ -174,7 +174,7 @@ struct Phase2ImageLoaderTests {
         )
         let loader = FyreImageLoader(fetcher: fetcher)
 
-        #expect(loader.cachedImage(for: url) == nil)
+        #expect(loader.cachedImage(from: url, for: nil) == nil)
 
         let results = try await withThrowingTaskGroup(of: FyreDecodedImage.self) { group in
             for _ in 0..<6 {
@@ -182,7 +182,7 @@ struct Phase2ImageLoaderTests {
                     try await loader.loadImage(from: url)
                 }
             }
-            let allWait = await waitUntil { loader.waiterCount(for: url) == 6 }
+            let allWait = await waitUntil { loader.waiterCount(from: url, for: nil) == 6 }
             #expect(allWait)
             fetcher.release()
 
@@ -197,7 +197,7 @@ struct Phase2ImageLoaderTests {
         #expect(fetcher.fetchCount(for: url) == 1)
         #expect(loader.inFlightRequestCount == 0)
         #expect(loader.cachedEntryCount == 1)
-        #expect(loader.cachedImage(for: url)?.pixelWidth == 16)
+        #expect(loader.cachedImage(from: url, for: nil)?.pixelWidth == 16)
 
         // Subsequent load uses cache without fetching again.
         let cachedReload = try await loader.loadImage(from: url)
@@ -222,11 +222,11 @@ struct Phase2ImageLoaderTests {
 
         let cancelledWaiter = Task { try await loader.loadImage(from: sharedURL) }
         let survivingWaiter = Task { try await loader.loadImage(from: sharedURL) }
-        #expect(await waitUntil { loader.waiterCount(for: sharedURL) == 2 })
+        #expect(await waitUntil { loader.waiterCount(from: sharedURL, for: nil) == 2 })
         cancelledWaiter.cancel()
         await #expect(throws: CancellationError.self) { try await cancelledWaiter.value }
         // It did not wait for the download, which goes on for the other one.
-        #expect(loader.waiterCount(for: sharedURL) == 1)
+        #expect(loader.waiterCount(from: sharedURL, for: nil) == 1)
 
         fetcher.release()
         let survivingImage = try await survivingWaiter.value
@@ -268,13 +268,13 @@ struct Phase2ImageLoaderTests {
         _ = try await loader.loadImage(from: urlA)
         _ = try await loader.loadImage(from: urlB)
         // Touch A so B becomes least-recently-used.
-        #expect(loader.cachedImage(for: urlA) != nil)
+        #expect(loader.cachedImage(from: urlA, for: nil) != nil)
         _ = try await loader.loadImage(from: urlC)
 
         #expect(loader.cachedEntryCount == 2)
-        #expect(loader.cachedImage(for: urlA) != nil)
-        #expect(loader.cachedImage(for: urlC) != nil)
-        #expect(loader.cachedImage(for: urlB) == nil)
+        #expect(loader.cachedImage(from: urlA, for: nil) != nil)
+        #expect(loader.cachedImage(from: urlC, for: nil) != nil)
+        #expect(loader.cachedImage(from: urlB, for: nil) == nil)
 
         // Byte-budget enforcement: 2 images of 16x16 (~1024 bytes each) with 1500 byte budget keeps only newest.
         let bigPNG = try MediaTestFixtures.makePNGData(width: 16, height: 16)
@@ -296,7 +296,7 @@ struct Phase2ImageLoaderTests {
         _ = try await byteLoader.loadImage(from: urlB)
         #expect(byteLoader.cachedEntryCount == 1)
         #expect(byteLoader.cachedByteCount <= decodedSample.byteCost + 16)
-        #expect(byteLoader.cachedImage(for: urlB) != nil)
+        #expect(byteLoader.cachedImage(from: urlB, for: nil) != nil)
 
         // Engine adopts host.imageResourceFetcher and clears cache on memory pressure.
         let host = ProgrammaticMockHost()
@@ -356,7 +356,7 @@ struct Phase2ImageLoaderTests {
         #expect(image.pixelWidth == 16)
         #expect(image.pixelHeight == 8)
         #expect(fetcher.totalFetchCount == 0)
-        #expect(loader.cachedImage(for: url) != nil)
+        #expect(loader.cachedImage(from: url, for: nil) != nil)
         #expect(loader.cachedByteCount == image.byteCost + url.absoluteString.utf8.count)
 
         let tooManyBytes = try address(of: png + [0])
@@ -480,7 +480,7 @@ struct Phase2ImageLoaderTests {
         let loaded = await waitUntil {
             fetcher.fetchCount(for: successURL) == 1
                 && fetcher.fetchCount(for: failureURL) == 1
-                && engine.imageLoader.cachedImage(for: successURL) != nil
+                && engine.imageLoader.cachedImage(from: successURL, for: session.pageURL) != nil
         }
         #expect(loaded == true)
         #expect(session.debugDiagnostics.isEmpty)

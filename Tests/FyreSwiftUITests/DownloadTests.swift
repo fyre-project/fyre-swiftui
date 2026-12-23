@@ -197,6 +197,178 @@ struct DownloadTests {
     }
 }
 
+/// What a page gets of the files that pages of other sites have loaded.
+@Suite("Downloads of different sites", .oneAtATime)
+@MainActor
+struct DownloadsOfSitesTests {
+    enum Kind: CaseIterable {
+        case image, model
+
+        /// A file that the loader accepts.
+        var file: Data {
+            switch self {
+            case .image, .model: Self.pixel
+            }
+        }
+
+        private static let pixel = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+    }
+
+    /// One loader that all pages of an app share.
+    @MainActor
+    private final class Loader {
+        private let load: @MainActor (URL, URL) async throws -> Any
+        private var files: [Any] = []
+
+        init(of kind: Kind, fetcher: any FyreImageResourceFetcher = FyreDefaultImageFetcher()) {
+            switch kind {
+            case .image:
+                let loader = FyreImageLoader(fetcher: fetcher)
+                load = { try await loader.loadImage(from: $0, for: $1) }
+            case .model:
+                let loader = FyreModelLoader(fetcher: fetcher)
+                load = { url, page in
+                    let model = loader.model(at: url, for: page)
+                    _ = try await model.load()
+                    return model
+                }
+            }
+        }
+
+        /// The page keeps showing the file.
+        func show(_ url: URL, on page: URL) async throws {
+            files.append(try await load(url, page))
+        }
+    }
+
+    @Test("Each site asks the server itself, and the pages of one site ask once", arguments: Kind.allCases)
+    func asksForEachSite(kind: Kind) async throws {
+        let server = try await LocalServer(headers: ["Cache-Control: max-age=3600"], body: kind.file)
+        defer { server.stop() }
+        let loader = Loader(of: kind)
+        // All of them come from the host of the server, so they may load from there.
+        let sites = ["http://127.0.0.1:1", "http://127.0.0.1:2", "https://127.0.0.1:1"]
+        for (index, site) in sites.enumerated() {
+            for path in ["/", "/news?day=1#top"] {
+                try await loader.show(server.url, on: try #require(URL(string: site + path)))
+                #expect(server.paths.count == index + 1)
+            }
+        }
+    }
+
+    @Test("Pages that ask at the same time only share the download of their own site", arguments: Kind.allCases)
+    func asksAtTheSameTime(kind: Kind) async throws {
+        let fetcher = Fetcher(kind.file, isHeld: true)
+        let loader = Loader(of: kind, fetcher: fetcher)
+        let url = try #require(URL(string: "https://cdn.example/file"))
+        let pages = ["https://a.example/1", "https://b.example/1", "https://a.example/2", "https://b.example/2"]
+            .compactMap(URL.init(string:))
+        let downloads = pages.map { page in Task { try await loader.show(url, on: page) } }
+        #expect(await waitUntil { fetcher.requests.count >= 2 })
+        fetcher.release()
+        for download in downloads { try await download.value }
+        #expect(Set(fetcher.requests.map { $0.page?.host() }) == ["a.example", "b.example"])
+        #expect(fetcher.requests.count == 2)
+    }
+
+    @Test("A page does not get a file of the user's network that a page from there has loaded", arguments: Kind.allCases)
+    func keepsNetworkOfUser(kind: Kind) async throws {
+        let server = try await LocalServer(body: kind.file)
+        defer { server.stop() }
+        let names = ["127.0.0.1": ["127.0.0.1"], "app.example": ["203.0.113.7"]]
+        let fetcher = FyreDefaultImageFetcher(configuration: .fyreDownloads, names: FyreNameLookup { names[$0] ?? [] })
+        let loader = Loader(of: kind, fetcher: fetcher)
+        try await loader.show(server.url, on: server.url)
+        await #expect(throws: FyreImageLoadError.refusedAddress) {
+            try await loader.show(server.url, on: try #require(URL(string: "https://app.example/")))
+        }
+        #expect(server.paths.count == 1)
+    }
+
+    #if os(macOS)
+    private let first = URL(string: "https://app.example/first")!
+    private let second = URL(string: "https://shop.example/second")!
+
+    private static func document(_ url: URL, image: String) -> FyreDocument {
+        FyreDocument(url: url, root: FyreSubtreeNode(id: 1, kind: .element, tagName: "VStack", children: [
+            FyreSubtreeNode(id: 2, kind: .element, tagName: "AsyncImage", attributes: ["src": image]),
+        ]))
+    }
+
+    /// The new page can be on the screen before the client hears of the navigation.
+    @Test("An image is loaded for the page that shows it, also when that page takes the place of another one")
+    func imageOfNewPage() async throws {
+        let fetcher = Fetcher(Kind.image.file)
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host, imageLoader: FyreImageLoader(fetcher: fetcher))
+        let session = try await engine.openTab(url: first)
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        for page in [first, second] {
+            host.emitOps(tabID: session.id, ops: [.resetDocument(Self.document(page, image: "https://cdn.example/logo.png"))])
+            #expect(await waitUntil { fetcher.requests.last?.page == page })
+        }
+        #expect(fetcher.requests.map(\.page) == [first, second])
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("The page below another one keeps its images, and asks for none in the name of the other")
+    func imagesOfPageBelow() async throws {
+        let fetcher = Fetcher(Kind.image.file)
+        let host = LocalVMLMockHost()
+        host.registerRoute("/first", vml: "<VStack><AsyncImage src='first.png'/><AsyncImage src='//cdn.example/logo.png'/></VStack>")
+        host.registerRoute("/second", vml: "<VStack><AsyncImage src='second.png'/></VStack>")
+        let engine = FyreEngine(host: host, imageLoader: FyreImageLoader(fetcher: fetcher))
+        engine.additionalSites = ["https://shop.example"]
+        let session = try await engine.openTab(url: first)
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        #expect(await waitUntil { fetcher.requests.count == 2 })
+        session.navigate(to: second)
+        #expect(await waitUntil { fetcher.requests.contains { $0.url.lastPathComponent == "second.png" } })
+        session.goBack()
+        #expect(await waitUntil { session.navigation.activeURL == first && session.pageURL == first })
+        // This request comes after all that the pages have made before.
+        let root = try #require(session.store.root)
+        host.emitOps(tabID: session.id, ops: [.insertSubtree(parentID: root.id, previousSiblingID: nil, node: FyreSubtreeNode(
+            id: try #require(host.allocateNodeID(in: session.id)), kind: .element, tagName: "AsyncImage", attributes: ["src": "last.png"]
+        ))])
+        #expect(await waitUntil { fetcher.requests.contains { $0.url.lastPathComponent == "last.png" } })
+        #expect(Set(fetcher.requests.map { "\($0.page?.host() ?? "") \($0.url)" }) == [
+            "app.example https://app.example/first.png", "app.example https://cdn.example/logo.png",
+            "shop.example https://shop.example/second.png", "app.example https://app.example/last.png",
+        ])
+        #expect(fetcher.requests.count == 4)
+        window.close()
+        await engine.shutdown()
+    }
+    #endif
+}
+
+/// Answers every request with the same file, and remembers who has asked for what.
+private final class Fetcher: FyreImageResourceFetcher {
+    typealias Request = (url: URL, page: URL?)
+
+    private let file: Data
+    private let asked = Mutex<[Request]>([])
+    private let isHeld: Mutex<Bool>
+
+    var requests: [Request] { asked.withLock(\.self) }
+
+    /// With `isHeld`, no answer comes before `release()`.
+    init(_ file: Data, isHeld: Bool = false) {
+        self.file = file
+        self.isHeld = Mutex(isHeld)
+    }
+
+    func release() { isHeld.withLock { $0 = false } }
+
+    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        asked.withLock { $0.append((url, page)) }
+        _ = await waitUntil { !self.isHeld.withLock(\.self) }
+        return FyreImageFetchResponse(data: file)
+    }
+}
+
 /// Never answers.
 private final class SlowFetcher: FyreImageResourceFetcher {
     private let asked = Mutex<[Int]>([])
@@ -213,7 +385,7 @@ private final class SlowFetcher: FyreImageResourceFetcher {
     }
 }
 
-/// Answers every request on this computer with "OK" or a redirect, and remembers what was asked.
+/// Answers every request on this computer with `body` or a redirect, and remembers what was asked.
 private final class LocalServer: Sendable {
     let url: URL
     private let listener: NWListener
@@ -232,22 +404,23 @@ private final class LocalServer: Sendable {
         request.split(separator: " ").dropFirst().first.map(String.init) ?? ""
     }
 
-    init(headers: [String] = [], redirects: [String: String] = [:]) async throws {
+    init(headers: [String] = [], redirects: [String: String] = [:], body: Data = Data("OK".utf8)) async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
         let received = Received()
-        let answer: @Sendable (String) -> String = { request in
+        let answer: @Sendable (String) -> Data = { request in
             let redirect = redirects[Self.path(in: request)]
             let start = redirect.map { ["HTTP/1.1 302 Found", "Location: \($0)"] } ?? ["HTTP/1.1 200 OK"]
-            return (start + ["Content-Length: 2", "Connection: close"] + headers + ["", "OK"]).joined(separator: "\r\n")
+            let head = start + ["Content-Length: \(body.count)", "Connection: close"] + headers + ["", ""]
+            return Data(head.joined(separator: "\r\n").utf8) + body
         }
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
                 let request = String(decoding: data ?? Data(), as: UTF8.self)
                 received.requests.withLock { $0.append(request) }
-                connection.send(content: Data(answer(request).utf8), completion: .contentProcessed { _ in connection.cancel() })
+                connection.send(content: answer(request), completion: .contentProcessed { _ in connection.cancel() })
             }
         }
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in

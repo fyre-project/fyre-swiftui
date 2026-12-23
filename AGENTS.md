@@ -305,6 +305,8 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
 
+A page must not find out what pages of another origin have loaded. Say for which page you load or look up an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(for:frozen:)`.
+
 Only `FyreUserFile` knows where a file of the user is. Give files to a page with `FyrePageFiles`, and send neither an address nor the text of an error, which can name a folder.
 
 Passwords, a `nonce`, the `content` of a `<meta>` and the value of a hidden field go nowhere but to their field and to the engine. Whatever copies, saves or shows an element leaves them out with `FyreSecrets.hide`.

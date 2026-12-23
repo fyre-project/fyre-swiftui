@@ -411,6 +411,14 @@ enum FyreControlHelpers {
     static func activeURL(for session: FyreTabSession?) -> URL? {
         (session?.tabShowingScreen ?? session)?.navigation.activeURL
     }
+
+    /// The address of the page for which a view loads files. `frozen` is the one of a frozen snapshot around it.
+    ///
+    /// Unlike `activeURL`, it is there as soon as the page is, and stays when the user has only begun to go back.
+    @MainActor
+    static func pageURL(for session: FyreTabSession?, frozen: URL?) -> URL? {
+        frozen ?? (session?.tabShowingScreen ?? session)?.pageURL
+    }
 }
 
 /// Changes whenever the page has a text for a text control.

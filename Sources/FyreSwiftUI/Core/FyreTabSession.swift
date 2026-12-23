@@ -240,7 +240,6 @@ public final class FyreTabSession: Identifiable {
     private var pendingGeometryUpdates: [FyreNodeID: PendingGeometryUpdate] = [:]
 
     /// The address of the page. The navigation event, which has it too, only comes after the page.
-    @ObservationIgnored
     private(set) var pageURL: URL?
 
     /// The font of each element, as it was when the client loaded it last.
@@ -775,7 +774,7 @@ public final class FyreTabSession: Identifiable {
         } else {
             navigation.handleNavigationEvent(event, currentRoot: store.root)
         }
-        pageURL = event.url
+        if pageURL != event.url { pageURL = event.url }
         scheduleNavigationWatchdogs(previousPathEntries: previousPathEntries)
     }
 
@@ -960,7 +959,7 @@ public final class FyreTabSession: Identifiable {
         for op in commit.ops {
             switch op {
             case .resetDocument(let document):
-                pageURL = document.url
+                if pageURL != document.url { pageURL = document.url }
                 if let root = store.root { loadFonts(in: root) }
             case .insertSubtree(_, _, let subtree):
                 if let node = store.node(for: subtree.id) { loadFonts(in: node) }
