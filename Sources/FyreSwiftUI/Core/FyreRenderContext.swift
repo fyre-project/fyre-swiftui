@@ -109,9 +109,7 @@ public struct FyreRenderContext: @unchecked Sendable {
         guard !isFrozenSnapshot else { return }
         guard let session else {
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .environment,
-                code: "FYRE-ENV-001",
+                code: .env001,
                 message: "Ignored activate(\(nodeID)) in detached FyreRenderContext (no active FyreTabSession).",
                 hint: "Host this view inside FyreView or attach .fyreSessionEnvironment(session).",
                 node: node,
@@ -127,9 +125,7 @@ public struct FyreRenderContext: @unchecked Sendable {
         guard !isFrozenSnapshot else { return }
         guard let session else {
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .environment,
-                code: "FYRE-ENV-001",
+                code: .env001,
                 message: "Ignored editControl(\(nodeID)) in detached FyreRenderContext (no active FyreTabSession).",
                 hint: "Host this view inside FyreView or attach .fyreSessionEnvironment(session).",
                 node: node,
@@ -162,9 +158,7 @@ public struct FyreRenderContext: @unchecked Sendable {
         guard !isFrozenSnapshot else { return }
         guard let session else {
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .environment,
-                code: "FYRE-ENV-001",
+                code: .env001,
                 message: "Ignored dispatchCustomEvent(\(nodeID), name: \"\(name)\") in detached FyreRenderContext (no active FyreTabSession).",
                 hint: "Host this view inside FyreView or attach .fyreSessionEnvironment(session).",
                 node: node,
@@ -185,9 +179,7 @@ public struct FyreRenderContext: @unchecked Sendable {
         guard !isFrozenSnapshot else { return }
         guard let session else {
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .environment,
-                code: "FYRE-ENV-001",
+                code: .env001,
                 message: "Ignored dispatchCustomEvent(\(nodeID), name: \"\(name)\") in detached FyreRenderContext (no active FyreTabSession).",
                 hint: "Host this view inside FyreView or attach .fyreSessionEnvironment(session).",
                 node: node,
@@ -203,9 +195,7 @@ public struct FyreRenderContext: @unchecked Sendable {
         guard !isFrozenSnapshot else { return }
         guard let session else {
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .environment,
-                code: "FYRE-ENV-001",
+                code: .env001,
                 message: "Ignored navigate(to: \"\(url.absoluteString)\") in detached FyreRenderContext (no active FyreTabSession).",
                 hint: "Host this view inside FyreView or attach .fyreSessionEnvironment(session).",
                 address: url,

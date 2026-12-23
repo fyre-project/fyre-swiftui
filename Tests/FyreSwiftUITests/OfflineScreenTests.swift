@@ -251,12 +251,12 @@ struct OfflineScreenTests {
 
         var addresses: [String] { requested.withLock(\.self) }
 
-        func fetchImageData(from url: URL, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
             requested.withLock { $0.append(url.absoluteString) }
             throw URLError(.notConnectedToInternet)
         }
 
-        func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+        func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
             requested.withLock { $0.append(url.absoluteString) }
             throw URLError(.notConnectedToInternet)
         }

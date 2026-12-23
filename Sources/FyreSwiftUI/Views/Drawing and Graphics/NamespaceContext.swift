@@ -50,9 +50,7 @@ struct NamespaceContext: View {
     private func emitDiagnosticsIfNeeded() {
         guard let id = trimmedID else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "<NamespaceContext> is missing a non-empty 'id' attribute — namespace will not be registered in EnvironmentValues.namespaces.",
                 hint: "Provide a non-empty 'id' attribute on <NamespaceContext> (e.g. id=\"hero\").",
                 node: node,
@@ -65,9 +63,7 @@ struct NamespaceContext: View {
 
         if namespaces[id] != nil {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "<NamespaceContext id=\"\(id)\"> shadows an ancestor namespace with the same id.",
                 hint: "Use distinct 'id' values for nested <NamespaceContext> elements.",
                 node: node,

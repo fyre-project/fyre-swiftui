@@ -9,11 +9,11 @@ import UniformTypeIdentifiers
 /// ```
 extension UTType: SyntaxConvertible {
     public init?(syntax: ModifierExpr) {
-        // Parse .identifier syntax (e.g., .pdf, .image, .plainText)
-        guard case .member(let base, let name) = syntax,
-              base == nil else {
-            return nil
+        if let identifier = String(syntax: syntax) {
+            self.init(identifier)
+            return
         }
+        guard let name = syntax.memberName(allowingBase: "UTType") else { return nil }
 
         switch name {
         // Common document types
@@ -25,6 +25,11 @@ extension UTType: SyntaxConvertible {
         case "json": self = .json
         case "yaml": self = .yaml
         case "sourceCode": self = .sourceCode
+        case "utf8PlainText": self = .utf8PlainText
+        case "utf16PlainText": self = .utf16PlainText
+        case "commaSeparatedText": self = .commaSeparatedText
+        case "tabSeparatedText": self = .tabSeparatedText
+        case "utf8TabSeparatedText": self = .utf8TabSeparatedText
         case "text": self = .text
         case "data": self = .data
         case "content": self = .content
@@ -72,6 +77,8 @@ extension UTType: SyntaxConvertible {
         case "presentation": self = .presentation
 
         // File system types
+        case "url": self = .url
+        case "fileURL": self = .fileURL
         case "folder": self = .folder
         case "directory": self = .directory
         case "package": self = .package
@@ -97,3 +104,20 @@ extension UTType: SyntaxConvertible {
 
 // Note: Array conformance for UTType is handled by the generic Array: SyntaxConvertible
 // extension in GradientStop.swift since UTType now conforms to SyntaxConvertible.
+
+extension ModifierCall {
+    /// The types in the first argument, or in the one with this label, such as `[.png, "public.jpeg"]`.
+    func contentTypes(named label: String? = nil, modifier: String) throws -> [UTType] {
+        guard let expression = (label.map(argument) ?? unlabeledArgument(at: 0))?.expression else {
+            throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: label ?? "contentTypes")
+        }
+        guard let types = [UTType](syntax: expression) else {
+            throw ModifierParseError.invalidArgumentValue(
+                modifier: modifier,
+                argument: label ?? "contentTypes",
+                reason: "expected a list of types, such as [.png, \"public.jpeg\"]"
+            )
+        }
+        return types
+    }
+}

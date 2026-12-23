@@ -13,7 +13,7 @@ import FyreSwiftUI
 private final class ShowcaseFontResourceFetcher: FyreFontResourceFetcher, Sendable {
     private let fallback = FyreDefaultFontFetcher()
 
-    func fetchFontData(from url: URL, maxBytes: Int) async throws -> FyreFontFetchResponse {
+    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
         if url.host?.lowercased() == "fonts.fyre.local" {
             let candidates: [String]
             switch url.path.lowercased() {
@@ -38,7 +38,7 @@ private final class ShowcaseFontResourceFetcher: FyreFontResourceFetcher, Sendab
                 statusCode: 200
             )
         }
-        return try await fallback.fetchFontData(from: url, maxBytes: maxBytes)
+        return try await fallback.fetchFontData(from: url, for: page, maxBytes: maxBytes)
     }
 
     private static func loadInstalledFontBytes(candidates: [String]) -> (data: Data, mimeType: String)? {
@@ -1036,9 +1036,7 @@ public final class ShowcaseController {
         case let .activate(nodeID):
             guard let element = session.store.node(for: nodeID) else {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .event,
-                    code: "FYRE-EVT-002",
+                    code: .evt002,
                     message: "Activation event targeted stale or unknown node #\(nodeID) not found in the active document.",
                     hint: "Ensure the tapped control belongs to the currently active VML document.",
                     session: session
@@ -2008,6 +2006,16 @@ public final class ShowcaseController {
         liveVMLOverrides[.deviceNative] = LiveVMLOverride(rootNodeID: rootID, vml: vml)
     }
 
+    /// What a paste button has given to the page.
+    private static func pastedSummary(_ detailJSON: String?) -> String {
+        guard let detail = try? JSONSerialization.jsonObject(with: Data((detailJSON ?? "").utf8)) as? [String: Any],
+              let text = (detail["text"] as? [String])?.first, !text.isEmpty
+        else {
+            return "Pasted empty clipboard"
+        }
+        return "Pasted: \(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))"
+    }
+
     private func handleCustomEvent(
         elementID: String,
         name: String,
@@ -2023,16 +2031,13 @@ public final class ShowcaseController {
         case ("btn-system-apple", "failure"):
             await updateText(elementID: "buttons-system-status", text: "Not signed in with Apple", tabID: tabID, session: session)
 
+        case ("btn-system-paste", "paste"):
+            await updateText(
+                elementID: "buttons-system-status", text: Self.pastedSummary(detailJSON), tabID: tabID, session: session
+            )
+
         case ("dn-mac-paste", "paste"):
-            var pastedSummary = "Pasted empty clipboard"
-            if let detailJSON,
-               let data = detailJSON.data(using: .utf8),
-               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let strings = obj["strings"] as? [String],
-               let first = strings.first, !first.isEmpty {
-                let trimmed = first.trimmingCharacters(in: .whitespacesAndNewlines)
-                pastedSummary = "Pasted: \(String(trimmed.prefix(80)))"
-            }
+            let pastedSummary = Self.pastedSummary(detailJSON)
             deviceNativeStateBox.mutate { $0.macPastedPreview = pastedSummary }
             await updateText(elementID: "dn-mac-paste-status", text: pastedSummary, tabID: tabID, session: session)
 

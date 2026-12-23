@@ -286,9 +286,7 @@ public struct NodeView: View {
         let boundContext = nodeContext
         let renderResult = registry.renderViewResult(for: node, onError: { error in
             FyreDiagnostics.emit(
-                severity: .error,
-                category: .view,
-                code: "FYRE-VIEW-001",
+                code: .view001,
                 message: "View builder for '<\(node.tagName)>' threw an error: \(error.localizedDescription) — falling back to rendering children.",
                 hint: "Inspect the registered view builder for '<\(node.tagName)>' and validate required attributes before throwing.",
                 node: node,
@@ -347,9 +345,7 @@ public struct NodeView: View {
 
         guard let registry = activeEngine?.registry else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .environment,
-                code: "FYRE-ENV-001",
+                code: .env001,
                 message: "Cannot resolve '<\(node.tagName)>' because FyreEngine is missing from SwiftUI environment — rendering children fallback.",
                 hint: "Host this view inside FyreView or attach .fyreSessionEnvironment(session).",
                 node: node,
@@ -362,9 +358,7 @@ public struct NodeView: View {
 
         if let suggestion = registry.suggestedViewTag(for: node.tagName) {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .tag,
-                code: "FYRE-TAG-002",
+                code: .tag002,
                 message: "Unsupported tag '<\(node.tagName)>' (VML tags are strictly case-sensitive). Did you mean '<\(suggestion)>'? Rendering children fallback.",
                 hint: "Rename '<\(node.tagName)>' to '<\(suggestion)>' in your VML template.",
                 node: node,
@@ -374,9 +368,7 @@ public struct NodeView: View {
             )
         } else {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .tag,
-                code: "FYRE-TAG-001",
+                code: .tag001,
                 message: "Unsupported element '<\(node.tagName)>' is not registered in FyreElementRegistry — rendering children fallback.",
                 hint: "Check spelling, verify OS/platform support, or register it before the engine starts: engine.registry.registerView(\"\(node.tagName)\") { ... }.",
                 node: node,

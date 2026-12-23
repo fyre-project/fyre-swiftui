@@ -19,67 +19,13 @@ extension OnInsertModifier: RuntimeViewModifier {
             modifier: "OnInsertModifier"
         )
 
-        guard let ofArg = syntax.argument(named: "of") else {
-            throw ModifierParseError.missingRequiredArgument(modifier: "OnInsertModifier", argument: "of")
-        }
-
-        let contentTypes = try Self.parseContentTypes(from: ofArg.expression)
+        let contentTypes = try syntax.contentTypes(named: "of", modifier: "OnInsertModifier")
 
         let perform = try syntax.argument(named: "perform").map {
             try FyreEventName($0, modifier: "OnInsertModifier").rawValue
         } ?? "insert"
 
         self = .onInsert(of: contentTypes, perform: perform)
-    }
-
-    private static func parseContentTypes(from expr: ModifierExpr) throws -> [UTType] {
-        guard case .array(let elements) = expr else {
-            throw ModifierParseError.invalidArgumentValue(
-                modifier: "OnInsertModifier",
-                argument: "of",
-                reason: "expected an array of UTType or UTI identifier strings"
-            )
-        }
-
-        var result: [UTType] = []
-        result.reserveCapacity(elements.count)
-        for element in elements {
-            if let utType = UTType(syntax: element) {
-                result.append(utType)
-            } else if let member = element.memberName(allowingBase: "UTType"),
-                      let fallback = Self.additionalUTType(named: member) {
-                result.append(fallback)
-            } else if let identifier = String(syntax: element) {
-                guard !identifier.isEmpty, let utType = UTType(identifier) else {
-                    throw ModifierParseError.invalidArgumentValue(
-                        modifier: "OnInsertModifier",
-                        argument: "of",
-                        reason: "unknown UTI identifier '\(identifier)'"
-                    )
-                }
-                result.append(utType)
-            } else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "OnInsertModifier",
-                    argument: "of",
-                    reason: "could not parse '\(element.boundedDescription())' as UTType or UTI string"
-                )
-            }
-        }
-        return result
-    }
-
-    private static func additionalUTType(named name: String) -> UTType? {
-        switch name {
-        case "url": return .url
-        case "fileURL": return .fileURL
-        case "utf8PlainText": return .utf8PlainText
-        case "utf16PlainText": return .utf16PlainText
-        case "commaSeparatedText": return .commaSeparatedText
-        case "tabSeparatedText": return .tabSeparatedText
-        case "utf8TabSeparatedText": return .utf8TabSeparatedText
-        default: return nil
-        }
     }
 
     @ViewBuilder

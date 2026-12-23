@@ -258,9 +258,7 @@ public final class FyreEngine {
                     throw CancellationError()
                 } catch {
                     FyreDiagnostics.emit(
-                        severity: .warning,
-                        category: .bridge,
-                        code: "FYRE-DEVTOOLS-001",
+                        code: .devtools001,
                         message: "Failed to start DevTools server on \(options.host):\(options.port): \(error.localizedDescription)",
                         hint: "Choose a different port or set port: 0 for an ephemeral DevTools port."
                     )
@@ -775,7 +773,7 @@ public final class FyreEngine {
             var detail = ["family": payload.descriptor.family]
             do {
                 guard let checked = try self?.checked(payload, for: session) else { return }
-                let font = try await fontRegistry.registerFontFace(checked)
+                let font = try await fontRegistry.registerFontFace(checked, for: session?.pageURL)
                 event = "load"
                 detail["postScriptName"] = font.postScriptNames.first ?? ""
             } catch is CancellationError {
@@ -799,9 +797,7 @@ public final class FyreEngine {
             return payload
         }
         FyreDiagnostics.emit(
-            severity: .warning,
-            category: .attribute,
-            code: "FYRE-ATTR-001",
+            code: .attr001,
             message: "Refused the address of the font '\(payload.descriptor.family)'.",
             hint: FyreNode.FyreURLContext.font.rule,
             address: address,
@@ -871,9 +867,8 @@ public final class FyreEngine {
         case .warning, .error:
             let severity: FyreDiagnosticSeverity = level == .warning ? .warning : .error
             FyreDiagnostics.emit(
+                code: .console001,
                 severity: severity,
-                category: .console,
-                code: "FYRE-CONSOLE-001",
                 message: message,
                 hint: "Inspect the JS/VML console or attach Chrome DevTools for the full stack trace.",
                 session: session
@@ -938,9 +933,7 @@ public final class FyreEngine {
     private func site(of address: String) -> String? {
         if let site = FyreNode.site(of: address) { return site }
         FyreDiagnostics.emit(
-            severity: .error,
-            category: .navigation,
-            code: "FYRE-NAV-004",
+            code: .nav004,
             message: "'\(address)' cannot be one of the app's own sites.",
             hint: "Write it like https://app.example. Only localhost, 127.0.0.1 and [::1] can use http.",
             dedupeKey: "site:\(address)"
@@ -992,9 +985,7 @@ public final class FyreEngine {
             let name = call.method.isEmpty ? call.target : "\(call.target).\(call.method)"
             let message = "Refused to call \(name) for a page of \(call.origin). \(refusal.message)"
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .capability,
-                code: "FYRE-CALL-001",
+                code: .call001,
                 message: message,
                 address: call.url,
                 session: session(for: call.tabID),
@@ -1076,9 +1067,7 @@ public final class FyreEngine {
             let url = argument.url.flatMap { FyreNode.sanitizedURL(from: $0, relativeTo: page, context: .share) }
             if let address = argument.url, !address.isEmpty, url == nil {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Refused to share the address '\(address)'.",
                     hint: FyreNode.FyreURLContext.share.rule
                 )

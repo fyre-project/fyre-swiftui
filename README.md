@@ -228,12 +228,18 @@ Reading and writing the clipboard, picking and saving a file, sharing, and askin
 
 ### Files
 
-A page gets a file when the user picks one, or drops or pastes one on an element with `dropDestination`, `onDrop` or `pasteDestination`. It learns the name, the type and the size, but never where the file is. It can read the file until the tab goes on to another page.
+A page gets a file when the user picks one, or drops or pastes one on an element with `dropDestination`, `onDrop` or `pasteDestination`. On a Mac, `onPasteCommand` and `importableFromServices` bring files, too. The page learns the name, the type and the size, but never where the file is. It can read the file until the tab goes on to another page.
 
 ```js
 const { files } = await fyre.filePicker.pick({ accept: ["image/*"], multiple: true, source: "photos" });
 area.addEventListener("dropped", ({ detail }) => upload(detail.files, detail.text));
 await fyre.files.save({ name: "report.csv", text: "a,b" }); // The user chooses where.
+```
+
+A page can also offer something: `draggable`, `onDrag` and `itemProvider` let the user drag it out, and on a Mac `onCopyCommand` and `onCutCommand` copy it, and `exportableToServices` hands it to the Services menu. That is a text, a web address or a picture of the app, and never a file of the user. After Cut, the page removes the element itself:
+
+```html
+<Text id="card-1" style='focusable().onCopyCommand("Ada Lovelace").onCutCommand("Ada Lovelace", perform: wasCut)'>Ada</Text>
 ```
 
 None of this needs a permission, also not the photos. The modifiers `fileImporter`, `fileExporter` and `fileMover` open the same dialogs when an attribute of the page says so. If the app leaves out `fyre.filePicker`, `fyre.files` goes with it: these modifiers do nothing, and drops and pastes only bring texts.

@@ -138,7 +138,7 @@ struct DeviceNativeShowcaseTests {
         let refreshedRoot = try #require(session.store.root)
         let pasteNode = try #require(findNode(elementID: "dn-mac-paste", in: refreshedRoot))
         let seqBeforePaste = session.store.lastSequence
-        session.dispatchCustomEvent(pasteNode.id, name: "paste", detail: ["strings": ["Hello from Fyre Clipboard"]])
+        session.dispatchCustomEvent(pasteNode.id, name: "paste", detail: ["text": ["Hello from Fyre Clipboard"]])
 
         #expect(await waitUntil { session.store.lastSequence > seqBeforePaste } == true)
         let postPasteRoot = try #require(session.store.root)

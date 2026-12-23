@@ -50,15 +50,20 @@ struct FyreDropTarget<Content: View>: View {
             let items = info.itemProviders(for: types)
             #if os(macOS)
             // SwiftUI goes by the end of an address. So it takes a link to a.png for a picture, which it cannot load, and
-            // it fetches a whole file from iCloud. It does neither if it is asked for addresses only.
-            let texts = [UTType.url, .utf8PlainText].filter { text in types.contains { text.conforms(to: $0) } }
-            let addresses = info.itemProviders(for: [.fileURL] + texts)
+            // it fetches a whole file from iCloud. It does neither if it is asked for addresses and nothing else.
+            let addresses = info.itemProviders(for: [.url])
+            let texts = info.itemProviders(for: [.utf8PlainText])
             let folders = info.itemProviders(for: [.directory])
-            guard addresses.count == items.count, folders.count == items.count else { return items.map { [$0] } }
+            guard [addresses, texts, folders].allSatisfy({ $0.count == items.count }) else { return items.map { [$0] } }
+            let takesAddresses = types.contains { UTType.url.conforms(to: $0) }
+            let takesTexts = types.contains { UTType.utf8PlainText.conforms(to: $0) }
             return items.indices.compactMap { index in
                 let (item, address) = (items[index], addresses[index])
-                if item.registeredTypeIdentifiers.isEmpty || !folders[index].registeredTypeIdentifiers.isEmpty { return nil }
-                return address.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) ? [address] : [item, address]
+                if item.registeredTypeIdentifiers.isEmpty { return nil }
+                if address.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                    return folders[index].registeredTypeIdentifiers.isEmpty ? [address] : nil
+                }
+                return [item] + (takesAddresses ? [address] : []) + (takesTexts ? [texts[index]] : [])
             }
             #else
             return items.map { [$0] }

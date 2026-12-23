@@ -83,9 +83,7 @@ private func resolveCornerStyle(for node: FyreNode, session: FyreTabSession?) ->
         return parsed
     }
     FyreDiagnostics.emit(
-        severity: .warning,
-        category: .attribute,
-        code: "FYRE-ATTR-001",
+        code: .attr001,
         message: "Ignored invalid cornerStyle=\"\(trimmed)\" on <\(node.tagName)> (expected 'circular' or 'continuous').",
         hint: "Use cornerStyle=\"circular\" or cornerStyle=\"continuous\".",
         node: node,
@@ -152,9 +150,7 @@ extension SwiftUI.RoundedRectangle {
         func clampDimension(_ val: Double) -> CGFloat {
             if val < 0, let node {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Clamped negative cornerSize dimension (\(val)) to 0.",
                     hint: "Provide non-negative cornerSize dimensions (>= 0).",
                     node: node,
@@ -175,9 +171,7 @@ extension SwiftUI.RoundedRectangle {
             }
             if let node {
                 FyreDiagnostics.emit(
-                    severity: .warning,
-                    category: .attribute,
-                    code: "FYRE-ATTR-001",
+                    code: .attr001,
                     message: "Ignored invalid JSON cornerSize=\"\(trimmed)\".",
                     hint: "Provide numeric 'width' and 'height' properties in cornerSize JSON (booleans are not allowed).",
                     node: node,
@@ -203,9 +197,7 @@ extension SwiftUI.RoundedRectangle {
 
         if let node {
             FyreDiagnostics.emit(
-                severity: .warning,
-                category: .attribute,
-                code: "FYRE-ATTR-001",
+                code: .attr001,
                 message: "Ignored invalid cornerSize=\"\(trimmed)\".",
                 hint: "Provide a finite number, \"width, height\", or {\"width\": ..., \"height\": ...}.",
                 node: node,
