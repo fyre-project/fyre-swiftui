@@ -59,7 +59,7 @@ struct ViewIdentityTests {
             "\(base).border(.red)",
             "\(base).font(.title).padding(4).background(.red).cornerRadius(4).border(.blue).opacity(0.5)",
             "\(base).frame(width: 200)",
-            "padding(8).scaleEffect(1.1).background(.yellow).rotationEffect(.degrees(1)).bold().border(.red)",
+            "\(base).scaleEffect(1.1).rotationEffect(.degrees(1)).border(.red)",
             base,
         ] {
             await page.set("style", to: style)

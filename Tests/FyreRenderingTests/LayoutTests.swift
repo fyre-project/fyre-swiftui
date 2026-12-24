@@ -80,15 +80,17 @@ struct LayoutTests {
         }
     }
 
-    @Test("A scaled and a rotated text", arguments: [(1.5, 0.0), (1, 30), (1.5, 30)])
-    func scaledAndRotated(scale: CGFloat, degrees: Double) async throws {
+    /// Far down in a page, a view gets its effects in another way.
+    @Test("A scaled and a rotated text", arguments: [(1.5, 0.0), (1, 30), (1.5, 30)], [0, 20])
+    func scaledAndRotated(effect: (scale: CGFloat, degrees: Double), outerStacks: Int) async throws {
+        let (scale, degrees) = effect
         let style = "scaleEffect(\(scale), anchor: .leading).rotationEffect(.degrees(\(degrees)), anchor: .topTrailing)"
         try await expectMatch("""
-        <VStack>
+        \(String(repeating: "<VStack>", count: outerStacks))<VStack>
             <Text>Above</Text>
             <Text style="\(style)">Turned</Text>
             <VStack style="background(.yellow).\(style).padding(30).border(.red)"><Text>In a box</Text></VStack>
-        </VStack>
+        </VStack>\(String(repeating: "</VStack>", count: outerStacks))
         """) {
             VStack {
                 Text("Above")

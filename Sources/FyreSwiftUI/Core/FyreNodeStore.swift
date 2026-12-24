@@ -335,6 +335,8 @@ public final class FyreNodeStore {
         case .setPreparedModifiers(let nodeID, let modifiers):
             if let node = nodesByID[nodeID], node.preparedModifiers != modifiers {
                 node.preparedModifiers = modifiers
+                hasOldDepths = true
+                pageDepth.add(node)
             }
         }
     }

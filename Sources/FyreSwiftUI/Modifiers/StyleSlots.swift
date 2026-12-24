@@ -8,13 +8,14 @@ import SwiftUI
 struct SlottedModifiers: ViewModifier {
     let modifiers: ArraySlice<AnyRuntimeViewModifier>
     let viewState: FyreViewState
+    let hasSpareSlots: Bool
 
     @State private var slots = StyleSlots()
 
     func body(content: Content) -> some View {
         // Each `AnyView` limits how deep the types nest.
         let slotsPerView = 16
-        var rest = slots.filled(with: modifiers, viewState: viewState)[...]
+        var rest = slots.filled(with: modifiers, viewState: viewState, hasSpareSlots: hasSpareSlots)[...]
         var view = AnyView(content)
         while !rest.isEmpty {
             view = Self.apply(rest.prefix(slotsPerView), to: view)
@@ -41,16 +42,15 @@ private final class StyleSlots {
 
     /// Returns the slots with `modifiers` in them. If they do not fit, there are new slots, and SwiftUI builds the
     /// view again.
-    func filled(with modifiers: ArraySlice<AnyRuntimeViewModifier>, viewState: FyreViewState) -> [any StyleSlot] {
+    func filled(
+        with modifiers: ArraySlice<AnyRuntimeViewModifier>, viewState: FyreViewState, hasSpareSlots: Bool
+    ) -> [any StyleSlot] {
         if !slots.isEmpty, let filled = Self.fill(slots, with: modifiers) { return filled }
         let spareSlots = Self.spareSlots(for: viewState)
-        // A rule can scale the view inside or outside of any modifier that it has already.
-        slots = [StyleEffect()]
-        for modifier in modifiers {
-            let slot = Self.emptySlot(for: modifier.modifier, from: spareSlots)
-            slots += slot is StyleEffect ? [slot] : [slot, StyleEffect()]
-        }
-        slots += spareSlots
+        // A rule for another state can put a scale between any two modifiers. What a script adds mostly comes at the end.
+        let room: [any StyleSlot] = viewState.contains(.motion) ? [StyleEffect()] : []
+        slots = modifiers.flatMap { room + [Self.emptySlot(for: $0.modifier, from: spareSlots)] }
+            + [StyleEffect()] + (hasSpareSlots ? spareSlots : [])
         return Self.fill(slots, with: modifiers) ?? slots
     }
 

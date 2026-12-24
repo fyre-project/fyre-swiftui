@@ -76,6 +76,12 @@ struct FyreViewState: OptionSet {
     }
 }
 
+@MainActor
+private extension FyrePreparedModifiers {
+    /// Whether one of the ``StyleEffect/modifierNames`` is in it. Bits without a name mean nothing.
+    var hasEffect: Bool { rawValue & ((1 << StyleEffect.modifierNames.count) - 1) != 0 }
+}
+
 /// A reactive node in the live rendered Fyre DOM tree.
 ///
 /// Each `FyreNode` mirrors a node pushed from the engine via ``RenderCommit``
@@ -199,13 +205,13 @@ public final class FyreNode: Identifiable {
     public internal(set) var preparedModifiers: FyrePreparedModifiers
 
     /// Whether a rule can scale or rotate this element without a change of the page.
-    var canGetEffect: Bool {
-        // Bits without a name mean nothing.
-        preparedModifiers.rawValue & ((1 << StyleEffect.modifierNames.count) - 1) != 0
-    }
+    var canGetEffect: Bool { preparedModifiers.hasEffect }
 
     /// How many modifiers the engine has resolved. A view that asks is not updated when that changes.
     var numberOfModifiers: Int { _resolvedStyleStatements?.count ?? 0 }
+
+    /// If a rule can scale or rotate this element, its view has room for that around each of the modifiers.
+    var numberOfEffects: Int { _preparedModifiers.hasEffect ? numberOfModifiers + 1 : 0 }
 
     /// Whether this node has any effective style statements or inline `style="..."` syntax.
     public var hasEffectiveStyle: Bool {
