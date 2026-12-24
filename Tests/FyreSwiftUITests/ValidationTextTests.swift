@@ -1,10 +1,11 @@
 import Foundation
 import Testing
 import FyreBridge
+import FyreTestSupport
 @testable import FyreSwiftUI
 
 /// What the client says about a wrong value of a form (client-spec 4.5).
-@Suite("The texts about wrong values")
+@Suite("The texts about wrong values", .oneAtATime)
 struct ValidationTextTests {
     @Test("Every language of the client has every text, with all names in braces")
     func everyLanguage() throws {
