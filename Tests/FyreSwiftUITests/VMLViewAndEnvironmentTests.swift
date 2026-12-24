@@ -134,7 +134,7 @@ struct VMLViewAndEnvironmentTests {
         let closedSlider = try parseSingleRootElement(#"<Slider value="25" in="0...100"><Text>Volume</Text></Slider>"#)
         let closedBounds = Slider.resolveBounds(for: closedSlider, session: nil)
         #expect(closedBounds == 0.0...100.0)
-        #expect(Slider.resolveCurrentValue(for: closedSlider, in: closedBounds, session: nil) == 25.0)
+        #expect(Slider.resolveCurrentValue(for: closedSlider, in: closedBounds) == 25.0)
 
         // Half-open range with discrete integer step (XML attribute value uses `&lt;` which decodes to `0..<10`).
         let halfOpenSlider = try parseSingleRootElement(#"<Slider value="5" in="0..&lt;10" step="1"><Text>Rating</Text></Slider>"#)

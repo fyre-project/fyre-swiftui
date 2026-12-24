@@ -22,7 +22,7 @@ struct List: View {
 
     init(node: FyreNode) {
         self.node = node
-        let initialValues = Self.authoritativeValues(for: node, session: nil)
+        let initialValues = Self.authoritativeValues(for: node)
         self._localSingleSelection = State(initialValue: initialValues?.first)
         self._localMultiSelection = State(initialValue: Set(initialValues ?? []))
         self._latchedMultiSelect = State(initialValue: Self.initialMultiSelectLatch(for: node))
@@ -39,7 +39,7 @@ struct List: View {
     }
 
     private var authoritativeValues: [String]? {
-        Self.authoritativeValues(for: node, session: activeSession)
+        Self.authoritativeValues(for: node)
     }
 
     private var currentSingleSelection: String? {
@@ -125,7 +125,7 @@ struct List: View {
         .modifier(FyreScrollContainer(node: node))
         .onChange(of: node.id) { _, _ in
             hasLocalOverride = false
-            let values = Self.authoritativeValues(for: node, session: activeSession)
+            let values = Self.authoritativeValues(for: node)
             localSingleSelection = values?.first
             localMultiSelection = Set(values ?? [])
             latchedMultiSelect = Self.initialMultiSelectLatch(for: node)
@@ -174,11 +174,11 @@ struct List: View {
             || node.explicitBool(for: "allowsMultipleSelection") == true
     }
 
-    /// The rows that the page selects with a list, such as `["a", "b"]`. The user can then select several rows, too.
+    /// Whether the page selects rows with a list, such as `["a", "b"]`. The user can then select several, too.
     @MainActor
-    private static func selectionList(of node: FyreNode) -> String? {
-        let list = node.attributeValue(for: "selection")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return list?.hasPrefix("[") == true ? list : nil
+    private static func hasSelectionList(_ node: FyreNode) -> Bool {
+        guard let text = node.attributes["selection"], text.first(where: { !$0.isWhitespace }) == "[" else { return false }
+        return (try? JSONDecoder().decode([String].self, from: Data(text.utf8))) != nil
     }
 
     @MainActor
@@ -218,7 +218,7 @@ struct List: View {
         if let explicit = explicitMultipleSelectionPreference(for: node) {
             return explicit
         }
-        if selectionList(of: node) != nil { return true }
+        if hasSelectionList(node) { return true }
         if case .selection(let values) = node.controlState, values.count > 1 {
             return true
         }
@@ -230,16 +230,12 @@ struct List: View {
         if let explicit = explicitMultipleSelectionPreference(for: node) {
             return explicit
         }
-        return selectionList(of: node) != nil || latchedMultiSelect
+        return hasSelectionList(node) || latchedMultiSelect
     }
 
     @MainActor
-    static func authoritativeValues(for node: FyreNode, session: FyreTabSession?) -> [String]? {
-        guard case .selection(let values) = node.controlState else { return nil }
-        // The engine does not know such a list yet (crane-mock#36). It takes it for one row, or splits it at the commas.
-        let isList = values.first?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("[") == true
-        guard isList, let list = selectionList(of: node) else { return values }
-        return parseSelectionList(list, node: node, session: session)
+    static func authoritativeValues(for node: FyreNode) -> [String]? {
+        if case .selection(let values) = node.controlState { values } else { nil }
     }
 
     static func resolveSingleSelection(
@@ -270,21 +266,5 @@ struct List: View {
             return Set(authoritativeValues)
         }
         return localSelection
-    }
-
-    /// Reads a list such as `["a", "b"]`.
-    @MainActor
-    static func parseSelectionList(_ list: String, node: FyreNode, session: FyreTabSession?) -> [String] {
-        if let values = try? JSONSerialization.jsonObject(with: Data(list.utf8)) as? [String] { return values }
-        FyreDiagnostics.emit(
-            code: .attr001,
-            message: "Ignored malformed JSON array selection=\"\(list)\" (expected a JSON array of strings).",
-            hint: "Provide valid JSON such as selection='[\"row1\", \"row2\"]' or a single row identifier.",
-            node: node,
-            session: session,
-            dedupeKey: "selection-json:\(node.id):\(list)",
-            deferSessionRecord: true
-        )
-        return []
     }
 }

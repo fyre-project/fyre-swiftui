@@ -323,26 +323,6 @@ public final class FyreElementRegistry {
         elementDescriptors[tagName]
     }
 
-    /// Reports a value of a control that is no number, or neither true nor false. The engine reads the value, but says
-    /// nothing about a wrong one.
-    func reportWrongValue(of node: FyreNode, session: FyreTabSession?) {
-        guard let control = elementDescriptors[node.tagName], !control.valueAttributes.isEmpty else { return }
-        func check(_ attributes: [String], _ read: (String) -> Void) {
-            if let name = attributes.first(where: { node.attributeValue(for: $0) != nil }) { read(name) }
-        }
-        switch control.controlStateSchema {
-        case .checked:
-            // `checked` only has to be there, but `isOn` has to say it (VML 3.4).
-            check(control.valueAttributes) { _ = node.bool(for: $0, isPresence: !$0.hasPrefix("is"), session: session) }
-        case .numeric:
-            for attributes in [control.valueAttributes, control.minAttributes, control.maxAttributes, control.stepAttributes] {
-                check(attributes) { _ = node.finiteDouble(for: $0, session: session) }
-            }
-        case .none, .text, .selection, .date, .multiDate, .color:
-            break
-        }
-    }
-
     /// Renders a registered view for `node` using exact case-sensitive tag lookup
     /// inside a central error boundary, distinguishing successful renders from
     /// thrown-builder fallbacks and unregistered tags.

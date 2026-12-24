@@ -298,7 +298,6 @@ public struct NodeView: View {
         zOrderBase: Int
     ) -> some View {
         let boundContext = nodeContext
-        let _ = registry.reportWrongValue(of: node, session: activeSession)
         let renderResult = registry.renderViewResult(for: node, onError: { error in
             FyreDiagnostics.emit(
                 code: .view001,
