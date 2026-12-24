@@ -65,6 +65,24 @@ struct WebFormTests {
         await page.close()
     }
 
+    /// The first page can be in the same native stack as the one in front of it, or alone behind it.
+    @Test("Return does not press the default button of a page behind the form", arguments: ["NavigationStack", "TabView"])
+    func defaultButtonBehindForm(container: String) async throws {
+        let button = "<Button id='behind' style='keyboardShortcut(.defaultAction)'>Behind</Button>"
+        let page = try await FormPage(
+            container == "TabView"
+                ? "<TabView><Tab title='A' value='a'><NavigationStack>\(button)</NavigationStack></Tab></TabView>"
+                : "<NavigationStack>\(button)</NavigationStack>",
+            next: "<NavigationStack>\(Self.form)</NavigationStack>"
+        )
+        page.session.navigate(to: page.address("/next"))
+        #expect(await waitUntil { (try? page.node("field")) != nil })
+        try await page.type("Ada", into: "field")
+        page.window.send(.keyDown, typing: "\r", keyCode: 36)
+        #expect(await page.sent(1) == ["name=Ada"])
+        await page.close()
+    }
+
     @Test("A form has everything in it: what is hidden or closed, in a toolbar, elsewhere on the page, or of the app itself")
     func controlsOfForm() async throws {
         let page = try await FormPage("""
@@ -303,7 +321,7 @@ private final class FormPage {
     private let server = Server()
 
     init(
-        _ vml: String, locale: String = "en",
+        _ vml: String, next: String = "", locale: String = "en",
         answer: @escaping @Sendable (FyreRouteRequest) -> FyreRouteResponse = { _ in .vml("<Text>Thanks</Text>") }
     ) async throws {
         let registry = FyreElementRegistry.standard()
@@ -311,6 +329,7 @@ private final class FormPage {
             formRole: .control, controlStateSchema: .numeric, valueAttributes: ["value"]
         )) { _ in SwiftUI.Text("Stars") }
         host.registerRoute("/", vml: vml)
+        host.registerRoute("/next", vml: next)
         host.registerRoute("/last", vml: "<Text>Last</Text>")
         host.registerDynamicRoute("/send") { [server] request in
             server.requests.withLock { $0.append(request) }

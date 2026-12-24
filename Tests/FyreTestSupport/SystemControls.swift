@@ -37,14 +37,14 @@ extension HostedWindow {
     public var textInEditor: String { editor?.string ?? "" }
 
     /// Replaces the text of a `TextField` or a `SecureField`.
-    public func write(_ text: String, in index: Int) { write(text, in: field(index)) }
-    public func writeInEditor(_ text: String) { write(text, in: editor) }
+    public func write(_ text: String, in index: Int, andStay stays: Bool = false) { write(text, in: field(index), andStay: stays) }
+    public func writeInEditor(_ text: String) { write(text, in: editor, andStay: false) }
 
-    private func write(_ text: String, in control: NSView?) {
+    private func write(_ text: String, in control: NSView?, andStay stays: Bool) {
         window.makeFirstResponder(control)
         guard let editor = window.firstResponder as? NSTextView else { return }
         editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
-        window.makeFirstResponder(nil)
+        if !stays { window.makeFirstResponder(nil) }
         layout()
     }
 
@@ -103,7 +103,7 @@ extension HostedWindow {
     public func text(in index: Int) -> String { control(UITextField.self, index)?.text ?? "" }
 
     /// Replaces the text of a `TextField` or a `SecureField`.
-    public func write(_ text: String, in index: Int) {
+    public func write(_ text: String, in index: Int, andStay stays: Bool = false) {
         guard let field = control(UITextField.self, index) else { return }
         #if os(tvOS)
         // The user writes on another screen, which gives the text to the field.
@@ -114,7 +114,7 @@ extension HostedWindow {
         field.becomeFirstResponder()
         field.selectAll(nil)
         field.insertText(text)
-        field.resignFirstResponder()
+        if !stays { field.resignFirstResponder() }
         #endif
         layout()
     }
