@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import FyreBridge
 @testable import FyreSwiftUI
 
 /// What the client says about a wrong value of a form (client-spec 4.5).
