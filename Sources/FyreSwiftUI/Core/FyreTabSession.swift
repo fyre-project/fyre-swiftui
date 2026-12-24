@@ -401,7 +401,11 @@ public final class FyreTabSession: Identifiable {
         }
 
         self.store.isComposing = { [weak self] nodeID in
-            self?.pendingFocusNodeID == nodeID && KeyboardFocus.isComposing(in: self)
+            guard let self, pendingFocusNodeID == nodeID else { return false }
+            #if os(iOS) || os(macOS) || os(visionOS)
+            if keyboard.hasUnsentWord(in: nodeID) { return true }
+            #endif
+            return KeyboardFocus.isComposing(in: self)
         }
         self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
         self.navigation.onUserPop = { [weak self] popCount in

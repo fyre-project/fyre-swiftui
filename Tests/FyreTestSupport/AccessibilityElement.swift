@@ -87,6 +87,11 @@ extension HostedWindow {
         withAccessibility { (window.toolbar?.items ?? []).compactMap(\.view).flatMap(\.accessibilityElements) }
     }
 
+    /// Clicks the middle of an element, as VoiceOver does if the element says no when it is pressed.
+    public func click(_ element: AccessibilityElement) {
+        drag(from: window.convertPoint(fromScreen: NSPoint(x: element.frame.midX, y: element.frame.midY)), along: [])
+    }
+
     /// SwiftUI only makes the elements while VoiceOver or a similar app runs. This tells this process that one does.
     private func withAccessibility<Result>(_ read: () -> Result) -> Result {
         let set = NSSelectorFromString("accessibilitySetValue:forAttribute:")

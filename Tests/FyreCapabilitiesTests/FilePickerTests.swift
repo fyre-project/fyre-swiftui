@@ -194,10 +194,8 @@ struct FilePickerTests {
             let initializer = NSSelectorFromString("_initWithItemProvider:itemIdentifier:")
             return result.perform(initializer, with: provider, with: "1").takeUnretainedValue()
         }
-        let finish = NSSelectorFromString("_finishPickingWithResults:action:error:")
-        let method = try #require(class_getInstanceMethod(PHPickerViewController.self, finish))
-        typealias Finish = @convention(c) (AnyObject, Selector, NSArray, Int, AnyObject?) -> Void
-        unsafeBitCast(method_getImplementation(method), to: Finish.self)(try #require(picker), finish, results as NSArray, 0, nil)
+        let delegate = try #require(picker?.value(forKey: "delegate") as? NSObject)
+        delegate.perform(NSSelectorFromString("picker:didFinishPicking:"), with: picker, with: results)
 
         #expect(await waitUntil { page.script.answer(to: call) != nil && page.window.window.attachedSheet == nil })
         return try answer(page.script.answer(to: call))

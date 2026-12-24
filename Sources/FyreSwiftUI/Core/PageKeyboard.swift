@@ -217,6 +217,12 @@ final class PageKeyboard {
 
     // MARK: - Composed words
 
+    /// Whether the user has changed or ended a word in this control, and the page has not heard of that yet.
+    func hasUnsentWord(in nodeID: FyreNodeID) -> Bool {
+        guard let composition, composition.nodeID == nodeID, let control = composition.control else { return false }
+        return control.shownText != session?.store.node(for: nodeID)?.typedText
+    }
+
     /// Before an edit reaches the page. It can have a word that is not finished yet, and SwiftUI writes the text of some
     /// controls before the system says that it has changed.
     func reportComposition() {

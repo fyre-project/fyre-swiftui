@@ -30,6 +30,8 @@ struct LongListTests {
         #expect(appeared.drawn >= 10)
         // SwiftUI asks the first 300 rows for their styles, also in a list written in Swift.
         expectFew(appeared, "appearing", limit: collection == .styledRows ? 400 : Self.limit)
+        // Each row has a style of its own, so the parser knows how many rows have been asked.
+        #expect(page.engine.modifierParser.cacheCount <= 400)
 
         let changed = try await page.changeFirstRow()
         expectFew(changed, "changing a row")
@@ -363,7 +365,7 @@ private final class LongPage {
                 id: elementID(index),
                 kind: .element,
                 tagName: collection == .styledRows ? "StyledRow" : "Row",
-                attributes: ["id": "row-\(index)", "label": "Row \(index)"]
+                attributes: ["id": "row-\(index)", "label": "Row \(index)", "style": "zIndex(\(index))"]
             )
         }
         // The two rows that share an id are far from the screen.
