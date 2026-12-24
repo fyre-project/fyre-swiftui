@@ -601,6 +601,27 @@ struct FontsOfSitesTests {
         await engine.shutdown()
     }
 
+    @Test("A stored font gets its ending from its first bytes, not from its address", arguments: [
+        ("STIXGeneral.otf", "ttf"), ("Rockwell.ttc", "otf"), ("Arial.ttf", "otf"),
+    ])
+    func endings(file: String, wrongEnding: String) async throws {
+        let font = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (registry, _) = makeRegistry(font, folder: folder)
+        defer { registry.unregisterAll() }
+        let download = FyreFontFaceDescriptor(family: "Brand", sourceURL: URL(string: "https://cdn.example/font.\(wrongEnding)"))
+        let written = URL(string: "data:font/\(wrongEnding);base64,\(font.base64EncodedString())")
+
+        // Each page belongs to another site, so each of them stores the font.
+        let files = [
+            try await registry.loadFont(download, for: first).fileURL,
+            try await registry.registerFontFace(FyreFontFacePayload(tabID: 1, descriptor: download, data: font), for: second).fileURL,
+            try await registry.loadFont(FyreFontFaceDescriptor(family: "Brand", sourceURL: written)).fileURL,
+        ] + (try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+        #expect(files.map(\.pathExtension) == Array(repeating: URL(filePath: file).pathExtension, count: 4))
+    }
+
     @Test("With other names, a font looks the same", arguments: [
         "Arial.ttf", "STIXGeneral.otf", "STIXTwoText.ttf", "KefaIII.ttf", "Rockwell.ttc",
     ])

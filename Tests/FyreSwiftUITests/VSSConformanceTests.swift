@@ -837,7 +837,7 @@ struct VSSConformanceTests {
         let mockFontFetcher = VSSMockFontFetcher(
             responses: [
                 fontURL: .success(
-                    FyreFontFetchResponse(data: sampleFontData, mimeType: "font/ttf", statusCode: 200)
+                    FyreFontFetchResponse(data: sampleFontData, statusCode: 200)
                 ),
             ]
         )

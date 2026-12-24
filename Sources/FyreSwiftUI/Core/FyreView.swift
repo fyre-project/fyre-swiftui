@@ -796,7 +796,7 @@ private struct FyreRootDocumentView: View {
                 session: session,
                 isPage: true,
                 isCovered: !session.hasRenderedBody || activeBodyTemplate?.presentation == .replace
-                    || session.pageBelowSheets.isFrozen
+                    || session.pageBelowSheets.isFrozen || session.itemInFront != item
             ))
             .overlay {
                 if let template = activeBodyTemplate, template.presentation == .replace {

@@ -91,7 +91,8 @@ struct NavigationLink: View {
             } else {
                 SwiftUI.NavigationLink {
                     node.childrenViews(in: "destination")
-                        .environment(\.fyreOuterDepth, node.depth)
+                        .environment(\.fyreOpener, node)
+                        .environment(\.fyreIsInToolbar, false)
                 } label: {
                     labelView
                 }

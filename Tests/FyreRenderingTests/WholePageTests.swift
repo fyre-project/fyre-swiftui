@@ -230,7 +230,7 @@ private final class FontServer: FyreFontResourceFetcher {
         requests.withLock { $0.append(url.absoluteString) }
         let font = CTFontCreateWithName("Courier" as CFString, 16, nil)
         let file = try #require(CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)
-        return FyreFontFetchResponse(data: try Data(contentsOf: file), mimeType: "font/ttf", statusCode: 200)
+        return FyreFontFetchResponse(data: try Data(contentsOf: file), statusCode: 200)
     }
 }
 

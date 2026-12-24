@@ -10,12 +10,14 @@
 		03A32A7D350C8C70D9BF8E18 /* HostedWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B3C22B7F77F17077A195701 /* HostedWindow.swift */; };
 		0AD952323F6CD1207C373DFD /* BackgroundApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E61753959883089B3A1EEB8 /* BackgroundApp.swift */; };
 		0B63E4630904F43152E4D5CE /* Drawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 046A859B11B2F227B0596B1A /* Drawing.swift */; };
+		0C02AE5626C4D2F99B8547B1 /* SwiftUICoverage.txt in Resources */ = {isa = PBXBuildFile; fileRef = D9368465C5FAC7B95F75B2B6 /* SwiftUICoverage.txt */; platformFilters = (ios, tvos, xros, ); };
 		0C99F4B4346C4667E4D86191 /* Clipboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68E2E0BBFB758D9164BFDBDE /* Clipboard.swift */; };
 		0DA7E5CFC5C07181F823B4E6 /* NavigationContainerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD58C0AF8E2FB6CCB20DBD3A /* NavigationContainerTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		105720C0E7C566CDA2682AEA /* PickerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E175A59217EAEB2A03577367 /* PickerTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		168DB9898C466B06056E5317 /* StackTestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9501BD25AD44A66801A2E64E /* StackTestView.swift */; };
 		173E39D716AABC22E95C5E79 /* HiddenAttributeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57442E832566226E22340AEC /* HiddenAttributeTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		173F5206B81073E98C561A5C /* CollectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC921E399C43D2D93BE75229 /* CollectionTests.swift */; platformFilters = (ios, tvos, xros, ); };
+		18CCBC2F9B69E0D827BB69E0 /* SwiftUICoverage.txt in Resources */ = {isa = PBXBuildFile; fileRef = D9368465C5FAC7B95F75B2B6 /* SwiftUICoverage.txt */; };
 		1C4FAAD45BBAB90BD0E883B6 /* TextInputShapeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD7D9075242BD90E4C78305D /* TextInputShapeTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		1E62D4152B5CFF44592DA233 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = ACB1B6C13E4FCAB97125335E /* Assets.xcassets */; };
 		22D1E9C7244A727A21CA37C2 /* FyreShowcaseSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8D8E7823454953695217357 /* FyreShowcaseSimulatorTests.swift */; };
@@ -191,6 +193,7 @@
 		D82ED70C485634F434550302 /* StandardManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StandardManifest.swift; sourceTree = "<group>"; };
 		D86726EA1A1173010CEF5C93 /* Drag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drag.swift; sourceTree = "<group>"; };
 		D90343A57DF4F1238AB76FF9 /* NavigationTransitionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationTransitionTests.swift; sourceTree = "<group>"; };
+		D9368465C5FAC7B95F75B2B6 /* SwiftUICoverage.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = SwiftUICoverage.txt; sourceTree = "<group>"; };
 		DDF919CFDA7D2A591B292274 /* FyreShowcaseTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FyreShowcaseTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E175A59217EAEB2A03577367 /* PickerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickerTests.swift; sourceTree = "<group>"; };
 		E2BA72BBC009A9F887575E30 /* LayoutUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutUITests.swift; sourceTree = "<group>"; };
@@ -377,6 +380,7 @@
 			isa = PBXGroup;
 			children = (
 				28BBD9772E2DF00709C5C427 /* CoverageTests.swift */,
+				D9368465C5FAC7B95F75B2B6 /* SwiftUICoverage.txt */,
 			);
 			path = FyreSwiftUITests;
 			sourceTree = "<group>";
@@ -458,6 +462,7 @@
 			buildConfigurationList = 0FD7816061DD688A86FCCD09 /* Build configuration list for PBXNativeTarget "FyreShowcaseWatchTests" */;
 			buildPhases = (
 				D6E6B74FCBD9E132707DB9A4 /* Sources */,
+				BE746B3C4E8864015B64E2AD /* Resources */,
 				5B32FAAEA46C6AEEFF36921D /* Frameworks */,
 			);
 			buildRules = (
@@ -498,6 +503,7 @@
 			buildConfigurationList = 451373F047C19A0FDA893968 /* Build configuration list for PBXNativeTarget "FyreShowcaseTests" */;
 			buildPhases = (
 				4429D3822AD7AA5C247E4D7D /* Sources */,
+				5800C9E0769B8ED8A6521B20 /* Resources */,
 				F6ED76B1BB0A876D42B69139 /* Frameworks */,
 			);
 			buildRules = (
@@ -569,6 +575,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		5800C9E0769B8ED8A6521B20 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0C02AE5626C4D2F99B8547B1 /* SwiftUICoverage.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		8C699F4109C11F6C9A1ED90D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -582,6 +596,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				1E62D4152B5CFF44592DA233 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BE746B3C4E8864015B64E2AD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				18CCBC2F9B69E0D827BB69E0 /* SwiftUICoverage.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

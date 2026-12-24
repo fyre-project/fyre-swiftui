@@ -9,6 +9,8 @@ extension EnvironmentValues {
     /// The `zIndex` in the style of a `<Group>` around an element. Every element sets a `zIndex`, which would hide the
     /// one of the group.
     @Entry var fyreGroupZIndex = 0.0
+    /// Whether an element is in a toolbar, and not in something that opens above it.
+    @Entry var fyreIsInToolbar = false
 }
 
 extension View {
@@ -22,8 +24,9 @@ extension View {
         namespace: Namespace.ID? = nil
     ) -> some View {
         self
-            // What opens above a stack is no longer in it.
+            // What opens above a stack or a toolbar is no longer in it.
             .environment(\.fyreNearestStack, nil)
+            .environment(\.fyreIsInToolbar, false)
             .environment(session)
             .environment(session.engine)
             .environment(session.engine.modifierParser)
@@ -78,7 +81,7 @@ public struct NodeView: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreZOrder) private var parentZOrder
     @Environment(\.fyreGroupZIndex) private var groupZIndex
-    @Environment(\.fyreOuterDepth) private var outerDepth
+    @Environment(\.fyreOpener) private var opener
 
     public init(node: FyreNode) {
         self.node = node
@@ -115,7 +118,7 @@ public struct NodeView: View {
         case .element where node.isHidden:
             // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
             EmptyView()
-        case .element where node.depth.isTooDeep(outer: outerDepth):
+        case .element where node.depth.isTooDeep(outer: opener?.depth):
             let _ = reportDepth()
             EmptyView()
         case .element:
@@ -428,21 +431,17 @@ public struct NodeView: View {
 /// It measures views in the background of the element. A modifier around the element itself would make one view of all
 /// it shows. The stack or list around it would then no longer see its `zIndex`, its `tag` or that it shows nothing.
 @MainActor
-private struct NodeGeometryTrackingModifier: ViewModifier {
+struct NodeGeometryTrackingModifier: ViewModifier {
     let node: FyreNode
     let session: FyreTabSession?
     /// Only a text node has one.
     let renderedText: String?
     let zOrderBase: Int
 
-    /// Non-observable box holding the views of the element, the last reported node, and a unique ownership token, so
-    /// that changing it never sets off a SwiftUI update and stale `.onDisappear` callbacks cannot clobber a newer
-    /// live view.
+    /// Non-observable box holding the views of the element and the last reported node, so that changing it never sets
+    /// off a SwiftUI update.
     @MainActor
-    private final class RenderStateBox {
-        private static var nextOwnerID: UInt64 = 0
-
-        let ownerID: UInt64
+    final class RenderStateBox {
         /// Almost every element is one view.
         private var views: [WeakTrackedView] = []
         weak var lastNode: FyreNode?
@@ -461,14 +460,6 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
             guard !views.contains(where: { $0.view === view }) else { return }
             views.removeAll { $0.view == nil }
             views.append(WeakTrackedView(view: view))
-        }
-
-        init() {
-            Self.nextOwnerID &+= 1
-            if Self.nextOwnerID == 0 {
-                Self.nextOwnerID = 1
-            }
-            self.ownerID = Self.nextOwnerID
         }
     }
 
@@ -510,7 +501,10 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
         let box = resolvedStateBox()
         guard box.isShown, session.store.node(for: node.id) === node else { return }
         box.lastNode = node
-        node.activeGeometryOwnerID = box.ownerID
+        if node.renderStates.last !== box {
+            node.renderStates.removeAll { $0 === box || !$0.isShown }
+            node.renderStates.append(box)
+        }
         node.lastReportedIsRendered = true
         guard let frame = box.frame else { return }
         session.enqueueGeometryUpdate(
@@ -538,18 +532,19 @@ private struct NodeGeometryTrackingModifier: ViewModifier {
     }
 
     private func reportGone(_ node: FyreNode, to session: FyreTabSession) {
-        guard session.store.node(for: node.id) === node,
-              node.activeGeometryOwnerID == resolvedStateBox().ownerID
-        else {
-            return
-        }
-        node.lastReportedIsRendered = false
+        let box = resolvedStateBox()
+        let states = node.renderStates.filter { $0 === box || $0.isShown }
+        node.renderStates = states.filter { $0 !== box }
+        guard states.last === box, session.store.node(for: node.id) === node else { return }
+        // SwiftUI updates a view once more that it is about to replace. Then another one still shows the element.
+        let other = node.renderStates.last
+        node.lastReportedIsRendered = other != nil
         // An element that has never been measured is not in the snapshot.
-        guard let frame = node.lastReportedFrame else { return }
+        guard let frame = other?.frame ?? node.lastReportedFrame else { return }
         session.enqueueGeometryUpdate(
             node: node,
             frame: frame,
-            isRendered: false,
+            isRendered: other != nil,
             zOrderBase: node.lastReportedZOrderBase,
             renderedText: nil
         )

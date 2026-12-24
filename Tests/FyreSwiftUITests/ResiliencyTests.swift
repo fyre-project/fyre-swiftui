@@ -295,10 +295,18 @@ struct ResiliencyTests {
         let texts = [
             "Detached Heading", "Tap Me", "Enabled", "Steps", "A", "B", "Date", "Color", "Row 1",
         ]
+        var reports: [FyreDiagnosticEvent] = []
+        FyreDiagnostics.onEvent = { reports.append($0) }
         await expectMatch(NodeView(node: detachedRoot), size: CGSize(width: 500, height: 600)) {
             SwiftUI.VStack {
                 SwiftUI.ForEach(texts, id: \.self) { SwiftUI.Text($0) }
             }
+        }
+        for element in ["<NavigationStack#", "<Table#"] {
+            let isReported = await waitUntil {
+                reports.contains { $0.code == "FYRE-ENV-001" && $0.nodeSummary?.hasPrefix(element) == true }
+            }
+            #expect(isReported, "\(element)")
         }
 
         // Also render each concrete view and presentation modifier directly with zero Fyre environment objects.

@@ -12,9 +12,6 @@ extension Binding: SyntaxConvertible {
 
 /// Shared JSON detail encoding helpers for ``NodeAttributeReference`` upward DOM events.
 private enum UnidirectionalEventJSON {
-    @MainActor
-    private static let sharedEncoder = JSONEncoder()
-
     static func escapeJSONString(_ value: String) -> String {
         var result = "\""
         result.reserveCapacity(value.utf8.count + 2)
@@ -45,10 +42,6 @@ private enum UnidirectionalEventJSON {
         return result
     }
 
-    static func encode(attribute: String, bool value: Bool) -> String {
-        #"{"attribute":\#(escapeJSONString(attribute)),"value":\#(value ? "true" : "false")}"#
-    }
-
     static func encode(attribute: String, int value: Int) -> String {
         #"{"attribute":\#(escapeJSONString(attribute)),"value":\#(value)}"#
     }
@@ -65,27 +58,8 @@ private enum UnidirectionalEventJSON {
         #"{"attribute":\#(escapeJSONString(attribute)),"value":\#(escapeJSONString(value))}"#
     }
 
-    static func encode(attribute: String, optionalString value: String?) -> String {
-        guard let value else {
-            return #"{"attribute":\#(escapeJSONString(attribute)),"value":null}"#
-        }
-        return encode(attribute: attribute, string: value)
-    }
-
     static func encode(attribute: String, rawJSON valueJSON: String) -> String {
         #"{"attribute":\#(escapeJSONString(attribute)),"value":\#(valueJSON)}"#
-    }
-
-    @MainActor
-    static func encode<T: Encodable>(attribute: String, generic value: T?) -> String {
-        guard let value else {
-            return #"{"attribute":\#(escapeJSONString(attribute)),"value":null}"#
-        }
-        guard let data = try? sharedEncoder.encode(value),
-              let jsonValue = String(data: data, encoding: .utf8) else {
-            return #"{"attribute":\#(escapeJSONString(attribute))}"#
-        }
-        return #"{"attribute":\#(escapeJSONString(attribute)),"value":\#(jsonValue)}"#
     }
 }
 
@@ -153,6 +127,61 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         fallback.flatMap { Result(syntax: ModifierParser.resolve($0, on: node)) }
     }
 
+    // MARK: - Reporting
+
+    /// Tells the page which value the attribute should have. If it has that one already, the page only hears of it when it
+    /// has last heard of another one: a slow page has not answered that yet.
+    @MainActor
+    func report(
+        json value: String, isInAttribute: Bool, to node: FyreNode, in session: FyreTabSession,
+        as event: String = "change", isFromUser: Bool
+    ) {
+        guard !isInAttribute || (node.toldValues[attributeName] ?? value) != value else { return }
+        node.toldValues[attributeName] = value
+        let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, rawJSON: value)
+        session.dispatchCustomEvent(node.id, name: event, detailJSON: detailJSON, isFromUser: isFromUser)
+    }
+
+    @MainActor
+    func report(
+        _ value: Bool, insteadOf known: Bool, to node: FyreNode, in session: FyreTabSession,
+        as event: String = "change", isFromUser: Bool
+    ) {
+        report(
+            json: value ? "true" : "false", isInAttribute: value == known, to: node, in: session,
+            as: event, isFromUser: isFromUser
+        )
+    }
+
+    @MainActor
+    func report(
+        _ value: String?, insteadOf known: String?, to node: FyreNode, in session: FyreTabSession,
+        as event: String = "change", isFromUser: Bool
+    ) {
+        report(
+            json: value.map(UnidirectionalEventJSON.escapeJSONString) ?? "null", isInAttribute: value == known,
+            to: node, in: session, as: event, isFromUser: isFromUser
+        )
+    }
+
+    /// Tells the page that an element has got the focus, or has lost it.
+    ///
+    /// SwiftUI updates the lower of two fields first. But a page with one value for both has to hear last who has the focus.
+    @MainActor
+    func reportFocus(
+        _ focus: FocusState<String?>.Binding, equals value: String, to node: FyreNode, in session: FyreTabSession
+    ) {
+        let newValue = focus.wrappedValue
+        func send() {
+            report(newValue, insteadOf: text(on: node) == value ? value : nil, to: node, in: session, isFromUser: false)
+        }
+        if newValue == nil {
+            send()
+        } else {
+            Task { if focus.wrappedValue == newValue { send() } }
+        }
+    }
+
     // MARK: - Bindings
 
     /// Creates a unidirectional SwiftUI `Binding<Bool>` for modal/sheet/dialog presentation modifiers.
@@ -165,20 +194,15 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         session: FyreTabSession
     ) -> Binding<Value> where Value == Bool {
         let _ = node.attributes[self.attributeName]
-        let attributeName = self.attributeName
 
         return Binding(
             get: {
                 value(on: node)
             },
             set: { newValue in
-                guard value(on: node) != newValue else { return }
-                let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, bool: newValue)
-                session.dispatchCustomEvent(
-                    node.id,
-                    name: newValue ? "change" : "dismiss",
-                    detailJSON: detailJSON,
-                    isFromUser: true
+                report(
+                    newValue, insteadOf: value(on: node), to: node, in: session,
+                    as: newValue ? "change" : "dismiss", isFromUser: true
                 )
             }
         )
@@ -204,16 +228,13 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         isFromUser: Bool = true
     ) -> Binding<Value> where Value == Bool {
         let _ = node.attributes[self.attributeName]
-        let attributeName = self.attributeName
 
         return Binding(
             get: {
                 value(on: node)
             },
             set: { newValue in
-                guard value(on: node) != newValue else { return }
-                let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, bool: newValue)
-                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
+                report(newValue, insteadOf: value(on: node), to: node, in: session, isFromUser: isFromUser)
             }
         )
     }
@@ -244,9 +265,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
                 text(on: node) ?? ""
             },
             set: { newValue in
-                let current = text(on: node) ?? ""
-                guard current != newValue else { return }
-                sendInput(newValue, node: node, session: session)
+                report(newValue, insteadOf: text(on: node) ?? "", to: node, in: session, as: "input", isFromUser: true)
             }
         )
     }
@@ -278,17 +297,13 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         isFromUser: Bool = true
     ) -> Binding<Value> where Value == String {
         let _ = node.attributes[self.attributeName]
-        let attributeName = self.attributeName
 
         return Binding(
             get: {
                 text(on: node) ?? ""
             },
             set: { newValue in
-                let current = text(on: node) ?? ""
-                guard current != newValue else { return }
-                let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, string: newValue)
-                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
+                report(newValue, insteadOf: text(on: node) ?? "", to: node, in: session, isFromUser: isFromUser)
             }
         )
     }
@@ -314,16 +329,13 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         isFromUser: Bool = true
     ) -> Binding<Value> where Value == String? {
         let _ = node.attributes[self.attributeName]
-        let attributeName = self.attributeName
 
         return Binding(
             get: {
                 text(on: node)
             },
             set: { newValue in
-                guard text(on: node) != newValue else { return }
-                let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, optionalString: newValue)
-                session.dispatchCustomEvent(node.id, name: "change", detailJSON: detailJSON, isFromUser: isFromUser)
+                report(newValue, insteadOf: text(on: node), to: node, in: session, isFromUser: isFromUser)
             }
         )
     }

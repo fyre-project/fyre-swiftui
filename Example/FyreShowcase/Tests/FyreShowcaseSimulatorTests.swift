@@ -14,6 +14,18 @@ import UIKit
 @testable import FyreShowcaseWatch
 #endif
 
+#if os(macOS)
+@MainActor
+@Suite("The app that runs the tests", .oneAtATime)
+struct TestHostTests {
+    @Test("The app opens no window of its own, which could come in the middle of a test")
+    func opensNoWindow() async {
+        #expect(await waitUntil { NSRunningApplication.current.isFinishedLaunching })
+        #expect(!NSApplication.shared.windows.contains { $0.title == "Fyre Showcase" })
+    }
+}
+#endif
+
 // MARK: - Multiplatform Simulator Test Helpers
 
 @MainActor
@@ -891,15 +903,19 @@ struct FyreShowcaseSimulatorTests {
 @Suite("Composed words", .oneAtATime)
 struct ComposedWordTests {
     // The words that an input method composes, without an input method. SwiftUI on iOS sends them before they are finished.
-    @Test("The page hears which word the user composes, and when", arguments: ["TextField", "TextEditor"])
-    func reportsWords(control: String) async throws {
+    @Test("The page hears which word the user composes, and when", arguments: [
+        ("TextField", [:]), ("TextEditor", [:]), ("TextEditor", ["rich": "true"]),
+    ] as [(String, [String: String])])
+    func reportsWords(control: String, attributes: [String: String]) async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
                 FyreSubtreeNode(id: 3, kind: .element, tagName: "Form", children: [
-                    FyreSubtreeNode(id: 2, kind: .element, tagName: control, controlState: .text(value: "ab")),
+                    FyreSubtreeNode(
+                        id: 2, kind: .element, tagName: control, attributes: attributes, controlState: .text(value: "ab")
+                    ),
                 ]),
             ])),
             .setFocus(nodeID: 2),
@@ -915,9 +931,8 @@ struct ComposedWordTests {
             return nil
         }
         #expect(await waitUntil { focusedInput != nil && session.pendingFocusNodeID == 2 })
+        // The user begins at once, while SwiftUI still updates the row of the form.
         let input = try #require(focusedInput)
-        // The form still moves while the keyboard appears.
-        #expect(await waitUntilStill { (input as? UIView).map { $0.convert($0.bounds, to: nil) } } != nil)
         input.selectedTextRange = input.position(from: input.beginningOfDocument, offset: 1)
             .flatMap { input.textRange(from: $0, to: $0) }
 
@@ -1047,15 +1062,13 @@ struct Model3DTests {
         let engine = FyreEngine(host: host, registry: registry)
         let page = try #require(URL(string: "https://app.example/shop"))
         let session = try await engine.openTab(url: page)
-        host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .committed, url: page))
         func element(_ id: FyreNodeID, _ name: String, _ attributes: [String: String]) -> FyreSubtreeNode {
             FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes, children: id > 2 ? [] : [
                 element(3, "Loading", ["template": "phase.empty"]), element(4, "Failed", ["template": "phase.failure"]),
             ])
         }
-        host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [element(2, "Model3D", ["url": name])])),
-        ])
+        let root = FyreSubtreeNode(id: 1, kind: .document, children: [element(2, "Model3D", ["url": name])])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(FyreDocument(url: page, root: root))])
 
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
         defer { window.close() }
