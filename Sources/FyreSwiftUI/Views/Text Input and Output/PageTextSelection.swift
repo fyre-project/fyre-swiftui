@@ -15,6 +15,8 @@ struct PageTextSelection: DynamicProperty {
     private final class Box {
         /// A `TextSelection`, or the `AttributedTextSelection` of a rich text editor.
         var selection: Any?
+        /// Whether `selection` comes from the page, and not from SwiftUI.
+        var isFromPage = false
         /// Whether the page has selected something that the control does not have yet.
         var isWaiting = false
         var isReporting = false
@@ -34,6 +36,7 @@ struct PageTextSelection: DynamicProperty {
         // A new text puts the cursor at its end. Without the focus, SwiftUI has to select everything on the Tab key.
         let end = node.typedText.utf16.count
         box.selection = (node.selectedPositions ?? (isFocused ? end..<end : nil)).flatMap(makeSelection)
+        box.isFromPage = true
         box.isWaiting = true
         revision += 1
     }
@@ -56,10 +59,16 @@ struct PageTextSelection: DynamicProperty {
     func binding<Selection>(_ type: Selection.Type, report: @escaping @MainActor () -> Void) -> Binding<Selection?> {
         box.isWaiting = false
         return Binding(
-            get: { box.selection as? Selection },
+            get: {
+                // Before version 26, SwiftUI crashes when a selection ends behind the text, and one that it has written itself can
+                // belong to another text. The control has that one already, so it does not need it back.
+                if #unavailable(iOS 26.0, macOS 26.0, visionOS 26.0), !box.isFromPage { return nil }
+                return box.selection as? Selection
+            },
             set: { newValue in
                 guard !box.isWaiting else { return }
                 box.selection = newValue
+                box.isFromPage = false
                 guard !box.isReporting else { return }
                 box.isReporting = true
                 // SwiftUI writes the selection before the text that it belongs to.

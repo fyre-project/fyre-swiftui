@@ -423,11 +423,13 @@ struct PageFontsTests {
             for _ in 1...3 {
                 group.addTask {
                     for _ in 1...5000 where names.withLock({ $0.count < 4 }) {
-                        let file = try await registry.loadFile(for: font, on: page)
-                        let name = file.font.mark + file.font.postScriptNames[0]
-                        names.withLock { _ = $0.insert(name) }
-                        if BoxFont.width(ofFontNamed: name) != 2000 { broken.withLock { _ = $0.insert(name) } }
-                        withExtendedLifetime(file) {}
+                        do {
+                            let file = try await registry.loadFile(for: font, on: page)
+                            let name = file.font.mark + file.font.postScriptNames[0]
+                            names.withLock { _ = $0.insert(name) }
+                            if BoxFont.width(ofFontNamed: name) != 2000 { broken.withLock { _ = $0.insert(name) } }
+                            withExtendedLifetime(file) {}
+                        }
                         // Sometimes nobody needs the file for a moment.
                         // swiftlint:disable:next fixed_wait
                         try await Task.sleep(for: .milliseconds(5))

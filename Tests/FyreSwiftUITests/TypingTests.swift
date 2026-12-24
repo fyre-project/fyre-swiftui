@@ -203,7 +203,7 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("In a rich text editor, the positions are those in the Markdown")
+    @Test("In a rich text editor, the positions are those in the Markdown", .enabled(if: TextControl.hasRichText))
     func selectsInMarkdown() async throws {
         let page = try await Page(.richTextEditor)
         await page.answer("a **bold** 👍🏽", to: 0, selecting: 4..<8)
@@ -518,6 +518,7 @@ struct TypingTests {
         (.richTextEditor, .never), (.richTextEditor, .atOnce), (.richTextEditor, .later),
     ] as [(TextControl, EndOfWord)])
     func leavesInTheMiddleOfAWord(control: TextControl, end: EndOfWord) async throws {
+        guard control != .richTextEditor || TextControl.hasRichText else { return }
         let page = try await Page(control)
         await page.type("a")
         await page.compose("に")
@@ -681,7 +682,9 @@ enum TextControl: String, CaseIterable {
     case numberField = "TextField format=number"
 
     static let allCases: [TextControl] = withSelection + [.secureField]
-    static let withSelection: [TextControl] = [.textField, .verticalTextField, .textEditor, .richTextEditor]
+    static let withSelection: [TextControl] = [.textField, .verticalTextField, .textEditor] + (hasRichText ? [.richTextEditor] : [])
+    /// SwiftUI has a rich text editor since macOS 26.
+    static let hasRichText = if #available(macOS 26, *) { true } else { false }
 }
 
 private struct Edit: Equatable {

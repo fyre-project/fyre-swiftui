@@ -163,6 +163,7 @@ struct KeptPageTests {
         "sheet(isPresented: attr(open), content: :actions)",
     ])
     func modifiers(style: String) async throws {
+        if #unavailable(macOS 26), style.hasPrefix("findNavigator") { return }
         let rows = (0..<300).map { "<Text>Row \($0)</Text>" }.joined()
         let page = TestTab.Markup.stack("""
         <VStack style='\(style)'>
@@ -285,13 +286,12 @@ struct KeptPageTests {
         tab.session.navigation.path = []
         #expect(await waitUntil { !tab.session.hasMountedDestination })
         await tab.settle()
-        let middle = CGRect(x: 0, y: 0, width: 320, height: 400)
-        tab.window.click(content: middle)
+        tab.window.click(content: tab.window.hosting.bounds)
         try tab.show(home, key: "home", index: 0)
         #expect(await waitUntil { !tab.session.page(for: tab.session.navigation.rootEntry).isFrozen })
         await tab.settle()
         #expect(tab.taps.isEmpty)
-        tab.window.click(content: middle)
+        tab.window.click(content: tab.window.hosting.bounds)
         let button = try #require(tab.node { $0.tagName == "Button" })
         #expect(await waitUntil { !tab.taps.isEmpty })
         #expect(tab.taps == [button.id])

@@ -18,7 +18,7 @@ struct UserActionTests {
         let page = try await Page(element("Button", style: "keyboardShortcut(.defaultAction)", text: "Go"))
         switch way {
         case "click": try await page.click()
-        case "shortcut": page.window.press(.return)
+        case "shortcut": page.window.pressShortcut(.return)
         default:
             let button = page.window.accessibilityElements.flatMap(\.all).first { $0.role == "AXButton" }
             #expect(try #require(button).press())
@@ -540,31 +540,12 @@ private final class Page {
     func drag(from start: CGFloat, to places: [CGFloat]) async throws {
         let box = try #require(await waitUntilStill { self.session.geometry.layoutBox(for: Self.controlID) })
         let titleBarHeight = window.window.frame.height - window.window.contentLayoutRect.height
-        let height = window.hosting.bounds.height
-        func send(_ type: NSEvent.EventType, _ place: CGFloat) throws {
-            let event = NSEvent.mouseEvent(
-                with: type,
-                location: NSPoint(
-                    x: session.originInWindow.x + box.x + box.width * place,
-                    y: height + titleBarHeight - session.originInWindow.y - box.y - box.height / 2
-                ),
-                modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.window.windowNumber,
-                context: nil,
-                eventNumber: 1,
-                clickCount: 1,
-                pressure: type == .leftMouseUp ? 0 : 1
-            )
-            window.window.sendEvent(try #require(event))
+        let top = window.hosting.bounds.height + titleBarHeight - session.originInWindow.y
+        let points = ([start] + places).map {
+            NSPoint(x: session.originInWindow.x + box.x + box.width * $0, y: top - box.y - box.height / 2)
         }
-        try send(.leftMouseDown, start)
-        for place in places {
-            await settle()
-            try send(.leftMouseDragged, place)
-        }
+        window.drag(from: points[0], along: Array(points[1...]))
         await settle()
-        try send(.leftMouseUp, places.last ?? start)
     }
 
     private func field(_ id: FyreNodeID) -> NSView? {
