@@ -16,6 +16,8 @@ public final class HostedWindow<Content: View> {
     /// Whether SwiftUI has shown the view.
     public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
+    private var areasBelowPointer: [NSTrackingArea] = []
+
     public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
         _ = isSilent
@@ -110,6 +112,46 @@ public final class HostedWindow<Content: View> {
         )
     }
 
+    /// Moves the pointer to a point in SwiftUI's global coordinates, which start above the title bar, or out of the
+    /// window. Only this window hears of it, or one that it has opened: the real pointer stays where it is.
+    public func movePointer(to point: CGPoint?, in opened: NSWindow? = nil) {
+        _ = isPointerVisible
+        layout()
+        let frameView = (opened ?? window).contentView?.superview ?? hosting
+        let location = point.map { NSPoint(x: $0.x, y: frameView.bounds.height - $0.y) } ?? NSPoint(x: -1, y: -1)
+        let areas = trackingAreas(at: location, in: frameView)
+        for area in areasBelowPointer where !areas.contains(area) {
+            (area.owner as? NSResponder)?.mouseExited(with: PointerEvent(.mouseExited, at: location, in: area))
+        }
+        for area in areas {
+            let owner = area.owner as? NSResponder
+            if !areasBelowPointer.contains(area) {
+                owner?.mouseEntered(with: PointerEvent(.mouseEntered, at: location, in: area))
+            }
+            if area.options.contains(.mouseMoved) {
+                owner?.mouseMoved(with: PointerEvent(.mouseMoved, at: location, in: area))
+            }
+        }
+        areasBelowPointer = areas
+    }
+
+    /// The parts of the views that want to hear of a pointer at `location`.
+    private func trackingAreas(at location: NSPoint, in frameView: NSView) -> [NSTrackingArea] {
+        var areas: [NSTrackingArea] = []
+        var views = [frameView]
+        while let view = views.popLast() {
+            guard !view.isHidden else { continue }
+            views += view.subviews
+            // AppKit does this later, when it next draws the window.
+            view.updateTrackingAreas()
+            areas += view.trackingAreas.filter { area in
+                let rect = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
+                return area.options.contains(.mouseEnteredAndExited) && rect.contains(view.convert(location, from: nil))
+            }
+        }
+        return areas
+    }
+
     /// Scrolls down as the wheel of a mouse does, or as fingers that stay on a trackpad.
     public func scroll(_ scrollView: NSScrollView, by distance: Int32, isTouching: Bool = false) {
         let event = CGEvent(
@@ -162,6 +204,34 @@ private let isSilent: Void = {
         #"(version 1) (allow default) (deny mach-lookup (global-name "com.apple.audio.SystemSoundServer-OSX"))"#, 0, &error
     )
 }()
+
+/// While the real pointer is hidden, SwiftUI hears of none. macOS hides it whenever somebody types on this Mac.
+private let isPointerVisible: Void = {
+    guard let isHidden = class_getClassMethod(NSCursor.self, NSSelectorFromString("_isHidden")) else { return }
+    let never: @convention(block) (AnyObject) -> Bool = { _ in false }
+    method_setImplementation(isHidden, imp_implementationWithBlock(never))
+}()
+
+/// SwiftUI only takes an event of the pointer that names its own tracking area. AppKit has no other way to make one.
+private final class PointerEvent: NSEvent {
+    private var kind = EventType.mouseMoved
+    private var location = NSPoint.zero
+    private var area: NSTrackingArea?
+    private let time = ProcessInfo.processInfo.systemUptime
+
+    convenience init(_ kind: EventType, at location: NSPoint, in area: NSTrackingArea) {
+        self.init()
+        self.kind = kind
+        self.location = location
+        self.area = area
+    }
+
+    override var type: EventType { kind }
+    override var locationInWindow: NSPoint { location }
+    override var trackingArea: NSTrackingArea? { area }
+    override var timestamp: TimeInterval { time }
+    override var modifierFlags: ModifierFlags { [] }
+}
 
 /// A window that nobody sees, and that says it has the keyboard focus.
 ///
@@ -220,9 +290,47 @@ public final class HostedWindow<Content: View> {
         return isDrawn ? image.cgImage.flatMap(Drawing.init) : nil
     }
 
+    #if os(iOS)
+    private let pointer = PointerTouch()
+    private var recognizersBelowPointer: [UIGestureRecognizer] = []
+
+    /// Moves the pointer to a point in the window, or out of it. The `hover()` of a UI test does nothing in a simulator.
+    public func movePointer(to point: CGPoint?) {
+        layout()
+        pointer.place = point ?? CGPoint(x: -1, y: -1)
+        let view = point.flatMap { window.hitTest($0, with: nil) }
+        let views = view.map { Array(sequence(first: $0, next: \.superview)) } ?? []
+        // The recognizers of UIKit itself ask the touch for more.
+        let recognizers = views.flatMap { $0.gestureRecognizers ?? [] }
+            .filter { $0 is UIHoverGestureRecognizer && NSStringFromClass(type(of: $0)).hasPrefix("SwiftUI") }
+        for recognizer in recognizersBelowPointer where !recognizers.contains(recognizer) {
+            tell(recognizer, "_hoverExited:withEvent:")
+        }
+        for recognizer in recognizers {
+            let isNew = !recognizersBelowPointer.contains(recognizer)
+            tell(recognizer, isNew ? "_hoverEntered:withEvent:" : "_hoverMoved:withEvent:")
+        }
+        recognizersBelowPointer = recognizers
+    }
+
+    private func tell(_ recognizer: UIGestureRecognizer, _ message: String) {
+        recognizer.perform(NSSelectorFromString(message), with: NSSet(object: pointer), with: UIEvent())
+    }
+    #endif
+
     public func close() {
         window.isHidden = true
         window.rootViewController = nil
     }
 }
+
+#if os(iOS)
+/// What UIKit makes for a pointer. The recognizer of SwiftUI only asks it where it is, and when.
+private final class PointerTouch: UITouch {
+    var place = CGPoint.zero
+
+    override func location(in view: UIView?) -> CGPoint { view?.convert(place, from: nil) ?? place }
+    override var timestamp: TimeInterval { ProcessInfo.processInfo.systemUptime }
+}
+#endif
 #endif

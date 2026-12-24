@@ -8,8 +8,21 @@ import SwiftUI
 @MainActor
 @Observable
 final class FyreMeasurement {
-    /// Each view on the screen says where it is once for every new number, and after each change until this is `nil`.
-    private(set) var request: Int?
+    /// What each view on the screen has to say. This is one property, because every one of them reads it.
+    struct Question: Equatable {
+        /// A view says where it is once for every new number, and after each change until this is `nil`.
+        fileprivate(set) var request: Int?
+        /// Whether a view hands out its ``TrackedView/proxy``.
+        fileprivate(set) var wantsProxy = false
+    }
+
+    private(set) var question = Question()
+
+    /// Whether the page follows the pointer, and has to know how to find the elements.
+    @ObservationIgnored
+    var wantsProxies = false {
+        didSet { if wantsProxies != oldValue { question.wantsProxy = wantsProxies } }
+    }
 
     /// Whether somebody wants to know about every change. Otherwise each view only answers ``measure()``.
     @ObservationIgnored
@@ -39,7 +52,7 @@ final class FyreMeasurement {
     /// Returns once every view on the screen has said where it is.
     func measure() async {
         lastRequest += 1
-        request = lastRequest
+        question.request = lastRequest
         missing = Set(views.allObjects.map(ObjectIdentifier.init))
         if timeout == nil {
             timeout = Task { [weak self, patience] in
@@ -53,6 +66,9 @@ final class FyreMeasurement {
         }
     }
 
+    /// The views on the screen.
+    var shownViews: [TrackedView] { views.allObjects }
+
     func add(_ view: TrackedView) {
         views.add(view)
     }
@@ -64,7 +80,7 @@ final class FyreMeasurement {
     }
 
     func receiveAnswer(to request: Int, from view: TrackedView) {
-        guard request == self.request else { return }
+        guard request == question.request else { return }
         missing.remove(ObjectIdentifier(view))
         finishIfComplete()
     }
@@ -84,7 +100,7 @@ final class FyreMeasurement {
     }
 
     private func stopIfNobodyAsks() {
-        if !isContinuous, waiting.isEmpty, request != nil { request = nil }
+        if !isContinuous, waiting.isEmpty, question.request != nil { question.request = nil }
     }
 }
 
@@ -93,6 +109,16 @@ final class FyreMeasurement {
 final class TrackedView {
     /// `nil` while nobody asks.
     var frame: FyreRect?
+    /// Knows where the view is, also after a scroll. It costs nothing until somebody asks it.
+    var proxy: GeometryProxy? {
+        didSet { if oldValue == nil, proxy != nil { element?.pointer.lookAgain() } }
+    }
+    /// What the view is behind.
+    var element: PagePointer.Element? {
+        didSet { if proxy != nil, element?.node !== oldValue?.node { element?.pointer.lookAgain() } }
+    }
+    /// What ``PagePointer`` has parsed for the element.
+    var pointerStyle: PagePointer.Style?
     var isShown = true
 
     nonisolated init() {}
@@ -108,9 +134,15 @@ struct ViewTracker: View {
 
     @State private var view = TrackedView()
 
-    private struct Answer: Equatable {
-        let request: Int
-        let frame: CGRect
+    /// SwiftUI makes it anywhere, but only the main actor gets it.
+    private struct Answer: Equatable, @unchecked Sendable {
+        let request: Int?
+        let frame: CGRect?
+        let proxy: GeometryProxy
+
+        static func == (first: Answer, second: Answer) -> Bool {
+            first.request == second.request && first.frame == second.frame
+        }
     }
 
     /// Fills its space with nothing. VoiceOver would take a clear color for a part of the element.
@@ -123,20 +155,23 @@ struct ViewTracker: View {
     }
 
     var body: some View {
-        let request = measurement.request
+        let question = measurement.question
         Nothing {}
             .onGeometryChange(for: Answer?.self) { proxy in
-                request.map { Answer(request: $0, frame: proxy.frame(in: .global)) }
+                guard question != FyreMeasurement.Question() else { return nil }
+                let frame = question.request.map { _ in proxy.frame(in: .global) }
+                return Answer(request: question.request, frame: frame, proxy: proxy)
             } action: { answer in
-                guard let answer else {
+                view.proxy = answer?.proxy
+                guard let answer, let request = answer.request, let frame = answer.frame else {
                     view.frame = nil
                     return
                 }
-                if let frame = FyreRect(answer.frame) {
+                if let frame = FyreRect(frame) {
                     view.frame = frame
                     onMove(view)
                 }
-                measurement.receiveAnswer(to: answer.request, from: view)
+                measurement.receiveAnswer(to: request, from: view)
             }
             .onAppear {
                 view.isShown = true

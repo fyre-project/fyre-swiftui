@@ -784,6 +784,17 @@ public struct ModifierCollection: ViewModifier, Sendable {
         }
     }
 
+    /// Where the last modifiers draw a view that has its place at `frame`.
+    func drawnFrame(of frame: CGRect) -> CGRect {
+        let fast = Self.decompose(modifiers, hasEffect: true).fast
+        let effect = fast.effect.effectValue(size: frame.size)
+        return CGRect(origin: .zero, size: frame.size)
+            .applying(CGAffineTransform(
+                a: effect.m11, b: effect.m12, c: effect.m21, d: effect.m22, tx: effect.m31, ty: effect.m32
+            ))
+            .offsetBy(dx: frame.minX + fast.offset.width, dy: frame.minY + fast.offset.height)
+    }
+
     /// Splits `modifiers` into an order-exact dynamic prefix and a trailing concrete
     /// ``FyreFastStyleLayer`` so common visual diffs never allocate `AnyView` or reset
     /// SwiftUI view identity. `hasEffect` says whether that has room for a scale and a rotation.
@@ -1075,7 +1086,8 @@ public struct ParsedModifier: @unchecked Sendable {
 public struct ParsedModifierCollection: @unchecked Sendable {
     public let modifiers: [ParsedModifier]
     internal let parseIssues: [ModifierResolutionIssue]
-    private let cachedViewModifiers: ModifierCollection
+    /// Like ``allAsViewModifiers``, but without a warning about the modifiers that are not for every view.
+    let viewModifiers: ModifierCollection
 
     /// Stored O(1) indicator for whether any modifier or chain-level parse issue was recorded.
     public let hasIssues: Bool
@@ -1117,7 +1129,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
             }
         }
 
-        self.cachedViewModifiers = ModifierCollection(modifiers: viewMods)
+        self.viewModifiers = ModifierCollection(modifiers: viewMods)
         self.viewContextDropIssues = dropIssues
         self.hasIssues = !parseIssues.isEmpty || anyModifierIssue
     }
@@ -1154,7 +1166,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                 )
             }
         }
-        return cachedViewModifiers
+        return viewModifiers
     }
 
     // MARK: - Text Application

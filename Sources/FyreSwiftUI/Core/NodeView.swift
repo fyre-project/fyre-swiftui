@@ -205,7 +205,7 @@ public struct NodeView: View {
     }
 
     /// The first `zIndex` of a style, because for SwiftUI the innermost one counts.
-    private static func explicitZIndex(in modifiers: ModifierCollection) -> Double? {
+    static func explicitZIndex(in modifiers: ModifierCollection) -> Double? {
         for entry in modifiers.modifiers {
             if case .zIndex(let value) = entry.modifier as? ZIndexModifier { return value }
         }
@@ -441,6 +441,8 @@ struct NodeGeometryTrackingModifier: ViewModifier {
     let renderedText: String?
     let zOrderBase: Int
 
+    @Environment(\.fyrePointer) private var pointer
+
     /// Non-observable box holding the views of the element and the last reported node, so that changing it never sets
     /// off a SwiftUI update.
     @MainActor
@@ -463,6 +465,10 @@ struct NodeGeometryTrackingModifier: ViewModifier {
             guard !views.contains(where: { $0.view === view }) else { return }
             views.removeAll { $0.view == nil }
             views.append(WeakTrackedView(view: view))
+        }
+
+        func set(_ element: PagePointer.Element?) {
+            for view in shownViews { view.element = element }
         }
     }
 
@@ -495,8 +501,13 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         }
     }
 
+    private var element: PagePointer.Element? {
+        pointer.map { PagePointer.Element(node: node, pointer: $0) }
+    }
+
     private func report(_ view: TrackedView, to session: FyreTabSession) {
         resolvedStateBox().add(view)
+        view.element = element
         report(to: session)
     }
 
@@ -531,6 +542,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         if let previousNode = resolvedStateBox().lastNode, previousNode !== node {
             reportGone(previousNode, to: session)
         }
+        resolvedStateBox().set(element)
         report(to: session)
     }
 

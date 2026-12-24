@@ -194,7 +194,7 @@ private final class Page {
         // A scroll tells the engine about itself in the same way.
         let answers = await waitUntilStill { self.host.layoutUpdateCount } ?? 0
         host.emitMeasurement(tabID: session.id, mode: mode)
-        if mode == .stop { return await waitUntil { self.session.measurement.request == nil } }
+        if mode == .stop { return await waitUntil { self.session.measurement.question.request == nil } }
         return await waitUntil { self.host.layoutUpdateCount > answers }
     }
 
