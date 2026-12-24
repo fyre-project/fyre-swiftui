@@ -49,7 +49,10 @@ struct WebFormTests {
     ])
     func returnKeyAndDefaultButton(vml: String) async throws {
         let page = try await FormPage(vml)
-        if vml.contains("alert") { #expect(await waitUntilStill { page.opened } != nil) }
+        if vml.contains("alert") {
+            #expect(await waitUntil { page.isOpen })
+            await page.finishAnimation()
+        }
         let window = page.openedWindow ?? page.window.window
         let field = try #require(page.views(NSTextField.self, in: window).first { $0.isEditable })
         #expect(window.makeFirstResponder(field))
@@ -209,13 +212,14 @@ struct WebFormTests {
         let ok = try page.node("ok")
         for round in 1...2 {
             page.set("opener", "open", "true")
-            // SwiftUI does not close what is still opening.
-            #expect(await waitUntilStill { page.opened } != nil)
+            #expect(await waitUntil { page.isOpen })
+            await page.finishAnimation()
 
             // A script can also send the form. An alert would close by itself after a tap.
             page.session.activate(ok.id)
             #expect(await waitUntil { page.dismissals.count == round })
-            #expect(await waitUntil { page.opened == nil })
+            #expect(await waitUntil { !page.isOpen })
+            await page.finishAnimation()
             let opener = try page.node("opener").id
             let detail = #"{"attribute":"open","value":false,"returnValue":"yes & no"}"#
             #expect(page.dismissals.last == .customEvent(nodeID: opener, name: "dismiss", detailJSON: detail, isFromUser: false))
@@ -371,15 +375,23 @@ private final class FormPage {
         return NSApp.windows.first { $0.isVisible && ($0.sheetParent === main || $0.parent === main) }
     }
 
-    /// Where that is, or an inspector.
-    var opened: CGRect? {
-        if let openedWindow { return openedWindow.frame }
+    private var inspector: NSSplitViewItem? {
         let split = window.view(NSSplitView.self)?.delegate as? NSSplitViewController
-        guard let inspector = split?.splitViewItems.first(where: { $0.behavior == .inspector && !$0.isCollapsed }) else { return nil }
-        // It slides in from outside the window.
-        let view = inspector.viewController.view
-        let frame = view.convert(view.bounds, to: nil)
-        return frame.maxX > window.hosting.bounds.width ? nil : frame
+        return split?.splitViewItems.first { $0.behavior == .inspector }
+    }
+
+    var isOpen: Bool { openedWindow != nil || inspector?.isCollapsed == false }
+
+    /// SwiftUI does not close what is still opening, and does not open what is still closing.
+    func finishAnimation() async {
+        _ = await waitUntilStill { () -> CGRect? in
+            guard let inspector = self.inspector else { return self.openedWindow?.frame ?? .zero }
+            // It slides in from outside the window, and out again.
+            let view = inspector.viewController.view
+            let frame = view.convert(view.bounds, to: nil)
+            let isInside = !view.isHiddenOrHasHiddenAncestor && frame.minX < self.window.hosting.bounds.width
+            return isInside == inspector.isCollapsed ? nil : frame
+        }
     }
 
     func views<Found: NSView>(_ type: Found.Type, in window: NSWindow?) -> [Found] {

@@ -100,7 +100,7 @@ struct UserActionTests {
         let page = try await Page(element(control), button, rootStyle: hasModifier ? "onSubmit(action: saved)" : "")
         await page.focus()
         await page.type("a")
-        await page.press(.return)
+        page.window.send(.keyDown, typing: "\r", keyCode: 36)
         // Never both, or a form would be sent twice.
         let expected = ["focus 10", "a", "a final"] + (hasModifier ? ["submit 10 user", "saved 2 user"] : ["activate"])
         #expect(await page.messages(until: expected) == expected)
