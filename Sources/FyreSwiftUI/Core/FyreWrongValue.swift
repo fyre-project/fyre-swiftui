@@ -46,6 +46,9 @@ final class FyreWrongValues {
         self.session = session
     }
 
+    /// Whether an Apple TV or an Apple Watch shows the alert now.
+    var isInAlert: Bool { session.activeDialog?.id == Self.dialogID }
+
     /// The engine has found these controls, in page order. None means that the message goes.
     func show(_ controls: [FyreInvalidControls.Control]) {
         end()

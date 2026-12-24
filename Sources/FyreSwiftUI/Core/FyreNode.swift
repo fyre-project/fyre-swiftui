@@ -670,6 +670,11 @@ public final class FyreNode: Identifiable {
     /// Whether this element only holds others: a `<Group>`, or a `<WebForm>`, which is a group with values to send.
     var isGroup: Bool { tagName == "Group" || tagName == "WebForm" }
 
+    /// Whether a `<WebForm>` sends the value of this element, and so the engine checks it.
+    var isInWebForm: Bool {
+        attributes["form"] != nil || sequence(first: self, next: \.parent).contains { $0.tagName == "WebForm" }
+    }
+
     /// The nearest element around this one that has no view of its own. It is as large as what it shows.
     var enclosingElementWithoutView: FyreNode? {
         var ancestor = parent

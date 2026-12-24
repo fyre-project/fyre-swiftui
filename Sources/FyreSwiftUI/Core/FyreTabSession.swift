@@ -1372,6 +1372,8 @@ public final class FyreTabSession: Identifiable {
     /// Updates focus to `nodeID` (or clears focus when `nil`), synchronously updating
     /// ``pendingFocusNodeID`` before enqueuing the asynchronous host input event.
     public func setFocus(_ nodeID: FyreNodeID?) {
+        // The alert about a wrong value takes the focus from the control and gives it back. The page hears of neither.
+        if nodeID == nil, wrongValues.isInAlert { return }
         if pendingFocusNodeID != nodeID {
             wrongValues.focusMoved(from: pendingFocusNodeID, to: nodeID)
             // The edit of the control that loses the focus ends before the focus moves.

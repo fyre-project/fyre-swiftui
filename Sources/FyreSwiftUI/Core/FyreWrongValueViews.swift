@@ -15,6 +15,8 @@ struct FyreWrongValueMarker: View {
     @State private var isShown = false
     #elseif os(iOS) || os(visionOS)
     @Environment(\.fyreMessageLayer) private var layer
+    /// Where the control was last, for when its view comes back.
+    @State private var frame: CGRect?
     #endif
 
     var body: some View {
@@ -33,8 +35,14 @@ struct FyreWrongValueMarker: View {
             // The user has clicked elsewhere, or the message itself.
             .onChange(of: isShown) { if !isShown { session?.wrongValues.end() } }
             #elseif os(iOS) || os(visionOS)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { wrongValue.frame = $0 }
-            .onAppear { wrongValue.layer = layer }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                frame = $0
+                wrongValue.frame = $0
+            }
+            .onAppear {
+                wrongValue.layer = layer
+                wrongValue.frame = frame
+            }
             .onDisappear { wrongValue.frame = nil }
             #endif
     }
@@ -67,7 +75,7 @@ struct FyreWrongValueFocus: ViewModifier {
                 guard isTold, let session else { return }
                 if isFocused {
                     if session.pendingFocusNodeID != node.id { session.setFocus(node.id) }
-                } else {
+                } else if !session.wrongValues.isInAlert {
                     isTold = false
                     if session.pendingFocusNodeID == node.id { session.setFocus(nil) }
                 }
@@ -145,6 +153,7 @@ struct FyreWrongValueLayer: ViewModifier {
                             .onTapGesture { session.wrongValues.end() }
                             .onAppear { wrongValue.isOnScreen = true }
                             .onDisappear { wrongValue.isOnScreen = false }
+                            .id(ObjectIdentifier(wrongValue))
                         }
                     }
                     // The frames are measured from the left.
@@ -168,7 +177,8 @@ private struct FyreBubble<Content: View>: View {
         let below = container.height - target.maxY
         let isBelow = size.height <= below - margin || below >= target.minY
         let x = max(min(target.midX - size.width / 2, container.width - margin - size.width), margin)
-        let y = isBelow ? target.maxY : target.minY - size.height
+        // A very large text can be higher than the room on both sides. Then it covers the control.
+        let y = max(min(isBelow ? target.maxY : target.minY - size.height, container.height - size.height), 0)
         let shape = FyreBubbleShape(arrowX: target.midX - x, isArrowAbove: isBelow)
         content(min(FyreWrongValueText.width, container.width - 2 * (margin + FyreWrongValueText.padding)))
             .fixedSize()

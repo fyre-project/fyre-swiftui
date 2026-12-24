@@ -133,6 +133,9 @@ extension HostedWindow {
     /// Taps into a `TextField` or a `SecureField`.
     public func focus(in index: Int) { control(UITextField.self, index)?.becomeFirstResponder() }
 
+    /// Whether a `TextField` or a `SecureField` has the focus of a remote.
+    public func isFocused(in index: Int) -> Bool { control(UITextField.self, index)?.isFocused ?? false }
+
     /// Chooses a part of a segmented `Picker`.
     public func choose(_ index: Int) { use(UISegmentedControl.self) { $0.selectedSegmentIndex = index } }
 

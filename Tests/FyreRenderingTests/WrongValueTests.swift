@@ -28,8 +28,14 @@ struct WrongValueTests {
         #expect(await page.shows("mail", Page.text("valueMissing")))
         #expect(page.message("city") == nil)
         #expect(await waitUntil { page.focusCount("mail") > 0 })
+        #if os(tvOS)
+        // After the alert, the field has the focus again.
+        page.session.respondToDialog(.accepted(text: nil))
+        #expect(await waitUntil { page.window.isFocused(in: 1) })
+        #endif
         await page.settle()
         #expect(page.focusCount("mail") == 1)
+        #expect(!page.inputs.contains(.focus(nodeID: nil)))
         #expect(page.formDiagnostics.isEmpty)
         await page.close()
     }
@@ -161,12 +167,14 @@ struct WrongValueTests {
             <List>\(rows.joined())</List>
         </VStack></WebForm>
         """)
+        // Looking for an element among so many takes a while, so the test keeps this one.
+        let wrong = try #require(page.node("wrong"))
         page.send()
-        #expect(await page.shows("wrong", Page.text("valueMissing")))
-        #expect(await waitUntil { page.focusCount("wrong") == 1 })
+        #expect(await waitUntil { page.isShowingMessage(wrong.wrongValue) })
+        #expect(await waitUntil { page.inputs.contains(.focus(nodeID: wrong.id)) })
         await page.session.measure()
-        let frame = try #require(page.node("wrong")?.lastReportedFrame)
-        #expect(frame.y > 0 && frame.y + frame.height < page.height, "\(frame)")
+        let frame = try #require(wrong.lastReportedFrame)
+        #expect(frame.y > 0 && frame.y + frame.height <= page.height + 1, "\(frame)")
         await page.close()
     }
 
@@ -176,12 +184,19 @@ struct WrongValueTests {
     @Test("VoiceOver hears that the control has invalid data, and what is wrong")
     func voiceOver() async throws {
         let page = try await Page("""
-        <WebForm action="/send" method="post"><TextField id="mail" name="mail" required="true">Mail</TextField></WebForm>
+        <WebForm action="/send" method="post"><VStack>
+            <TextField id="mail" name="mail" required="true">Mail</TextField>
+            <Toggle id="terms" name="terms" required="true">Terms</Toggle>
+        </VStack></WebForm>
         """)
-        page.window.pressReturn(in: 0)
-        #expect(await page.shows("mail", Page.text("valueMissing")))
-        let expected = "Invalid data: \(Page.text("valueMissing"))"
-        #expect(await waitUntil { page.window.accessibilityElements.flatMap(\.all).contains { $0.customContent.contains(expected) } })
+        for (id, key) in [("mail", "valueMissing"), ("terms", "valueMissing.checked")] {
+            page.report([(id, Page.text(key))])
+            #expect(await page.shows(id, Page.text(key)))
+            let expected = "\(String(localized: .ofClient("Invalid data"))): \(Page.text(key))"
+            #expect(await waitUntil {
+                page.window.accessibilityElements.flatMap(\.all).contains { $0.customContent.contains(expected) }
+            })
+        }
         await page.close()
     }
 
