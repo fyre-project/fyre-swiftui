@@ -1026,7 +1026,8 @@ public final class FyreNode: Identifiable {
         while let (node, previous) = stack.popLast() {
             node.takeView(of: previous)
             let isStack = previous.tagName == "NavigationStack"
-            guard let previous = isStack ? content(previous) : previous,
+            // The engine can have kept the page. Then it still has its nodes.
+            guard let previous = isStack ? content(previous) : previous, previous !== node,
                   !node.rawChildren.isEmpty, !previous.rawChildren.isEmpty else { continue }
             var candidates = Dictionary(grouping: previous.rawChildren.reversed(), by: Element.init)
             for child in node.rawChildren {
