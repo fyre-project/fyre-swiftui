@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS) || os(visionOS)
+import UIKit
+#endif
 
 /// Sits behind a control with a wrong value. It shows the message there, or says where the message has to go.
 ///
