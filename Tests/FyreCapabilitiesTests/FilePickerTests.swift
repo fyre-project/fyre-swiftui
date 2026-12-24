@@ -4,6 +4,7 @@ import ObjectiveC
 import SwiftUI
 import Synchronization
 import Testing
+import UniformTypeIdentifiers
 import FyreBridge
 @testable import FyreSwiftUI
 import FyreTestSupport
