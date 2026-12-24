@@ -255,6 +255,9 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     /// The engine wants to know where the elements of a tab are. Answer with
     /// ``FyreEngineHost/notifyLayoutUpdated(tabID:)`` once the ``GeometrySnapshot`` is up to date.
     func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode)
+    /// Whether the page of a tab needs to know where the pointer is. Only then the client reports each element that the
+    /// pointer enters or leaves (``FyreInputEvent/hover(nodeID:isHovering:)``). Each new page starts with `false`.
+    func hostDidRequestHover(tabID: FyreTabID, isWanted: Bool)
 }
 
 public extension FyreHostDelegate {
@@ -269,6 +272,8 @@ public extension FyreHostDelegate {
     func hostDidCancelRequest(_ request: FyreCancelledRequest) {}
 
     func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {}
+
+    func hostDidRequestHover(tabID: FyreTabID, isWanted: Bool) {}
 
     func hostDidChangeConnectionState(tabID: FyreTabID, state: FyreConnectionState) {}
 

@@ -179,6 +179,7 @@ struct DialectManifestTests {
                     formAssociated: true,
                     controlStateSchema: .selection,
                     valueAttributes: ["values"],
+                    stateAttributes: [FyreStateAttribute(.multiple, "multiple")],
                     defaultAriaRole: "listbox"
                 ),
                 FyreElementDefinitionSpec(

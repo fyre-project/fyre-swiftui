@@ -53,6 +53,43 @@ final class NavigationUITests: ShowcaseUITestCase {
         expectToBeGone(app.navigationBars.buttons["Detail #1"])
     }
 
+    func testComingBackToALongList() {
+        comeBackToALongList(accuracy: 1) { _ in }
+    }
+
+    /// The app builds the list again, and the engine only knows which row was the first one.
+    func testComingBackToALongListAfterMemoryGotShort() {
+        comeBackToALongList(accuracy: 60) { $0.buttons["Let Memory Get Short"].tap() }
+    }
+
+    private func comeBackToALongList(accuracy: CGFloat, onTheWay: (XCUIApplication) -> Void) {
+        let app = open("/navigation")
+        let link = row("Long List With a Note", in: app)
+        scroll(.down, to: link, in: app)
+        link.tap()
+        let field = app.textFields.firstMatch
+        expectToExist(field)
+        field.tap()
+        field.typeText("Call Ada\n")
+        expect(field, \.text, "Call Ada")
+
+        let order = app.buttons["Order 30"]
+        scroll(.down, to: order, in: app)
+        let position = order.frame.minY
+        order.tap()
+        expectToExist(app.staticTexts["Now Go Back"])
+        onTheWay(app)
+
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.001, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
+        expectToBeGone(app.staticTexts["Now Go Back"])
+        expect(order, \.isHittable, true)
+        XCTAssertEqual(order.frame.minY, position, accuracy: accuracy)
+
+        scroll(.up, to: field, in: app)
+        expect(field, \.text, "Call Ada")
+    }
+
     private func rename(_ title: String, to newTitle: String, in app: XCUIApplication) {
         let bar = app.navigationBars.firstMatch
         expectToExist(bar.buttons[title])

@@ -5,6 +5,8 @@ import FyreBridge
 
 extension FyreElementRegistry {
     func registerBuiltInControlTextImageViews() {
+        let validity = FyreStateAttribute.validity
+        let fieldStates = validity + [FyreStateAttribute(.placeholder, "prompt")]
         registerView(
             "Button",
             descriptor: FyreElementDescriptor(
@@ -106,6 +108,7 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .text,
                 valueAttributes: ["value", "text"],
+                stateAttributes: fieldStates,
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"],
                 dispatchedEvents: ["input", "change"]
@@ -130,8 +133,9 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .color,
                 valueAttributes: ["selection", "value", "color"],
+                stateAttributes: validity,
                 defaultAriaRole: "button",
-                jsProperties: ["value"],
+                jsProperties: ["selection"],
                 dispatchedEvents: ["input", "change"]
             )
         ) { ColorPicker(node: $0) }
@@ -144,8 +148,9 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .date,
                 valueAttributes: ["selection", "value", "date"],
+                stateAttributes: validity,
                 defaultAriaRole: "textbox",
-                jsProperties: ["value"],
+                jsProperties: ["selection"],
                 dispatchedEvents: ["input", "change"]
             )
         ) { DatePicker(node: $0) }
@@ -158,8 +163,9 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .multiDate,
                 valueAttributes: ["selection", "values", "value", "dates"],
+                stateAttributes: validity,
                 defaultAriaRole: "grid",
-                jsProperties: ["values"],
+                jsProperties: ["selection"],
                 dispatchedEvents: ["input", "change"]
             )
         ) { MultiDatePicker(node: $0) }
@@ -171,9 +177,10 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection", "value"],
+                stateAttributes: validity,
                 defaultAriaRole: "listbox",
                 templateSlots: ["content", "label"],
-                jsProperties: ["value", "selectedOptions"],
+                jsProperties: ["selection", "selectedOptions"],
                 dispatchedEvents: ["change"]
             )
         ) { Picker(node: $0) }
@@ -188,6 +195,7 @@ extension FyreElementRegistry {
                 minAttributes: ["min", "lowerBound"],
                 maxAttributes: ["max", "upperBound"],
                 stepAttributes: ["step"],
+                stateAttributes: validity,
                 defaultAriaRole: "slider",
                 templateSlots: ["label", "minimumValueLabel", "maximumValueLabel"],
                 jsProperties: ["value"],
@@ -206,6 +214,7 @@ extension FyreElementRegistry {
                 minAttributes: ["min", "lowerBound"],
                 maxAttributes: ["max", "upperBound"],
                 stepAttributes: ["step"],
+                stateAttributes: validity,
                 defaultAriaRole: "spinbutton",
                 jsProperties: ["value"],
                 dispatchedEvents: ["input", "change", "increment", "decrement", "editingChanged"]
@@ -219,8 +228,9 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .checked,
                 valueAttributes: ["isOn", "checked"],
+                stateAttributes: validity,
                 defaultAriaRole: "switch",
-                jsProperties: ["checked"],
+                jsProperties: ["isOn"],
                 dispatchedEvents: ["input", "change"]
             )
         ) { Toggle(node: $0) }
@@ -239,6 +249,7 @@ extension FyreElementRegistry {
                 controlStateSchema: .text,
                 valueAttributes: ["value", "text"],
                 valueIsSecret: true,
+                stateAttributes: fieldStates,
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"],
                 jsMethods: ["focus", "blur"],
@@ -253,6 +264,9 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .text,
                 valueAttributes: ["value", "text"],
+                stateAttributes: validity,
+                selectionStartAttribute: "selectionStart",
+                selectionEndAttribute: "selectionEnd",
                 defaultAriaRole: "textbox",
                 jsProperties: ["value", "selectionStart", "selectionEnd"],
                 jsMethods: ["focus", "blur"],
@@ -275,6 +289,9 @@ extension FyreElementRegistry {
                 formAssociated: true,
                 controlStateSchema: .text,
                 valueAttributes: ["value", "text"],
+                stateAttributes: fieldStates,
+                selectionStartAttribute: selectionProperties.first ?? "",
+                selectionEndAttribute: selectionProperties.last ?? "",
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"] + selectionProperties,
                 jsMethods: ["focus", "blur"],
@@ -317,6 +334,11 @@ extension FyreElementRegistry {
 }
 
 // MARK: - Shared Control Helpers
+
+extension FyreStateAttribute {
+    /// What a page says about a value that the user enters, for `:invalid`.
+    static let validity = [FyreStateAttribute(.required, "required"), FyreStateAttribute(.invalid, "invalid")]
+}
 
 struct FyreControlParseError: Error {}
 
@@ -453,11 +475,15 @@ struct FyrePageFocus: ViewModifier {
             // Also while the page is frozen: a control that is covered has lost the keyboard.
             .onChange(of: isFocused.wrappedValue ? node.id : nil) { oldID, newID in
                 if let oldID { session?.noteTextControl(oldID, hasFocus: false) }
-                if let newID { session?.noteTextControl(newID, hasFocus: true) }
+                if let newID {
+                    session?.noteTextControl(newID, hasFocus: true)
+                    node.bringBackSelection(in: session)
+                }
             }
             .onReturn(to: node, isFrozen: isFrozen) {
                 // A page that the next one replaces can also be told that it comes back, for a moment.
                 guard isFocused.wrappedValue, let store = session?.store, store.node(for: node.id) === node else { return }
+                node.bringBackSelection(in: session)
                 if store.focusedNodeID == nil { session?.setFocus(node.id) }
             }
     }

@@ -2,7 +2,7 @@
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// Pages with many elements inside each other. The main thread of an iPhone has 1 MB for its stack, that of a Mac 8 MB.
@@ -150,6 +150,25 @@ struct DeepPageTests {
         }
         #expect(store.lastSequence == 1_001)
         #expect(time < .seconds(1))
+    }
+
+    @Test("The styles that a page gets after the user has come back to it count, too")
+    func countsStylesOfReturningPage() throws {
+        let store = FyreNodeStore()
+        func apply(_ op: RenderOp) {
+            store.apply(RenderCommit(tabID: 1, sequence: store.lastSequence + 1, ops: [op]))
+        }
+        let page = FyreSubtreeNode(id: 1, kind: .element, tagName: "body", children: Page.nest(49, "VStack", around: [Page.text]))
+        apply(.resetDocument(root: page))
+        let root = try #require(store.root)
+        apply(.resetDocument(root: FyreSubtreeNode(id: 5_000, kind: .element, tagName: "body")))
+        store.coveredRoot = { $0 == root.id ? root : nil }
+        apply(.resetDocument(root: page))
+        #expect(store.root === root)
+        let text = try #require(store.node(for: Page.text.id))
+        #expect(!text.depth.isTooDeep())
+        for id in FyreNodeID(1_000)..<1_049 { apply(.setResolvedStyles(nodeID: id, statements: Self.longStyle)) }
+        #expect(text.depth.isTooDeep())
     }
 
     @Test("An element is drawn when the page moves it to where it is not too deep, and goes when it moves back")

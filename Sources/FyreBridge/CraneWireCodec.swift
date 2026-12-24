@@ -322,6 +322,7 @@ struct CraneWireEncoder {
             )
             writeU32(node.interactionStates.rawValue)
             writeOptStringList(node.resolvedStyleStatements)
+            writeU8(node.preparedModifiers.rawValue)
             let children = node.children
             writeU32(UInt32(children.count))
             for child in children.reversed() {
@@ -424,6 +425,10 @@ struct CraneWireEncoder {
             for idx in indices {
                 writeU32(UInt32(clamping: idx))
             }
+        case let .setPreparedModifiers(nodeID, modifiers):
+            writeU8(13)
+            writeU64(nodeID)
+            writeU8(modifiers.rawValue)
         }
     }
 
@@ -457,6 +462,7 @@ struct CraneWireEncoder {
         writeI32(Int32(clamping: event.entryIndex))
         writeString(event.entryKey)
         writePresentationHint(event.presentationHint)
+        writeBool(event.isRestored)
     }
 
     mutating func writePresentationHint(_ hint: FyrePresentationHint?) {
@@ -671,6 +677,14 @@ struct CraneWireEncoder {
         writeStringList(spec.minAttributes)
         writeStringList(spec.maxAttributes)
         writeStringList(spec.stepAttributes)
+        writeU32(UInt32(spec.stateAttributes.count))
+        for attribute in spec.stateAttributes {
+            writeU8(attribute.state.rawValue)
+            writeString(attribute.name)
+            writeOptString(attribute.value)
+        }
+        writeString(spec.selectionStartAttribute)
+        writeString(spec.selectionEndAttribute)
         writeString(spec.defaultAriaRole)
         writeStringList(spec.templateSlots)
         writeBool(spec.contextSpecificModifiers)
@@ -690,6 +704,7 @@ struct CraneWireEncoder {
         }
         writeStringList(manifest.modifiers)
         writeStringList(manifest.attributeReferences)
+        writeStringList(manifest.preparedModifiers)
         writeStringList(manifest.nativeFunctions)
         writeStringList(manifest.capabilityIDs)
     }
@@ -748,8 +763,8 @@ struct CraneWireDecoder {
     static let maxListItems = 500_000
     static let maxStringBytes = 32 * 1024 * 1024
     /// Minimum encoded bytes of a single SubtreeNode:
-    /// u64(8) + u8(1) + str(4) + str(4) + kv(4) + cs(1) + u32(4) + opt_strlist(1) + u32(4) = 31.
-    static let minSubtreeNodeWireBytes = 31
+    /// u64(8) + u8(1) + str(4) + str(4) + kv(4) + cs(1) + u32(4) + opt_strlist(1) + u8(1) + u32(4) = 32.
+    static let minSubtreeNodeWireBytes = 32
     /// The same for a lifecycle template: u8(1) + u8(1) + a SubtreeNode.
     static let minLifecycleTemplateWireBytes = 2 + minSubtreeNodeWireBytes
     static let fallbackURL = URL(string: "about:blank")!
@@ -1002,6 +1017,7 @@ struct CraneWireDecoder {
             let controlState: FyreControlState
             let interactionStates: FyreInteractionStates
             let resolvedStyleStatements: [String]?
+            let preparedModifiers: FyrePreparedModifiers
             let expectedChildren: Int
             var children: [FyreSubtreeNode]
         }
@@ -1026,6 +1042,7 @@ struct CraneWireDecoder {
             let controlState = try readControlState()
             let interactionStates = FyreInteractionStates(rawValue: try readU32())
             let resolvedStyles = try readOptStringList()
+            let preparedModifiers = FyrePreparedModifiers(rawValue: try readU8())
             let childCount = try readCount()
 
             if childCount > 0 {
@@ -1049,6 +1066,7 @@ struct CraneWireDecoder {
                     controlState: controlState,
                     interactionStates: interactionStates,
                     resolvedStyleStatements: resolvedStyles,
+                    preparedModifiers: preparedModifiers,
                     expectedChildren: childCount,
                     children: childrenBuf
                 ))
@@ -1064,6 +1082,7 @@ struct CraneWireDecoder {
                 controlState: controlState,
                 interactionStates: interactionStates,
                 resolvedStyleStatements: resolvedStyles,
+                preparedModifiers: preparedModifiers,
                 children: []
             )
 
@@ -1083,6 +1102,7 @@ struct CraneWireDecoder {
                     controlState: finished.controlState,
                     interactionStates: finished.interactionStates,
                     resolvedStyleStatements: finished.resolvedStyleStatements,
+                    preparedModifiers: finished.preparedModifiers,
                     children: finished.children
                 )
             }
@@ -1215,6 +1235,9 @@ struct CraneWireDecoder {
                 indices.append(try readCount())
             }
             return .setInternedStyles(nodeID: nodeID, indices: indices)
+        case 13:
+            let nodeID = try readU64()
+            return .setPreparedModifiers(nodeID: nodeID, modifiers: FyrePreparedModifiers(rawValue: try readU8()))
         default:
             throw CraneWireError.invalidTag
         }
@@ -1282,7 +1305,8 @@ struct CraneWireDecoder {
             title: title,
             entryIndex: entryIndex,
             entryKey: entryKey,
-            presentationHint: hint
+            presentationHint: hint,
+            isRestored: try readBool()
         )
     }
 
@@ -1408,6 +1432,10 @@ struct CraneWireDecoder {
             throw CraneWireError.invalidTag
         }
         return (tabID: tabID, mode: mode)
+    }
+
+    mutating func readHoverRequest() throws -> (tabID: FyreTabID, isWanted: Bool) {
+        (tabID: try readU64(), isWanted: try readBool())
     }
 
     mutating func readFontFacePayload() throws -> FyreFontFacePayload {
@@ -1652,6 +1680,16 @@ struct CraneWireDecoder {
         let minAttributes = try readStringList()
         let maxAttributes = try readStringList()
         let stepAttributes = try readStringList()
+        let stateCount = try readCount()
+        try checkListPrealloc(count: stateCount, maxItems: Self.maxListItems, minItemWireBytes: 6)
+        var stateAttributes: [FyreStateAttribute] = []
+        stateAttributes.reserveCapacity(stateCount)
+        for _ in 0..<stateCount {
+            guard let state = FyreStateAttribute.State(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+            stateAttributes.append(FyreStateAttribute(state, try readString(), value: try readOptString()))
+        }
+        let selectionStartAttribute = try readString()
+        let selectionEndAttribute = try readString()
         let defaultAriaRole = try readString()
         let templateSlots = try readStringList()
         let contextSpecificModifiers = try readBool()
@@ -1668,6 +1706,9 @@ struct CraneWireDecoder {
             minAttributes: minAttributes,
             maxAttributes: maxAttributes,
             stepAttributes: stepAttributes,
+            stateAttributes: stateAttributes,
+            selectionStartAttribute: selectionStartAttribute,
+            selectionEndAttribute: selectionEndAttribute,
             defaultAriaRole: defaultAriaRole,
             templateSlots: templateSlots,
             contextSpecificModifiers: contextSpecificModifiers,
@@ -1693,6 +1734,7 @@ struct CraneWireDecoder {
         }
         let modifiers = try readStringList()
         let attributeReferences = try readStringList()
+        let preparedModifiers = try readStringList()
         let nativeFunctions = try readStringList()
         let capabilityIDs = try readStringList()
         try ensureFullyConsumed()
@@ -1703,6 +1745,7 @@ struct CraneWireDecoder {
             elements: elements,
             modifiers: modifiers,
             attributeReferences: attributeReferences,
+            preparedModifiers: preparedModifiers,
             nativeFunctions: nativeFunctions,
             capabilityIDs: capabilityIDs
         )

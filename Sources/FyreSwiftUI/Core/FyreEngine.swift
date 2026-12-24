@@ -770,7 +770,7 @@ public final class FyreEngine {
         case .cancelledRequest(let request):
             routeTabEvent(event, tabID: request.tabID)
 
-        case .measurement(let tabID, _):
+        case .measurement(let tabID, _), .hover(let tabID, _):
             routeTabEvent(event, tabID: tabID)
         }
     }
@@ -867,6 +867,8 @@ public final class FyreEngine {
             session.receiveCancellation(of: request)
         case .measurement(_, let mode):
             session.receiveMeasurementRequest(mode)
+        case .hover(_, let isWanted):
+            session.receiveHoverRequest(isWanted)
         case .console(_, let level, let message):
             logConsoleMessage(level: level, message: message, session: session)
         case .fontFace(let payload):
@@ -1191,6 +1193,7 @@ private enum FyreHostQueuedEvent: Sendable {
     case call(FyreCall)
     case cancelledRequest(FyreCancelledRequest)
     case measurement(tabID: FyreTabID, mode: FyreMeasurementMode)
+    case hover(tabID: FyreTabID, isWanted: Bool)
 }
 
 private struct WeakFyreEngineBox: @unchecked Sendable {
@@ -1262,6 +1265,10 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {
         enqueue(.measurement(tabID: tabID, mode: mode))
+    }
+
+    func hostDidRequestHover(tabID: FyreTabID, isWanted: Bool) {
+        enqueue(.hover(tabID: tabID, isWanted: isWanted))
     }
 
     func takePendingBatch() -> [FyreHostQueuedEvent] {

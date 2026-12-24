@@ -232,6 +232,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             if let request = try? decoder.readCancelledRequest() {
                 delegate.hostDidCancelRequest(request)
             }
+        case UInt32(CRANE_EVENT_HOVER.rawValue):
+            if let request = try? decoder.readHoverRequest() {
+                delegate.hostDidRequestHover(tabID: request.tabID, isWanted: request.isWanted)
+            }
         default:
             break
         }
@@ -773,6 +777,11 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         crane_mock_host_emit_measure(handle, tabID, mode.rawValue)
     }
 
+    /// Says whether the page of `tabID` needs to know where the pointer is, as if a script had started or stopped to listen.
+    public func emitHover(tabID: FyreTabID, isWanted: Bool) {
+        crane_mock_host_emit_hover(handle, tabID, isWanted)
+    }
+
     public func emitConsole(tabID: FyreTabID = 0, level: FyreConsoleLevel, message: String) {
         let lvl: UInt8
         switch level {
@@ -933,6 +942,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             return state.geometries.updateValue(geometry, forKey: tabID)
         }
         withExtendedLifetime(evictedGeometry) {}
+        geometry.attach(to: handle, tabID: tabID)
 
         if let initialURL {
             await navigate(tabID: tabID, url: initialURL)
@@ -1126,6 +1136,11 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     // MARK: - Inspection Helpers
+
+    /// How often a client has said that something has moved.
+    public var layoutUpdateCount: Int {
+        Int(querySummary()?.layoutUpdateCount ?? 0)
+    }
 
     public func geometrySnapshot(for tabID: FyreTabID) -> GeometrySnapshot? {
         swiftState.withLock { $0.geometries[tabID] }

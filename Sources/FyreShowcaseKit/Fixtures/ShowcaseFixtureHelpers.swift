@@ -13,6 +13,8 @@ public enum ShowcaseFixtures {
     public static let detail1Path = "/detail/1"
     public static let detail2Path = "/detail/2"
     public static let navigationSheetPath = "/navigation/sheet"
+    public static let ordersPath = "/navigation/orders"
+    public static let orderPath = "/navigation/order"
     public static let missingRoutePath = "/missing-404"
     public static let lifecycleCachedPath = "/lifecycle/cached"
     public static let lifecycleUncachedPath = "/lifecycle/uncached"
@@ -286,6 +288,8 @@ public enum ShowcaseFixtures {
         host.registerRoute(detail1Path, vml: activeDetail1VML)
         host.registerRoute(detail2Path, vml: activeDetail2VML)
         host.registerRoute(navigationSheetPath, vml: activeNavigationSheetVML)
+        host.registerRoute(ordersPath, vml: ordersVML)
+        host.registerRoute(orderPath, vml: orderVML)
         host.registerRoute(ShowcaseRoute.lifecycleAndPWA.rawValue, vml: activeLifecycleAndPWAVML)
         host.registerOfflineCachedRoute(lifecycleCachedPath, vml: activeLifecycleCachedVML)
         host.registerRoute(lifecycleUncachedPath, vml: activeLifecycleUncachedVML)
@@ -344,6 +348,10 @@ public enum ShowcaseFixtures {
             return activeDetail2VML
         case navigationSheetPath:
             return activeNavigationSheetVML
+        case ordersPath:
+            return ordersVML
+        case orderPath:
+            return orderVML
         case ShowcaseRoute.lifecycleAndPWA.rawValue:
             return activeLifecycleAndPWAVML
         case lifecycleCachedPath:
@@ -377,6 +385,8 @@ public enum ShowcaseFixtures {
             ("detail1", detail1VML),
             ("detail2", detail2VML),
             ("navigationSheet", navigationSheetVML),
+            ("orders", ordersVML),
+            ("order", orderVML),
             ("resiliencyLabClean", resiliencyLabCleanVML),
             ("benchmark", benchmarkVML),
             ("lifecycleAndPWA", lifecycleAndPWAVML),
