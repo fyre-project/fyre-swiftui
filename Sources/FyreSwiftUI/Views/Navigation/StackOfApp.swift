@@ -143,17 +143,24 @@ private struct ColumnFinder: NSViewRepresentable {
 private struct ColumnFinder: UIViewRepresentable {
     let report: @MainActor (_ isFirstInColumn: Bool) -> Void
 
+    @Environment(\.isPresented) private var isPresented
+
     final class FinderView: UIView {
         var report: (@MainActor (Bool) -> Void)?
+        var isPresented = false
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard window != nil else { return }
             let controllers = sequence(first: self as UIResponder, next: \.next).compactMap { $0 as? UIViewController }
-            let columns = controllers.lazy.compactMap { $0 as? UISplitViewController }.first
-            let stack = controllers.lazy.compactMap { $0 as? UINavigationController }.first
-            guard let columns, let position = stack?.viewControllers.firstIndex(where: controllers.contains) else {
-                report?(columns != nil)
+            guard let stack = controllers.lazy.compactMap({ $0 as? UINavigationController }).first else {
+                // An Apple TV has none in a split view. There, only a page further up in a stack counts as presented.
+                report?(!isPresented)
+                return
+            }
+            guard let columns = controllers.lazy.compactMap({ $0 as? UISplitViewController }).first,
+                  let position = stack.viewControllers.firstIndex(where: controllers.contains) else {
+                report?(false)
                 return
             }
             // An iPhone shows all columns in one stack. The columns whose pages it has taken over have none left.
@@ -167,6 +174,7 @@ private struct ColumnFinder: UIViewRepresentable {
     func makeUIView(context: Context) -> FinderView {
         let view = FinderView()
         view.report = report
+        view.isPresented = isPresented
         return view
     }
 

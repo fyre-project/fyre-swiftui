@@ -100,7 +100,12 @@ private struct PageAloneView: View {
         let entryToLeave = position == 0 ? nil : entry
         ClientPageView(session: session, entry: entry)
             .environment(\.fyreNearestStack, FyreNearestStack(id: .client(from: position + 1), isAround: false))
+            #if os(tvOS)
+            // The back button is on the remote. Without this, it closes the app. The stacks inside of the page come first.
+            .onExitCommand(perform: entryToLeave.map { entry in { session.goBack(from: entry) } })
+            #else
             .environment(\.fyreEntryToLeave, entryToLeave)
+            #endif
             #if os(iOS)
             .background(position == 0 ? .clear : SwiftUI.Color(.systemBackground))
             .modifier(SwipeBack(session: session, entry: entryToLeave, isGoingBack: $isGoingBack))
