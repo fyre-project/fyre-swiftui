@@ -14,7 +14,7 @@ extension FyreTCKTests {
     @MainActor
     func backAndForward(updatesInBetween: Bool) async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/back_and_forward.json")).objects("scenarios")
-        #expect(scenarios.count == 15)
+        #expect(scenarios.count == 18)
         for scenario in scenarios {
             let tab = try await HistoryTab(
                 dropsCoveredViews: scenario.bool("client_drops_covered_views"), updatesInBetween: updatesInBetween
@@ -72,7 +72,7 @@ private final class HistoryTab {
         self.updatesInBetween = updatesInBetween
         let standard = FyreElementRegistry.standard()
         let registry = FyreElementRegistry.standard()
-        for tagName in ["VStack", "TextField", "Button", "ScrollView", "List"] {
+        for tagName in ["VStack", "Text", "TextField", "Button", "ScrollView", "List"] {
             registry.registerView(tagName, descriptor: standard.elementDescriptor(for: tagName)) { [views] node in
                 Witness(node: node, views: views, content: standard.renderView(for: node))
             }
@@ -120,9 +120,9 @@ private final class HistoryTab {
         session.navigation.maxCoveredPages = dropsCoveredViews && isReload ? 0 : 16
         let ops = try events[0].objects("ops").map { complete(try $0.renderOp()) }
         session.receiveCommit(RenderCommit(tabID: session.id, sequence: session.store.lastSequence + 1, ops: ops))
-        if events.count == 2 {
+        if let navigation = events.last, navigation.has("entry_key") {
             if updatesInBetween { await settle() }
-            session.receiveNavigation(try events[1].navigationEvent(tabID: session.id))
+            session.receiveNavigation(try navigation.navigationEvent(tabID: session.id))
         }
         await settle()
         if dropsCoveredViews {

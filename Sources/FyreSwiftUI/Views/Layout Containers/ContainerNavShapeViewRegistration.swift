@@ -99,6 +99,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["isExpanded"],
                 controlStateSchema: .checked,
                 valueAttributes: ["isExpanded"],
+                defaultValue: "true",
                 defaultAriaRole: "region",
                 templateSlots: ["content", "header", "footer"],
                 jsProperties: ["isExpanded"]

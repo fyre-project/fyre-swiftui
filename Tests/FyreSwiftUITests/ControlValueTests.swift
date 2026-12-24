@@ -27,6 +27,10 @@ struct ControlValueTests {
                 tagName: tagName,
                 controlStateSchema: schema,
                 valueAttributes: attributes,
+                // `isOn` and `isExpanded` have to say it.
+                presenceAttributes: attributes.filter { $0 == "checked" },
+                // Without a value, these two are open and black. All others are closed, off or empty.
+                defaultValue: ["Section": "true", "ColorPicker": "#000000"][tagName],
                 valueIsSecret: tagName == "SecureField"
             )
         }
@@ -52,6 +56,8 @@ struct ControlValueTests {
                 tagName: $0.tagName,
                 controlStateSchema: $0.controlStateSchema,
                 valueAttributes: $0.valueAttributes,
+                presenceAttributes: $0.presenceAttributes,
+                defaultValue: $0.defaultValue,
                 valueIsSecret: $0.valueIsSecret,
                 minAttributes: $0.minAttributes,
                 maxAttributes: $0.maxAttributes,
@@ -79,6 +85,10 @@ struct ControlValueTests {
         ("<TextEditor required='true' />", ["invalid"]),
         ("<Toggle required='true' />", ["invalid"]),
         ("<Toggle required='true' isOn='true' />", ["checked"]),
+        ("<Toggle checked='' />", ["checked"]),
+        ("<Section />", ["checked"]),
+        ("<Section isExpanded='false' />", []),
+        ("<DisclosureGroup />", []),
         ("<Picker required='true' />", ["invalid"]),
         ("<Picker required='true' selection='a' />", []),
         ("<DatePicker invalid='true' />", ["invalid"]),

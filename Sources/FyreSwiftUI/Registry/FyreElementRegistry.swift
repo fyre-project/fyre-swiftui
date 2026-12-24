@@ -13,6 +13,12 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
     /// below.
     public let valueAttributes: [String]
+    /// Those of them that only have to be there to mean true, such as `checked`. All others of a control that is true or
+    /// false have to say `true` or `false`.
+    public let presenceAttributes: [String]
+    /// The value of an element that has none of them, as the first one would write it. So a `<Section>` without
+    /// `isExpanded` is open. Without this, the value is empty or false, and a number is the lowest one of its range, or 0.
+    public let defaultValue: String?
     /// Whether the value is a password. No style, log or saved file sees it then.
     public let valueIsSecret: Bool
     /// The attributes that hold the lowest value of a number, such as `min`.
@@ -39,6 +45,8 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         formAssociated: Bool = false,
         controlStateSchema: FyreControlStateSchema = .none,
         valueAttributes: [String] = [],
+        presenceAttributes: [String] = [],
+        defaultValue: String? = nil,
         valueIsSecret: Bool = false,
         minAttributes: [String] = [],
         maxAttributes: [String] = [],
@@ -56,6 +64,8 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         self.formAssociated = formAssociated
         self.controlStateSchema = controlStateSchema
         self.valueAttributes = valueAttributes
+        self.presenceAttributes = presenceAttributes
+        self.defaultValue = defaultValue
         self.valueIsSecret = valueIsSecret
         self.minAttributes = minAttributes
         self.maxAttributes = maxAttributes
@@ -271,6 +281,10 @@ public final class FyreElementRegistry {
     /// change with ``FyreTabSession/editControl(_:state:isFinal:)``. With `error`, the page can say that the value is wrong,
     /// and `StarRating:invalid` matches in a stylesheet. A field for a password also needs `valueIsSecret: true`, so that
     /// no style, log or saved file sees what is typed there.
+    ///
+    /// Without `stars` and `value`, the value is 0, or what `defaultValue` says. The engine warns the author of the page
+    /// about a value that it cannot read, such as `stars="many"`. For the schema `.checked`, an attribute has to say `true`
+    /// or `false`. If it only has to be there, such as `checked`, name it in `presenceAttributes`, too.
     public func registerView<V: View>(
         _ tagName: String,
         contextSpecificModifiers: Bool = false,
@@ -825,6 +839,8 @@ public final class FyreElementRegistry {
                 formAssociated: descriptor?.formAssociated ?? false,
                 controlStateSchema: descriptor?.controlStateSchema ?? .none,
                 valueAttributes: descriptor?.valueAttributes ?? [],
+                presenceAttributes: descriptor?.presenceAttributes ?? [],
+                defaultValue: descriptor?.defaultValue,
                 valueIsSecret: descriptor?.valueIsSecret ?? false,
                 minAttributes: descriptor?.minAttributes ?? [],
                 maxAttributes: descriptor?.maxAttributes ?? [],

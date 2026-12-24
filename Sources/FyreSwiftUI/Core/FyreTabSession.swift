@@ -262,10 +262,6 @@ public final class FyreTabSession: Identifiable {
     /// The address of the page. The navigation event, which has it too, only comes after the page.
     private(set) var pageURL: URL?
 
-    /// The font of each `<FontFace>` as the page has written it, when the client loaded it last.
-    @ObservationIgnored
-    private var fontsOfElements: [FyreNodeID: FyreFontFaceDescriptor] = [:]
-
     @ObservationIgnored
     private var geometryFlushPending: Bool = false
 
@@ -462,7 +458,6 @@ public final class FyreTabSession: Identifiable {
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
         measurement.finish()
-        fontsOfElements.removeAll(keepingCapacity: false)
         if lastNavigationFailure != nil {
             lastNavigationFailure = nil
         }
@@ -598,7 +593,6 @@ public final class FyreTabSession: Identifiable {
                 measureElementWithoutView(node, zOrderBase: node.lastReportedZOrderBase)
             }
             if isNewCopy {
-                fontsOfElements = fontsOfElements.filter { store.node(for: $0.key) != nil }
                 receiveHoverRequest(false)
                 stopWaitingForCopy()
                 if latestScrollCommand != nil {
@@ -635,8 +629,7 @@ public final class FyreTabSession: Identifiable {
                 }
             }
 
-            // Dispatch any programmatic scroll commands and declarative <FontFace> loads
-            // after structural mutations complete.
+            // Dispatch any programmatic scroll commands after structural mutations complete.
             for op in commit.ops {
                 switch op {
                 case let .scrollTo(nodeID, x, y, animated):
@@ -655,7 +648,6 @@ public final class FyreTabSession: Identifiable {
                 if pageURL != document.url { pageURL = document.url }
                 if engine.isOwnSite(document.url.absoluteString) { engine.lifecycleTemplates.keepTemplates(of: document) }
             }
-            loadFonts(after: commit)
 
             let previouslyHadRenderedBody = hasRenderedBody
             let bodyRendered = Self.containsRenderableBody(in: store.root)
@@ -1043,42 +1035,7 @@ public final class FyreTabSession: Identifiable {
     /// The engine has found a font, in a stylesheet or in a `<FontFace>` anywhere on the page.
     func receiveFontFace(_ font: FyreFontFacePayload) {
         guard !isInvalidated else { return }
-        if let node = store.node(for: font.nodeID) { fontsOfElements[node.id] = FontFaceView.descriptor(for: node) }
         engine.loadFontFace(font, for: self)
-    }
-
-    /// The engine says nothing about a `<FontFace>` without an address, or when an attribute of one changes.
-    private func loadFonts(after commit: RenderCommit) {
-        for op in commit.ops {
-            switch op {
-            case .resetDocument(let document):
-                if let root = store.node(for: document.root.id) { loadFontsWithoutAddress(in: root) }
-            case .insertSubtree(_, _, let subtree):
-                if let node = store.node(for: subtree.id) { loadFontsWithoutAddress(in: node) }
-            case .setAttribute(let nodeID, _, _), .removeAttribute(let nodeID, _):
-                if let node = store.node(for: nodeID) { loadFont(of: node) }
-            default:
-                break
-            }
-        }
-    }
-
-    private func loadFontsWithoutAddress(in root: FyreNode) {
-        var stack: [FyreNode] = [root]
-        while let node = stack.popLast() {
-            if node.tagName == "FontFace", (node.attributeValue(for: "src") ?? "").allSatisfy(\.isWhitespace) {
-                loadFont(of: node)
-            }
-            stack.append(contentsOf: node.rawChildren.reversed())
-        }
-    }
-
-    /// Does nothing for a font that the element has already got.
-    private func loadFont(of node: FyreNode) {
-        guard node.tagName == "FontFace", let descriptor = FontFaceView.descriptor(for: node),
-              fontsOfElements[node.id] != descriptor else { return }
-        fontsOfElements[node.id] = descriptor
-        engine.loadFontFace(FyreFontFacePayload(tabID: id, nodeID: node.id, descriptor: descriptor), for: self)
     }
 
     // MARK: - Presentation & Navigation Watchdog Hooks
