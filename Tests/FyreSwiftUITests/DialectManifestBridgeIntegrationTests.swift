@@ -49,6 +49,8 @@ struct DialectManifestBridgeIntegrationTests {
         "onDrop.isTargeted": "onDrop(of: [.plainText], isTargeted: attr(on), perform: 'dropped')",
         "pageCommand.value": "pageCommand(value: attr(number), in: 0...9)",
         "phaseAnimator.trigger": "phaseAnimator(.float, trigger: attr(number))",
+        "photosPicker.isPresented": "photosPicker(isPresented: attr(on), selection: attr(text))",
+        "photosPicker.selection": "photosPicker(isPresented: attr(on), selection: attr(list))",
         "popover.isPresented": "popover(isPresented: attr(on), content: :slot)",
         "scrollPosition.id": "scrollPosition(id: attr(text))",
         "search.text": "search(text: attr(text))",

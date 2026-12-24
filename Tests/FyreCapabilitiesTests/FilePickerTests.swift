@@ -294,6 +294,7 @@ struct FilePickerTests {
         "fileImporter(isPresented: attr(open), allowedContentTypes: [.pdf], onCompletion: done)",
         "fileExporter(isPresented: attr(open), item: 'a,b', onCompletion: done)",
         "fileMover(isPresented: attr(open), file: 'x', onCompletion: done)",
+        "photosPicker(isPresented: attr(open), selection: attr(photo))",
     ])
     func withoutFilePicker(style: String) async throws {
         var codes: [String] = []

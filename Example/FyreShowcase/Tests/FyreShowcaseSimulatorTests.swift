@@ -264,6 +264,17 @@ struct FyreShowcaseSimulatorTests {
         #if os(iOS) || os(macOS) || os(visionOS)
         #expect(!parser.parse("controlGroupStyle(.palette)").hasIssues)
         #endif
+        #if os(tvOS)
+        #expect(!registry.hasAnyModifier(named: "photosPicker"))
+        #else
+        #expect(!parser.parse("photosPicker(isPresented: attr(open), selection: attr(photo), matching: .images)").hasIssues)
+        let videos = parser.parse("photosPicker(isPresented: attr(open), selection: attr(film), matching: .videos)")
+        #if os(watchOS)
+        #expect(videos.hasIssues)
+        #else
+        #expect(!videos.hasIssues)
+        #endif
+        #endif
         #if os(visionOS)
         #expect(!parser.parse("safeAreaPadding(8)").hasIssues)
         #expect(!parser.parse("scrollBounceBehavior(.basedOnSize)").hasIssues)
@@ -731,7 +742,7 @@ struct FyreShowcaseSimulatorTests {
         #if os(tvOS)
         let expected: Set<String> = []
         #elseif os(watchOS)
-        let expected: Set = [FyreCapabilityID.haptics]
+        let expected: Set = [FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.haptics]
         #else
         var expected: Set = [
             FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.share,
@@ -754,6 +765,35 @@ struct FyreShowcaseSimulatorTests {
         NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         #expect(await waitUntil { !host.memoryPressureEvents.isEmpty })
         #expect(host.memoryPressureEvents == [.warning])
+        await engine.shutdown()
+    }
+    #endif
+
+    #if os(watchOS)
+    @Test("A page on a watch can pick photos, but no files, and cannot save any")
+    func filesOnAWatch() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<Text>Hello</Text>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        let page = CallingPage(host: host, tabID: session.id)
+        for (target, method, argument) in [
+            ("fyre.filePicker", "pick", "{}"), ("fyre.filePicker", "pick", #"{"source":"files"}"#),
+            ("fyre.files", "save", #"{"name":"a.txt","text":"a"}"#),
+        ] {
+            guard case .error(let error) = await page.call(target, method, argument) else {
+                Issue.record("\(target) \(method) \(argument)")
+                continue
+            }
+            #expect(error.name == .notFound)
+        }
+
+        // No view shows this page, so the picker does not open.
+        let pick = page.startCall("fyre.filePicker", "pick", #"{"source":"photos"}"#)
+        #expect(await waitUntil { engine.filePickerCoordinator.activeRequest != nil })
+        engine.filePickerCoordinator.cancelRequest(id: try #require(engine.filePickerCoordinator.activeRequest).id)
+        #expect(await waitUntil { page.answer(to: pick) != nil })
+        #expect(page.answer(to: pick) == .value(json: #"{"cancelled":true,"files":[]}"#))
         await engine.shutdown()
     }
     #endif
