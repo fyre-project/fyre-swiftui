@@ -1,7 +1,7 @@
 #if os(iOS) || os(macOS)
 import SwiftUI
 import Testing
-#if canImport(FyreTestSupport)
+#if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
 

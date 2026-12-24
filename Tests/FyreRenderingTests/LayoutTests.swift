@@ -1,7 +1,7 @@
 import SwiftUI
 import Testing
 import enum FyreSwiftUI.FyreDiagnostics
-#if canImport(FyreTestSupport)
+#if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
 

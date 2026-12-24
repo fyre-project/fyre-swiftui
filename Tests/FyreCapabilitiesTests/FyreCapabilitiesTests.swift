@@ -95,6 +95,7 @@ struct FyreCapabilitiesTests {
         #expect(recorded.withLock { $0 } == [.light, .heavy, .success, .warning, .error, .selection, .medium])
     }
 
+    #if !os(tvOS)
     @Test("FyreFilePickerCoordinator resolves HTML accept strings to UTTypes, serializes FIFO, and cancels cleanly")
     @MainActor
     func filePickerAcceptParsingAndFIFOQueue() async throws {
@@ -173,6 +174,7 @@ struct FyreCapabilitiesTests {
     private func files(in answer: FyreFilePickerRequest.Answer) -> [URL]? {
         if case .files(let files) = answer { files } else { nil }
     }
+    #endif
 
     @Test("FyreShareProvider assembles normalized share payloads and handles empty inputs")
     func shareProviderPayloadConstruction() async throws {
@@ -197,24 +199,29 @@ struct FyreCapabilitiesTests {
         #expect(captured.withLock { $0 } == "T|B|https://fyre.dev")
     }
 
+    #if !os(tvOS)
     @Test("An engine turns on what needs no permission, and the app can leave some of it out")
     @MainActor
     func standardCapabilities() async throws {
+        // An iPad and a Vision Pro cannot do it.
+        let haptics: Set = FyreHapticsProvider().isAvailable ? [FyreCapabilityID.haptics] : []
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         engine.registry.unregisterCapability(id: FyreCapabilityID.clipboard)
         try await engine.start()
-        #expect(Set(host.registeredCapabilities.keys) == [
-            FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.haptics, FyreCapabilityID.share,
-        ])
+        #expect(Set(host.registeredCapabilities.keys) == haptics.union([
+            FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.share,
+        ]))
 
         // Without the picker, there are no files to read.
         engine.registry.unregisterCapability(id: FyreCapabilityID.filePicker)
         await engine.maintenanceTask?.value
-        #expect(Set(host.registeredCapabilities.keys) == [FyreCapabilityID.haptics, FyreCapabilityID.share])
+        #expect(Set(host.registeredCapabilities.keys) == haptics.union([FyreCapabilityID.share]))
         await engine.shutdown()
     }
+    #endif
 
+    #if os(macOS)
     @Test("A capability that does not work here is not registered")
     @MainActor
     func unavailableCapabilities() {
@@ -228,6 +235,7 @@ struct FyreCapabilitiesTests {
         registry.registerCapability(FyreLocationProvider(requestPosition: { throw FyreCallError.noPosition }))
         #expect(registry.registeredCapabilityIDs == [FyreCapabilityID.geolocation])
     }
+    #endif
 
     @Test("A notification is only posted if the user has allowed it", arguments: [
         FyreNotificationPermission.granted, .denied, .undetermined,
@@ -247,6 +255,7 @@ struct FyreCapabilitiesTests {
         #expect(client.postedNotifications.map(\.title) == (answer == .granted ? ["Done"] : []))
     }
 
+    #if !os(tvOS)
     @Test("What a page posts while the app is in front is shown, unless the app has a delegate that does not show it")
     @MainActor
     func notificationsInFront() {
@@ -281,6 +290,7 @@ struct FyreCapabilitiesTests {
         #expect(FyreNotificationPresenter.canShow(in: center) { true })
         #expect(center.delegate === showing)
     }
+    #endif
 
     #if os(macOS)
     @Test("Sharing on a Mac says what the user did in the menu")
@@ -423,8 +433,10 @@ struct FyreCapabilitiesTests {
             #expect(result == .failure(.noPosition) || result == .success(sample))
         }
 
-        // 3. Outside of an app, the system cannot ask the user. So nobody waits for that.
+        // 3. Outside of an app, the system cannot ask the user. So nobody waits for that. In a simulator it can.
+        #if os(macOS)
         await #expect(throws: FyreCallError.noPosition) { try await FyreLocationProvider().requestCurrentPosition() }
+        #endif
     }
 
     @Test("Core FyreBridge and FyreSwiftUI sources import zero privacy-sensitive frameworks")

@@ -251,10 +251,18 @@ run_simulator_tests() {
       ARCHS=arm64 || status=1
   fi
 
+  # macOS runs the tests of the package. Here they only have to build. watchOS has no windows for them, and an older
+  # system would get the same build.
+  if [[ "$platform_key" != "watchos" && "$1" != *@oldest ]]; then
+    ACTION=build-for-testing run_scheme "$os_name package tests, build only" FyrePackageTests "$destination" \
+      "${log_name}-package" "TEST BUILD SUCCEEDED" \
+      ARCHS=arm64 || status=1
+  fi
+
   return "$status"
 }
 
-# run_scheme LABEL SCHEME DESTINATION LOG_NAME SUMMARY_PATTERN [more for xcodebuild...]
+# [ACTION=build-for-testing] run_scheme LABEL SCHEME DESTINATION LOG_NAME SUMMARY_PATTERN [more for xcodebuild...]
 # It fails if the log has no line for the pattern, because then no test ran.
 run_scheme() {
   local label="$1" scheme="$2" destination="$3" log_name="$4" pattern="$5"
@@ -277,7 +285,7 @@ run_scheme() {
         -collect-test-diagnostics never \
         CODE_SIGNING_ALLOWED=NO \
         "$@" \
-        test >"$log_file" 2>&1; then
+        "${ACTION:-test}" >"$log_file" 2>&1; then
       passed=true
       break
     fi

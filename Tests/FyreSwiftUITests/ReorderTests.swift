@@ -6,7 +6,7 @@ import SwiftUI
 import Testing
 import FyreBridge
 @testable import FyreSwiftUI
-#if canImport(FyreTestSupport)
+#if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
 

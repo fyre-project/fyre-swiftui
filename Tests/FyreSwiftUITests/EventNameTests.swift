@@ -10,19 +10,37 @@ import FyreTestSupport
 @Suite("Names of events", .oneAtATime)
 struct EventNameTests {
 
-    /// Every modifier of the Mac that takes the name of an event. `§` stands for the name.
+    /// Every modifier of this system that takes the name of an event. `§` stands for the name.
     static var styles: [String] {
-        var styles = everySystem
+        var styles = mostSystems
         if #available(macOS 26, *) {
             styles += ["onDragSessionUpdated(§)", "onDropSessionUpdated(§)"]
         }
         if #available(macOS 27, *) {
             styles.append("reorderContainer(move: §)")
         }
-        return styles
+        #if os(tvOS)
+        styles += [
+            "onLongTouchGesture(perform: §)", "onLongTouchGesture(perform: rowShown, onTouchingChanged: §)",
+            "continuityDevicePicker(isPresented: attr(shown), onDidConnect: §)", "onPlayPauseCommand(perform: §)"
+        ]
+        #elseif os(visionOS)
+        styles += ["onImmersionChange(§)", "onVolumeViewpointChange(§)"]
+        if #available(visionOS 26, *) {
+            styles += [
+                "manipulable(onChanged: §)", "manipulationGesture(updating: handle, onChanged: §)",
+                "onWorldRecenter(action: §)"
+            ]
+        }
+        #endif
+        let registry = FyreElementRegistry.standard()
+        return styles.filter { registry.hasAnyModifier(named: name(of: $0)) }
     }
 
-    private static let everySystem = [
+    /// A style without its arguments.
+    private static func name(of style: String) -> String { String(style.prefix { $0 != "(" }) }
+
+    private static let mostSystems = [
         "accessibilityAction(perform: §)",
         #"accessibilityAction(named: "Mark", perform: §)"#,
         "accessibilityAdjustableAction(§)",
@@ -127,6 +145,7 @@ struct EventNameTests {
         #expect(parsed.issues.contains { $0.message.contains("rowShown") })
     }
 
+    #if !os(tvOS)
     /// `isTargeted: attr(name)` names the event `name`.
     @Test("The name in isTargeted: attr(name) is checked too")
     func nameOfAnAttribute() {
@@ -135,6 +154,7 @@ struct EventNameTests {
         #expect(parsed.allAsViewModifiers.modifiers.isEmpty)
         #expect(parsed.issues.contains { $0.message.contains("rowShown'") })
     }
+    #endif
 
     @Test("A default name after a changed attribute does not start like a reserved name")
     func defaultNameOfChange() throws {
@@ -161,7 +181,7 @@ struct EventNameTests {
         ]
         // `reorderable` only says what `reorderContainer` can move.
         let namelessNames = ["ReorderableModifier"]
-        let table = Set(Self.styles.map { String($0.prefix { $0 != "(" }) })
+        let table = Set(Self.styles.map(Self.name))
         let defaults = /(?:perform|action|update|onCompletion|handler) = "(\w+)"/
         // The user has just done these, and the client sends the same events anyway.
         let allowedDefaults = ["refresh", "submit"]

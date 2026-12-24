@@ -158,6 +158,7 @@ struct DialectManifestBridgeIntegrationTests {
 
     // MARK: - Registry Descriptor & DialectManifest Completeness
 
+    #if !os(tvOS)
     @Test("FyreElementRegistry.standard().makeDialectManifest() captures all built-in elements, rich descriptors, modifiers, functions, and capabilities")
     @MainActor
     func standardRegistryManifestCompleteness() throws {
@@ -190,10 +191,10 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(manifest.modifiers.count >= 300)
         #expect(manifest.modifiers.contains("fileExporter"))
         #expect(manifest.nativeFunctions == ["scrollToSection"])
-        #expect(manifest.capabilityIDs == [
-            FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.files, FyreCapabilityID.haptics,
-            FyreCapabilityID.share,
-        ])
+        // An iPad and a Vision Pro cannot do it.
+        let haptics = FyreHapticsProvider().isAvailable ? [FyreCapabilityID.haptics] : []
+        #expect(manifest.capabilityIDs == [FyreCapabilityID.clipboard, FyreCapabilityID.filePicker, FyreCapabilityID.files]
+            + haptics + [FyreCapabilityID.share])
 
         let byTag = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })
 
@@ -259,6 +260,7 @@ struct DialectManifestBridgeIntegrationTests {
         #expect(star.templateSlots == ["star"])
         #expect(star.jsMethods == ["reset"])
     }
+    #endif
 
     // MARK: - FyreEngine.start() Manifest Sync & Custom Form Inference
 

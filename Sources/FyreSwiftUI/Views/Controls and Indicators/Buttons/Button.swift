@@ -18,12 +18,31 @@ struct Button: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreLifecycleActionHandler) private var lifecycleActionHandler
 
+    var body: some View {
+        StableButton(
+            node: node,
+            session: session ?? fyreContext.session,
+            lifecycleActionHandler: lifecycleActionHandler,
+            role: node.attributeValue(for: "role", strategy: .buttonRole),
+            isFrozenSnapshot: isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        )
+    }
+}
+
+/// Runs again only if one of its values has changed. For SwiftUI, each new closure is a change, and it would build the
+/// whole control group around the button again (`ControlLabel`).
+///
+/// For a while after the start of an app, SwiftUI compares these values byte by byte. There, an `@Environment` always
+/// differs, and so does a gap between two values. So the largest ones come first.
+private struct StableButton: View {
+    let node: FyreNode
+    let session: FyreTabSession?
+    let lifecycleActionHandler: (@MainActor (FyreLifecycleLocalAction) -> Void)?
+    let role: ButtonRole?
+    let isFrozenSnapshot: Bool
+
     private var isDisabled: Bool {
         FyreControlHelpers.isDisabled(node)
-    }
-
-    private var role: ButtonRole? {
-        node.attributeValue(for: "role", strategy: .buttonRole)
     }
 
     var body: some View {
@@ -36,14 +55,9 @@ struct Button: View {
                 lifecycleActionHandler(localAction)
                 return
             }
-            FyreControlHelpers.activate(
-                node,
-                session: session,
-                fyreContext: fyreContext,
-                isFrozenSnapshot: isFrozenSnapshot
-            )
+            FyreControlHelpers.activate(node, session: session, isFrozenSnapshot: isFrozenSnapshot)
         } label: {
-            node.childrenViews()
+            ControlLabel(children: node.disambiguatedRenderableNonTemplateChildren())
         }
     }
 }

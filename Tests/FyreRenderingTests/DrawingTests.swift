@@ -3,7 +3,7 @@ import CoreGraphics
 import SwiftUI
 import Synchronization
 import Testing
-#if canImport(FyreTestSupport)
+#if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
 
@@ -72,6 +72,17 @@ struct DrawingTests {
         #expect(try drawing(black: spot, scale: 3).looksLike(drawing(black: .zero, scale: 3)))
         #expect(try !drawing(black: spot, scale: 2).looksLike(drawing(black: .zero, scale: 2)))
     }
+
+    #if os(tvOS)
+    /// As the first test after the start of the app, it fails if `settledDrawing` does not wait for the usual brightness.
+    @Test func brightnessAfterTheStart() async {
+        let window = HostedWindow(Text("Black on white"), size: CGSize(width: 320, height: 240))
+        defer { window.close() }
+        let first = await settledDrawing { window.hasAppeared ? window.draw() : nil }
+        #expect(await waitUntil { UIScreen.main.currentEDRHeadroom <= UIScreen.main.potentialEDRHeadroom })
+        #expect(first != nil && first == window.draw())
+    }
+    #endif
 
     @Test func anotherSize() throws {
         #expect(try drawing(black: .zero).difference(from: drawing(black: .zero, width: 10)) == .max)

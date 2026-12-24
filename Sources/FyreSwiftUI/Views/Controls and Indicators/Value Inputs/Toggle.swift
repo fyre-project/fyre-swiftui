@@ -17,17 +17,32 @@ struct Toggle: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
-    private var isDisabled: Bool {
-        FyreControlHelpers.isDisabled(node)
-    }
-
     @MainActor
     static func resolveIsOn(for node: FyreNode) -> Bool {
         if case let .checked(value) = node.controlState { value } else { false }
     }
 
+    var body: some View {
+        StableToggle(
+            node: node,
+            session: session ?? fyreContext.session,
+            isFrozenSnapshot: isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        )
+    }
+}
+
+/// Runs again only if one of its values has changed, for the same reasons as `StableButton`.
+private struct StableToggle: View {
+    let node: FyreNode
+    let session: FyreTabSession?
+    let isFrozenSnapshot: Bool
+
+    private var isDisabled: Bool {
+        FyreControlHelpers.isDisabled(node)
+    }
+
     private var currentIsOn: Bool {
-        Self.resolveIsOn(for: node)
+        Toggle.resolveIsOn(for: node)
     }
 
     private var isOn: Binding<Bool> {
@@ -39,7 +54,6 @@ struct Toggle: View {
                     node,
                     state: .checked(newValue),
                     session: session,
-                    fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot
                 )
             }
@@ -48,7 +62,7 @@ struct Toggle: View {
 
     var body: some View {
         SwiftUI.Toggle(isOn: isOn) {
-            node.childrenViews()
+            ControlLabel(children: node.disambiguatedRenderableNonTemplateChildren())
         }
     }
 }
