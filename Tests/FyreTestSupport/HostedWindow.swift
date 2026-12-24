@@ -187,7 +187,8 @@ public final class HostedWindow<Content: View> {
     /// Whether SwiftUI has shown the view.
     public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
-    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
+    /// `takesFocus` says whether a control can get the focus of an Apple TV.
+    public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light, takesFocus: Bool = true) {
         OneAtATimeTrait.requireTurn()
         hosting = UIHostingController(rootView: HostedRoot(content: rootView))
         let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
@@ -197,6 +198,7 @@ public final class HostedWindow<Content: View> {
         #if os(tvOS)
         // A page has no background there, and a button takes on the color of what is behind it.
         window.backgroundColor = colorScheme == .dark ? .black : .white
+        window.isUserInteractionEnabled = takesFocus
         #endif
         window.rootViewController = hosting
         window.makeKeyAndVisible()

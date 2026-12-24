@@ -99,18 +99,20 @@ private func drawing(
     // SwiftUI moves a view with an effect, such as a rotation, to the nearest whole pixel. Every element of a page has
     // one and the expected views have none. Made to believe that pixels are this small, it hardly moves them.
     let displayScale: CGFloat = 16
-    let window = HostedWindow(
-        view
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environment(\.displayScale, displayScale)
-            // On macOS the window of a test is not active, where every button is grey.
-            .environment(\.appearsActive, true)
-            // On a Mac with a mouse a scroll bar takes up space, and macOS can find the mouse in the middle of a test.
-            .scrollIndicators(.never)
-            .withSharpEdges(),
-        size: size,
-        colorScheme: colorScheme
-    )
+    let content = view
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.displayScale, displayScale)
+        // On macOS the window of a test is not active, where every button is grey.
+        .environment(\.appearsActive, true)
+        // On a Mac with a mouse a scroll bar takes up space, and macOS can find the mouse in the middle of a test.
+        .scrollIndicators(.never)
+        .withSharpEdges()
+    #if os(tvOS)
+    // Sooner or later the first button would get the focus, and grow.
+    let window = HostedWindow(content, size: size, colorScheme: colorScheme, takesFocus: false)
+    #else
+    let window = HostedWindow(content, size: size, colorScheme: colorScheme)
+    #endif
     defer { window.close() }
     // The space that an iPhone keeps clear for its status bar would take up a whole small window.
     #if os(macOS)
@@ -121,10 +123,6 @@ private func drawing(
     window.hosting.additionalSafeAreaInsets = UIEdgeInsets(
         top: -space.top, left: -space.left, bottom: -space.bottom, right: -space.right
     )
-    #endif
-    #if os(tvOS)
-    // Sooner or later the first button would get the focus, and grow.
-    window.window.isUserInteractionEnabled = false
     #endif
     return await settledDrawing(expected: expected) { window.hasAppeared ? window.draw() : nil }
 }
