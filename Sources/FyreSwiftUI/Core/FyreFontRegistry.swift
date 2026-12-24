@@ -135,54 +135,12 @@ public struct FyreResolvedCustomFont: Sendable, Equatable {
     }
 }
 
-extension FileManager {
-    /// `Library/Caches/<app>/<name>`. All Mac apps without a sandbox share `Library/Caches`.
-    func fyreCacheDirectory(named name: String) -> URL? {
-        let app = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
-        return urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appending(path: app, directoryHint: .isDirectory)
-            .appending(path: name, directoryHint: .isDirectory)
-    }
-}
-
-/// Persistent disk cache and download limits for remote web fonts.
-public struct FyreFontCacheConfiguration: Sendable, Equatable {
-    public var cacheDirectory: URL?
-    public var maxDiskBytes: Int
-    public var maxDiskEntries: Int
+/// Limits for remote web fonts.
+public struct FyreFontRegistryConfiguration: Sendable, Equatable {
     public var maxDownloadBytes: Int
     public var blockDisplayTimeout: Duration
 
-    public static var `default`: FyreFontCacheConfiguration {
-        #if os(watchOS)
-        return FyreFontCacheConfiguration(
-            cacheDirectory: nil,
-            maxDiskBytes: 16 * 1024 * 1024,
-            maxDiskEntries: 16,
-            maxDownloadBytes: FyreFontRegistry.maxFontBytes,
-            blockDisplayTimeout: .seconds(3)
-        )
-        #else
-        return FyreFontCacheConfiguration(
-            cacheDirectory: nil,
-            maxDiskBytes: 64 * 1024 * 1024,
-            maxDiskEntries: 64,
-            maxDownloadBytes: FyreFontRegistry.maxFontBytes,
-            blockDisplayTimeout: .seconds(3)
-        )
-        #endif
-    }
-
-    public init(
-        cacheDirectory: URL? = nil,
-        maxDiskBytes: Int = 64 * 1024 * 1024,
-        maxDiskEntries: Int = 64,
-        maxDownloadBytes: Int = FyreFontRegistry.maxFontBytes,
-        blockDisplayTimeout: Duration = .seconds(3)
-    ) {
-        self.cacheDirectory = cacheDirectory
-        self.maxDiskBytes = max(0, maxDiskBytes)
-        self.maxDiskEntries = max(0, maxDiskEntries)
+    public init(maxDownloadBytes: Int = FyreFontRegistry.maxFontBytes, blockDisplayTimeout: Duration = .seconds(3)) {
         self.maxDownloadBytes = max(1, maxDownloadBytes)
         self.blockDisplayTimeout = max(.zero, blockDisplayTimeout)
     }
@@ -224,6 +182,9 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
         guard ownsClient else { return }
         client.invalidate()
     }
+
+    /// Forgets the files that it has loaded.
+    func clearCache() { client.sessions.clearCaches() }
 
     public func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
         guard url.isWebsite else {
@@ -302,17 +263,16 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             var continuation: CheckedContinuation<FyreFontFetchResponse, any Error>?
         }
 
-        private let lock = Mutex<[Int: ActiveTransfer]>([:])
+        private let lock = Mutex<[URLSessionTask: ActiveTransfer]>([:])
         private let ownsSession: Bool
-        private let session: URLSession
+        let sessions: FyreSiteSessions
         private let names: FyreNameLookup
 
         init(configuration: URLSessionConfiguration, ownsSession: Bool, names: FyreNameLookup) {
             self.ownsSession = ownsSession
             self.names = names
             let trampoline = DelegateTrampoline()
-            // Without a queue the session makes a serial one. Only that keeps the pieces of a download in order.
-            self.session = URLSession(configuration: configuration, delegate: trampoline, delegateQueue: nil)
+            self.sessions = FyreSiteSessions(configuration: configuration, delegate: trampoline)
             trampoline.owner = self
         }
 
@@ -324,7 +284,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
 
         func invalidate() {
             guard ownsSession else { return }
-            session.invalidateAndCancel()
+            sessions.invalidateAndCancel()
             handleSessionInvalidated()
         }
 
@@ -337,8 +297,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             request.cachePolicy = .useProtocolCachePolicy
             request.setValue("font/ttf, font/otf, font/sfnt, font/collection, application/octet-stream;q=0.5", forHTTPHeaderField: "Accept")
 
-            let task = session.dataTask(with: request)
-            let taskID = task.taskIdentifier
+            let task = sessions[page].dataTask(with: request)
 
             return try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { continuation in
@@ -346,7 +305,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
                         if Task.isCancelled {
                             return true
                         }
-                        transfers[taskID] = ActiveTransfer(
+                        transfers[task] = ActiveTransfer(
                             page: page,
                             maxBytes: maxBytes,
                             continuation: continuation
@@ -362,7 +321,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
                 }
             } onCancel: {
                 let pending: CheckedContinuation<FyreFontFetchResponse, any Error>? = lock.withLock { transfers in
-                    guard var entry = transfers.removeValue(forKey: taskID) else {
+                    guard var entry = transfers.removeValue(forKey: task) else {
                         return nil
                     }
                     let cont = entry.continuation
@@ -380,11 +339,11 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
             // Without a page, the app itself has asked for the first address.
-            let page = lock.withLock { $0[task.taskIdentifier]?.page } ?? task.originalRequest?.url
+            let page = lock.withLock { $0[task]?.page } ?? task.originalRequest?.url
             Task { [self] in
                 let next = await request.checkedRedirect(on: page, context: .font, names: names)
                 if next == nil {
-                    lock.withLock { $0[task.taskIdentifier]?.failure = FyreFontRegistrationError.refusedAddress }
+                    lock.withLock { $0[task]?.failure = FyreFontRegistrationError.refusedAddress }
                     // Otherwise the redirect itself counts as the answer.
                     task.cancel()
                 }
@@ -397,11 +356,10 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             response: URLResponse,
             completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
         ) {
-            let taskID = dataTask.taskIdentifier
             var disposition: URLSession.ResponseDisposition = .allow
 
             lock.withLock { transfers in
-                guard var entry = transfers[taskID] else {
+                guard var entry = transfers[dataTask] else {
                     disposition = .cancel
                     return
                 }
@@ -409,7 +367,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
                     entry.statusCode = http.statusCode
                     if !(200..<300).contains(http.statusCode) {
                         entry.failure = FyreFontRegistrationError.invalidHTTPStatus(http.statusCode)
-                        transfers[taskID] = entry
+                        transfers[dataTask] = entry
                         disposition = .cancel
                         return
                     }
@@ -417,7 +375,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
                 if response.expectedContentLength > 0,
                    response.expectedContentLength > Int64(entry.maxBytes) {
                     entry.failure = FyreFontRegistrationError.dataTooLarge(limitBytes: entry.maxBytes)
-                    transfers[taskID] = entry
+                    transfers[dataTask] = entry
                     disposition = .cancel
                     return
                 }
@@ -425,27 +383,26 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
                    response.expectedContentLength <= Int64(min(entry.maxBytes, 4 * 1024 * 1024)) {
                     entry.data.reserveCapacity(Int(response.expectedContentLength))
                 }
-                transfers[taskID] = entry
+                transfers[dataTask] = entry
             }
 
             completionHandler(disposition)
         }
 
         func handleData(dataTask: URLSessionDataTask, data: Data) {
-            let taskID = dataTask.taskIdentifier
             let exceeded: Bool = lock.withLock { transfers in
-                guard var entry = transfers[taskID] else {
+                guard var entry = transfers[dataTask] else {
                     return true
                 }
                 let projected = entry.data.count.addingReportingOverflow(data.count)
                 if projected.overflow || projected.partialValue > entry.maxBytes {
                     entry.failure = FyreFontRegistrationError.dataTooLarge(limitBytes: entry.maxBytes)
                     entry.data.removeAll(keepingCapacity: false)
-                    transfers[taskID] = entry
+                    transfers[dataTask] = entry
                     return true
                 }
                 entry.data.append(data)
-                transfers[taskID] = entry
+                transfers[dataTask] = entry
                 return false
             }
             if exceeded {
@@ -454,9 +411,8 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
         }
 
         func handleCompletion(task: URLSessionTask, error: (any Error)?) {
-            let taskID = task.taskIdentifier
             let entry = lock.withLock { transfers in
-                transfers.removeValue(forKey: taskID)
+                transfers.removeValue(forKey: task)
             }
             guard let entry, let continuation = entry.continuation else {
                 return
@@ -560,12 +516,15 @@ private final class FontObservationBox: @unchecked Sendable {
 }
 
 /// Thread-safe CoreText process-scoped custom font registry supporting bundled fonts,
-/// remote HTTP/HTTPS font downloads with persistent disk caching, CSS `@font-face`
-/// family/weight/style aliasing, and reactive `@Observable` SwiftUI redraws (`font-display: swap`/`block`).
+/// remote HTTP/HTTPS font downloads, CSS `@font-face` family/weight/style aliasing, and
+/// reactive `@Observable` SwiftUI redraws (`font-display: swap`/`block`).
 ///
 /// What the app registers here is there for every page. The fonts of a page itself are in its ``FyrePageFonts``. This
 /// registry only holds their files, for as long as a page uses them, and gives none to a page of another origin. Core Text
 /// knows them for the whole app, but by names that nobody else can know (see ``FyreFontNames``).
+///
+/// Only the fetcher knows how long a font is good for. So each page asks for its fonts again, and uses those that are
+/// still there in the meantime.
 ///
 /// Uses non-deprecated `CTFontManagerRegisterFontsForURL` and `CTFontManagerCreateFontDescriptorsFromData`
 /// across all five Apple platforms (iOS, macOS, tvOS, watchOS, visionOS), deduplicating repeated
@@ -599,9 +558,15 @@ public final class FyreFontRegistry: Sendable {
         let isTemporary: Bool
         /// Whether Core Text has taken it from this registry, and not from somebody else before.
         let isRegistered: Bool
-        var addresses: [FyreDownload] = []
+        /// When each server was asked last, and has answered or not.
+        var addresses: [(download: FyreDownload, time: ContinuousClock.Instant)] = []
         /// How many ``FyreFontFile`` there are.
         var uses = 0
+
+        /// With `start`, an answer that is older does not count, unless the font is in the address itself.
+        func isFrom(_ download: FyreDownload, since start: ContinuousClock.Instant? = nil) -> Bool {
+            addresses.contains { $0.download == download && ($0.time >= start ?? $0.time || download.url.isDataURL) }
+        }
     }
 
     private struct InFlightLoad: Sendable {
@@ -637,11 +602,15 @@ public final class FyreFontRegistry: Sendable {
             return files[index].font
         }
 
-        /// Notes where a font has come from. The next page that wants it from there gets it at once.
-        mutating func remember(_ address: FyreDownload, for font: FyreRegisteredFont) {
-            guard let index = files.firstIndex(where: { $0.font.fileURL == font.fileURL }),
-                  !files[index].addresses.contains(address) else { return }
-            files[index].addresses = Array(files[index].addresses.suffix(File.maxAddresses - 1)) + [address]
+        /// Notes which font is at an address now, or that there is none. The next page that wants it from there gets it at
+        /// once.
+        mutating func remember(_ font: FyreRegisteredFont?, at download: FyreDownload) {
+            for index in files.indices {
+                files[index].addresses.removeAll { $0.download == download }
+                if files[index].font.fileURL == font?.fileURL {
+                    files[index].addresses = files[index].addresses.suffix(File.maxAddresses - 1) + [(download, .now)]
+                }
+            }
         }
 
         /// Takes the downloads of the app itself out. A page ends its own ones.
@@ -661,24 +630,20 @@ public final class FyreFontRegistry: Sendable {
     /// Two pages of one origin can get the same font at the same time, or one while another one lets go of it.
     private let registration = Mutex(())
     private let fetcher: any FyreFontResourceFetcher
-    private let cacheConfiguration: FyreFontCacheConfiguration
+    private let configuration: FyreFontRegistryConfiguration
     private let tempDirectory: URL
-    let diskCacheDirectory: URL
     private let observerBox = FontObservationBox()
 
     public init(
         fetcher: any FyreFontResourceFetcher = FyreDefaultFontFetcher(),
-        cacheConfiguration: FyreFontCacheConfiguration = .default
+        configuration: FyreFontRegistryConfiguration = FyreFontRegistryConfiguration()
     ) {
         self.state = Mutex(State())
         self.fetcher = fetcher
-        self.cacheConfiguration = cacheConfiguration
+        self.configuration = configuration
         self.tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("dev.fyre.crane.fonts", isDirectory: true)
             .appendingPathComponent("\(getpid())-\(UUID().uuidString)", isDirectory: true)
-        self.diskCacheDirectory = cacheConfiguration.cacheDirectory
-            ?? FileManager.default.fyreCacheDirectory(named: "dev.fyre.crane.fonts")
-            ?? self.tempDirectory
     }
 
     deinit {
@@ -709,7 +674,7 @@ public final class FyreFontRegistry: Sendable {
     }
 
     /// For how long a text can stay hidden while its font is on its way (`font-display: block`).
-    var blockDisplayTimeout: Duration { cacheConfiguration.blockDisplayTimeout }
+    var blockDisplayTimeout: Duration { configuration.blockDisplayTimeout }
 
     // MARK: - Local Registration
 
@@ -912,9 +877,8 @@ public final class FyreFontRegistry: Sendable {
     // MARK: - CSS @font-face & Remote Web Font Loading
 
     /// Loads a remote `https://` font (or validated `data:font/...;base64,...` URI)
-    /// described by `descriptor`, caches downloaded SFNT bytes on disk under `Library/Caches`,
-    /// registers them with CoreText, binds the CSS family alias, and reactively notifies SwiftUI
-    /// views referencing `descriptor.family`.
+    /// described by `descriptor`, registers it with CoreText, binds the CSS family alias, and
+    /// reactively notifies SwiftUI views referencing `descriptor.family`.
     ///
     /// Rejects `file://` and all other local/unsafe schemes; use ``registerFont(at:)`` for trusted bundled fonts.
     ///
@@ -923,7 +887,7 @@ public final class FyreFontRegistry: Sendable {
     @discardableResult
     public func loadFont(_ descriptor: FyreFontFaceDescriptor) async throws -> FyreRegisteredFont {
         let url = try address(of: descriptor)
-        if let font = try localFile(at: url, of: descriptor.family, for: nil)?.font {
+        if let font = try localFile(at: url, of: descriptor.family, for: nil, since: nil)?.font {
             bindAlias(for: descriptor, registered: font)
             return font
         }
@@ -934,7 +898,7 @@ public final class FyreFontRegistry: Sendable {
             notifyFamiliesChanged([family])
         }
         do {
-            let font = try await download(url, for: nil).font
+            let font = try await download(url, for: nil, since: nil).font
             bindAlias(for: descriptor, registered: font)
             endLoadingState(for: family, display: descriptor.display)
             return font
@@ -949,20 +913,24 @@ public final class FyreFontRegistry: Sendable {
     }
 
     /// The file from an address, or the one that is at ``temporaryURL(of:for:)``, if a page of the same origin has it already.
-    func fileInUse(at url: URL?, on page: URL) -> FyreFontFile? {
+    ///
+    /// With `start`, its server has to have answered since then.
+    func fileInUse(at url: URL?, on page: URL, since start: ContinuousClock.Instant? = nil) -> FyreFontFile? {
         guard let url else { return nil }
         let download = FyreDownload(url, for: page)
-        return useFile { $0.font.fileURL == url || $0.addresses.contains(download) }
+        return useFile { $0.font.fileURL == url || $0.isFrom(download, since: start) }
     }
 
-    /// Loads the file of a font for `page`. The address of the font has passed the check for it.
-    func loadFile(for payload: FyreFontFacePayload, on page: URL) async throws -> FyreFontFile {
+    /// Loads the file of a font for `page`, which has begun at `start`. The address of the font has passed the check for it.
+    func loadFile(
+        for payload: FyreFontFacePayload, on page: URL, since start: ContinuousClock.Instant? = nil
+    ) async throws -> FyreFontFile {
         // The page may want another font by now.
         try Task.checkCancellation()
         if let data = payload.data { return try register(data, for: page) }
         let url = try address(of: payload.descriptor)
-        if let file = try localFile(at: url, of: payload.descriptor.family, for: page) { return file }
-        return try await download(url, for: page)
+        if let file = try localFile(at: url, of: payload.descriptor.family, for: page, since: start) { return file }
+        return try await download(url, for: page, since: start)
     }
 
     private func useFile(where isWanted: (File) -> Bool) -> FyreFontFile? {
@@ -991,44 +959,33 @@ public final class FyreFontRegistry: Sendable {
         return url
     }
 
-    /// A file that needs no download: somebody uses it, it is in the address itself, or it lies on the disk.
-    private func localFile(at url: URL, of family: String, for page: URL?) throws -> FyreFontFile? {
+    /// A file that needs no download: somebody uses it, or it is in the address itself.
+    private func localFile(
+        at url: URL, of family: String, for page: URL?, since start: ContinuousClock.Instant?
+    ) throws -> FyreFontFile? {
         let download = FyreDownload(url, for: page)
-        if let file = useFile(where: { $0.addresses.contains(download) }) { return file }
-
-        if url.isDataURL {
-            guard let data = Self.data(in: url), !data.isEmpty else {
-                reportFailure(
-                    code: .font001,
-                    message: "The data: address of the font '\(family)' holds no font.",
-                    hint: "Write the font file in Base64: data:font/ttf;base64,…",
-                    address: url
-                )
-                throw FyreFontRegistrationError.invalidFontData
-            }
-            let file = try register(data, for: page)
-            remember(download, for: file.font)
-            return file
+        if let file = useFile(where: { $0.isFrom(download, since: start) }) { return file }
+        guard url.isDataURL else { return nil }
+        guard let data = Self.data(in: url), !data.isEmpty else {
+            reportFailure(
+                code: .font001,
+                message: "The data: address of the font '\(family)' holds no font.",
+                hint: "Write the font file in Base64: data:font/ttf;base64,…",
+                address: url
+            )
+            throw FyreFontRegistrationError.invalidFontData
         }
-
-        guard let cachedFileURL = findCachedDiskFile(for: download) else { return nil }
-        do {
-            let file = try register(Data(contentsOf: cachedFileURL), for: page)
-            // Touch modification date so LRU keeps frequently used cached fonts warm.
-            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: cachedFileURL.path)
-            remember(download, for: file.font)
-            return file
-        } catch {
-            // Corrupt or unreadable cached file — evict and re-download cleanly.
-            try? FileManager.default.removeItem(at: cachedFileURL)
-            return nil
-        }
+        let file = try register(data, for: page)
+        state.withLock { $0.remember(file.font, at: download) }
+        return file
     }
 
     /// Pages that ask for the same address at the same time share the download.
-    private func download(_ url: URL, for page: URL?) async throws -> FyreFontFile {
+    private func download(
+        _ url: URL, for page: URL?, since start: ContinuousClock.Instant?
+    ) async throws -> FyreFontFile {
         let download = FyreDownload(url, for: page)
-        switch acquireOrCreateInFlightLoad(download, page: page) {
+        switch acquireOrCreateInFlightLoad(download, page: page, since: start) {
         case .alreadyRegistered(let file):
             return file
         case .inFlight(let entryID, let task):
@@ -1119,18 +1076,9 @@ public final class FyreFontRegistry: Sendable {
         return state.withLock { $0.registeredFamilyNames.contains(familyName) || $0.aliases[family] != nil }
     }
 
-    /// Cancels any active font downloads of the app, and clears all cached font files from the disk cache directory.
-    public func clearDiskCache() {
-        let tasksToCancel = state.withLock { state in
-            for index in state.files.indices { state.files[index].addresses.removeAll() }
-            return state.removeDownloadsOfApp()
-        }
-        for task in tasksToCancel {
-            task.cancel()
-        }
-        if FileManager.default.fileExists(atPath: diskCacheDirectory.path) {
-            try? FileManager.default.removeItem(at: diskCacheDirectory)
-        }
+    /// Forgets what nobody uses at the moment.
+    func clearCache() {
+        (fetcher as? FyreDefaultFontFetcher)?.clearCache()
     }
 
     /// Unregisters all fonts that the app has registered through this instance, and cancels its downloads. The fonts of a
@@ -1155,18 +1103,20 @@ public final class FyreFontRegistry: Sendable {
         notifyFamiliesChanged(nil)
     }
 
-    // MARK: - In-Flight Coalescing & Disk Cache Helpers
+    // MARK: - In-Flight Coalescing
 
     private enum AcquiredFontLoad {
         case alreadyRegistered(FyreFontFile)
         case inFlight(UUID, Task<FyreFontFile, any Error>)
     }
 
-    private func acquireOrCreateInFlightLoad(_ download: FyreDownload, page: URL?) -> AcquiredFontLoad {
+    private func acquireOrCreateInFlightLoad(
+        _ download: FyreDownload, page: URL?, since start: ContinuousClock.Instant?
+    ) -> AcquiredFontLoad {
         state.withLock { state in
             // Re-check registered cache inside the same lock as inFlight to eliminate
             // the TOCTOU race where an earlier fetch finished between fast-path check and acquire.
-            if let existing = state.useFile(where: { $0.addresses.contains(download) }) {
+            if let existing = state.useFile(where: { $0.isFrom(download, since: start) }) {
                 return .alreadyRegistered(FyreFontFile(existing, in: self))
             }
             if var existing = state.inFlight[download] {
@@ -1176,7 +1126,7 @@ public final class FyreFontRegistry: Sendable {
             }
 
             let entryID = UUID()
-            let maxBytes = self.cacheConfiguration.maxDownloadBytes
+            let maxBytes = configuration.maxDownloadBytes
             let url = download.url
 
             let task = Task.detached(priority: .userInitiated) { [weak self] () throws -> FyreFontFile in
@@ -1185,11 +1135,10 @@ public final class FyreFontRegistry: Sendable {
                     let response = try await self.fetchFontData(from: url, for: page, maxBytes: maxBytes)
                     try Task.checkCancellation()
                     let file = try self.register(response.data, for: page, address: url)
-                    self.keepOnDisk(response.data, of: download)
-                    self.completeInFlightLoad(download, entryID: entryID, font: file.font)
+                    self.completeInFlightLoad(download, entryID: entryID, result: .success(file))
                     return file
                 } catch {
-                    self.completeInFlightLoad(download, entryID: entryID, font: nil)
+                    self.completeInFlightLoad(download, entryID: entryID, result: .failure(error))
                     throw error
                 }
             }
@@ -1203,7 +1152,9 @@ public final class FyreFontRegistry: Sendable {
         do {
             return try await fetcher.fetchFontData(from: url, for: page, maxBytes: maxBytes)
         } catch {
-            if !Task.isCancelled {
+            // Without an answer, a page keeps the font that is still there.
+            let isMissing = error.isAnswer || useFile { $0.isFrom(FyreDownload(url, for: page)) } == nil
+            if !Task.isCancelled, isMissing {
                 reportFailure(
                     code: .font001,
                     message: "Could not download the font '\(url.lastPathComponent)': \(error.localizedDescription)",
@@ -1240,92 +1191,20 @@ public final class FyreFontRegistry: Sendable {
         taskToCancel?.cancel()
     }
 
-    private func completeInFlightLoad(_ download: FyreDownload, entryID: UUID, font: FyreRegisteredFont?) {
+    private func completeInFlightLoad(_ download: FyreDownload, entryID: UUID, result: Result<FyreFontFile, any Error>) {
         state.withLock { state in
-            if let font { state.remember(download, for: font) }
             if state.inFlight[download]?.id == entryID {
                 state.inFlight.removeValue(forKey: download)
             }
-        }
-    }
-
-    private func remember(_ address: FyreDownload, for font: FyreRegisteredFont) {
-        state.withLock { $0.remember(address, for: font) }
-    }
-
-    private var usesDiskCache: Bool {
-        cacheConfiguration.maxDiskBytes > 0 && cacheConfiguration.maxDiskEntries > 0
-    }
-
-    /// Where a download lies on the disk, without the ending. Each origin has files of its own.
-    private func cachedFileName(for download: FyreDownload) -> String {
-        "font-" + Self.sha256Hex(Data("\(download.origin ?? "") \(download.url.absoluteString)".utf8))
-    }
-
-    /// Saves a font for the next start of the app. Without space for it, the app downloads it again.
-    private func keepOnDisk(_ data: Data, of download: FyreDownload) {
-        guard usesDiskCache else { return }
-        let fileURL = diskCacheDirectory
-            .appendingPathComponent("\(cachedFileName(for: download)).\(Self.fileExtension(of: data))", isDirectory: false)
-            .standardizedFileURL
-        try? FileManager.default.createDirectory(at: diskCacheDirectory, withIntermediateDirectories: true)
-        try? data.write(to: fileURL, options: .atomic)
-        trimDiskCacheIfNeeded(preserving: fileURL)
-    }
-
-    private func findCachedDiskFile(for download: FyreDownload) -> URL? {
-        guard usesDiskCache else {
-            return nil
-        }
-        let name = cachedFileName(for: download)
-        for ext in ["ttf", "otf", "ttc"] {
-            let candidate = diskCacheDirectory
-                .appendingPathComponent("\(name).\(ext)", isDirectory: false)
-                .standardizedFileURL
-            if FileManager.default.fileExists(atPath: candidate.path) {
-                return candidate
-            }
-        }
-        return nil
-    }
-
-    private func trimDiskCacheIfNeeded(preserving protectedURL: URL) {
-        guard let urls = try? FileManager.default.contentsOfDirectory(
-            at: diskCacheDirectory,
-            includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
-            options: [.skipsHiddenFiles]
-        ) else {
-            return
-        }
-
-        var entries: [(url: URL, size: Int, modified: Date)] = []
-        var totalSize = 0
-        for fileURL in urls {
-            let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-            let size = values?.fileSize ?? 0
-            let modified = values?.contentModificationDate ?? .distantPast
-            entries.append((fileURL.standardizedFileURL, size, modified))
-            totalSize += size
-        }
-
-        guard entries.count > cacheConfiguration.maxDiskEntries
-            || totalSize > cacheConfiguration.maxDiskBytes else {
-            return
-        }
-
-        entries.sort { $0.modified < $1.modified }
-        var remainingCount = entries.count
-        for entry in entries {
-            if remainingCount <= cacheConfiguration.maxDiskEntries
-                && totalSize <= cacheConfiguration.maxDiskBytes {
+            switch result {
+            case .success(let file):
+                state.remember(file.font, at: download)
+            case .failure(let error) where !Task.isCancelled:
+                let old = state.files.first { $0.isFrom(download) }?.font
+                state.remember(error.isAnswer ? nil : old, at: download)
+            case .failure:
                 break
             }
-            if entry.url == protectedURL.standardizedFileURL {
-                continue
-            }
-            try? FileManager.default.removeItem(at: entry.url)
-            totalSize = max(0, totalSize - entry.size)
-            remainingCount -= 1
         }
     }
 
@@ -1333,7 +1212,7 @@ public final class FyreFontRegistry: Sendable {
 
     private func beginLoadingState(for family: String, display: FyreFontDisplay) -> Bool {
         guard !family.isEmpty else { return false }
-        let blockTimeout = cacheConfiguration.blockDisplayTimeout
+        let blockTimeout = configuration.blockDisplayTimeout
         return state.withLock { state in
             if state.aliases[family] != nil {
                 return false
@@ -1401,13 +1280,13 @@ public final class FyreFontRegistry: Sendable {
             )
             throw FyreFontRegistrationError.emptyData
         }
-        guard data.count <= cacheConfiguration.maxDownloadBytes else {
+        guard data.count <= configuration.maxDownloadBytes else {
             reportFailure(
                 code: .font001,
-                message: "Rejected font payload of \(data.count) bytes (limit: \(cacheConfiguration.maxDownloadBytes) bytes).",
+                message: "Rejected font payload of \(data.count) bytes (limit: \(configuration.maxDownloadBytes) bytes).",
                 hint: "Subset large custom web fonts before serving."
             )
-            throw FyreFontRegistrationError.dataTooLarge(limitBytes: cacheConfiguration.maxDownloadBytes)
+            throw FyreFontRegistrationError.dataTooLarge(limitBytes: configuration.maxDownloadBytes)
         }
         if let unsupportedFormat = Self.detectUnsupportedContainerFormat(data) {
             reportFailure(

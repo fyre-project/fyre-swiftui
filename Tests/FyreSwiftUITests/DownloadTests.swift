@@ -233,7 +233,7 @@ struct DownloadsOfSitesTests {
                 let loader = FyreImageLoader(fetcher: images)
                 load = { try await loader.loadImage(from: $0, for: $1) }
             case .font:
-                let registry = FyreFontRegistry(fetcher: fonts, cacheConfiguration: .init(maxDiskBytes: 0))
+                let registry = FyreFontRegistry(fetcher: fonts)
                 load = { url, page in
                     let font = FyreFontFaceDescriptor(family: "Brand", sourceURL: url)
                     return try await registry.loadFile(for: FyreFontFacePayload(tabID: 1, descriptor: font), on: page)
@@ -267,6 +267,43 @@ struct DownloadsOfSitesTests {
                 #expect(server.paths.count == index + 1)
             }
         }
+    }
+
+    /// Without an engine, the client brings a fetcher of its own.
+    @Test("The server can say that a file is still the same, but no site notices that another one has loaded it", arguments: Kind.allCases)
+    func fetcherWithoutEngine(kind: Kind) async throws {
+        let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: kind.file)
+        defer { server.stop() }
+        let models = FyreModelLoader()
+        func fetch(for page: String) async throws -> Data {
+            let page = URL(string: page)
+            switch kind {
+            case .image:
+                return try await FyreDefaultImageFetcher().fetchImageData(from: server.url, for: page, maxBytes: 10_000).data
+            case .font:
+                return try await FyreDefaultFontFetcher().fetchFontData(from: server.url, for: page, maxBytes: 10_000).data
+            case .model:
+                let model = models.model(at: server.url, for: page)
+                let file = try await model.load()
+                return try withExtendedLifetime(model) { try Data(contentsOf: file) }
+            }
+        }
+        // The system saves a file a moment after it has come.
+        for _ in 1...1000 where server.requests.last?.contains("If-None-Match") != true {
+            #expect(try await fetch(for: "http://127.0.0.1:1/") == kind.file)
+        }
+        #expect(server.requests.last?.contains("If-None-Match") == true)
+
+        let connections = server.connections
+        #expect(try await fetch(for: "http://127.0.0.1:2/") == kind.file)
+        #expect(server.requests.last?.contains("If-None-Match") == false)
+        #expect(server.connections == connections + 1)
+
+        FyreEngine(host: ProgrammaticMockHost()).handleMemoryPressure(.warning)
+        // Only on an Apple Vision Pro, the engine has a loader for models.
+        models.clearCache()
+        #expect(try await fetch(for: "http://127.0.0.1:1/") == kind.file)
+        #expect(server.requests.last?.contains("If-None-Match") == false)
     }
 
     @Test("Pages that ask at the same time only share the download of their own site", arguments: Kind.allCases)
@@ -383,10 +420,9 @@ struct FontsOfSitesTests {
     private let second = URL(string: "https://shop.example/second")!
     private let address = URL(string: "https://cdn.example/font.ttf")!
 
-    private func makeRegistry(_ file: Data, folder: URL? = nil) -> (FyreFontRegistry, Fetcher) {
+    private func makeRegistry(_ file: Data) -> (FyreFontRegistry, Fetcher) {
         let fetcher = Fetcher(file)
-        let disk = FyreFontCacheConfiguration(cacheDirectory: folder, maxDiskBytes: folder == nil ? 0 : 1_000_000)
-        return (FyreFontRegistry(fetcher: fetcher, cacheConfiguration: disk), fetcher)
+        return (FyreFontRegistry(fetcher: fetcher), fetcher)
     }
 
     /// A font that a page names. Without a `file`, it is at the `address`.
@@ -506,21 +542,6 @@ struct FontsOfSitesTests {
         #expect(width(of: "Brand", on: FyrePageFonts(registry)) == 1500)
     }
 
-    @Test("After a restart, a site only finds its own fonts on the disk")
-    func fontsOnDisk() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let (registry, _) = makeRegistry(BoxFont.file(), folder: folder)
-        _ = await load([font()], on: first, in: registry)
-
-        let (restarted, fetcher) = makeRegistry(BoxFont.file(), folder: folder)
-        let page = await load([font()], on: first, in: restarted)
-        #expect(fetcher.requests.isEmpty)
-        #expect(width(of: "Brand", on: page) == 2000)
-        _ = await load([font()], on: second, in: restarted)
-        #expect(fetcher.requests.map(\.page) == [second])
-    }
-
     @Test("The files of an app that has ended go away, and those of a running one stay")
     func filesOfEndedApps() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "dev.fyre.crane.fonts")
@@ -557,7 +578,7 @@ struct FontsOfSitesTests {
         engine.additionalSites = ["https://shop.example"]
         let session = try await engine.openTab(url: first)
         for (page, font) in [(first, "a"), (second, "b")] {
-            session.navigate(to: page)
+            if page != first { session.navigate(to: page) }
             #expect(await waitUntil { session.pageFiles.fonts?.resolveCustomFont(family: font).matchedAlias == true })
             let root = try #require(session.store.root)
             let width = NSHostingView(rootView: NodeView(node: root).fyreSessionEnvironment(session)).fittingSize.width
@@ -600,14 +621,12 @@ struct FontsOfSitesTests {
         await engine.shutdown()
     }
 
-    @Test("A stored font gets its ending from its first bytes, not from its address", arguments: [
+    @Test("The file of a font gets its ending from its first bytes, not from its address", arguments: [
         ("STIXGeneral.otf", "ttf"), ("Rockwell.ttc", "otf"), ("Arial.ttf", "otf"),
     ])
     func endings(file: String, wrongEnding: String) async throws {
         let font = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let (registry, _) = makeRegistry(font, folder: folder)
+        let (registry, _) = makeRegistry(font)
         defer { registry.unregisterAll() }
         func payload(_ address: String, _ data: Data? = nil) -> FyreFontFacePayload {
             let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: URL(string: address))
@@ -616,13 +635,13 @@ struct FontsOfSitesTests {
         let download = "https://cdn.example/font.\(wrongEnding)"
         let written = "data:font/\(wrongEnding);base64,\(font.base64EncodedString())"
 
-        // The pages belong to different sites, so each of them stores the font, and so does the app.
+        // The pages belong to different sites, so each of them has a file of its own, and so does the app.
         let files = [
             try await registry.loadFile(for: payload(download), on: first).font.fileURL,
             try await registry.loadFile(for: payload(download, font), on: second).font.fileURL,
             try await registry.loadFont(payload(written).descriptor).fileURL,
-        ] + (try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
-        #expect(files.map(\.pathExtension) == Array(repeating: URL(filePath: file).pathExtension, count: 4))
+        ]
+        #expect(files.map(\.pathExtension) == Array(repeating: URL(filePath: file).pathExtension, count: 3))
     }
 
     @Test("With other names, a font looks the same", arguments: [
@@ -730,15 +749,22 @@ private final class SlowFetcher: FyreImageResourceFetcher {
 
 /// Answers every request on this computer with `body` or a redirect, and remembers what was asked.
 private final class LocalServer: Sendable {
+    /// Names what is in the file, for a client that asks whether it is still the same.
+    static let tag = "\"1\""
+
     let url: URL
     private let listener: NWListener
     private let received: Received
 
     private final class Received: Sendable {
         let requests = Mutex<[String]>([])
+        let connections = Mutex(0)
     }
 
     var requests: [String] { received.requests.withLock(\.self) }
+
+    /// How many connections there have been. They stay open.
+    var connections: Int { received.connections.withLock(\.self) }
 
     /// The path of each request.
     var paths: [String] { requests.map(Self.path) }
@@ -753,18 +779,26 @@ private final class LocalServer: Sendable {
         let listener = try NWListener(using: parameters)
         let received = Received()
         let answer: @Sendable (String) -> Data = { request in
+            if request.contains("If-None-Match: \(Self.tag)") {
+                return Data((["HTTP/1.1 304 Not Modified"] + headers + ["", ""]).joined(separator: "\r\n").utf8)
+            }
             let redirect = redirects[Self.path(in: request)]
             let start = redirect.map { ["HTTP/1.1 302 Found", "Location: \($0)"] } ?? ["HTTP/1.1 200 OK"]
-            let head = start + ["Content-Length: \(body.count)", "Connection: close"] + headers + ["", ""]
+            let head = start + ["Content-Length: \(body.count)"] + headers + ["", ""]
             return Data(head.joined(separator: "\r\n").utf8) + body
         }
-        listener.newConnectionHandler = { connection in
-            connection.start(queue: .global())
+        @Sendable func serve(_ connection: NWConnection) {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
-                let request = String(decoding: data ?? Data(), as: UTF8.self)
+                guard let data else { return connection.cancel() }
+                let request = String(decoding: data, as: UTF8.self)
                 received.requests.withLock { $0.append(request) }
-                connection.send(content: answer(request), completion: .contentProcessed { _ in connection.cancel() })
+                connection.send(content: answer(request), completion: .contentProcessed { _ in serve(connection) })
             }
+        }
+        listener.newConnectionHandler = { connection in
+            received.connections.withLock { $0 += 1 }
+            connection.start(queue: .global())
+            serve(connection)
         }
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
             listener.stateUpdateHandler = { [weak listener] state in

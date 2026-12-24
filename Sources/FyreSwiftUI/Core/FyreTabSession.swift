@@ -863,7 +863,8 @@ public final class FyreTabSession: Identifiable {
         endOfWait = nil
         let covered = navigation.uncover(store.root)
         if let covered {
-            // For a page that it has built again, the engine has named all fonts again, too.
+            // A page that the engine has built again begins once more, and the engine has named all its fonts again.
+            covered.files.start = pageFiles.start
             covered.files.fonts = pageFiles.fonts
             pageFiles = covered.files
         }

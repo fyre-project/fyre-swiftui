@@ -158,7 +158,8 @@ public protocol FyreImageResourceFetcher: Sendable {
     /// `page` is the address of the page that shows the image. The address of the image has passed the check for it. Only
     /// the fetcher can refuse a server whose name leads into the network of the user, unless it is the one of the page.
     ///
-    /// The client keeps the files of each origin apart. If the fetcher has a cache, it has to do the same.
+    /// Each page asks for its images, also for those that the client still has from the page before. So the fetcher should
+    /// have an HTTP cache. Like the client, it has to keep the files of each origin apart.
     func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse
 }
 
@@ -179,8 +180,9 @@ public struct FyreFontFetchResponse: Sendable, Equatable {
 /// HTTP stack (and WOFF/WOFF2 decoder); otherwise `FyreSwiftUI` falls back to its built-in
 /// `URLSession` streaming fetcher.
 public protocol FyreFontResourceFetcher: Sendable {
-    /// `page` is the address of the page that uses the font. As for an image, the fetcher refuses a server whose name
-    /// leads into the network of the user, unless it is the one of the page, and keeps the files of each origin apart.
+    /// `page` is the address of the page that uses the font. As for an image, each page asks, and the fetcher refuses a
+    /// server whose name leads into the network of the user, unless it is the one of the page, and keeps the files of each
+    /// origin apart.
     func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse
 }
 

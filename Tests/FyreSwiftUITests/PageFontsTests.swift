@@ -27,7 +27,7 @@ struct PageFontsTests {
         let files = Dictionary(uniqueKeysWithValues: addresses.enumerated().map { index, address in
             (address, BoxFont.file(width: UInt16(10 * (index + 1))))
         })
-        let app = FontApp(files: files, maxDiskEntries: 5)
+        let app = FontApp(files: files)
         let folder = try app.registry.registerFont(data: BoxFont.file()).fileURL.deletingLastPathComponent()
         let tab = try await app.openTab()
         tab.show(page: 1, elements: [2])
@@ -43,7 +43,6 @@ struct PageFontsTests {
         #expect(await waitUntil { app.registry.registeredFontCount == 2 })
         #expect(await waitUntil { names.filter(FontApp.isInCoreText) == [names[99]] })
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: app.registry.diskCacheDirectory.path).count == 5)
         await app.close()
     }
 
@@ -213,7 +212,7 @@ struct PageFontsTests {
             tab.name("Brand", Self.regular, for: 2)
             #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
         }
-        #expect(app.server.requests == [Self.regular])
+        #expect(app.registry.registeredFontCount == 1)
         let name = tabs[0].coreTextName(of: "Brand")
         #expect(tabs[1].coreTextName(of: "Brand") == name)
 
@@ -320,7 +319,74 @@ struct PageFontsTests {
             #expect(tab.width(of: "Brand", weight: .bold) == 500)
             if keepsPages { #expect(app.registry.revision(for: "Brand") == revision) }
         }
-        #expect(app.server.requests.sorted() == [Self.light, Self.regular])
+        await app.close()
+    }
+
+    @Test("A page uses a font of the last page at once, asks for it once, and uses a new one everywhere", arguments: [false, true])
+    func changedFile(isReload: Bool) async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2])
+        tab.name("Brand", Self.regular, for: 2)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+
+        app.server.hold(Self.regular)
+        tab.show(page: 10, elements: [11, 12], index: isReload ? 0 : 1, key: isReload ? "page 1" : nil) {
+            tab.name("Brand", Self.regular, for: 11)
+            tab.name("Headline", Self.regular, for: 12)
+        }
+        #expect(tab.width(of: "Brand") == 2000)
+        #expect(tab.width(of: "Headline") == 2000)
+        #expect(await waitUntil { app.server.requests == [Self.regular, Self.regular] })
+        app.server.deliver(BoxFont.file(width: 1000), at: Self.regular)
+        #expect(await waitUntil { tab.width(of: "Brand") == 1000 && tab.width(of: "Headline") == 1000 })
+
+        // The page has asked for this one already.
+        tab.name("Later", Self.regular)
+        #expect(tab.width(of: "Later") == 1000)
+        tab.name("Other", Self.light)
+        #expect(await waitUntil { tab.width(of: "Other") == 500 })
+        #expect(app.server.requests == [Self.regular, Self.regular, Self.light])
+        #expect(app.host.fontEvents == ["load 2", "load 11", "load 12"])
+        await app.close()
+    }
+
+    @Test("If the server does not answer, the page keeps the font, and only the next page asks again")
+    func noAnswer() async throws {
+        var diagnostics: [String] = []
+        let token = FyreDiagnostics.addObserver { diagnostics.append($0.code) }
+        defer { FyreDiagnostics.removeObserver(token) }
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.show(page: 1)
+        tab.name("Brand", Self.regular)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        app.server.fail(with: FyreFontRegistrationError.transportFailed("No connection"), at: Self.regular)
+        for count in 1...2 {
+            tab.show(page: FyreNodeID(10 * count)) { tab.name("Brand", Self.regular) }
+            #expect(await waitUntil { app.server.requests.count == 2 * count })
+            #expect(tab.width(of: "Brand") == 2000)
+            tab.name("Later", Self.regular)
+            tab.name("Other", Self.light)
+            #expect(await waitUntil { tab.width(of: "Other") == 500 })
+            #expect(tab.width(of: "Later") == 2000)
+        }
+        #expect(diagnostics == [])
+        await app.close()
+    }
+
+    @Test("A font that is gone from the server goes from the page, too")
+    func missingFile() async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2])
+        tab.name("Brand", Self.regular, for: 2)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        app.server.fail(with: FyreFontRegistrationError.invalidHTTPStatus(404), at: Self.regular)
+        tab.show(page: 10, elements: [11], index: 1) { tab.name("Brand", Self.regular, for: 11) }
+        #expect(await waitUntil { tab.width(of: "Brand") == nil })
+        tab.show(page: 20, elements: [21], index: 2) { tab.name("Brand", Self.regular, for: 21) }
+        #expect(await waitUntil { app.host.fontEvents == ["load 2", "load 11", "error 21"] })
         await app.close()
     }
 
@@ -364,8 +430,8 @@ struct PageFontsTests {
         registry.registerView("Text", descriptor: standard.elementDescriptor(for: "Text")) { node in
             standard.renderView(for: node).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.all.append($0) }
         }
-        let server = FontServer(files: ["https://app.example/brand.ttf": BoxFont.file()])
-        let fonts = FyreFontRegistry(fetcher: server, cacheConfiguration: FyreFontCacheConfiguration(maxDiskEntries: 0))
+        let server = FileServer(files: ["https://app.example/brand.ttf": BoxFont.file()])
+        let fonts = FyreFontRegistry(fetcher: server)
         let engine = FyreEngine(host: host, registry: registry, fontRegistry: fonts)
         let first = try #require(URL(string: "https://app.example/one"))
         let second = try #require(URL(string: "https://app.example/two"))
@@ -383,7 +449,7 @@ struct PageFontsTests {
             return widths.all.count
         }
         #expect(Set(widths.all) == [40])
-        #expect(server.requests.count == (isInAddress ? 0 : 1))
+        #expect(server.requests.count == (isInAddress ? 0 : 2))
         window.close()
         await engine.shutdown()
     }
@@ -401,7 +467,6 @@ struct PageFontsTests {
 
         let own = try app.registry.registerFont(data: BoxFont.file(width: 1500))
         app.registry.unregisterAll()
-        app.registry.clearDiskCache()
         #expect(!FileManager.default.fileExists(atPath: own.fileURL.path))
         #expect(tab.width(of: "Brand") == 2000)
         app.server.deliver(BoxFont.file(width: 1000), at: "https://app.example/slow.ttf")
@@ -448,19 +513,14 @@ struct PageFontsTests {
 @MainActor
 private struct FontApp {
     let host = ProgrammaticMockHost()
-    let server: FontServer
+    let server: FileServer
     let registry: FyreFontRegistry
     let engine: FyreEngine
 
-    init(files: [String: Data] = [:], maxDiskEntries: Int = 0, blockDisplayTimeout: Duration = .seconds(3)) {
-        server = FontServer(files: files)
+    init(files: [String: Data] = [:], blockDisplayTimeout: Duration = .seconds(3)) {
+        server = FileServer(files: files)
         registry = FyreFontRegistry(
-            fetcher: server,
-            cacheConfiguration: FyreFontCacheConfiguration(
-                cacheDirectory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-                maxDiskEntries: maxDiskEntries,
-                blockDisplayTimeout: blockDisplayTimeout
-            )
+            fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: blockDisplayTimeout)
         )
         engine = FyreEngine(host: host, fontRegistry: registry)
     }
@@ -471,7 +531,6 @@ private struct FontApp {
 
     func close() async {
         await engine.shutdown()
-        try? FileManager.default.removeItem(at: registry.diskCacheDirectory)
     }
 
     /// Lets go of a font. When it is gone, everything else is that nobody has used at that moment.
@@ -494,15 +553,17 @@ private struct FontTab {
     let session: FyreTabSession
 
     /// Shows a page with these `<FontFace>` elements. The number of its root says which page it is. As from the engine, its
-    /// `fonts` come before the navigation event.
-    func show(page root: FyreNodeID, elements: [FyreNodeID] = [], index: Int = 0, fonts: () -> Void = {}) {
+    /// `fonts` come before the navigation event. After a reload, another page has the same `key`.
+    func show(
+        page root: FyreNodeID, elements: [FyreNodeID] = [], index: Int = 0, key: String? = nil, fonts: () -> Void = {}
+    ) {
         let url = URL(string: "https://app.example/\(root)")!
         let children = elements.map { FyreSubtreeNode(id: $0, kind: .element, tagName: "FontFace") }
         let body = FyreSubtreeNode(id: root, kind: .element, tagName: "body", children: children)
         send([.resetDocument(FyreDocument(url: url, root: body))])
         fonts()
         session.receiveNavigation(FyreNavigationEvent(
-            tabID: session.id, kind: .committed, url: url, entryIndex: index, entryKey: "page \(root)"
+            tabID: session.id, kind: .committed, url: url, entryIndex: index, entryKey: key ?? "page \(root)"
         ))
     }
 

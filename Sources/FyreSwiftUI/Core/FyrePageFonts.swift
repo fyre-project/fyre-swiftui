@@ -30,6 +30,8 @@ public final class FyrePageFonts {
         /// Whether the client has seen the element. It does not know those in the `<head>`.
         var isInBody = false
         var file: FyreFontFile?
+        /// Whether `file` is from its own address. Until that has come, an element keeps the file that it had before.
+        var isLoaded = false
         var loading: Task<Void, Never>?
         var hiddenUntil: ContinuousClock.Instant?
         /// Whether the element has heard of its font.
@@ -67,6 +69,8 @@ public final class FyrePageFonts {
     }
 
     private let registry: FyreFontRegistry
+    /// When the page has begun. It asks again for a font that is older.
+    private let start = ContinuousClock.now
     private weak var session: FyreTabSession?
     private var fonts: [Owner: Font] = [:]
     private var lastNumber = 0
@@ -198,14 +202,15 @@ public final class FyrePageFonts {
     private func load(_ font: Font, _ payload: FyreFontFacePayload, on page: URL) {
         do {
             let payload = try checked(payload, on: page)
-            if let file = registry.fileInUse(at: payload.descriptor.sourceURL, on: page) {
+            let address = payload.descriptor.sourceURL
+            if let file = registry.fileInUse(at: address, on: page) {
                 finish(font, with: .success(file))
-                return
+                guard registry.fileInUse(at: address, on: page, since: start) == nil else { return }
             }
-            font.loading = Task { [weak self, weak font, registry] in
+            font.loading = Task { [weak self, weak font, registry, start] in
                 let result: Result<FyreFontFile, any Error>
                 do {
-                    result = .success(try await registry.loadFile(for: payload, on: page))
+                    result = .success(try await registry.loadFile(for: payload, on: page, since: start))
                 } catch {
                     result = .failure(error)
                 }
@@ -250,10 +255,14 @@ public final class FyrePageFonts {
         font.loading = nil
         switch result {
         case .success(let file):
+            if font.isLoaded, font.file?.font == file.font { return }
             font.file = file
+            font.isLoaded = true
             report(font)
         case .failure(let error):
+            if font.isLoaded, !error.isAnswer { return }
             font.file = nil
+            font.isLoaded = false
             report(font, error: error)
         }
         change(oldNames.union(font.names))
@@ -262,7 +271,7 @@ public final class FyrePageFonts {
     /// Tells the element that its font is there, or why it is not. A covered page is silent (client-spec 5.4). When it comes
     /// back, the engine names all its fonts again.
     private func report(_ font: Font, error: (any Error)? = nil) {
-        guard !font.isRule, !font.isReported, font.loading == nil,
+        guard !font.isRule, !font.isReported, font.isLoaded || font.loading == nil,
               let session, session.pageFiles.fonts === self else { return }
         font.isReported = true
         var detail = ["family": font.descriptor.family]

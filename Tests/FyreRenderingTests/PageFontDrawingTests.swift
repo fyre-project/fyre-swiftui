@@ -20,10 +20,10 @@ struct PageFontDrawingTests {
             <Text style='font(.custom("Brand", size: 40)).background(.blue)'>A</Text>
         </VStack>
         """)
-        let server = FontServer(files: [
+        let server = FileServer(files: [
             "https://app.example/wide.ttf": BoxFont.file(), "https://app.example/thin.ttf": BoxFont.file(width: 500),
         ])
-        let fonts = FyreFontRegistry(fetcher: server, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+        let fonts = FyreFontRegistry(fetcher: server)
         let engine = FyreEngine(host: host, fontRegistry: fonts)
         let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         #expect(await waitUntil { session.hasRenderedBody })
