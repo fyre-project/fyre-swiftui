@@ -552,6 +552,7 @@ extension FyreElementRegistry {
         #endif
 
         #if os(iOS) || os(macOS) || os(watchOS) || os(visionOS)
+        registerViewModifier(SystemModifier<PhotosPickerModifier>.self)
         if #available(iOS 26.0, macOS 26.0, watchOS 26.0, visionOS 26.0, *) {
             registerViewModifier(SliderThumbVisibilityModifier.self)
         }

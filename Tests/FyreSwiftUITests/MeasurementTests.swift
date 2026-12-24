@@ -146,7 +146,7 @@ struct MeasurementTests {
     @Test("The user stays in a text field when its row leaves the screen")
     func fieldInTable() async throws {
         let page = try await Page(Self.table(firstCell: #"<TextField id="field" />"#))
-        page.window.window.makeFirstResponder(try #require(page.find(NSTextField.self)))
+        page.window.window.makeFirstResponder(page.find(NSTextField.self))
         let field = page.node("field").id
         #expect(await waitUntil { page.session.focusedTextControlID == field })
         page.tableView.scrollRowToVisible(199)

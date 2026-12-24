@@ -351,11 +351,30 @@ pasteDestination                              ios:27 macos
 persistentSystemOverlays                      ios macos tvos watchos visionos
 perspectiveRotationEffect                     visionos
 phaseAnimator                                 ios macos tvos watchos visionos
+photosPicker                                  ios macos watchos visionos
+photosPickerAccessoryVisibility               ios macos visionos                              | not done yet (#232)
+photosPickerAspectRatio                       ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
+photosPickerAutomaticDismissDisabled          ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
+photosPickerButtonType                        ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
+photosPickerContainerIdentifier               ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
+photosPickerDisabledCapabilities              ios macos visionos                              | not done yet (#232)
+photosPickerMetadataOptions                   ios:27 macos:27 visionos:27                     | not done yet (#232)
+photosPickerOnPrimaryAction                   ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
+photosPickerOnSecondaryAction                 ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
+photosPickerPrompt                            ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
+photosPickerSearchText                        ios:27 macos:27 visionos:27                     | not done yet (#232)
+photosPickerStyle                             ios macos visionos                              | not done yet (#232)
+photosPickerTitle                             ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
+photosReferenceImageViewer                    ios:27 macos:27                                 | takes code: a page has no photo library
+photosSharedAlbumCreationSheet                ios:27 macos:27 visionos:27                     | takes code: a page has no photo library
+photosSharedAlbumCustomizationSheet           ios:27 macos:27 visionos:27                     | takes code: a page has no photo library
+photosSharedAlbumPostingSheet                 ios:27 macos:27 visionos:27                     | takes code: a page has no photo library
 pickerStyle                                   ios macos tvos watchos visionos
 pointerStyle                                  macos visionos
 pointerVisibility                             macos
 popover                                       ios macos visionos
 position                                      ios macos tvos watchos visionos
+postToPhotosSharedAlbumSheet                  ios:26                                          | old name
 preference                                    ios macos tvos watchos visionos                 | takes code
 preferredColorScheme                          ios macos tvos watchos visionos
 preferredSurroundingsEffect                   visionos
