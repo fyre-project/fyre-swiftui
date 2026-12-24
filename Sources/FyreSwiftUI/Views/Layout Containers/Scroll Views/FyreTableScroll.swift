@@ -13,7 +13,8 @@ extension EnvironmentValues {
 @MainActor
 final class FyreTableScroll: NSObject {
     private(set) var metrics: FyreScrollMetrics?
-    var topInset: Double { Double(scrollView?.contentView.contentInsets.top ?? 0) }
+    var topInset: Double { Double(insets.top) }
+    private var insets: NSEdgeInsets { scrollView?.contentView.contentInsets ?? NSEdgeInsets() }
     @ObservationIgnored private weak var scrollView: NSScrollView?
 
     func follow(_ newScrollView: NSScrollView?) {
@@ -34,12 +35,12 @@ final class FyreTableScroll: NSObject {
     @objc private func update() {
         guard let visible = scrollView?.contentView.bounds, let content = scrollView?.documentView?.frame.size else { return }
         let newMetrics = FyreScrollMetrics(
-            offsetX: visible.minX,
-            offsetY: visible.minY,
+            offsetX: visible.minX + insets.left,
+            offsetY: visible.minY + insets.top,
             contentWidth: content.width,
             contentHeight: content.height,
-            viewportWidth: visible.width,
-            viewportHeight: visible.height
+            viewportWidth: visible.width - insets.left - insets.right,
+            viewportHeight: visible.height - insets.top - insets.bottom
         )
         if metrics != newMetrics {
             metrics = newMetrics

@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// What a page's `scrollTo` and `scrollIntoView` move.
@@ -116,15 +116,18 @@ struct ScrollCommandTests {
         #expect(await page.stillShows("text-0"))
         let start = try #require(await waitUntilStill { page.metrics(of: "it")?.offsetY })
         let scrollView = try #require(page.scrollViews.first)
-        #expect(start == Double(scrollView.contentView.bounds.minY))
+        // The header of a table covers its top.
+        let inset = Double(scrollView.contentView.contentInsets.top)
+        #expect(start == 0)
+        #expect(Double(scrollView.contentView.bounds.minY) == -inset)
 
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 700))
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: 700 - inset))
         scrollView.reflectScrolledClipView(scrollView.contentView)
         #expect(await page.scrolls("it", to: 700))
         let metrics = try #require(page.metrics(of: "it"))
         #expect(metrics.contentHeight > 200 * 20)
         #expect(metrics.contentHeight == scrollView.documentView.map { Double($0.frame.height) })
-        #expect(metrics.viewportHeight == 400)
+        #expect(metrics.viewportHeight == 400 - inset)
     }
 
     /// The default style of a form does not scroll on a Mac.
@@ -325,7 +328,10 @@ struct ScrollCommandTests {
         let page = try await ScrollPage(vml)
         page.navigate(to: "page", entryIndex: 0)
         let before = try await first(page)
-        let data = try #require(await FyreSessionStateRestorer().captureEncodedData(from: page.session))
+        // A list looks for its first row when it has come to rest.
+        let lists = page.session.store.root?.nodesOfPage.values.filter { ["List", "Form", "Table"].contains($0.tagName) } ?? []
+        #expect(await waitUntil { lists.allSatisfy { $0.firstRow != nil } })
+        let data = try #require(FyreSessionStateRestorer().captureEncodedData(from: page.session))
         page.close()
 
         let nextPage = try await ScrollPage(vml)

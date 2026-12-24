@@ -193,6 +193,9 @@ public final class FyreNode: Identifiable {
     /// (VSS §12.1), or `nil` when styles were not pre-resolved by the engine.
     public internal(set) var resolvedStyleStatements: [String]?
 
+    /// The modifiers that a rule can give this element without a change of the page, for example under the pointer.
+    public internal(set) var preparedModifiers: FyrePreparedModifiers
+
     /// How many modifiers the engine has resolved. A view that asks is not updated when that changes.
     var numberOfModifiers: Int { _resolvedStyleStatements?.count ?? 0 }
 
@@ -273,6 +276,11 @@ public final class FyreNode: Identifiable {
     /// Whether the page has selected something in a text control that does not show it yet.
     @ObservationIgnored
     var hasNewSelection = false
+
+    /// Whether this text control had the focus when the user left the page, and does not have it again yet. What the system
+    /// selects by itself until then is no news for the page.
+    @ObservationIgnored
+    var isWaitingForFocus = false
 
     /// Highest outbound edit revision acknowledged by the engine via `.setControlState`.
     public var acknowledgedEditRevision: UInt64 = 0
@@ -407,6 +415,10 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var topInset: Double = 0
 
+    /// The first row of this list, table or form on the screen. `nil` at its start, and until it has come to rest.
+    @ObservationIgnored
+    weak var firstRow: FyreNode?
+
     /// Last inherited + explicit `zIndex` base order reported for this node.
     @ObservationIgnored
     var lastReportedZOrderBase: Int = 0
@@ -425,6 +437,7 @@ public final class FyreNode: Identifiable {
         controlState: FyreControlState = .none,
         interactionStates: FyreInteractionStates = [],
         resolvedStyleStatements: [String]? = nil,
+        preparedModifiers: FyrePreparedModifiers = [],
         children: [FyreNode] = [],
         parent: FyreNode? = nil,
         secrets: FyreSecrets = FyreSecrets()
@@ -441,6 +454,7 @@ public final class FyreNode: Identifiable {
         self.explicitID = attributes["id"]
         self.style = attributes["style"]
         self.resolvedStyleStatements = resolvedStyleStatements
+        self.preparedModifiers = preparedModifiers
         self.isDisabledAttribute = false
         self.isHidden = false
         let accessibilitySpec = FyreAccessibilitySpec.parse(from: attributes, tagName: tagName)
@@ -540,6 +554,7 @@ public final class FyreNode: Identifiable {
             controlState: subtree.controlState,
             interactionStates: subtree.interactionStates,
             resolvedStyleStatements: subtree.resolvedStyleStatements,
+            preparedModifiers: subtree.preparedModifiers,
             parent: parent,
             secrets: secrets
         )
@@ -614,6 +629,17 @@ public final class FyreNode: Identifiable {
         var root = self
         while let parent = root.parent { root = parent }
         return root
+    }
+
+    /// All nodes of the page with this root.
+    var nodesOfPage: [FyreNodeID: FyreNode] {
+        var nodes: [FyreNodeID: FyreNode] = [:]
+        var stack = [self]
+        while let node = stack.popLast() {
+            nodes[node.id] = node
+            stack += node.rawChildren
+        }
+        return nodes
     }
 
     // MARK: - Layout
@@ -1053,6 +1079,7 @@ public final class FyreNode: Identifiable {
             controlState: controlState,
             interactionStates: interactionStates,
             resolvedStyleStatements: resolvedStyleStatements,
+            preparedModifiers: preparedModifiers,
             parent: parent,
             secrets: secrets
         )

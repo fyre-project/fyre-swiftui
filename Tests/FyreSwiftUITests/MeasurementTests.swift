@@ -19,6 +19,7 @@ struct MeasurementTests {
     }
 
     private nonisolated static let rows = (0..<100).map { #"<Text id="row-\#($0)" style="frame(height: 40)">Row \#($0)</Text>"# }.joined()
+    private nonisolated static let tableRows = (0..<100).map { #"<TableRow id="row-\#($0)"><Text>Row \#($0)</Text></TableRow>"# }.joined()
 
     @Test("Nothing is measured while nobody asks")
     func nobodyAsks() async throws {
@@ -205,16 +206,54 @@ struct MeasurementTests {
         page.navigate(to: "https://fyre.local/list")
         await page.scroll(to: 100)
         await page.scroll(to: 2_000)
-        // The position is there at once. The system can stop the app before the rows have answered.
-        let first = try #require(FyreSessionStateRestorer().captureMeasuredData(from: page.session))
+        // The position is there at once. The system can stop the app before the list has come to rest.
+        let first = try #require(FyreSessionStateRestorer().captureEncodedData(from: page.session))
         #expect(FyreRestorableSessionState.decode(from: first)?.scrollOffsets["id:list"] != nil)
 
-        let data = try #require(await FyreSessionStateRestorer().captureEncodedData(from: page.session))
+        #expect(await waitUntil { page.node("list").firstRow != nil })
+        let data = try #require(FyreSessionStateRestorer().captureEncodedData(from: page.session))
         let row = try #require(FyreRestorableSessionState.decode(from: data)?.scrollOffsets["id:list"]?.row)
 
         let box = try #require(page.node(String(row.dropFirst("id:".count))).lastReportedFrame)
         let top = try #require(page.node("list").lastReportedFrame).y
         #expect(box.y <= top + 1 && box.y + box.height > top)
+        await page.close()
+    }
+
+    @Test("The place of a list that still moved when the user left the app is not lost", arguments: [
+        #"<List id="it">\#(rows)</List>"#,
+        #"<Form id="it" style="formStyle(.grouped)">\#(rows)</Form>"#,
+        #"<Table id="it"><TableColumn title="Name" />\#(tableRows)</Table>"#,
+    ])
+    func savesRowOfMovingList(vml: String) async throws {
+        let page = try await Page(vml)
+        func savedRow() -> Int? {
+            let data = FyreSessionStateRestorer().captureEncodedData(from: page.session)
+            let row = data.flatMap(FyreRestorableSessionState.decode)?.scrollOffsets["id:it"]?.row
+            return row.flatMap { Int($0.dropFirst("id:row-".count)) }
+        }
+        page.navigate(to: "https://fyre.local/list")
+        await page.scroll(to: 500)
+        #expect(await waitUntil { page.node("it").firstRow != nil })
+        let first = try #require(savedRow())
+        // From now on, it never comes to rest.
+        let time = StoppedTime()
+        defer { time.goOn() }
+        page.session.sleep = time.wait
+        await page.scroll(to: 2_000)
+        if vml.hasPrefix("<List") {
+            // Its rows come a moment later. Those from before were at most ten further.
+            #expect(await waitUntil { (savedRow() ?? 0) > first + 10 })
+            let row = try #require(savedRow())
+            await page.session.measure()
+            let box = try #require(page.node("row-\(row)").lastReportedFrame)
+            let list = try #require(page.node("it").lastReportedFrame)
+            #expect(abs(box.y - list.y) < list.height, "\(row)")
+        } else {
+            // On a Mac, SwiftUI keeps the old rows of these for a while. The one from the last rest is better than none.
+            #expect(savedRow() != nil)
+        }
+        #expect(page.node("it").firstRow == nil)
         await page.close()
     }
 

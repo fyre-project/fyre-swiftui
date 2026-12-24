@@ -14,7 +14,7 @@ extension FyreTCKTests {
     @MainActor
     func typingScenarios() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("store/sequence_and_atomicity.json")).objects("typing_scenarios")
-        #expect(scenarios.count == 19)
+        #expect(scenarios.count == 20)
         for scenario in scenarios {
             let id = try scenario.string("id")
             // SwiftUI's rich text editor is the only control that hands over a word before it is finished.

@@ -73,6 +73,7 @@ extension Fixture {
             controlState: has("control_state") ? try object("control_state").controlState() : .none,
             interactionStates: FyreInteractionStates(rawValue: UInt32(try optional("interaction_states", as: Int.self) ?? 0)),
             resolvedStyleStatements: try optional("resolved_style_statements"),
+            preparedModifiers: FyrePreparedModifiers(rawValue: UInt8(try optional("prepared_modifiers", as: Int.self) ?? 0)),
             children: try objects("children").map { try $0.node() }
         )
     }
@@ -154,6 +155,10 @@ extension Fixture {
         case "set_resolved_styles":
             .setResolvedStyles(nodeID: try number("node_id"), statements: try optional("statements"))
         case "set_interned_styles": .setInternedStyles(nodeID: try number("node_id"), indices: try get("indices"))
+        case "set_prepared_modifiers": .setPreparedModifiers(
+            nodeID: try number("node_id"),
+            modifiers: FyrePreparedModifiers(rawValue: UInt8(try int("prepared_modifiers")))
+        )
         case let op: throw Problem.field("op", in: op)
         }
     }
@@ -203,10 +208,11 @@ extension Fixture {
         }
     }
 
-    func navigationEvent() throws -> FyreNavigationEvent {
+    /// The scenarios leave out the tab.
+    func navigationEvent(tabID: FyreTabID? = nil) throws -> FyreNavigationEvent {
         let hints: [FyrePresentationHint?] = [nil, .push, .replace, .sheet, .fullScreenCover, .popToRoot]
         return FyreNavigationEvent(
-            tabID: try number("tab_id"),
+            tabID: try tabID ?? number("tab_id"),
             kind: try choice("kind", of: [
                 .committed, .sameDocumentPush, .sameDocumentReplace, .sameDocumentTraverse,
             ]),
@@ -214,7 +220,8 @@ extension Fixture {
             title: try optional("title"),
             entryIndex: try int("entry_index"),
             entryKey: try string("entry_key"),
-            presentationHint: try choice("presentation_hint", of: hints)
+            presentationHint: try choice("presentation_hint", of: hints),
+            isRestored: try bool("is_restored")
         )
     }
 
@@ -323,6 +330,7 @@ extension Fixture {
             elements: try objects("elements").map { try $0.elementDefinition() },
             modifiers: try strings("modifiers"),
             attributeReferences: try strings("attribute_references"),
+            preparedModifiers: try strings("prepared_modifiers"),
             nativeFunctions: try strings("native_functions"),
             capabilityIDs: try strings("capability_ids")
         )
@@ -334,12 +342,22 @@ extension Fixture {
             tagName: try string("tag_name"),
             observedAttributes: try optional("observed_attributes") ?? [],
             formAssociated: try optional("form_associated") ?? false,
-            controlStateSchema: try choice("control_state_schema", of: FyreControlStateSchema.allCases),
-            valueAttributes: try strings("value_attributes"),
-            valueIsSecret: try bool("value_is_secret"),
+            controlStateSchema: has("control_state_schema")
+                ? try choice("control_state_schema", of: FyreControlStateSchema.allCases) : .none,
+            valueAttributes: try optional("value_attributes") ?? [],
+            valueIsSecret: try optional("value_is_secret") ?? false,
             minAttributes: try optional("min_attributes") ?? [],
             maxAttributes: try optional("max_attributes") ?? [],
             stepAttributes: try optional("step_attributes") ?? [],
+            stateAttributes: try optional("state_attributes", as: [[String: Any]].self)?.map(Fixture.init).map { attribute in
+                FyreStateAttribute(
+                    try attribute.choice("state", of: FyreStateAttribute.State.allCases),
+                    try attribute.string("name"),
+                    value: try attribute.optional("value")
+                )
+            } ?? [],
+            selectionStartAttribute: try optional("selection_start_attribute") ?? "",
+            selectionEndAttribute: try optional("selection_end_attribute") ?? "",
             defaultAriaRole: try optional("default_aria_role") ?? "",
             templateSlots: try optional("template_slots") ?? [],
             contextSpecificModifiers: try optional("context_specific_modifiers") ?? false,

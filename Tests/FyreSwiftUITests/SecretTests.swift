@@ -85,7 +85,7 @@ struct SecretTests {
             #if DEBUG
             dump(tools, to: &outputs["DevTools and MCP server", default: ""])
             #endif
-            let state = try #require(await FyreRestorableSessionState.capture(from: session)?.encodedData())
+            let state = try #require(FyreRestorableSessionState.capture(from: session)?.encodedData())
             outputs["saved state"] = String(decoding: state, as: UTF8.self)
             await store.flushPersistence()
             for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
@@ -123,8 +123,8 @@ struct SecretTests {
 
         session.goBack()
         #expect(await waitUntil { window.passwordField != nil && session.navigation.path.isEmpty })
-        // The field has the text that the engine sends, and this engine loads the page again.
-        #expect(window.passwordField?.stringValue == "")
+        // The engine has kept the page, and sends the text again.
+        #expect(await waitUntil { window.passwordField?.stringValue == "swordfish" })
 
         window.close()
         await engine.shutdown()

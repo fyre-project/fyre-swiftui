@@ -191,6 +191,30 @@ struct OfflineScreenTests {
         #expect(store.revision == revision + 1)
     }
 
+    /// The engine has kept the page, so the site has not sent its screens again.
+    @Test("A page that comes back does not renew the screens of its site")
+    func returningPage() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <vml><head><Text template="error">Failed</Text></head><body><Text>Home</Text></body></vml>
+        """)
+        host.registerRoute("/help", vml: "<Text>Help</Text>")
+        let store = FyreLifecycleTemplateStore(cacheDirectory: nil)
+        store.now = { Self.start }
+        let engine = FyreEngine(host: host, lifecycleTemplateStore: store)
+        let session = try await engine.openTab(url: URL(string: Self.app + "/"))
+        #expect(await waitUntil { store.template(for: .error, origin: Self.app) != nil })
+
+        session.navigate(to: URL(string: Self.app + "/help")!)
+        #expect(await waitUntil { session.navigation.path.count == 1 })
+        store.now = { Self.start + 20 * Self.day }
+        session.goBack()
+        #expect(await waitUntil { session.navigation.path.isEmpty })
+        store.now = { Self.start + 31 * Self.day }
+        #expect(store.template(for: .error, origin: Self.app) == nil)
+        await engine.shutdown()
+    }
+
     @Test("The first site of the app keeps its screens, however many other sites have some")
     func firstSite() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }

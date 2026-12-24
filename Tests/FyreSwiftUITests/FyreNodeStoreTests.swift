@@ -449,7 +449,7 @@ struct FyreNodeStoreTests {
 
         for id: FyreNodeID in [2, 10, 11, 12, 13, 20] {
             geometry.updateNode(id, frame: FyreRect(x: 0, y: 0, width: 50, height: 20), isRendered: true)
-            geometry.updateScroll(id, metrics: FyreScrollMetrics(offsetY: Double(id)))
+            geometry.updateScroll(id, metrics: FyreScrollMetrics(offsetY: Double(id)), isFromUser: false)
         }
         #expect(geometry.trackedNodeCount == 6)
 

@@ -960,6 +960,7 @@ public struct FyreLifecycleTemplateView: View {
                     controlState: frame.node.controlState,
                     interactionStates: frame.node.interactionStates,
                     resolvedStyleStatements: frame.node.resolvedStyleStatements,
+                    preparedModifiers: frame.node.preparedModifiers,
                     children: [textChild]
                 )
                 if stack.isEmpty {
@@ -1002,6 +1003,7 @@ public struct FyreLifecycleTemplateView: View {
                     controlState: frame.node.controlState,
                     interactionStates: frame.node.interactionStates,
                     resolvedStyleStatements: frame.node.resolvedStyleStatements,
+                    preparedModifiers: frame.node.preparedModifiers,
                     children: frame.builtChildren
                 )
                 if stack.isEmpty {

@@ -25,41 +25,11 @@ struct ScrollView: View {
         node.explicitBool(for: "showsIndicators") ?? true
     }
 
-    private var scrollPosition: String? {
-        node.attributeValue(for: "scrollPosition")
-    }
-
-    private var scrollPositionAnchor: UnitPoint? {
-        node.attributeValue(for: "scrollPositionAnchor", strategy: UnitPointParseStrategy())
-    }
-
     var body: some View {
-        SwiftUI.ScrollViewReader { proxy in
-            SwiftUI.ScrollView(
-                axes,
-                showsIndicators: showsIndicators
-            ) {
-                node.childrenViews()
-            }
-            .onAppear { scroll(to: scrollPosition, anchor: scrollPositionAnchor, with: proxy) }
-            .onChange(of: scrollPosition) { _, newValue in
-                scroll(to: newValue, anchor: scrollPositionAnchor, with: proxy)
-            }
-            .onChange(of: scrollPositionAnchor) { _, newAnchor in
-                scroll(to: scrollPosition, anchor: newAnchor, with: proxy)
-            }
+        SwiftUI.ScrollView(axes, showsIndicators: showsIndicators) {
+            node.childrenViews()
         }
         .modifier(FyreScrollContainer(node: node))
-    }
-
-    private func scroll(to id: String?, anchor: UnitPoint?, with proxy: ScrollViewProxy) {
-        guard let id, !id.isEmpty else { return }
-        if let target = node.descendant(withID: id) {
-            proxy.scrollTo(target, anchor: anchor)
-        } else {
-            // An id that the style of an element sets.
-            proxy.scrollTo(id, anchor: anchor)
-        }
     }
 }
 
