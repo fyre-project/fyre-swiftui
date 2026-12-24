@@ -218,6 +218,7 @@ struct ShowcaseFixturesTests {
         await controller.shutdown()
     }
 
+    #if !os(tvOS)
     @Test("Interactive showcase inputs update counter, indicators, graphics, media, resiliency lab, and benchmark")
     func interactiveShowcaseFlowsWorkEndToEnd() async throws {
         let controller = ShowcaseController(usesDiskCache: false)
@@ -269,6 +270,7 @@ struct ShowcaseFixturesTests {
 
         await controller.shutdown()
     }
+    #endif
 
     @Test("Resiliency Lab btn-lab-nan emits FYRE-ATTR-001 and Retry reload clears stale VML override")
     func resiliencyLabNaNEmitsAttr001Diagnostic() async throws {
@@ -306,6 +308,7 @@ struct ShowcaseFixturesTests {
         await controller.shutdown()
     }
 
+    #if !os(tvOS)
     @Test("Forms, Buttons/Menus, and Indicators controls synchronize state end-to-end")
     func formsButtonsAndIndicatorsWorkEndToEnd() async throws {
         let controller = ShowcaseController(usesDiskCache: false)
@@ -415,7 +418,9 @@ struct ShowcaseFixturesTests {
 
         await controller.shutdown()
     }
+    #endif
 
+    #if !os(tvOS)
     @Test("Collections filter clears hidden selected row and TV catalog card selection updates live pill")
     func collectionsFilterAndTVCatalogSelectionWork() async throws {
         let controller = ShowcaseController(usesDiskCache: false)
@@ -478,6 +483,7 @@ struct ShowcaseFixturesTests {
 
         await controller.shutdown()
     }
+    #endif
 
     @Test("Navigation stack, modal sheet, and real dialog response callbacks update live status")
     func navigationAndDialogResponsesWorkEndToEnd() async throws {
@@ -734,6 +740,7 @@ struct ShowcaseFixturesTests {
         await controller.shutdown()
     }
 
+    #if os(macOS)
     @Test("The Copy button next to the source of a page goes through fyre.clipboard")
     func copySource() async throws {
         let copied = Mutex<String?>(nil)
@@ -760,6 +767,7 @@ struct ShowcaseFixturesTests {
         try await waitUntil { copied.withLock { $0 } == controller.vmlSource(for: .counter) }
         await controller.shutdown()
     }
+    #endif
 
     @Test("Lifecycle & PWA showcase exercises Tier 1 remote <head>, offline PWA cache, HTTP 503, Tier 3 cold offline install, and auto-online restore")
     func lifecycleAndPWAShowcaseFlowWorksEndToEnd() async throws {

@@ -355,7 +355,7 @@ enum FyreControlHelpers {
     static func activate(
         _ node: FyreNode,
         session: FyreTabSession?,
-        fyreContext: FyreRenderContext,
+        fyreContext: FyreRenderContext = .detached,
         isFrozenSnapshot: Bool
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
@@ -372,7 +372,7 @@ enum FyreControlHelpers {
         state: FyreControlState,
         isFinal: Bool = true,
         session: FyreTabSession?,
-        fyreContext: FyreRenderContext,
+        fyreContext: FyreRenderContext = .detached,
         isFrozenSnapshot: Bool
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
@@ -532,6 +532,12 @@ final class FyreTextDraftState {
 
     func displayedText(authoritative: String) -> String {
         draftText ?? authoritative
+    }
+
+    /// Takes over the text of the page before the control shows it the first time, without telling anyone. If a `TextEditor`
+    /// updated again right after it has appeared, its row on iOS would be higher than in an app.
+    func start(with text: String) {
+        if _draftText == nil { _draftText = text }
     }
 
     func syncFromAuthoritative(_ text: String) {

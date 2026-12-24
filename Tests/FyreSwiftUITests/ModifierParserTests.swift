@@ -962,6 +962,7 @@ struct ModifierParserTests {
             Issue.record("Expected TagModifier.tag")
         }
 
+        #if !os(tvOS)
         // The tag is what a picker selects the view by.
         let picker = SwiftUI.Picker("Tab", selection: .constant("tab-home")) {
             SwiftUI.Text("Home").modifier(strTag.allAsViewModifiers)
@@ -975,6 +976,7 @@ struct ModifierParserTests {
             }
             .pickerStyle(.segmented)
         }
+        #endif
     }
 
     @Test("Numeric bounds validation rejects invalid gridCellColumns, presentationDetents, containerRelativeFrame, and frame combos")

@@ -71,6 +71,11 @@ public func expectMatch(
 public func settledDrawing(
     expected: Drawing? = nil, patience shortest: Duration = .milliseconds(100), draw: @MainActor () -> Drawing?
 ) async -> Drawing? {
+    #if os(tvOS)
+    // For some seconds after the start of an app, an Apple TV leaves room for colors that are brighter than any it can show.
+    // White is darker until then.
+    _ = await waitUntil { UIScreen.main.currentEDRHeadroom <= UIScreen.main.potentialEDRHeadroom }
+    #endif
     var last: Drawing?
     var unchanged = 0
     var stillSince = ContinuousClock.now

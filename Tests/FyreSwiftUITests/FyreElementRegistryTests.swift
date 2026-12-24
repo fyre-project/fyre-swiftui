@@ -211,19 +211,25 @@ struct FyreElementRegistryTests {
     func standardRegistryRegistersBuiltInLayoutAndNavViews() {
         let registry = FyreElementRegistry.standard()
 
-        let expectedTags = [
+        var expectedTags = [
             "VStack", "HStack", "ZStack",
             "LazyVStack", "LazyHStack", "LazyVGrid", "LazyHGrid",
             "Grid", "GridRow",
-            "List", "Section", "Table", "TableColumn", "TableRow",
+            "List", "Section",
             "Form", "LabeledContent",
-            "ControlGroup", "DisclosureGroup", "Group", "GroupBox",
+            "ControlGroup", "Group",
             "ScrollView", "Spacer", "Divider", "ViewThatFits",
-            "TabView", "Tab", "TabSection", "GlassEffectContainer",
+            "TabView", "Tab", "TabSection",
             "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu",
             "NavigationStack", "NavigationSplitView", "NavigationLink",
             "Color", "NamespaceContext",
         ]
+        #if !os(tvOS)
+        expectedTags += ["Table", "TableColumn", "TableRow", "DisclosureGroup", "GroupBox"]
+        #endif
+        #if !os(visionOS)
+        expectedTags.append("GlassEffectContainer")
+        #endif
 
         for tag in expectedTags {
             #expect(registry.hasView(for: tag) == true, "Expected built-in view '\(tag)' to be registered")
@@ -243,7 +249,7 @@ struct FyreElementRegistryTests {
 
         var expectedTags = [
             "Button",
-            "ContentUnavailableView", "Gauge", "ProgressView",
+            "ContentUnavailableView", "ProgressView",
             "Link",
             "Picker", "Toggle",
             "Label", "SecureField", "TextField",
@@ -253,7 +259,7 @@ struct FyreElementRegistryTests {
             "LinearGradient", "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient",
         ]
         #if !os(tvOS)
-        expectedTags += ["ShareLink", "SharePreview", "DatePicker", "Slider", "Stepper"]
+        expectedTags += ["ShareLink", "SharePreview", "DatePicker", "Gauge", "Slider", "Stepper"]
         #endif
         #if !os(tvOS) && !os(watchOS)
         expectedTags += ["ColorPicker", "TextEditor"]
@@ -400,6 +406,7 @@ struct FyreElementRegistryTests {
         #expect(registry.resolveViewModifier(named: "font", syntax: ModifierCall(name: "font")) == nil)
         #expect(registry.resolveViewModifier(named: "hidden", syntax: ModifierCall(name: "hidden")) != nil)
         #expect(registry.resolveViewModifier(named: "clipped", syntax: ModifierCall(name: "clipped")) != nil)
+        #if !os(visionOS)
         #expect(registry.resolveViewModifier(named: "glassEffect", syntax: ModifierCall(name: "glassEffect")) != nil)
         #expect(
             registry.resolveViewModifier(
@@ -425,6 +432,7 @@ struct FyreElementRegistryTests {
                 )
             ) != nil
         )
+        #endif
 
         #expect(registry.resolveViewModifier(named: "nonExistentModifier", syntax: ModifierCall(name: "nonExistentModifier")) == nil)
         #expect(registry.resolveViewModifier(named: "Padding", syntax: ModifierCall(name: "Padding")) == nil)

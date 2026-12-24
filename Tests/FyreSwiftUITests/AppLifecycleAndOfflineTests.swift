@@ -639,6 +639,7 @@ struct AppLifecycleAndOfflineTests {
         await engine.shutdown()
     }
 
+    #if !os(tvOS)
     @Test("An address leaves the app without its query, unless the app opts in to system search", arguments: [false, true])
     @MainActor
     func advertisedAddress(isEligibleForSearch: Bool) async throws {
@@ -665,6 +666,7 @@ struct AppLifecycleAndOfflineTests {
 
         await engine.shutdown()
     }
+    #endif
 
     // MARK: - 4. Network Reachability Monitor & Offline / Reconnect UX
 

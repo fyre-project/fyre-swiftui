@@ -4,6 +4,9 @@ import FyreSwiftUI
 import SwiftUI
 import Testing
 import UIKit
+#if SWIFT_PACKAGE
+import FyreTestSupport
+#endif
 
 /// `swift test` checks what macOS says about these transitions, because it has none of them.
 @MainActor

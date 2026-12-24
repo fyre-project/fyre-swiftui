@@ -369,6 +369,43 @@ struct KeptPageTests {
         await tab.close()
     }
 
+    /// When an input method finishes a word that the user was composing while another page covered the editor.
+    enum LateWord: CaseIterable {
+        case none, never, whileCovered
+    }
+
+    @Test("An editor on a page that has come back has the text of the page, and takes keys", arguments: [false, true], LateWord.allCases)
+    func textEditor(isRich: Bool, lateWord: LateWord) async throws {
+        let home = TestTab.Markup.stack(#"<TextEditor rich="\#(isRich)" value="abc" />"#)
+        let tab = try await TestTab(home)
+        let editor = try #require(tab.window.all(NSTextView.self).first)
+        let end = NSRange(location: 3, length: 0)
+        if lateWord != .none { tab.window.window.makeFirstResponder(editor) }
+        await tab.settle()
+        var texts: [String] = []
+        if lateWord == .never {
+            editor.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: end)
+            // Only a rich text editor hands over its words before they are finished.
+            if tab.node(where: TextEditor.isRichEditor) != nil { texts = ["abcか"] }
+        }
+        #expect(await waitUntil { tab.texts == texts })
+        try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 1)
+        #expect(await waitUntil { tab.isTopOfStack("detail") && tab.window.all(NSTextView.self).isEmpty })
+        if lateWord == .whileCovered { editor.insertText("か", replacementRange: end) }
+        await tab.settle()
+
+        try tab.show(home, key: "home", index: 0)
+        #expect(await waitUntil { tab.isTopOfStack("home") && !tab.session.page(for: tab.session.navigation.rootEntry).isFrozen })
+        #expect(await waitUntil { tab.window.all(NSTextView.self).first === editor && editor.string == "abc" })
+        #expect(tab.texts == texts)
+        tab.window.window.makeFirstResponder(editor)
+        editor.setSelectedRange(end)
+        tab.window.press("d")
+        #expect(await waitUntil { tab.texts == texts + ["abcd"] })
+        #expect(tab.node { $0.tagName == "TextEditor" }?.typedText == "abcd")
+        await tab.close()
+    }
+
     @Test("An old page is empty until the engine has sent it")
     func oldPage() async throws {
         let home = TestTab.Markup.stack(Change.none.page(.vStack))

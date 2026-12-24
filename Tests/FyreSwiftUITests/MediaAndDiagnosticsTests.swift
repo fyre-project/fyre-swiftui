@@ -1042,6 +1042,7 @@ struct Phase2FontRegistryTests {
         await engine.shutdown()
         customRegistry.unregisterAll()
 
+        #if !os(tvOS)
         // 3. Showcase Typography remote font buttons work end-to-end with zero diagnostics.
         let controller = ShowcaseController(usesDiskCache: false)
         controller.selectedRoute = .typography
@@ -1060,6 +1061,7 @@ struct Phase2FontRegistryTests {
         controller.engine.fontRegistry.unregisterAll()
         controller.engine.fontRegistry.clearDiskCache()
         await controller.shutdown()
+        #endif
     }
 
     // MARK: - What an Element Hears About Its Font
