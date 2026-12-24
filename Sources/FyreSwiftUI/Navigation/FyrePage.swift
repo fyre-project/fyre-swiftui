@@ -8,7 +8,7 @@ struct FyreCoveredPage {
     let entryIndex: Int
     let url: URL?
     /// The page gets them back when the user returns.
-    var files: FyrePageFiles
+    let files: FyrePageFiles
     let root: FyreNode
     /// The elements with pages of their own inside, in the order of the document.
     let containers: [FyreNode]

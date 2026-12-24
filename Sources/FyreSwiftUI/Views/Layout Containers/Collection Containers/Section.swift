@@ -33,10 +33,8 @@ struct Section: View {
         session ?? fyreContext.session
     }
 
-    private var isCollapsible: Bool {
-        // Every section has a state, so the attribute has to say that the user can close it. A wrong one says nothing.
-        node.explicitBool(for: "isExpanded", session: activeSession) != nil
-    }
+    /// Every section has a state, so the attribute says that the user can close it.
+    private var isCollapsible: Bool { node.attributes["isExpanded"] != nil }
 
     private var authoritativeExpanded: Bool? {
         Self.authoritativeExpanded(for: node)

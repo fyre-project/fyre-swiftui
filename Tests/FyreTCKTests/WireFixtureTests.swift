@@ -12,7 +12,7 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 29)
+        #expect(entries.count == 30)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))

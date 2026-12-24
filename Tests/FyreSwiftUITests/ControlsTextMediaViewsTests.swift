@@ -340,7 +340,7 @@ struct ControlsTextMediaViewsTests {
             let bounds = Slider.resolveBounds(for: badSlider, session: nil)
             #expect(bounds == 0.0...100.0)
             #expect(Slider.resolveStep(for: badSlider, in: bounds, session: nil) == nil)
-            #expect(Slider.resolveCurrentValue(for: badSlider, in: bounds, session: nil) == 0.0)
+            #expect(Slider.resolveCurrentValue(for: badSlider, in: bounds) == 0.0)
         }
         #expect(sliderEvents.map(\.code) == ["FYRE-ATTR-001", "FYRE-ATTR-001"])
 

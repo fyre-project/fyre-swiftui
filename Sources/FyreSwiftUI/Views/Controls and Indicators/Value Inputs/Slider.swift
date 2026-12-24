@@ -58,41 +58,14 @@ struct Slider: View {
 
         let rawLower: Double
         if case let .numeric(_, minVal?, _, _) = node.controlState {
-            if minVal.isFinite {
-                rawLower = minVal
-            } else {
-                FyreDiagnostics.emit(
-                    code: .attr001,
-                    message: "Ignored non-finite Slider lowerBound control state (\(minVal)) — fell back to 0.0.",
-                    hint: "Provide a finite number for Slider lower bound.",
-                    node: node,
-                    session: session,
-                    dedupeKey: "slider-min-state:\(node.id)",
-                    deferSessionRecord: true
-                )
-                rawLower = 0.0
-            }
+            rawLower = minVal
         } else {
             rawLower = resolvedInRange()?.lower ?? 0.0
         }
 
         let rawUpper: Double
         if case let .numeric(_, _, maxVal?, _) = node.controlState {
-            if maxVal.isFinite {
-                rawUpper = maxVal
-            } else {
-                FyreDiagnostics.emit(
-                    code: .attr001,
-                    message: "Ignored non-finite Slider upperBound control state (\(maxVal)).",
-                    hint: "Provide a finite number for Slider upper bound.",
-                    node: node,
-                    session: session,
-                    dedupeKey: "slider-max-state:\(node.id)",
-                    deferSessionRecord: true
-                )
-                let fallback = max(rawLower + 1.0, 1.0)
-                rawUpper = fallback.isFinite ? fallback : 1.0
-            }
+            rawUpper = maxVal
         } else if let parsedUpper = resolvedInRange()?.upper {
             rawUpper = parsedUpper
         } else {
@@ -114,9 +87,6 @@ struct Slider: View {
 
         let low = min(rawLower, rawUpper)
         let high = max(rawLower, rawUpper)
-        guard low.isFinite, high.isFinite else {
-            return 0.0...1.0
-        }
         if low < high, (high - low).isFinite {
             return low...high
         }
@@ -146,16 +116,11 @@ struct Slider: View {
         guard case let .numeric(_, _, _, rawStep?) = node.controlState else { return nil }
 
         let span = bounds.upperBound - bounds.lowerBound
-        let stepCount = span / rawStep
-        guard rawStep.isFinite,
-              rawStep > 0,
-              rawStep <= span,
-              stepCount.isFinite,
-              stepCount <= Self.maxStepCount else {
+        guard rawStep > 0, rawStep <= span, span / rawStep <= Self.maxStepCount else {
             FyreDiagnostics.emit(
                 code: .attr001,
-                message: "Ignored invalid or excessive Slider step=\"\(rawStep)\" for range \(bounds.lowerBound)...\(bounds.upperBound) (step count must be finite and <= \(Int(Self.maxStepCount))).",
-                hint: "Provide a positive finite step <= (upperBound - lowerBound) producing at most \(Int(Self.maxStepCount)) steps.",
+                message: "Ignored invalid or excessive Slider step=\"\(rawStep)\" for range \(bounds.lowerBound)...\(bounds.upperBound) (step count must be <= \(Int(Self.maxStepCount))).",
+                hint: "Provide a positive step <= (upperBound - lowerBound) producing at most \(Int(Self.maxStepCount)) steps.",
                 node: node,
                 session: session,
                 dedupeKey: "slider-step:\(node.id):\(rawStep):\(bounds.lowerBound):\(bounds.upperBound)",
@@ -167,24 +132,8 @@ struct Slider: View {
     }
 
     @MainActor
-    static func resolveCurrentValue(
-        for node: FyreNode,
-        in bounds: ClosedRange<Double>,
-        session: FyreTabSession?
-    ) -> Double {
+    static func resolveCurrentValue(for node: FyreNode, in bounds: ClosedRange<Double>) -> Double {
         guard case let .numeric(value, _, _, _) = node.controlState else { return bounds.lowerBound }
-        guard value.isFinite else {
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: "Ignored non-finite Slider control state value (\(value)) — fell back to \(bounds.lowerBound).",
-                hint: "Provide a finite number for <Slider> value.",
-                node: node,
-                session: session,
-                dedupeKey: "slider-val-state:\(node.id)",
-                deferSessionRecord: true
-            )
-            return bounds.lowerBound
-        }
         return min(max(value, bounds.lowerBound), bounds.upperBound)
     }
 
@@ -199,11 +148,11 @@ struct Slider: View {
 
     private func valueBinding(bounds: ClosedRange<Double>) -> Binding<Double> {
         Binding(
-            get: { Self.resolveCurrentValue(for: node, in: bounds, session: activeSession) },
+            get: { Self.resolveCurrentValue(for: node, in: bounds) },
             set: { newValue in
                 guard !isDisabled, newValue.isFinite else { return }
                 let clamped = min(max(newValue, bounds.lowerBound), bounds.upperBound)
-                let freshCurrent = Self.resolveCurrentValue(for: node, in: bounds, session: activeSession)
+                let freshCurrent = Self.resolveCurrentValue(for: node, in: bounds)
                 guard clamped != freshCurrent else { return }
                 if isHeld { hasMoved = true }
                 FyreControlHelpers.editControl(
@@ -269,7 +218,7 @@ struct Slider: View {
         let bounds = Self.resolveBounds(for: node, session: activeSession)
         let step = Self.resolveStep(for: node, in: bounds, session: activeSession)
         // Subscribe to current value on body evaluation while reading fresh value inside the binding.
-        let _ = Self.resolveCurrentValue(for: node, in: bounds, session: activeSession)
+        let _ = Self.resolveCurrentValue(for: node, in: bounds)
         let binding = valueBinding(bounds: bounds)
         let buckets = bucketChildren()
         let labelItems = FyreNode.disambiguatedChildren(buckets.label)

@@ -673,6 +673,8 @@ struct CraneWireEncoder {
         writeBool(spec.formAssociated)
         writeU8(spec.controlStateSchema.rawValue)
         writeStringList(spec.valueAttributes)
+        writeStringList(spec.presenceAttributes)
+        writeOptString(spec.defaultValue)
         writeBool(spec.valueIsSecret)
         writeStringList(spec.minAttributes)
         writeStringList(spec.maxAttributes)
@@ -1676,6 +1678,8 @@ struct CraneWireDecoder {
             throw CraneWireError.invalidTag
         }
         let valueAttributes = try readStringList()
+        let presenceAttributes = try readStringList()
+        let defaultValue = try readOptString()
         let valueIsSecret = try readBool()
         let minAttributes = try readStringList()
         let maxAttributes = try readStringList()
@@ -1702,6 +1706,8 @@ struct CraneWireDecoder {
             formAssociated: formAssociated,
             controlStateSchema: schema,
             valueAttributes: valueAttributes,
+            presenceAttributes: presenceAttributes,
+            defaultValue: defaultValue,
             valueIsSecret: valueIsSecret,
             minAttributes: minAttributes,
             maxAttributes: maxAttributes,
@@ -1726,7 +1732,7 @@ struct CraneWireDecoder {
         let contentType = try readString()
         let vssMediaType = try readString()
         let elemCount = try readCount()
-        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 48)
+        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 65)
         var elements: [FyreElementDefinitionSpec] = []
         elements.reserveCapacity(elemCount)
         for _ in 0..<elemCount {

@@ -595,8 +595,8 @@ public final class NavigationCoordinator {
     }
 
     /// Lets go of the files of all covered pages.
-    func dropFiles() {
-        for index in coveredPages.indices { coveredPages[index].files = FyrePageFiles() }
+    func closeFiles() {
+        for page in coveredPages { page.files.close() }
     }
 
     /// Resets all navigation stack state, active modals, and covered pages.

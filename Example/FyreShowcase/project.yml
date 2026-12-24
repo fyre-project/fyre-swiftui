@@ -126,6 +126,8 @@ targets:
       # On macOS `swift test` runs these.
       - path: ../../Tests/FyreRenderingTests
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/PageFontsTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt

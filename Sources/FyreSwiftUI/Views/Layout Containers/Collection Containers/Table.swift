@@ -65,7 +65,7 @@ private struct SelectableTable: View {
         self.node = node
         self.rows = rows
         self.columns = columns
-        let initialValues = List.authoritativeValues(for: node, session: nil)
+        let initialValues = List.authoritativeValues(for: node)
         self._localSingleSelection = State(initialValue: initialValues?.first)
         self._localMultiSelection = State(initialValue: Set(initialValues ?? []))
         self._latchedMultiSelect = State(initialValue: List.initialMultiSelectLatch(for: node))
@@ -82,7 +82,7 @@ private struct SelectableTable: View {
     }
 
     private var authoritativeValues: [String]? {
-        List.authoritativeValues(for: node, session: activeSession)
+        List.authoritativeValues(for: node)
     }
 
     private var currentSingleSelection: String? {
@@ -161,7 +161,7 @@ private struct SelectableTable: View {
         }
         .onChange(of: node.id) { _, _ in
             hasLocalOverride = false
-            let values = List.authoritativeValues(for: node, session: activeSession)
+            let values = List.authoritativeValues(for: node)
             localSingleSelection = values?.first
             localMultiSelection = Set(values ?? [])
             latchedMultiSelect = List.initialMultiSelectLatch(for: node)
