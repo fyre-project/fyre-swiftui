@@ -32,13 +32,10 @@ final class StackUITests: ShowcaseUITestCase {
 
     func testAPageThatCoversTheTabsIsAlone() {
         let app = openTabs()
-        app.textFields.firstMatch.tap()
-        expectToExist(app.keyboards.firstMatch)
         let link = app.buttons["Open Letter"]
         scroll(.down, to: link, in: app)
         link.tap()
         expectToExist(app.staticTexts["Dear writer"])
-        expectToBeGone(app.keyboards.firstMatch)
         XCTAssertFalse(app.tabBars.buttons["Settings"].isHittable)
 
         app.navigationBars["Letter"].buttons.firstMatch.tap()
@@ -46,6 +43,17 @@ final class StackUITests: ShowcaseUITestCase {
         // The list is where it was.
         expectToExist(link)
         XCTAssertTrue(link.isHittable)
+    }
+
+    func testTheKeyboardGoesAwayWhenAPageCoversItsField() {
+        let app = openTabs()
+        app.textFields.firstMatch.tap()
+        expectToExist(app.keyboards.firstMatch)
+        let link = app.buttons["Open Letter"]
+        scroll(.down, to: link, in: app)
+        link.tap()
+        expectToExist(app.staticTexts["Dear writer"])
+        expectToBeGone(app.keyboards.firstMatch)
     }
 
     private func openTabs() -> XCUIApplication {

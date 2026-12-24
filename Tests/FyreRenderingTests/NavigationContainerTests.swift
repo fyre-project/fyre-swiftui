@@ -15,7 +15,7 @@ struct NavigationContainerTests {
 
     @Test("A page of tabs has one bar, at the place where SwiftUI has it")
     func tabs() async throws {
-        try await expectMatch(Self.tabsPage, size: size) {
+        try await expectMatch(Self.tabsPage, size: size, patience: .seconds(1)) {
             TabView(selection: .constant("a")) {
                 Tab("One", systemImage: "house", value: "a") {
                     NavigationStack {
@@ -38,7 +38,7 @@ struct NavigationContainerTests {
             <Tab title="One" systemImage="house" value="a"><List><Text>First</Text></List></Tab>
             <Tab title="Two" systemImage="gear" value="b"><List><Text>Second</Text></List></Tab>
         </TabView>
-        """, size: size) {
+        """, size: size, patience: .seconds(1)) {
             TabView(selection: .constant("a")) {
                 Tab("One", systemImage: "house", value: "a") { List { Text("First") } }
                 Tab("Two", systemImage: "gear", value: "b") { List { Text("Second") } }
@@ -53,8 +53,9 @@ struct NavigationContainerTests {
             <List template="sidebar" style='navigationTitle("Boxes")'><Text>Inbox</Text></List>
             <NavigationStack template="detail"><Text style='navigationTitle("Letter")'>Hello</Text></NavigationStack>
         </NavigationSplitView>
-        """, size: CGSize(width: 900, height: 600)) {
-            NavigationSplitView {
+        """, size: CGSize(width: 900, height: 600), patience: .seconds(1)) {
+            // The element always has this binding, and with one, SwiftUI does not show the sidebar at first on some devices.
+            NavigationSplitView(columnVisibility: .constant(.automatic)) {
                 List { Text("Inbox") }.navigationTitle("Boxes")
             } detail: {
                 NavigationStack { Text("Hello").navigationTitle("Letter") }
@@ -71,79 +72,103 @@ struct NavigationContainerTests {
 
     @Test("A page that covers the tabs has the bar and the back button of SwiftUI")
     func pageAboveTabs() async throws {
-        let host = LocalVMLMockHost()
-        host.registerRoute("/tabs", vml: Self.tabsPage)
-        host.registerRoute("/letter", vml: #"<List style='navigationTitle("Letter")'><Text>Hello</Text></List>"#)
-        let engine = FyreEngine(host: host)
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/tabs"))
-        let window = HostedWindow(FyreView(session: session), size: size)
-        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
-        window.close()
-
-        session.navigate(to: URL(string: "https://fyre.local/letter")!)
-        #expect(await waitUntil { session.navigation.path.count == 1 })
-        await expectMatch(FyreView(session: session), size: size) {
-            NavigationStack(path: .constant([1])) {
-                Text("Tabs").navigationDestination(for: Int.self) { _ in
-                    List { Text("Hello") }.navigationTitle("Letter")
-                }
+        let expected = try await drawing(size: size) { isPushed in
+            NavigationStack {
+                Text("Tabs").navigationTitle("Tabs").navigationDestination(isPresented: isPushed) { Self.letter }
             }
         }
-        await engine.shutdown()
+        let actual = try await drawing(size: size, from: Self.tabsPage) { $0 }
+        expect(actual, toLookLike: expected)
     }
 
     @Test("The page below looks as before when the user comes back from a page of tabs")
     func backFromTabs() async throws {
-        let host = LocalVMLMockHost()
-        host.registerRoute("/login", vml: "<List><Text>Log In</Text></List>")
-        host.registerRoute("/tabs", vml: Self.tabsPage)
-        let engine = FyreEngine(host: host)
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/login"))
+        let session = try await openTab(with: "<List><Text>Log In</Text></List>", then: Self.tabsPage)
         let window = HostedWindow(FyreView(session: session), size: size)
-        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
-        let before = try #require(await settledDrawing { window.draw() })
-
-        session.navigate(to: URL(string: "https://fyre.local/tabs")!)
-        #expect(await waitUntil { session.navigation.path.count == 1 })
-        let tabs = try #require(await settledDrawing { window.draw() })
-        #expect(!tabs.looksLike(before))
+        let before = try #require(await settledDrawing { shown(in: window, size: size) })
+        session.navigate(to: Self.nextURL)
+        #expect(await waitUntil { shown(in: window, size: size) != before })
+        _ = await settledDrawing { shown(in: window, size: size) }
         // As the back button does it.
         session.navigation.path = []
         #expect(await waitUntil { session.navigation.rootEntry?.id == session.navigation.activeCommittedEntryKey })
-        let after = try #require(await settledDrawing(expected: before) {
-            #if os(macOS)
-            // The bar of the tabs has made the window larger.
-            window.window.setContentSize(size)
-            #endif
-            return window.draw()
-        })
-        #expect(after.looksLike(before))
+        let after = try #require(await settledDrawing(expected: before) { shown(in: window, size: size) })
+        expect(after, toLookLike: before)
         window.close()
-        await engine.shutdown()
+        await session.engine.shutdown()
     }
 
     @Test("An app can show a FyreView anywhere, and the next page looks as in SwiftUI", arguments: PlaceInApp.allCases)
     func pageInApp(place: PlaceInApp) async throws {
-        let host = LocalVMLMockHost()
-        host.registerRoute("/letters", vml: "<NavigationStack><List><Text>Letters</Text></List></NavigationStack>")
-        host.registerRoute("/letter", vml: #"<List style='navigationTitle("Letter")'><Text>Hello</Text></List>"#)
-        let engine = FyreEngine(host: host)
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/letters"))
         let size = CGSize(width: 500, height: 240)
-        let window = HostedWindow(AppScreens(place: place) { FyreView(session: session) }, size: size)
-        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
-        session.navigate(to: URL(string: "https://fyre.local/letter")!)
-        #expect(await waitUntil { session.hasMountedDestination })
-        window.close()
-
-        await expectMatch(AppScreens(place: place) { FyreView(session: session) }, size: size) {
+        let expected = try await drawing(size: size) { isPushed in
             AppScreens(place: place == .column ? .stackInColumn : place) {
-                List { Text("Letters") }.navigationDestination(isPresented: .constant(true)) {
-                    List { Text("Hello") }.navigationTitle("Letter")
-                }
+                List { Text("Letters") }.navigationDestination(isPresented: isPushed) { Self.letter }
             }
         }
-        await engine.shutdown()
+        let page = "<NavigationStack><List><Text>Letters</Text></List></NavigationStack>"
+        let actual = try await drawing(size: size, from: page) { view in AppScreens(place: place) { view } }
+        expect(actual, toLookLike: expected)
+    }
+
+    // MARK: - Pages that open while the user looks
+
+    private static let nextURL = URL(string: "https://fyre.local/next")!
+    private static let letterPage = #"<List style='navigationTitle("Letter")'><Text>Hello</Text></List>"#
+    private static var letter: some View { List { Text("Hello") }.navigationTitle("Letter") }
+
+    private func openTab(with page: String, then next: String) async throws -> FyreTabSession {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/first", vml: page)
+        host.registerRoute(Self.nextURL.path, vml: next)
+        let session = try await FyreEngine(host: host).openTab(url: URL(string: "https://fyre.local/first"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        return session
+    }
+
+    /// The letter in a tab of the client that first shows `page`, in an app around the `FyreView`.
+    private func drawing(size: CGSize, from page: String, in app: (FyreView) -> some View) async throws -> Drawing {
+        let session = try await openTab(with: page, then: Self.letterPage)
+        let window = HostedWindow(app(FyreView(session: session)), size: size)
+        let drawing = try await drawing(in: window, size: size) { session.navigate(to: Self.nextURL) }
+        await session.engine.shutdown()
+        return drawing
+    }
+
+    /// The same in SwiftUI, which opens the letter when the binding becomes `true`.
+    private func drawing(size: CGSize, of app: @escaping (Binding<Bool>) -> some View) async throws -> Drawing {
+        let push = Push()
+        let window = HostedWindow(PushView(push: push, content: app), size: size)
+        return try await drawing(in: window, size: size) { push.isPushed = true }
+    }
+
+    private func drawing(
+        in window: HostedWindow<some View>, size: CGSize, after open: () -> Void
+    ) async throws -> Drawing {
+        defer { window.close() }
+        let first = try #require(await settledDrawing { shown(in: window, size: size) })
+        open()
+        #expect(await waitUntil { shown(in: window, size: size) != first })
+        return try #require(await settledDrawing(patience: .seconds(1)) { shown(in: window, size: size) })
+    }
+
+    private func shown(in window: HostedWindow<some View>, size: CGSize) -> Drawing? {
+        #if os(macOS)
+        // A bar that comes makes the window larger.
+        window.window.setContentSize(size)
+        #elseif os(tvOS)
+        // Otherwise a button gets the focus, and grows.
+        window.window.isUserInteractionEnabled = false
+        #endif
+        return window.hasAppeared ? window.draw() : nil
+    }
+
+    private func expect(_ drawing: Drawing, toLookLike expected: Drawing, sourceLocation: SourceLocation = #_sourceLocation) {
+        guard !drawing.looksLike(expected) else { return }
+        Issue.record("The drawings differ by \(drawing.difference(from: expected))", sourceLocation: sourceLocation)
+        for (name, drawing) in [("expected", expected), ("actual", drawing)] {
+            if let png = drawing.png { Attachment.record(png, named: "\(name).png", sourceLocation: sourceLocation) }
+        }
     }
 
     private static let tabsPage = """
@@ -156,6 +181,18 @@ struct NavigationContainerTests {
         </Tab>
     </TabView>
     """
+}
+
+@Observable
+private final class Push {
+    var isPushed = false
+}
+
+private struct PushView<Content: View>: View {
+    @Bindable var push: Push
+    let content: (Binding<Bool>) -> Content
+
+    var body: some View { content($push.isPushed) }
 }
 
 enum PlaceInApp: CaseIterable { case stack, pushedInStack, column, stackInColumn, pushedInColumn }
