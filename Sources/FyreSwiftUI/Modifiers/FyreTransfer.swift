@@ -204,6 +204,12 @@ struct FyreTransferElement {
         return true
     }
 
+    /// Tells the page which files the user has chosen in a dialog.
+    func receive(_ result: Result<[URL], any Error>, as event: String) {
+        let files = (try? result.get())?.compactMap(FyreUserFile.init).map(files.add)
+        send(FyreTransferDetail(files: files ?? [], success: files != nil), as: event)
+    }
+
     /// Hands out what the page offers, and tells the page. `nil` if there is nothing.
     func offer(_ payloads: [FyreTransferPayload], as event: String) -> (() -> [NSItemProvider])? {
         if isFrozen || payloads.isEmpty { return nil }
