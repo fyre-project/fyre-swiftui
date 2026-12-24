@@ -558,6 +558,29 @@ extension FyreElementRegistry {
         }
         #endif
 
+        #if os(iOS) || os(macOS) || os(visionOS)
+        registerViewModifier(PhotosPickerAccessoryVisibilityModifier.self)
+        registerViewModifier(PhotosPickerDisabledCapabilitiesModifier.self)
+        registerViewModifier(PhotosPickerStyleModifier.self)
+        if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
+            registerViewModifier(PhotosPickerMetadataOptionsModifier.self)
+            registerViewModifier(PhotosPickerSearchTextModifier.self)
+        }
+        // They need Xcode 27.3.
+        #if compiler(>=6.4.4)
+        if #available(iOS 27.3, macOS 27.3, visionOS 27.3, *) {
+            registerViewModifier(PhotosPickerAspectRatioModifier.self)
+            registerViewModifier(PhotosPickerAutomaticDismissDisabledModifier.self)
+            registerViewModifier(PhotosPickerButtonTypeModifier.self)
+            registerViewModifier(PhotosPickerContainerIdentifierModifier.self)
+            registerViewModifier(PhotosPickerOnPrimaryActionModifier.self)
+            registerViewModifier(PhotosPickerOnSecondaryActionModifier.self)
+            registerViewModifier(PhotosPickerPromptModifier.self)
+            registerViewModifier(PhotosPickerTitleModifier.self)
+        }
+        #endif
+        #endif
+
         #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
         if #available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *) {
             registerViewModifier(OnScrollPhaseChangeModifier.self)
