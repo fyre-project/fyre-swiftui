@@ -949,7 +949,6 @@ struct FyreShowcaseSimulatorTests {
         let controller = ShowcaseController(usesDiskCache: false)
         try await controller.engine.start()
         controller.engine.fontRegistry.unregisterAll()
-        controller.engine.fontRegistry.clearDiskCache()
 
         let editorial = try await controller.engine.fontRegistry.loadFont(
             FyreFontFaceDescriptor(
@@ -978,7 +977,6 @@ struct FyreShowcaseSimulatorTests {
         #expect(controller.engine.fontRegistry.resolveCustomFont(family: "FyreTypewriter").matchedAlias == true)
 
         controller.engine.fontRegistry.unregisterAll()
-        controller.engine.fontRegistry.clearDiskCache()
         await controller.shutdown()
     }
 

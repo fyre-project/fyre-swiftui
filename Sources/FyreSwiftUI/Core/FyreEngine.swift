@@ -648,11 +648,15 @@ public final class FyreEngine {
         }
     }
 
-    /// Responds to system memory pressure by clearing modifier and image caches, evicting
+    /// Responds to system memory pressure by clearing modifier, image and font caches, evicting
     /// all covered pages, shrinking node stores, and notifying the host in strict order.
     public func handleMemoryPressure(_ level: FyreMemoryPressureLevel) {
         modifierParser.clearCache()
         imageLoader.clearCache()
+        fontRegistry.clearCache()
+        #if os(visionOS)
+        modelLoader.clearCache()
+        #endif
         pruneDeadSessions()
         for box in sessions.values {
             box.value?.handleMemoryPressure()

@@ -272,7 +272,7 @@ struct OfflineScreenTests {
         let engine = FyreEngine(
             host: ProgrammaticMockHost(),
             imageLoader: FyreImageLoader(fetcher: downloads),
-            fontRegistry: FyreFontRegistry(fetcher: downloads, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+            fontRegistry: FyreFontRegistry(fetcher: downloads)
         )
         let session = try await engine.openTab(url: URL(string: Self.app))
         let view = FyreLifecycleTemplateView(
