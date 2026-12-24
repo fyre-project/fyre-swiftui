@@ -14,80 +14,64 @@ import FyreTestSupport
 struct PointerTests {
     @Test("A row has the style of its :hover rule while the pointer is over it, and keeps it on the text in the row")
     func hoverRule() async throws {
-        let inputs = Mutex<[FyreInputEvent]>([])
-        let host = LocalVMLMockHost()
-        host.onInput { _, _, event in inputs.withLock { $0.append(event) } }
-        host.registerRoute("/orders", vml: """
-        <vml>
-            <head><style type="text/swiftui+vss">.row:hover { background(.yellow); }</style></head>
-            <body>
-                <VStack>
-                    <HStack class="row" style="frame(width: 150)"><Text>Order</Text><Spacer /><Text>80</Text></HStack>
-                    <Text style="frame(height: 50)">Below</Text>
-                </VStack>
-            </body>
-        </vml>
-        """)
-        let engine = FyreEngine(host: host)
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/orders"))
-        let window = HostedWindow(FyreView(session: session), size: PointerPage.size)
-        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
-        #expect(await waitUntil { session.hasRenderedBody })
-        let row = try #require(session.find { $0.tagName == "HStack" })
-        let below = try #require(session.find { $0.tagName == "Text" && $0.textContent == "Below" })
-        #expect(await waitUntil { session.geometry.isRendered(below.id) && session.geometry.isRendered(row.id) })
-
+        let page = try await StyledPage(".row:hover { background(.yellow); }", ["/": """
+        <VStack>
+            <HStack id="row" class="row" style="frame(width: 150)"><Text>Order</Text><Spacer /><Text>80</Text></HStack>
+            <Text id="below" style="frame(height: 50)">Below</Text>
+        </VStack>
+        """])
+        let row = try #require(page.node("row")), below = try #require(page.node("below"))
         let start = row.box
-        window.movePointer(to: CGPoint(x: start.midX, y: start.midY))
+        page.window.movePointer(to: start.middle)
         #expect(await waitUntil { row.resolvedStyleStatements?.first == "background(.yellow)" })
         // The style has a new modifier, so SwiftUI has built the row anew below the pointer.
         for x in stride(from: start.minX + 2, to: start.maxX, by: 4) {
-            window.movePointer(to: CGPoint(x: x, y: start.midY))
+            page.window.movePointer(to: CGPoint(x: x, y: start.midY))
             for _ in 0..<3 { await Task.yield() }
         }
-        window.movePointer(to: CGPoint(x: start.midX, y: below.box.midY))
+        page.window.movePointer(to: CGPoint(x: start.midX, y: below.box.midY))
         #expect(await waitUntil { row.resolvedStyleStatements?.count == 1 })
-        let changes = inputs.withLock { $0 }.filter { event in
-            if case .hover(row.id, _) = event { true } else { false }
-        }
-        #expect(changes == [.hover(nodeID: row.id, isHovering: true), .hover(nodeID: row.id, isHovering: false)])
-        window.close()
-        await engine.shutdown()
+        #expect(page.changes(of: row) == [true, false])
+        await page.close()
     }
 
     @Test("An element that hides under the pointer does not come and go forever while the pointer rests")
     func hidesUnderPointer() async throws {
-        let inputs = Mutex<[FyreInputEvent]>([])
-        let host = LocalVMLMockHost()
-        host.onInput { _, _, event in inputs.withLock { $0.append(event) } }
-        host.registerRoute("/hint", vml: """
-        <vml>
-            <head><style type="text/swiftui+vss">#it:hover { hidden(); }</style></head>
-            <body><Text id="it" style="frame(width: 100, height: 100)">Hint</Text></body>
-        </vml>
-        """)
-        let engine = FyreEngine(host: host)
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/hint"))
-        let window = HostedWindow(FyreView(session: session), size: PointerPage.size)
-        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
-        #expect(await waitUntil { session.find { $0.explicitID == "it" }.map { session.geometry.isRendered($0.id) } ?? false })
-        let hint = try #require(session.find { $0.explicitID == "it" })
-
-        window.movePointer(to: hint.box.middle)
-        var changes: [Bool] {
-            inputs.withLock { $0 }.compactMap { event in
-                if case .hover(hint.id, let isHovering) = event { isHovering } else { nil }
-            }
-        }
+        let page = try await StyledPage("#it:hover { hidden(); }", [
+            "/": "<Text id='it' style='frame(width: 100, height: 100)'>Hint</Text>",
+        ])
+        let hint = try #require(page.node("it"))
+        page.window.movePointer(to: hint.box.middle)
         // It may come back once, because SwiftUI has built its view anew, and that can also be late.
-        #expect(await waitUntil { changes.count >= 4 })
+        #expect(await waitUntil { page.changes(of: hint).count >= 4 })
         for _ in 0..<5 {
             #expect(await waitUntil { hint.resolvedStyleStatements?.contains("hidden()") == false })
-            await session.measure()
+            await page.session.measure()
         }
-        #expect(changes == [true, false, true, false])
-        window.close()
-        await engine.shutdown()
+        #expect(page.changes(of: hint) == [true, false, true, false])
+        await page.close()
+    }
+
+    @Test("The pointer rests while the user opens a page and comes back")
+    func returnToPage() async throws {
+        let box = "style='frame(maxWidth: .infinity, maxHeight: .infinity)'"
+        let page = try await StyledPage("Text:hover { bold(); }", [
+            "/": "<NavigationStack><Text id='home' \(box)>Home</Text></NavigationStack>",
+            "/detail": "<NavigationStack><Text id='detail' \(box)>Detail</Text></NavigationStack>",
+        ])
+        func isBold(_ id: String) -> Bool { page.node(id)?.resolvedStyleStatements?.contains("bold()") == true }
+        let home = try #require(page.node("home"))
+        page.window.movePointer(to: home.box.middle)
+        #expect(await waitUntil { isBold("home") })
+
+        page.session.navigate(to: URL(string: "https://fyre.local/detail")!)
+        #expect(await waitUntil { isBold("detail") })
+        page.session.goBack()
+        #expect(await waitUntil { isBold("home") })
+        // The engine has kept the page, and forgets with each page where the pointer was.
+        #expect(page.node("home") === home)
+        #expect(page.changes(of: home) == [true, true])
+        await page.close()
     }
 
     // MARK: - The same as in SwiftUI
@@ -279,6 +263,29 @@ struct PointerTests {
         }
         await page.close()
     }
+
+    @Test("In a table, the pointer is only over the row that is there now")
+    func table() async throws {
+        // AppKit keeps the views of such rows when they leave the screen.
+        let rows = (0..<200).map { "<TableRow><Text id='row\($0)'>Number \($0)</Text></TableRow>" }.joined()
+        let page = try await PointerPage("<Table><TableColumn title='A' />\(rows)</Table>")
+        let ids = (0..<200).map { page.id("row\($0)") }
+        let table = try #require(page.window.first(NSTableView.self))
+        for target in [0, 199, 100, 0, 30] {
+            table.scrollRowToVisible(target)
+            let visible = table.rows(in: table.visibleRect)
+            for row in visible.location + 2 ..< visible.location + visible.length - 1 {
+                let place = table.convert(NSPoint(x: 40, y: table.rect(ofRow: row).midY), to: nil)
+                let point = CGPoint(x: place.x, y: page.window.window.frame.height - place.y)
+                func rowsBelowPointer() -> [Int] { ids.indices.filter { page.elementsBelowPointer.contains(ids[$0]) } }
+                #expect(await waitUntil {
+                    page.window.movePointer(to: point)
+                    return rowsBelowPointer() == [row]
+                }, "\(rowsBelowPointer()), not \(row)")
+            }
+        }
+        await page.close()
+    }
     #endif
 
     @Test("The pointer is already there when a page needs it")
@@ -348,6 +355,47 @@ struct PointerTests {
         let changes = page.host.recordedInputs.filter { $0.event == .hover(nodeID: page.id("it"), isHovering: false) }
         #expect(changes.isEmpty)
         await page.close()
+    }
+}
+
+/// A page of the engine, with a style sheet.
+@MainActor
+private final class StyledPage {
+    let session: FyreTabSession
+    let window: HostedWindow<FyreView>
+    private let engine: FyreEngine
+    private let inputs = Mutex<[FyreInputEvent]>([])
+
+    /// `pages` has the body of each page under its path. The first one has the path "/".
+    init(_ style: String, _ pages: [String: String]) async throws {
+        let host = LocalVMLMockHost()
+        for (path, body) in pages {
+            host.registerRoute(path, vml: """
+            <vml><head><style type="text/swiftui+vss">\(style)</style></head><body>\(body)</body></vml>
+            """)
+        }
+        engine = FyreEngine(host: host)
+        session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        window = HostedWindow(FyreView(session: session), size: PointerPage.size)
+        host.onInput { [weak self] _, _, event in self?.inputs.withLock { $0.append(event) } }
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        #expect(await waitUntil { self.session.find { $0.tagName == "Text" }.map { $0.box != .null } ?? false })
+    }
+
+    func node(_ id: String) -> FyreNode? {
+        session.find { $0.explicitID == id }
+    }
+
+    /// Each time that the engine has heard whether the pointer is over the element.
+    func changes(of node: FyreNode) -> [Bool] {
+        inputs.withLock { $0 }.compactMap { event in
+            if case .hover(node.id, let isHovering) = event { isHovering } else { nil }
+        }
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
     }
 }
 
@@ -479,15 +527,20 @@ extension HostedWindow {
         movePointer(to: point, in: window.attachedSheet ?? window.childWindows?.first)
     }
 
-    /// Scrolls the first scroll view.
-    fileprivate func scroll(by distance: CGFloat) {
+    fileprivate func first<V: NSView>(_ type: V.Type) -> V? {
         var views = [hosting as NSView]
         while let view = views.popLast() {
+            if let match = view as? V { return match }
             views += view.subviews
-            guard let scrollView = view as? NSScrollView else { continue }
-            scrollView.contentView.scroll(to: NSPoint(x: 0, y: scrollView.contentView.bounds.minY + distance))
-            return scrollView.reflectScrolledClipView(scrollView.contentView)
         }
+        return nil
+    }
+
+    /// Scrolls the first scroll view.
+    fileprivate func scroll(by distance: CGFloat) {
+        guard let scrollView = first(NSScrollView.self) else { return }
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: scrollView.contentView.bounds.minY + distance))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
     }
     #else
     /// A sheet and a popover are in the same window.
