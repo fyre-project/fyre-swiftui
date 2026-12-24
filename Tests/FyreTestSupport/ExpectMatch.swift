@@ -30,7 +30,8 @@ public func expectMatch(
             sourceLocation: sourceLocation
         )
         if !isMatch {
-            let name = "\(Test.current?.name ?? "")-\(mode)"
+            // The name of a test with arguments has colons, and GitHub saves no file with one.
+            let name = "\(Test.current?.name ?? "")-\(mode)".replacing(":", with: "")
             attach(actual, named: "\(name)-actual.png", sourceLocation: sourceLocation)
             attach(expected, named: "\(name)-expected.png", sourceLocation: sourceLocation)
         }
