@@ -538,6 +538,8 @@ struct FyrePageText: Equatable {
 @MainActor
 @Observable
 final class FyreTextDraftState {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private(set) var draftText: String?
 
     func displayedText(authoritative: String) -> String {

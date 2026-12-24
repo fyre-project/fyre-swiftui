@@ -16,6 +16,8 @@ extension RenderCommit {
 @Observable
 @MainActor
 public final class FyreNodeStore {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// Result of applying a ``RenderCommit`` batch.
     public enum ApplyResult: Sendable, Equatable {
         /// All operations in the commit were validated and applied atomically.
