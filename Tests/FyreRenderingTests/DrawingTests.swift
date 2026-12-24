@@ -110,6 +110,17 @@ struct DrawingTests {
         #expect(found.last?.hasSuffix("in dark mode") == true)
     }
 
+    #if os(macOS)
+    @Test func nothingHasTheFocus() async {
+        await expectMatch(FieldWithFocus()) {
+            VStack {
+                TextField("", text: .constant(""))
+                Color.green
+            }
+        }
+    }
+    #endif
+
     @Test func nothingToCompareFailsTheTest() async {
         await withKnownIssue {
             await expectMatch(Color.clear) { Color.clear }
@@ -118,6 +129,20 @@ struct DrawingTests {
         }
     }
 }
+
+#if os(macOS)
+/// A field that takes the focus. Below it is a color that says whether it has it.
+private struct FieldWithFocus: View {
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack {
+            TextField("", text: .constant("")).focused($isFocused).onAppear { isFocused = true }
+            isFocused ? Color.red : Color.green
+        }
+    }
+}
+#endif
 
 extension Text {
     /// Letters in this look differ the least.
