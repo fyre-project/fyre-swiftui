@@ -31,6 +31,7 @@ struct DiagnosticCodeTests {
     | **`FYRE-LIFECYCLE-001`** | `warning` | `general` |
     | **`FYRE-FONT-001`** | `warning` | `media` |
     | **`FYRE-FONT-002`** | `warning` | `media` |
+    | **`FYRE-FORM-001`** | `error` | `form` |
     | **`FYRE-CONSOLE-001`** | `info`..`error` | `console` |
     | **`FYRE-DEVTOOLS-001`** | `warning` | `general` |
     """

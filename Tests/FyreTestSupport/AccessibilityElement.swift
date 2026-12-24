@@ -1,4 +1,5 @@
 #if os(macOS)
+import Accessibility
 import AppKit
 
 /// What VoiceOver gets to know about an element on a Mac.
@@ -8,6 +9,8 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
     public var value: String?
     public var valueDescription: String?
     public var help: String?
+    /// More that VoiceOver can tell, each as "label: value".
+    public var customContent: [String]
     public var isEnabled: Bool
     public var isSelected: Bool
     /// Where the element is on the screen. VoiceOver draws its box there, and clicks its middle.
@@ -26,6 +29,8 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
         value = object.text("accessibilityValue", "AXValue")
         valueDescription = object.text("accessibilityValueDescription", "AXValueDescription")
         help = object.text("accessibilityHelp", "AXHelp")
+        let more = object.attribute("accessibilityCustomContent", "AXCustomContent") as? [AXCustomContent]
+        customContent = more?.map { "\($0.label): \($0.value)" } ?? []
         isEnabled = object.attribute("isAccessibilityEnabled", "AXEnabled") as? Bool ?? true
         isSelected = object.attribute("isAccessibilitySelected", "AXSelected") as? Bool ?? false
         frame = (object.attribute("accessibilityFrame", "AXFrame") as? NSValue)?.rectValue ?? .zero
@@ -60,7 +65,7 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
 
     private var words: [String] {
         let texts = [("label", label), ("value", value), ("description", valueDescription), ("help", help)]
-        return [role] + texts.compactMap { name, text in text.map { "\(name)=\($0)" } }
+        return [role] + texts.compactMap { name, text in text.map { "\(name)=\($0)" } } + customContent
             + (isEnabled ? [] : ["disabled"]) + (isSelected ? ["selected"] : [])
     }
 

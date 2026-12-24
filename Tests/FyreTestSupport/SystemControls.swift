@@ -54,6 +54,9 @@ extension HostedWindow {
         press(.return)
     }
 
+    /// Clicks into a `TextField` or a `SecureField`.
+    public func focus(in index: Int) { window.makeFirstResponder(field(index)) }
+
     /// SwiftUI draws a `Toggle` and a `Slider` itself. VoiceOver can use them.
     public func switchToggle() { #expect(accessibilityElement("AXCheckBox")?.press() == true) }
 
@@ -126,6 +129,9 @@ extension HostedWindow {
         if field.delegate?.textFieldShouldReturn?(field) != false { field.sendActions(for: .editingDidEndOnExit) }
         field.resignFirstResponder()
     }
+
+    /// Taps into a `TextField` or a `SecureField`.
+    public func focus(in index: Int) { control(UITextField.self, index)?.becomeFirstResponder() }
 
     /// Chooses a part of a segmented `Picker`.
     public func choose(_ index: Int) { use(UISegmentedControl.self) { $0.selectedSegmentIndex = index } }
