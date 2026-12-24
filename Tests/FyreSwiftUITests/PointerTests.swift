@@ -61,7 +61,7 @@ struct PointerTests {
         let page = try await StyledPage("Text:hover { bold(); }", [
             "/": "<NavigationStack><Text id='home' \(box)>Home</Text></NavigationStack>",
             "/detail": containers.replacing("_", with: "<Text id='detail' \(box)>Detail</Text>"),
-        ])
+        ], size: CGSize(width: 300, height: 500))
         func isBold(_ id: String) -> Bool { page.node(id)?.resolvedStyleStatements?.contains("bold()") == true }
         let home = try #require(page.node("home"))
         page.window.movePointer(to: home.box.middle)
@@ -379,7 +379,7 @@ private final class StyledPage {
     private let inputs = Mutex<[FyreInputEvent]>([])
 
     /// `pages` has the body of each page under its path. The first one has the path "/".
-    init(_ style: String, _ pages: [String: String]) async throws {
+    init(_ style: String, _ pages: [String: String], size: CGSize = PointerPage.size) async throws {
         let host = LocalVMLMockHost()
         for (path, body) in pages {
             host.registerRoute(path, vml: """
@@ -388,10 +388,11 @@ private final class StyledPage {
         }
         engine = FyreEngine(host: host)
         session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
-        window = HostedWindow(FyreView(session: session), size: PointerPage.size)
+        window = HostedWindow(FyreView(session: session), size: size)
         host.onInput { [weak self] _, _, event in self?.inputs.withLock { $0.append(event) } }
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
-        #expect(await waitUntil { self.session.find { $0.tagName == "Text" }.map { $0.box != .null } ?? false })
+        // In a stack, SwiftUI first offers no space to a page.
+        #expect(await waitUntil { self.session.find { $0.tagName == "Text" }?.box.isEmpty == false })
     }
 
     func node(_ id: String) -> FyreNode? {
@@ -433,7 +434,7 @@ private final class PointerPage {
         window = HostedWindow(FyreView(session: session), size: size)
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         try show(vml)
-        #expect(await waitUntil { self.isShown("page") })
+        #expect(await waitUntil { self.isShown("page") && !self.box("page").isEmpty })
         guard needsPointer else { return }
         host.emitHover(tabID: session.id, isWanted: true)
         let isFollowed = await waitUntil {
