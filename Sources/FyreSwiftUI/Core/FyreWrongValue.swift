@@ -104,8 +104,8 @@ final class FyreWrongValues {
             if !isInReach(node) {
                 report(node, wrong.message)
             } else if isShown {
-                // Nothing scrolls any more. A list can still build a row that it has not built yet.
-                if !node.isOnScreen, node.outermostScrollContainer == nil { report(node, wrong.message) }
+                // Nothing scrolls any more. What is only scrolled away, or in a row that a list has not built, can be seen.
+                if !node.isOnScreen, node.outermostScrollContainer?.isOnScreen != true { report(node, wrong.message) }
             } else if await bringOnScreen(node) {
                 guard !Task.isCancelled else { return }
                 isShown = true

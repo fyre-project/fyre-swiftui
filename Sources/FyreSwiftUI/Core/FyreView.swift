@@ -1082,7 +1082,10 @@ final class FyreStyleContentState {
     var isSheet: Bool { content?.isSheet == true }
 
     /// Whether the page wants it open and the user has not closed it.
-    var isOpen: Bool { content.map { $0.isPresented.value(on: $0.opener) && !isClosedByUser } ?? false }
+    var isOpen: Bool {
+        guard let content, content.session.store.node(for: content.opener.id) === content.opener else { return false }
+        return content.isPresented.value(on: content.opener) && !isClosedByUser
+    }
 
     /// Whether `node` is in what the style shows.
     func contains(_ node: FyreNode) -> Bool {

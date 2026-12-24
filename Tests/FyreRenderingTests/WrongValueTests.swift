@@ -345,7 +345,7 @@ struct WrongValueTests {
                     + #"\#(unseen)</Section>\#(seen)</List>"#
             case .otherTab:
                 #"<TabView selection="first"><Tab value="first" title="A">\#(seen)</Tab>"#
-                    + #"<Tab value="second" title="B">\#(unseen)</Tab></TabView>"#
+                    + #"<Tab value="second" title="B"><ScrollView>\#(unseen)</ScrollView></Tab></TabView>"#
             case .closedSheet:
                 #"<Button style="sheet(isPresented: attr(open), content: :content)" open="false">Open"#
                     + #"<VStack template="content">\#(unseen)</VStack></Button>\#(seen)"#
