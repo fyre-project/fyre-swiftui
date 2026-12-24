@@ -248,7 +248,7 @@ private final class HistoryTab {
         let notifications = host.layoutUpdateCount
 
         let distance = try step.double("offset_y") - scrollView.contentView.bounds.minY
-        window.scroll(scrollView, by: Int32(distance))
+        await window.scroll(scrollView, by: Int32(distance))
         let expectedReports = try expected.get("reports", as: [Any].self).compactMap { $0 as? [String: Any] }.map(Fixture.init)
         let count = expectedReports.count
         #expect(await waitUntil { self.reports.count >= count }, place)
