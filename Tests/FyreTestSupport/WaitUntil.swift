@@ -27,6 +27,11 @@ public func waitUntil(
             try? await Task.sleep(for: .milliseconds(5))
         }
     }
+    #if os(macOS)
+    // Before macOS 26, `onChange` leaves out the third change of a value in the same frame, and all that come after it. With
+    // this, the next change comes in another frame.
+    if #unavailable(macOS 26) { layOutWindows() }
+    #endif
     return true
 }
 

@@ -21,6 +21,8 @@ public final class HostedWindow<Content: View> {
         _ = isSilent
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
         hosting.frame = NSRect(origin: .zero, size: size)
+        // The content does not change the size of the window. Before macOS 26, a `NavigationStack` makes it as small as itself.
+        hosting.sizingOptions = []
         window = InvisibleWindow(
             contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size),
             styleMask: [.titled, .closable, .resizable],
@@ -36,6 +38,8 @@ public final class HostedWindow<Content: View> {
 
     /// Lays out and draws whatever has changed.
     public func layout() {
+        // Before macOS 26, SwiftUI draws simple animations in a thread of its own, which no picture shows. This stops that.
+        if #unavailable(macOS 26) { hosting.needsLayout = true }
         hosting.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
     }
@@ -64,6 +68,11 @@ public final class HostedWindow<Content: View> {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             if let event = keyEvent(type, typing: String(key.character), in: window) { window.sendEvent(event) }
         }
+    }
+
+    /// Presses the keys of a shortcut. The app asks its windows for that before the view with the keyboard focus gets a key.
+    public func pressShortcut(_ key: KeyEquivalent) {
+        if let event = keyEvent(.keyDown, typing: String(key.character), in: window) { window.performKeyEquivalent(with: event) }
     }
 
     /// Sends one event of the keyboard as the system does: the app sees it first, and then the view with the keyboard
@@ -162,6 +171,18 @@ public final class HostedWindow<Content: View> {
             window.sendEvent(event)
         }
     }
+}
+
+/// Lays out everything in all windows, whether it has changed or not.
+@MainActor
+func layOutWindows() {
+    let windows = NSApp?.windows ?? []
+    var views = windows.compactMap { $0.contentView?.superview }
+    while let view = views.popLast() {
+        view.needsLayout = true
+        views += view.subviews
+    }
+    windows.forEach { $0.layoutIfNeeded() }
 }
 
 /// AppKit plays the alert sound for each key that no view uses, or that comes while no window really has the keyboard

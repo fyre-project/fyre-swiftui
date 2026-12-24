@@ -163,6 +163,7 @@ struct KeptPageTests {
         "sheet(isPresented: attr(open), content: :actions)",
     ])
     func modifiers(style: String) async throws {
+        if #unavailable(macOS 26), style.hasPrefix("findNavigator") { return }
         let rows = (0..<300).map { "<Text>Row \($0)</Text>" }.joined()
         let page = TestTab.Markup.stack("""
         <VStack style='\(style)'>

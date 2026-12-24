@@ -55,6 +55,11 @@ struct ReturnToPageTests {
         case field = "<TextField id='text' value='tea ime' />"
         case editor = "<TextEditor id='text' value='tea ime' />"
         case markdownEditor = "<TextEditor id='text' value='**tea** ime' format='markdown' />"
+
+        static var allCases: [Self] {
+            // Before macOS 26, a text editor shows the Markdown as it is written.
+            if #available(macOS 26, *) { [.field, .editor, .markdownEditor] } else { [.field, .editor] }
+        }
     }
 
     @Test("The cursor is where it was, and the engine hears what the user does next", arguments: TextControl.allCases, [Loss.nothing, .views])
@@ -135,7 +140,8 @@ struct ReturnToPageTests {
         #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 50 })
         await tab.settle()
         if loss == .nothing { #expect(scrollView.contentView.bounds.minY == position) }
-        #expect(await tab.firstRow() == row)
+        let rowNow = await tab.firstRow()
+        #expect(rowNow == row)
 
         // The engine knows all of it again, and nothing moves the view afterwards.
         let last = tab.scrollView?.contentView.bounds.minY

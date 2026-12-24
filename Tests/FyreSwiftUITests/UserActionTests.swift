@@ -18,7 +18,7 @@ struct UserActionTests {
         let page = try await Page(element("Button", style: "keyboardShortcut(.defaultAction)", text: "Go"))
         switch way {
         case "click": try await page.click()
-        case "shortcut": page.window.press(.return)
+        case "shortcut": page.window.pressShortcut(.return)
         default:
             let button = page.window.accessibilityElements.flatMap(\.all).first { $0.role == "AXButton" }
             #expect(try #require(button).press())

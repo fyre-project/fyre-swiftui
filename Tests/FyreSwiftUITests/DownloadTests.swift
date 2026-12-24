@@ -625,6 +625,8 @@ struct FontsOfSitesTests {
         "Arial.ttf", "STIXGeneral.otf", "STIXTwoText.ttf", "KefaIII.ttf", "Rockwell.ttc",
     ])
     func otherNames(file: String) throws {
+        // Before macOS 26, the system does not have this font.
+        if #unavailable(macOS 26), file == "KefaIII.ttf" { return }
         let font = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
         let faces = try [font, #require(FyreFontNames.adding("Mark", to: font))].map { data in
             let descriptors = try #require(CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor])
