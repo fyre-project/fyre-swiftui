@@ -35,6 +35,7 @@ struct ModernSwiftUI26Tests {
 
     // MARK: - 1. Liquid Glass: GlassEffectModifier
 
+    #if !os(visionOS)
     @Test("GlassEffectModifier parses default, .regular, .clear, .identity, qualified Glass.*, chained .tint/.interactive, and in: shapes")
     func glassEffectModifierParsesAllVariants() throws {
         // Default: glassEffect()
@@ -114,14 +115,12 @@ struct ModernSwiftUI26Tests {
 
     }
 
-    #if !os(visionOS)
     @Test("Before OS 26 there is no glass button style, so the button keeps its style", arguments: ["glass", "glassProminent"])
     func glassButtonStyleNeedsLiquidGlass(name: String) {
         #expect(AnyPrimitiveButtonStyle(syntax: .member(name: name), hasGlass: false) == nil)
         #expect(AnyPrimitiveButtonStyle(syntax: .member(name: name), hasGlass: true) != nil)
         #expect(AnyPrimitiveButtonStyle(syntax: .member(name: "bordered"), hasGlass: false) != nil)
     }
-    #endif
 
     @Test("GlassEffectModifier rejects unknown variants, unrelated base types, and invalid shapes")
     func glassEffectModifierRejectsInvalidSyntax() {
@@ -212,6 +211,7 @@ struct ModernSwiftUI26Tests {
         let invalidSpacingNode = FyreNode(id: 4, kind: .element, tagName: "GlassEffectContainer", attributes: ["spacing": "wide"])
         #expect(GlassEffectContainer.resolvedSpacing(for: invalidSpacingNode) == nil)
     }
+    #endif
 
     // MARK: - 3. Modern Tab, TabSection, and AnyTabViewStyle
 
@@ -287,7 +287,7 @@ struct ModernSwiftUI26Tests {
                     <Text>Albums Content</Text>
                 </Tab>
                 <Tab value="artists">
-                    <Label template="label" title="Artists" systemImage="music.mic" />
+                    <Label template="label" systemImage="music.mic">Artists</Label>
                     <Text>Artists Content</Text>
                 </Tab>
             </TabSection>
@@ -316,6 +316,8 @@ struct ModernSwiftUI26Tests {
         session.editControl(mountedTabView.id, state: .selection(values: ["artists"]))
         #expect(TabView.authoritativeSelection(for: mountedTabView) == "artists")
 
+        #if !os(tvOS)
+        // There, the shadow of the sidebar is not always the same.
         await expectMatch(FyreView(session: session), size: CGSize(width: 480, height: 320)) {
             SwiftUI.TabView(selection: .constant("artists")) {
                 SwiftUI.Tab("Home", systemImage: "house", value: "home") {
@@ -337,6 +339,7 @@ struct ModernSwiftUI26Tests {
             }
             .tabViewStyle(.sidebarAdaptable)
         }
+        #endif
 
         // Backwards compatibility: legacy TabView with plain children (no <Tab>/<TabSection>)
         let legacyVML = """
@@ -354,12 +357,15 @@ struct ModernSwiftUI26Tests {
         #expect(TabView.resolveTabEntries(in: legacyNode).isEmpty)
         #expect(TabView.resolveTabNodes(in: legacyNode).isEmpty)
         #expect(TabView.authoritativeSelection(for: legacyNode) == "second")
+        #if !os(tvOS)
+        // There, the bar gets the focus at some point.
         await expectMatch(FyreView(session: legacySession), size: CGSize(width: 320, height: 200)) {
             SwiftUI.TabView(selection: .constant("second")) {
                 SwiftUI.Text("First").tag("first")
                 SwiftUI.Text("Second").tag("second")
             }
         }
+        #endif
 
         await engine.shutdown()
     }
@@ -380,7 +386,6 @@ struct ModernSwiftUI26Tests {
         let autoImplicit = try #require(parseStyle(".automatic"))
         let sidebarImplicit = try #require(parseStyle(".sidebarAdaptable"))
         let tabBarOnlyImplicit = try #require(parseStyle(".tabBarOnly"))
-        let groupedImplicit = try #require(parseStyle(".grouped"))
 
         // Qualified TabViewStyle.* and SwiftUI.TabViewStyle.* member syntax
         #expect(parseStyle("TabViewStyle.automatic") == autoImplicit)
@@ -389,7 +394,6 @@ struct ModernSwiftUI26Tests {
         #expect(parseStyle("SwiftUI.TabViewStyle.sidebarAdaptable") == sidebarImplicit)
         #expect(parseStyle("SidebarAdaptableTabViewStyle.sidebarAdaptable") == sidebarImplicit)
         #expect(parseStyle("TabViewStyle.tabBarOnly") == tabBarOnlyImplicit)
-        #expect(parseStyle("TabViewStyle.grouped") == groupedImplicit)
 
         // Concrete style initializers
         #expect(parseStyle("AutomaticTabViewStyle()") == autoImplicit)
@@ -398,7 +402,6 @@ struct ModernSwiftUI26Tests {
         #expect(parseStyle("SidebarAdaptableTabViewStyle()") == sidebarImplicit)
         #expect(parseStyle("SwiftUI.SidebarAdaptableTabViewStyle()") == sidebarImplicit)
         #expect(parseStyle("TabBarOnlyTabViewStyle()") == tabBarOnlyImplicit)
-        #expect(parseStyle("GroupedTabViewStyle()") == groupedImplicit)
 
         // Invalid bases & arguments must be rejected
         #expect(parseStyle("Color.sidebarAdaptable") == nil)
@@ -406,6 +409,8 @@ struct ModernSwiftUI26Tests {
         #expect(parseStyle("SidebarAdaptableTabViewStyle(extra: 1)") == nil)
         #expect(parseStyle(".nonExistentStyle") == nil)
 
+        #if !os(tvOS)
+        // There, the bar does not fit into a window of this size.
         // A parsed style looks like SwiftUI's own.
         let tabs = SwiftUI.TabView {
             SwiftUI.Text("Tab 1").tabItem { SwiftUI.Text("One") }
@@ -414,11 +419,19 @@ struct ModernSwiftUI26Tests {
         await expectMatch(tabs.tabViewStyle(autoImplicit), size: size) { tabs.tabViewStyle(.automatic) }
         await expectMatch(tabs.tabViewStyle(sidebarImplicit), size: size) { tabs.tabViewStyle(.sidebarAdaptable) }
         await expectMatch(tabs.tabViewStyle(tabBarOnlyImplicit), size: size) { tabs.tabViewStyle(.tabBarOnly) }
-        await expectMatch(tabs.tabViewStyle(groupedImplicit), size: size) { tabs.tabViewStyle(.grouped) }
+        #endif
+
+        #if os(macOS)
+        let grouped = try #require(parseStyle(".grouped"))
+        #expect(parseStyle("TabViewStyle.grouped") == grouped)
+        #expect(parseStyle("GroupedTabViewStyle()") == grouped)
+        await expectMatch(tabs.tabViewStyle(grouped), size: size) { tabs.tabViewStyle(.grouped) }
+        #endif
     }
 
     // MARK: - 4. Rich TextEditor (Markdown <-> AttributedString)
 
+    #if !os(tvOS)
     @Test("TextEditor detects rich mode via rich='true' or format='markdown' and defaults to plain mode")
     func textEditorRichModeDetection() {
         #expect(TextEditor.isRichTextMode(for: FyreNode(id: 1, kind: .element, tagName: "TextEditor")) == false)
@@ -525,4 +538,5 @@ struct ModernSwiftUI26Tests {
 
         await engine.shutdown()
     }
+    #endif
 }

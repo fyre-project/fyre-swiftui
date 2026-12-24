@@ -19,7 +19,12 @@ extension FyreTCKTests {
 
         let cases = try fixture.objects("cases")
         #expect(cases.count == 54)
-        for testCase in cases { try await makeCall(testCase) }
+        for testCase in cases {
+            // An Apple TV has no files.
+            let needsFiles = try testCase.object("call").string("target").hasPrefix("fyre.file")
+            guard FyreFilePickerProvider().isAvailable || !needsFiles else { continue }
+            try await makeCall(testCase)
+        }
     }
 
     @MainActor
@@ -93,6 +98,8 @@ extension FyreTCKTests {
 
     // MARK: - Requests That Nobody Waits For
 
+    #if !os(tvOS)
+    // The calls in it ask for files.
     @Test("The client closes a dialog and stops a call that the engine has cancelled, and sends no answer")
     @MainActor
     func cancelledRequests() async throws {
@@ -169,6 +176,7 @@ extension FyreTCKTests {
             await engine.shutdown()
         }
     }
+    #endif
 
     // MARK: - Capabilities
 

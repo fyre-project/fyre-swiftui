@@ -355,7 +355,7 @@ enum FyreControlHelpers {
     static func activate(
         _ node: FyreNode,
         session: FyreTabSession?,
-        fyreContext: FyreRenderContext,
+        fyreContext: FyreRenderContext = .detached,
         isFrozenSnapshot: Bool
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
@@ -372,7 +372,7 @@ enum FyreControlHelpers {
         state: FyreControlState,
         isFinal: Bool = true,
         session: FyreTabSession?,
-        fyreContext: FyreRenderContext,
+        fyreContext: FyreRenderContext = .detached,
         isFrozenSnapshot: Bool
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }

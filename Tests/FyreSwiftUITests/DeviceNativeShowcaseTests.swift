@@ -108,6 +108,7 @@ struct DeviceNativeShowcaseTests {
     @Test("macOS Device Native interactions handle Cmd shortcuts, Table selection, and PasteButton custom events")
     func macOSDeviceNativeInteractions() async throws {
         let controller = ShowcaseController(usesDiskCache: false)
+        controller.engine.setClientProfile(.currentSystemDefault(target: .macos))
         controller.selectedRoute = .deviceNative
         await controller.ensureStartedAndOpenActive()
 

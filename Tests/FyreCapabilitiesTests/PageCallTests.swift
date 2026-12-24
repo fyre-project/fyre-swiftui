@@ -66,6 +66,9 @@ struct PageCallTests {
 
     @Test("A page gets an answer if its site and its user allow the call, and a refusal otherwise", arguments: calls)
     func answers(call: Call) async throws {
+        // An Apple TV has no files.
+        let isMissing = call.target.hasPrefix("fyre.file") && !FyreFilePickerProvider().isAvailable
+        let expected = isMissing ? .error(.notFound) : call.answer
         let (session, page) = try await openPage()
         for origin in ["https://app.example", "https://evil.example"] {
             for hasTapped in [true, false] {
@@ -82,7 +85,7 @@ struct PageCallTests {
                     origin: origin,
                     hasUserActivation: hasTapped
                 )
-                #expect(Answer(answer) == (isAllowed ? call.answer : .error(.notAllowed)), "\(origin), tapped: \(hasTapped)")
+                #expect(Answer(answer) == (isAllowed ? expected : .error(.notAllowed)), "\(origin), tapped: \(hasTapped)")
                 #expect(codes.contains("FYRE-CALL-001") == !isAllowed, "\(origin), tapped: \(hasTapped)")
             }
         }

@@ -14,13 +14,21 @@ struct ScrollBackchannelTests {
         #expect(try await position(of: box, distanceFromWindow: 40) == FyreRect(x: 50, y: 70, width: 100, height: 60))
     }
 
-    @Test("Moving FyreView in its window moves nothing on the page", arguments: ["ScrollView", "List", "NavigationSplitView"])
+    #if os(tvOS) || os(visionOS)
+    // SwiftUI puts what is in a split view elsewhere there if the split view does not start in the corner of the window.
+    nonisolated private static let containers = ["ScrollView", "List"]
+    #else
+    nonisolated private static let containers = ["ScrollView", "List", "NavigationSplitView"]
+    #endif
+
+    @Test("Moving FyreView in its window moves nothing on the page", arguments: containers)
     @MainActor
     func positionsStayWhenTheViewMoves(container: String) async throws {
         let page = "<\(container)><Text>Hello</Text></\(container)>"
         let position = try await position(of: page, distanceFromWindow: 0)
         #expect(position != nil)
-        #expect(try await self.position(of: page, distanceFromWindow: 40) == position)
+        let movedPosition = try await self.position(of: page, distanceFromWindow: 40)
+        #expect(movedPosition == position)
     }
 
     /// Where the innermost element of a page is, in a `FyreView` of 200 by 200 points.
