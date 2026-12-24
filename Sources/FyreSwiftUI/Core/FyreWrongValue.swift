@@ -74,14 +74,11 @@ final class FyreWrongValues {
         if nodeID != control?.id { end() }
     }
 
+    /// The focus has moved. While the client still looks for a control, a script of the page can move it, too.
     func focusMoved(from previous: FyreNodeID?, to nodeID: FyreNodeID?) {
         // The alert takes the focus itself.
         #if !os(tvOS) && !os(watchOS)
-        guard let control else {
-            // The user has gone somewhere while the client was still looking.
-            if nodeID != nil { search?.cancel() }
-            return
-        }
+        guard let control else { return }
         if previous == control.id || nodeID != nil && nodeID != control.id { end() }
         #endif
     }
