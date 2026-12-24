@@ -92,6 +92,9 @@ final class FyreWrongValues {
     }
 
     private func showFirst(of controls: [FyreInvalidControls.Control]) async {
+        // The search waits, and the tab can close in the meantime.
+        let session = session
+        defer { withExtendedLifetime(session) {} }
         // The page may just have opened what a control is in.
         await session.measure()
         var isShown = false

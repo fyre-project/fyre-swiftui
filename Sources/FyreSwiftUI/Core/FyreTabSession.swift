@@ -468,6 +468,7 @@ public final class FyreTabSession: Identifiable {
         endOfWait?.cancel()
         endOfWait = nil
         stopWaitingForCopy()
+        wrongValues.end()
         layoutUpdatePending = false
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
