@@ -55,8 +55,8 @@ struct ShapeView: View {
 
     @ViewBuilder
     private func render<S: SwiftUI.Shape>(_ shape: S) -> some View {
-        if node.hasEffectiveStyle {
-            parseAndReportStyle().applyToShape(shape)
+        if node.hasEffectiveStyle || node.canGetEffect {
+            parseAndReportStyle().applyToShape(shape, of: node)
         } else {
             shape
         }

@@ -61,10 +61,8 @@ struct PageFontDrawingTests {
     }
 
     private static func window(_ view: some View) -> HostedWindow<some View> {
-        // Made to believe that pixels are this small, SwiftUI hardly rounds the place of a view.
         let window = HostedWindow(
-            view.frame(maxWidth: .infinity, maxHeight: .infinity).environment(\.displayScale, 16),
-            size: CGSize(width: 200, height: 120)
+            view.frame(maxWidth: .infinity, maxHeight: .infinity), size: CGSize(width: 200, height: 120)
         )
         window.hosting.safeAreaRegions = []
         return window

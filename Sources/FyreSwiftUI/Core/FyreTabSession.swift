@@ -296,7 +296,7 @@ public final class FyreTabSession: Identifiable {
     private var lastSentCSSEnv: FyreCSSEnv?
 
     @ObservationIgnored
-    private var lastHoverStateByNode: [FyreNodeID: Bool] = [:]
+    private var hoveredElements = HoveredElements()
 
     /// Whether the page needs to know where the pointer is. Only then the elements report it.
     private(set) var isPointerWanted = false
@@ -469,7 +469,7 @@ public final class FyreTabSession: Identifiable {
         cssEnvUpdatePending = false
         latestPendingCSSEnv = nil
         lastSentCSSEnv = nil
-        lastHoverStateByNode.removeAll(keepingCapacity: false)
+        hoveredElements = HoveredElements()
         pageFiles.close()
         navigation.closeFiles()
         if pendingFocusNodeID != nil {
@@ -976,7 +976,11 @@ public final class FyreTabSession: Identifiable {
     func receiveHoverRequest(_ isWanted: Bool) {
         if isPointerWanted != isWanted { isPointerWanted = isWanted }
         // The engine has forgotten where the pointer was, too.
-        if !isWanted { lastHoverStateByNode.removeAll(keepingCapacity: true) }
+        if !isWanted { hoveredElements = HoveredElements() }
+    }
+
+    func pointer(_ place: PagePointer, isOver elements: Set<FyreNodeID>, hasMoved: Bool) {
+        hoveredElements.set(elements, in: place, hasMoved: hasMoved).forEach(dispatchInput)
     }
 
     /// Returns once ``geometry`` and the nodes know where every element on the screen is now.
@@ -1333,17 +1337,9 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
-    /// Reports hover state changes for `nodeID`, coalescing duplicate consecutive identical states.
+    /// Says for an element that the pointer is over it, or no longer. The engine hears each change once.
     public func setHover(_ nodeID: FyreNodeID, isHovering: Bool) {
-        if lastHoverStateByNode[nodeID] == isHovering {
-            return
-        }
-        if isHovering {
-            lastHoverStateByNode[nodeID] = true
-        } else {
-            lastHoverStateByNode[nodeID] = false
-        }
-        dispatchInput(.hover(nodeID: nodeID, isHovering: isHovering))
+        hoveredElements.set(nodeID, isHovering: isHovering).forEach(dispatchInput)
     }
 
     /// Dispatches a named custom DOM event with an optional JSON-encoded detail payload.
