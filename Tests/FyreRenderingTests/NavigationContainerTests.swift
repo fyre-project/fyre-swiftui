@@ -13,9 +13,11 @@ import FyreTestSupport
 struct NavigationContainerTests {
     private let size = CGSize(width: 400, height: 600)
 
+    #if !os(tvOS)
+    // The bar of an Apple TV shows which tab has the focus, and nothing has it in the window of a test.
     @Test("A page of tabs has one bar, at the place where SwiftUI has it")
     func tabs() async throws {
-        try await expectMatch(Self.tabsPage, size: size, patience: .seconds(1)) {
+        try await expectMatch(Self.tabsPage, size: size) {
             TabView(selection: .constant("a")) {
                 Tab("One", systemImage: "house", value: "a") {
                     NavigationStack {
@@ -38,13 +40,14 @@ struct NavigationContainerTests {
             <Tab title="One" systemImage="house" value="a"><List><Text>First</Text></List></Tab>
             <Tab title="Two" systemImage="gear" value="b"><List><Text>Second</Text></List></Tab>
         </TabView>
-        """, size: size, patience: .seconds(1)) {
+        """, size: size) {
             TabView(selection: .constant("a")) {
                 Tab("One", systemImage: "house", value: "a") { List { Text("First") } }
                 Tab("Two", systemImage: "gear", value: "b") { List { Text("Second") } }
             }
         }
     }
+    #endif
 
     @Test("A page of columns looks like the same columns in SwiftUI")
     func columns() async throws {

@@ -10,7 +10,7 @@ import FyreSwiftUI
 /// Each of them gets a window of `size`. If they differ, both drawings are attached to the test.
 /// `swift test --attachments-path <folder>` saves them, if the folder exists.
 ///
-/// `patience` says how long the expected view has to stay the same. An Apple TV first shows tabs as if they had the focus.
+/// `patience` says how long the expected view has to stay the same. An Apple TV first shows a sidebar as if it had the focus.
 @MainActor
 public func expectMatch(
     _ view: some View,
