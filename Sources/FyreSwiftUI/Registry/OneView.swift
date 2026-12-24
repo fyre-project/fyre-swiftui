@@ -14,6 +14,8 @@ extension View {
 /// SwiftUI calls it a trait when a view says something to its container.
 private func hasTrait(_ type: Any.Type, depth: Int) -> Bool {
     guard depth < 100 else { return true }
+    // `FyreRowStyle` reads what the page says in a style from the element itself.
+    if type == ModifierCollection.self { return false }
     if let type = type as? any NestedViews.Type { return type.parts.contains { hasTrait($0, depth: depth + 1) } }
     if type == Never.self { return false }
     if isFromSwiftUI(type) { return String(describing: type).contains(/Trait|ListRow/) }

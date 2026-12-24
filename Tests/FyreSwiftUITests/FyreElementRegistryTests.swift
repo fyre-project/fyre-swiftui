@@ -205,6 +205,12 @@ struct FyreElementRegistryTests {
         #if !os(tvOS) && !os(watchOS)
         #expect(registry.hasRowStyle("Separated"))
         #endif
+
+        // The list finds what a page says in the style of an element without building it.
+        let standard = FyreElementRegistry.standard()
+        for tag in ["Text", "AsyncImage", "Image", "HStack"] {
+            #expect(standard.isOneView(tag) && !standard.hasRowStyle(tag), "\(tag)")
+        }
     }
 
     @Test("standard() registers built-in layout, container, navigation, and color VML views")
