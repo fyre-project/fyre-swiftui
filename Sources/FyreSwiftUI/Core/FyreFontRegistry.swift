@@ -84,13 +84,18 @@ private extension FyreRegisteredFont {
 /// A font file of a page. Core Text has it for as long as somebody holds one of these.
 final class FyreFontFile: Sendable {
     let font: FyreRegisteredFont
+    /// Says which file it is. Core Text can have the same one several times, each time with another mark.
+    let content: URL
     /// The names in the file, in lower case.
     let names: Set<String>
+    fileprivate let origin: String?
     private let registry: FyreFontRegistry
 
-    fileprivate init(_ font: FyreRegisteredFont, in registry: FyreFontRegistry) {
-        self.font = font
-        names = FyreFontRegistry.normalizedFamilies(from: font)
+    fileprivate init(_ file: FyreFontRegistry.File, in registry: FyreFontRegistry) {
+        font = file.font
+        content = file.content
+        names = FyreFontRegistry.normalizedFamilies(from: file.font)
+        origin = file.origin
         self.registry = registry
     }
 
@@ -547,11 +552,13 @@ public final class FyreFontRegistry: Sendable {
     }
 
     /// A font file that Core Text has.
-    private struct File: Sendable {
+    fileprivate struct File: Sendable {
         /// The same file can have several addresses. A script can even give it a new one again and again.
         static let maxAddresses = 10
 
         let font: FyreRegisteredFont
+        /// Says which file it is. It is also there, unless it shares its mark with other files.
+        let content: URL
         /// Only pages of this origin can use it. The app itself has none, and its files stay.
         let origin: String?
         /// Whether this registry has written the file.
@@ -584,8 +591,6 @@ public final class FyreFontRegistry: Sendable {
     private struct State: Sendable {
         /// In the order in which they have come.
         var files: [File] = []
-        /// Which file has had which name, for each mark that a file still has.
-        var namesOfMarks: [String: [String: URL]] = [:]
         var inFlight: [FyreDownload: InFlightLoad] = [:]
 
         // The names of the app's own fonts. A page keeps those of its fonts itself.
@@ -596,10 +601,10 @@ public final class FyreFontRegistry: Sendable {
         var activeBlockLoads: [String: ActiveBlockLoad] = [:]
 
         /// Finds a file, and counts one more ``FyreFontFile`` for it.
-        mutating func useFile(where isWanted: (File) -> Bool) -> FyreRegisteredFont? {
+        mutating func useFile(where isWanted: (File) -> Bool) -> File? {
             guard let index = files.firstIndex(where: isWanted) else { return nil }
             files[index].uses += 1
-            return files[index].font
+            return files[index]
         }
 
         /// Notes which font is at an address now, or that there is none. The next page that wants it from there gets it at
@@ -622,8 +627,6 @@ public final class FyreFontRegistry: Sendable {
     }
 
     private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
-    /// A page can have one font for good, and another file of the same family again and again.
-    private static let maxNamesOfMark = 100
 
     /// Never let go of a ``FyreFontFile`` while holding this. It needs the lock, too.
     private let state: Mutex<State>
@@ -730,7 +733,7 @@ public final class FyreFontRegistry: Sendable {
 
         let metadata = Self.extractMetadata(from: descriptors, fileURL: canonicalURL)
         let isRegistered = try registerFileURLWithCoreText(canonicalURL, metadata: metadata)
-        record(File(font: metadata, origin: nil, isTemporary: false, isRegistered: isRegistered))
+        record(File(font: metadata, content: canonicalURL, origin: nil, isTemporary: false, isRegistered: isRegistered))
         notifyFamiliesChanged(Self.normalizedFamilies(from: metadata))
         return metadata
     }
@@ -750,17 +753,10 @@ public final class FyreFontRegistry: Sendable {
     private func register(_ data: Data, for page: URL?, address: URL? = nil) throws -> FyreFontFile {
         try validateFontData(data)
         let origin = page?.origin
-        let fileURL = temporaryURL(of: data, for: origin)
+        let content = temporaryURL(of: data, for: origin)
         return try registration.withLock { _ in
-            if let existing = state.withLock({ $0.useFile { $0.font.fileURL == fileURL } }) {
-                return FyreFontFile(existing, in: self)
-            }
-            let newMark = "F" + String(UInt64.random(in: .min ... .max), radix: 36)
-            var marked = Self.adding(origin == nil ? "" : newMark, to: data, at: fileURL)
-            if let origin, let font = marked?.font, let mark = sharedMark(for: font, of: origin) {
-                marked = Self.adding(mark, to: data, at: fileURL)
-            }
-            guard let (file, font) = marked else {
+            if let existing = useFile(where: { $0.font.fileURL == content }) { return existing }
+            guard let (file, font) = Self.adding(origin == nil ? "" : Self.newMark(), to: data, at: content) else {
                 reportFailure(
                     code: .font001,
                     message: "Rejected invalid font byte payload (\(data.count) bytes) — CoreText found no font descriptors.",
@@ -769,30 +765,35 @@ public final class FyreFontRegistry: Sendable {
                 )
                 throw FyreFontRegistrationError.invalidFontData
             }
-
-            do {
-                removeFilesOfEndedApps()
-                try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
-                try file.write(to: fileURL, options: .atomic)
-            } catch {
-                reportFailure(
-                    code: .font001,
-                    message: "Failed to stage custom font file: \(error.localizedDescription)",
-                    hint: "Check available disk space in the app temporary directory."
-                )
-                throw FyreFontRegistrationError.registrationFailed(error.localizedDescription)
-            }
-
-            let isRegistered: Bool
-            do {
-                isRegistered = try registerFileURLWithCoreText(fileURL, metadata: font)
-            } catch {
-                try? FileManager.default.removeItem(at: fileURL)
-                throw error
-            }
-            record(File(font: font, origin: origin, isTemporary: true, isRegistered: isRegistered, uses: 1))
-            return FyreFontFile(font, in: self)
+            return try register(file, as: font, content: content, origin: origin)
         }
+    }
+
+    /// Puts a file with its mark where Core Text reads it.
+    private func register(_ file: Data, as font: FyreRegisteredFont, content: URL, origin: String?) throws -> FyreFontFile {
+        do {
+            removeFilesOfEndedApps()
+            try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+            try file.write(to: font.fileURL, options: .atomic)
+        } catch {
+            reportFailure(
+                code: .font001,
+                message: "Failed to stage custom font file: \(error.localizedDescription)",
+                hint: "Check available disk space in the app temporary directory."
+            )
+            throw FyreFontRegistrationError.registrationFailed(error.localizedDescription)
+        }
+
+        let isRegistered: Bool
+        do {
+            isRegistered = try registerFileURLWithCoreText(font.fileURL, metadata: font)
+        } catch {
+            try? FileManager.default.removeItem(at: font.fileURL)
+            throw error
+        }
+        let entry = File(font: font, content: content, origin: origin, isTemporary: true, isRegistered: isRegistered, uses: 1)
+        record(entry)
+        return FyreFontFile(entry, in: self)
     }
 
     /// Where the registry puts a font for Core Text. This also says which font it is, and each origin has files of its own.
@@ -815,20 +816,48 @@ public final class FyreFontRegistry: Sendable {
         return (file, extractMetadata(from: descriptors, fileURL: fileURL).removing(mark))
     }
 
-    /// The mark of the other files of the same family. With it, Core Text finds the bold one when a stack around a text is
-    /// bold.
+    /// Letters that nobody can guess. All marks are 14 letters long.
+    private static func newMark() -> String {
+        "F" + String(UInt64.random(in: .max / 2 ... .max), radix: 36)
+    }
+
+    // MARK: - Fonts That Belong Together
+
+    /// Registers files once more, with one new mark for all of them. Only then Core Text finds the bold one when a stack
+    /// around a text is bold.
     ///
-    /// SwiftUI never looks again for a name that it knows. So a file with the names of another one, such as a new version
-    /// of it, gets another mark, also if the other one is gone.
-    private func sharedMark(for font: FyreRegisteredFont, of origin: String) -> String? {
-        state.withLock { state in
-            let family = state.files.filter { $0.origin == origin && !Set($0.font.familyNames).isDisjoint(with: font.familyNames) }
-            return family.reversed().map(\.font.mark).first { mark in
-                let names = state.namesOfMarks[mark] ?? [:]
-                return names.count < Self.maxNamesOfMark
-                    && font.postScriptNames.allSatisfy { names[$0, default: font.fileURL] == font.fileURL }
+    /// No other file gets this mark later. SwiftUI never looks again for a name that it knows, so nobody would notice it.
+    func registerFamily(_ files: [FyreFontFile]) async throws -> [FyreFontFile] {
+        try registration.withLock { _ in
+            if let family = family(files) { return family }
+            let mark = Self.newMark()
+            return try files.map { file in
+                var font = FyreRegisteredFont(
+                    familyNames: file.font.familyNames,
+                    postScriptNames: file.font.postScriptNames,
+                    fileURL: tempDirectory.appendingPathComponent("\(mark)-\(file.content.lastPathComponent)", isDirectory: false)
+                )
+                font.mark = mark
+                let data = FyreFontNames.replacing(file.font.mark, with: mark, in: try Data(contentsOf: file.font.fileURL))
+                return try register(data, as: font, content: file.content, origin: file.origin)
             }
         }
+    }
+
+    /// The same files with a mark that they share, if Core Text has them like that.
+    func family(_ files: [FyreFontFile]) -> [FyreFontFile]? {
+        let family = state.withLock { state -> [File]? in
+            for mark in state.files.filter({ $0.content == files.first?.content }).map(\.font.mark) {
+                let places = files.compactMap { file in
+                    state.files.firstIndex { $0.font.mark == mark && $0.content == file.content }
+                }
+                guard places.count == files.count else { continue }
+                for place in places { state.files[place].uses += 1 }
+                return places.map { state.files[$0] }
+            }
+            return nil
+        }
+        return family?.map { FyreFontFile($0, in: self) }
     }
 
     // MARK: - Letting Go of a Font
@@ -852,8 +881,6 @@ public final class FyreFontRegistry: Sendable {
             let files = state.withLock { state in
                 let files = state.files.filter(isUnwanted)
                 state.files.removeAll(where: isUnwanted)
-                let marks = Set(state.files.map(\.font.mark))
-                state.namesOfMarks = state.namesOfMarks.filter { marks.contains($0.key) }
                 return files
             }
             for file in files {
@@ -1065,7 +1092,7 @@ public final class FyreFontRegistry: Sendable {
         state.withLock { $0.registeredPostScriptNames }
     }
 
-    /// Number of distinct font files currently registered through this registry.
+    /// Number of font files currently registered through this registry.
     public var registeredFontCount: Int {
         state.withLock { $0.files.count }
     }
@@ -1388,17 +1415,11 @@ public final class FyreFontRegistry: Sendable {
     }
 
     private func record(_ file: File) {
-        let font = file.font
         state.withLock { state in
             state.files.append(file)
-            if file.origin == nil {
-                state.registeredFamilyNames.formUnion(font.familyNames)
-                state.registeredPostScriptNames.formUnion(font.postScriptNames)
-            } else {
-                for name in font.postScriptNames {
-                    state.namesOfMarks[font.mark, default: [:]][name] = font.fileURL
-                }
-            }
+            guard file.origin == nil else { return }
+            state.registeredFamilyNames.formUnion(file.font.familyNames)
+            state.registeredPostScriptNames.formUnion(file.font.postScriptNames)
         }
     }
 

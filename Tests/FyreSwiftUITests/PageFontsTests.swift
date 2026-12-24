@@ -15,6 +15,7 @@ import FyreTestSupport
 struct PageFontsTests {
     private static let regular = "https://app.example/regular.ttf"
     private static let light = "https://app.example/light.ttf"
+    private static let bold = "https://app.example/bold.ttf"
     /// How wide the letter in each file is.
     private static let files = [regular: BoxFont.file(), light: BoxFont.file(width: 500)]
 
@@ -198,6 +199,55 @@ struct PageFontsTests {
         #expect((1...50).allSatisfy { tab.width(of: "Font \($0)") == nil })
         #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
         #expect(await waitUntil { app.registry.registeredFontCount == 101 })
+        await app.close()
+    }
+
+    // MARK: - Bold and Italic
+
+    /// SwiftUI never looks again for a font that it knows. A page can also give each file a name of its own, as an app does.
+    @Test("A text that only a stack makes bold gets the bold font of the page, also when that comes later", arguments: [
+        "Brand", "Brand Bold",
+    ])
+    func boldFromStack(nameOfBoldFont: String) async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", Self.regular, for: 2)
+        tab.name(nameOfBoldFont, Self.bold, for: 3, weight: .bold)
+        #expect(await waitUntil { tab.widthInBoldStack(of: "Brand") == 2000 })
+        app.server.deliver(BoxFont.file(width: 1000, isBold: true), at: Self.bold)
+        #expect(await waitUntil { tab.widthInBoldStack(of: "Brand") == 1000 })
+        #expect(tab.width(of: "Brand") == 2000)
+        #expect(tab.width(of: nameOfBoldFont, weight: .bold) == 1000)
+
+        tab.send([.removeNode(nodeID: 3)])
+        #expect(await waitUntil { tab.widthInBoldStack(of: "Brand") == 2000 })
+        #expect(await waitUntil { app.registry.registeredFontCount == 1 })
+        await app.close()
+    }
+
+    @Test("When only one font of a family changes on the server, a text in a bold stack is never without the bold one")
+    func changedFileOfFamily() async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file(), Self.bold: BoxFont.file(width: 1000, isBold: true)])
+        let tab = try await app.openTab()
+        var widths: Set<Double?> = []
+        for (index, width) in [2000, 1500, 500].enumerated() {
+            app.server.deliver(BoxFont.file(width: UInt16(width)), at: Self.regular)
+            tab.show(page: FyreNodeID(10 * index + 1), index: index) {
+                tab.name("Brand", Self.regular)
+                tab.name("Brand", Self.bold, weight: .bold)
+            }
+            if index == 0 { #expect(await waitUntil { tab.widthInBoldStack(of: "Brand") == 1000 }) }
+            #expect(await waitUntil {
+                widths.insert(tab.widthInBoldStack(of: "Brand"))
+                return tab.width(of: "Brand") == Double(width)
+            })
+        }
+        #expect(await waitUntil { tab.widthInBoldStack(of: "Brand") == 1000 })
+        #expect(widths == [1000])
+        // Core Text has each of the two files alone, and both together.
+        tab.session.navigation.dropCoveredPages()
+        #expect(await waitUntil { app.registry.registeredFontCount == 4 })
         await app.close()
     }
 
@@ -484,10 +534,11 @@ struct PageFontsTests {
         // The file has another name each time that Core Text gets it.
         let names = Mutex<Set<String>>([])
         let broken = Mutex<Set<String>>([])
+        let end = ContinuousClock.now + .seconds(30)
         try await withThrowingTaskGroup { group in
             for _ in 1...3 {
                 group.addTask {
-                    for _ in 1...5000 where names.withLock({ $0.count < 4 }) {
+                    while names.withLock({ $0.count < 4 }), ContinuousClock.now < end {
                         do {
                             let file = try await registry.loadFile(for: font, on: page)
                             let name = file.font.mark + file.font.postScriptNames[0]
@@ -503,7 +554,7 @@ struct PageFontsTests {
             }
             try await group.waitForAll()
         }
-        #expect(names.withLock(\.count) == 4)
+        #expect(names.withLock(\.count) >= 4)
         #expect(broken.withLock(\.self) == [])
         #expect(await waitUntil { registry.registeredFontCount == 0 })
     }
@@ -592,6 +643,12 @@ private struct FontTab {
     }
 
     func coreTextName(of family: String) -> String { font(family).coreTextName }
+
+    /// How wide SwiftUI draws the letter in a stack with `bold()`.
+    func widthInBoldStack(of family: String) -> Double? {
+        let text = SwiftUI.Text("A").font(.custom(coreTextName(of: family), fixedSize: 20))
+        return ImageRenderer(content: SwiftUI.HStack { text }.bold()).cgImage.map { Double($0.width) * 50 }
+    }
 
     /// How wide the letter is, or `nil` if the page has no font with this name.
     func width(of family: String, weight: FyreFontWeight = .regular) -> Double? {

@@ -503,7 +503,7 @@ struct FontsOfSitesTests {
         let page = await load([
             font(file: BoxFont.file(width: 1000)), font("Brand", .bold, file: BoxFont.file(isBold: true)),
         ], on: first, in: registry)
-        #expect(width(on: page) == 40)
+        #expect(await waitUntil { width(on: page) == 40 })
         #expect(width(on: otherSite) == 10)
     }
 
@@ -517,14 +517,16 @@ struct FontsOfSitesTests {
                 font(family, .bold, file: BoxFont.file(width: width, isBold: true)),
             ]
         }, on: first, in: FyreFontRegistry())
-        for (family, width) in versions {
+        func widths(of family: String) -> [Int?] {
             let names = [FyreFontWeight.regular, .bold].map {
                 page.resolveCustomFont(family: family, weight: $0).coreTextName
             }
-            let widths = (names.map { SwiftUI.Text("A").font(.custom($0, fixedSize: 20)) }
+            return (names.map { SwiftUI.Text("A").font(.custom($0, fixedSize: 20)) }
                 + [SwiftUI.Text("A").font(.custom(names[0], fixedSize: 20)).bold()])
                 .map { ImageRenderer(content: $0).cgImage?.width }
-            #expect(widths == Array(repeating: Int(width) / 50, count: 3), "\(family)")
+        }
+        for (family, width) in versions {
+            #expect(await waitUntil { widths(of: family) == Array(repeating: Int(width) / 50, count: 3) }, "\(family)")
         }
     }
 
@@ -651,7 +653,8 @@ struct FontsOfSitesTests {
         // Before macOS 26, the system does not have this font.
         if #unavailable(macOS 26), file == "KefaIII.ttf" { return }
         let font = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
-        let faces = try [font, #require(FyreFontNames.adding("Mark", to: font))].map { data in
+        let marked = try #require(FyreFontNames.adding("Kram", to: font))
+        let faces = try [font, FyreFontNames.replacing("Kram", with: "Mark", in: marked)].map { data in
             let descriptors = try #require(CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor])
             return descriptors.map { CTFontCreateWithFontDescriptor($0, 20, nil) }
         }
