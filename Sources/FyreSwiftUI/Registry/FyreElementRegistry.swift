@@ -818,7 +818,7 @@ public final class FyreElementRegistry {
             preparedModifiers: StyleEffect.modifierNames,
             nativeFunctions: nativeFunctions.keys.sorted(),
             capabilityIDs: capabilities.keys.sorted(),
-            validationMessages: FyreValidationMessage.texts
+            validationMessages: FyreValidationMessage.texts(in: .current)
         )
     }
 
