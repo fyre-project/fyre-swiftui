@@ -385,7 +385,7 @@ struct AccessibilityElementsTests {
             <TableRow id="row" aria-label="Ada from London" aria-disabled="true">
                 \(firstCell)<Text>Ada</Text><Text>London</Text>
             </TableRow>
-            <TableRow aria-hidden="true">\(firstCellBelow)<Text>Bob</Text><Text>Paris</Text></TableRow>
+            <TableRow id="below" aria-hidden="true">\(firstCellBelow)<Text>Bob</Text><Text>Paris</Text></TableRow>
         </Table>
         """)
         struct Row: Identifiable { let id: Int; let name: String; let city: String }

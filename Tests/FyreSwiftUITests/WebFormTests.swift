@@ -76,7 +76,7 @@ struct WebFormTests {
             next: "<NavigationStack>\(Self.form)</NavigationStack>"
         )
         page.session.navigate(to: page.address("/next"))
-        #expect(await waitUntil { (try? page.node("field")) != nil })
+        #expect(await waitUntil { page.hasNode("field") })
         try await page.type("Ada", into: "field")
         page.window.send(.keyDown, typing: "\r", keyCode: 36)
         #expect(await page.sent(1) == ["name=Ada"])
@@ -362,6 +362,8 @@ private final class FormPage {
     func node(_ id: String) throws -> FyreNode {
         try #require(session.store.root?.all { $0.explicitID == id }.first)
     }
+
+    func hasNode(_ id: String) -> Bool { session.store.root?.all { $0.explicitID == id }.isEmpty == false }
 
     func set(_ id: String, _ name: String, _ value: String) {
         guard let node = try? node(id) else { return }

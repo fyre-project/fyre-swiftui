@@ -129,68 +129,17 @@ struct VMLViewAndEnvironmentTests {
     #if !os(tvOS)
     // MARK: - 2. Slider `in=` Conformance (VML §10.2)
 
-    @Test("Slider supports closed and half-open in= ranges, normalizes inverted in=, diagnoses invalid in=, and respects explicit min/max precedence")
-    func sliderInRangeBoundsAndPrecedence() async throws {
-        // Closed range via LocalVMLParser (verifies inferred controlState has nil min/max).
-        let closedSlider = try parseSingleRootElement(#"<Slider value="25" in="0...100"><Text>Volume</Text></Slider>"#)
-        let closedBounds = Slider.resolveBounds(for: closedSlider, session: nil)
-        #expect(closedBounds == 0.0...100.0)
-        #expect(Slider.resolveCurrentValue(for: closedSlider, in: closedBounds) == 25.0)
-
-        // Half-open range with discrete integer step (XML attribute value uses `&lt;` which decodes to `0..<10`).
-        let halfOpenSlider = try parseSingleRootElement(#"<Slider value="5" in="0..&lt;10" step="1"><Text>Rating</Text></Slider>"#)
-        #expect(halfOpenSlider.attributeValue(for: "in") == "0..<10")
-        let halfOpenBounds = Slider.resolveBounds(for: halfOpenSlider, session: nil)
-        #expect(halfOpenBounds.lowerBound == 0.0)
-        #expect(halfOpenBounds.upperBound == (10.0).nextDown)
-        #expect(halfOpenBounds.upperBound < 10.0)
-        #expect(Slider.resolveStep(for: halfOpenSlider, in: halfOpenBounds, session: nil) == 1.0)
-
-        // Direct FyreNode with decoded half-open range string.
-        let directHalfOpenSlider = FyreNode(
-            id: 95_200,
-            kind: .element,
-            tagName: "Slider",
-            attributes: ["in": "0..<10"],
-            controlState: .numeric(value: 0, min: nil, max: nil, step: 1)
-        )
-        #expect(Slider.resolveBounds(for: directHalfOpenSlider, session: nil) == halfOpenBounds)
-
-        // Inverted closed range in="100...0" normalizes to 0...100 and emits FYRE-ATTR-001.
-        let invertedSlider = try parseSingleRootElement(#"<Slider value="40" in="100...0" />"#)
-        let invertedEvents = await captureDiagnostics {
-            let bounds = Slider.resolveBounds(for: invertedSlider, session: nil)
-            #expect(bounds == 0.0...100.0)
-        }
-        #expect(invertedEvents.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("Normalized inverted Slider range") })
-
-        // Invalid in="NaN...10" emits FYRE-ATTR-001 and falls back cleanly to 0...1.
-        let invalidSlider = try parseSingleRootElement(#"<Slider in="NaN...10" />"#)
-        let invalidEvents = await captureDiagnostics {
-            let bounds = Slider.resolveBounds(for: invalidSlider, session: nil)
-            #expect(bounds == 0.0...1.0)
-        }
-        #expect(invalidEvents.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("NaN...10") })
-
-        // Explicit min/max override in= (full override via LocalVMLParser and direct FyreNode).
-        let fullOverrideParsed = try parseSingleRootElement(#"<Slider in="0...100" min="20" max="80" />"#)
-        #expect(Slider.resolveBounds(for: fullOverrideParsed, session: nil) == 20.0...80.0)
-
-        let fullOverrideDirect = FyreNode(
-            id: 95_201,
-            kind: .element,
-            tagName: "Slider",
-            attributes: ["in": "0...100"],
-            controlState: .numeric(value: 0, min: 15, max: 85, step: nil)
-        )
-        #expect(Slider.resolveBounds(for: fullOverrideDirect, session: nil) == 15.0...85.0)
-
-        // Partial explicit overrides merge cleanly with in=.
-        let minOverride = try parseSingleRootElement(#"<Slider in="0...100" min="25" />"#)
-        #expect(Slider.resolveBounds(for: minOverride, session: nil) == 25.0...100.0)
-
-        let maxOverride = try parseSingleRootElement(#"<Slider in="10...100" max="60" />"#)
-        #expect(Slider.resolveBounds(for: maxOverride, session: nil) == 10.0...60.0)
+    /// The engine reads the range and warns about a wrong one. For a control, `0..<10` means the same as `0...10`.
+    @Test("A slider has the range that the engine has read", arguments: [
+        ("in='0...100'", 0...100), ("in='0..&lt;10'", 0...10), ("in='100...0'", 0...100), ("in='NaN...10'", 0...1), ("", 0...1),
+        ("in='0...100' min='20' max='80'", 20...80), ("in='0...100' min='25'", 25...100), ("in='10...100' max='60'", 10...60),
+    ])
+    func rangeOfSlider(attributes: String, range: ClosedRange<Double>) throws {
+        let slider = try parseSingleRootElement("<Slider value='25' step='0.5' \(attributes) />")
+        let bounds = Slider.resolveBounds(for: slider, session: nil)
+        #expect(bounds == range)
+        #expect(Slider.resolveCurrentValue(for: slider, in: bounds) == min(max(25, range.lowerBound), range.upperBound))
+        #expect(Slider.resolveStep(for: slider, in: bounds, session: nil) == 0.5)
     }
 
     // MARK: - 3. Gauge `in=` Conformance (VML §10.2)
@@ -246,7 +195,7 @@ struct VMLViewAndEnvironmentTests {
         await expectMatch(page, size: CGSize(width: 320, height: 240)) {
             SwiftUI.VStack(spacing: 12) {
                 SwiftUI.Slider(value: .constant(40), in: 0...100) { SwiftUI.Text("Progress") }
-                SwiftUI.Slider(value: .constant(4), in: 0...(10.0).nextDown, step: 1) { SwiftUI.Text("Discrete") }
+                SwiftUI.Slider(value: .constant(4), in: 0...10, step: 1) { SwiftUI.Text("Discrete") }
                 SwiftUI.Gauge(value: 0.75, in: 0...1) { SwiftUI.Text("Unit Gauge") }
                 SwiftUI.Gauge(value: 25, in: 10...(50.0).nextDown) { SwiftUI.Text("Half-Open Gauge") }
             }

@@ -33,11 +33,12 @@ struct FormDataTests {
     @Test("After `reset`, each control has the value of the page again, also the field in which the user is typing")
     func reset() async throws {
         let page = try await FormPage()
+        let shown = { (0...3).map { page.window.text(in: $0) } }
+        let before = shown()
         _ = try page.changeEverything()
         page.window.write("Grace", in: 0, andStay: true)
         page.press("reset")
-        let shown = { (0...3).map { page.window.text(in: $0) } }
-        #expect(await waitUntil { shown() == ["Ada", "1,5", "25\u{A0}%", ""] }, "\(shown())")
+        #expect(await waitUntil { shown() == before }, "\(shown())")
         #expect(await page.send().map(\.description) == FormPage.unchanged)
         await page.close()
     }
