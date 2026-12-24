@@ -10,7 +10,10 @@ import FyreTestSupport
 @MainActor
 @Suite("Stacks and history", .oneAtATime)
 struct StackHistoryTests {
-    @Test("Every stack shows the right page, whatever the user and the page do", arguments: 1...100)
+    /// The last ones do something rare that once went wrong.
+    private nonisolated static let seeds: [UInt64] = Array(1...100) + [121, 239, 350, 407, 1195, 1513, 1585, 1604]
+
+    @Test("Every stack shows the right page, whatever the user and the page do", arguments: seeds)
     func randomSteps(seed: UInt64) async throws {
         var random = SplitMix64(state: seed)
         let user = try await User()
@@ -83,10 +86,10 @@ private struct Screen: Equatable, CustomStringConvertible {
     var texts: [String]
     /// How often the user can go back in each tab.
     var depths: [Int] = []
-    /// How many pages are below.
-    var covered: Int
+    /// What the user would see of each page that this one covers.
+    var below: [String]
 
-    var description: String { "\(texts), tab \(tab.map(String.init) ?? "none"), back \(depths), \(covered) below" }
+    var description: String { "\(texts), tab \(tab.map(String.init) ?? "none"), back \(depths), below \(below)" }
 }
 
 /// What the user has to see. A page is known by its number.
@@ -125,13 +128,21 @@ private struct Model {
     static func text(of number: Int, tab: Int?) -> String { tab.map { "tab \($0) of \(number)" } ?? "plain \(number)" }
 
     var screen: Screen {
-        guard hasTabs else { return Screen(texts: [Self.text(of: front, tab: nil)], covered: places.count - 1) }
+        let below = places.dropLast().map { place in
+            let isPlain = !pages[place.front]!.hasTabs
+            return isPlain ? Self.text(of: place.front, tab: nil) : text(inTab: place.tab, of: place)
+        }
+        guard hasTabs else { return Screen(texts: [Self.text(of: front, tab: nil)], below: below) }
         return Screen(
             tab: top.tab,
-            texts: [0, 1].map { Self.text(of: top.stacks[$0].last ?? front, tab: $0) },
+            texts: [0, 1].map { text(inTab: $0, of: top) },
             depths: top.stacks.map { max(0, $0.count - 1) },
-            covered: places.count - 1
+            below: below
         )
+    }
+
+    private func text(inTab tab: Int, of place: Place) -> String {
+        Self.text(of: place.stacks[tab].last ?? place.front, tab: tab)
     }
 
     var possibleSteps: [Step] {
@@ -167,6 +178,7 @@ private struct Model {
             }
             return nil
         case .choose(let tab):
+            pages[front]!.tab = tab
             top.tab = tab
             if let last = top.stacks[tab].last { visit(last) }
             return nil
@@ -241,34 +253,36 @@ private struct Model {
     private mutating func goThroughHistory(to number: Int) {
         let later = Set(history[(index + 1)...])
         while places.count > 1, later.contains(top.number) { places.removeLast() }
-        func withoutLater(_ stack: [Int]) -> [Int] { Array(stack.prefix(1)) + stack.dropFirst().filter { !later.contains($0) } }
-        if number == top.number {
-            top.front = number
-        } else if let tab = [0, 1].first(where: { top.stacks[$0].dropFirst().contains(number) }) {
+        let tab = top.tab
+        for index in places.indices { leave(later, in: &places[index]) }
+        let stack = pages[number]!.stack
+        if number != top.number, stack?.place != top.number { return cover(with: number, tab: pages[number]!.tab) }
+        // The user stays in the same tab.
+        top.tab = tab
+        if let tab = [0, 1].first(where: { top.stacks[$0].dropFirst().contains(number) }) {
             top.stacks[tab].removeSubrange((top.stacks[tab].lastIndex(of: number)! + 1)...)
-            top.front = number
-        } else if let stack = pages[number]!.stack, stack.place == top.number {
+        } else if let stack, number != top.number {
             restore(number, in: stack)
-            top.front = number
-        } else if pages[number]!.stack == nil {
-            cover(with: number, tab: pages[number]!.tab)
-        } else {
-            show(newPage: number)
         }
-        top.stacks = top.stacks.map(withoutLater)
-        forgetStacksWithOnePage()
+        top.front = number
+    }
+
+    /// Without them, each stack shows the page before.
+    private func leave(_ later: Set<Int>, in place: inout Place) {
+        place.stacks = place.stacks.map { Array($0.prefix(1)) + $0.dropFirst().filter { !later.contains($0) } }
+        while later.contains(place.front), let stack = pages[place.front]!.stack {
+            place.front = place.stacks[stack.tab].last ?? stack.below[0]
+            place.tab = pages[place.front]!.tab
+        }
+        place.stacks = place.stacks.map { $0.count == 1 ? [] : $0 }
     }
 
     private mutating func replace(_ old: Int, with new: Int) {
         let keepsTabs = hasTabs && pages[new]!.hasTabs
-        if hasTabs, !keepsTabs, let tab = [0, 1].first(where: { top.stacks[$0].dropFirst().contains(old) }) {
+        if hasTabs, !keepsTabs, old != top.number {
             // It cannot be in the stack of a tab, so it covers the tabs.
-            top.stacks[tab].removeAll { $0 == old }
-            top.front = top.stacks[tab].last!
-            top.tab = pages[top.front]!.tab
-            forgetStacksWithOnePage()
-            places.append(Place(number: new, front: new, tab: 0))
-            return
+            leave([old], in: &top)
+            return cover(with: new, tab: 0)
         }
         func renamed(_ number: Int) -> Int { number == old ? new : number }
         pages[new]!.stack = pages[old]!.stack
@@ -297,6 +311,7 @@ private final class User {
         engine = FyreEngine(host: host)
         host.registerRoute(Self.url(of: 0).path(), vml: Self.markup(of: 0, hasTabs: true))
         session = try await engine.openTab(url: Self.url(of: 0))
+        session.navigation.maxCoveredPages = 100
         #expect(await waitUntil { self.isAtRest })
     }
 
@@ -310,8 +325,14 @@ private final class User {
     }
 
     private var page: FyreShownPage { session.shownPage(at: session.navigation.topPlace) }
-    private var tabView: FyreNode? { page.containers.first { $0.tagName == "TabView" } }
-    private var chosenTab: Int? { tabView.flatMap(TabView.shownTab(of:)).flatMap(Int.init) }
+    private var tabView: FyreNode? { tabView(of: page) }
+    private var chosenTab: Int? { chosenTab(of: page) }
+
+    private func tabView(of page: FyreShownPage) -> FyreNode? { page.containers.first { $0.tagName == "TabView" } }
+
+    private func chosenTab(of page: FyreShownPage) -> Int? {
+        tabView(of: page).flatMap(TabView.shownTab(of:)).flatMap(Int.init)
+    }
 
     /// Whether the engine and the client have the page that the user should see.
     var isAtRest: Bool {
@@ -320,14 +341,18 @@ private final class User {
     }
 
     var screen: Screen {
-        let covered = session.navigation.path.count
-        guard let chosenTab else { return Screen(texts: [page.root?.textContent ?? "nothing"], covered: covered) }
+        let below = session.pages.dropLast().map { entry in
+            let page = session.shownPage(at: entry)
+            let text = chosenTab(of: page).map { shown(in: page.innerStacks()[$0]) } ?? page.root
+            return text?.textContent ?? "nothing"
+        }
+        guard let chosenTab else { return Screen(texts: [page.root?.textContent ?? "nothing"], below: below) }
         let stacks = page.innerStacks()
         return Screen(
             tab: chosenTab,
             texts: stacks.map { shown(in: $0)?.textContent ?? "nothing" },
             depths: stacks.map { session.navigation.innerStack($0.viewID)?.path.count ?? 0 },
-            covered: covered
+            below: below
         )
     }
 

@@ -1039,6 +1039,12 @@ public final class FyreNode: Identifiable {
         }
     }
 
+    /// Lets this page get views of its own.
+    func forgetViews() {
+        guard viewID != id else { return }
+        for node in nodesOfPage.values { node.viewID = node.id }
+    }
+
     func takeView(of previous: FyreNode) {
         viewID = previous.viewID
         // What the view is built from may only grow, or SwiftUI builds it again.

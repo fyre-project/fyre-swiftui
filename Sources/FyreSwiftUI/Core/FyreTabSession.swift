@@ -866,6 +866,8 @@ public final class FyreTabSession: Identifiable {
         endOfWait = nil
         let covered = navigation.uncover(store.root)
         if let covered { pageFiles = covered.files }
+        // Its views can be the ones of the tabs in which it was. They are still there, with another page.
+        if !isWhereItWas { store.root?.forgetViews() }
         let page = isWhereItWas ? covered : nil
         guard let root = store.root, let previous = pageBefore?.root ?? page?.root else { return }
         root.takeViews(from: previous) { stack in
