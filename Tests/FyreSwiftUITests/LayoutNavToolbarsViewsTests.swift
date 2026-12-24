@@ -590,17 +590,6 @@ struct LayoutNavToolbarsViewsTests {
         #expect(positional.map(\.id) == [801, 802])
     }
 
-    @Test("A `<NavigationStack>` is found by its id, or else the first one without an id")
-    func navigationStackLookup() {
-        let sidebar = FyreNode(id: 901, kind: .element, tagName: "NavigationStack", attributes: ["id": "sidebar"])
-        let anonymous = FyreNode(id: 902, kind: .element, tagName: "NavigationStack")
-
-        #expect([sidebar].navigationStack(id: "detail") == nil)
-        #expect([sidebar].navigationStack(id: nil) === sidebar)
-        #expect([sidebar, anonymous].navigationStack(id: " sidebar ") === sidebar)
-        #expect([sidebar, anonymous].navigationStack(id: "detail") === anonymous)
-    }
-
     // MARK: - 7. Normalized Container Parse Strategies
 
     @Test("Container parse strategies normalize whitespace, leading dots, and comma-separated option sets")

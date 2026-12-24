@@ -88,7 +88,7 @@ struct FormTests {
             </Section>
         </Form>
         """, size: CGSize(width: 400, height: 400)) {
-            Form {
+            let form = Form {
                 Section {
                     TextField(text: .constant("Ada")) { Text("Name") }
                     Toggle(isOn: .constant(true)) { Text("Notifications") }
@@ -103,6 +103,12 @@ struct FormTests {
                 }
             }
             .formStyle(.grouped)
+            #if os(tvOS)
+            // The picker opens a page there. The client has a stack around every page, and without one SwiftUI turns it off.
+            NavigationStack { form }
+            #else
+            form
+            #endif
         }
     }
 

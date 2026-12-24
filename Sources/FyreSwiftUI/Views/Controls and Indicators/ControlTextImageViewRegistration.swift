@@ -454,6 +454,7 @@ enum FyreControlHelpers {
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
         if let activeSession = session ?? fyreContext.session {
+            activeSession.lastUsedNode = node
             activeSession.navigate(to: url)
         } else {
             fyreContext.withNode(node).navigate(to: url)
@@ -548,6 +549,8 @@ struct FyrePageText: Equatable {
 @MainActor
 @Observable
 final class FyreTextDraftState {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private(set) var draftText: String?
     /// What the control shows instead of what the user has just written.
     private(set) var replacement: FyreTextLimit.Cut?

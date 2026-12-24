@@ -7,6 +7,8 @@ import SwiftUI
 @Observable
 @MainActor
 public final class ModifierParser {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// Default maximum number of cached modifier strings.
     public nonisolated static let maxCacheEntries = 512
 
