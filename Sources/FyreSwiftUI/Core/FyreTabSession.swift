@@ -54,6 +54,8 @@ public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
     public let animated: Bool
     /// The container inside the first one that has its turn now.
     var innerContainerID: FyreNodeID?
+    /// Whether this says where the user has left the page. A view that is still there has never left that place.
+    var isForNewViews = false
 
     public init(id: UInt64, target: Target, animated: Bool) {
         self.id = id
@@ -223,13 +225,14 @@ public final class FyreTabSession: Identifiable {
     /// Bounded FIFO queue of the scroll commands that no view has carried out yet. The view may still have to appear.
     public private(set) var scrollCommands: [FyreScrollCommand] = []
 
-    private static let maxRetainedScrollCommands = 64
+    /// When the user comes back to a page, there can be one for each of 100 scroll views.
+    private static let maxRetainedScrollCommands = 128
 
     /// Changes when the scroll containers have to look for their commands.
     private(set) var scrollCommandRevision: UInt64 = 0
 
     @ObservationIgnored
-    private var nextScrollCommandID: UInt64 = 0
+    private(set) var lastScrollCommandID: UInt64 = 0
 
     /// Refcounted mounted destination map tracked by `@Observable` so
     /// ``isDestinationMounted(_:)`` triggers SwiftUI updates when a destination mounts/unmounts.
@@ -303,6 +306,9 @@ public final class FyreTabSession: Identifiable {
 
     @ObservationIgnored
     private var lastHoverStateByNode: [FyreNodeID: Bool] = [:]
+
+    /// Whether the page needs to know where the pointer is. Only then the elements report it.
+    private(set) var isPointerWanted = false
 
     /// Whether a new page has come, and its navigation event is still missing. Until then, the page before stays on the
     /// screen: only the event says whether it stays below the new one, or whether the user comes back to it.
@@ -389,6 +395,7 @@ public final class FyreTabSession: Identifiable {
         self.store.isComposing = { [weak self] nodeID in
             self?.pendingFocusNodeID == nodeID && KeyboardFocus.isComposing(in: self)
         }
+        self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
             self.go(steps: -popCount)
@@ -595,7 +602,7 @@ public final class FyreTabSession: Identifiable {
             }
             if isNewCopy {
                 fontsOfElements = fontsOfElements.filter { store.node(for: $0.key) != nil }
-                lastHoverStateByNode.removeAll(keepingCapacity: true)
+                receiveHoverRequest(false)
                 stopWaitingForCopy()
                 if latestScrollCommand != nil {
                     latestScrollCommand = nil
@@ -625,7 +632,7 @@ public final class FyreTabSession: Identifiable {
             let touchedFocus = commit.ops.contains { op in
                 if case .setFocus = op { true } else { false }
             }
-            if touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
+            if isNewPage || touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
                 if pendingFocusNodeID != store.focusedNodeID {
                     pendingFocusNodeID = store.focusedNodeID
                 }
@@ -642,6 +649,10 @@ public final class FyreTabSession: Identifiable {
                 default:
                     break
                 }
+            }
+            if isNewCopy {
+                // They have all come with the copy.
+                for index in scrollCommands.indices { scrollCommands[index].isForNewViews = true }
             }
             for case .resetDocument(let document) in commit.ops {
                 if pageURL != document.url { pageURL = document.url }
@@ -851,7 +862,7 @@ public final class FyreTabSession: Identifiable {
     private func returnToPage(isWhereItWas: Bool = true, pageBefore: FyreShownPage? = nil, sharedStack: FyreNode? = nil) {
         endOfWait?.cancel()
         endOfWait = nil
-        let covered = navigation.uncover()
+        let covered = navigation.uncover(store.root)
         if let covered { pageFiles = covered.files }
         let page = isWhereItWas ? covered : nil
         guard let root = store.root, let previous = pageBefore?.root ?? page?.root else { return }
@@ -906,7 +917,7 @@ public final class FyreTabSession: Identifiable {
         endOfWait = nil
         guard isNewPageWaiting else { return }
         isNewPageWaiting = false
-        _ = navigation.uncover()
+        _ = navigation.uncover(store.root)
     }
 
     /// Runs `action` if the engine sends nothing for a second that ends the wait earlier.
@@ -1047,6 +1058,13 @@ public final class FyreTabSession: Identifiable {
             await measure()
             notifyLayoutUpdated()
         }
+    }
+
+    /// The page needs to know where the pointer is, or no longer does. A new page starts without this.
+    func receiveHoverRequest(_ isWanted: Bool) {
+        if isPointerWanted != isWanted { isPointerWanted = isWanted }
+        // The engine has forgotten where the pointer was, too.
+        if !isWanted { lastHoverStateByNode.removeAll(keepingCapacity: true) }
     }
 
     /// Returns once ``geometry`` and the nodes know where every element on the screen is now.
@@ -1939,10 +1957,10 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func makeScrollCommand(_ target: FyreScrollCommand.Target, animated: Bool) -> FyreScrollCommand {
-        nextScrollCommandID &+= 1
-        if nextScrollCommandID == 0 { nextScrollCommandID = 1 }
+        lastScrollCommandID &+= 1
+        if lastScrollCommandID == 0 { lastScrollCommandID = 1 }
         let command = FyreScrollCommand(
-            id: nextScrollCommandID,
+            id: lastScrollCommandID,
             target: target,
             animated: animated && !clientProfile.reducedMotion
         )
@@ -1988,7 +2006,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func measureScrollContainers() {
-        let commandID = nextScrollCommandID
+        let commandID = lastScrollCommandID
         Task {
             await measure()
             lastMeasuredScrollCommandID = commandID

@@ -745,6 +745,40 @@ struct FyreShowcaseSimulatorTests {
         #expect(FyreElementRegistry.standard().registeredCapabilityIDs == expected)
     }
 
+    #if !os(macOS) && !os(watchOS)
+    @Test("The engine hears of a memory warning, and that it is not critical yet")
+    func memoryWarning() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        _ = try await engine.openTab()
+        NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        #expect(await waitUntil { !host.memoryPressureEvents.isEmpty })
+        #expect(host.memoryPressureEvents == [.warning])
+        await engine.shutdown()
+    }
+    #endif
+
+    // `CollectionTests` compares such lists with SwiftUI, but does not run on a watch.
+    @Test("A long list shows an element of the app that styles its row")
+    func styledRowInALongList() async throws {
+        var isShown = false
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Red") { _ in
+            SwiftUI.Text("Red").listRowBackground(SwiftUI.Color.red).onAppear { isShown = true }
+        }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/list", vml: "<List><Red />\(String(repeating: "<Text>Row</Text>", count: 500))</List>")
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/list"))
+        try await SimulatorTestSupport.withMountedView(
+            FyreView(session: session),
+            size: SimulatorTestSupport.defaultHostSize
+        ) {
+            #expect(await waitUntil { isShown })
+        }
+        await engine.shutdown()
+    }
+
     // MARK: 7. Device-Native RFC 9110 Accept Negotiation & Platform-Exclusive Views
 
     @Test("Device Native route negotiates live RFC 9110 Accept header and renders platform-exclusive views cleanly")
@@ -922,19 +956,10 @@ struct ComposedWordTests {
         ])
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 300))
         defer { window.close() }
-        var focusedInput: (any UITextInput)? {
-            var views: [UIView] = [window.window]
-            while let view = views.popLast() {
-                if view.isFirstResponder { return view as? any UITextInput }
-                views += view.subviews
-            }
-            return nil
-        }
-        #expect(await waitUntil { focusedInput != nil && session.pendingFocusNodeID == 2 })
+        #expect(await waitUntil { window.focusedInput != nil && session.pendingFocusNodeID == 2 })
         // The user begins at once, while SwiftUI still updates the row of the form.
-        let input = try #require(focusedInput)
-        input.selectedTextRange = input.position(from: input.beginningOfDocument, offset: 1)
-            .flatMap { input.textRange(from: $0, to: $0) }
+        let input = try #require(window.focusedInput)
+        input.moveCursor(to: 1)
 
         /// Waits until everything that has happened so far has reached the engine.
         func settle() async {
@@ -975,6 +1000,80 @@ struct ComposedWordTests {
             "start ", "update の", "a仮名にのb", "end の", "final a仮名にのb",
         ])
         await engine.shutdown()
+    }
+}
+
+@MainActor
+@Suite("Coming back to a text", .oneAtATime)
+struct ReturnToTextTests {
+    @Test("The keyboard comes back, and the cursor is where it was", arguments: [
+        "<TextField id='text' />", "<TextField id='text' axis='vertical' />",
+        "<TextEditor id='text' />", "<TextEditor id='text' format='markdown' />",
+    ], [false, true])
+    func cursor(control: String, isBuiltAnew: Bool) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/home", vml: "<NavigationStack>\(control)</NavigationStack>")
+        host.registerRoute("/help", vml: "<NavigationStack><Text>Help</Text></NavigationStack>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/home"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 390, height: 600))
+        defer { window.close() }
+        func textOfEngine() -> String? {
+            var nodes = [host.currentRoot(for: session.id)].compactMap(\.self)
+            while let node = nodes.popLast() {
+                if case .text(let text, _, _) = node.controlState { return text }
+                nodes += node.children
+            }
+            return nil
+        }
+        #expect(await waitUntil { window.hasAppeared && window.textInput != nil })
+        let input = try #require(window.textInput)
+        (input as? UIView)?.becomeFirstResponder()
+        let node = try #require(session.store.root?.descendant(withID: "text"))
+        #expect(await waitUntil { window.focusedInput === input && session.pendingFocusNodeID == node.id })
+        input.insertText("tea")
+        input.moveCursor(to: 1)
+        input.insertText("r")
+        #expect(await waitUntil { textOfEngine() == "trea" })
+
+        session.navigate(to: URL(string: "https://app.example/help")!)
+        #expect(await waitUntil { session.navigation.path.count == 1 && (input as? UIView)?.window == nil })
+        if isBuiltAnew { session.navigation.dropCoveredPages() }
+        session.goBack()
+        // By itself, an iPhone puts the cursor behind the text.
+        #expect(await waitUntil { window.focusedInput?.cursor == 2 })
+        #expect((window.focusedInput === input) != isBuiltAnew)
+        window.focusedInput?.insertText("s")
+        #expect(await waitUntil { textOfEngine() == "trsea" })
+        await engine.shutdown()
+    }
+}
+
+private extension HostedWindow {
+    /// The first control that takes text.
+    var textInput: (any UITextInput)? { firstInput { _ in true } }
+    /// The control that has the keyboard.
+    var focusedInput: (any UITextInput)? { firstInput(where: \.isFirstResponder) }
+
+    private func firstInput(where isRight: (UIView) -> Bool) -> (any UITextInput)? {
+        var views: [UIView] = [window]
+        while let view = views.popLast() {
+            if let input = view as? any UITextInput, isRight(view) { return input }
+            views += view.subviews.reversed()
+        }
+        return nil
+    }
+}
+
+private extension UITextInput {
+    /// Where the cursor is, or `nil` if something is selected.
+    var cursor: Int? {
+        guard let range = selectedTextRange, range.isEmpty else { return nil }
+        return offset(from: beginningOfDocument, to: range.start)
+    }
+
+    func moveCursor(to offset: Int) {
+        selectedTextRange = position(from: beginningOfDocument, offset: offset).flatMap { textRange(from: $0, to: $0) }
     }
 }
 #endif

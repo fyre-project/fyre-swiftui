@@ -74,9 +74,15 @@ private func findElement(named tagName: String, in node: FyreSubtreeNode) -> Fyr
     return nil
 }
 
-/// The controls of the pages below, with the attributes that hold their values.
+/// The controls of the pages below, with the attributes that hold their values and say something about them.
 private let controls = FyreDialectManifest(elements: [
-    FyreElementDefinitionSpec(tagName: "TextField", controlStateSchema: .text, valueAttributes: ["value", "text"]),
+    FyreElementDefinitionSpec(
+        tagName: "TextField",
+        controlStateSchema: .text,
+        valueAttributes: ["value", "text"],
+        selectionStartAttribute: "selectionStart",
+        selectionEndAttribute: "selectionEnd"
+    ),
     FyreElementDefinitionSpec(tagName: "SecureField", controlStateSchema: .text, valueAttributes: ["value", "text"], valueIsSecret: true),
     FyreElementDefinitionSpec(tagName: "TextEditor", controlStateSchema: .text, valueAttributes: ["value", "text"]),
     FyreElementDefinitionSpec(tagName: "Toggle", controlStateSchema: .checked, valueAttributes: ["isOn", "checked"]),
@@ -84,7 +90,12 @@ private let controls = FyreDialectManifest(elements: [
     number("Stepper"),
     FyreElementDefinitionSpec(tagName: "DisclosureGroup", controlStateSchema: .checked, valueAttributes: ["isExpanded"]),
     FyreElementDefinitionSpec(tagName: "Picker", controlStateSchema: .selection, valueAttributes: ["selection", "value"]),
-    FyreElementDefinitionSpec(tagName: "Tags", controlStateSchema: .selection, valueAttributes: ["values"]),
+    FyreElementDefinitionSpec(
+        tagName: "Tags",
+        controlStateSchema: .selection,
+        valueAttributes: ["values"],
+        stateAttributes: [FyreStateAttribute(.multiple, "multiple")]
+    ),
     FyreElementDefinitionSpec(tagName: "DatePicker", controlStateSchema: .date, valueAttributes: ["selection"]),
     FyreElementDefinitionSpec(tagName: "MultiDatePicker", controlStateSchema: .multiDate, valueAttributes: ["selection", "values"]),
     FyreElementDefinitionSpec(tagName: "ColorPicker", controlStateSchema: .color, valueAttributes: ["selection", "value"]),

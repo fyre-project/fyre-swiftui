@@ -14,8 +14,18 @@ enum BackgroundApp {
         NSApplication.shared.setActivationPolicy(.prohibited)
         NSApplication.shared.finishLaunching()
         hideWindows()
+        keepRunning()
         return true
     }()
+
+    /// When a test turns the wheel of a mouse, AppKit begins to ask the system for events, and each one that comes then stops
+    /// the run loop. The process would end, and its exit code would say that all is well. So the tests run in a loop
+    /// inside that one, which starts again.
+    private static func keepRunning() {
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
+            while true { CFRunLoopRun() }
+        }
+    }
 
     private static func hideWindows() {
         // AppKit also changes these two after it has created a window.

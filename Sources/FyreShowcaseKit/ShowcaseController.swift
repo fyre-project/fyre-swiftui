@@ -1476,6 +1476,9 @@ public final class ShowcaseController {
         case "btn-nav-back", "btn-nav-dismiss-sheet":
             session.goBack()
 
+        case "btn-nav-memory":
+            engine.handleMemoryPressure(.warning)
+
         case "btn-nav-pop-root":
             await loadAndMeasureVML(
                 ShowcaseFixtures.activeNavigationRootVML,

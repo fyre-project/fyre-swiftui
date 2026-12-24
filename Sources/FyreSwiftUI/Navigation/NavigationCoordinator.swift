@@ -552,10 +552,19 @@ public final class NavigationCoordinator {
         dropOldestPages()
     }
 
-    /// Takes the page away that the engine shows again.
-    func uncover() -> FyreCoveredPage? {
-        guard let index = coveredPages.firstIndex(where: { $0.entryKey == activeCommittedEntryKey }) else { return nil }
-        return coveredPages.remove(at: index)
+    /// The root of a covered page. If the same document is there several times, after `history.pushState`, the user has left
+    /// it in the state of the last one.
+    func coveredRoot(_ id: FyreNodeID) -> FyreNode? {
+        coveredPages.last { $0.root.id == id }?.root
+    }
+
+    /// Takes the page away that the engine shows again. `root` is the page of the engine, which can have the nodes of a
+    /// covered one.
+    func uncover(_ root: FyreNode?) -> FyreCoveredPage? {
+        func isShown(_ page: FyreCoveredPage) -> Bool { page.entryKey == activeCommittedEntryKey || page.root === root }
+        guard coveredPages.contains(where: isShown) else { return nil }
+        defer { coveredPages.removeAll(where: isShown) }
+        return coveredPages.first { $0.entryKey == activeCommittedEntryKey }
     }
 
     /// Forgets all covered pages, for example when memory is short. One that is still on the screen stays.

@@ -173,8 +173,13 @@ PY
 }
 
 RESULTS=()
-CREATED=()
-trap '(( ${#CREATED[@]} == 0 )) || xcrun simctl delete "${CREATED[@]}"' EXIT
+# The simulator that this script has created, as long as it is there.
+CREATED=""
+delete_created_simulator() {
+  [[ -z "$CREATED" ]] || xcrun simctl delete "$CREATED"
+  CREATED=""
+}
+trap delete_created_simulator EXIT
 
 run_macos_tests() {
   mkdir -p "$LOG_DIR"
@@ -212,7 +217,7 @@ run_simulator_tests() {
 
   if [[ "$1" == *@oldest ]]; then
     selector="$(create_oldest_simulator "$platform_key")" || return 1
-    CREATED+=("$selector")
+    CREATED="$selector"
   fi
   local resolved
   resolved="$(resolve_simulator "$platform_key" "$selector")" || return 1
@@ -328,7 +333,10 @@ case "$cmd" in
     ;;
   ios|tvos|watchos|visionos|ios@oldest|tvos@oldest|watchos@oldest|visionos@oldest)
     if [[ "$cmd" == *@oldest || "$selector" =~ ^(ios|tvos|watchos|visionos)(@oldest)?$ ]]; then
-      for platform in "$@"; do run_simulator_tests "$platform" || status=1; done
+      for platform in "$@"; do
+        run_simulator_tests "$platform" || status=1
+        delete_created_simulator
+      done
     else
       run_simulator_tests "$cmd" "$selector" || status=1
     fi

@@ -393,13 +393,13 @@ struct LayoutNavToolbarsViewsTests {
         // Malformed JSON array returns [] and emits FYRE-ATTR-001 instead of literal "[broken".
         var parsedBroken: [String] = []
         let events = await captureDiagnostics {
-            parsedBroken = List.parseSelectionValues("[broken", node: transientMulti, session: nil)
+            parsedBroken = List.parseSelectionList("[broken", node: transientMulti, session: nil)
         }
         #expect(parsedBroken.isEmpty)
         #expect(events.contains { $0.code == "FYRE-ATTR-001" })
 
         // Valid JSON array parses cleanly.
-        let parsedValid = List.parseSelectionValues(#"["row1", "row2"]"#)
+        let parsedValid = List.parseSelectionList(#"["row1", "row2"]"#, node: transientMulti, session: nil)
         #expect(parsedValid == ["row1", "row2"])
 
         // Row tag priority: tag > value > id > node.id

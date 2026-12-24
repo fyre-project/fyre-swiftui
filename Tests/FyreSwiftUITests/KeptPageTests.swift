@@ -66,9 +66,10 @@ struct KeptPageTests {
             await tab.settle()
             #expect(tab.scrollViews.map(ObjectIdentifier.init) == [ObjectIdentifier(scrollView)])
             #expect(jumps.positions.isEmpty)
-            // The engine hears where the new nodes are.
+            // The engine hears where the new nodes are. The header of a table covers its top.
             let node = try #require(tab.node(where: \.isScrollContainer))
-            #expect(await waitUntil { tab.session.geometry.scrollPosition(for: node.id)?.offsetY == 1500 })
+            let offset = 1500 + Double(scrollView.contentView.contentInsets.top)
+            #expect(await waitUntil { tab.session.geometry.scrollPosition(for: node.id)?.offsetY == offset })
             await tab.close()
         }
     }

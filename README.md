@@ -225,7 +225,7 @@ A page can have stacks further inside, for example one in each tab:
 </TabView>
 ```
 
-If the next page has a `<NavigationStack>` at the same place, it opens in that stack, and the tabs around it stay as they are. A stack is at the same place if it has the same `id`, or else if the same tags and tab values are around it. Every other page covers everything, also the tabs.
+If the next page has a `<NavigationStack>` at the same place, it opens in that stack, and the tabs around it stay as they are. A stack is at the same place if it has the same `id`, or else if the same tags and tab values are around it. Every other page covers everything, also the tabs. On iOS, a page that has stacks or columns of its own slides in like any other. On the other platforms it comes and goes without an animation.
 
 An app can show a `FyreView` anywhere: in a window, on a sheet, in a tab, in a column of a split view, or in a `NavigationStack` of its own. There, all pages go into the stack of the app. SwiftUI shows each of them in front of the whole `FyreView`, so set what your own elements read from the environment around the `NavigationStack`, and not around the `FyreView`. On an Apple Watch, a `FyreView` in a column of a split view needs a `NavigationStack` around it.
 

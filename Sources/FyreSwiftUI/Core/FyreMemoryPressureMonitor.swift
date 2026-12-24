@@ -8,8 +8,8 @@ import UIKit
 
 /// Observes Apple OS memory-pressure signals and forwards them to ``FyreEngine/handleMemoryPressure(_:)``.
 ///
-/// Uses `UIApplication.didReceiveMemoryWarningNotification` on iOS/tvOS/visionOS and
-/// `DispatchSource.makeMemoryPressureSource` on macOS/watchOS, releasing all observers on `stop()`/`deinit`.
+/// Uses `DispatchSource.makeMemoryPressureSource`, and on iOS/tvOS/visionOS also
+/// `UIApplication.didReceiveMemoryWarningNotification`, releasing all observers on `stop()`/`deinit`.
 @MainActor
 final class FyreMemoryPressureMonitor {
     private struct Storage: @unchecked Sendable {
@@ -43,8 +43,9 @@ final class FyreMemoryPressureMonitor {
             object: nil,
             queue: .main
         ) { _ in
+            // If memory is critical, the source below says so.
             Task { @MainActor in
-                handler(.critical)
+                handler(.warning)
             }
         }
         #else

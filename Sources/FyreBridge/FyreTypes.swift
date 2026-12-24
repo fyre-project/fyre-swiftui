@@ -33,6 +33,16 @@ public struct FyreInteractionStates: OptionSet, Sendable, Equatable, Hashable {
     public static let checked = FyreInteractionStates(rawValue: 1 << 5)
 }
 
+/// The modifiers that a rule can give an element without a change of the page, for example under the pointer.
+/// Bit n stands for the name with index n in ``FyreDialectManifest/preparedModifiers``.
+public struct FyrePreparedModifiers: OptionSet, Sendable, Equatable, Hashable {
+    public let rawValue: UInt8
+
+    public init(rawValue: UInt8) {
+        self.rawValue = rawValue
+    }
+}
+
 /// Typed live control state synchronized between the engine and native UI controls.
 public enum FyreControlState: Sendable, Equatable {
     case none
@@ -112,6 +122,8 @@ public struct FyreSubtreeNode: Sendable, Equatable {
     /// Pre-split, `var()`/`attr()`-resolved VSS modifier statements emitted by the engine
     /// (VSS §12.1), or `nil` when styles were not pre-resolved by the engine.
     public let resolvedStyleStatements: [String]?
+    /// The modifiers that a rule can give the element while it is there.
+    public let preparedModifiers: FyrePreparedModifiers
     private let childrenBox: ChildrenBox?
 
     public var children: [FyreSubtreeNode] {
@@ -127,6 +139,7 @@ public struct FyreSubtreeNode: Sendable, Equatable {
         controlState: FyreControlState = .none,
         interactionStates: FyreInteractionStates = [],
         resolvedStyleStatements: [String]? = nil,
+        preparedModifiers: FyrePreparedModifiers = [],
         children: [FyreSubtreeNode] = []
     ) {
         self.id = id
@@ -137,6 +150,7 @@ public struct FyreSubtreeNode: Sendable, Equatable {
         self.controlState = controlState
         self.interactionStates = interactionStates
         self.resolvedStyleStatements = resolvedStyleStatements
+        self.preparedModifiers = preparedModifiers
         self.childrenBox = children.isEmpty ? nil : ChildrenBox(children)
     }
 
@@ -151,7 +165,8 @@ public struct FyreSubtreeNode: Sendable, Equatable {
                   a.attributes == b.attributes,
                   a.controlState == b.controlState,
                   a.interactionStates == b.interactionStates,
-                  a.resolvedStyleStatements == b.resolvedStyleStatements
+                  a.resolvedStyleStatements == b.resolvedStyleStatements,
+                  a.preparedModifiers == b.preparedModifiers
             else {
                 return false
             }
@@ -272,6 +287,8 @@ public enum RenderOp: Sendable, Equatable {
     case setResolvedStyles(nodeID: FyreNodeID, statements: [String]?)
     /// Sets resolved VSS modifier statements on `nodeID` by indexing into ``RenderCommit/styleTable``.
     case setInternedStyles(nodeID: FyreNodeID, indices: [Int])
+    /// Says anew which modifiers a rule can give the element while it is there.
+    case setPreparedModifiers(nodeID: FyreNodeID, modifiers: FyrePreparedModifiers)
 
     /// Replaces the page with elements that have no address, as in a test.
     public static func resetDocument(root: FyreSubtreeNode) -> RenderOp {
@@ -333,6 +350,8 @@ public struct FyreNavigationEvent: Sendable, Equatable {
     public let entryIndex: Int
     public let entryKey: String
     public let presentationHint: FyrePresentationHint?
+    /// Whether this is the page that the user has left, with the same elements and the same node IDs.
+    public let isRestored: Bool
 
     public init(
         tabID: FyreTabID,
@@ -341,7 +360,8 @@ public struct FyreNavigationEvent: Sendable, Equatable {
         title: String? = nil,
         entryIndex: Int = 0,
         entryKey: String = "",
-        presentationHint: FyrePresentationHint? = nil
+        presentationHint: FyrePresentationHint? = nil,
+        isRestored: Bool = false
     ) {
         self.tabID = tabID
         self.kind = kind
@@ -350,6 +370,7 @@ public struct FyreNavigationEvent: Sendable, Equatable {
         self.entryIndex = entryIndex
         self.entryKey = entryKey
         self.presentationHint = presentationHint
+        self.isRestored = isRestored
     }
 }
 
@@ -631,7 +652,10 @@ public struct FyreRect: Sendable, Equatable {
     }
 }
 
-/// Scroll offset and content/viewport extents for a scrollable node.
+/// Where a scroll view is, and how much of its content fits in it.
+///
+/// The offset is `0` at the start, and the viewport is the part that no bar covers. So a scroll to an offset from here leads
+/// to the same place.
 public struct FyreScrollMetrics: Sendable, Equatable {
     public var offsetX: Double
     public var offsetY: Double
@@ -928,6 +952,28 @@ public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIt
     case color = 7
 }
 
+/// An attribute that says something about its element, such as `required`. Selectors like `:invalid` and `:checked` follow
+/// from these.
+public struct FyreStateAttribute: Sendable, Equatable, Hashable {
+    /// What the attribute can say.
+    public enum State: UInt8, Sendable, CaseIterable {
+        case disabled, required, invalid, checked, selected, multiple, readOnly, placeholder
+    }
+
+    public let state: State
+    /// The name of the attribute.
+    public let name: String
+    /// The value that means the state, in upper or lower case. Without one, the attribute is read like every boolean one,
+    /// and a placeholder is any text.
+    public let value: String?
+
+    public init(_ state: State, _ name: String, value: String? = nil) {
+        self.state = state
+        self.name = name
+        self.value = value
+    }
+}
+
 /// Complete declarative specification for a single dialect element registered in a
 /// ``FyreDialectManifest`` (`ElementDefinitionSpec` on the wire).
 public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
@@ -946,6 +992,13 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let maxAttributes: [String]
     /// The attributes that hold the distance between two values of a number.
     public let stepAttributes: [String]
+    /// The attributes that say something about the element, such as `required`. `disabled`, `aria-disabled` and
+    /// `aria-invalid` mean the same for every element without this.
+    public let stateAttributes: [FyreStateAttribute]
+    /// The attribute that holds where the selection of a text starts, or an empty string.
+    public let selectionStartAttribute: String
+    /// The attribute that holds where the selection of a text ends, or an empty string.
+    public let selectionEndAttribute: String
     public let defaultAriaRole: String
     public let templateSlots: [String]
     public let contextSpecificModifiers: Bool
@@ -963,6 +1016,9 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         minAttributes: [String] = [],
         maxAttributes: [String] = [],
         stepAttributes: [String] = [],
+        stateAttributes: [FyreStateAttribute] = [],
+        selectionStartAttribute: String = "",
+        selectionEndAttribute: String = "",
         defaultAriaRole: String = "",
         templateSlots: [String] = [],
         contextSpecificModifiers: Bool = false,
@@ -979,6 +1035,9 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.minAttributes = minAttributes
         self.maxAttributes = maxAttributes
         self.stepAttributes = stepAttributes
+        self.stateAttributes = stateAttributes
+        self.selectionStartAttribute = selectionStartAttribute
+        self.selectionEndAttribute = selectionEndAttribute
         self.defaultAriaRole = defaultAriaRole
         self.templateSlots = templateSlots
         self.contextSpecificModifiers = contextSpecificModifiers
@@ -999,6 +1058,9 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
     /// The arguments of modifiers that take the name of an attribute, such as `sheet.isPresented` or `focused.0`.
     /// There the engine leaves `attr(…)` as it is written.
     public let attributeReferences: [String]
+    /// The modifiers that the client can only apply smoothly if it has prepared the element from the start, at most 8.
+    /// ``FyrePreparedModifiers`` refers to them by their index.
+    public let preparedModifiers: [String]
     public let nativeFunctions: [String]
     public let capabilityIDs: [String]
 
@@ -1009,6 +1071,7 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
         elements: [FyreElementDefinitionSpec] = [],
         modifiers: [String] = [],
         attributeReferences: [String] = [],
+        preparedModifiers: [String] = [],
         nativeFunctions: [String] = [],
         capabilityIDs: [String] = []
     ) {
@@ -1018,6 +1081,7 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
         self.elements = elements
         self.modifiers = modifiers
         self.attributeReferences = attributeReferences
+        self.preparedModifiers = preparedModifiers
         self.nativeFunctions = nativeFunctions
         self.capabilityIDs = capabilityIDs
     }
