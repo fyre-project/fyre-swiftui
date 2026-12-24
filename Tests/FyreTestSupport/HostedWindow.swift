@@ -189,6 +189,8 @@ public final class HostedWindow<Content: View> {
 
     public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
+        // Nobody touches the device while tests run. After some minutes it would lock itself, and the system ends the app.
+        UIApplication.shared.isIdleTimerDisabled = true
         hosting = UIHostingController(rootView: HostedRoot(content: rootView))
         let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
         window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
