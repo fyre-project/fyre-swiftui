@@ -130,12 +130,27 @@ final class FyreWrongValues {
     /// Scrolls to the control, and builds its row in a long list. Returns whether it is on the screen then.
     private func bringOnScreen(_ node: FyreNode) async -> Bool {
         if node.outermostScrollContainer != nil { session.scrollIntoView(nodeID: node.id, anchor: .nearest) }
-        // A sheet may still be opening, and a list needs a moment to build a row.
-        for _ in 0..<20 where !node.isOnScreen && !Task.isCancelled {
+        // A sheet may still be opening, and a list needs a moment to scroll and to build a row.
+        for _ in 0..<20 where !Task.isCancelled {
             await session.sleep(.milliseconds(50))
             await session.measure()
+            if node.isOnScreen { break }
+        }
+        // A list on a Mac guesses the height of rows that it has not built, and can stop short of one of them.
+        if node.isOnScreen, isCutOff(node), !Task.isCancelled {
+            session.scrollIntoView(nodeID: node.id, anchor: .center)
+            for _ in 0..<20 where isCutOff(node) && !Task.isCancelled {
+                await session.sleep(.milliseconds(50))
+                await session.measure()
+            }
         }
         return node.isOnScreen
+    }
+
+    /// Whether the view that scrolls the control does not show all of it that it could.
+    private func isCutOff(_ node: FyreNode) -> Bool {
+        guard let frame = node.lastReportedFrame, let area = node.outermostScrollContainer?.lastReportedFrame else { return false }
+        return frame.y < area.y - 1 || frame.y + min(frame.height, area.height) > area.y + area.height + 1
     }
 
     private func present(_ node: FyreNode, _ message: String) async {
