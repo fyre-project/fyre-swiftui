@@ -248,7 +248,13 @@ public final class FyreNode: Identifiable {
     var hasHadFocus = false
 
     /// What the engine has found wrong with the control, while the client shows it.
-    var wrongValue: FyreWrongValue?
+    var wrongValue: FyreWrongValue? {
+        didSet { if wrongValue != nil { hasBeenWrong = true } }
+    }
+
+    /// Whether there has been a `wrongValue`. The view keeps what tells a screen reader about it.
+    @ObservationIgnored
+    private(set) var hasBeenWrong = false
 
     public var controlState: FyreControlState
     public var interactionStates: FyreInteractionStates
@@ -1071,6 +1077,7 @@ public final class FyreNode: Identifiable {
         viewState.formUnion(previous.viewState)
         hasBeenDescribed = hasBeenDescribed || previous.hasBeenDescribed
         hasHadFocus = hasHadFocus || previous.hasHadFocus
+        hasBeenWrong = hasBeenWrong || previous.hasBeenWrong
         // The engine has sent the page again. The user keeps what is selected in a text that is still the same.
         if id != previous.id, typedText == previous.typedText { hasNewSelection = false }
     }

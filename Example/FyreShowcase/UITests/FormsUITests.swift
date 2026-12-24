@@ -157,6 +157,38 @@ final class FormsUITests: ShowcaseUITestCase {
         expect(field, \.text, "Name")
     }
 
+    /// The message at a wrong field must not stand in the way: the user types at once, and a tap elsewhere works at
+    /// the first try.
+    func testTheMessageAtAnEmptyField() {
+        let app = open("/forms")
+        let field = app.textFields["Name"].firstMatch
+        let send = app.buttons["Sign Up"].firstMatch
+        let message = app.staticTexts["Fill out this field."]
+        scroll(.down, to: send, in: app)
+        send.tap()
+        expectToExist(message)
+        expect(field, \.hasKeyboardFocus, true)
+        attachScreenshot("message")
+        type("A", into: field)
+        expectToBeGone(message)
+
+        type(XCUIKeyboardKey.delete.rawValue, into: field)
+        field.typeText("\n")
+        expectToExist(message)
+        attachScreenshot("again")
+        let news = app.switches["Newsletter"].firstMatch
+        news.switches.firstMatch.tap()
+        expect(news, \.text, "0")
+        expectToBeGone(message)
+    }
+
+    private func attachScreenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func expectAnswer(_ text: String, in app: XCUIApplication) {
         expectToExist(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch)
     }

@@ -493,6 +493,11 @@ struct FyrePageFocus: ViewModifier {
                     isFocused.wrappedValue = shouldFocus
                 }
             }
+            // The engine has found its value wrong.
+            .onChange(of: isFrozen ? nil : node.wrongValue.map(ObjectIdentifier.init), initial: true) {
+                guard !isFrozen, node.wrongValue?.takeFocus() == true else { return }
+                isFocused.wrappedValue = true
+            }
             // Also while the page is frozen: a control that is covered has lost the keyboard.
             .onChange(of: isFocused.wrappedValue ? node.id : nil) { oldID, newID in
                 if let oldID { session?.noteTextControl(oldID, hasFocus: false) }

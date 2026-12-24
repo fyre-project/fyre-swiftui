@@ -1,6 +1,8 @@
+import FyreBridge
 import Observation
+import SwiftUI
 
-/// What the engine says about a control of a form whose value is wrong (client-spec 4.5).
+/// What the engine has found wrong with a control of a form, while the client shows it (client-spec 4.5).
 @MainActor
 @Observable
 final class FyreWrongValue {
@@ -8,9 +10,168 @@ final class FyreWrongValue {
     /// Whether the message is on the screen.
     var isOnScreen = false
     /// Until the view of the control has taken the focus.
-    @ObservationIgnored var wantsFocus = true
+    @ObservationIgnored private var wantsFocus = true
+    #if os(iOS) || os(visionOS)
+    /// Where the control is.
+    var frame: CGRect?
+    /// The page, or what a style has opened, that the control is in. It shows the message.
+    var layer: UUID?
+    #endif
 
     init(message: String) {
         self.message = message
+    }
+
+    /// Whether the view of the control has to take the focus. Only the first one that asks does.
+    func takeFocus() -> Bool {
+        defer { wantsFocus = false }
+        return wantsFocus
+    }
+}
+
+/// Shows the message at the first wrong control that the user can see, and takes it away again.
+@MainActor
+@Observable
+final class FyreWrongValues {
+    /// The alert of an Apple TV or an Apple Watch. The engine does not know it.
+    static let dialogID = UInt64.max - 1
+
+    /// The control with the message.
+    private(set) var control: FyreNode?
+
+    @ObservationIgnored private unowned let session: FyreTabSession
+    @ObservationIgnored private var search: Task<Void, Never>?
+
+    init(session: FyreTabSession) {
+        self.session = session
+    }
+
+    /// The engine has found these controls, in page order. None means that the message goes.
+    func show(_ controls: [FyreInvalidControls.Control]) {
+        end()
+        guard !controls.isEmpty else { return }
+        search = Task { await showFirst(of: controls) }
+    }
+
+    /// The user has changed a value, chosen files, or closed the message.
+    func end() {
+        search?.cancel()
+        search = nil
+        guard let control else { return }
+        self.control = nil
+        control.wrongValue = nil
+        #if os(tvOS) || os(watchOS)
+        session.receiveCancellation(of: FyreCancelledRequest(tabID: session.id, kind: .dialog, id: Self.dialogID))
+        #endif
+    }
+
+    /// The user has pressed something else.
+    func userPressed(_ nodeID: FyreNodeID) {
+        // The control can be the button that chooses a file.
+        if nodeID != control?.id { end() }
+    }
+
+    func focusMoved(from previous: FyreNodeID?, to nodeID: FyreNodeID?) {
+        // The alert takes the focus itself.
+        #if !os(tvOS) && !os(watchOS)
+        guard let control else {
+            // The user has gone somewhere while the client was still looking.
+            if nodeID != nil { search?.cancel() }
+            return
+        }
+        if previous == control.id || nodeID != nil && nodeID != control.id { end() }
+        #endif
+    }
+
+    /// The page has changed.
+    func pageChanged() {
+        if let control, session.store.node(for: control.id) !== control { end() }
+    }
+
+    private func showFirst(of controls: [FyreInvalidControls.Control]) async {
+        // The page may just have opened what a control is in.
+        await session.measure()
+        var isShown = false
+        for wrong in controls {
+            guard !Task.isCancelled else { return }
+            guard let node = session.store.node(for: wrong.nodeID) else { continue }
+            if !isInReach(node) {
+                report(node, wrong.message)
+            } else if isShown {
+                // Nothing scrolls any more. A list can still build a row that it has not built yet.
+                if !node.isOnScreen, node.outermostScrollContainer == nil { report(node, wrong.message) }
+            } else if await bringOnScreen(node) {
+                guard !Task.isCancelled else { return }
+                isShown = true
+                await present(node, wrong.message)
+            } else if !Task.isCancelled {
+                report(node, wrong.message)
+            }
+        }
+    }
+
+    /// Whether the user could see the control, if it were not scrolled away.
+    private func isInReach(_ node: FyreNode) -> Bool {
+        guard !node.isInHiddenElement else { return false }
+        let contents = session.contentsOfStyles.allObjects
+        // A sheet or a cover hides all that it does not contain.
+        if contents.contains(where: { $0.isSheet && $0.isOpen && !$0.contains(node) }) { return false }
+        var child = node
+        while let parent = child.parent {
+            if parent.isClosed(around: child) || contents.contains(where: { $0.shows(child) && !$0.isOpen }) { return false }
+            child = parent
+        }
+        return true
+    }
+
+    /// Scrolls to the control, and builds its row in a long list. Returns whether it is on the screen then.
+    private func bringOnScreen(_ node: FyreNode) async -> Bool {
+        if node.outermostScrollContainer != nil { session.scrollIntoView(nodeID: node.id, anchor: .nearest) }
+        // A sheet may still be opening, and a list needs a moment to build a row.
+        for _ in 0..<20 where !node.isOnScreen && !Task.isCancelled {
+            await session.sleep(.milliseconds(50))
+            await session.measure()
+        }
+        return node.isOnScreen
+    }
+
+    private func present(_ node: FyreNode, _ message: String) async {
+        // With this, its view can get the focus of VoiceOver.
+        node.hasHadFocus = true
+        node.wrongValue = FyreWrongValue(message: message)
+        control = node
+        #if os(tvOS) || os(watchOS)
+        // The control takes the focus first, and has it again after the alert.
+        await session.sleep(.milliseconds(100))
+        guard !Task.isCancelled else { return }
+        session.receiveDialog(FyreDialogRequest(id: Self.dialogID, tabID: session.id, kind: .alert(message: message)))
+        #endif
+    }
+
+    private func report(_ node: FyreNode, _ message: String) {
+        FyreDiagnostics.emit(
+            code: .form001,
+            message: "Cannot show what is wrong with the control '\(node.attributes["name"] ?? "")': \(message)",
+            hint: "Open what the control is in before the form is sent, or handle its `invalid` event.",
+            node: node,
+            session: session
+        )
+    }
+}
+
+extension FyreNode {
+    /// Whether a view of the element is on the screen.
+    var isOnScreen: Bool { renderStates.contains(where: \.isShown) }
+
+    /// Whether the element is a group or a section that does not show `child`.
+    fileprivate func isClosed(around child: FyreNode) -> Bool {
+        switch tagName {
+        case "DisclosureGroup":
+            child.templateName != "label" && controlState != .checked(true)
+        case "Section":
+            child.templateName != "header" && attributes["isExpanded"] != nil && controlState == .checked(false)
+        default:
+            false
+        }
     }
 }

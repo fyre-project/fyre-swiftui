@@ -766,6 +766,9 @@ public final class FyreEngine {
 
         case .dismissal(let dismissal):
             routeTabEvent(event, tabID: dismissal.tabID)
+
+        case .invalidControls(let invalid):
+            routeTabEvent(event, tabID: invalid.tabID)
         }
     }
 
@@ -819,6 +822,8 @@ public final class FyreEngine {
             session.receiveHoverRequest(isWanted)
         case .dismissal(let dismissal):
             session.receiveDismissal(dismissal)
+        case .invalidControls(let invalid):
+            session.receiveInvalidControls(invalid)
         case .console(_, let level, let message):
             logConsoleMessage(level: level, message: message, session: session)
         case .fontFace(let payload):
@@ -1145,6 +1150,7 @@ private enum FyreHostQueuedEvent: Sendable {
     case measurement(tabID: FyreTabID, mode: FyreMeasurementMode)
     case hover(tabID: FyreTabID, isWanted: Bool)
     case dismissal(FyreDismissal)
+    case invalidControls(FyreInvalidControls)
 }
 
 private struct WeakFyreEngineBox: @unchecked Sendable {
@@ -1224,6 +1230,10 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidRequestDismissal(_ dismissal: FyreDismissal) {
         enqueue(.dismissal(dismissal))
+    }
+
+    func hostDidFindInvalidControls(_ invalid: FyreInvalidControls) {
+        enqueue(.invalidControls(invalid))
     }
 
     func takePendingBatch() -> [FyreHostQueuedEvent] {

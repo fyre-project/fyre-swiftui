@@ -35,6 +35,7 @@ public enum FyreDiagnosticCategory: String, Sendable, CaseIterable {
     case console
     case network
     case media
+    case form
     case general
 }
 
@@ -65,6 +66,7 @@ public enum FyreDiagnosticCode: String, Sendable, CaseIterable {
     case lifecycle001 = "FYRE-LIFECYCLE-001"
     case font001 = "FYRE-FONT-001"
     case font002 = "FYRE-FONT-002"
+    case form001 = "FYRE-FORM-001"
     case console001 = "FYRE-CONSOLE-001"
     case devtools001 = "FYRE-DEVTOOLS-001"
 
@@ -87,6 +89,7 @@ public enum FyreDiagnosticCode: String, Sendable, CaseIterable {
         case .reg001: ([.error], .general)
         case .lifecycle001, .devtools001: ([.warning], .general)
         case .font001, .font002: ([.warning], .media)
+        case .form001: ([.error], .form)
         case .console001: ([.info, .warning, .error], .console)
         }
     }

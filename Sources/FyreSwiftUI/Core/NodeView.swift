@@ -241,10 +241,13 @@ public struct NodeView: View {
         let isStructural = Self.structuralContainerTags.contains(node.tagName)
         if let registry = activeEngine?.registry {
             let styleAndZOrder = resolveElementStyleAndZOrder(registry: registry)
-            let content = resolvedElementView(
-                registry: registry,
-                modifierCollection: styleAndZOrder.modifierCollection,
-                zOrderBase: styleAndZOrder.zOrderBase
+            let content = focusingWrongControl(
+                resolvedElementView(
+                    registry: registry,
+                    modifierCollection: styleAndZOrder.modifierCollection,
+                    zOrderBase: styleAndZOrder.zOrderBase
+                ),
+                registry: registry
             )
             .modifier(
                 FyreAccessibilityBridgeModifier(
@@ -288,6 +291,18 @@ public struct NodeView: View {
                         )
                     )
             }
+        }
+    }
+
+    /// A control of a form takes the focus when its value is wrong. A text field has its own focus for that.
+    @ViewBuilder
+    private func focusingWrongControl(_ content: some View, registry: FyreElementRegistry) -> some View {
+        if registry.elementDescriptor(for: node.tagName)?.formRole == .control,
+           !["TextField", "SecureField", "TextEditor"].contains(node.tagName)
+        {
+            content.modifier(FyreWrongValueFocus(node: node))
+        } else {
+            content
         }
     }
 
@@ -486,6 +501,9 @@ struct NodeGeometryTrackingModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
+            if let wrongValue = node.wrongValue {
+                FyreWrongValueMarker(node: node, wrongValue: wrongValue)
+            }
             if let session {
                 ViewTracker(
                     measurement: session.measurement,

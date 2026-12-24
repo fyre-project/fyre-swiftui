@@ -111,6 +111,10 @@ public final class FyreTabSession: Identifiable {
     /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
     var dialogHosts: [FyreDialogHost] = []
 
+    /// The message at a control of a form whose value is wrong.
+    @ObservationIgnored
+    private(set) lazy var wrongValues = FyreWrongValues(session: self)
+
     /// What the styles on the page can open: sheets, covers, popovers, inspectors, alerts and confirmation dialogs.
     @ObservationIgnored
     let contentsOfStyles = NSHashTable<FyreStyleContentState>.weakObjects()
@@ -599,6 +603,7 @@ public final class FyreTabSession: Identifiable {
         }
         switch result {
         case .applied:
+            wrongValues.pageChanged()
             for node in shrunkElements where store.node(for: node.id) === node {
                 measureElementWithoutView(node, zOrderBase: node.lastReportedZOrderBase)
             }
@@ -918,6 +923,12 @@ public final class FyreTabSession: Identifiable {
         } else if navigation.activeSheet != nil {
             navigation.activeSheet = nil
         }
+    }
+
+    /// The engine has found controls of a form with wrong values, or says that there are none any more.
+    func receiveInvalidControls(_ invalid: FyreInvalidControls) {
+        guard !isInvalidated else { return }
+        wrongValues.show(invalid.controls)
     }
 
     /// A script or a redirect wants to leave the tab, for another website or a new window.
@@ -1241,6 +1252,7 @@ public final class FyreTabSession: Identifiable {
         }
         hasJustActivated = true
         Task { @MainActor [weak self] in self?.hasJustActivated = false }
+        wrongValues.userPressed(nodeID)
         dispatchInput(.activate(nodeID: nodeID))
     }
 
@@ -1264,6 +1276,7 @@ public final class FyreTabSession: Identifiable {
             editRevision = node.outboundEditRevision
             if node.controlState != state {
                 node.controlState = state
+                wrongValues.end()
             }
         } else {
             editRevision = outboundEditRevision
@@ -1360,6 +1373,7 @@ public final class FyreTabSession: Identifiable {
     /// ``pendingFocusNodeID`` before enqueuing the asynchronous host input event.
     public func setFocus(_ nodeID: FyreNodeID?) {
         if pendingFocusNodeID != nodeID {
+            wrongValues.focusMoved(from: pendingFocusNodeID, to: nodeID)
             // The edit of the control that loses the focus ends before the focus moves.
             if let previous = pendingFocusNodeID { finishTextEdit(previous) }
             pendingFocusNodeID = nodeID
@@ -1532,7 +1546,8 @@ public final class FyreTabSession: Identifiable {
 
     /// Does not use the queue. The call at its front may be the tap whose script waits for this answer.
     private func sendDialogAnswer(_ response: FyreDialogResponse, to requestID: UInt64) {
-        guard requestID != Self.addressDialogID else { return }
+        // These two come from the client itself.
+        guard requestID != Self.addressDialogID, requestID != FyreWrongValues.dialogID else { return }
         let host = engine.host
         dialogAnswers[requestID] = Task { [weak self] in
             await host.respondToDialog(requestID: requestID, response: response)

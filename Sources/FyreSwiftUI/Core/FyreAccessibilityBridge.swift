@@ -373,6 +373,12 @@ private struct FyreAccessibilityAttributes: ViewModifier {
         }
         if let level = spec.resolvedHeadingLevel { view = view.accessibilityHeading(level) }
         if let hidden = spec.hidden { view = view.accessibilityHidden(hidden) }
+        // As with `aria-invalid`, and a screen reader also says what is wrong.
+        if let message = node.wrongValue?.message {
+            view = view.accessibilityCustomContent(
+                SwiftUI.Text(.ofClient("Invalid data")), SwiftUI.Text(verbatim: message), importance: .high
+            )
+        }
         return view.modifier
     }
 }
@@ -437,7 +443,7 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     @ViewBuilder
     private func applySemantics(to content: Content, spec: FyreAccessibilitySpec) -> some View {
-        if node.hasBeenDescribed, !FyreControlAttributes.areOnControl(node) {
+        if node.hasBeenDescribed || node.hasBeenWrong, !FyreControlAttributes.areOnControl(node) {
             content.modifier(FyreAccessibilityAttributes(node: node, spec: spec))
         } else {
             content
