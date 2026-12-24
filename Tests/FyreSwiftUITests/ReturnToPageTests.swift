@@ -160,8 +160,7 @@ struct ReturnToPageTests {
         let list = EngineTab.stack(container.page(rows: (0..<200).map { "Row \($0)" }))
         let tab = try await EngineTab("<TabView><Tab title='Inbox'>\(list)</Tab></TabView>")
         let scrollView = try #require(tab.scrollView)
-        // On a busy Mac, AppKit can lose the first turn of the wheel.
-        for _ in 0..<3 where scrollView.contentView.bounds.minY < 1400 { await tab.scroll(by: 1500) }
+        await tab.scroll(by: 1500)
         let row = await tab.firstRow()
         let position = scrollView.contentView.bounds.minY
         #expect(position > 1400)
@@ -368,8 +367,8 @@ struct ScrollReportTests {
         if !mover.isUser { tab.session.sleep = time.wait }
 
         switch mover {
-        case .wheel: tab.window.scroll(scrollView, by: 300)
-        case .trackpad: tab.window.scroll(scrollView, by: 300, isTouching: true)
+        case .wheel: await tab.window.scroll(scrollView, by: 300)
+        case .trackpad: await tab.window.scroll(scrollView, by: 300, isTouching: true)
         case .scrollBar: tab.dragScrollBar(of: scrollView)
         case .keyboard: tab.pressEnd(in: scrollView)
         case .page: tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100)])
@@ -615,7 +614,7 @@ private final class EngineTab {
 
     func scroll(by distance: Int32) async {
         guard let scrollView else { return }
-        window.scroll(scrollView, by: distance)
+        await window.scroll(scrollView, by: distance)
         await settle()
     }
 

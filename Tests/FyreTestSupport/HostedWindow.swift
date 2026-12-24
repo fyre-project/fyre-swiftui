@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import Testing
 
 /// A SwiftUI view in a real window that nobody sees.
 ///
@@ -161,8 +162,31 @@ public final class HostedWindow<Content: View> {
         return areas
     }
 
-    /// Scrolls down as the wheel of a mouse does, or as fingers that stay on a trackpad.
-    public func scroll(_ scrollView: NSScrollView, by distance: Int32, isTouching: Bool = false) {
+    /// Scrolls down as the wheel of a mouse does, or as fingers that stay on a trackpad. Waits until the view has moved, if
+    /// it can move there.
+    public func scroll(
+        _ scrollView: NSScrollView,
+        by distance: Int32,
+        isTouching: Bool = false,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        let clip = scrollView.contentView
+        let start = clip.bounds.origin
+        let goal = clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: CGFloat(distance))).origin
+        turnWheel(of: scrollView, by: distance, isTouching: isTouching)
+        layout()
+        guard goal != start else { return }
+        let hasMoved = await waitUntil {
+            guard clip.bounds.origin == start else { return true }
+            // On a busy Mac, AppKit can end a turn of the wheel before the view has moved. An event that scrolls by nothing puts
+            // the end off.
+            if !isTouching { turnWheel(of: scrollView, by: 0) }
+            return false
+        }
+        #expect(hasMoved, "The wheel has not moved the view", sourceLocation: sourceLocation)
+    }
+
+    private func turnWheel(of scrollView: NSScrollView, by distance: Int32, isTouching: Bool = false) {
         let event = CGEvent(
             scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -distance, wheel2: 0, wheel3: 0
         )
@@ -170,7 +194,6 @@ public final class HostedWindow<Content: View> {
             event?.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(NSEvent.Phase.began.rawValue))
         }
         if let event = event.flatMap(NSEvent.init) { scrollView.scrollWheel(with: event) }
-        layout()
     }
 
     public func close() {
