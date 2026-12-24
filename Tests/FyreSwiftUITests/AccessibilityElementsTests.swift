@@ -303,7 +303,7 @@ struct AccessibilityElementsTests {
                 <Button><Image systemName="star" /></Button>
             </ToolbarItem>
         </Text>
-        """, in: { page in SwiftUI.NavigationStack { page } })
+        """)
         await page.expectToolbar(SwiftUI.NavigationStack {
             SwiftUI.Text("Body").toolbar {
                 SwiftUI.ToolbarItem {
@@ -324,7 +324,7 @@ struct AccessibilityElementsTests {
                 <Button><Text>Bold</Text></Button><Button><Text>Italic</Text></Button>
             </ToolbarItemGroup>
         </Text>
-        """, in: { page in SwiftUI.NavigationStack { page } })
+        """)
         await page.expectToolbar(SwiftUI.NavigationStack {
             SwiftUI.Text("Body").toolbar {
                 SwiftUI.ToolbarItemGroup {
@@ -345,7 +345,7 @@ struct AccessibilityElementsTests {
         <Text style="toolbar(content: actions)">Body
             <ToolbarItem template="actions" id="item"><Button><Text>Go</Text></Button></ToolbarItem>
         </Text>
-        """, in: { page in SwiftUI.NavigationStack { page } })
+        """)
         #expect(await page.hasBox("item", around: ["Button"]))
         page.remove("Button")
         #expect(await waitUntil { !page.session.geometry.isRendered(page.node(id: "item").id) })

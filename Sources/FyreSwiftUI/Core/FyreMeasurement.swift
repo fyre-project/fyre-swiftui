@@ -8,6 +8,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class FyreMeasurement {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// What each view on the screen has to say. This is one property, because every one of them reads it.
     struct Question: Equatable {
         /// A view says where it is once for every new number, and after each change until this is `nil`.

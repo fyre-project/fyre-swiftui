@@ -217,7 +217,7 @@ struct AttributeReferenceTests {
 private final class Page {
     nonisolated static let defaultContent = #"<Text>Page</Text><Button template="inside">Inside</Button>"#
 
-    let window: HostedWindow<NavigationStack<NavigationPath, FyreView>>
+    let window: HostedWindow<FyreView>
     private let host = LocalVMLMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
@@ -253,8 +253,7 @@ private final class Page {
         let root = try #require(host.currentRoot(for: session.id))
         nodeID = try #require(Self.element("it", in: root)).id
         marker = try #require(Self.element("marker", in: root))
-        let view = FyreView(session: session)
-        window = HostedWindow(NavigationStack { view }, size: CGSize(width: 900, height: 500))
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 900, height: 500))
         let window = window
         #expect(await waitUntil { window.hasAppeared })
     }

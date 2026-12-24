@@ -22,6 +22,8 @@ struct FyreStartupRetryFramePreferenceKey: PreferenceKey {
 @Observable
 @MainActor
 private final class OwnedSessionBox {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private struct Storage: @unchecked Sendable {
         var engine: FyreEngine?
         var session: FyreTabSession?
@@ -76,6 +78,11 @@ public struct FyreView: View {
     private let explicitReachability: FyreReachabilityMonitor?
     private let deepLinkConfiguration: FyreDeepLinkConfiguration?
     private let autoReloadOnReconnect: Bool
+    /// The page or the opened view that this view shows in a stack of the app, where each has a `FyreView` of its own. `nil`
+    /// stands for the first page.
+    private var item: FyreStackItem?
+    /// The namespace of the first of these views, so that a photo can grow into the next page.
+    private var sharedNamespace: Namespace.ID?
 
     @State private var ownedSessionBox = OwnedSessionBox()
     @State private var startupError: String?
@@ -90,7 +97,6 @@ public struct FyreView: View {
     @State private var lastSafeAreaInsets: EdgeInsets = EdgeInsets()
     @State private var keyboardHeight: Double = 0
     @State private var display = FyreDisplay.current
-    @State private var isContentVisible: Bool = false
     @State private var windowProfile: FyreClientProfile?
 
     @Namespace private var fyreNamespace
@@ -147,10 +153,25 @@ public struct FyreView: View {
         explicitReachability ?? environmentReachability
     }
 
+    /// Whether the user sees the page of this view. Only then it speaks for the tab.
+    private func isInFront(_ session: FyreTabSession) -> Bool { session.itemInFront == item }
+
+    /// The view for a page further up in a stack of the app.
+    private func view(for item: FyreStackItem, in session: FyreTabSession) -> FyreView {
+        var view = FyreView(session: session, reachability: activeReachability, autoReloadOnReconnect: autoReloadOnReconnect)
+        view.item = item
+        view.sharedNamespace = sharedNamespace ?? fyreNamespace
+        return view
+    }
+
     public var body: some View {
+        StackOfApp(session: activeSession, item: item, nextView: view, content: tab)
+    }
+
+    private func tab(in place: PlaceInApp) -> some View {
         SwiftUI.Group {
             if let session = activeSession {
-                sessionContent(for: session)
+                sessionContent(for: session, in: place)
                     .id(session.id)
             } else {
                 FyreStartupLifecycleContentView(
@@ -175,7 +196,7 @@ public struct FyreView: View {
         }
         .modifier(
             FyreWindowProfileModifier(
-                session: activeSession, viewportSize: lastViewportSize, display: $display
+                session: activeSession.flatMap { isInFront($0) ? $0 : nil }, viewportSize: lastViewportSize, display: $display
             ) { profile in
                 windowProfile = profile
             }
@@ -209,21 +230,20 @@ public struct FyreView: View {
     }
 
     @ViewBuilder
-    private func sessionContent(for session: FyreTabSession) -> some View {
-        FyreSessionModalHost(
+    private func sessionContent(for session: FyreTabSession, in place: PlaceInApp) -> some View {
+        let namespace = sharedNamespace ?? fyreNamespace
+        FyreRootDocumentView(
             session: session,
-            navigation: session.navigation,
-            namespace: fyreNamespace
-        ) {
-            FyreRootDocumentView(
-                session: session,
-                reachability: activeReachability,
-                autoReloadOnReconnect: autoReloadOnReconnect
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .fyreSessionEnvironment(session, namespace: fyreNamespace)
-        .environment(\.navigationTransitionNamespace, fyreNamespace)
+            place: place,
+            item: item,
+            reachability: activeReachability,
+            autoReloadOnReconnect: autoReloadOnReconnect
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: place, initial: true) { session.placeInApp = place }
+        .modifier(FyreModalPresenter(session: session, item: item))
+        .fyreSessionEnvironment(session, namespace: namespace)
+        .environment(\.navigationTransitionNamespace, namespace)
         #if os(iOS) || os(visionOS)
         .modifier(FyreFallbackEditModeModifier())
         #endif
@@ -257,21 +277,23 @@ public struct FyreView: View {
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
         .onAppear {
-            isContentVisible = true
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
             session.noteFyreViewMounted(true)
             session.setVisibility(scenePhase == .active)
         }
         .onDisappear {
-            isContentVisible = false
             session.noteFyreViewMounted(false)
-            session.setVisibility(false)
+            session.setVisibility(session.isMountedInFyreView && scenePhase == .active)
         }
         .onChange(of: scenePhase) { _, newPhase in
-            session.setVisibility(isContentVisible && newPhase == .active)
+            session.setVisibility(session.isMountedInFyreView && newPhase == .active)
             if newPhase == .background {
                 engine.flushStorage()
             }
+        }
+        .onChange(of: isInFront(session)) {
+            updateViewport(for: session, size: lastViewportSize)
+            syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
         #if os(iOS)
         .background {
@@ -286,7 +308,9 @@ public struct FyreView: View {
         .modifier(FyreOutsideAddressModifier(session: session))
         .background {
             SwiftUI.Color.clear
-                .modifier(FyreFilePickerPresenter(coordinator: engine.filePickerCoordinator, tabID: session.id))
+                .modifier(FyreFilePickerPresenter(
+                    coordinator: engine.filePickerCoordinator, tabID: isInFront(session) ? session.id : nil
+                ))
         }
         #if DEBUG
         .overlay {
@@ -369,7 +393,7 @@ public struct FyreView: View {
     private func updateViewport(for session: FyreTabSession, size: CGSize) {
         let rawWidth = Double(size.width)
         let rawHeight = Double(size.height)
-        guard rawWidth.isFinite, rawHeight.isFinite else { return }
+        guard rawWidth.isFinite, rawHeight.isFinite, isInFront(session) else { return }
 
         let rawScale = Double(displayScale)
         let safeScale = (rawScale.isFinite && rawScale > 0) ? rawScale : 1.0
@@ -383,6 +407,7 @@ public struct FyreView: View {
     }
 
     private func syncCSSEnv(for session: FyreTabSession, safeArea: EdgeInsets) {
+        guard isInFront(session) else { return }
         func safeNonNegative(_ value: CGFloat) -> Double {
             let d = Double(value)
             return d.isFinite ? max(0, d) : 0
@@ -651,6 +676,8 @@ private struct FyreStartupLifecycleContentView: View {
 @MainActor
 private struct FyreRootDocumentView: View {
     let session: FyreTabSession
+    let place: PlaceInApp
+    let item: FyreStackItem?
     let reachability: FyreReachabilityMonitor?
     let autoReloadOnReconnect: Bool
 
@@ -722,12 +749,12 @@ private struct FyreRootDocumentView: View {
 
     @ViewBuilder
     private var documentBody: some View {
-        // Sheets and covers are above this page.
-        let page = session.page(for: session.navigation.topPageEntry)
-        if session.hasRenderedBody, let root = page.root ?? session.store.root {
-            NodeView(node: root)
-                .id(root.viewID)
-                .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.navigationStacks.isEmpty))
+        if session.hasRenderedBody {
+            if place == .outside {
+                ClientNavigationStack(session: session)
+            } else {
+                PageInStackOfApp(session: session, item: item)
+            }
         } else if let template = resolveColdStartLifecycleTemplate() {
             FyreLifecycleTemplateView(
                 template: template,
@@ -762,11 +789,11 @@ private struct FyreRootDocumentView: View {
     var body: some View {
         let activeBodyTemplate = session.hasRenderedBody ? resolveActiveBodyLifecycleTemplate() : nil
         let isCovered = !session.hasRenderedBody || activeBodyTemplate?.presentation == .replace
-            || session.page(for: session.navigation.topPageEntry).isFrozen
+            || session.pageBelowSheets.isFrozen || session.itemInFront != item
 
         documentBody
-            // `accessibilityHidden(false)` would show elements that the page hides.
-            .accessibilityHidden(true, isEnabled: activeBodyTemplate?.presentation == .replace)
+            // VoiceOver does not find it then, and on visionOS, it would shine through the screen above.
+            .opacity(activeBodyTemplate?.presentation == .replace ? 0 : 1)
             // The screens below cover all the space that the page could use, however little it shows.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .modifier(PageKeyboardModifier(session: session, isPage: true, isCovered: isCovered))
@@ -897,6 +924,8 @@ private struct FyreOutsideAddressModifier: ViewModifier {
 @MainActor
 @Observable
 final class FyreDialogHost {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// Whether the page still wants the content open.
     @ObservationIgnored var isOpen: () -> Bool = { true }
 
@@ -1043,6 +1072,8 @@ struct FyreDialogPresenter: ViewModifier {
 @MainActor
 @Observable
 final class FyreStyleContentState {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     var isClosedByUser = false
 }
 
@@ -1425,138 +1456,6 @@ private struct FyreDiagnosticsOverlay: View {
     }
 }
 #endif
-
-/// Hosts coordinator-driven modal sheets and full-screen covers at the `FyreView`
-/// level whenever no pushed `NavigationStack` destination is mounted — supporting
-/// root screens, pages without a `<NavigationStack>`, and full-screen covers
-/// stacked cleanly on top of an active sheet across all Apple platforms.
-@MainActor
-private struct FyreSessionModalHost<Content: View>: View {
-    let session: FyreTabSession
-    @Bindable var navigation: NavigationCoordinator
-    let namespace: Namespace.ID
-    let content: Content
-
-    init(
-        session: FyreTabSession,
-        navigation: NavigationCoordinator,
-        namespace: Namespace.ID,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.session = session
-        self.navigation = navigation
-        self.namespace = namespace
-        self.content = content()
-    }
-
-    /// Presents modals at the `FyreView` host whenever no `NavigationDestinationContentView`
-    /// is mounted to own them (including root screens AND non-`NavigationStack` multi-page flows).
-    private var shouldPresentAtRoot: Bool {
-        !session.hasMountedDestination
-    }
-
-    private var rootSheetBinding: Binding<NavigationCoordinator.StackEntry?> {
-        Binding(
-            get: { shouldPresentAtRoot ? navigation.activeSheet : nil },
-            set: { newValue in
-                if shouldPresentAtRoot {
-                    navigation.activeSheet = newValue
-                }
-            }
-        )
-    }
-
-    /// Presents a cover directly on root content only when no sheet is active.
-    private var directCoverBinding: Binding<NavigationCoordinator.StackEntry?> {
-        Binding(
-            get: {
-                (shouldPresentAtRoot && navigation.activeSheet == nil)
-                    ? navigation.activeFullScreenCover
-                    : nil
-            },
-            set: { newValue in
-                if shouldPresentAtRoot && navigation.activeSheet == nil {
-                    navigation.activeFullScreenCover = newValue
-                }
-            }
-        )
-    }
-
-    /// Presents a cover nested INSIDE the active sheet so presenting a cover over
-    /// a sheet never collides on UIKit or AppKit.
-    private var nestedCoverBinding: Binding<NavigationCoordinator.StackEntry?> {
-        Binding(
-            get: {
-                (shouldPresentAtRoot && navigation.activeSheet != nil)
-                    ? navigation.activeFullScreenCover
-                    : nil
-            },
-            set: { newValue in
-                if shouldPresentAtRoot && navigation.activeSheet != nil {
-                    navigation.activeFullScreenCover = newValue
-                }
-            }
-        )
-    }
-
-    var body: some View {
-        // Read observable properties synchronously so SwiftUI tracks changes across macOS/iOS.
-        let _ = session.hasMountedDestination
-        let _ = navigation.activeSheet
-        let _ = navigation.activeFullScreenCover
-
-        #if os(macOS)
-        content
-            .sheet(item: rootSheetBinding, onDismiss: session.removeClosedDialogHosts) { entry in
-                FyreNavigationModalContentView(
-                    entry: entry,
-                    isTop: navigation.activeFullScreenCover == nil
-                )
-                .fyreSessionEnvironment(session, namespace: namespace)
-                .environment(\.fyreZOrder, 1_800_000_000)
-                .modifier(FyreDialogPresenter(session: session, isOpen: { rootSheetBinding.wrappedValue != nil }))
-                .sheet(item: nestedCoverBinding, onDismiss: session.removeClosedDialogHosts) { coverEntry in
-                    FyreNavigationModalContentView(entry: coverEntry, isTop: true)
-                        .fyreSessionEnvironment(session, namespace: namespace)
-                        .environment(\.fyreZOrder, 1_950_000_000)
-                        .modifier(FyreDialogPresenter(session: session, isOpen: { nestedCoverBinding.wrappedValue != nil }))
-                }
-            }
-            .background(
-                SwiftUI.Color.clear
-                    .sheet(item: directCoverBinding, onDismiss: session.removeClosedDialogHosts) { entry in
-                        FyreNavigationModalContentView(entry: entry, isTop: true)
-                            .fyreSessionEnvironment(session, namespace: namespace)
-                            .environment(\.fyreZOrder, 1_800_000_000)
-                            .modifier(FyreDialogPresenter(session: session, isOpen: { directCoverBinding.wrappedValue != nil }))
-                    }
-            )
-        #else
-        content
-            .sheet(item: rootSheetBinding, onDismiss: session.removeClosedDialogHosts) { entry in
-                FyreNavigationModalContentView(
-                    entry: entry,
-                    isTop: navigation.activeFullScreenCover == nil
-                )
-                .fyreSessionEnvironment(session, namespace: namespace)
-                .environment(\.fyreZOrder, 1_800_000_000)
-                .modifier(FyreDialogPresenter(session: session, isOpen: { rootSheetBinding.wrappedValue != nil }))
-                .fullScreenCover(item: nestedCoverBinding, onDismiss: session.removeClosedDialogHosts) { coverEntry in
-                    FyreNavigationModalContentView(entry: coverEntry, isTop: true)
-                        .fyreSessionEnvironment(session, namespace: namespace)
-                        .environment(\.fyreZOrder, 1_950_000_000)
-                        .modifier(FyreDialogPresenter(session: session, isOpen: { nestedCoverBinding.wrappedValue != nil }))
-                }
-            }
-            .fullScreenCover(item: directCoverBinding, onDismiss: session.removeClosedDialogHosts) { entry in
-                FyreNavigationModalContentView(entry: entry, isTop: true)
-                    .fyreSessionEnvironment(session, namespace: namespace)
-                    .environment(\.fyreZOrder, 1_800_000_000)
-                    .modifier(FyreDialogPresenter(session: session, isOpen: { directCoverBinding.wrappedValue != nil }))
-            }
-        #endif
-    }
-}
 
 #if os(iOS) || os(visionOS)
 /// Supplies a live mutable `Binding<EditMode>` on iOS, iPadOS and visionOS whenever `FyreView` is hosted

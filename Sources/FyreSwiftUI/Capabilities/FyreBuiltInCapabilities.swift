@@ -267,6 +267,8 @@ struct FyreFilePickerRequest: Identifiable, Sendable {
 @Observable
 @MainActor
 final class FyreFilePickerCoordinator {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private struct QueuedEntry {
         let request: FyreFilePickerRequest
         let continuation: CheckedContinuation<FyreFilePickerRequest.Answer, any Error>
@@ -562,7 +564,8 @@ struct FyreSavedDocument: FileDocument {
 @MainActor
 struct FyreFilePickerPresenter: ViewModifier {
     let coordinator: FyreFilePickerCoordinator
-    let tabID: FyreTabID
+    /// `nil` while another `FyreView` of the tab is in front.
+    let tabID: FyreTabID?
 
     #if !os(tvOS)
     /// SwiftUI sets these to `false` before it says what the user did, so that must not end the request.

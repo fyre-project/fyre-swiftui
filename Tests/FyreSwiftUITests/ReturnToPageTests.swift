@@ -154,6 +154,27 @@ struct ReturnToPageTests {
         await tab.close()
     }
 
+    /// SwiftUI has built its views again.
+    @Test("A page with a stack in each tab is where it was, too", arguments: Container.allCases)
+    func positionInTab(container: Container) async throws {
+        let list = EngineTab.stack(container.page(rows: (0..<200).map { "Row \($0)" }))
+        let tab = try await EngineTab("<TabView><Tab title='Inbox'>\(list)</Tab></TabView>")
+        let scrollView = try #require(tab.scrollView)
+        // On a busy Mac, AppKit can lose the first turn of the wheel.
+        for _ in 0..<3 where scrollView.contentView.bounds.minY < 1400 { await tab.scroll(by: 1500) }
+        let row = await tab.firstRow()
+        let position = scrollView.contentView.bounds.minY
+        #expect(position > 1400)
+
+        await tab.openHelp()
+        tab.session.goBack()
+        #expect(await tab.isBack())
+        #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 50 })
+        await tab.settle()
+        #expect(await tab.firstRow() == row)
+        await tab.close()
+    }
+
     @Test("A bar that covers the top of a view changes nothing about that", arguments: [Container.vStack, .list, .table], [1500, 100_000])
     func bar(container: Container, distance: Int32) async throws {
         let page = container.page(rows: (0..<200).map { "Row \($0)" })

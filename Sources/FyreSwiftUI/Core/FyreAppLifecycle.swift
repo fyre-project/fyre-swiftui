@@ -274,6 +274,8 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
 @Observable
 @MainActor
 public final class FyreWindowCoordinator {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private static let maxRetainedRequests = 64
 
     /// Most recently dispatched window-open request, if any.

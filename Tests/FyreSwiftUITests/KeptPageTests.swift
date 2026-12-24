@@ -277,17 +277,6 @@ struct KeptPageTests {
         await tab.close()
     }
 
-    @Test("A <body> with another `id` keeps the stack of the page before")
-    func idOfBody() async throws {
-        let content = Change.none.page(.vStack)
-        let tab = try await TestTab(.stack(content, body: "id='home'"))
-        let stackID = try #require(tab.stackID)
-        try tab.show(.stack("<Text>Detail</Text>", body: "id='detail'"), key: "detail", index: 1)
-        #expect(await waitUntil { tab.isTopOfStack("detail") && tab.session.hasMountedDestination })
-        #expect(tab.stackID == stackID)
-        await tab.close()
-    }
-
     @Test("Nobody can use a page before the engine is there")
     func frozenPage() async throws {
         let home = TestTab.Markup.stack("<Button style='frame(width: 300, height: 300)'>Buy</Button>")
@@ -587,7 +576,7 @@ struct KeptPageTests {
         #expect(await waitUntil { tab.isTopOfStack("detail") && tab.stackItems.count == 2 })
 
         // The menu of the back button goes straight to the first page, which cannot hear anything yet.
-        tab.session.setStackItems([], in: try #require(tab.stackID))
+        tab.session.setStackItems([], in: tab.stackID)
         #expect(await waitUntil { tab.session.navigation.path.isEmpty && views() == 0 })
         #expect(dismissals().isEmpty)
         try tab.show(home("true"), key: "home", index: 0)
@@ -602,7 +591,7 @@ struct KeptPageTests {
             .setAttribute(nodeID: node.id, name: "open", value: "true"),
         ])
         #expect(await waitUntil { views() == 1 })
-        tab.session.setStackItems([], in: try #require(tab.stackID))
+        tab.session.setStackItems([], in: tab.stackID)
         #expect(await waitUntil { dismissals() == [node.id, node.id] })
         #expect(views() == 0)
         // The page takes the element away, and with it the view.
@@ -689,7 +678,7 @@ struct KeptPageTests {
         </HStack>
         """))
         let stacks = ["a", "b"].compactMap { id in tab.node { $0.explicitID == id }?.viewID }
-        #expect(await waitUntil { stacks.map { tab.session.stackItems(in: $0).count } == [1, 0] })
+        #expect(await waitUntil { stacks.map { tab.session.stackItems(in: .element($0)).count } == [1, 0] })
         await tab.close()
     }
 
@@ -797,161 +786,6 @@ struct KeptPageTests {
         await tab.settle()
         #expect(tab.window.window.sheets.count == 1)
         await tab.close()
-    }
-}
-
-/// How far a scroll view has moved away from where it should stay.
-@MainActor
-private final class Jumps: NSObject {
-    private(set) var positions: [CGFloat] = []
-    private let y: CGFloat
-
-    init(of scrollView: NSScrollView, from y: CGFloat) {
-        self.y = y
-        super.init()
-        scrollView.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(move), name: NSView.boundsDidChangeNotification, object: scrollView.contentView
-        )
-    }
-
-    @objc private func move(_ notification: Notification) {
-        guard let position = (notification.object as? NSView)?.bounds.minY, abs(position - y) > 1 else { return }
-        positions.append(position)
-    }
-}
-
-/// A tab in a window, and an engine that sends it whatever a test wants.
-@MainActor
-private final class TestTab {
-    struct Markup {
-        let text: String
-
-        static func stack(_ children: String, body attributes: String = "") -> Markup {
-            Markup(text: "<body \(attributes)><NavigationStack>\(children)</NavigationStack></body>")
-        }
-
-        static func plain(_ children: String) -> Markup {
-            Markup(text: "<body>\(children)</body>")
-        }
-    }
-
-    let host = ProgrammaticMockHost()
-    let engine: FyreEngine
-    let session: FyreTabSession
-    let window: HostedWindow<FyreView>
-    /// Every page has nodes with other numbers.
-    private var nextID: FyreNodeID = 1
-
-    init(_ markup: Markup) async throws {
-        engine = FyreEngine(host: host)
-        engine.additionalSites = ["https://fyre.local"]
-        session = try await engine.openTab()
-        window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
-        try show(markup, key: "home", index: 0)
-        #expect(await waitUntil { self.isTopOfStack("home") })
-        await settle()
-    }
-
-    func close() async {
-        window.close()
-        await engine.shutdown()
-    }
-
-    func parse(_ vml: String) throws -> FyreSubtreeNode {
-        let root = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
-        return root.kind == .document ? try #require(root.children.first) : root
-    }
-
-    /// Sends a page as an engine does: first its nodes, and then the event.
-    func show(_ markup: Markup, key: String, index: Int, hint: FyrePresentationHint? = nil) throws {
-        send([.resetDocument(root: try parse(markup.text))])
-        event(.committed, key: key, index: index, hint: hint)
-    }
-
-    func send(_ ops: [RenderOp]) {
-        _ = host.emitOps(tabID: session.id, ops: ops)
-    }
-
-    func event(_ kind: FyreNavigationKind, key: String, index: Int, hint: FyrePresentationHint? = nil) {
-        host.emitNavigation(FyreNavigationEvent(
-            tabID: session.id,
-            kind: kind,
-            url: URL(string: "https://fyre.local/\(key)")!,
-            entryIndex: index,
-            entryKey: key,
-            presentationHint: hint
-        ))
-    }
-
-    /// The engine cannot go back.
-    func fail() {
-        host.emitNavigationFailure(tabID: session.id, url: URL(string: "https://fyre.local/home")!, errorDescription: "Offline")
-    }
-
-    /// The elements that the user has tapped.
-    var taps: [FyreNodeID] {
-        host.recordedInputs.compactMap { if case .activate(let nodeID) = $0.event { nodeID } else { nil } }
-    }
-
-    /// The texts that the user has typed.
-    var texts: [String] {
-        host.recordedInputs.compactMap { input in
-            if case .editControl(_, .text(let text, _, _), _, _) = input.event { text } else { nil }
-        }
-    }
-
-    /// What the page has heard about words that an input method composes.
-    var words: [FyreInputEvent] {
-        host.recordedInputs.map(\.event).filter { if case .ime = $0 { true } else { false } }
-    }
-
-    func isTopOfStack(_ key: String) -> Bool {
-        session.navigation.topPageEntry?.id == key && session.navigation.activeCommittedEntryKey == key
-    }
-
-    func node(where matches: (FyreNode) -> Bool) -> FyreNode? {
-        var stack = [session.store.root].compactMap(\.self)
-        while let node = stack.popLast() {
-            if matches(node) { return node }
-            stack += node.children.reversed()
-        }
-        return nil
-    }
-
-    var scrollViews: [NSScrollView] { window.all(NSScrollView.self) }
-
-    var stackID: FyreNodeID? { session.store.navigationStackNode()?.viewID }
-
-    /// What the native stack shows in front of its first page.
-    var stackItems: [FyreStackItem] { stackID.map(session.stackItems) ?? [] }
-
-    /// Returns every position that the scroll view has from now on, if it is another one.
-    func scroll(_ scrollView: NSScrollView, to y: CGFloat) -> Jumps {
-        scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
-        scrollView.reflectScrolledClipView(scrollView.contentView)
-        window.layout()
-        return Jumps(of: scrollView, from: y)
-    }
-
-    /// Waits until nothing moves any more.
-    func settle() async {
-        _ = await waitUntilStill {
-            window.layout()
-            return scrollViews.map(\.contentView.bounds)
-        }
-    }
-}
-
-extension HostedWindow {
-    fileprivate func all<V: NSView>(_ type: V.Type, in view: NSView? = nil) -> [V] {
-        var found: [V] = []
-        var views = [view ?? hosting]
-        while let view = views.popLast() {
-            if let match = view as? V { found.append(match) }
-            views += view.subviews.reversed()
-        }
-        return found
     }
 }
 #endif

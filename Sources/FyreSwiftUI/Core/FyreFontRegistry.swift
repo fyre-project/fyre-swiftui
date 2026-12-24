@@ -500,6 +500,8 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
 @Observable
 @MainActor
 private final class FontFamilyRevisionSlot {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     var revision: UInt64 = 0
 }
 
@@ -507,6 +509,8 @@ private final class FontFamilyRevisionSlot {
 @Observable
 @MainActor
 private final class FontObservationStore {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// A script can give its text a new font name again and again. All names above this number share one slot.
     private static let maxSlots = 1000
 

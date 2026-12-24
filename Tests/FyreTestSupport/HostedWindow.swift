@@ -373,3 +373,20 @@ private final class PointerTouch: UITouch {
 }
 #endif
 #endif
+
+#if !os(watchOS)
+extension HostedWindow {
+    /// Lets the view use the whole window. What an iPhone keeps clear for its status bar would take up all of a small one.
+    public func ignoreSafeArea() {
+        #if os(macOS)
+        hosting.safeAreaRegions = []
+        #else
+        // A stack has controllers of its own, which only take this from the one around them.
+        let space = window.safeAreaInsets
+        hosting.additionalSafeAreaInsets = UIEdgeInsets(
+            top: -space.top, left: -space.left, bottom: -space.bottom, right: -space.right
+        )
+        #endif
+    }
+}
+#endif

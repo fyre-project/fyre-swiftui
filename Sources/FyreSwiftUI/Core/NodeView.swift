@@ -25,7 +25,7 @@ extension View {
     ) -> some View {
         self
             // What opens above a stack or a toolbar is no longer in it.
-            .environment(\.fyreStackID, nil)
+            .environment(\.fyreNearestStack, nil)
             .environment(\.fyreIsInToolbar, false)
             .environment(session)
             .environment(session.engine)

@@ -64,7 +64,7 @@ struct PageFontDrawingTests {
         let window = HostedWindow(
             view.frame(maxWidth: .infinity, maxHeight: .infinity), size: CGSize(width: 200, height: 120)
         )
-        window.hosting.safeAreaRegions = []
+        window.ignoreSafeArea()
         return window
     }
 }

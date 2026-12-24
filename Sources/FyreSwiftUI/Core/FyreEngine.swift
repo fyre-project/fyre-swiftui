@@ -9,6 +9,8 @@ import FyreBridge
 @Observable
 @MainActor
 public final class FyreEngine {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     #if DEBUG
     private static let maxConsoleDiagnostics = 20
     #endif
