@@ -110,20 +110,25 @@ struct PhotoLoadingTests {
     }
 
     /// The engine takes the files out of the form, and the page takes away what it shows itself.
-    @Test("After `reset`, the user can choose the same photo again, if the page empties its attribute")
+    @Test("After `reset`, no photo is selected in the picker, if the page empties its attribute")
     func reset() async throws {
         let page = try await PhotoForm()
         try await page.open()
+        #expect(page.selected == [])
         try await page.chooseAndWait(page.photo("a.png"))
         page.set("choosing", to: "false")
         page.set("chosen", to: try #require(page.events.first?.fields["value"] as? String))
-        #expect(await waitUntil { page.selected == ["a.png"] })
+        try await page.open()
+        #expect(page.selected == ["a.png"])
+        page.set("choosing", to: "false")
+        #expect(await waitUntil { !page.isOpen })
 
         // photo.form.addEventListener("reset", () => { photo.removeAttribute("chosen"); … });
         page.press("reset")
         page.removeAttribute("chosen")
-        #expect(await waitUntil { page.selected.isEmpty })
         try await page.open()
+        #expect(page.selected == [])
+        // So the user can choose the same one again.
         try await page.chooseAndWait(page.photo("a.png"))
         #expect(await page.send().map(\.content) == [Data("Photo a.png".utf8)])
         await page.close()
@@ -175,13 +180,8 @@ private final class PhotoForm {
         #expect(await waitUntil { !self.isOpen && self.events.count == count + 2 })
     }
 
-    /// What the picker shows as chosen when it opens.
-    var selected: [String?] {
-        guard let node = files.node("photo") else { return [] }
-        let element = FyreTransferElement(node: node, session: files.session)
-        return FyrePhotoSelection(node.attributeValue(for: "chosen") ?? "", isList: false).ids
-            .map { element.files.photo(withID: $0)?.itemIdentifier }
-    }
+    /// Which photos the picker shows as selected when it opens.
+    var selected: [String]? { files.window.photoPicker?.configuration.preselectedAssetIdentifiers }
 
     /// SwiftUI needs a moment to close the picker.
     func isStillOpen() async -> Bool { await waitUntilStill { self.isOpen } == true }

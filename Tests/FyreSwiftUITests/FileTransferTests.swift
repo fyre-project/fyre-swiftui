@@ -47,10 +47,11 @@ struct FileTransferTests {
         #expect(await page.drop([picture, address as NSURL, link as NSURL]))
 
         let event = try #require(await page.event("dropped"))
-        #expect(event.files.map(\.name) == ["file.png"])
         #expect(event.files.map(\.type) == ["image/png"])
         #expect(event.text == ["https://fyre.dev/about", "https://fyre.dev/logo.png"])
         let file = try #require(event.files.first)
+        // The system invents a name in the language of the user.
+        #expect(file.name.hasSuffix(".png") && !file.name.hasPrefix("."), "\(file.name)")
         #expect(await page.text(of: file) == "picture")
         await page.close()
     }
