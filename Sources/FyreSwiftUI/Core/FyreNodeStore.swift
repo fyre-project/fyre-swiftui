@@ -261,8 +261,9 @@ public final class FyreNodeStore {
             if isNewPage {
                 // On a page that comes back, the same element has the focus.
                 let focusedNode = nodesByID.values.first { $0.interactionStates.contains(.focus) }
-                focusedNode?.selectionOfReturn = focusedNode?.selectedPositions
                 setFocus(focusedNode?.id)
+                // If the element is new and the engine knows no selection, nobody does.
+                focusedNode?.isWaitingForFocus = !known.isEmpty || focusedNode?.selectedPositions != nil
             } else if let focusedNodeID, nodesByID[focusedNodeID] == nil {
                 self.focusedNodeID = nil
             }
@@ -339,6 +340,7 @@ public final class FyreNodeStore {
 
     private func setFocus(_ nodeID: FyreNodeID?) {
         guard focusedNodeID != nodeID else { return }
+        focusedNodeID.flatMap { nodesByID[$0] }?.isWaitingForFocus = false
         focusedNodeID = nodeID
         nodeID.flatMap { nodesByID[$0] }?.hasHadFocus = true
     }

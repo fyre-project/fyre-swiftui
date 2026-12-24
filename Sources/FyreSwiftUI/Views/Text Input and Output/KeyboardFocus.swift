@@ -39,6 +39,20 @@ enum KeyboardFocus {
         #endif
     }
 
+    /// Whether the control that has just got the focus selects what the system does by itself: a field on a Mac selects its
+    /// whole text, and one elsewhere puts the cursor at the end. A text editor keeps what was selected in it.
+    static func isSelectionOfSystem(in session: FyreTabSession?) -> Bool {
+        #if os(macOS)
+        guard let editor = textInput(in: session), editor.isFieldEditor else { return false }
+        return editor.selectedRange() == NSRange(location: 0, length: editor.string.utf16.count)
+        #elseif os(iOS) || os(visionOS)
+        guard let field = textInput(in: session) as? UITextField, let selected = field.selectedTextRange else { return false }
+        return selected.isEmpty && field.compare(selected.end, to: field.endOfDocument) == .orderedSame
+        #else
+        return false
+        #endif
+    }
+
     #if !os(tvOS) && !os(watchOS)
     /// Whether the user is in a search field.
     static func isInSearchField(of session: FyreTabSession) -> Bool {

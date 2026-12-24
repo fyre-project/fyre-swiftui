@@ -477,12 +477,12 @@ struct FyrePageFocus: ViewModifier {
                 if let oldID { session?.noteTextControl(oldID, hasFocus: false) }
                 if let newID {
                     session?.noteTextControl(newID, hasFocus: true)
-                    node.takeSelectionOfReturn()
+                    node.bringBackSelection(in: session)
                 }
             }
             .onReturn(to: node, isFrozen: isFrozen) {
                 guard isFocused.wrappedValue else { return }
-                node.takeSelectionOfReturn()
+                node.bringBackSelection(in: session)
                 if session?.store.focusedNodeID == nil { session?.setFocus(node.id) }
             }
     }

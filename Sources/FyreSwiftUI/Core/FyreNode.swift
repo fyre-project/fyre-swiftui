@@ -269,18 +269,10 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var hasNewSelection = false
 
-    /// What was selected in this text control when the user left the page. It waits until the control has the focus again,
-    /// because a Mac then selects the whole text.
+    /// Whether this text control had the focus when the user left the page, and does not have it again yet. What the system
+    /// selects by itself until then is no news for the page.
     @ObservationIgnored
-    var selectionOfReturn: Range<Int>?
-
-    func takeSelectionOfReturn() {
-        guard let selection = selectionOfReturn else { return }
-        selectionOfReturn = nil
-        controlState = .text(value: typedText, selectionStart: selection.lowerBound, selectionEnd: selection.upperBound)
-        hasNewSelection = true
-        bumpServerControlSyncRevision()
-    }
+    var isWaitingForFocus = false
 
     /// Highest outbound edit revision acknowledged by the engine via `.setControlState`.
     public var acknowledgedEditRevision: UInt64 = 0

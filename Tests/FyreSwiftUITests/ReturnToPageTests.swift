@@ -26,7 +26,7 @@ struct ReturnToPageTests {
         let tab = try await EngineTab("<VStack><TextField id=\"field\" /><Text>Form</Text></VStack>")
         try await tab.type("tea")
         let field = try #require(tab.field)
-        field.currentEditor()?.selectedRange = NSRange(location: 1, length: 0)
+        field.currentEditor()?.selectedRange = NSRange(location: 2, length: 0)
         let node = try #require(tab.node("field"))
 
         await tab.openHelp()
@@ -41,33 +41,60 @@ struct ReturnToPageTests {
         #expect(tab.field === field)
         #expect(tab.node("field") === node)
         #expect(field.stringValue == "tea")
-        if way == .twoSteps {
-            // On a Mac, SwiftUI gives no field the focus after two pages have gone at once.
-            try await tab.type("x")
-        } else {
-            #expect(await waitUntil { field.currentEditor()?.selectedRange == NSRange(location: 1, length: 0) })
-            tab.window.press("x")
-            #expect(await waitUntil { tab.textOfEngine == "txea" })
-        }
+        // On a Mac, SwiftUI gives no field the focus after two pages have gone at once. Then a click says where the cursor is.
+        if way == .twoSteps { tab.click(field, x: 6) }
+        #expect(await tab.keepsCursor(at: way == .twoSteps ? 0 : 2))
+        tab.window.press("x")
+        #expect(await waitUntil { tab.textOfEngine == (way == .twoSteps ? "xtea" : "texa") })
         #expect(tab.session.debugDiagnostics.isEmpty)
         await tab.close()
     }
 
-    @Test("A field that the client has built anew has the text of the engine, which hears what the user types next")
-    func textOfNewView() async throws {
-        let tab = try await EngineTab("<VStack><TextField id=\"field\" /><Text>Form</Text></VStack>")
-        try await tab.type("tea")
+    enum TextControl: String, CaseIterable {
+        case field = "<TextField id='text' value='tea ime' />"
+        case editor = "<TextEditor id='text' value='tea ime' />"
+        case markdownEditor = "<TextEditor id='text' value='**tea** ime' format='markdown' />"
+    }
+
+    @Test("The cursor is where it was, and the engine hears what the user does next", arguments: TextControl.allCases, [Loss.nothing, .views])
+    func cursor(control: TextControl, loss: Loss) async throws {
+        let tab = try await EngineTab("<VStack>\(control.rawValue)<Text>Form</Text></VStack>")
+        /// The engine counts in the Markdown.
+        func isKnown(_ position: Int) -> Bool {
+            let marks = control != .markdownEditor ? 0 : position > 3 ? 4 : 2
+            return tab.node("text")?.selectedPositions == position + marks..<position + marks
+        }
+        tab.window.window.makeFirstResponder(tab.field ?? tab.textView)
+        #expect(await waitUntil { tab.session.pendingFocusNodeID == tab.node("text")?.id })
+        tab.textView?.setSelectedRange(NSRange(location: 4, length: 0))
+        // The engine only learns with an edit where the cursor is.
+        tab.window.press("t")
+        #expect(await waitUntil { isKnown(5) && tab.textOfEngine?.hasSuffix(" time") == true })
+
         await tab.openHelp()
-        try await tab.lose(.views)
-        #expect(tab.field == nil)
+        try await tab.lose(loss)
         tab.session.goBack()
         #expect(await tab.isBack())
-        #expect(await waitUntil { tab.field?.stringValue == "tea" })
-        // The cursor is where the engine knows it, behind the last letter.
-        #expect(await waitUntil { tab.field?.currentEditor()?.selectedRange == NSRange(location: 3, length: 0) })
+        #expect(await tab.keepsCursor(at: 5))
+        #expect(isKnown(5))
+        tab.textView?.setSelectedRange(NSRange(location: 1, length: 0))
+        #expect(await waitUntil { isKnown(1) })
+        tab.window.press("x")
+        #expect(await waitUntil { tab.textOfEngine?.contains("txea") == true })
+        await tab.close()
+    }
 
-        tab.window.press("s")
-        #expect(await waitUntil { tab.textOfEngine == "teas" })
+    @Test("A cursor behind the text stays there, so what the user types next does not replace the text")
+    func cursorBehindTheText() async throws {
+        let tab = try await EngineTab("<VStack><TextField id='field' value='tea' /><Text>Form</Text></VStack>")
+        tab.click(try #require(tab.field), x: 100)
+        #expect(await tab.keepsCursor(at: 3))
+        // Without a selection, the cursor is at the end. So this is no news for the page.
+        #expect(tab.node("field")?.selectedPositions == nil)
+        await tab.openHelp()
+        tab.session.goBack()
+        #expect(await tab.isBack())
+        #expect(await tab.keepsCursor(at: 3))
         await tab.close()
     }
 
@@ -498,6 +525,8 @@ private final class EngineTab {
     // MARK: Views
 
     var field: NSTextField? { all(NSTextField.self).first(where: \.isEditable) }
+    /// A text editor, or what a field uses while it has the focus.
+    var textView: NSTextView? { all(NSTextView.self).first }
     var scrollView: NSScrollView? { all(NSScrollView.self).first }
 
     private func all<V: NSView>(_ type: V.Type) -> [V] {
@@ -534,10 +563,29 @@ private final class EngineTab {
     func dragScrollBar(of scrollView: NSScrollView) {
         guard let scroller = scrollView.verticalScroller else { return }
         let knob = scroller.rect(for: .knob)
+        drag(in: scroller, from: NSPoint(x: knob.midX, y: knob.midY), by: 40)
+    }
+
+    /// The text begins 6 points from the edge. A click on the edge itself selects all of it.
+    func click(_ field: NSTextField, x: CGFloat) {
+        drag(in: field, from: NSPoint(x: x, y: field.bounds.midY), by: 0)
+    }
+
+    /// Whether the control that has the focus gets its cursor there, and nothing moves it afterwards.
+    func keepsCursor(at position: Int) async -> Bool {
+        func isThere() -> Bool {
+            window.window.firstResponder === textView && textView?.selectedRange() == NSRange(location: position, length: 0)
+        }
+        guard await waitUntil(condition: isThere) else { return false }
+        await settle()
+        return isThere()
+    }
+
+    private func drag(in view: NSView, from start: NSPoint, by distance: CGFloat) {
         func event(_ type: NSEvent.EventType, _ distance: CGFloat) -> NSEvent? {
             NSEvent.mouseEvent(
                 with: type,
-                location: scroller.convert(NSPoint(x: knob.midX, y: knob.midY + distance), to: nil),
+                location: view.convert(NSPoint(x: start.x, y: start.y + distance), to: nil),
                 modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.window.windowNumber,
@@ -547,10 +595,17 @@ private final class EngineTab {
                 pressure: type == .leftMouseUp ? 0 : 1
             )
         }
-        for (type, distance) in [(NSEvent.EventType.leftMouseDragged, 20.0), (.leftMouseDragged, 40), (.leftMouseUp, 40)] {
+        // Some views wait for the next events themselves while the mouse is down. So these are there before.
+        for type in [NSEvent.EventType.leftMouseDragged, .leftMouseUp] {
             event(type, distance).map { NSApplication.shared.postEvent($0, atStart: false) }
         }
-        event(.leftMouseDown, 0).map(scroller.mouseDown)
+        event(.leftMouseDown, 0).map(window.window.sendEvent)
+        // All others get them from the window.
+        while let event = NSApplication.shared.nextEvent(
+            matching: [.leftMouseDragged, .leftMouseUp], until: nil, inMode: .eventTracking, dequeue: true
+        ) {
+            window.window.sendEvent(event)
+        }
     }
 
     /// Sends what the End key does to the view that would get it.
