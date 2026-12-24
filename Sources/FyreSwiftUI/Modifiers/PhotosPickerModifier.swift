@@ -65,32 +65,23 @@ private struct PhotosPickerModifierBody<Content: View>: View {
     let content: Content
 
     private let target = FyreTransferTarget()
-    /// What is selected in the open picker. A page often answers late. If its answer changed the open picker, SwiftUI would
-    /// drop what the user has tapped since, or close the picker.
-    @State private var selected: [PhotosPickerItem]?
-    @State private var loading: Task<Void, Never>?
+    @State private var choice = PhotoChoice()
 
     var body: some View {
         if let element = target.element, element.allowsFileDialog(of: "photosPicker") {
             let selection = element.selection(of: modifier)
-            let photosOfPage = selection.ids.compactMap(element.files.photo(withID:))
+            let photosOfPage = element.photos(in: selection)
             FyreStylePresentation(isPresented: element.isPresented(modifier.isPresented)) { isPresented, _ in
                 content.photosPicker(
                     isPresented: isPresented,
-                    selection: Binding {
-                        selected ?? photosOfPage
-                    } set: { photos in
-                        if isPresented.wrappedValue { selected = photos }
-                        loading?.cancel()
-                        loading = Task { await element.choose(photos, with: modifier) }
-                    },
+                    selection: choice.binding(for: element, modifier: modifier, photosOfPage: photosOfPage, isOpen: isPresented),
                     maxSelectionCount: selection.isList ? modifier.maxSelectionCount : 1,
                     selectionBehavior: modifier.selectionBehavior,
                     matching: modifier.filter,
                     preferredItemEncoding: modifier.preferredItemEncoding
                 )
                 .onChange(of: isPresented.wrappedValue, initial: true) { _, isOpen in
-                    selected = isOpen ? photosOfPage : nil
+                    choice.start(with: isOpen ? photosOfPage : nil)
                 }
             }
         } else {
@@ -99,10 +90,48 @@ private struct PhotosPickerModifierBody<Content: View>: View {
     }
 }
 
+/// What the user chooses in the picker, each time that it opens.
+@MainActor
+@Observable
+final class PhotoChoice {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
+    /// What is selected in the open picker. A page often answers late. If its answer changed the open picker, SwiftUI would
+    /// drop what the user has tapped since, or close the picker.
+    private var selected: [PhotosPickerItem]?
+    @ObservationIgnored
+    private(set) var loading: Task<Void, Never>?
+
+    /// Begins with the photos of the page when the picker opens, and with `nil` when it closes.
+    func start(with photos: [PhotosPickerItem]?) {
+        selected = photos
+    }
+
+    /// What SwiftUI's picker shows as selected. What the user chooses there is loaded, and then the page hears of it.
+    func binding(
+        for element: FyreTransferElement, modifier: PhotosPickerModifier, photosOfPage: [PhotosPickerItem], isOpen: Binding<Bool>
+    ) -> Binding<[PhotosPickerItem]> {
+        Binding {
+            self.selected ?? photosOfPage
+        } set: { photos in
+            // With `.continuous`, SwiftUI also writes what is there already: the same photos once more when the picker closes,
+            // and then those of the page.
+            guard photos != self.selected ?? photosOfPage else { return }
+            if isOpen.wrappedValue { self.selected = photos }
+            self.loading?.cancel()
+            self.loading = Task { await element.choose(photos, with: modifier) }
+        }
+    }
+}
+
 extension FyreTransferElement {
     /// Which photos the attribute of the element names.
     func selection(of modifier: PhotosPickerModifier) -> FyrePhotoSelection {
         FyrePhotoSelection(modifier.selection.text(on: node) ?? "", isList: modifier.allowsSeveral)
+    }
+
+    func photos(in selection: FyrePhotoSelection) -> [PhotosPickerItem] {
+        selection.ids.compactMap(files.photo(withID:))
     }
 
     /// Loads what the user has chosen, and tells the page what its attribute should be now.
