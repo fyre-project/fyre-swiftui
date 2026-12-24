@@ -30,7 +30,7 @@ private final class FontTab {
         "https://app.example/brand.ttf": 2000, "https://app.example/light.ttf": 500,
     ]
 
-    private let server = FontServer()
+    private let server = FileServer()
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
@@ -38,7 +38,7 @@ private final class FontTab {
     private var checks: UInt16 = 0
 
     init() async throws {
-        let registry = FyreFontRegistry(fetcher: server, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+        let registry = FyreFontRegistry(fetcher: server)
         engine = FyreEngine(host: host, fontRegistry: registry)
         session = try await engine.openTab()
     }

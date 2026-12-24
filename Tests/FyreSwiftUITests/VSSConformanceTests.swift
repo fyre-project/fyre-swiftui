@@ -220,13 +220,6 @@ struct VSSConformanceTests {
         return nil
     }
 
-    private static func makeIsolatedTempDirectory(label: String) throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("fyre-vss-\(label)-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     /// The modifiers that the stylesheet `vss` gives to a `<VStack>`.
     private static func stylesOfVStack(_ vss: String, capabilities: FyreDialectCapabilities) async throws -> [String]? {
         let host = LocalVMLMockHost()
@@ -826,9 +819,6 @@ struct VSSConformanceTests {
         let diagToken = FyreDiagnostics.addObserver { observedDiagnostics.append($0) }
         defer { FyreDiagnostics.removeObserver(diagToken) }
 
-        let tempDir = try Self.makeIsolatedTempDirectory(label: "e2e-fonts")
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
         let fontURL = try #require(URL(string: "https://cdn.example.com/BrandDisplay-Bold.ttf"))
         let sampleFontData = try #require(
             Self.loadSystemFontSample(),
@@ -841,10 +831,7 @@ struct VSSConformanceTests {
                 ),
             ]
         )
-        let fontRegistry = FyreFontRegistry(
-            fetcher: mockFontFetcher,
-            cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: tempDir)
-        )
+        let fontRegistry = FyreFontRegistry(fetcher: mockFontFetcher)
 
         let host = LocalVMLMockHost()
         host.fontResourceFetcher = mockFontFetcher

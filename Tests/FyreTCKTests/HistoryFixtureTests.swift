@@ -78,8 +78,7 @@ private final class HistoryTab {
             }
         }
         let fonts = FyreFontRegistry(
-            fetcher: FontServer(files: ["https://app.example/fonts/brand.ttf": BoxFont.file()]),
-            cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)
+            fetcher: FileServer(files: ["https://app.example/fonts/brand.ttf": BoxFont.file()])
         )
         engine = FyreEngine(host: host, registry: registry, fontRegistry: fonts)
         engine.additionalSites = ["https://app.example"]

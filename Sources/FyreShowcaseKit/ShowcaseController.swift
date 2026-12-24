@@ -323,7 +323,7 @@ public final class ShowcaseController {
     @ObservationIgnored private var benchmarkTask: Task<Void, Never>?
     @ObservationIgnored private var benchmarkGeneration: UInt64 = 0
 
-    /// - Parameter usesDiskCache: Whether offline screens and fonts are kept on disk for the next launch.
+    /// - Parameter usesDiskCache: Whether offline screens are kept on disk for the next launch.
     public init(usesDiskCache: Bool = true) {
         let localHost = LocalVMLMockHost()
         let fontFetcher = ShowcaseFontResourceFetcher()
@@ -354,10 +354,7 @@ public final class ShowcaseController {
         self.engine = FyreEngine(
             host: localHost,
             registry: registry,
-            fontRegistry: FyreFontRegistry(
-                fetcher: fontFetcher,
-                cacheConfiguration: usesDiskCache ? .default : FyreFontCacheConfiguration(maxDiskBytes: 0)
-            ),
+            fontRegistry: FyreFontRegistry(fetcher: fontFetcher),
             lifecycleTemplateStore: FyreLifecycleTemplateStore(
                 bundledTemplates: bundledLifecycleTemplates,
                 cacheDirectory: usesDiskCache ? FyreLifecycleTemplateStore.defaultCacheDirectory() : nil
@@ -853,7 +850,6 @@ public final class ShowcaseController {
         case .typography:
             customFontURLText = ""
             engine.fontRegistry.unregisterAll()
-            engine.fontRegistry.clearDiskCache()
         case .vssStylesheets:
             resetVSSState()
         case .lifecycleAndPWA:
@@ -1227,10 +1223,9 @@ public final class ShowcaseController {
 
         case "btn-font-reset":
             engine.fontRegistry.unregisterAll()
-            engine.fontRegistry.clearDiskCache()
             await updateRemoteFontStatus(
                 badge: "fallback",
-                status: "Unregistered custom fonts & cleared disk cache — views swapped back to system fallback.",
+                status: "Unregistered custom fonts — views swapped back to system fallback.",
                 tabID: tabID,
                 session: session
             )

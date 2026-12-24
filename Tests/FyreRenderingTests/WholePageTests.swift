@@ -157,17 +157,17 @@ struct WholePageTests {
     /// Opens the page, with a font of the system in place of its own.
     private func open(
         onInput: @escaping @Sendable (FyreInputEvent) -> Void = { _ in }
-    ) async throws -> (FyreEngine, FyreTabSession, FontServer) {
+    ) async throws -> (FyreEngine, FyreTabSession, FileServer) {
         let font = CTFontCreateWithName("Courier" as CFString, 16, nil)
         let file = try #require(CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)
-        let fonts = FontServer(files: [Self.fontAddress: try Data(contentsOf: file)])
+        let fonts = FileServer(files: [Self.fontAddress: try Data(contentsOf: file)])
         let host = LocalVMLMockHost()
         host.onInput { _, _, event in onInput(event) }
         host.registerRoute("/login", vml: Self.page)
         // Saved on disk, the error screen of this page would show up in other tests.
         let engine = FyreEngine(
             host: host,
-            fontRegistry: FyreFontRegistry(fetcher: fonts, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)),
+            fontRegistry: FyreFontRegistry(fetcher: fonts),
             lifecycleTemplateStore: FyreLifecycleTemplateStore(cacheDirectory: nil)
         )
         let session = try await engine.openTab(url: Self.address)
