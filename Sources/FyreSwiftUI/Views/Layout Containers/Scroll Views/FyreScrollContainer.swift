@@ -376,7 +376,7 @@ extension FyreNode {
     }
 
     /// Whether this container shows rows. SwiftUI cannot scroll all of these to a position.
-    fileprivate var hasRows: Bool { tagName != "ScrollView" }
+    var hasRows: Bool { tagName != "ScrollView" }
 
     /// The outermost element around this one that can scroll.
     var outermostScrollContainer: FyreNode? {
@@ -405,20 +405,24 @@ extension FyreNode {
 
     /// The first row of this list, table or form that no bar covers. Headers do not count, because they can stay on
     /// screen while their rows scroll.
+    ///
+    /// While the rows move, nobody asks where they are. Then it is about the first one that SwiftUI has built.
     var firstRowOnScreen: FyreNode? {
-        guard let top = lastReportedFrame.map({ $0.y + topInset }) else { return nil }
+        let top = lastReportedFrame.map { $0.y + topInset }
         func isOnScreen(_ node: FyreNode) -> Bool {
-            guard node.lastReportedIsRendered, let frame = node.lastReportedFrame else { return false }
+            // The row of a table has no view of its own.
+            guard NodeView.isMeasured(node) else { return node.children.contains(where: isOnScreen) }
+            guard node.lastReportedIsRendered else { return false }
+            guard let top, let frame = node.lastReportedFrame else { return true }
             return frame.y + frame.height > top + 1
         }
         var stack = Array(children.reversed())
         while let node = stack.popLast() {
-            let isTableRow = node.tagName == "TableRow"
-            let isShown = isOnScreen(node) || (isTableRow && node.children.contains(where: isOnScreen))
+            let isRow = node.tagName == "TableRow" || NodeView.isMeasured(node)
             // Most rows of a long list end here.
-            if !isShown, isTableRow || NodeView.isMeasured(node) { continue }
+            if isRow, !isOnScreen(node) { continue }
             if node.templateName == "header" || node.templateName == "footer" { continue }
-            if isShown { return node }
+            if isRow { return node }
             stack.append(contentsOf: node.children.reversed())
         }
         return nil

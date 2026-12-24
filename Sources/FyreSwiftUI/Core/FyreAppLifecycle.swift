@@ -685,10 +685,12 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
 
         var offsets: [String: FyreSavedScrollOffset] = [:]
         for (node, metrics) in scrolledContainers(in: session) {
+            // The user can leave the app while a list still moves.
+            let row = node.hasRows ? node.firstRow ?? node.firstRowOnScreen : nil
             offsets[elementKey(for: node)] = FyreSavedScrollOffset(
                 x: metrics.offsetX,
                 y: metrics.offsetY,
-                row: node.firstRow.map(elementKey)
+                row: row.map(elementKey)
             )
         }
 

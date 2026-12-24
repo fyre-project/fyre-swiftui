@@ -379,7 +379,7 @@ struct ScrollReportTests {
 
 /// Time that stands still until ``goOn()``.
 @MainActor
-private final class StoppedTime {
+final class StoppedTime {
     private var isStopped = true
 
     func wait(for duration: Duration) async {
