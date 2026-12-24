@@ -744,6 +744,8 @@ struct Phase2FontRegistryTests {
             return task
         }
         let staying = await load("Staying")
+        // Otherwise the other one could begin the download, and take it along when it is cancelled.
+        #expect(await waitUntil { fetcher.fetchCount(for: url) == 1 })
         let cancelled = await load("Cancelled")
 
         cancelled.cancel()
