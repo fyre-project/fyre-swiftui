@@ -39,7 +39,7 @@ struct TextField: View {
 
     private func submit() {
         guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-        activeSession?.submit(node.id, isField: true)
+        activeSession?.submit(node.id)
     }
 
     private var currentText: String {

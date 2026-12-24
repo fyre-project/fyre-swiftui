@@ -193,7 +193,7 @@ public final class FyreTabSession: Identifiable {
 
     /// What the Return key has reached, until it is sent.
     @ObservationIgnored
-    private var pendingSubmits: [(nodeID: FyreNodeID, name: String, isField: Bool)] = []
+    private var pendingSubmits: [(nodeID: FyreNodeID, name: String?)] = []
 
     /// Monotonically incremented on each local ``editControl(_:state:)`` call.
     public private(set) var outboundEditRevision: UInt64 = 0
@@ -1299,29 +1299,26 @@ public final class FyreTabSession: Identifiable {
         )
     }
 
-    /// Sends `submit` for a text field, or the event of an `onSubmit` modifier.
+    /// Sends `submit` for a text field, or the event with the `name` that an `onSubmit` modifier has.
     ///
     /// The Return key reaches the field and every `onSubmit` around it at once, in an order that SwiftUI
-    /// does not tell. So they are gathered first, and the page hears `submit` only once.
-    func submit(_ nodeID: FyreNodeID, name: String = "submit", isField: Bool = false) {
+    /// does not tell. So they are gathered first, and the page hears `submit` before the others.
+    func submit(_ nodeID: FyreNodeID, name: String? = nil) {
         if pendingSubmits.isEmpty {
             Task { @MainActor [weak self] in self?.sendSubmits() }
         }
-        pendingSubmits.append((nodeID, name, isField))
+        pendingSubmits.append((nodeID, name))
     }
 
     private func sendSubmits() {
-        var submits = pendingSubmits
+        let submits = pendingSubmits
         pendingSubmits = []
-        if let field = submits.first(where: \.isField) {
+        if let field = submits.first(where: { $0.name == nil }) {
             finishTextEdit(field.nodeID)
             dispatchCustomEvent(field.nodeID, name: "submit", detailJSON: "{}", isFromUser: true)
-            submits.removeAll { $0.name == "submit" }
         }
-        var hasSubmitted = false
-        for event in submits where event.name != "submit" || !hasSubmitted {
-            hasSubmitted = hasSubmitted || event.name == "submit"
-            dispatchCustomEvent(event.nodeID, name: event.name, detailJSON: "{}", isFromUser: true)
+        for case let (nodeID, name?) in submits {
+            dispatchCustomEvent(nodeID, name: name, detailJSON: "{}", isFromUser: true)
         }
     }
 

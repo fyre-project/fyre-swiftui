@@ -1,7 +1,7 @@
 /// The name of an event that a modifier sends, such as `rowShown`.
 ///
-/// Anyone who can write a style can name an event. So the names that the client and the
-/// engine use themselves are refused, or a style could press a button.
+/// Anyone who can write a style can name an event. So the names that the client and the engine use themselves are refused.
+/// Otherwise a style could press a button, or tell the page that the user has gone back.
 public struct FyreEventName: Sendable, Equatable {
     public let rawValue: String
 
@@ -26,10 +26,17 @@ public struct FyreEventName: Sendable, Equatable {
         )
     }
 
+    /// The names in client-spec 4.2, "Events From Styles", in lowercase: first those of elements, then those of the page.
     private static let reservedNames: Set<String> = [
-        "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
-        "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
-        "load", "error", "scroll", "wheel", "select", "selectionchange", "copy", "cut", "paste", "drop"
+        "click", "dblclick", "auxclick", "contextmenu", "input", "beforeinput", "textinput", "change", "submit", "reset",
+        "invalid", "formdata", "focus", "blur", "focusin", "focusout", "domactivate", "domfocusin", "domfocusout",
+        "select", "selectionchange", "copy", "cut", "paste", "drop", "scroll", "scrollend", "wheel", "gotpointercapture",
+        "lostpointercapture", "load", "error", "abort", "toggle", "close", "cancel", "dismiss", "refresh", "success",
+        "failure",
+
+        "domcontentloaded", "readystatechange", "pageshow", "pagehide", "pagereveal", "pageswap", "visibilitychange",
+        "beforeunload", "unload", "popstate", "hashchange", "message", "messageerror", "storage", "online", "offline",
+        "resize", "languagechange", "beforeprint", "afterprint", "unhandledrejection", "rejectionhandled",
     ]
 
     private static let reservedPrefixes = ["key", "mouse", "pointer", "touch", "drag", "composition"]
