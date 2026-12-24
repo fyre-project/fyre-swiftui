@@ -139,7 +139,8 @@ struct ButtonTests {
         """,
     ])
     func menu(vml: String) async throws {
-        try await expectMatch(vml) {
+        // On tvOS 18, a label that has to wrap moves the button, and by how much depends on the type of the label.
+        try await expectMatch(vml, size: CGSize(width: 480, height: 240)) {
             Menu {
                 Text("Menu Content")
             } label: {

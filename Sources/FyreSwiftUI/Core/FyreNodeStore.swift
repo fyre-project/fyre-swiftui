@@ -68,6 +68,10 @@ public final class FyreNodeStore {
     @ObservationIgnored
     var isComposing: (FyreNodeID) -> Bool = { _ in false }
 
+    /// The root of a covered page with this ID, if the client still has it.
+    @ObservationIgnored
+    var coveredRoot: (FyreNodeID) -> FyreNode? = { _ in nil }
+
     /// New values that wait until that word is finished.
     @ObservationIgnored
     private(set) var waitingValues: [FyreNodeID: (state: FyreControlState, revision: UInt64)] = [:]
@@ -243,8 +247,10 @@ public final class FyreNodeStore {
                 navigationStackNodes.removeAll(keepingCapacity: true)
             }
 
-            // Another page has nodes of its own. The user may come back to those that are there now.
-            let newRoot = makeTree(from: document.root, keeping: isNewPage ? [:] : previous)
+            // Another page has nodes of its own. The user may come back to those that are there now. If the user has just
+            // come back to a page that the engine has kept, its nodes are the ones from before.
+            let known = isNewPage ? coveredRoot(document.root.id)?.nodesOfPage ?? [:] : previous
+            let newRoot = makeTree(from: document.root, keeping: known, isReturning: isNewPage)
             pageDepth = FyrePageDepth()
             hasOldDepths = false
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
@@ -263,7 +269,13 @@ public final class FyreNodeStore {
                 }
             }
             geometry?.removeNodes(removed.map(\.id))
-            if let focusedNodeID, nodesByID[focusedNodeID] == nil {
+            if isNewPage {
+                // On a page that comes back, the same element has the focus.
+                let focusedNode = nodesByID.values.first { $0.interactionStates.contains(.focus) }
+                setFocus(focusedNode?.id)
+                // If the element is new and the engine knows no selection, nobody does.
+                focusedNode?.isWaitingForFocus = !known.isEmpty || focusedNode?.selectedPositions != nil
+            } else if let focusedNodeID, nodesByID[focusedNodeID] == nil {
                 self.focusedNodeID = nil
             }
             paintOrderDirty = true
@@ -308,10 +320,7 @@ public final class FyreNodeStore {
             }
 
         case .setFocus(let nodeID):
-            if focusedNodeID != nodeID {
-                focusedNodeID = nodeID
-                nodeID.flatMap { nodesByID[$0] }?.hasHadFocus = true
-            }
+            setFocus(nodeID)
 
         case .setInteractionStates(let nodeID, let states):
             if let node = nodesByID[nodeID], node.interactionStates != states {
@@ -341,6 +350,13 @@ public final class FyreNodeStore {
         }
     }
 
+    private func setFocus(_ nodeID: FyreNodeID?) {
+        guard focusedNodeID != nodeID else { return }
+        focusedNodeID.flatMap { nodesByID[$0] }?.isWaitingForFocus = false
+        focusedNodeID = nodeID
+        nodeID.flatMap { nodesByID[$0] }?.hasHadFocus = true
+    }
+
     // MARK: - Styles
 
     private func setStyle(_ statements: [String]?, of node: FyreNode) {
@@ -366,12 +382,18 @@ public final class FyreNodeStore {
 
     /// Builds the tree of a full copy. An element that the page still has keeps its node,
     /// and with it its view, its focus and the numbers of its edits.
-    private func makeTree(from copy: FyreSubtreeNode, keeping previous: [FyreNodeID: FyreNode]) -> FyreNode {
+    ///
+    /// `isReturning` says that nobody could use the page until now.
+    private func makeTree(
+        from copy: FyreSubtreeNode, keeping previous: [FyreNodeID: FyreNode], isReturning: Bool
+    ) -> FyreNode {
         func makeNode(_ copy: FyreSubtreeNode, parent: FyreNode?) -> FyreNode {
             guard let node = previous[copy.id], node.kind == copy.kind, node.tagName == copy.tagName else {
                 return FyreNode(withoutChildren: copy, parent: parent, secrets: secrets)
             }
             node.move(to: parent)
+            // The engine has seen every edit by now, or will never see it.
+            if isReturning { node.acknowledgedEditRevision = node.outboundEditRevision }
             update(node, from: copy)
             node.updateDepth()
             return node
@@ -431,6 +453,8 @@ public final class FyreNodeStore {
 
         if revision != 0 {
             node.acknowledgedEditRevision = revision
+            // The engine can know more edits, if the client has built the element anew.
+            node.outboundEditRevision = revision
         }
         var next = Self.sanitizedControlState(state)
         if case .text(let text, let start, let end) = next {

@@ -10,6 +10,13 @@ extension FyreElementRegistry {
     func registerBuiltInContainerNavShapeViews() {
         let scrollProperties = ["scrollTop", "scrollLeft", "scrollWidth", "scrollHeight"]
         let scrollMethods = ["scrollTo", "scrollIntoView"]
+        // Whether the user can select several rows. `List` reads these attributes in the same way.
+        let rowSelection = FyreStateAttribute.validity + [
+            FyreStateAttribute(.multiple, "selectionMode", value: "multiple"),
+            FyreStateAttribute(.multiple, "selectionMode", value: ".multiple"),
+            FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "true"),
+            FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "1"),
+        ]
         registerView(
             "VStack",
             descriptor: FyreElementDescriptor(
@@ -79,8 +86,9 @@ extension FyreElementRegistry {
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
+                stateAttributes: rowSelection,
                 defaultAriaRole: "list",
-                jsProperties: scrollProperties,
+                jsProperties: ["selection"] + scrollProperties,
                 jsMethods: scrollMethods,
                 dispatchedEvents: ["selectionChange", "delete", "move"]
             )
@@ -92,7 +100,8 @@ extension FyreElementRegistry {
                 controlStateSchema: .checked,
                 valueAttributes: ["isExpanded"],
                 defaultAriaRole: "region",
-                templateSlots: ["content", "header", "footer"]
+                templateSlots: ["content", "header", "footer"],
+                jsProperties: ["isExpanded"]
             )
         ) { Section(node: $0) }
         #if !os(tvOS) && !os(watchOS)
@@ -102,9 +111,10 @@ extension FyreElementRegistry {
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
+                stateAttributes: rowSelection,
                 defaultAriaRole: "table",
                 templateSlots: ["columns", "rows"],
-                jsProperties: scrollProperties,
+                jsProperties: ["selection"] + scrollProperties,
                 jsMethods: scrollMethods
             )
         ) { Table(node: $0) }
@@ -157,7 +167,7 @@ extension FyreElementRegistry {
                 valueAttributes: ["isExpanded"],
                 defaultAriaRole: "group",
                 templateSlots: ["content", "label"],
-                jsProperties: ["open"],
+                jsProperties: ["isExpanded"],
                 dispatchedEvents: ["toggle", "change"]
             )
         ) { DisclosureGroup(node: $0) }

@@ -54,6 +54,8 @@ public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
     public let animated: Bool
     /// The container inside the first one that has its turn now.
     var innerContainerID: FyreNodeID?
+    /// Whether this says where the user has left the page. A view that is still there has never left that place.
+    var isForNewViews = false
 
     public init(id: UInt64, target: Target, animated: Bool) {
         self.id = id
@@ -176,8 +178,10 @@ public final class FyreTabSession: Identifiable {
 
     /// The text control that the user is typing into. ``pendingFocusNodeID`` can also be an element that takes no text.
     var focusedTextControlID: FyreNodeID? {
-        // A control that goes away does not say that it loses the focus.
-        guard let node = lastTextControlID.flatMap(store.node(for:)), node.lastReportedIsRendered else { return nil }
+        // A control that goes away does not say that it loses the focus. In a table, it can leave the screen and keep it.
+        guard let node = lastTextControlID.flatMap(store.node(for:)), node.renderStates.contains(where: \.isShown) else {
+            return nil
+        }
         return node.id
     }
 
@@ -216,13 +220,14 @@ public final class FyreTabSession: Identifiable {
     /// Bounded FIFO queue of the scroll commands that no view has carried out yet. The view may still have to appear.
     public private(set) var scrollCommands: [FyreScrollCommand] = []
 
-    private static let maxRetainedScrollCommands = 64
+    /// When the user comes back to a page, there can be one for each of 100 scroll views.
+    private static let maxRetainedScrollCommands = 128
 
     /// Changes when the scroll containers have to look for their commands.
     private(set) var scrollCommandRevision: UInt64 = 0
 
     @ObservationIgnored
-    private var nextScrollCommandID: UInt64 = 0
+    private(set) var lastScrollCommandID: UInt64 = 0
 
     /// Refcounted mounted destination map tracked by `@Observable` so
     /// ``isDestinationMounted(_:)`` triggers SwiftUI updates when a destination mounts/unmounts.
@@ -385,6 +390,7 @@ public final class FyreTabSession: Identifiable {
         self.store.isComposing = { [weak self] nodeID in
             self?.pendingFocusNodeID == nodeID && KeyboardFocus.isComposing(in: self)
         }
+        self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
             if popCount == 1 {
@@ -625,7 +631,7 @@ public final class FyreTabSession: Identifiable {
             let touchedFocus = commit.ops.contains { op in
                 if case .setFocus = op { true } else { false }
             }
-            if touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
+            if isNewPage || touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
                 if pendingFocusNodeID != store.focusedNodeID {
                     pendingFocusNodeID = store.focusedNodeID
                 }
@@ -642,6 +648,10 @@ public final class FyreTabSession: Identifiable {
                 default:
                     break
                 }
+            }
+            if isNewCopy {
+                // They have all come with the copy.
+                for index in scrollCommands.indices { scrollCommands[index].isForNewViews = true }
             }
             for case .resetDocument(let document) in commit.ops {
                 if pageURL != document.url { pageURL = document.url }
@@ -809,8 +819,9 @@ public final class FyreTabSession: Identifiable {
     private func returnToPage() {
         endOfWait?.cancel()
         endOfWait = nil
-        guard let page = navigation.uncover() else { return }
-        store.root?.takeViews(from: page.root)
+        guard let page = navigation.uncover(store.root) else { return }
+        // The engine has built the page again, or a script has changed it.
+        if page.root !== store.root { store.root?.takeViews(from: page.root) }
         keepOpenedViews(of: page.root)
         pageFiles = page.files
     }
@@ -821,7 +832,7 @@ public final class FyreTabSession: Identifiable {
         endOfWait = nil
         guard isNewPageWaiting else { return }
         isNewPageWaiting = false
-        _ = navigation.uncover()
+        _ = navigation.uncover(store.root)
     }
 
     /// Runs `action` if the engine sends nothing for a second that ends the wait earlier.
@@ -1688,6 +1699,21 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
+    /// AppKit keeps the views of some rows of a table that have left the screen, and SwiftUI says nothing about that. The
+    /// elements cannot see it when they report, because a new row is not in the table yet.
+    private func hideRowsOffScreen() {
+        for update in pendingGeometryUpdates.values where update.isRendered {
+            guard let node = store.node(for: update.nodeID), node.isInRowOffScreen else { continue }
+            enqueueGeometryUpdate(
+                node: node,
+                frame: update.frame,
+                isRendered: false,
+                zOrderBase: update.zOrderBase,
+                renderedText: nil
+            )
+        }
+    }
+
     /// Measures the elements without a view of their own around those that have moved.
     private func measureElementsWithoutView() {
         var elements: [FyreNodeID: (node: FyreNode, zOrderBase: Int)] = [:]
@@ -1713,7 +1739,10 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func flushPendingGeometryUpdates() {
-        if !isInvalidated { measureElementsWithoutView() }
+        if !isInvalidated {
+            hideRowsOffScreen()
+            measureElementsWithoutView()
+        }
         geometryFlushPending = false
         guard !isInvalidated else {
             pendingGeometryUpdates.removeAll(keepingCapacity: false)
@@ -1837,10 +1866,10 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func makeScrollCommand(_ target: FyreScrollCommand.Target, animated: Bool) -> FyreScrollCommand {
-        nextScrollCommandID &+= 1
-        if nextScrollCommandID == 0 { nextScrollCommandID = 1 }
+        lastScrollCommandID &+= 1
+        if lastScrollCommandID == 0 { lastScrollCommandID = 1 }
         let command = FyreScrollCommand(
-            id: nextScrollCommandID,
+            id: lastScrollCommandID,
             target: target,
             animated: animated && !clientProfile.reducedMotion
         )
@@ -1886,7 +1915,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func measureScrollContainers() {
-        let commandID = nextScrollCommandID
+        let commandID = lastScrollCommandID
         Task {
             await measure()
             lastMeasuredScrollCommandID = commandID

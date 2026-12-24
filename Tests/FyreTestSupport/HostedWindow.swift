@@ -47,7 +47,7 @@ public final class HostedWindow<Content: View> {
         layout()
         guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return nil }
         hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-        return bitmap.cgImage.flatMap(Drawing.init)
+        return bitmap.cgImage.flatMap { Drawing($0, scale: window.backingScaleFactor) }
     }
 
     /// Clicks the middle of `frame`, measured from the top left corner of the window's content.
@@ -259,6 +259,8 @@ public final class HostedWindow<Content: View> {
 
     public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
+        // Nobody touches the device while tests run. After some minutes it would lock itself, and the system ends the app.
+        UIApplication.shared.isIdleTimerDisabled = true
         hosting = UIHostingController(rootView: HostedRoot(content: rootView))
         let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
         window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
@@ -287,7 +289,7 @@ public final class HostedWindow<Content: View> {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             isDrawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        return isDrawn ? image.cgImage.flatMap(Drawing.init) : nil
+        return isDrawn ? image.cgImage.flatMap { Drawing($0, scale: image.scale) } : nil
     }
 
     #if os(iOS)

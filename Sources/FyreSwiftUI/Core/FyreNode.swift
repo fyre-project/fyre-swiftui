@@ -291,6 +291,11 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var hasNewSelection = false
 
+    /// Whether this text control had the focus when the user left the page, and does not have it again yet. What the system
+    /// selects by itself until then is no news for the page.
+    @ObservationIgnored
+    var isWaitingForFocus = false
+
     /// Highest outbound edit revision acknowledged by the engine via `.setControlState`.
     public var acknowledgedEditRevision: UInt64 = 0
 
@@ -401,6 +406,12 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var renderStates: [NodeGeometryTrackingModifier.RenderStateBox] = []
 
+    #if os(macOS)
+    /// Is inside the AppKit view of this row of a table.
+    @ObservationIgnored
+    weak var tableRowFinder: FyreTableScrollFinder.FinderView?
+    #endif
+
     /// Pre-order DFS paint position within the live document tree (maintained by ``FyreNodeStore``).
     @ObservationIgnored
     var treePaintOrder: Int = 0
@@ -409,13 +420,18 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var lastReportedFrame: FyreRect?
 
-    /// Whether this node is on the screen. An element without a view of its own only knows it when somebody has asked.
+    /// Whether this node is on the screen. An element without a view of its own, or in a table on a Mac, only knows it when
+    /// somebody has asked.
     @ObservationIgnored
     var lastReportedIsRendered: Bool = false
 
     /// How much a bar or the header of a table covers at the top of this scroll container.
     @ObservationIgnored
     var topInset: Double = 0
+
+    /// The first row of this list, table or form on the screen. `nil` at its start, and until it has come to rest.
+    @ObservationIgnored
+    weak var firstRow: FyreNode?
 
     /// Last inherited + explicit `zIndex` base order reported for this node.
     @ObservationIgnored
@@ -629,6 +645,17 @@ public final class FyreNode: Identifiable {
         return root
     }
 
+    /// All nodes of the page with this root.
+    var nodesOfPage: [FyreNodeID: FyreNode] {
+        var nodes: [FyreNodeID: FyreNode] = [:]
+        var stack = [self]
+        while let node = stack.popLast() {
+            nodes[node.id] = node
+            stack += node.rawChildren
+        }
+        return nodes
+    }
+
     // MARK: - Layout
 
     /// The nearest element around this one that has no view of its own. It is as large as what it shows.
@@ -646,6 +673,19 @@ public final class FyreNode: Identifiable {
         default:
             return nil
         }
+    }
+
+    /// Whether this element is in a row of a table on a Mac that has a view, but has left the screen.
+    var isInRowOffScreen: Bool {
+        #if os(macOS)
+        guard FyreTableScrollFinder.FinderView.isInUse else { return false }
+        var next: FyreNode? = self
+        while let node = next {
+            if let finder = node.tableRowFinder { return !finder.isRowNeeded }
+            next = node.parent
+        }
+        #endif
+        return false
     }
 
     /// The box around everything on the screen that this element shows.

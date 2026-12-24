@@ -1406,7 +1406,7 @@ struct FyreEngineAndSessionTests {
             guard let content = window.window.attachedSheet?.contentView,
                   let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return nil }
             content.cacheDisplay(in: content.bounds, to: bitmap)
-            return bitmap.cgImage.flatMap(Drawing.init)
+            return bitmap.cgImage.flatMap { Drawing($0, scale: window.window.backingScaleFactor) }
         }
         return drawing?.isBlank == false ? drawing : nil
     }

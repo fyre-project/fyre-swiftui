@@ -12,7 +12,7 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 28)
+        #expect(entries.count == 29)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -25,7 +25,7 @@ extension FyreTCKTests {
     func invalidRecords() throws {
         let folder = try Self.fixtures("wire")
         let entries = try Fixture(contentsOf: folder.appending(path: "manifest.json")).objects("invalid")
-        #expect(entries.count == 14)
+        #expect(entries.count == 15)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -37,6 +37,7 @@ extension FyreTCKTests {
                 case "Call": _ = try decode(bytes) { try $0.readCall() }
                 case "RequestCancelled": _ = try decode(bytes) { try $0.readCancelledRequest() }
                 case "CallResponse": _ = try decode(bytes) { try $0.readCallResponse() }
+                case "DialectManifest": _ = try decode(bytes) { try $0.readDialectManifest() }
                 case let kind: Issue.record("There is no check for \(kind)")
                 }
             }

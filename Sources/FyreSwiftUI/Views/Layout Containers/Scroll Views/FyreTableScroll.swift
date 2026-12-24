@@ -13,7 +13,8 @@ extension EnvironmentValues {
 @MainActor
 final class FyreTableScroll: NSObject {
     private(set) var metrics: FyreScrollMetrics?
-    var topInset: Double { Double(scrollView?.contentView.contentInsets.top ?? 0) }
+    var topInset: Double { Double(insets.top) }
+    private var insets: NSEdgeInsets { scrollView?.contentView.contentInsets ?? NSEdgeInsets() }
     @ObservationIgnored private weak var scrollView: NSScrollView?
 
     func follow(_ newScrollView: NSScrollView?) {
@@ -34,12 +35,12 @@ final class FyreTableScroll: NSObject {
     @objc private func update() {
         guard let visible = scrollView?.contentView.bounds, let content = scrollView?.documentView?.frame.size else { return }
         let newMetrics = FyreScrollMetrics(
-            offsetX: visible.minX,
-            offsetY: visible.minY,
+            offsetX: visible.minX + insets.left,
+            offsetY: visible.minY + insets.top,
             contentWidth: content.width,
             contentHeight: content.height,
-            viewportWidth: visible.width,
-            viewportHeight: visible.height
+            viewportWidth: visible.width - insets.left - insets.right,
+            viewportHeight: visible.height - insets.top - insets.bottom
         )
         if metrics != newMetrics {
             metrics = newMetrics
@@ -47,20 +48,35 @@ final class FyreTableScroll: NSObject {
     }
 }
 
-/// An invisible view inside a cell. It tells `FyreTableScroll` which scroll view the table has.
+/// An invisible view inside each row. It tells `FyreTableScroll` which scroll view the table has, and knows where the row is.
 struct FyreTableScrollFinder: NSViewRepresentable {
     let tableScroll: FyreTableScroll
+    let row: FyreNode
 
     final class FinderView: NSView {
+        /// Whether the app has shown a table. Without one, nobody has to look for rows.
+        fileprivate(set) static var isInUse = false
+
         var tableScroll: FyreTableScroll?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             tableScroll?.follow(enclosingScrollView)
         }
+
+        /// Whether the row is on the screen, or so close to it that the table has prepared it.
+        var isRowNeeded: Bool {
+            var view: NSView = self
+            while let parent = view.superview {
+                if let table = parent as? NSTableView { return view.frame.intersects(table.preparedContentRect) }
+                view = parent
+            }
+            return true
+        }
     }
 
     func makeNSView(context: Context) -> FinderView {
+        FinderView.isInUse = true
         let view = FinderView()
         view.tableScroll = tableScroll
         return view
@@ -68,6 +84,7 @@ struct FyreTableScrollFinder: NSViewRepresentable {
 
     func updateNSView(_ view: FinderView, context: Context) {
         view.tableScroll = tableScroll
+        row.tableRowFinder = view
     }
 }
 #endif

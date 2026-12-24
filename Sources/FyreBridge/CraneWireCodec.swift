@@ -462,6 +462,7 @@ struct CraneWireEncoder {
         writeI32(Int32(clamping: event.entryIndex))
         writeString(event.entryKey)
         writePresentationHint(event.presentationHint)
+        writeBool(event.isRestored)
     }
 
     mutating func writePresentationHint(_ hint: FyrePresentationHint?) {
@@ -676,6 +677,14 @@ struct CraneWireEncoder {
         writeStringList(spec.minAttributes)
         writeStringList(spec.maxAttributes)
         writeStringList(spec.stepAttributes)
+        writeU32(UInt32(spec.stateAttributes.count))
+        for attribute in spec.stateAttributes {
+            writeU8(attribute.state.rawValue)
+            writeString(attribute.name)
+            writeOptString(attribute.value)
+        }
+        writeString(spec.selectionStartAttribute)
+        writeString(spec.selectionEndAttribute)
         writeString(spec.defaultAriaRole)
         writeStringList(spec.templateSlots)
         writeBool(spec.contextSpecificModifiers)
@@ -1296,7 +1305,8 @@ struct CraneWireDecoder {
             title: title,
             entryIndex: entryIndex,
             entryKey: entryKey,
-            presentationHint: hint
+            presentationHint: hint,
+            isRestored: try readBool()
         )
     }
 
@@ -1670,6 +1680,16 @@ struct CraneWireDecoder {
         let minAttributes = try readStringList()
         let maxAttributes = try readStringList()
         let stepAttributes = try readStringList()
+        let stateCount = try readCount()
+        try checkListPrealloc(count: stateCount, maxItems: Self.maxListItems, minItemWireBytes: 6)
+        var stateAttributes: [FyreStateAttribute] = []
+        stateAttributes.reserveCapacity(stateCount)
+        for _ in 0..<stateCount {
+            guard let state = FyreStateAttribute.State(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+            stateAttributes.append(FyreStateAttribute(state, try readString(), value: try readOptString()))
+        }
+        let selectionStartAttribute = try readString()
+        let selectionEndAttribute = try readString()
         let defaultAriaRole = try readString()
         let templateSlots = try readStringList()
         let contextSpecificModifiers = try readBool()
@@ -1686,6 +1706,9 @@ struct CraneWireDecoder {
             minAttributes: minAttributes,
             maxAttributes: maxAttributes,
             stepAttributes: stepAttributes,
+            stateAttributes: stateAttributes,
+            selectionStartAttribute: selectionStartAttribute,
+            selectionEndAttribute: selectionEndAttribute,
             defaultAriaRole: defaultAriaRole,
             templateSlots: templateSlots,
             contextSpecificModifiers: contextSpecificModifiers,

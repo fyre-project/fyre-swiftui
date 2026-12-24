@@ -100,6 +100,9 @@ final class AccessibilityUITests: ShowcaseUITestCase {
         ignoring known: [(XCUIAccessibilityAuditType, [String])],
         withoutElement: [XCUIAccessibilityAuditType] = []
     ) throws {
+        guard #available(iOS 27.0, *) else {
+            throw XCTSkip("Older systems draw the same pages differently, so their audits find other things.")
+        }
         var unnamed = withoutElement
         // XCTest's own message does not say which element it is about.
         var unknown: [String] = []

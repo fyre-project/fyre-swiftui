@@ -174,10 +174,11 @@ struct List: View {
             || node.explicitBool(for: "allowsMultipleSelection") == true
     }
 
-    /// Whether the page writes the selection as a list, such as `["a", "b"]`. Then the user can select several rows.
+    /// The rows that the page selects with a list, such as `["a", "b"]`. The user can then select several rows, too.
     @MainActor
-    private static func writesSelectionAsList(_ node: FyreNode) -> Bool {
-        node.attributeValue(for: "selection")?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("[") == true
+    private static func selectionList(of node: FyreNode) -> String? {
+        let list = node.attributeValue(for: "selection")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return list?.hasPrefix("[") == true ? list : nil
     }
 
     @MainActor
@@ -217,7 +218,7 @@ struct List: View {
         if let explicit = explicitMultipleSelectionPreference(for: node) {
             return explicit
         }
-        if writesSelectionAsList(node) { return true }
+        if selectionList(of: node) != nil { return true }
         if case .selection(let values) = node.controlState, values.count > 1 {
             return true
         }
@@ -229,15 +230,16 @@ struct List: View {
         if let explicit = explicitMultipleSelectionPreference(for: node) {
             return explicit
         }
-        return writesSelectionAsList(node) || latchedMultiSelect
+        return selectionList(of: node) != nil || latchedMultiSelect
     }
 
     @MainActor
     static func authoritativeValues(for node: FyreNode, session: FyreTabSession?) -> [String]? {
         guard case .selection(let values) = node.controlState else { return nil }
-        // The engine takes a list for a single value.
-        guard writesSelectionAsList(node), values.count == 1 else { return values }
-        return parseSelectionValues(values[0], node: node, session: session)
+        // The engine does not know such a list yet (crane-mock#36). It takes it for one row, or splits it at the commas.
+        let isList = values.first?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("[") == true
+        guard isList, let list = selectionList(of: node) else { return values }
+        return parseSelectionList(list, node: node, session: session)
     }
 
     static func resolveSingleSelection(
@@ -270,33 +272,19 @@ struct List: View {
         return localSelection
     }
 
+    /// Reads a list such as `["a", "b"]`.
     @MainActor
-    static func parseSelectionValues(
-        _ raw: String,
-        node: FyreNode? = nil,
-        session: FyreTabSession? = nil
-    ) -> [String] {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            return []
-        }
-        if trimmed.hasPrefix("[") {
-            if let data = trimmed.data(using: .utf8),
-               let array = try? JSONSerialization.jsonObject(with: data) as? [String]
-            {
-                return array
-            }
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: "Ignored malformed JSON array selection=\"\(trimmed)\" (expected a JSON array of strings).",
-                hint: "Provide valid JSON such as selection='[\"row1\", \"row2\"]' or a single row identifier.",
-                node: node,
-                session: session,
-                dedupeKey: "selection-json:\(node?.id ?? 0):\(trimmed)",
-                deferSessionRecord: true
-            )
-            return []
-        }
-        return [trimmed]
+    static func parseSelectionList(_ list: String, node: FyreNode, session: FyreTabSession?) -> [String] {
+        if let values = try? JSONSerialization.jsonObject(with: Data(list.utf8)) as? [String] { return values }
+        FyreDiagnostics.emit(
+            code: .attr001,
+            message: "Ignored malformed JSON array selection=\"\(list)\" (expected a JSON array of strings).",
+            hint: "Provide valid JSON such as selection='[\"row1\", \"row2\"]' or a single row identifier.",
+            node: node,
+            session: session,
+            dedupeKey: "selection-json:\(node.id):\(list)",
+            deferSessionRecord: true
+        )
+        return []
     }
 }

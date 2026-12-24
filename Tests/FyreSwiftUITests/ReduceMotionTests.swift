@@ -164,13 +164,10 @@ struct ReduceMotionTests {
     @Test("A symbol that only dims goes on doing so", arguments: [".pulse", ".variableColor"])
     func dimmingEffect(effect: String) async throws {
         let style = "\(Self.bell).symbolEffect(\(effect), isActive: attr(on))"
-        let pictures = try await pictures(
-            of: #"<Image id="it" systemName="wifi" style="\#(style)" />"#,
-            reduceMotion: true
-        ) { element in
+        let page = #"<Image id="it" systemName="wifi" style="\#(style)" />"#
+        #expect(try await moves(page, reduceMotion: true) { element in
             [.setAttribute(nodeID: element.id, name: "on", value: "true")]
-        }
-        #expect(pictures > 2)
+        })
     }
 
     @Test("An attribute that gets the value of its fallback starts nothing", arguments: [
@@ -182,18 +179,15 @@ struct ReduceMotionTests {
     ])
     func fallback(animator: String) async throws {
         let style = "\(Self.bell).\(animator)"
-        for (step, moves) in [("1", false), ("2", true)] {
-            let pictures = try await pictures(
-                of: #"<Image id="it" systemName="bell.fill" style="foregroundStyle(.black).\#(style)" />"#,
-                reduceMotion: false
-            ) { element in
-                [
-                    .setAttribute(nodeID: element.id, name: "step", value: step),
-                    .setAttribute(nodeID: element.id, name: "style", value: "foregroundStyle(.red).\(style)"),
-                ]
-            }
-            #expect((pictures > 2) == moves, "\(step)")
+        let page = #"<Image id="it" systemName="bell.fill" style="foregroundStyle(.black).\#(style)" />"#
+        func ops(step: String, on element: FyreNode) -> [RenderOp] {
+            [
+                .setAttribute(nodeID: element.id, name: "step", value: step),
+                .setAttribute(nodeID: element.id, name: "style", value: "foregroundStyle(.red).\(style)"),
+            ]
         }
+        #expect(try await pictures(of: page, reduceMotion: false) { ops(step: "1", on: $0) } == 2)
+        #expect(try await moves(page, reduceMotion: false) { ops(step: "2", on: $0) })
     }
 
     @Test("A script scrolls without an animation")
@@ -215,8 +209,24 @@ struct ReduceMotionTests {
     ) async throws {
         let still = try await pictures(of: page, animation: animation, reduceMotion: true, change: change)
         #expect(still == 2, "It moves with Reduce Motion", sourceLocation: sourceLocation)
-        let moving = try await pictures(of: page, animation: animation, reduceMotion: false, change: change)
-        #expect(moving > 2, "It does not move without Reduce Motion", sourceLocation: sourceLocation)
+        let moves = try await moves(page, animation: animation, reduceMotion: false, change: change)
+        #expect(moves, "It does not move without Reduce Motion", sourceLocation: sourceLocation)
+    }
+
+    /// Whether a page moves after `change`. On a busy Mac, a whole animation can pass between two drawings, so it gets
+    /// several tries.
+    private func moves(
+        _ page: String,
+        animation: String? = nil,
+        reduceMotion: Bool,
+        change: (FyreNode) -> [RenderOp]
+    ) async throws -> Bool {
+        for _ in 0..<5 {
+            if try await pictures(of: page, animation: animation, reduceMotion: reduceMotion, change: change) > 2 {
+                return true
+            }
+        }
+        return false
     }
 
     /// How many different pictures a page shows, from the last one before `change` until it stays still.

@@ -21,6 +21,13 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     public let maxAttributes: [String]
     /// The attributes that hold the distance between two values of a number, such as `step`.
     public let stepAttributes: [String]
+    /// The attributes that say something about the element, such as `required`. Selectors like `:invalid` and `:checked`
+    /// follow from these. `disabled`, `aria-disabled` and `aria-invalid` mean the same for every element without this.
+    public let stateAttributes: [FyreStateAttribute]
+    /// The attribute that holds where the selection of a text starts, or an empty string.
+    public let selectionStartAttribute: String
+    /// The attribute that holds where the selection of a text ends, or an empty string.
+    public let selectionEndAttribute: String
     public let defaultAriaRole: String
     public let templateSlots: [String]
     public let jsProperties: [String]
@@ -36,6 +43,9 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         minAttributes: [String] = [],
         maxAttributes: [String] = [],
         stepAttributes: [String] = [],
+        stateAttributes: [FyreStateAttribute] = [],
+        selectionStartAttribute: String = "",
+        selectionEndAttribute: String = "",
         defaultAriaRole: String = "",
         templateSlots: [String] = [],
         jsProperties: [String] = [],
@@ -50,6 +60,9 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         self.minAttributes = minAttributes
         self.maxAttributes = maxAttributes
         self.stepAttributes = stepAttributes
+        self.stateAttributes = stateAttributes
+        self.selectionStartAttribute = selectionStartAttribute
+        self.selectionEndAttribute = selectionEndAttribute
         self.defaultAriaRole = defaultAriaRole
         self.templateSlots = templateSlots
         self.jsProperties = jsProperties
@@ -247,14 +260,17 @@ public final class FyreElementRegistry {
     ///     descriptor: FyreElementDescriptor(
     ///         controlStateSchema: .numeric,
     ///         valueAttributes: ["stars", "value"], // The first one that the element has counts.
-    ///         maxAttributes: ["max"]
+    ///         maxAttributes: ["max"],
+    ///         stateAttributes: [FyreStateAttribute(.invalid, "error")],
+    ///         jsProperties: ["stars"] // Under the first one, a script finds the value.
     ///     )
     /// ) { node in StarRating(node: node) }
     /// ```
     ///
     /// The page writes `<StarRating stars="4" max="5"/>`, and the view reads `.numeric(value: 4, max: 5)`. It reports a
-    /// change with ``FyreTabSession/editControl(_:state:isFinal:)``. A field for a password also needs
-    /// `valueIsSecret: true`, so that no style, log or saved file sees what is typed there.
+    /// change with ``FyreTabSession/editControl(_:state:isFinal:)``. With `error`, the page can say that the value is wrong,
+    /// and `StarRating:invalid` matches in a stylesheet. A field for a password also needs `valueIsSecret: true`, so that
+    /// no style, log or saved file sees what is typed there.
     public func registerView<V: View>(
         _ tagName: String,
         contextSpecificModifiers: Bool = false,
@@ -814,6 +830,9 @@ public final class FyreElementRegistry {
                 minAttributes: descriptor?.minAttributes ?? [],
                 maxAttributes: descriptor?.maxAttributes ?? [],
                 stepAttributes: descriptor?.stepAttributes ?? [],
+                stateAttributes: descriptor?.stateAttributes ?? [],
+                selectionStartAttribute: descriptor?.selectionStartAttribute ?? "",
+                selectionEndAttribute: descriptor?.selectionEndAttribute ?? "",
                 defaultAriaRole: descriptor?.defaultAriaRole ?? "",
                 templateSlots: descriptor?.templateSlots ?? [],
                 contextSpecificModifiers: contextSpecificModifierTags.contains(tagName),
