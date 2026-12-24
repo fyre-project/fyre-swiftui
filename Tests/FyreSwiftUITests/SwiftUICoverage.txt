@@ -352,19 +352,19 @@ persistentSystemOverlays                      ios macos tvos watchos visionos
 perspectiveRotationEffect                     visionos
 phaseAnimator                                 ios macos tvos watchos visionos
 photosPicker                                  ios macos watchos visionos
-photosPickerAccessoryVisibility               ios macos visionos                              | not done yet (#232)
-photosPickerAspectRatio                       ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
-photosPickerAutomaticDismissDisabled          ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
-photosPickerButtonType                        ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
-photosPickerContainerIdentifier               ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
-photosPickerDisabledCapabilities              ios macos visionos                              | not done yet (#232)
-photosPickerMetadataOptions                   ios:27 macos:27 visionos:27                     | not done yet (#232)
-photosPickerOnPrimaryAction                   ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
-photosPickerOnSecondaryAction                 ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
-photosPickerPrompt                            ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
-photosPickerSearchText                        ios:27 macos:27 visionos:27                     | not done yet (#232)
-photosPickerStyle                             ios macos visionos                              | not done yet (#232)
-photosPickerTitle                             ios:27.3 macos:27.3 visionos:27.3               | not done yet (#232)
+photosPickerAccessoryVisibility               ios macos visionos
+photosPickerAspectRatio                       ios:27.3 macos:27.3 visionos:27.3
+photosPickerAutomaticDismissDisabled          ios:27.3 macos:27.3 visionos:27.3
+photosPickerButtonType                        ios:27.3 macos:27.3 visionos:27.3
+photosPickerContainerIdentifier               ios:27.3 macos:27.3 visionos:27.3
+photosPickerDisabledCapabilities              ios macos visionos
+photosPickerMetadataOptions                   ios:27 macos:27 visionos:27
+photosPickerOnPrimaryAction                   ios:27.3 macos:27.3 visionos:27.3
+photosPickerOnSecondaryAction                 ios:27.3 macos:27.3 visionos:27.3
+photosPickerPrompt                            ios:27.3 macos:27.3 visionos:27.3
+photosPickerSearchText                        ios:27 macos:27 visionos:27
+photosPickerStyle                             ios macos visionos
+photosPickerTitle                             ios:27.3 macos:27.3 visionos:27.3
 photosReferenceImageViewer                    ios:27 macos:27                                 | takes code: a page has no photo library
 photosSharedAlbumCreationSheet                ios:27 macos:27 visionos:27                     | takes code: a page has no photo library
 photosSharedAlbumCustomizationSheet           ios:27 macos:27 visionos:27                     | takes code: a page has no photo library

@@ -76,5 +76,124 @@ extension PHAsset.PlaybackStyle: SyntaxConvertible {
         }
     }
 }
+
+extension PhotosPickerStyle: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "PhotosPickerStyle") {
+        case "presentation": self = .presentation
+        case "inline": self = .inline
+        case "compact": self = .compact
+        default: return nil
+        }
+    }
+}
+
+extension PHPickerCapabilities: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        self.init(syntax: syntax, base: "PHPickerCapabilities") { name in
+            switch name {
+            case "search": return .search
+            case "stagingArea": return .stagingArea
+            case "collectionNavigation": return .collectionNavigation
+            case "selectionActions": return .selectionActions
+            case "sensitivityAnalysisIntervention": return .sensitivityAnalysisIntervention
+            default: break
+            }
+            #if compiler(>=6.4.4)
+            if #available(iOS 27.3, macOS 27.3, visionOS 27.3, *) {
+                switch name {
+                case "automaticInteractiveDismissal": return .automaticInteractiveDismissal
+                case "automaticPreferredContentSize": return .automaticPreferredContentSize
+                case "sidebar": return .sidebar
+                default: break
+                }
+            }
+            #endif
+            return nil
+        }
+    }
+}
+
+@available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
+extension PHPickerMetadataOptions: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        self.init(syntax: syntax, base: "PHPickerMetadataOptions") { name in
+            switch name {
+            case "removeLocation": return .removeLocation
+            case "removeCaptions": return .removeCaptions
+            case "removeKeywords": return .removeKeywords
+            default: break
+            }
+            #if compiler(>=6.4.4)
+            if #available(iOS 27.3, macOS 27.3, visionOS 27.3, *), name == "removeAppleReferenceImage" {
+                return .removeAppleReferenceImage
+            }
+            #endif
+            return nil
+        }
+    }
+}
+
+extension OptionSet {
+    /// Reads one option or a list of them, such as `.search` or `[.search, .stagingArea]`.
+    fileprivate init?(syntax: ModifierExpr, base: String, option: (String) -> Self?) {
+        let expressions = if case .array(let elements) = syntax { elements } else { [syntax] }
+        var options = Self()
+        for expression in expressions {
+            guard let next = expression.memberName(allowingBase: base).flatMap(option) else { return nil }
+            options.formUnion(next)
+        }
+        self = options
+    }
+}
+
+#if compiler(>=6.4.4)
+@available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+extension PHPickerAspectRatio: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        if syntax.memberName(allowingBase: "PHPickerAspectRatio") == "device" {
+            self = .device
+            return
+        }
+        guard let call = syntax.callValue, call.callee.identifierName == "PHPickerAspectRatio",
+              call.arguments.count == 1, let argument = call.arguments.first, argument.label == nil,
+              let ratio = CGFloat(syntax: argument.expression), ratio.isFinite, ratio > 0 else { return nil }
+        self.init(ratio)
+    }
+}
+
+@available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+extension PHPickerPrimaryButtonType: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "PHPickerPrimaryButtonType") {
+        case "automatic": self = .automatic
+        case "hidden": self = .hidden
+        case "add": self = .add
+        case "done": self = .done
+        case "edit": self = .edit
+        case "save": self = .save
+        case "next": self = .next
+        case "choose": self = .choose
+        case "continue": self = .continue
+        default: return nil
+        }
+    }
+}
+
+@available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+extension PHPickerSecondaryButtonType: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "PHPickerSecondaryButtonType") {
+        case "automatic": self = .automatic
+        case "hidden": self = .hidden
+        case "cancel": self = .cancel
+        case "back": self = .back
+        case "close": self = .close
+        case "clear": self = .clear
+        default: return nil
+        }
+    }
+}
+#endif
 #endif
 #endif
