@@ -1418,7 +1418,11 @@ public final class FyreTabSession: Identifiable {
     ///
     /// The Return key reaches the field and every `onSubmit` around it at once, in an order that SwiftUI
     /// does not tell. So they are gathered first, and the page hears `submit` before the others.
-    func submit(_ nodeID: FyreNodeID, name: String? = nil) {
+    func submit(_ nodeID: FyreNodeID, name: String? = nil, isInAlert: Bool = false) {
+        #if os(iOS) || os(visionOS)
+        // Here the key goes to the next field of the alert, or it presses a button once the alert has closed.
+        if isInAlert { return finishTextEdit(nodeID) }
+        #endif
         guard name != nil || !hasJustActivated else { return finishTextEdit(nodeID) }
         if pendingSubmits.isEmpty {
             Task { @MainActor [weak self] in self?.sendSubmits() }

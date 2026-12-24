@@ -20,6 +20,7 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML (`text/swiftui
 - **Remote Web Fonts, Animations & Media** — Runtime `@font-face` / `<FontFace>` loading via `CoreText` (`FyreFontRegistry`), `FyreImageLoader` + `AsyncImage`, and declarative SwiftUI animation primitives (`KeyframeAnimator`, `PhaseAnimator`, springs, transitions).
 - **4-Tier Lifecycle Templates & Offline PWA UX** — Live `<head>` → Persisted `<head>` → App-Bundled → Built-in cascade for `connecting`, `disconnected`, `error`, and `not-found` states.
 - **Native Navigation, Sheets & Dialogs** — `NavigationCoordinator` bridges host history traversal with SwiftUI `NavigationStack`, pages that stay as they were until the user comes back, native `.sheet` / `.fullScreenCover` presentations, and `alert()` / `confirm()` / `prompt()` dialogs.
+- **Forms as on the Web** — `<WebForm>` sends the values of regular SwiftUI controls to a server, as a form in a browser does, with the Return key, `reset`, and a question before anything is sent a second time.
 - **Opt-In Capability Modules** — Separate `FyreLocation`, `FyreMotion`, and `FyreNotifications` packages keep privacy-sensitive frameworks completely out of core app binaries unless explicitly linked.
 - **Browser-Grade Fault Isolation** — Unknown tags, casing typos, bad modifier arguments, `NaN`/inverted control ranges, and throwing view builders degrade cleanly while emitting structured `FyreDiagnostics`.
 

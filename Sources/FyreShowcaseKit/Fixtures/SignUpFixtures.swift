@@ -50,7 +50,7 @@ extension ShowcaseFixtures {
         let style = #"style="keyboardShortcut(.defaultAction)""#
         #endif
         return """
-        <TextField id="signup-name" name="name" value="\(signUpText(signUp.name))" prompt="Name">
+        <TextField id="signup-name" name="name" value="\(signUpText(signUp.name))" prompt="Name" style="autocorrectionDisabled()">
             <Text>Name</Text>
         </TextField>
         <Toggle id="signup-news" name="news" value="weekly" isOn="true">

@@ -59,6 +59,28 @@ struct FormDataTests {
         await page.close()
     }
 
+    #if os(iOS) || os(visionOS)
+    /// There the key goes to the next field, or the system presses a button. With a `submit` of the field, a form would be sent
+    /// too early, or twice.
+    @Test("In an alert, the Return key does not send the form by itself")
+    func returnKeyInAlert() async throws {
+        let page = try await FormPage("""
+        <VStack open="true" style="alert('Sign in', isPresented: attr(open), actions: :content)">
+            <Text>Page</Text>
+            <WebForm template="content" action="/send" method="post" style="onSubmit(action: entered)">
+                <TextField name="name" value="Ada" /><Button id="send" type="submit">OK</Button>
+            </WebForm>
+        </VStack>
+        """)
+        #expect(await waitUntil { !page.window.fieldsOfAlert.isEmpty })
+        page.window.fieldsOfAlert.first.map(page.window.pressReturn)
+        #expect(await waitUntil { page.events == ["entered"] }, "\(page.events)")
+        let data = await page.send().map(\.description)
+        #expect(data == ["name=Ada"])
+        await page.close()
+    }
+    #endif
+
     @Test("A control shows no more than `maxlength` allows, and nothing new with `readonly`")
     func limits() async throws {
         let page = try await FormPage("""
@@ -97,6 +119,7 @@ struct FormDataTests {
     private final class FormPage {
         private final class Server: Sendable {
             let data = Mutex<[URLQueryItem]?>(nil)
+            let events = Mutex<[String]>([])
         }
 
         let window: HostedWindow<AnyView>
@@ -110,6 +133,9 @@ struct FormDataTests {
             host.registerDynamicRoute("/send") { [server] request in
                 server.data.withLock { $0 = request.formData }
                 return .vml("<Text>Thanks</Text>")
+            }
+            host.onInput { [server] _, _, event in
+                if case .customEvent(_, let name, _, _) = event { server.events.withLock { $0.append(name) } }
             }
             engine = FyreEngine(host: host)
             engine.setClientProfile(.currentSystemDefault(timeZone: FormDataTests.timeZone))
@@ -190,7 +216,7 @@ struct FormDataTests {
             window.choose(1)
             expected += ["news=weekly", "plan=Team"]
             #if !os(tvOS)
-            window.slide(by: 7)
+            window.slide(to: 7, of: 10)
             window.step(to: 4)
             for (index, date) in ["2026-12-25T06:45:00Z", "2026-10-25T22:30:00Z", "2001-01-01T06:05:00Z"].enumerated() {
                 window.pick(try Date(date, strategy: .iso8601), in: index)
@@ -209,6 +235,9 @@ struct FormDataTests {
             #endif
             return expected
         }
+
+        /// The events that the page has heard, apart from those of its values.
+        var events: [String] { server.events.withLock { $0 }.filter { $0 != "selectionchange" } }
 
         func press(_ id: String) {
             if let button = node(id) { session.activate(button.id) }

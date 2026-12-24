@@ -152,7 +152,8 @@ final class FormsUITests: ShowcaseUITestCase {
         let button = app.buttons["Start Again"]
         scroll(.down, to: button, in: app)
         button.tap()
-        expect(field, \.text, "")
+        // An empty field gives its prompt as its value.
+        expect(field, \.text, "Name")
     }
 
     private func expectAnswer(_ text: String, in app: XCUIApplication) {

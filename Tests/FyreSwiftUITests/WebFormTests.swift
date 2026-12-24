@@ -194,14 +194,14 @@ struct WebFormTests {
         try await page.type("2,", into: "amount")
         try await page.type("Goodbye", into: "note")
         try await page.type("Grace", into: "field")
-        #expect(await waitUntil { (try? page.node("field").typedText) == "Grace" })
+        #expect(await waitUntil { page.texts(of: ["field", "note", "amount"]) == ["Grace", "Goodbye", "2"] })
         let editor = try #require(page.window.window.firstResponder as? NSTextView)
         #expect(editor.string == "Grace")
 
         try await page.press("reset")
         #expect(await waitUntil { editor.string == "Ada" }, "\(editor.string)")
         #expect(page.window.window.firstResponder === editor)
-        #expect(try ["field", "note", "amount"].map { try page.node($0).typedText } == ["Ada", "Hello", "1.5"])
+        #expect(page.texts(of: ["field", "note", "amount"]) == ["Ada", "Hello", "1.5"])
         #expect(try page.node("news").controlState == .checked(true))
         // Typing goes on in the text of the page.
         editor.insertText("!", replacementRange: NSRange(location: 3, length: 0))
@@ -370,6 +370,9 @@ private final class FormPage {
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: node.id, name: name, value: value)])
     }
 
+    /// What the page knows as the texts of these controls.
+    func texts(of ids: [String]) -> [String?] { ids.map { try? node($0).typedText } }
+
     /// The first text of each `<Text>` on the page.
     var texts: [String] {
         session.store.root?.all { $0.tagName == "Text" }.compactMap { $0.children.first?.textValue } ?? []
@@ -377,11 +380,16 @@ private final class FormPage {
 
     // MARK: The user
 
-    /// Clicks into a field and replaces what is in it.
+    /// Puts the cursor into a text control, and replaces what is in it.
     func type(_ text: String, into id: String) async throws {
-        let field = try node(id).id
-        try await press(id)
-        #expect(await waitUntil { self.session.focusedTextControlID == field })
+        let control = try node(id)
+        if control.tagName == "TextEditor" {
+            // It does not take the click of a test, also in an app.
+            window.window.makeFirstResponder(views(NSTextView.self, in: window.window).first { !$0.isFieldEditor })
+        } else {
+            try await press(id)
+        }
+        #expect(await waitUntil { self.session.focusedTextControlID == control.id })
         let editor = try #require(window.window.firstResponder as? NSTextView)
         editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
     }

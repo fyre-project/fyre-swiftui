@@ -22,6 +22,7 @@ struct TextField: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreIsInAlert) private var isInAlert
     @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var timeZone
     @FocusState private var isFocused: Bool
@@ -42,7 +43,7 @@ struct TextField: View {
 
     private func submit() {
         guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-        activeSession?.submit(node.id)
+        activeSession?.submit(node.id, isInAlert: isInAlert)
     }
 
     private var currentText: String {

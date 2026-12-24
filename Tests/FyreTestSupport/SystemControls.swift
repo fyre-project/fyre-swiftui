@@ -57,9 +57,10 @@ extension HostedWindow {
     /// SwiftUI draws a `Toggle` and a `Slider` itself. VoiceOver can use them.
     public func switchToggle() { #expect(accessibilityElement("AXCheckBox")?.press() == true) }
 
-    public func slide(by steps: Int) {
+    /// Moves the thumb of a `Slider` from its lowest value to one of `count` steps.
+    public func slide(to step: Int, of count: Int) {
         let slider = accessibilityElement("AXSlider")
-        for _ in 0..<steps { #expect(slider?.increment() == true) }
+        for _ in 0..<step { #expect(slider?.increment() == true) }
     }
 
     private func accessibilityElement(_ role: String) -> AccessibilityElement? {
@@ -79,12 +80,14 @@ import UIKit
 /// What a user does with the controls that the system draws. Each one gets the change as from the user.
 extension HostedWindow {
     /// One of the controls of this type, from top to bottom.
-    private func control<Control: UIView>(_ type: Control.Type, _ index: Int = 0) -> Control? {
+    private func control<Control: UIView>(
+        _ type: Control.Type, _ index: Int = 0, where isMeant: (Control) -> Bool = { _ in true }
+    ) -> Control? {
         layout()
         var found: [Control] = []
         var views: [UIView] = [hosting.view]
         while let view = views.popLast() {
-            if let control = view as? Control { found.append(control) }
+            if let control = view as? Control, isMeant(control) { found.append(control) }
             views += view.subviews
         }
         found.sort { $0.convert($0.bounds, to: window).minY < $1.convert($1.bounds, to: window).minY }
@@ -121,10 +124,19 @@ extension HostedWindow {
 
     /// Presses the Return key of the on-screen keyboard in a `TextField` or a `SecureField`.
     public func pressReturn(in index: Int) {
-        guard let field = control(UITextField.self, index) else { return }
+        if let field = control(UITextField.self, index) { pressReturn(in: field) }
+    }
+
+    public func pressReturn(in field: UITextField) {
         field.becomeFirstResponder()
         if field.delegate?.textFieldShouldReturn?(field) != false { field.sendActions(for: .editingDidEndOnExit) }
         field.resignFirstResponder()
+    }
+
+    /// The text fields of the alert in front of the view, once it is open.
+    public var fieldsOfAlert: [UITextField] {
+        guard let alert = hosting.presentedViewController as? UIAlertController, !alert.isBeingPresented else { return [] }
+        return (alert.textFields ?? []).filter { $0.window != nil }
     }
 
     /// Chooses a part of a segmented `Picker`.
@@ -143,7 +155,11 @@ extension HostedWindow {
     }
 
     public func switchToggle() { use(UISwitch.self) { $0.setOn(!$0.isOn, animated: false) } }
-    public func slide(by steps: Int) { use(UISlider.self) { $0.value += Float(steps) } }
+    /// Moves the thumb of a `Slider` from its lowest value to one of `count` steps.
+    public func slide(to step: Int, of count: Int) {
+        // SwiftUI gives it a scale of its own.
+        use(UISlider.self) { $0.value = $0.minimumValue + ($0.maximumValue - $0.minimumValue) * Float(step) / Float(count) }
+    }
     public func step(to value: Double) { use(UIStepper.self) { $0.value = value } }
     public func pick(_ date: Date, in index: Int) { use(UIDatePicker.self, index) { $0.date = date } }
     public func pick(_ color: CGColor) { use(UIColorWell.self) { $0.selectedColor = UIColor(cgColor: color) } }
@@ -163,7 +179,9 @@ extension HostedWindow {
     }
 
     public func selectRow(_ index: Int) {
-        guard let list = control(UICollectionView.self) else { return }
+        // A calendar shows its days in one, too.
+        func isList(_ view: UIView) -> Bool { !sequence(first: view, next: \.superview).contains { $0 is UICalendarView } }
+        guard let list = control(UICollectionView.self, where: isList) else { return }
         let path = IndexPath(item: index, section: 0)
         list.selectItem(at: path, animated: false, scrollPosition: [])
         list.delegate?.collectionView?(list, didSelectItemAt: path)
