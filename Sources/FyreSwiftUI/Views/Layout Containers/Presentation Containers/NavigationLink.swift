@@ -18,17 +18,12 @@ struct NavigationLink: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @Environment(\.fyreInsideCoordinatedNavigationStack) private var insideCoordinatedNavigationStack
+    @Environment(\.fyreNearestStack) private var nearestStack
     @Environment(\.openURL) private var openURL
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
-    }
-
-    private var resolvedNamespace: Namespace.ID? {
-        fyreNamespace ?? fyreContext.namespace
     }
 
     private var destinationURLString: String? {
@@ -52,7 +47,7 @@ struct NavigationLink: View {
                 labelView
             }
         } else if let value {
-            if insideCoordinatedNavigationStack || activeSession != nil {
+            if activeSession != nil {
                 SwiftUI.Button {
                     guard !node.isDisabled else { return }
                     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -87,18 +82,20 @@ struct NavigationLink: View {
                 }
             }
         } else if node.hasTemplate("destination") {
-            SwiftUI.NavigationLink {
-                SwiftUI.Group {
-                    if let activeSession {
-                        node.childrenViews(in: "destination")
-                            .fyreSessionEnvironment(activeSession, namespace: resolvedNamespace)
-                    } else {
-                        node.childrenViews(in: "destination")
-                    }
+            // The view is an item of the stack, or SwiftUI closes it when a page appears in front of it.
+            let id = FyreOpenedView.ID(of: node, template: "destination")
+            if let nearestStack, nearestStack.takesItems {
+                SwiftUI.NavigationLink(value: FyreStackItem.view(id)) { labelView }
+            } else if let nearestStack {
+                SwiftUI.Button { activeSession?.openLink(id, in: nearestStack.id) } label: { labelView }
+            } else {
+                SwiftUI.NavigationLink {
+                    node.childrenViews(in: "destination")
+                        .environment(\.fyreOpener, node)
+                        .environment(\.fyreIsInToolbar, false)
+                } label: {
+                    labelView
                 }
-                .environment(\.fyreOpener, node)
-            } label: {
-                labelView
             }
         } else {
             labelView

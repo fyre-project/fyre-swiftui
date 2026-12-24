@@ -48,22 +48,40 @@ public final class NavigationCoordinator {
         }
     }
 
-    /// Entries pushed onto `NavigationStack` after ``rootEntry``.
+    /// Entries pushed onto the client's own stack after ``rootEntry``. Those in a stack further inside a page are in
+    /// ``innerStacks``.
     public var path: [StackEntry] = [] {
         didSet {
             guard !isApplyingEngineNavigation, !isHandlingUserNavigation, path.count < oldValue.count else { return }
-            onUserPop?(userWentBack(from: Stack(path: oldValue, sheet: activeSheet, cover: activeFullScreenCover)))
+            onUserPop?(userWentBack(from: stack(path: oldValue)))
         }
     }
 
     /// The root entry of the current navigation stack, if loaded.
     public private(set) var rootEntry: StackEntry?
 
-    /// What the user sees in front of everything else.
-    var topEntry: StackEntry? { activeFullScreenCover ?? activeSheet ?? path.last ?? rootEntry }
+    /// The stacks inside of a page in which the user has opened other pages.
+    private(set) var innerStacks: [FyreInnerStack] = []
 
-    /// What the user sees if there is no sheet or cover.
-    var topPageEntry: StackEntry? { path.last ?? rootEntry }
+    /// For each place with such stacks, the last page that has been opened there. It also draws what is around them.
+    private var frontEntries: [StackEntry.ID: StackEntry] = [:]
+
+    /// The page in another inner stack that the user has gone to, until the engine has followed.
+    private var nextEntry: StackEntry?
+
+    /// What is in front of everything else: the first page of a cover, of a sheet or of the client's own stack.
+    var topPlace: StackEntry? { activeFullScreenCover ?? activeSheet ?? path.last ?? rootEntry }
+
+    /// Everything that is in front of each other, from the top.
+    var places: [StackEntry] {
+        [activeFullScreenCover, activeSheet].compactMap(\.self) + path.reversed() + [rootEntry].compactMap(\.self)
+    }
+
+    /// The page that the user can use.
+    var topEntry: StackEntry? { nextEntry ?? topPlace.map(frontEntry) }
+
+    /// The page whose elements a place shows around its inner stacks: its own page, or one that has been opened inside.
+    func frontEntry(of place: StackEntry) -> StackEntry { frontEntries[place.id] ?? place }
 
     /// The address of the page on top.
     var activeURL: URL? { topEntry?.url }
@@ -73,7 +91,7 @@ public final class NavigationCoordinator {
         didSet {
             guard !isApplyingEngineNavigation, !isHandlingUserNavigation else { return }
             guard oldValue != nil, activeSheet == nil else { return }
-            let stack = Stack(path: path, sheet: oldValue, cover: activeFullScreenCover)
+            let stack = stack(path: path, sheet: oldValue)
             closeCoverOnSheet()
             let steps = userWentBack(from: stack)
             if steps > 1, let onUserPop {
@@ -89,7 +107,7 @@ public final class NavigationCoordinator {
         didSet {
             guard !isApplyingEngineNavigation, !isHandlingUserNavigation else { return }
             guard oldValue != nil, activeFullScreenCover == nil else { return }
-            let steps = userWentBack(from: Stack(path: path, sheet: activeSheet, cover: oldValue))
+            let steps = userWentBack(from: stack(path: path, sheet: activeSheet, cover: oldValue))
             if steps > 1, let onUserPop {
                 onUserPop(steps)
             } else {
@@ -147,18 +165,35 @@ public final class NavigationCoordinator {
     @ObservationIgnored
     private var isHandlingUserNavigation: Bool = false
 
-    /// What is above the root page.
+    /// What the user sees, and what is below.
     private struct Stack {
         var path: [StackEntry]
         var sheet: StackEntry?
         var cover: StackEntry?
-
-        var top: StackEntry? { cover ?? sheet ?? path.last }
+        var innerStacks: [FyreInnerStack]
+        var top: StackEntry?
     }
 
-    /// What the user saw before going back, until the engine has followed.
+    private func stack(path: [StackEntry], sheet: StackEntry? = nil, cover: StackEntry? = nil) -> Stack {
+        let sheet = sheet ?? activeSheet
+        let cover = cover ?? activeFullScreenCover
+        let top = nextEntry ?? (cover ?? sheet ?? path.last ?? rootEntry).map(frontEntry)
+        return Stack(path: path, sheet: sheet, cover: cover, innerStacks: innerStacks, top: top)
+    }
+
+    /// What the user saw before going to another page that is still there, until the engine has followed.
     @ObservationIgnored
     private var stackBeforePop: Stack?
+
+    /// The pages of the engine's history, by their place in it.
+    @ObservationIgnored
+    private var history: [Int: StackEntry.ID] = [:]
+
+    private func isInHistory(_ entry: StackEntry) -> Bool { history[entry.entryIndex] == entry.id }
+
+    /// The inner stack in which each page was last, as it was then. A page that covers everything has none.
+    @ObservationIgnored
+    private var lastStacks: [StackEntry.ID: FyreInnerStack] = [:]
 
     /// The place of the ``activeCommittedEntryKey`` in the history.
     @ObservationIgnored
@@ -184,10 +219,14 @@ public final class NavigationCoordinator {
     /// Processes a navigation event of the engine.
     ///
     /// `leavePage` returns the page that the user leaves, if that has not been ``cover(_:)``ed yet. Nothing calls it if
-    /// the user stays on the page, or cannot come back to it.
+    /// the user stays on the page, or cannot come back to it. `sharedStack` returns the ``FyreNode/viewID`` of the stack that
+    /// the user is in, if the page of the engine has the same one.
+    @discardableResult
     func handleNavigationEvent(
-        _ event: FyreNavigationEvent, leavePage: () -> (root: FyreNode, url: URL?, files: FyrePageFiles)?
-    ) {
+        _ event: FyreNavigationEvent,
+        sharedStack: () -> FyreNodeID? = { nil },
+        leavePage: () -> (root: FyreNode, url: URL?, files: FyrePageFiles)?
+    ) -> Arrival {
         isApplyingEngineNavigation = true
         defer { isApplyingEngineNavigation = false }
 
@@ -211,19 +250,16 @@ public final class NavigationCoordinator {
             resolvedEntryKey = event.entryKey
         }
 
-        let isReplacement = event.kind == .sameDocumentReplace
-            || event.presentationHint == .replace || event.presentationHint == .popToRoot
-        if !isReplacement, maxCoveredPages > 0, let key = activeCommittedEntryKey ?? activeEntryKey,
-           key != resolvedEntryKey, let page = leavePage()
+        let isKnown = history[event.entryIndex] == resolvedEntryKey
+        let isReplacement = !history.isEmpty && event.entryIndex == committedEntryIndex
+        if !isReplacement, event.presentationHint != .popToRoot, maxCoveredPages > 0,
+           let key = activeCommittedEntryKey ?? activeEntryKey, key != resolvedEntryKey, let page = leavePage()
         {
             cover(page.root, url: page.url, files: page.files)
         }
-        let isKnown = coveredPages.contains { $0.entryKey == resolvedEntryKey }
-            || ([rootEntry, activeSheet, activeFullScreenCover] + path).contains { $0?.id == resolvedEntryKey }
-        if !isKnown {
-            // What came after this place in the history is gone.
-            coveredPages.removeAll { $0.entryIndex >= event.entryIndex }
-        }
+        // What came after a new page in the history is gone.
+        if !isKnown, !isReplacement { history = history.filter { $0.key < event.entryIndex } }
+        history[event.entryIndex] = resolvedEntryKey
 
         let entry = StackEntry(
             id: resolvedEntryKey,
@@ -233,6 +269,8 @@ public final class NavigationCoordinator {
             presentationHint: event.presentationHint
         )
 
+        // What the user has not used stays as it is.
+        let isFromUser = stackBeforePop != nil
         if let stackBeforePop {
             // An engine that goes back step by step reports pages that the user has already left.
             let isOnTheWay = (event.kind == .sameDocumentTraverse || event.kind == .committed)
@@ -243,28 +281,48 @@ public final class NavigationCoordinator {
                 activeCommittedEntryKey = resolvedEntryKey
                 committedEntryIndex = event.entryIndex
                 Self.logger.debug("Passed index \(event.entryIndex) on the way back to \(self.currentEntryIndex)")
-                return
+                return .whereItWas
             }
             self.stackBeforePop = nil
         }
 
-        switch event.kind {
-        case .committed:
-            applyCommittedOrPush(entry: entry, allowTraversal: true)
-
-        case .sameDocumentPush:
-            applyCommittedOrPush(entry: entry, allowTraversal: false)
-
-        case .sameDocumentReplace:
-            applyReplace(entry: entry)
-
-        case .sameDocumentTraverse:
-            applyTraverse(entry: entry)
+        let sharedStack = sharedStack()
+        // A page that is not new appears where it was. If that is gone, or if it covered everything there, it does so now.
+        let hasCoveredAll = isKnown && lastStacks[entry.id] == nil
+        var arrival = Arrival.whereItWas
+        if !isReplacement { leaveLaterPages(than: entry, isFromUser: isFromUser) }
+        if let nextEntry, !isInHistory(nextEntry), let topPlace {
+            // The history has lost the page to which the user has gone. So the engine has opened its address again, and the new
+            // page goes on with the views of the old one.
+            replace(nextEntry, with: entry)
+            frontEntries[topPlace.id] = entry
+            for page in coveredPages.indices where coveredPages[page].entryKey == nextEntry.id { coveredPages[page].entryKey = entry.id }
+        } else if entry.presentationHint == .popToRoot {
+            popToRoot(entry)
+            arrival = sharedStack == nil ? .inFront : .inSharedStack
+        } else if comeBack(to: entry, isFromUser: isFromUser) {
+            // It is in the stack in which it was.
+        } else if isReplacement {
+            replaceFront(with: entry, keepsPlace: sharedStack != nil || event.kind == .sameDocumentReplace)
+            if !isKnown { arrival = sharedStack == nil ? .inFront : .inSharedStack }
+        } else if !isKnown, push(entry, onto: sharedStack) {
+            arrival = .inSharedStack
+        } else {
+            showInFront(entry, isPush: event.kind == .sameDocumentPush)
+            if !hasCoveredAll { arrival = .inFront }
         }
-
-        if entry.presentationHint == .popToRoot {
-            coveredPages.removeAll { $0.entryKey != rootEntry?.id }
+        if arrival == .inFront { lastStacks[entry.id] = nil }
+        nextEntry = nil
+        let places = Set(places.map(\.id))
+        innerStacks.removeAll { !places.contains($0.placeID) }
+        frontEntries = frontEntries.filter { places.contains($0.key) }
+        if places.contains(entry.id) { frontEntries[entry.id] = nil }
+        // Nobody can come back to a page that is neither in the history nor in a stack.
+        func isGone(_ entryKey: StackEntry.ID) -> Bool {
+            !history.values.contains(entryKey) && !innerStacks.contains { $0.shows(entryKey) }
         }
+        coveredPages.removeAll { isGone($0.entryKey) }
+        lastStacks = lastStacks.filter { !isGone($0.key) }
 
         currentEntryIndex = event.entryIndex
         activeCommittedEntryKey = resolvedEntryKey
@@ -272,6 +330,16 @@ public final class NavigationCoordinator {
         Self.logger.debug(
             "Navigation \(event.kind.rawValue, privacy: .public) -> index \(event.entryIndex) (\(event.url.schemeAndHost, privacy: .public))"
         )
+        return arrival
+    }
+
+    /// Where the page of a navigation event has appeared.
+    enum Arrival {
+        case whereItWas
+        /// Another page is in the stack that the user is in, and everything around that stays.
+        case inSharedStack
+        /// Another page covers everything, or takes the place of one that did.
+        case inFront
     }
 
     // MARK: - User-Driven Pop & Modal Dismissal
@@ -282,7 +350,7 @@ public final class NavigationCoordinator {
     /// never issue duplicate `goBack()` commands to the engine.
     public func handleUserPop(newPathCount: Int, goBackHandler: (Int) -> Void) {
         guard !isApplyingEngineNavigation, newPathCount < path.count else { return }
-        let stack = Stack(path: path, sheet: activeSheet, cover: activeFullScreenCover)
+        let stack = stack(path: path)
         isHandlingUserNavigation = true
         path.removeLast(path.count - max(0, newPathCount))
         isHandlingUserNavigation = false
@@ -294,7 +362,7 @@ public final class NavigationCoordinator {
     /// When the sheet owns a nested full-screen cover, dismisses the nested cover as well.
     public func handleSheetDismissed(goBackHandler: () -> Void) {
         guard !isApplyingEngineNavigation, activeSheet != nil else { return }
-        let stack = Stack(path: path, sheet: activeSheet, cover: activeFullScreenCover)
+        let stack = stack(path: path)
         isHandlingUserNavigation = true
         activeSheet = nil
         isHandlingUserNavigation = false
@@ -306,7 +374,7 @@ public final class NavigationCoordinator {
     /// Handles user dismissal of the currently presented full-screen cover.
     public func handleFullScreenCoverDismissed(goBackHandler: () -> Void) {
         guard !isApplyingEngineNavigation, activeFullScreenCover != nil else { return }
-        let stack = Stack(path: path, sheet: activeSheet, cover: activeFullScreenCover)
+        let stack = stack(path: path)
         isHandlingUserNavigation = true
         activeFullScreenCover = nil
         isHandlingUserNavigation = false
@@ -317,6 +385,7 @@ public final class NavigationCoordinator {
     /// Notes that the user has left the pages in `stack` that are no longer there, and returns how many steps back that
     /// is in the history.
     private func userWentBack(from stack: Stack) -> Int {
+        nextEntry = nil
         let previousIndex = stack.top?.entryIndex ?? currentEntryIndex
         currentEntryIndex = topEntry?.entryIndex ?? max(0, previousIndex - 1)
         // The user can go back once more before the engine has followed.
@@ -342,8 +411,144 @@ public final class NavigationCoordinator {
         path = stack.path.filter(isLeft)
         activeSheet = stack.sheet.flatMap { isLeft($0) ? $0 : nil }
         activeFullScreenCover = stack.cover.flatMap { isLeft($0) ? $0 : nil }
+        innerStacks = stack.innerStacks
+        nextEntry = nil
         currentEntryIndex = committedEntryIndex
     }
+
+    // MARK: - Stacks Inside of a Page
+
+    /// What the engine has to do so that the user can use another page that is still there.
+    enum Move: Equatable {
+        case none
+        case go(steps: Int)
+        /// The history does not have the page any more.
+        case open(URL)
+    }
+
+    func innerStack(_ id: FyreNodeID) -> FyreInnerStack? { innerStacks.first { $0.id == id } }
+
+    /// The user has gone back in an inner stack, so that `count` pages are left in front of its first one.
+    func goBack(inInnerStack id: FyreNodeID, to count: Int) -> Move {
+        guard let index = innerStacks.firstIndex(where: { $0.id == id }), count < innerStacks[index].path.count else {
+            return .none
+        }
+        let before = stack(path: path)
+        innerStacks[index].path.removeSubrange(count...)
+        return go(to: innerStacks[index].path.last ?? innerStacks[index].first, from: before)
+    }
+
+    /// The user goes on with an inner stack, whose page the engine has left for one in another stack.
+    func use(innerStack id: FyreNodeID) -> Move {
+        guard let last = innerStack(id)?.path.last else { return .none }
+        return go(to: last, from: stack(path: path))
+    }
+
+    private func go(to entry: StackEntry, from before: Stack) -> Move {
+        guard entry.id != before.top?.id else { return .none }
+        stackBeforePop = stackBeforePop ?? before
+        nextEntry = entry
+        guard isInHistory(entry) else { return .open(entry.url) }
+        let steps = entry.entryIndex - currentEntryIndex
+        currentEntryIndex = entry.entryIndex
+        return .go(steps: steps)
+    }
+
+    /// Opens a new page in an inner stack. Returns `false` if it covers everything.
+    private func push(_ entry: StackEntry, onto id: FyreNodeID?) -> Bool {
+        guard let id, let topPlace, ![.sheet, .fullScreenCover].contains(entry.presentationHint) else { return false }
+        let front = frontEntry(of: topPlace)
+        var stack = innerStack(id) ?? FyreInnerStack(id: id, placeID: topPlace.id, first: front, path: [])
+        if stack.path.isEmpty { stack.first = front }
+        stack.path.append(entry)
+        show(stack)
+        return true
+    }
+
+    /// Shows a page again in the inner stack in which it was. Returns `false` if it was in none, or if that is gone.
+    private func comeBack(to entry: StackEntry, isFromUser: Bool) -> Bool {
+        guard let topPlace, topPlace != entry else { return false }
+        let isSeen = isFromUser && entry == topEntry
+        if isSeen { frontEntries[topPlace.id] = entry }
+        var stack = innerStacks.first { $0.path.contains(entry) }
+        if stack == nil, let last = lastStacks[entry.id], !isSeen || innerStack(last.id)?.path.isEmpty != false {
+            // The user has left it there.
+            stack = last
+            stack?.path.removeAll { !isInHistory($0) }
+        } else if isSeen {
+            // The user has gone back to it in another stack. The one that also has it stays as it is.
+            return true
+        }
+        guard var stack, stack.placeID == topPlace.id, let position = stack.path.firstIndex(of: entry) else { return isSeen }
+        stack.path.replaceSubrange(position..., with: [entry])
+        show(stack)
+        return true
+    }
+
+    /// Puts a page in the place of the one in front. `keepsPlace` says whether the stack of that one can show it.
+    private func replaceFront(with entry: StackEntry, keepsPlace: Bool) {
+        guard let topPlace else {
+            rootEntry = entry
+            return
+        }
+        let front = frontEntry(of: topPlace)
+        if keepsPlace || front == entry {
+            replace(front, with: entry)
+        } else if activeSheet == nil, activeFullScreenCover == nil, front != topPlace {
+            // It covers everything.
+            removeFromInnerStacks { $0 == front }
+            path.append(entry)
+        } else {
+            replace(topPlace, with: entry, keepsStacks: false)
+        }
+    }
+
+    private func show(_ stack: FyreInnerStack) {
+        guard let entry = stack.path.last else { return }
+        innerStacks.removeAll { $0.id == stack.id }
+        innerStacks.append(stack)
+        frontEntries[stack.placeID] = entry
+        lastStacks[entry.id] = stack
+    }
+
+    /// Where one of these pages was in front, the stack in which it was shows the page before.
+    private func removeFromInnerStacks(where isLeft: (StackEntry) -> Bool) {
+        for index in innerStacks.indices { innerStacks[index].path.removeAll(where: isLeft) }
+        for place in places {
+            while let front = frontEntries[place.id], isLeft(front) {
+                frontEntries[place.id] = lastStacks[front.id].flatMap { innerStack($0.id)?.path.last ?? $0.first }
+            }
+        }
+    }
+
+    /// Puts another page in the place of `old`, wherever that is. `keepsStacks` says whether it has the same stacks inside.
+    private func replace(_ old: StackEntry, with new: StackEntry, keepsStacks: Bool = true) {
+        func renamed(_ entry: StackEntry) -> StackEntry { entry == old ? new : entry }
+        rootEntry = rootEntry.map(renamed)
+        path = path.map(renamed)
+        activeSheet = activeSheet.map(renamed)
+        activeFullScreenCover = activeFullScreenCover.map(renamed)
+        guard keepsStacks else { return }
+        innerStacks = innerStacks.map { $0.replacing(old, with: new) }
+        lastStacks = lastStacks.mapValues { $0.replacing(old, with: new) }
+        if let stack = lastStacks.removeValue(forKey: old.id) { lastStacks[new.id] = stack }
+        frontEntries = frontEntries.mapValues(renamed)
+        if let front = frontEntries.removeValue(forKey: old.id) { frontEntries[new.id] = front }
+    }
+
+    /// A way through the history also leads out of the pages that come later there. If the user has only gone back in one
+    /// stack, or to another one, the others stay as they are.
+    private func leaveLaterPages(than entry: StackEntry, isFromUser: Bool) {
+        if let cover = activeFullScreenCover, cover.entryIndex > entry.entryIndex { activeFullScreenCover = nil }
+        if let sheet = activeSheet, sheet.entryIndex > entry.entryIndex { activeSheet = nil }
+        path.removeAll { $0.entryIndex > entry.entryIndex }
+        guard !isFromUser else { return }
+        // What a new page has pushed out of the history stays, too.
+        removeFromInnerStacks { $0.entryIndex > entry.entryIndex && isInHistory($0) }
+    }
+
+    /// Forgets the stacks that show only what the page around them has inside of them.
+    func dropEmptyInnerStacks() { innerStacks.removeAll(where: \.path.isEmpty) }
 
     // MARK: - Covered Pages
 
@@ -367,10 +572,11 @@ public final class NavigationCoordinator {
         dropOldestPages()
     }
 
-    /// The root of a covered page. If the same document is there several times, after `history.pushState`, the user has left
-    /// it in the state of the last one.
+    /// The root of a covered page. If the same document is there several times, after `history.pushState`, it is the page that
+    /// the user goes to. If a script goes, the user has left the document in the state of the last one.
     func coveredRoot(_ id: FyreNodeID) -> FyreNode? {
-        coveredPages.last { $0.root.id == id }?.root
+        let pages = coveredPages.filter { $0.root.id == id }
+        return (pages.first { $0.entryKey == topEntry?.id } ?? pages.last)?.root
     }
 
     /// Takes the page away that the engine shows again. `root` is the page of the engine, which can have the nodes of a
@@ -384,8 +590,10 @@ public final class NavigationCoordinator {
 
     /// Forgets all covered pages, for example when memory is short. One that is still on the screen stays.
     public func dropCoveredPages() {
-        let shown = [topPageEntry, activeSheet, activeFullScreenCover].compactMap { $0?.id }
-        coveredPages.removeAll { !shown.contains($0.entryKey) }
+        let shown = [path.last ?? rootEntry, activeSheet, activeFullScreenCover].compactMap { $0.map(frontEntry)?.id }
+        coveredPages.removeAll { page in
+            !shown.contains(page.entryKey) && !innerStacks.contains { $0.shows(page.entryKey) }
+        }
     }
 
     /// Lets go of the files of all covered pages.
@@ -408,6 +616,11 @@ public final class NavigationCoordinator {
         stackBeforePop = nil
         coveredPages.removeAll()
         openedViews.removeAll()
+        innerStacks.removeAll()
+        frontEntries.removeAll()
+        nextEntry = nil
+        history.removeAll()
+        lastStacks.removeAll()
     }
 
     // MARK: - Private Transition Helpers
@@ -425,183 +638,36 @@ public final class NavigationCoordinator {
         if let root = rootEntry, root.entryIndex == entryIndex {
             return root.id
         }
-        return nil
+        return innerStacks.flatMap(\.path).first { $0.entryIndex == entryIndex && isInHistory($0) }?.id
     }
 
-    private func applyCommittedOrPush(entry: StackEntry, allowTraversal: Bool) {
-        if entry.presentationHint == .popToRoot {
-            activeSheet = nil
-            activeFullScreenCover = nil
-            path.removeAll()
-            rootEntry = entry
-            return
-        }
-
-        // Check backward traversal BEFORE modal presentation branches so a backward `.committed`
-        // returning to an earlier `.sheet` / `.fullScreenCover` trims newer `path` entries first.
-        if rootEntry != nil && allowTraversal && entry.entryIndex < currentEntryIndex {
-            applyTraverse(entry: entry)
-            return
-        }
-
-        switch entry.presentationHint {
-        case .sheet:
-            if rootEntry == nil {
-                rootEntry = entry
-            } else {
-                activeFullScreenCover = nil
-                activeSheet = entry
-            }
-            return
-
-        case .fullScreenCover:
-            if rootEntry == nil {
-                rootEntry = entry
-            } else {
-                activeFullScreenCover = entry
-            }
-            return
-
-        case .popToRoot:
-            activeSheet = nil
-            activeFullScreenCover = nil
-            path.removeAll()
-            rootEntry = entry
-            return
-
-        case .replace:
-            replaceActiveEntry(with: entry)
-            return
-
-        case .push, .none:
-            break
-        }
-
-        guard let existingRoot = rootEntry else {
-            rootEntry = entry
-            return
-        }
-
-        if allowTraversal && entry.entryIndex == currentEntryIndex {
-            if existingRoot.id == entry.id && path.isEmpty && activeSheet == nil && activeFullScreenCover == nil {
-                rootEntry = entry
-            } else {
-                replaceActiveEntry(with: entry)
-            }
-            return
-        }
-
+    private func popToRoot(_ entry: StackEntry) {
         activeSheet = nil
         activeFullScreenCover = nil
-        appendOrUpdatePath(entry)
+        path.removeAll()
+        rootEntry = entry
     }
 
-    private func applyReplace(entry: StackEntry) {
-        switch entry.presentationHint {
-        case .sheet:
-            if rootEntry == nil {
-                rootEntry = entry
-            } else {
-                activeFullScreenCover = nil
-                activeSheet = entry
-            }
-        case .fullScreenCover:
-            if rootEntry == nil {
-                rootEntry = entry
-            } else {
-                activeFullScreenCover = entry
-            }
-        case .popToRoot:
-            activeSheet = nil
-            activeFullScreenCover = nil
-            path.removeAll()
-            rootEntry = entry
-        case .replace, .push, .none:
-            replaceActiveEntry(with: entry)
-        }
-    }
-
-    private func applyTraverse(entry: StackEntry) {
-        if entry.presentationHint == .popToRoot {
-            activeSheet = nil
-            activeFullScreenCover = nil
-            path.removeAll()
-            rootEntry = entry
+    /// Shows a page that covers everything, or comes back to it.
+    private func showInFront(_ entry: StackEntry, isPush: Bool) {
+        guard let rootEntry else {
+            self.rootEntry = entry
             return
         }
-
-        if entry.entryIndex < currentEntryIndex {
-            // Backward traversal (e.g. history.back() or history.go(-N)):
-            // dismiss modals and pop stack entries newer than target entryIndex.
-            if let cover = activeFullScreenCover, cover.entryIndex > entry.entryIndex {
-                activeFullScreenCover = nil
-            }
-            if let sheet = activeSheet, sheet.entryIndex > entry.entryIndex {
-                activeSheet = nil
-            }
-
-            path.removeAll { $0.entryIndex > entry.entryIndex }
-
-            if let cover = activeFullScreenCover, cover.entryIndex == entry.entryIndex {
-                if cover.id != entry.id || cover.url != entry.url || cover.title != entry.title {
-                    activeFullScreenCover = entry
-                }
-            } else if let sheet = activeSheet, sheet.entryIndex == entry.entryIndex {
-                if sheet.id != entry.id || sheet.url != entry.url || sheet.title != entry.title {
-                    activeSheet = entry
-                }
-            } else if let last = path.last, last.entryIndex == entry.entryIndex {
-                // Avoid replacing an already-mounted stack destination when only
-                // presentationHint metadata differs (e.g. returning from a sheet),
-                // so SwiftUI NavigationStack does not tear down and re-push the view.
-                if last.id != entry.id || last.url != entry.url || last.title != entry.title {
-                    path[path.count - 1] = entry
-                }
-            } else if let root = rootEntry, entry.entryIndex <= root.entryIndex {
-                if root.id != entry.id || root.url != entry.url || root.title != entry.title {
-                    rootEntry = entry
-                }
-            } else if rootEntry == nil {
-                rootEntry = entry
-            } else {
-                // Entry sits between root and previously popped entries.
-                switch entry.presentationHint {
-                case .sheet:
-                    activeFullScreenCover = nil
-                    activeSheet = entry
-                case .fullScreenCover:
-                    activeFullScreenCover = entry
-                default:
-                    appendOrUpdatePath(entry)
-                }
-            }
-        } else if entry.entryIndex > currentEntryIndex {
-            // Forward traversal (e.g. history.forward() or history.go(+N)).
-            switch entry.presentationHint {
-            case .sheet:
-                activeFullScreenCover = nil
-                activeSheet = entry
-            case .fullScreenCover:
-                activeFullScreenCover = entry
-            case .replace:
-                replaceActiveEntry(with: entry)
-            case .popToRoot:
-                activeSheet = nil
-                activeFullScreenCover = nil
-                path.removeAll()
-                rootEntry = entry
-            case .push, .none:
-                activeSheet = nil
-                activeFullScreenCover = nil
-                if rootEntry == nil {
-                    rootEntry = entry
-                } else {
-                    appendOrUpdatePath(entry)
-                }
-            }
-        } else {
-            // Same index traversal: update metadata in place.
-            replaceActiveEntry(with: entry)
+        if !isPush, let topPlace, topPlace.entryIndex == entry.entryIndex || entry.entryIndex <= rootEntry.entryIndex {
+            replace(topPlace, with: entry, keepsStacks: topPlace == entry)
+            return
+        }
+        switch entry.presentationHint {
+        case .sheet:
+            activeFullScreenCover = nil
+            activeSheet = entry
+        case .fullScreenCover:
+            activeFullScreenCover = entry
+        case .push, .replace, .popToRoot, .none:
+            activeSheet = nil
+            activeFullScreenCover = nil
+            appendOrUpdatePath(entry)
         }
     }
 
@@ -621,28 +687,6 @@ public final class NavigationCoordinator {
             path.removeLast()
         }
         path.append(entry)
-    }
-
-    private func replaceActiveEntry(with entry: StackEntry) {
-        if let cover = activeFullScreenCover {
-            if cover.id != entry.id || cover.url != entry.url || cover.title != entry.title || cover.entryIndex != entry.entryIndex {
-                activeFullScreenCover = entry
-            }
-        } else if let sheet = activeSheet {
-            if sheet.id != entry.id || sheet.url != entry.url || sheet.title != entry.title || sheet.entryIndex != entry.entryIndex {
-                activeSheet = entry
-            }
-        } else if let last = path.last {
-            if last.id != entry.id || last.url != entry.url || last.title != entry.title || last.entryIndex != entry.entryIndex {
-                path[path.count - 1] = entry
-            }
-        } else if let root = rootEntry {
-            if root.id != entry.id || root.url != entry.url || root.title != entry.title || root.entryIndex != entry.entryIndex {
-                rootEntry = entry
-            }
-        } else {
-            rootEntry = entry
-        }
     }
 
     private func dropOldestPages() {

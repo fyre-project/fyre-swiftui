@@ -563,7 +563,7 @@ struct ResiliencyTests {
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
         #expect(await waitUntil { session.hasRenderedBody })
 
-        let size = NSHostingView(rootView: FyreView(session: session)).fittingSize
+        let size = try fittingSize(of: session)
         #expect(max(size.width, size.height) > 90_000)
         #expect(max(size.width, size.height) < 210_000)
         await engine.shutdown()
@@ -581,8 +581,14 @@ struct ResiliencyTests {
         let session = try await engine.openTab(url: page)
         #expect(await waitUntil { session.hasRenderedBody })
 
-        #expect(NSHostingView(rootView: FyreView(session: session)).fittingSize.width == 100)
+        #expect(try fittingSize(of: session).width == 100)
         await engine.shutdown()
+    }
+
+    /// Without a window, because that would get as large as the page.
+    private func fittingSize(of session: FyreTabSession) throws -> CGSize {
+        let root = try #require(session.store.root)
+        return NSHostingView(rootView: NodeView(node: root).fyreSessionEnvironment(session)).fittingSize
     }
     #endif
 
@@ -1506,8 +1512,8 @@ struct FyreDiagnosticsTests {
     await engine.shutdown()
     }
 
-    @Test("FyreSessionModalHost presents sheets without NavigationStack even when navigation.path is non-empty")
-    func modalHostPresentsSheetWithoutNavigationStackAndNonEmptyPath() async throws {
+    @Test("A page without a stack is pushed like any other, and a sheet opens in front of it")
+    func pageWithoutStack() async throws {
         let host = LocalVMLMockHost()
     let page1VML = "<VStack><Text>Page 1</Text></VStack>"
     let page2VML = "<VStack><Text>Page 2</Text></VStack>"
@@ -1528,13 +1534,11 @@ struct FyreDiagnosticsTests {
     )
     defer { window.close() }
 
-    // Push Page 2 (no NavigationStack anywhere -> path.count == 1, hasMountedDestination == false).
     _ = host.loadVML(page2VML, into: session.id, url: url2, presentationHint: .push)
     #expect(await waitUntil { Self.isTextRendered("Page 2", in: session) })
     #expect(session.navigation.path.count == 1)
-    #expect(session.hasMountedDestination == false)
+    #expect(session.hasMountedDestination)
 
-    // Present sheet: FyreSessionModalHost must present it because no NavigationDestinationContentView is mounted!
     _ = host.loadVML(sheetVML, into: session.id, url: sheetURL, presentationHint: .sheet)
     #expect(await waitUntil { window.window.sheets.count == 1 })
     #expect(session.navigation.activeSheet != nil)

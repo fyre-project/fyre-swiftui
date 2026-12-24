@@ -444,6 +444,7 @@ enum FyreControlHelpers {
     ) {
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
         if let activeSession = session ?? fyreContext.session {
+            activeSession.lastUsedNode = node
             activeSession.navigate(to: url)
         } else {
             fyreContext.withNode(node).navigate(to: url)

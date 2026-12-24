@@ -212,6 +212,23 @@ If a restored window can open first, name all your sites. A site needs `https`. 
 
 `<NavigationLink>` stays in the app if it leads to one of these sites. `<Link>` always opens the browser, or the app for a `mailto:` or `tel:` address. Both use SwiftUI's `openURL`, so an app that shows websites itself sets that around its `FyreView`. A script, a redirect or `window.open` can open the browser only right after a tap. An Apple TV and an Apple Watch have no browser and show the address instead.
 
+### Going From Page to Page
+
+Every page slides in over the one before, with the back button and the swipe of the platform. A page needs no `<NavigationStack>` for that. If one is around the whole page, there is still only one bar, and its title and style apply to this page only. On a sheet, a `<NavigationStack>` is always one of its own, and its style applies to all of it. If the next page has one at the same place, it appears in the sheet, too. Otherwise the sheet closes.
+
+A page can have stacks further inside, for example one in each tab:
+
+```xml
+<TabView>
+    <Tab title="Inbox" value="inbox"><NavigationStack><List>…</List></NavigationStack></Tab>
+    <Tab title="Settings" value="settings"><NavigationStack><Form>…</Form></NavigationStack></Tab>
+</TabView>
+```
+
+If the next page has a `<NavigationStack>` at the same place, it opens in that stack, and the tabs around it stay as they are. A stack is at the same place if it has the same `id`, or else if the same tags and tab values are around it. Every other page covers everything, also the tabs. On iOS, a page that has stacks or columns of its own slides in like any other. On the other platforms it comes and goes without an animation.
+
+An app can show a `FyreView` anywhere: in a window, on a sheet, in a tab, in a column of a split view, or in a `NavigationStack` of its own. There, all pages go into the stack of the app. SwiftUI shows each of them in front of the whole `FyreView`, so set what your own elements read from the environment around the `NavigationStack`, and not around the `FyreView`. On an Apple Watch, a `FyreView` in a column of a split view needs a `NavigationStack` around it.
+
 ### Calls From a Page to the App
 
 Every engine lets its pages use `fyre.clipboard`, `fyre.filePicker`, `fyre.files`, `fyre.share` and `fyre.haptics`, where the device has them. An app can leave one out, add one that asks the user for permission, and add functions of its own:

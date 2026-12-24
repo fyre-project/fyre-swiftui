@@ -193,6 +193,18 @@ A button, a toggle or a menu can also stand in a `<ControlGroup>`. Its label is 
 
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 
+## Pages and Stacks
+
+The engine has one history, as a browser. The client shows every page of it in a native stack. SwiftUI cannot show a stack inside of another one, so this takes a few parts:
+
+- **`NavigationCoordinator`** knows which pages are in front of each other (`places`), and which ones the user has opened in the stacks inside of a page (`FyreInnerStack`). Views ask it, and never keep a copy.
+- **`FyreShownPage`** answers questions about one page: which stacks it has, in which one the user is, and which one of the next page is at the same place.
+- **`ClientNavigationStack`** is the stack around every page. A page with stacks or columns of its own stands alone (`FyreLayer`), and what covers it is in another native stack in front of it.
+- **`NavigationStack`** is the element. The outermost one of a page stands for the client's stack, so it only shows its children.
+- **`StackOfApp`** finds out whether the app has a stack around the `FyreView`. If so, all pages go into that one, each in a `FyreView` of its own.
+
+After a change to any of them, run `StackHistoryTests`: a hundred users who do whatever comes to their mind, and a simple model that says what they have to see.
+
 ## Hand-Maintained Modifiers & `ModifierSyntaxParser`
 
 `FyreSwiftUI` ships **hand-written modifiers** parsed by a zero-dependency lexer/parser (`ModifierSyntax.swift` + `ModifierSyntaxParser.swift`). There is no `SwiftSyntax` dependency and no code-generation step.

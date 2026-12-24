@@ -360,7 +360,7 @@ struct DownloadsOfSitesTests {
         #expect(await waitUntil { session.navigation.activeURL == first && session.pageURL == first })
 
         // This request comes after all that the pages have made before.
-        let stack = try #require(session.store.navigationStackNodes.first?.children.first)
+        let stack = try #require(session.store.navigationContainers.first?.children.first)
         host.emitOps(tabID: session.id, ops: [.insertSubtree(parentID: stack.id, previousSiblingID: nil, node: FyreSubtreeNode(
             id: try #require(host.allocateNodeID(in: session.id)), kind: .element, tagName: "AsyncImage", attributes: ["src": "last.png"]
         ))])
@@ -559,7 +559,8 @@ struct FontsOfSitesTests {
         for (page, font) in [(first, "a"), (second, "b")] {
             session.navigate(to: page)
             #expect(await waitUntil { session.pageFiles.fonts?.resolveCustomFont(family: font).matchedAlias == true })
-            let width = NSHostingView(rootView: FyreView(session: session)).fittingSize.width
+            let root = try #require(session.store.root)
+            let width = NSHostingView(rootView: NodeView(node: root).fyreSessionEnvironment(session)).fittingSize.width
             // One letter is 40 points wide. The other one has the font of the system.
             #expect(width > 45 && width < 70)
         }
@@ -587,7 +588,7 @@ struct FontsOfSitesTests {
         engine.additionalSites = ["https://shop.example"]
         let session = try await engine.openTab(url: first)
         #expect(await waitUntil { session.pageFiles.fonts?.resolveCustomFont(family: "Brand").matchedAlias == true })
-        let text = try #require(session.store.navigationStackNodes.first?.children.first { $0.tagName == "HStack" })
+        let text = try #require(session.store.navigationContainers.first?.children.first { $0.tagName == "HStack" })
         for page in [first, second] {
             session.navigate(to: page)
             #expect(await waitUntil { session.navigation.activeURL == page && session.pageURL == page })

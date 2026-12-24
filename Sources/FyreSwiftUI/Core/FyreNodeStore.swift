@@ -42,9 +42,9 @@ public final class FyreNodeStore {
     /// Observable total number of live nodes indexed in this store.
     public private(set) var nodeCount: Int = 0
 
-    /// Indexed `<NavigationStack>` element nodes in document pre-order so views can
-    /// locate live stacks in O(K) without traversing the full DOM tree.
-    public private(set) var navigationStackNodes: [FyreNode] = []
+    /// The `<NavigationStack>`, `<NavigationSplitView>` and `<TabView>` elements in the order of the document, so that
+    /// nobody has to look through the whole page for them.
+    public private(set) var navigationContainers: [FyreNode] = []
 
     /// Optional geometry snapshot kept in sync on document reset and subtree removal.
     @ObservationIgnored
@@ -87,17 +87,6 @@ public final class FyreNodeStore {
     /// Looks up a live ``FyreNode`` in O(1) time by its engine-assigned identifier.
     public func node(for id: FyreNodeID) -> FyreNode? {
         nodesByID[id]
-    }
-
-    /// Resolves a live `<NavigationStack>` node from the indexed list without full-tree DFS.
-    ///
-    /// - When `preferredID` is non-empty (after trimming whitespace), returns the first
-    ///   `<NavigationStack>` whose trimmed explicit `id` matches `preferredID`, falling back
-    ///   only to an anonymous `<NavigationStack>` (never one declaring a different `id`).
-    /// - When `preferredID` is `nil` or empty, returns the first `<NavigationStack>` in document order.
-    /// - A hidden `<NavigationStack>` does not count.
-    public func navigationStackNode(id preferredID: String? = nil) -> FyreNode? {
-        navigationStackNodes.filter { !$0.isInHiddenElement }.navigationStack(id: preferredID)
     }
 
     /// Computes the next expected non-zero commit sequence (wrapping `UInt64.max -> 1`).
@@ -168,7 +157,7 @@ public final class FyreNodeStore {
         guard let original = root else { return nil }
         geometry?.removeNodes(Array(nodesByID.keys))
         nodesByID.removeAll(keepingCapacity: true)
-        navigationStackNodes.removeAll(keepingCapacity: true)
+        navigationContainers.removeAll(keepingCapacity: true)
         let copy = original.copy()
         registerSubtree(copy, serverSyncRevision: nil)
         root = copy
@@ -180,8 +169,8 @@ public final class FyreNodeStore {
         root?.unlinkSubtreeIteratively()
         nodesByID.removeAll(keepingCapacity: false)
         waitingValues.removeAll()
-        if !navigationStackNodes.isEmpty {
-            navigationStackNodes.removeAll(keepingCapacity: false)
+        if !navigationContainers.isEmpty {
+            navigationContainers.removeAll(keepingCapacity: false)
         }
         paintOrderDirty = false
         syncNodeCount()
@@ -243,10 +232,9 @@ public final class FyreNodeStore {
         case .resetDocument(let document):
             let previous = nodesByID
             let isNewPage = document.root.id != root?.id
-            let previousStack = navigationStackNode()
             nodesByID.removeAll(keepingCapacity: true)
-            if !navigationStackNodes.isEmpty {
-                navigationStackNodes.removeAll(keepingCapacity: true)
+            if !navigationContainers.isEmpty {
+                navigationContainers.removeAll(keepingCapacity: true)
             }
 
             // Another page has nodes of its own. The user may come back to those that are there now. If the user has just
@@ -257,9 +245,6 @@ public final class FyreNodeStore {
             hasOldDepths = false
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
             registerSubtree(newRoot, serverSyncRevision: resetSyncRev)
-            if isNewPage, let previousStack {
-                navigationStackNode()?.takeViewsOfAncestors(from: previousStack)
-            }
             if root !== newRoot {
                 root = newRoot
             }
@@ -286,8 +271,8 @@ public final class FyreNodeStore {
         case .insertSubtree(let parentID, let previousSiblingID, let subtree):
             guard let parent = nodesByID[parentID] else { return }
 
-            let hadNavigationStacks = !navigationStackNodes.isEmpty
-            let previousStackCount = navigationStackNodes.count
+            let hadContainers = !navigationContainers.isEmpty
+            let previousCount = navigationContainers.count
             let newNode = FyreNode(subtree: subtree, parent: parent, secrets: secrets)
             registerSubtree(newNode, serverSyncRevision: nil)
 
@@ -295,9 +280,9 @@ public final class FyreNodeStore {
             newNode.parent = parent
             paintOrderDirty = true
 
-            if hadNavigationStacks && navigationStackNodes.count > previousStackCount {
+            if hadContainers && navigationContainers.count > previousCount {
                 _ = recomputePaintOrderIfNeeded()
-                navigationStackNodes.sort { $0.treePaintOrder < $1.treePaintOrder }
+                navigationContainers.sort { $0.treePaintOrder < $1.treePaintOrder }
             }
 
         case .removeNode(let nodeID):
@@ -553,7 +538,7 @@ public final class FyreNodeStore {
     // MARK: - Iterative Subtree Registration & Eviction
 
     private func registerSubtree(_ rootNode: FyreNode, serverSyncRevision: UInt64?) {
-        var discoveredStacks: [FyreNode] = []
+        var discovered: [FyreNode] = []
         var pageDepth = pageDepth
         var stack: [FyreNode] = [rootNode]
         while let current = stack.popLast() {
@@ -562,8 +547,8 @@ public final class FyreNodeStore {
             if let serverSyncRevision {
                 current.serverControlSyncRevision = serverSyncRevision
             }
-            if current.kind == .element && current.tagName == "NavigationStack" {
-                discoveredStacks.append(current)
+            if current.isNavigationContainer {
+                discovered.append(current)
             }
             if !current.rawChildren.isEmpty {
                 for child in current.rawChildren.reversed() {
@@ -573,8 +558,8 @@ public final class FyreNodeStore {
             }
         }
         self.pageDepth = pageDepth
-        if !discoveredStacks.isEmpty {
-            navigationStackNodes.append(contentsOf: discoveredStacks)
+        if !discovered.isEmpty {
+            navigationContainers.append(contentsOf: discovered)
         }
         syncNodeCount()
     }
@@ -588,17 +573,17 @@ public final class FyreNodeStore {
         }
 
         var removedIDs: [FyreNodeID] = []
-        var removedStacks: Set<ObjectIdentifier> = []
+        var removedContainers: Set<ObjectIdentifier> = []
         var clearFocus = false
         collectAndRemoveSubtree(
             node,
             removedIDs: &removedIDs,
-            removedStacks: &removedStacks,
+            removedContainers: &removedContainers,
             clearFocus: &clearFocus
         )
 
-        if !removedStacks.isEmpty {
-            navigationStackNodes.removeAll { removedStacks.contains(ObjectIdentifier($0)) }
+        if !removedContainers.isEmpty {
+            navigationContainers.removeAll { removedContainers.contains(ObjectIdentifier($0)) }
         }
         if clearFocus {
             focusedNodeID = nil
@@ -646,20 +631,20 @@ public final class FyreNodeStore {
         }
 
         var removedIDs: [FyreNodeID] = []
-        var removedStacks: Set<ObjectIdentifier> = []
+        var removedContainers: Set<ObjectIdentifier> = []
         var clearFocus = false
         for target in targets {
             guard nodesByID[target.id] === target else { continue }
             collectAndRemoveSubtree(
                 target,
                 removedIDs: &removedIDs,
-                removedStacks: &removedStacks,
+                removedContainers: &removedContainers,
                 clearFocus: &clearFocus
             )
         }
 
-        if !removedStacks.isEmpty {
-            navigationStackNodes.removeAll { removedStacks.contains(ObjectIdentifier($0)) }
+        if !removedContainers.isEmpty {
+            navigationContainers.removeAll { removedContainers.contains(ObjectIdentifier($0)) }
         }
         if clearFocus {
             focusedNodeID = nil
@@ -674,7 +659,7 @@ public final class FyreNodeStore {
     private func collectAndRemoveSubtree(
         _ rootNode: FyreNode,
         removedIDs: inout [FyreNodeID],
-        removedStacks: inout Set<ObjectIdentifier>,
+        removedContainers: inout Set<ObjectIdentifier>,
         clearFocus: inout Bool
     ) {
         let trackedFocus = focusedNodeID
@@ -686,8 +671,8 @@ public final class FyreNodeStore {
             if trackedFocus == current.id {
                 clearFocus = true
             }
-            if current.kind == .element && current.tagName == "NavigationStack" {
-                removedStacks.insert(ObjectIdentifier(current))
+            if current.isNavigationContainer {
+                removedContainers.insert(ObjectIdentifier(current))
             }
             let detachedChildren = current.drainRawChildrenForEviction()
             if !detachedChildren.isEmpty {

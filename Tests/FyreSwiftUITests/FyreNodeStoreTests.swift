@@ -959,28 +959,6 @@ struct FyreNodeStoreTests {
         #expect(node.hasNewSelection == hasNewSelection)
     }
 
-    @Test("A page with a stack at the same place keeps the views around it", arguments: [
-        ("<TabView><Tab><NavigationStack /></Tab></TabView>", "<TabView><Tab><NavigationStack /></Tab></TabView>", true),
-        ("<NavigationStack id='a' />", "<NavigationStack id='a' />", true),
-        ("<NavigationStack id='a' />", "<NavigationStack id='b' />", false),
-        ("<NavigationStack />", "<VStack><NavigationStack /></VStack>", false),
-        ("<VStack><NavigationStack /></VStack>", "<HStack><NavigationStack /></HStack>", false),
-        ("<NavigationStack />", "<ScrollView />", false),
-    ])
-    func viewsAroundStack(first: String, second: String, keepsViews: Bool) throws {
-        let store = FyreNodeStore()
-        var nextID: FyreNodeID = 1
-        for (sequence, vml) in zip([1, 2] as [UInt64], [first, second]) {
-            let body = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
-            let root = FyreSubtreeNode(id: nextID, kind: .document, children: [body])
-            nextID += 1
-            #expect(store.apply(RenderCommit(tabID: 1, sequence: sequence, ops: [.resetDocument(root: root)])) == .applied)
-        }
-        let root = try #require(store.root)
-        #expect((root.viewID != root.id) == keepsViews)
-        #expect(root.children.allSatisfy { ($0.viewID != $0.id) == keepsViews })
-    }
-
     // MARK: - Performance Regression
 
     @Test("A 200-op RenderCommit applies completely")

@@ -52,13 +52,16 @@ struct PointerTests {
         await page.close()
     }
 
-    @Test("The pointer rests while the user opens a page and comes back")
-    func returnToPage() async throws {
+    @Test("The pointer rests while the user opens a page and comes back", arguments: [
+        "<NavigationStack>_</NavigationStack>",
+        "<TabView><Tab title='One' value='one'><NavigationStack>_</NavigationStack></Tab></TabView>",
+    ])
+    func returnToPage(containers: String) async throws {
         let box = "style='frame(maxWidth: .infinity, maxHeight: .infinity)'"
         let page = try await StyledPage("Text:hover { bold(); }", [
             "/": "<NavigationStack><Text id='home' \(box)>Home</Text></NavigationStack>",
-            "/detail": "<NavigationStack><Text id='detail' \(box)>Detail</Text></NavigationStack>",
-        ])
+            "/detail": containers.replacing("_", with: "<Text id='detail' \(box)>Detail</Text>"),
+        ], size: CGSize(width: 300, height: 500))
         func isBold(_ id: String) -> Bool { page.node(id)?.resolvedStyleStatements?.contains("bold()") == true }
         let home = try #require(page.node("home"))
         page.window.movePointer(to: home.box.middle)
@@ -342,7 +345,7 @@ struct PointerTests {
         page.navigate(.committed, to: "home", index: 0)
         page.navigate(.sameDocumentPush, to: "detail", index: 1)
         page.navigate(.sameDocumentTraverse, to: "home", index: 0)
-        #expect(await waitUntil { page.session.navigation.topPageEntry?.id == "home" && page.isFrozen })
+        #expect(await waitUntil { page.session.navigation.topEntry?.id == "home" && page.isFrozen })
         let middle = CGPoint(x: 100, y: 140)
         #expect(await page.isOver("it", at: [middle]) == [false])
 
@@ -376,7 +379,7 @@ private final class StyledPage {
     private let inputs = Mutex<[FyreInputEvent]>([])
 
     /// `pages` has the body of each page under its path. The first one has the path "/".
-    init(_ style: String, _ pages: [String: String]) async throws {
+    init(_ style: String, _ pages: [String: String], size: CGSize = PointerPage.size) async throws {
         let host = LocalVMLMockHost()
         for (path, body) in pages {
             host.registerRoute(path, vml: """
@@ -385,10 +388,11 @@ private final class StyledPage {
         }
         engine = FyreEngine(host: host)
         session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
-        window = HostedWindow(FyreView(session: session), size: PointerPage.size)
+        window = HostedWindow(FyreView(session: session), size: size)
         host.onInput { [weak self] _, _, event in self?.inputs.withLock { $0.append(event) } }
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
-        #expect(await waitUntil { self.session.find { $0.tagName == "Text" }.map { $0.box != .null } ?? false })
+        // In a stack, SwiftUI first offers no space to a page.
+        #expect(await waitUntil { self.session.find { $0.tagName == "Text" }?.box.isEmpty == false })
     }
 
     func node(_ id: String) -> FyreNode? {
@@ -430,7 +434,7 @@ private final class PointerPage {
         window = HostedWindow(FyreView(session: session), size: size)
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         try show(vml)
-        #expect(await waitUntil { self.isShown("page") })
+        #expect(await waitUntil { self.isShown("page") && !self.box("page").isEmpty })
         guard needsPointer else { return }
         host.emitHover(tabID: session.id, isWanted: true)
         let isFollowed = await waitUntil {
@@ -465,7 +469,7 @@ private final class PointerPage {
     }
 
     var isFrozen: Bool {
-        session.page(for: session.navigation.topPageEntry).isFrozen
+        session.pageBelowSheets.isFrozen
     }
 
     /// The engine says where the user is now.
