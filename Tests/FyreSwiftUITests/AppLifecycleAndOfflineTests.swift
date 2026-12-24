@@ -770,28 +770,17 @@ struct AppLifecycleAndOfflineTests {
         )
         #expect(await waitUntil { session.lastFailedNavigationURL == failedURL } == true)
 
-        // Manual retry button retries `lastFailedNavigationURL`.
+        // The engine knows what has failed, and asks the user before it sends a form again.
         let banner = FyreOfflineBannerView(session: session, reachability: monitor)
         banner.triggerManualRetry()
         #expect(
             await waitUntil {
                 host.recordedNavigations == [
-                    ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .navigate(url: failedURL)),
+                    ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .retry(isFromUser: true)),
                 ]
             } == true
         )
-
-        // When no failed navigation URL is stored, manual retry falls back to `session.reload()`.
         session.clearNavigationError()
-        host.resetRecordings()
-        banner.triggerManualRetry()
-        #expect(
-            await waitUntil {
-                host.recordedNavigations == [
-                    ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .reload),
-                ]
-            } == true
-        )
 
         // With `autoReloadOnReconnect == false` and no active navigation error, reconnect does not reload.
         host.resetRecordings()
@@ -822,7 +811,7 @@ struct AppLifecycleAndOfflineTests {
         #expect(
             await waitUntil {
                 host.recordedNavigations == [
-                    ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .navigate(url: failedURL)),
+                    ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .retry(isFromUser: false)),
                 ]
             } == true
         )
@@ -831,7 +820,7 @@ struct AppLifecycleAndOfflineTests {
     }
 
     #if os(macOS)
-    @Test("Mounted FyreView with FyreReachabilityMonitor auto-retries lastFailedNavigationURL on offline -> online transition")
+    @Test("When the network comes back, a mounted FyreView tries again what has failed, without the user")
     @MainActor
     func mountedFyreViewAutoRetriesOnReconnect() async throws {
         let host = ProgrammaticMockHost()
@@ -880,11 +869,10 @@ struct AppLifecycleAndOfflineTests {
         #expect(await waitUntil { session.lastFailedNavigationURL == failedURL } == true)
         host.resetRecordings()
 
-        // Transition offline -> online: mounted FyreView automatically retries `failedURL`!
         provider.emit(.connected(interfaceKind: .wifi))
         let autoRetried = await waitUntil {
             host.recordedNavigations.contains(
-                ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .navigate(url: failedURL))
+                ProgrammaticMockHost.RecordedNavigation(tabID: session.id, action: .retry(isFromUser: false))
             )
         }
         #expect(autoRetried == true)

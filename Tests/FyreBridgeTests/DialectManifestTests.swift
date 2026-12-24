@@ -20,12 +20,14 @@ struct DialectManifestTests {
 
     @Test("DialectManifest wire encode/decode round-trips all fields and all 8 ControlStateSchema values")
     func dialectManifestWireRoundTrip() throws {
-        let elements: [FyreElementDefinitionSpec] = FyreControlStateSchema.allCases.enumerated().map { idx, schema in
+        let elements: [FyreElementDefinitionSpec] = try FyreControlStateSchema.allCases.enumerated().map { idx, schema in
             FyreElementDefinitionSpec(
                 tagName: "Control\(idx)_\(schema)",
                 observedAttributes: ["value", "disabled", "attr\(idx)"],
-                formAssociated: schema != .none,
+                formRole: try #require(FyreFormRole(rawValue: UInt8(idx % 4))),
                 controlStateSchema: schema,
+                defaultMin: idx.isMultiple(of: 2) ? "0" : nil,
+                defaultMax: idx.isMultiple(of: 2) ? "\(idx)" : nil,
                 defaultAriaRole: schema == .none ? "group" : "textbox",
                 templateSlots: ["label", "slot.\(idx)"],
                 contextSpecificModifiers: idx.isMultiple(of: 2),
@@ -42,8 +44,10 @@ struct DialectManifestTests {
             elements: elements,
             modifiers: ["padding", "foregroundStyle", "glassEffect"],
             attributeReferences: ["sheet.isPresented", "focused.0"],
+            fileModifiers: ["fileImporter"],
             nativeFunctions: ["scrollToTop", "sharePayload"],
-            capabilityIDs: [FyreCapabilityID.clipboard, FyreCapabilityID.haptics]
+            capabilityIDs: [FyreCapabilityID.clipboard, FyreCapabilityID.haptics],
+            validationMessages: [FyreValidationMessage(key: "tooLong", text: "Use at most {maxlength} characters.")]
         )
 
         let encoded = FyreWireCodec.encodeDialectManifest(manifest)
@@ -146,7 +150,7 @@ struct DialectManifestTests {
                 FyreElementDefinitionSpec(
                     tagName: "RatingBar",
                     observedAttributes: ["value", "min", "max", "step"],
-                    formAssociated: true,
+                    formRole: .control,
                     controlStateSchema: .numeric,
                     valueAttributes: ["value"],
                     minAttributes: ["min"],
@@ -159,7 +163,7 @@ struct DialectManifestTests {
                 FyreElementDefinitionSpec(
                     tagName: "PinInput",
                     observedAttributes: ["value"],
-                    formAssociated: true,
+                    formRole: .control,
                     controlStateSchema: .text,
                     valueAttributes: ["value"],
                     valueIsSecret: true,
@@ -168,7 +172,7 @@ struct DialectManifestTests {
                 FyreElementDefinitionSpec(
                     tagName: "ConsentChip",
                     observedAttributes: ["checked"],
-                    formAssociated: true,
+                    formRole: .control,
                     controlStateSchema: .checked,
                     valueAttributes: ["checked"],
                     presenceAttributes: ["checked"],
@@ -177,7 +181,7 @@ struct DialectManifestTests {
                 FyreElementDefinitionSpec(
                     tagName: "TagSelector",
                     observedAttributes: ["values"],
-                    formAssociated: true,
+                    formRole: .control,
                     controlStateSchema: .selection,
                     valueAttributes: ["values"],
                     stateAttributes: [FyreStateAttribute(.multiple, "multiple")],
@@ -186,22 +190,23 @@ struct DialectManifestTests {
                 FyreElementDefinitionSpec(
                     tagName: "BirthdayInput",
                     observedAttributes: ["value"],
-                    formAssociated: true,
+                    formRole: .control,
                     controlStateSchema: .date,
                     valueAttributes: ["value"],
-                    defaultValue: "2000-01-01"
+                    defaultValue: "2000-01-01",
+                    stateAttributes: [FyreStateAttribute(.dayOnly, "")]
                 ),
                 FyreElementDefinitionSpec(
                     tagName: "VacationDates",
                     observedAttributes: ["dates"],
-                    formAssociated: true,
+                    formRole: .control,
                     controlStateSchema: .multiDate,
                     valueAttributes: ["dates"]
                 ),
                 FyreElementDefinitionSpec(
                     tagName: "SwatchPicker",
                     observedAttributes: ["color"],
-                    formAssociated: true,
+                    formRole: .control,
                     controlStateSchema: .color,
                     valueAttributes: ["color"]
                 ),
@@ -254,7 +259,7 @@ struct DialectManifestTests {
         #expect(vacation.controlState == .multiDate(iso8601Values: ["2026-12-24", "2026-12-25"]))
 
         let swatch = try #require(findElement(named: "SwatchPicker", in: root))
-        #expect(swatch.controlState == .color(cssValue: "#FF3366"))
+        #expect(swatch.controlState == .color(cssValue: "#ff3366"))
 
         await host.shutdown()
     }

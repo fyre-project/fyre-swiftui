@@ -12,7 +12,7 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 30)
+        #expect(entries.count == 33)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -25,7 +25,7 @@ extension FyreTCKTests {
     func invalidRecords() throws {
         let folder = try Self.fixtures("wire")
         let entries = try Fixture(contentsOf: folder.appending(path: "manifest.json")).objects("invalid")
-        #expect(entries.count == 15)
+        #expect(entries.count == 16)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -174,7 +174,7 @@ extension FyreTCKTests {
         case "DialectManifest":
             try check(json.dialectManifest(), read: { try $0.readDialectManifest() }, write: { $0.writeDialectManifest($1) })
         case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle",
-             "RequestCancelledBundle", "HoverBundle":
+             "RequestCancelledBundle", "HoverBundle", "InvalidControlsBundle", "DismissBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -197,6 +197,17 @@ extension FyreTCKTests {
                     let request = try decode(frame) { try $0.readHoverRequest() }
                     #expect(try request.tabID == record.number("tab_id"))
                     #expect(try request.isWanted == record.bool("is_wanted"))
+                case "InvalidControlsBundle":
+                    try check(
+                        record.invalidControls(),
+                        in: frame,
+                        read: { try $0.readInvalidControls() },
+                        write: { $0.writeInvalidControls($1) }
+                    )
+                case "DismissBundle":
+                    try check(
+                        record.dismissal(), in: frame, read: { try $0.readDismissal() }, write: { $0.writeDismissal($1) }
+                    )
                 case "ConnectionStateBundle":
                     try check(
                         record.connectionState(),

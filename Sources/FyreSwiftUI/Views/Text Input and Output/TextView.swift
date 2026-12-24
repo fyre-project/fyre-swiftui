@@ -12,7 +12,7 @@ import FyreBridge
 /// * `content`
 /// * `verbatim`
 /// * `markdown`
-/// * `date` (ISO-8601 with optional fractional seconds & UTC/offset)
+/// * `date` (`2026-12-24` or `2026-12-24T18:30`, in the time zone of the user or in one that it names, such as `Z`)
 /// * `dateStyle` (`time`, `date`, `relative`, `offset`, `timer`)
 /// * `date:start` / `dateStart` and `date:end` / `dateEnd`
 /// * `value`
@@ -35,6 +35,7 @@ struct TextView: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.openURL) private var openURL
+    @Environment(\.timeZone) private var timeZone
 
     private let isNested: Bool
     private let depth: Int
@@ -76,17 +77,19 @@ struct TextView: View {
     }
 
     private var date: Date? {
-        node.attributeValue(for: "date").flatMap(FyreDateParsing.parseISO8601DateTime)
+        readDate("date")
     }
 
     private var dateStart: Date? {
-        node.attributeValue(for: "date:start").flatMap(FyreDateParsing.parseISO8601DateTime)
-            ?? node.attributeValue(for: "dateStart").flatMap(FyreDateParsing.parseISO8601DateTime)
+        readDate("date:start") ?? readDate("dateStart")
     }
 
     private var dateEnd: Date? {
-        node.attributeValue(for: "date:end").flatMap(FyreDateParsing.parseISO8601DateTime)
-            ?? node.attributeValue(for: "dateEnd").flatMap(FyreDateParsing.parseISO8601DateTime)
+        readDate("date:end") ?? readDate("dateEnd")
+    }
+
+    private func readDate(_ name: String) -> Date? {
+        node.attributeValue(for: name).flatMap { FyreDates(in: timeZone).read($0) }
     }
 
     private var value: String? {
@@ -272,7 +275,7 @@ struct TextView: View {
                 lower = dateEnd
                 upper = dateStart
             }
-            let plain = "\(FyreDateParsing.formatISO8601DateTime(lower))…\(FyreDateParsing.formatISO8601DateTime(upper))"
+            let plain = "\(lower.formatted(.iso8601))…\(upper.formatted(.iso8601))"
             return ResolvedTextResult(text: SwiftUI.Text(lower...upper), plainText: plain)
         } else if let markdown {
             let options = AttributedString.MarkdownParsingOptions(
@@ -289,7 +292,7 @@ struct TextView: View {
             let innerText = value ?? node.textContent.trimmingCharacters(in: .whitespacesAndNewlines)
             switch format {
             case "dateTime":
-                if let parsedDate = FyreDateParsing.parseISO8601DateTime(innerText)
+                if let parsedDate = FyreDates(in: timeZone).read(innerText)
                     ?? (try? Date(innerText, strategy: .dateTime)) {
                     return ResolvedTextResult(
                         text: SwiftUI.Text(parsedDate, format: .dateTime),
@@ -306,7 +309,7 @@ struct TextView: View {
                 }
                 return ResolvedTextResult(text: SwiftUI.Text(innerText), plainText: innerText)
             case "iso8601":
-                if let parsedDate = FyreDateParsing.parseISO8601DateTime(innerText) {
+                if let parsedDate = FyreDates(in: timeZone).read(innerText) {
                     return ResolvedTextResult(
                         text: SwiftUI.Text(parsedDate, format: .iso8601),
                         plainText: parsedDate.formatted(.iso8601)

@@ -331,13 +331,12 @@ public final class ShowcaseController {
         ShowcaseFixtures.registerAllRoutes(on: localHost)
 
         let stateBox = self.deviceNativeStateBox
-        localHost.registerDynamicRoute(ShowcaseRoute.deviceNative.rawValue) { _, acceptHeader, parsed in
-            let state = stateBox.read()
-            return ShowcaseFixtures.deviceNativeVML(
-                acceptHeader: acceptHeader,
-                parsed: parsed,
-                state: state
-            )
+        localHost.registerDynamicRoute(ShowcaseRoute.deviceNative.rawValue) { request in
+            .vml(ShowcaseFixtures.deviceNativeVML(
+                acceptHeader: request.accept.rawHeader,
+                parsed: request.accept,
+                state: stateBox.read()
+            ))
         }
 
         let registry = FyreElementRegistry.standard()

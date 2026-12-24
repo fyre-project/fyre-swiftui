@@ -379,6 +379,9 @@ public enum FyreDialogKind: Sendable, Equatable {
     case alert(message: String)
     case confirm(message: String)
     case prompt(message: String, defaultText: String)
+    /// Whether to send the data of a form a second time. An order, for example, could then happen twice. This does not come
+    /// from the page, so the client asks in its own words.
+    case sendAgain
 }
 
 /// Modal dialog request awaiting a ``FyreDialogResponse`` from the UI layer.
@@ -513,6 +516,44 @@ public struct FyreCancelledRequest: Sendable, Equatable {
         self.tabID = tabID
         self.kind = kind
         self.id = id
+    }
+}
+
+/// The controls of a form that have a wrong value.
+public struct FyreInvalidControls: Sendable, Equatable {
+    public struct Control: Sendable, Equatable {
+        public let nodeID: FyreNodeID
+        /// What to tell the user about it.
+        public let message: String
+
+        public init(nodeID: FyreNodeID, message: String) {
+            self.nodeID = nodeID
+            self.message = message
+        }
+    }
+
+    public let tabID: FyreTabID
+    /// In the order of the page. Without any, the message on the screen goes.
+    public let controls: [Control]
+
+    public init(tabID: FyreTabID, controls: [Control]) {
+        self.tabID = tabID
+        self.controls = controls
+    }
+}
+
+/// A form with `method="dialog"` closes the sheet or the dialog around it.
+public struct FyreDismissal: Sendable, Equatable {
+    public let tabID: FyreTabID
+    /// The form.
+    public let nodeID: FyreNodeID
+    /// The `value` of its submit button, if it has one.
+    public let returnValue: String?
+
+    public init(tabID: FyreTabID, nodeID: FyreNodeID, returnValue: String? = nil) {
+        self.tabID = tabID
+        self.nodeID = nodeID
+        self.returnValue = returnValue
     }
 }
 
@@ -938,7 +979,18 @@ public struct FyreDialectCapabilities: Sendable {
 
 // MARK: - VML Dialect Manifest & Custom Element Definitions
 
-/// Typed control-state schema declared for a form-associated element in a ``FyreDialectManifest``.
+/// What an element is in a form (client-spec 4.5).
+public enum FyreFormRole: UInt8, Sendable, CaseIterable {
+    case none
+    /// The form itself, such as `<WebForm>`.
+    case form
+    /// The form checks its value and sends it.
+    case control
+    /// With `type="submit"` or `type="reset"`, it sends or resets its form.
+    case button
+}
+
+/// Typed control-state schema declared for an element with a value in a ``FyreDialectManifest``.
 ///
 /// Raw values are those of `ControlStateSchema` on the wire (`0 = none` through `7 = color`).
 public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIterable {
@@ -952,16 +1004,23 @@ public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIt
     case color = 7
 }
 
-/// An attribute that says something about its element, such as `required`. Selectors like `:invalid` and `:checked` follow
-/// from these.
+/// An attribute that says something about its element, such as `axis="vertical"`. The value of a control and selectors like
+/// `:checked` follow from these.
 public struct FyreStateAttribute: Sendable, Equatable, Hashable {
     /// What the attribute can say.
     public enum State: UInt8, Sendable, CaseIterable {
-        case disabled, required, invalid, checked, selected, multiple, readOnly, placeholder
+        case disabled, required
+        /// The text can have several lines.
+        case multiline
+        case checked, selected, multiple, readOnly, placeholder
+        /// A date without its time, or a time without its day.
+        case dayOnly, timeOnly
+        /// A color that cannot be translucent.
+        case opaque
     }
 
     public let state: State
-    /// The name of the attribute.
+    /// The name of the attribute. If it is empty, the element is always in this state.
     public let name: String
     /// The value that means the state, in upper or lower case. An attribute such as `aria-selected`, which has to say it,
     /// needs `true`. Without a value, the attribute only has to be there, like `required`, and a placeholder is any text.
@@ -979,7 +1038,8 @@ public struct FyreStateAttribute: Sendable, Equatable, Hashable {
 public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let tagName: String
     public let observedAttributes: [String]
-    public let formAssociated: Bool
+    /// What the element is in a form.
+    public let formRole: FyreFormRole
     public let controlStateSchema: FyreControlStateSchema
     /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
     /// below.
@@ -991,14 +1051,19 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let defaultValue: String?
     /// Whether the value is a password.
     public let valueIsSecret: Bool
-    /// The attributes that hold the lowest value of a number.
+    /// The attributes that hold the lowest value of a number or a date. One that is in ``maxAttributes``, too, holds the
+    /// whole range, such as `in="0...100"`.
     public let minAttributes: [String]
-    /// The attributes that hold the highest value of a number.
+    /// The attributes that hold the highest value of a number or a date.
     public let maxAttributes: [String]
     /// The attributes that hold the distance between two values of a number.
     public let stepAttributes: [String]
-    /// The attributes that say something about the element, such as `required`. `disabled`, `aria-disabled` and
-    /// `aria-invalid` mean the same for every element without this.
+    /// The lowest value without any of ``minAttributes``, as they would write it.
+    public let defaultMin: String?
+    /// The highest value without any of ``maxAttributes``.
+    public let defaultMax: String?
+    /// The attributes that say something about the element, such as `axis="vertical"`. `disabled` and `aria-disabled` mean
+    /// the same for every element without this, and so do `required`, `readonly` and `multiple` for every control.
     public let stateAttributes: [FyreStateAttribute]
     /// The attribute that holds where the selection of a text starts, or an empty string.
     public let selectionStartAttribute: String
@@ -1014,7 +1079,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public init(
         tagName: String,
         observedAttributes: [String] = [],
-        formAssociated: Bool = false,
+        formRole: FyreFormRole = .none,
         controlStateSchema: FyreControlStateSchema = .none,
         valueAttributes: [String] = [],
         presenceAttributes: [String] = [],
@@ -1023,6 +1088,8 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         minAttributes: [String] = [],
         maxAttributes: [String] = [],
         stepAttributes: [String] = [],
+        defaultMin: String? = nil,
+        defaultMax: String? = nil,
         stateAttributes: [FyreStateAttribute] = [],
         selectionStartAttribute: String = "",
         selectionEndAttribute: String = "",
@@ -1035,7 +1102,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     ) {
         self.tagName = tagName
         self.observedAttributes = observedAttributes
-        self.formAssociated = formAssociated
+        self.formRole = formRole
         self.controlStateSchema = controlStateSchema
         self.valueAttributes = valueAttributes
         self.presenceAttributes = presenceAttributes
@@ -1044,6 +1111,8 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.minAttributes = minAttributes
         self.maxAttributes = maxAttributes
         self.stepAttributes = stepAttributes
+        self.defaultMin = defaultMin
+        self.defaultMax = defaultMax
         self.stateAttributes = stateAttributes
         self.selectionStartAttribute = selectionStartAttribute
         self.selectionEndAttribute = selectionEndAttribute
@@ -1053,6 +1122,19 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.jsProperties = jsProperties
         self.jsMethods = jsMethods
         self.dispatchedEvents = dispatchedEvents
+    }
+}
+
+/// What to say about a wrong value of a control, in the language of the user (client-spec 4.5).
+public struct FyreValidationMessage: Sendable, Equatable, Hashable {
+    /// What is wrong, such as `tooShort`.
+    public let key: String
+    /// The engine replaces the names in braces, as in `Use at least {minlength} characters.`
+    public let text: String
+
+    public init(key: String, text: String) {
+        self.key = key
+        self.text = text
     }
 }
 
@@ -1070,8 +1152,11 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
     /// The modifiers that the client can only apply smoothly if it has prepared the element from the start, at most 8.
     /// ``FyrePreparedModifiers`` refers to them by their index.
     public let preparedModifiers: [String]
+    /// The modifiers with which the user chooses files for an element, such as `fileImporter`.
+    public let fileModifiers: [String]
     public let nativeFunctions: [String]
     public let capabilityIDs: [String]
+    public let validationMessages: [FyreValidationMessage]
 
     public init(
         dialect: String = "swiftui",
@@ -1081,8 +1166,10 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
         modifiers: [String] = [],
         attributeReferences: [String] = [],
         preparedModifiers: [String] = [],
+        fileModifiers: [String] = [],
         nativeFunctions: [String] = [],
-        capabilityIDs: [String] = []
+        capabilityIDs: [String] = [],
+        validationMessages: [FyreValidationMessage] = []
     ) {
         self.dialect = dialect
         self.contentType = contentType
@@ -1091,7 +1178,9 @@ public struct FyreDialectManifest: Sendable, Equatable, Hashable {
         self.modifiers = modifiers
         self.attributeReferences = attributeReferences
         self.preparedModifiers = preparedModifiers
+        self.fileModifiers = fileModifiers
         self.nativeFunctions = nativeFunctions
         self.capabilityIDs = capabilityIDs
+        self.validationMessages = validationMessages
     }
 }

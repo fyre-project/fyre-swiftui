@@ -1062,65 +1062,25 @@ extension View {
 
 // MARK: - Offline & Reconnect UX
 
-/// Shared retry and reconnect policy used by ``FyreOfflineBannerView`` and ``FyreView``.
+/// What ``FyreOfflineBannerView`` and ``FyreView`` do when the network comes back.
 @MainActor
 public enum FyreReconnectPolicy {
-    /// Performs a manual retry: retries ``FyreTabSession/lastFailedNavigationURL`` if set,
-    /// otherwise calls ``FyreTabSession/reload()``.
-    public static func retry(_ session: FyreTabSession) {
-        if let failedURL = session.lastFailedNavigationURL {
-            FyreLoggers.network.info(
-                "Retrying failed navigation to \(failedURL.schemeAndHost, privacy: .public)"
-            )
-            session.navigate(to: failedURL)
-        } else {
-            FyreLoggers.network.info("Reloading session \(session.id) on user retry")
-            session.reload()
-        }
-    }
-
-    /// Handles an offline -> online transition for `session`.
+    /// Tries the page again if it has failed or lost its connection. A page that works only loads again with
+    /// `autoReloadOnReconnect`, because it can have what the user has entered.
     ///
-    /// Automatically retries ``FyreTabSession/lastFailedNavigationURL``, reloads errored or
-    /// disconnected sessions, or reloads healthy connected sessions ONLY when
-    /// `autoReloadOnReconnect` is explicitly `true` (preserving offline-first PWA state).
+    /// Nobody has asked for it, so it never sends a form a second time.
     @discardableResult
     public static func handleReconnect(
         session: FyreTabSession,
         autoReloadOnReconnect: Bool
     ) -> Bool {
-        if let failedURL = session.lastFailedNavigationURL {
-            FyreLoggers.network.info(
-                "Connection restored; auto-retrying failed navigation to \(failedURL.schemeAndHost, privacy: .public)"
-            )
-            session.navigate(to: failedURL)
-            return true
+        let hasFailed = switch session.connectionState {
+        case .disconnected, .error: true
+        case .launch, .connecting, .connected: session.lastNavigationError != nil || session.lastNavigationFailure != nil
         }
-        if session.lastNavigationError != nil || session.lastNavigationFailure != nil {
-            FyreLoggers.network.info(
-                "Connection restored; auto-reloading session \(session.id) after navigation error"
-            )
-            session.reload()
-            return true
-        }
-        switch session.connectionState {
-        case .disconnected, .error:
-            FyreLoggers.network.info(
-                "Connection restored; auto-reloading disconnected/errored session \(session.id)"
-            )
-            session.reload()
-            return true
-        case .launch, .connecting, .connected:
-            break
-        }
-        if autoReloadOnReconnect {
-            FyreLoggers.network.info(
-                "Connection restored; auto-reloading session \(session.id)"
-            )
-            session.reload()
-            return true
-        }
-        return false
+        guard hasFailed || autoReloadOnReconnect else { return false }
+        session.retry(isFromUser: false)
+        return true
     }
 }
 
@@ -1153,13 +1113,12 @@ public struct FyreOfflineBannerView: View {
         self.onRetry = onRetry
     }
 
-    /// Executes the banner's manual retry action directly (retries `lastFailedNavigationURL`
-    /// or falls back to `session.reload()`).
+    /// Does what the button "Retry" of the banner does: calls `onRetry`, or else ``FyreTabSession/retry(isFromUser:)``.
     public func triggerManualRetry() {
         if let onRetry {
             onRetry()
         } else {
-            FyreReconnectPolicy.retry(session)
+            session.retry()
         }
     }
 

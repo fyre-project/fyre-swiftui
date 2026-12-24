@@ -22,7 +22,7 @@ extension FyreTCKTests {
     @MainActor
     func ownSites() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json")).objects("cases")
-        #expect(cases.count == 41)
+        #expect(cases.count == 55)
         for testCase in cases {
             let expected = try testCase.object("expected")
             // Some scripts and redirects stay in the engine, and the client hears nothing of them.
@@ -129,7 +129,9 @@ private final class LinkPage {
             _ = system.opened.popLast()
         }
 
-        #expect(system.opened == (result == "open_outside" ? [address] : []), "\(id)")
+        // The answer to a form can lead elsewhere.
+        let outside = try expected.optional("engine_sends", as: [String: Any].self).map { try Fixture($0).url("url") } ?? address
+        #expect(system.opened == (result == "open_outside" ? [outside] : []), "\(id)")
         #expect(system.windows == (result == "open_window" ? [address] : []), "\(id)")
         let navigations = host.recordedNavigations.map(\.action)
         #expect(navigations == (result == "navigate_tab" ? [.navigate(url: address)] : []), "\(id)")
@@ -159,6 +161,7 @@ private extension FyreDialogKind {
     var message: String {
         switch self {
         case .alert(let message), .confirm(let message), .prompt(let message, _): message
+        case .sendAgain: ""
         }
     }
 }

@@ -193,7 +193,7 @@ public final class FyreTabSession: Identifiable {
 
     /// What the Return key has reached, until it is sent.
     @ObservationIgnored
-    private var pendingSubmits: [(nodeID: FyreNodeID, name: String, isField: Bool)] = []
+    private var pendingSubmits: [(nodeID: FyreNodeID, name: String?)] = []
 
     /// Monotonically incremented on each local ``editControl(_:state:)`` call.
     public private(set) var outboundEditRevision: UInt64 = 0
@@ -1268,29 +1268,26 @@ public final class FyreTabSession: Identifiable {
         )
     }
 
-    /// Sends `submit` for a text field, or the event of an `onSubmit` modifier.
+    /// Sends `submit` for a text field, or the event `name` of an `onSubmit` modifier.
     ///
     /// The Return key reaches the field and every `onSubmit` around it at once, in an order that SwiftUI
-    /// does not tell. So they are gathered first, and the page hears `submit` only once.
-    func submit(_ nodeID: FyreNodeID, name: String = "submit", isField: Bool = false) {
+    /// does not tell. So they are gathered first, and the page hears the field before the others.
+    func submit(_ nodeID: FyreNodeID, name: String? = nil) {
         if pendingSubmits.isEmpty {
             Task { @MainActor [weak self] in self?.sendSubmits() }
         }
-        pendingSubmits.append((nodeID, name, isField))
+        pendingSubmits.append((nodeID, name))
     }
 
     private func sendSubmits() {
-        var submits = pendingSubmits
+        let submits = pendingSubmits
         pendingSubmits = []
-        if let field = submits.first(where: \.isField) {
+        if let field = submits.first(where: { $0.name == nil }) {
             finishTextEdit(field.nodeID)
             dispatchCustomEvent(field.nodeID, name: "submit", detailJSON: "{}", isFromUser: true)
-            submits.removeAll { $0.name == "submit" }
         }
-        var hasSubmitted = false
-        for event in submits where event.name != "submit" || !hasSubmitted {
-            hasSubmitted = hasSubmitted || event.name == "submit"
-            dispatchCustomEvent(event.nodeID, name: event.name, detailJSON: "{}", isFromUser: true)
+        for case let (nodeID, name?) in submits {
+            dispatchCustomEvent(nodeID, name: name, detailJSON: "{}", isFromUser: true)
         }
     }
 
@@ -1444,13 +1441,36 @@ public final class FyreTabSession: Identifiable {
 
     /// Reloads the current page in this tab.
     public func reload() {
-        if !isInvalidated, !hasRenderedBody, connectionState != .connecting {
-            connectionState = .connecting
-        }
+        showConnecting()
         let host = engine.host
         let tabID = id
         enqueueOutbound {
             await host.reload(tabID: tabID)
+        }
+    }
+
+    /// Repeats the last navigation that has failed, or reloads the page if none has.
+    ///
+    /// - Parameter isFromUser: Whether the user asks for it. If it could send a form a second time, the user is asked first.
+    ///   Without the user, no form is sent.
+    public func retry(isFromUser: Bool = true) {
+        // The engine has never heard of an address of another website.
+        if isFromUser, !hasRenderedBody, let requestedURL, !engine.canShow(requestedURL, relativeTo: pageURL) {
+            return navigate(to: requestedURL)
+        }
+        let address = lastFailedNavigationURL?.schemeAndHost ?? "the page"
+        FyreLoggers.network.info("Trying \(address, privacy: .public) again in session \(self.id)")
+        showConnecting()
+        let host = engine.host
+        let tabID = id
+        enqueueOutbound {
+            await host.retry(tabID: tabID, isFromUser: isFromUser)
+        }
+    }
+
+    private func showConnecting() {
+        if !isInvalidated, !hasRenderedBody, connectionState != .connecting {
+            connectionState = .connecting
         }
     }
 

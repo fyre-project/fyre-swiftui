@@ -12,26 +12,34 @@ import FyreTestSupport
 struct ControlValueTests {
     @Test("The engine learns where the value of each built-in control is")
     func builtInControls() {
-        func number(_ tagName: String) -> FyreElementDefinitionSpec {
+        func number(_ tagName: String, _ range: ClosedRange<Int>? = nil) -> FyreElementDefinitionSpec {
             FyreElementDefinitionSpec(
                 tagName: tagName,
+                formRole: .control,
                 controlStateSchema: .numeric,
                 valueAttributes: ["value"],
-                minAttributes: ["min", "lowerBound"],
-                maxAttributes: ["max", "upperBound"],
-                stepAttributes: ["step"]
+                // `in` holds the whole range, as in SwiftUI.
+                minAttributes: ["min", "lowerBound", "in"],
+                maxAttributes: ["max", "upperBound", "in"],
+                stepAttributes: ["step"],
+                defaultMin: range.map { "\($0.lowerBound)" },
+                defaultMax: range.map { "\($0.upperBound)" }
             )
         }
         func control(_ tagName: String, _ schema: FyreControlStateSchema, _ attributes: String...) -> FyreElementDefinitionSpec {
             FyreElementDefinitionSpec(
                 tagName: tagName,
+                // What is open is no value of a form.
+                formRole: ["DisclosureGroup", "Section", "TabView"].contains(tagName) ? .none : .control,
                 controlStateSchema: schema,
                 valueAttributes: attributes,
                 // `isOn` and `isExpanded` have to say it.
                 presenceAttributes: attributes.filter { $0 == "checked" },
-                // Without a value, these two are open and black. All others are closed, off or empty.
-                defaultValue: ["Section": "true", "ColorPicker": "#000000"][tagName],
-                valueIsSecret: tagName == "SecureField"
+                // Without a value, these are open, black, and today. All others are closed, off or empty.
+                defaultValue: ["Section": "true", "ColorPicker": "#000000", "DatePicker": "now"][tagName],
+                valueIsSecret: tagName == "SecureField",
+                minAttributes: tagName == "DatePicker" ? ["start", "min"] : [],
+                maxAttributes: tagName == "DatePicker" ? ["end", "max"] : []
             )
         }
         let expected = [
@@ -42,7 +50,7 @@ struct ControlValueTests {
             control("Picker", .selection, "selection", "value"),
             control("Section", .checked, "isExpanded"),
             control("SecureField", .text, "value", "text"),
-            number("Slider"),
+            number("Slider", 0...1),
             number("Stepper"),
             control("TabView", .selection, "selection"),
             control("Table", .selection, "selection"),
@@ -54,6 +62,7 @@ struct ControlValueTests {
         let controls = elements.filter { $0.controlStateSchema != .none || !$0.valueAttributes.isEmpty }.map {
             FyreElementDefinitionSpec(
                 tagName: $0.tagName,
+                formRole: $0.formRole,
                 controlStateSchema: $0.controlStateSchema,
                 valueAttributes: $0.valueAttributes,
                 presenceAttributes: $0.presenceAttributes,
@@ -61,7 +70,9 @@ struct ControlValueTests {
                 valueIsSecret: $0.valueIsSecret,
                 minAttributes: $0.minAttributes,
                 maxAttributes: $0.maxAttributes,
-                stepAttributes: $0.stepAttributes
+                stepAttributes: $0.stepAttributes,
+                defaultMin: $0.defaultMin,
+                defaultMax: $0.defaultMax
             )
         }
         #expect(controls == expected)
@@ -78,7 +89,6 @@ struct ControlValueTests {
     @Test("Stylesheets know what an attribute says about a control", arguments: [
         ("<TextField required='true' />", ["invalid"]),
         ("<TextField required='true' value='Ada' />", []),
-        ("<TextField invalid='true' value='Ada' />", ["invalid"]),
         ("<TextField prompt='Name' />", ["placeholder-shown"]),
         ("<TextField prompt='Name' value='Ada' />", []),
         ("<SecureField prompt='Password' required='true' />", ["invalid", "placeholder-shown"]),
@@ -91,10 +101,6 @@ struct ControlValueTests {
         ("<DisclosureGroup />", []),
         ("<Picker required='true' />", ["invalid"]),
         ("<Picker required='true' selection='a' />", []),
-        ("<DatePicker invalid='true' />", ["invalid"]),
-        ("<ColorPicker invalid='true' />", ["invalid"]),
-        ("<Slider invalid='true' />", ["invalid"]),
-        ("<Stepper invalid='true' />", ["invalid"]),
         ("<List required='true' />", ["invalid"]),
         ("<Table required='true' />", ["invalid"]),
     ])
@@ -219,6 +225,25 @@ struct ControlValueTests {
         await engine.shutdown()
     }
 
+    @Test("A color picker shows every color of CSS, and gives the page the one that the user picks", arguments: [
+        ("selection='rebeccapurple'", [102, 51, 153, 255], [26, 43, 60, 255], "#1a2b3c"),
+        ("selection='hsl(120 100% 25% / 40%)'", [0, 128, 0, 102], [255, 128, 0, 102], "color(srgb 1 0.501961 0 / 0.4)"),
+        ("selection='#ff000080' supportsOpacity='false'", [255, 0, 0, 255], [0, 0, 255, 255], "#0000ff"),
+        ("", [0, 0, 0, 255], [255, 255, 255, 0], "color(srgb 1 1 1 / 0)"),
+    ])
+    func colors(attributes: String, shown: [CGFloat], picked: [CGFloat], result: String) async throws {
+        let page = try await ControlPage("<ColorPicker \(attributes) />")
+        let color = try #require(page.view(NSColorWell.self)?.color.usingColorSpace(.sRGB))
+        let channels = [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
+        #expect(channels.map { ($0 * 255).rounded() } == shown)
+
+        let new = picked.map { $0 / 255 }
+        try page.use(NSColorWell.self) { $0.color = NSColor(srgbRed: new[0], green: new[1], blue: new[2], alpha: new[3]) }
+        #expect(page.node.controlState == .color(cssValue: result))
+        #expect(await page.value() == .color(cssValue: result))
+        await page.close()
+    }
+
     @Test("The engine reads the value of an element that only this app has")
     func controlOfApp() async throws {
         let registry = FyreElementRegistry.standard()
@@ -280,26 +305,6 @@ struct ControlValueTests {
 }
 
 private extension HostedWindow {
-    var tableView: NSTableView? {
-        var views: [NSView] = [hosting]
-        while let view = views.popLast() {
-            if let table = view as? NSTableView { return table }
-            views += view.subviews
-        }
-        return nil
-    }
-}
-
-private extension FyreNode {
-    /// The elements of the page that match, from top to bottom.
-    func all(where matches: (FyreNode) -> Bool) -> [FyreNode] {
-        var found: [FyreNode] = []
-        var stack = [self]
-        while let node = stack.popLast() {
-            if matches(node) { found.append(node) }
-            stack += node.children.reversed()
-        }
-        return found
-    }
+    var tableView: NSTableView? { view(NSTableView.self) }
 }
 #endif

@@ -184,7 +184,7 @@ struct EngineRequestTests {
     @Test("Each tab has the profile of its own window, and tab 0 stands for the tabs that open later")
     func profiles() async throws {
         let host = LocalVMLMockHost()
-        host.registerDynamicRoute("/") { _, _, accept in "<Text>\(accept.profile.colorScheme.rawValue)</Text>" }
+        host.registerDynamicRoute("/") { .vml("<Text>\($0.accept.profile.colorScheme.rawValue)</Text>") }
         let url = URL(string: "https://app.example/")!
         func shown(_ tabID: FyreTabID) -> String? {
             host.currentRoot(for: tabID).map(LocalVMLSerializer.serialize)

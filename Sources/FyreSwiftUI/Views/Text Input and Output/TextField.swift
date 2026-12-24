@@ -21,6 +21,7 @@ struct TextField: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.timeZone) private var timeZone
     @FocusState private var isFocused: Bool
     @State private var draftState = FyreTextDraftState()
     private var selection = PageTextSelection()
@@ -39,7 +40,7 @@ struct TextField: View {
 
     private func submit() {
         guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-        activeSession?.submit(node.id, isField: true)
+        activeSession?.submit(node.id)
     }
 
     private var currentText: String {
@@ -137,7 +138,7 @@ struct TextField: View {
             case "dateTime":
                 let style: Date.FormatStyle = .dateTime
                 SwiftUI.TextField(
-                    value: valueBinding(format: style, fallbackParse: FyreDateParsing.parseISO8601DateTime),
+                    value: valueBinding(format: style, fallbackParse: { FyreDates(in: timeZone).read($0) }),
                     format: style,
                     prompt: prompt.map(SwiftUI.Text.init)
                 ) {
@@ -155,7 +156,7 @@ struct TextField: View {
             case "iso8601":
                 let style = Date.ISO8601FormatStyle()
                 SwiftUI.TextField(
-                    value: valueBinding(format: style, fallbackParse: FyreDateParsing.parseISO8601DateTime),
+                    value: valueBinding(format: style, fallbackParse: { FyreDates(in: timeZone).read($0) }),
                     format: style,
                     prompt: prompt.map(SwiftUI.Text.init)
                 ) {

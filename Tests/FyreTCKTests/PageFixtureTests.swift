@@ -64,6 +64,11 @@ extension FyreTCKTests {
             let isRefused = parsed.issues.contains { $0.code == "FYRE-MOD-002" }
             #expect(isRefused == (try testCase.bool("refused")), "\(name)")
         }
+        for testCase in try fixture.objects("modifier_cases") {
+            let style = try testCase.string("style")
+            let isRefused = parser.parse(style).issues.contains { $0.code == "FYRE-MOD-002" }
+            #expect(isRefused == (try testCase.bool("refused")), "\(style)")
+        }
     }
 
     // MARK: - Attributes and Documents
@@ -183,7 +188,7 @@ extension FyreTCKTests {
     @MainActor
     func styles() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("vss/vss_conformance.json")).objects("cases")
-        #expect(cases.count == 32)
+        #expect(cases.count == 34)
         for testCase in cases {
             for part in testCase.has("subcases") ? try testCase.objects("subcases") : [testCase] {
                 try await checkStyles(part, id: "\(testCase.string("id")) \(part.fields["name"] ?? "")")

@@ -675,7 +675,7 @@ private struct FyreRootDocumentView: View {
     private func handleLifecycleAction(_ action: FyreLifecycleLocalAction) {
         switch action {
         case .retry:
-            FyreReconnectPolicy.retry(session)
+            session.retry()
         case .reload:
             session.reload()
         case .back:
@@ -744,7 +744,7 @@ private struct FyreRootDocumentView: View {
                 SwiftUI.Text(error)
             } actions: {
                 SwiftUI.Button("Retry") {
-                    FyreReconnectPolicy.retry(session)
+                    session.retry()
                 }
                 if !session.navigation.path.isEmpty {
                     SwiftUI.Button("Go Back") {
@@ -830,11 +830,7 @@ private struct FyreNavigationErrorOverlay: View {
                     .foregroundStyle(.primary)
                 SwiftUI.Spacer(minLength: 8)
                 SwiftUI.Button("Retry") {
-                    if let failedURL = session.lastFailedNavigationURL {
-                        session.navigate(to: failedURL)
-                    } else {
-                        session.reload()
-                    }
+                    session.retry()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -998,6 +994,8 @@ struct FyreDialogPresenter: ViewModifier {
             return "Confirm"
         case .prompt:
             return "Prompt"
+        case .sendAgain:
+            return "Send the Form Again?"
         }
     }
 
@@ -1007,6 +1005,8 @@ struct FyreDialogPresenter: ViewModifier {
              .confirm(let message),
              .prompt(let message, _):
             return message
+        case .sendAgain:
+            return "This page is the answer to a form. To show it again, the app has to send the form a second time. An order or a payment could then happen twice."
         }
     }
 
@@ -1033,6 +1033,14 @@ struct FyreDialogPresenter: ViewModifier {
             }
             SwiftUI.Button("OK") {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: promptInputText))
+            }
+
+        case .sendAgain:
+            SwiftUI.Button("Cancel", role: .cancel) {
+                session.respondToDialog(requestID: request.id, response: .dismissed)
+            }
+            SwiftUI.Button("Send Again") {
+                session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
             }
         }
     }

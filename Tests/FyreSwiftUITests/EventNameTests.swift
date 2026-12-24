@@ -122,7 +122,7 @@ struct EventNameTests {
     @Test("The names are those of the client spec")
     func reservedNames() {
         let reserved = [
-            "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset",
+            "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset", "invalid", "formdata",
             "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
             "load", "error", "scroll", "wheel", "select", "selectionchange", "copy", "cut", "paste", "drop",
             "key", "keyPress", "mouseUp", "pointerDown", "touchstart", "drag", "dragEnd",
@@ -183,8 +183,8 @@ struct EventNameTests {
         let namelessNames = ["ReorderableModifier"]
         let table = Set(Self.styles.map(Self.name))
         let defaults = /(?:perform|action|update|onCompletion|handler) = "(\w+)"/
-        // The user has just done these, and the client sends the same events anyway.
-        let allowedDefaults = ["refresh", "submit"]
+        // The user has just done this, and the client sends the same event anyway.
+        let allowedDefaults = ["refresh"]
 
         let files = try FileManager.default.contentsOfDirectory(at: modifiers, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" }

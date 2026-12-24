@@ -75,15 +75,14 @@ struct FyreClientProfileTests {
         let host = LocalVMLMockHost()
         try await host.start()
 
-        host.registerDynamicRoute("fyre://test/device") { _, acceptHeader, parsed in
-            let target = parsed.profile.target.rawValue
-            let scheme = parsed.profile.colorScheme.rawValue
-            let orient = parsed.profile.orientation.rawValue
-            return """
+        host.registerDynamicRoute("fyre://test/device") { request in
+            let profile = request.accept.profile
+            let (target, scheme, orient) = (profile.target.rawValue, profile.colorScheme.rawValue, profile.orientation.rawValue)
+            return .vml("""
             <VStack id="root" target="\(target)" scheme="\(scheme)" orient="\(orient)">
-              <Text id="hdr">\(acceptHeader)</Text>
+              <Text id="hdr">\(request.accept.rawHeader)</Text>
             </VStack>
-            """
+            """)
         }
 
         await host.setClientProfile(

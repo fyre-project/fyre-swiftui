@@ -33,6 +33,7 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case reload
         case goBack
         case goForward
+        case retry(isFromUser: Bool)
     }
 
     public struct RecordedNavigation: Sendable, Equatable {
@@ -196,6 +197,14 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         case UInt32(CRANE_EVENT_HOVER.rawValue):
             if let request = try? decoder.readHoverRequest() {
                 delegate.hostDidRequestHover(tabID: request.tabID, isWanted: request.isWanted)
+            }
+        case UInt32(CRANE_EVENT_INVALID_CONTROLS.rawValue):
+            if let invalid = try? decoder.readInvalidControls() {
+                delegate.hostDidFindInvalidControls(invalid)
+            }
+        case UInt32(CRANE_EVENT_DISMISS.rawValue):
+            if let dismissal = try? decoder.readDismissal() {
+                delegate.hostDidRequestDismissal(dismissal)
             }
         default:
             break
@@ -415,6 +424,10 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
         crane_mock_host_reload(handle, tabID)
     }
 
+    public func retry(tabID: FyreTabID, isFromUser: Bool) async {
+        crane_mock_host_retry(handle, tabID, isFromUser)
+    }
+
     public func goBack(tabID: FyreTabID) async {
         crane_mock_host_go_history(handle, tabID, -1)
     }
@@ -626,6 +639,8 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
                     return RecordedNavigation(tabID: item.tabID, action: .goForward)
                 }
                 return nil
+            case let .retry(isFromUser):
+                return RecordedNavigation(tabID: item.tabID, action: .retry(isFromUser: isFromUser))
             }
         }
     }
@@ -843,6 +858,20 @@ public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     /// Says whether the page of `tabID` needs to know where the pointer is, as if a script had started or stopped to listen.
     public func emitHover(tabID: FyreTabID, isWanted: Bool) {
         crane_mock_host_emit_hover(handle, tabID, isWanted)
+    }
+
+    /// Says which controls of a form have a wrong value.
+    public func emitInvalidControls(_ invalid: FyreInvalidControls) {
+        var encoder = CraneWireEncoder()
+        encoder.writeInvalidControls(invalid)
+        emitEvent(kind: UInt32(CRANE_EVENT_INVALID_CONTROLS.rawValue), tabID: invalid.tabID, payload: Data(encoder.bytes))
+    }
+
+    /// Asks the client to close what is around a form.
+    public func emitDismissal(_ dismissal: FyreDismissal) {
+        var encoder = CraneWireEncoder()
+        encoder.writeDismissal(dismissal)
+        emitEvent(kind: UInt32(CRANE_EVENT_DISMISS.rawValue), tabID: dismissal.tabID, payload: Data(encoder.bytes))
     }
 
     public func emitConsole(tabID: FyreTabID = 0, level: FyreConsoleLevel, message: String) {

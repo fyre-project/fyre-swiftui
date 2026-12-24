@@ -23,20 +23,18 @@ struct ProgressView: View {
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.timeZone) private var timeZone
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
     }
 
     private func resolveTimerInterval() -> ClosedRange<Date>? {
-        let start = node.attributeValue(for: "timerInterval:start").flatMap(FyreDateParsing.parseISO8601DateTime)
-            ?? node.attributeValue(for: "timerIntervalStart").flatMap(FyreDateParsing.parseISO8601DateTime)
-        let end = node.attributeValue(for: "timerInterval:end").flatMap(FyreDateParsing.parseISO8601DateTime)
-            ?? node.attributeValue(for: "timerIntervalEnd").flatMap(FyreDateParsing.parseISO8601DateTime)
-
-        guard let start, let end,
-              start.timeIntervalSinceReferenceDate.isFinite,
-              end.timeIntervalSinceReferenceDate.isFinite else {
+        func date(_ name: String) -> Date? {
+            node.attributeValue(for: name).flatMap { FyreDates(in: timeZone).read($0) }
+        }
+        guard let start = date("timerInterval:start") ?? date("timerIntervalStart"),
+              let end = date("timerInterval:end") ?? date("timerIntervalEnd") else {
             return nil
         }
 

@@ -11,92 +11,62 @@ import FyreBridge
 /// A control that lets the user pick a date and/or time.
 ///
 /// ## Attributes
-/// * `selection` / `value` - ISO-8601 date/time string.
-/// * `start` / `min` - Inclusive lower bound ISO-8601 string.
-/// * `end` / `max` - Inclusive upper bound ISO-8601 string.
+/// * `selection` / `value` - The date, such as `2026-12-24T18:30`, in the time zone of the user.
+/// * `start` / `min` - The first date that the user can choose.
+/// * `end` / `max` - The last date that the user can choose.
 /// * `displayedComponents` - `date`, `hourAndMinute`, or both (default).
 struct DatePicker: View {
+    /// What `displayedComponents` can say for a day, or for a time. The engine knows both lists from the manifest.
+    static let dayOnly = ["date", ".date", "[date]", "[.date]"]
+    static let timeOnly = ["hourAndMinute", ".hourAndMinute", "[hourAndMinute]", "[.hourAndMinute]"]
+
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @State private var fallbackDate = Date()
+    @Environment(\.timeZone) private var timeZone
+    /// What the user has picked. When a clock is set back, an hour comes twice, and the text of the value does not say which
+    /// of the two it is.
+    @State private var picked: Date?
 
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
+    private var dates: FyreDates {
+        FyreDates(in: timeZone)
     }
 
-    private var isDisabled: Bool {
-        FyreControlHelpers.isDisabled(node)
-    }
-
-    private var currentDate: Date {
-        guard case let .date(iso8601) = node.controlState else { return fallbackDate }
-        return FyreDateParsing.parseISO8601DateTime(iso8601) ?? fallbackDate
-    }
-
-    private func parseBoundDate(primary: String, fallback: String) -> Date? {
-        if let parsed = node.attributeValue(for: primary).flatMap(FyreDateParsing.parseISO8601DateTime),
-           parsed.timeIntervalSinceReferenceDate.isFinite {
-            return parsed
+    static func parts(_ displayedComponents: String?) -> FyreDates.Parts {
+        func isWritten(as list: [String]) -> Bool {
+            list.contains { $0.caseInsensitiveCompare(displayedComponents ?? "") == .orderedSame }
         }
-        if let parsed = node.attributeValue(for: fallback).flatMap(FyreDateParsing.parseISO8601DateTime),
-           parsed.timeIntervalSinceReferenceDate.isFinite {
-            return parsed
-        }
-        return nil
+        return isWritten(as: dayOnly) ? .day : isWritten(as: timeOnly) ? .time : .dayAndTime
     }
 
-    private func resolvedBounds() -> (lower: Date?, upper: Date?) {
-        let rawStart = parseBoundDate(primary: "start", fallback: "min")
-        let rawEnd = parseBoundDate(primary: "end", fallback: "max")
-
-        if let rawStart, let rawEnd {
-            if rawStart > rawEnd {
-                FyreDiagnostics.emit(
-                    code: .attr001,
-                    message: "Normalized inverted DatePicker range (start > end).",
-                    hint: "Ensure 'start'/'min' is earlier than or equal to 'end'/'max' on <DatePicker>.",
-                    node: node,
-                    session: activeSession,
-                    dedupeKey: "datepicker-inv:\(node.id):\(rawStart.timeIntervalSinceReferenceDate):\(rawEnd.timeIntervalSinceReferenceDate)",
-                    deferSessionRecord: true
-                )
-                return (rawEnd, rawStart)
-            }
-            return (rawStart, rawEnd)
-        }
-        return (rawStart, rawEnd)
+    private var parts: FyreDates.Parts {
+        Self.parts(node.attributeValue(for: "displayedComponents"))
     }
 
-    static func clampDate(_ date: Date, lower: Date?, upper: Date?) -> Date {
-        var result = date
-        if let lower, result < lower {
-            result = lower
+    private var components: DatePickerComponents {
+        switch parts {
+        case .day: .date
+        case .time: .hourAndMinute
+        case .dayAndTime: [.date, .hourAndMinute]
         }
-        if let upper, result > upper {
-            result = upper
-        }
-        return result
     }
 
-    private func selectionBinding(lower: Date?, upper: Date?) -> Binding<Date> {
+    private var selection: Binding<Date> {
         Binding(
             get: {
-                Self.clampDate(currentDate, lower: lower, upper: upper)
+                guard case let .date(text) = node.controlState else { return .now }
+                if let picked, dates.write(picked, parts) == text { return picked }
+                return dates.read(text, parts) ?? .now
             },
-            set: { newValue in
-                guard !isDisabled else { return }
-                let clamped = Self.clampDate(newValue, lower: lower, upper: upper)
-                let isoString = FyreDateParsing.formatISO8601DateTime(clamped)
-                let currentISO = FyreDateParsing.formatISO8601DateTime(
-                    Self.clampDate(currentDate, lower: lower, upper: upper)
-                )
-                guard isoString != currentISO else { return }
+            set: { date in
+                picked = date
+                let text = dates.write(date, parts)
+                guard !node.isDisabled, node.controlState != .date(iso8601: text) else { return }
                 FyreControlHelpers.editControl(
                     node,
-                    state: .date(iso8601: isoString),
+                    state: .date(iso8601: text),
                     session: session,
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot
@@ -105,57 +75,33 @@ struct DatePicker: View {
         )
     }
 
-    private var displayedComponents: String? {
-        node.attributeValue(for: "displayedComponents")
-    }
-
-    private var datePickerComponents: DatePickerComponents {
-        Self.parseDisplayedComponents(displayedComponents)
-    }
-
-    static func parseDisplayedComponents(_ raw: String?) -> DatePickerComponents {
-        guard let raw else {
-            return [.hourAndMinute, .date]
-        }
-        let tokens = FyreContainerParsing.splitOptionTokens(raw)
-        guard !tokens.isEmpty else {
-            return [.hourAndMinute, .date]
-        }
-        var result: DatePickerComponents = []
-        for token in tokens {
-            switch token {
-            case "hourAndMinute":
-                result.insert(.hourAndMinute)
-            case "date":
-                result.insert(.date)
-            default:
-                break
-            }
-        }
-        return result.isEmpty ? [.hourAndMinute, .date] : result
+    /// The first and the last moment that the user can choose. The last day counts as a whole.
+    private var range: (first: Date?, last: Date?) {
+        let (first, last) = dates.range(
+            from: node.attributeValue(for: "start") ?? node.attributeValue(for: "min"),
+            to: node.attributeValue(for: "end") ?? node.attributeValue(for: "max"),
+            parts
+        )
+        return (first, parts == .day ? last.map { dates.endOfDay($0).addingTimeInterval(-1) } : last)
     }
 
     var body: some View {
-        let bounds = resolvedBounds()
-        let selection = selectionBinding(lower: bounds.lower, upper: bounds.upper)
-
-        SwiftUI.Group {
-            if let lower = bounds.lower, let upper = bounds.upper {
-                SwiftUI.DatePicker(selection: selection, in: lower...upper, displayedComponents: datePickerComponents) {
-                    node.childrenViews()
-                }
-            } else if let lower = bounds.lower {
-                SwiftUI.DatePicker(selection: selection, in: lower..., displayedComponents: datePickerComponents) {
-                    node.childrenViews()
-                }
-            } else if let upper = bounds.upper {
-                SwiftUI.DatePicker(selection: selection, in: ...upper, displayedComponents: datePickerComponents) {
-                    node.childrenViews()
-                }
-            } else {
-                SwiftUI.DatePicker(selection: selection, displayedComponents: datePickerComponents) {
-                    node.childrenViews()
-                }
+        switch range {
+        case let (first?, last?):
+            SwiftUI.DatePicker(selection: selection, in: first...last, displayedComponents: components) {
+                node.childrenViews()
+            }
+        case let (first?, nil):
+            SwiftUI.DatePicker(selection: selection, in: first..., displayedComponents: components) {
+                node.childrenViews()
+            }
+        case let (nil, last?):
+            SwiftUI.DatePicker(selection: selection, in: ...last, displayedComponents: components) {
+                node.childrenViews()
+            }
+        case (nil, nil):
+            SwiftUI.DatePicker(selection: selection, displayedComponents: components) {
+                node.childrenViews()
             }
         }
     }

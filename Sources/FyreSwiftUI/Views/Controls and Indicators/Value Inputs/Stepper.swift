@@ -49,47 +49,14 @@ struct Stepper: View {
     }
 
     @MainActor
-    static func resolveBounds(
-        for node: FyreNode,
-        session: FyreTabSession?
-    ) -> (lower: Double?, upper: Double?) {
-        let range = FyreNumberParsing.parseNumericRange(node: node, attribute: "in", session: session)
-
-        let rawLower: Double?
-        if case let .numeric(_, minVal?, _, _) = node.controlState {
-            rawLower = minVal
-        } else {
-            rawLower = range?.lower
-        }
-
-        let rawUpper: Double?
-        if case let .numeric(_, _, maxVal?, _) = node.controlState {
-            rawUpper = maxVal
-        } else {
-            rawUpper = range?.upper
-        }
-
-        if let low = rawLower, let high = rawUpper {
-            if low > high {
-                FyreDiagnostics.emit(
-                    code: .attr001,
-                    message: "Normalized inverted Stepper range (\(low)...\(high)) to \(high)...\(low).",
-                    hint: "Ensure 'lowerBound'/'min' is less than or equal to 'upperBound'/'max' on <Stepper>.",
-                    node: node,
-                    session: session,
-                    dedupeKey: "stepper-inv:\(node.id):\(low):\(high)",
-                    deferSessionRecord: true
-                )
-                return (high, low)
-            }
-            return (low, high)
-        }
-        return (rawLower, rawUpper)
+    static func resolveCurrentValue(for node: FyreNode) -> Double {
+        if case let .numeric(value, _, _, _) = node.controlState { value } else { 0 }
     }
 
-    @MainActor
-    static func resolveCurrentValue(for node: FyreNode, lowerBound: Double?) -> Double {
-        if case let .numeric(value, _, _, _) = node.controlState { value } else { lowerBound ?? 0.0 }
+    private var bounds: ClosedRange<Double> {
+        guard case let .numeric(_, low, high, _) = node.controlState else { return -.greatestFiniteMagnitude ... .greatestFiniteMagnitude }
+        let ends = (low ?? -.greatestFiniteMagnitude, high ?? .greatestFiniteMagnitude)
+        return min(ends.0, ends.1)...max(ends.0, ends.1)
     }
 
     /// The state of the control with a new value.
@@ -104,8 +71,7 @@ struct Stepper: View {
     /// SwiftUI reads and changes the value several times before it draws again when somebody taps quickly.
     private var value: Binding<Double> {
         Binding {
-            let bounds = Self.resolveBounds(for: node, session: activeSession)
-            return Self.resolveCurrentValue(for: node, lowerBound: bounds.lower)
+            Self.resolveCurrentValue(for: node)
         } set: { value in
             change(to: value)
         }
@@ -146,13 +112,9 @@ struct Stepper: View {
     }
 
     var body: some View {
-        let bounds = Self.resolveBounds(for: node, session: activeSession)
-        let lowest = -Double.greatestFiniteMagnitude
-        let highest = Double.greatestFiniteMagnitude
-
         SwiftUI.Stepper(
             value: value,
-            in: (bounds.lower ?? lowest)...(bounds.upper ?? highest),
+            in: bounds,
             step: Self.resolveStep(for: node, session: activeSession)
         ) {
             node.childrenViews()

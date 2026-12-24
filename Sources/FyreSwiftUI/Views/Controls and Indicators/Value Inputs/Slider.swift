@@ -46,47 +46,7 @@ struct Slider: View {
 
     @MainActor
     static func resolveBounds(for node: FyreNode, session: FyreTabSession?) -> ClosedRange<Double> {
-        var cachedInRange: (lower: Double, upper: Double)?? = nil
-        func resolvedInRange() -> (lower: Double, upper: Double)? {
-            if let cached = cachedInRange {
-                return cached
-            }
-            let parsed = FyreNumberParsing.parseNumericRange(node: node, attribute: "in", session: session)
-            cachedInRange = .some(parsed)
-            return parsed
-        }
-
-        let rawLower: Double
-        if case let .numeric(_, minVal?, _, _) = node.controlState {
-            rawLower = minVal
-        } else {
-            rawLower = resolvedInRange()?.lower ?? 0.0
-        }
-
-        let rawUpper: Double
-        if case let .numeric(_, _, maxVal?, _) = node.controlState {
-            rawUpper = maxVal
-        } else if let parsedUpper = resolvedInRange()?.upper {
-            rawUpper = parsedUpper
-        } else {
-            let fallback = max(rawLower + 1.0, 1.0)
-            rawUpper = fallback.isFinite ? fallback : 1.0
-        }
-
-        if rawLower > rawUpper {
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: "Normalized inverted Slider range (\(rawLower)...\(rawUpper)) to \(rawUpper)...\(rawLower).",
-                hint: "Ensure 'lowerBound'/'min' is less than 'upperBound'/'max' on <Slider>.",
-                node: node,
-                session: session,
-                dedupeKey: "slider-inv:\(node.id):\(rawLower):\(rawUpper)",
-                deferSessionRecord: true
-            )
-        }
-
-        let low = min(rawLower, rawUpper)
-        let high = max(rawLower, rawUpper)
+        guard case let .numeric(_, low?, high?, _) = node.controlState else { return 0...1 }
         if low < high, (high - low).isFinite {
             return low...high
         }

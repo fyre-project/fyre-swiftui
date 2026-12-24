@@ -11,7 +11,7 @@ extension FyreElementRegistry {
         let scrollProperties = ["scrollTop", "scrollLeft", "scrollWidth", "scrollHeight"]
         let scrollMethods = ["scrollTo", "scrollIntoView"]
         // Whether the user can select several rows. `List` reads these attributes in the same way.
-        let rowSelection = FyreStateAttribute.validity + [
+        let rowSelection = [
             FyreStateAttribute(.multiple, "selectionMode", value: "multiple"),
             FyreStateAttribute(.multiple, "selectionMode", value: ".multiple"),
             FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "true"),
@@ -84,6 +84,7 @@ extension FyreElementRegistry {
             "List",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                formRole: .control,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
                 stateAttributes: rowSelection,
@@ -110,6 +111,7 @@ extension FyreElementRegistry {
             "Table",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
+                formRole: .control,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
                 stateAttributes: rowSelection,
@@ -163,7 +165,6 @@ extension FyreElementRegistry {
             "DisclosureGroup",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["isExpanded", "disabled"],
-                formAssociated: true,
                 controlStateSchema: .checked,
                 valueAttributes: ["isExpanded"],
                 defaultAriaRole: "group",

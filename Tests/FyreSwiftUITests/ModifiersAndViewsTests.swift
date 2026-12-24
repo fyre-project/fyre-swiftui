@@ -981,7 +981,7 @@ struct ModifiersAndViewsTests {
 
     // MARK: - Views, Colors, Dates, Grids, Tables, Toolbars & NamespaceContext
 
-    @Test("CSS hsl/clamp, Gregorian dates, DatePicker, LazyHGrid, GroupBox, TextField, LabeledContent, Table, ToolbarItem, NamespaceContext & Registry")
+    @Test("CSS hsl/clamp, LazyHGrid, GroupBox, TextField, LabeledContent, Table, ToolbarItem, NamespaceContext & Registry")
     func viewsAndHelpersConformance() async throws {
         // 1. FyreCSSColor hsl()/hsla() + rgb(1e308, 0, 0) clamping
         let hslGreen = try #require(FyreCSSColor.parseRGBA(from: "hsl(120, 100%, 50%)"))
@@ -1002,21 +1002,7 @@ struct ModifiersAndViewsTests {
         #expect(clampedRGB.b == 0.0)
         #expect(clampedRGB.a == 1.0)
 
-        // 2. FyreDateParsing uses Gregorian ISO-8601 even when given non-Gregorian DateComponents
-        #expect(FyreDateParsing.gregorianLocalCalendar.identifier == .gregorian)
-        var buddhistCal = Calendar(identifier: .buddhist)
-        buddhistCal.timeZone = FyreDateParsing.gregorianLocalCalendar.timeZone
-        let gregorianDate = try #require(FyreDateParsing.parseCalendarDate("2026-06-15"))
-        let buddhistComps = buddhistCal.dateComponents([.calendar, .era, .year, .month, .day], from: gregorianDate)
-        #expect(FyreDateParsing.formatCalendarDate(buddhistComps) == "2026-06-15")
-
-        // 3. DatePicker parses bracketed [.date]
-        #if !os(tvOS)
-        #expect(DatePicker.parseDisplayedComponents("[.date]") == .date)
-        #expect(DatePicker.parseDisplayedComponents("[.date, .hourAndMinute]") == [.date, .hourAndMinute])
-        #endif
-
-        // 4. LazyHGrid / GridItemParseStrategy accepts single JSON {...} object
+        // 2. LazyHGrid / GridItemParseStrategy accepts single JSON {...} object
         let singleGridItem = try GridItemParseStrategy().parse(#"{"size": {"fixed": 80}, "spacing": 12}"#)
         #expect(singleGridItem.count == 1)
         if case .fixed(let size) = singleGridItem[0].size {
@@ -1027,7 +1013,7 @@ struct ModifiersAndViewsTests {
         }
 
         #if !os(tvOS)
-        // 5. GroupBox empty title="" preserves label template
+        // 3. GroupBox empty title="" preserves label template
         let groupBoxNode = FyreNode(
             id: 92_600,
             kind: .element,
@@ -1040,7 +1026,7 @@ struct ModifiersAndViewsTests {
         )
         #endif
 
-        // 6. TextField format="name" without nameStyle renders cleanly (uses default .medium)
+        // 4. TextField format="name" without nameStyle renders cleanly (uses default .medium)
         let nameFieldNode = FyreNode(
             id: 92_610,
             kind: .element,
@@ -1049,7 +1035,7 @@ struct ModifiersAndViewsTests {
             controlState: .text(value: "Ada Lovelace")
         )
 
-        // 7. LabeledContent value without format resolves as .verbatim and renders cleanly
+        // 5. LabeledContent value without format resolves as .verbatim and renders cleanly
         let labeledNode = FyreNode(
             id: 92_620,
             kind: .element,
@@ -1094,7 +1080,7 @@ struct ModifiersAndViewsTests {
         }
 
         #if !os(tvOS)
-        // 8. Table duplicate row ID salting (including explicit collision with "<id>#<nodeID>") & iterative collectElements
+        // 6. Table duplicate row ID salting (including explicit collision with "<id>#<nodeID>") & iterative collectElements
         let rowA = FyreNode(id: 501, kind: .element, tagName: "TableRow", attributes: ["id": "dup"])
         let rowB = FyreNode(id: 502, kind: .element, tagName: "TableRow", attributes: ["id": "dup#503"])
         let rowC = FyreNode(id: 503, kind: .element, tagName: "TableRow", attributes: ["id": "dup"])
@@ -1116,7 +1102,7 @@ struct ModifiersAndViewsTests {
         #expect(resolvedDeepRows.map(\.id) == [95_000])
         #endif
 
-        // 9. ToolbarItem iterative collect over 1,500-level nested <Group>
+        // 7. ToolbarItem iterative collect over 1,500-level nested <Group>
         var deepToolbarChild = FyreNode(id: 97_000, kind: .element, tagName: "ToolbarItem", attributes: ["placement": "automatic"])
         for depth in 1...1_500 {
             deepToolbarChild = FyreNode(id: FyreNodeID(97_000 + depth), kind: .element, tagName: "Group", children: [deepToolbarChild])
@@ -1132,7 +1118,7 @@ struct ModifiersAndViewsTests {
         let resolvedToolbar = FyreToolbarContent.resolveToolbarItems(reference: "actions", node: toolbarHost, session: nil)
         #expect(resolvedToolbar.map(\.id) == [97_000])
 
-        // 10. NamespaceContext propagates fyreContext.namespace as well as \.fyreNamespace and \.namespaces[id]
+        // 8. NamespaceContext propagates fyreContext.namespace as well as \.fyreNamespace and \.namespaces[id]
         let nsRecorder = NamespaceProbeRecorder()
         let customRegistry = FyreElementRegistry.standard()
         customRegistry.registerView("NSProbe") { _ in
@@ -1161,7 +1147,7 @@ struct ModifiersAndViewsTests {
         #expect(nsRecorder.envNamespace == nsRecorder.contextNamespace)
         #expect(nsRecorder.envNamespace == nsRecorder.keyedNamespace)
 
-        // 11. SharePreview, Tab, ToolbarItem* registered in FyreElementRegistry.standard()
+        // 9. SharePreview, Tab, ToolbarItem* registered in FyreElementRegistry.standard()
         let standardRegistry = FyreElementRegistry.standard()
         for tag in ["Tab", "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu"] {
             #expect(standardRegistry.hasView(for: tag), "Expected '\(tag)' to be registered in FyreElementRegistry.standard()")

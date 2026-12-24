@@ -271,8 +271,8 @@ public enum ShowcaseFixtures {
         )
 
         host.registerRoute(ShowcaseRoute.counter.rawValue, vml: activeCounterVML)
-        host.registerDynamicRoute(ShowcaseRoute.deviceNative.rawValue) { _, acceptHeader, parsed in
-            deviceNativeVML(acceptHeader: acceptHeader, parsed: parsed)
+        host.registerDynamicRoute(ShowcaseRoute.deviceNative.rawValue) { request in
+            .vml(deviceNativeVML(acceptHeader: request.accept.rawHeader, parsed: request.accept))
         }
         host.registerRoute(ShowcaseRoute.typography.rawValue, vml: activeTypographyVML)
         host.registerRoute(ShowcaseRoute.vssStylesheets.rawValue, vml: activeVSSStylesheetsVML)

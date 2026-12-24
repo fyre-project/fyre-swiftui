@@ -254,6 +254,10 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     /// Whether the page of a tab needs to know where the pointer is. Only then the client reports each element that the
     /// pointer enters or leaves (``FyreInputEvent/hover(nodeID:isHovering:)``). Each new page starts with `false`.
     func hostDidRequestHover(tabID: FyreTabID, isWanted: Bool)
+    /// A form was not sent, because some of its controls have a wrong value.
+    func hostDidFindInvalidControls(_ invalid: FyreInvalidControls)
+    /// A form closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around it.
+    func hostDidRequestDismissal(_ dismissal: FyreDismissal)
 }
 
 public extension FyreHostDelegate {
@@ -270,6 +274,10 @@ public extension FyreHostDelegate {
     func hostDidRequestMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {}
 
     func hostDidRequestHover(tabID: FyreTabID, isWanted: Bool) {}
+
+    func hostDidFindInvalidControls(_ invalid: FyreInvalidControls) {}
+
+    func hostDidRequestDismissal(_ dismissal: FyreDismissal) {}
 
     func hostDidChangeConnectionState(tabID: FyreTabID, state: FyreConnectionState) {}
 
@@ -341,6 +349,9 @@ public protocol FyreEngineHost: AnyObject, Sendable {
 
     func navigate(tabID: FyreTabID, url: URL) async
     func reload(tabID: FyreTabID) async
+    /// Repeats the last navigation that has failed, or reloads the page if none has. `isFromUser` is false if the client
+    /// tries it by itself, because the network is back. Then the engine never sends the data of a form again.
+    func retry(tabID: FyreTabID, isFromUser: Bool) async
     func goBack(tabID: FyreTabID) async
     func goForward(tabID: FyreTabID) async
     func goHistory(tabID: FyreTabID, delta: Int) async

@@ -221,7 +221,7 @@ struct LocalVMLMockHostTests {
         #expect(tags.controlState == .selection(values: ["home", "search", "profile"]))
 
         let datePicker = try #require(findElement(named: "DatePicker", in: form))
-        #expect(datePicker.controlState == .date(iso8601: "2026-12-09T10:30:00Z"))
+        #expect(datePicker.controlState == .date(iso8601: "2026-12-09T10:30"))
 
         let multiDatePicker = try #require(findElement(named: "MultiDatePicker", in: form))
         #expect(multiDatePicker.controlState == .multiDate(iso8601Values: ["2026-12-09", "2026-12-10"]))
@@ -242,10 +242,9 @@ struct LocalVMLMockHostTests {
 
         host.registerRoute("/home", vml: #"<VStack navigationTitle="Home"><Text>Home</Text></VStack>"#)
         host.registerRoute("/details", vml: #"<VStack navigationTitle="Details"><Text>Details</Text></VStack>"#)
-        host.registerDynamicRoute("/item") { url in
-            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "id" })?.value ?? "0"
-            return #"<VStack navigationTitle="Item \#(id)"><Text>Item \#(id)</Text></VStack>"#
+        host.registerDynamicRoute("/item") { request in
+            let id = request.formData.first(where: { $0.name == "id" })?.value ?? "0"
+            return .vml(#"<VStack navigationTitle="Item \#(id)"><Text>Item \#(id)</Text></VStack>"#)
         }
 
         let homeURL = try #require(URL(string: "https://fyre.local/home"))
@@ -674,7 +673,7 @@ struct LocalVMLMockHostTests {
                 enteredContinuation.yield()
                 releaseSlow.wait()
             }
-            return #"<VStack navigationTitle="Slow"><Text>Stale Reload</Text></VStack>"#
+            return .vml(#"<VStack navigationTitle="Slow"><Text>Stale Reload</Text></VStack>"#)
         }
 
         let tabID = try await raceHost.createTab(initialURL: homeURL, geometry: GeometrySnapshot())
@@ -843,7 +842,7 @@ struct LocalVMLMockHostTests {
         let routeCalls = Mutex(0)
         host.registerDynamicRoute("/guarded") { _ in
             routeCalls.withLock { $0 += 1 }
-            return "<VStack><Text>Guarded</Text></VStack>"
+            return .vml("<VStack><Text>Guarded</Text></VStack>")
         }
 
         let inputCalls = Mutex(0)
@@ -1299,7 +1298,7 @@ struct LocalVMLMockHostTests {
             let token = ReentrantRouteToken(host: host, deinitCount: routeDeinitCount)
             host.registerDynamicRoute("/reentrant-route") { _ in
                 _ = token
-                return "<VStack><Text>Dynamic</Text></VStack>"
+                return .vml("<VStack><Text>Dynamic</Text></VStack>")
             }
         }
         // Replacing dynamic route with static route must destroy closure token outside lock.
@@ -1335,7 +1334,7 @@ struct LocalVMLMockHostTests {
         host.registerDynamicRoute("/slow-ok") { _ in
             enteredOKCont.yield()
             releaseOK.wait()
-            return #"<VStack navigationTitle="Slow"><Text>Stale Slow</Text></VStack>"#
+            return .vml(#"<VStack navigationTitle="Slow"><Text>Stale Slow</Text></VStack>"#)
         }
 
         let tabID = try await host.createTab(initialURL: homeURL, geometry: GeometrySnapshot())
@@ -1365,7 +1364,7 @@ struct LocalVMLMockHostTests {
         host.registerDynamicRoute("/slow-bad") { _ in
             enteredBadCont.yield()
             releaseBad.wait()
-            return "<VStack><Broken"
+            return .vml("<VStack><Broken")
         }
 
         let slowBadTask = Task.detached {
