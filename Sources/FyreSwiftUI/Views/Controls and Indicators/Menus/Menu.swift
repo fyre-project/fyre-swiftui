@@ -16,15 +16,20 @@ import FyreBridge
 struct Menu: View {
     let node: FyreNode
 
-    private var fallbackLabelText: String? {
-        if let label = node.attributeValue(for: "label"), !label.isEmpty {
-            return label
-        }
-        if let title = node.attributeValue(for: "title"), !title.isEmpty {
-            return title
-        }
-        return nil
+    /// What it shows if it has no label.
+    private var title: String? {
+        ["label", "title"].compactMap { node.attributeValue(for: $0) }.first { !$0.isEmpty }
     }
+
+    var body: some View {
+        StableMenu(node: node, title: title)
+    }
+}
+
+/// Runs again only if one of its values has changed, for the same reasons as `StableButton`.
+private struct StableMenu: View {
+    let node: FyreNode
+    let title: String?
 
     private func bucketChildren() -> (content: [FyreNode], label: [FyreNode]) {
         var content: [FyreNode] = []
@@ -51,11 +56,9 @@ struct Menu: View {
             .environment(\.fyreIsInMenu, true)
         } label: {
             if !buckets.label.isEmpty {
-                ForEach(FyreNode.disambiguatedChildren(buckets.label)) { item in
-                    NodeView(node: item.node)
-                }
-            } else if let labelText = fallbackLabelText {
-                SwiftUI.Text(labelText)
+                ControlLabel(children: FyreNode.disambiguatedChildren(buckets.label))
+            } else if let title {
+                SwiftUI.Text(title)
             } else {
                 EmptyView()
             }

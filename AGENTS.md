@@ -186,6 +186,8 @@ An element with `hidden` is not on the screen. The helpers of `FyreNode` leave i
 
 A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`). Where it is registered, it also needs `FyreToolbarFocus`. Without that, it has no focus in a toolbar on a Mac.
 
+A button, a toggle or a menu can also stand in a `<ControlGroup>`. Its label is a `ControlLabel`, and the view that makes the control runs again only if it has to (`StableButton`). Otherwise, SwiftUI builds the whole group again, and on Vision Pro its text gets another color.
+
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 
 ## Hand-Maintained Modifiers & `ModifierSyntaxParser`
