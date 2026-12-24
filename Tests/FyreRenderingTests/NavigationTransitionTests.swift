@@ -128,6 +128,67 @@ struct NavigationTransitionTests {
         await engine.shutdown()
     }
 
+    /// No stack of SwiftUI can have a page with tabs. So the client moves it, and it still looks as if SwiftUI had done that.
+    @Test func tabsSlide() async throws {
+        let size = CGSize(width: 402, height: 874)
+        let stock = HostedWindow(TabView {
+            Tab("Inbox", systemImage: "tray") {
+                NavigationStack {
+                    List { Text("Mail") }.navigationTitle("Inbox").toolbar {
+                        ToolbarItem(placement: .topBarLeading) { Button("Back", systemImage: "chevron.backward") {} }
+                    }
+                }
+            }
+        }, size: size)
+        let expected = try #require(await settledDrawing { stock.hasAppeared ? stock.draw() : nil })
+        stock.close()
+
+        let host = LocalVMLMockHost()
+        host.registerRoute(photosURL.path, vml: "<Rectangle />")
+        host.registerRoute(photoURL.path, vml: """
+        <TabView><Tab title="Inbox" systemImage="tray"><NavigationStack>
+            <List style="navigationTitle('Inbox')"><Text>Mail</Text></List>
+        </NavigationStack></Tab></TabView>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: photosURL)
+        #expect(await waitUntil { session.hasRenderedBody })
+        let window = HostedWindow(FyreView(session: session), size: size)
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared })
+        /// Where the tabs are, if somebody can see them.
+        func tabsX() -> CGFloat? {
+            guard let tabs: UITabBarController = controller(in: window.window.rootViewController),
+                  !sequence(first: tabs.view, next: \.superview).contains(where: { $0.alpha == 0 }) else { return nil }
+            let layer = tabs.view.layer.presentation() ?? tabs.view.layer
+            return layer.convert(layer.bounds, to: window.window.layer.presentation() ?? window.window.layer).minX
+        }
+        var hasSlidIn = false, hasSlidOut = false
+        var tabs: Drawing?
+        // A busy machine can miss the whole animation.
+        for _ in 1...8 where !hasSlidIn || !hasSlidOut {
+            session.navigate(to: photoURL)
+            let hasOpened = await waitUntil {
+                let x = tabsX()
+                hasSlidIn = hasSlidIn || x.map((1..<401).contains) == true
+                return x == 0
+            }
+            try #require(hasOpened)
+            if !hasSlidIn || !hasSlidOut { tabs = await settledDrawing { window.draw() } }
+            session.goBack()
+            let hasClosed = await waitUntil {
+                let x = tabsX()
+                hasSlidOut = hasSlidOut || x.map((1..<401).contains) == true
+                return x == nil
+            }
+            try #require(hasClosed)
+        }
+        #expect(hasSlidIn)
+        #expect(hasSlidOut)
+        #expect(tabs?.looksLike(expected) == true)
+        await engine.shutdown()
+    }
+
     /// Shows a page, opens the photo and closes it again, several times in a row without a break. Returns where the photo
     /// was each time while it was still growing.
     private func growingCards(_ session: FyreTabSession, open: () -> Void, close: () -> Void) async throws -> [CGRect] {
@@ -135,7 +196,7 @@ struct NavigationTransitionTests {
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 402, height: 874))
         defer { window.close() }
         #expect(await waitUntil { window.hasAppeared })
-        let stack = try #require(navigationController(in: window.window.rootViewController))
+        let stack: UINavigationController = try #require(controller(in: window.window.rootViewController))
         let grid = try #require(stack.topViewController)
         var cards: [CGRect] = []
         // A busy machine can miss the whole animation.
@@ -174,10 +235,9 @@ struct NavigationTransitionTests {
         return nil
     }
 
-    private func navigationController(in controller: UIViewController?) -> UINavigationController? {
-        guard let controller else { return nil }
-        return controller as? UINavigationController
-            ?? controller.children.lazy.compactMap(navigationController).first
+    private func controller<Controller: UIViewController>(in parent: UIViewController?) -> Controller? {
+        guard let parent else { return nil }
+        return parent as? Controller ?? parent.children.lazy.compactMap { controller(in: $0) }.first
     }
 }
 #endif

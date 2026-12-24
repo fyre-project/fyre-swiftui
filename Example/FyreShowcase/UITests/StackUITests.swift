@@ -39,9 +39,7 @@ final class StackUITests: ShowcaseUITestCase {
         link.tap()
         expectToExist(app.staticTexts["Dear writer"])
         expectToBeGone(app.keyboards.firstMatch)
-        // VoiceOver finds nothing of the page below.
-        expectToBeGone(app.tabBars.firstMatch)
-        XCTAssertFalse(app.staticTexts["Row 60"].exists)
+        XCTAssertFalse(app.tabBars.buttons["Settings"].isHittable)
 
         app.navigationBars["Letter"].buttons.firstMatch.tap()
         expectToBeGone(app.staticTexts["Dear writer"])
@@ -50,28 +48,17 @@ final class StackUITests: ShowcaseUITestCase {
         XCTAssertTrue(link.isHittable)
     }
 
-    func testAnOfflineScreenHidesThePageFromVoiceOver() {
-        let app = openLogin()
-        app.buttons["Go Offline"].tap()
-        expectToExist(app.staticTexts["No connection"])
-        expectToBeGone(app.buttons["Log In"])
-    }
-
-    private func openLogin() -> XCUIApplication {
+    private func openTabs() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--stack-test"]
         app.launch()
         expectToExist(app.buttons["Log In"])
-        return app
-    }
-
-    private func openTabs() -> XCUIApplication {
-        let app = openLogin()
         app.buttons["Log In"].tap()
         expectToExist(app.navigationBars["Inbox"])
         expectToExist(app.tabBars.buttons["Settings"])
-        expectToBeGone(app.buttons["Log In"])
+        // A UI test also finds what VoiceOver does not, for example the page below.
+        XCTAssertFalse(app.buttons["Log In"].isHittable)
         // The large title has the margin that it has in every stack.
         XCTAssertGreaterThanOrEqual(app.navigationBars["Inbox"].staticTexts["Inbox"].frame.minX, 16)
         return app

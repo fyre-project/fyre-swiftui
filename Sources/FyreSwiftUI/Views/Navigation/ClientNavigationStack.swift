@@ -5,12 +5,8 @@ import FyreBridge
 struct ClientNavigationStack: View {
     let session: FyreTabSession
 
-    /// Whether the user is swiping back, and already sees what is behind the layer in front.
-    @State private var isGoingBack = false
     /// How far a page has to move to be next to the screen.
     @State private var width: CGFloat = 0
-
-    @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
         let pages = session.pages
@@ -19,15 +15,14 @@ struct ClientNavigationStack: View {
         let layerInFront = session.layerInFront
         SwiftUI.ZStack {
             ForEach(layers, id: \.self) { layer in
-                let isBehind = layer.position < layerInFront?.position ?? 0
-                let isCovered = isBehind && !isGoingBack
+                // Without this, a stack without pages would take the touches for the page that is visible in it.
+                let isInUse = layer == layerInFront
                 view(of: layer, with: pages)
-                    .allowsHitTesting(!isBehind)
-                    // So VoiceOver finds nothing in it, but it stays until the layer in front has come in. What is in a native
-                    // stack does not follow `accessibilityHidden`.
-                    .animation(isCovered ? .linear(duration: 0.01).delay(1) : nil) { $0.opacity(isCovered ? 0 : 1) }
+                    .allowsHitTesting(isInUse)
+                    // `accessibilityHidden(false)` would show elements that the page hides.
+                    .accessibilityHidden(true, isEnabled: !isInUse)
                     .transition(layer.position == 0 ? .identity : .modifier(
-                        active: Moved(distance: layoutDirection == .rightToLeft ? -width : width), identity: Moved(distance: 0)
+                        active: Moved(animatableData: 1, width: width), identity: Moved(animatableData: 0, width: width)
                     ))
             }
         }
@@ -38,7 +33,6 @@ struct ClientNavigationStack: View {
             width = $0
         }
         .onChange(of: layerInFront) {
-            isGoingBack = false
             // SwiftUI leaves the keyboard open for a field that is behind another layer.
             (KeyboardFocus.textInput(in: session) as? UIResponder)?.resignFirstResponder()
         }
@@ -53,9 +47,9 @@ struct ClientNavigationStack: View {
     private func view(of layer: FyreLayer, with pages: [NavigationCoordinator.StackEntry?]) -> some View {
         switch layer {
         case .page(let position):
-            PageAloneView(session: session, entry: pages[position], position: position, isGoingBack: $isGoingBack)
+            PageAloneView(session: session, entry: pages[position], position: position, width: width)
         case .stack(let start):
-            PagesInStackView(session: session, start: start, isGoingBack: $isGoingBack)
+            PagesInStackView(session: session, start: start)
         }
     }
 }
@@ -65,7 +59,6 @@ private struct PagesInStackView: View {
     let session: FyreTabSession
     /// The position of the first of them.
     let start: Int
-    @Binding var isGoingBack: Bool
 
     @Environment(\.fyreNamespace) private var fyreNamespace
 
@@ -79,8 +72,6 @@ private struct PagesInStackView: View {
             } else {
                 // Here the page below is visible.
                 SwiftUI.Color.clear.withClearBackground().withoutNavigationBar(true)
-                    .onAppear { isGoingBack = !session.stackItems(in: .client(from: start)).isEmpty }
-                    .onDisappear { isGoingBack = false }
             }
         } page: { entry in
             ClientPageView(session: session, entry: entry)
@@ -94,33 +85,42 @@ private struct PageAloneView: View {
     /// It is still this one while it goes away.
     let entry: NavigationCoordinator.StackEntry?
     let position: Int
-    @Binding var isGoingBack: Bool
+    /// How far a swipe can move it.
+    let width: CGFloat
 
     var body: some View {
         let entryToLeave = position == 0 ? nil : entry
         ClientPageView(session: session, entry: entry)
             .environment(\.fyreNearestStack, FyreNearestStack(id: .client(from: position + 1), isAround: false))
             #if os(tvOS)
-            // The back button is on the remote. Without this, it closes the app. The stacks inside of the page come first.
-            .onExitCommand(perform: entryToLeave.map { entry in { session.goBack(from: entry) } })
+            // The back button is on the remote. Without this, it closes the app.
+            .onExitCommand(perform: session.canGoBack(from: entryToLeave) ? { entryToLeave.map(session.goBack) } : nil)
             #else
             .environment(\.fyreEntryToLeave, entryToLeave)
             #endif
             #if os(iOS)
             .background(position == 0 ? .clear : SwiftUI.Color(.systemBackground))
-            .modifier(SwipeBack(session: session, entry: entryToLeave, isGoingBack: $isGoingBack))
+            .modifier(SwipeBack(session: session, entry: entryToLeave, width: width))
             #endif
     }
 }
 
 #if os(iOS)
-/// Moves a page sideways. SwiftUI's own `offset` and `move` also tell UIKit where the page is, and next to the screen its bar
-/// gets no margins.
-private struct Moved: ViewModifier {
-    let distance: CGFloat
+/// Moves a page to the side.
+private struct Moved: ViewModifier, Animatable {
+    /// From 0, where the page is in its place, to 1, where it is next to the screen.
+    var animatableData: CGFloat
+    let width: CGFloat
+
+    @Environment(\.layoutDirection) private var layoutDirection
 
     func body(content: Content) -> some View {
-        content.transformEffect(CGAffineTransform(translationX: distance, y: 0))
+        // On iOS 27.0, the bar of a page that is next to the screen when it is new never gets its margins. So the page is still
+        // in its place then, where nobody sees it.
+        let part = animatableData < 1 ? animatableData : 0
+        content
+            .transformEffect(CGAffineTransform(translationX: (layoutDirection == .rightToLeft ? -part : part) * width, y: 0))
+            .opacity(animatableData < 1 ? 1 : 0)
     }
 }
 
@@ -129,38 +129,29 @@ private struct SwipeBack: ViewModifier {
     let session: FyreTabSession
     /// `nil` if there is nothing to go back to.
     let entry: NavigationCoordinator.StackEntry?
-    @Binding var isGoingBack: Bool
+    let width: CGFloat
 
     @Environment(\.layoutDirection) private var layoutDirection
-    /// How far the finger has moved the page.
-    @State private var distance: CGFloat = 0
+    /// How far the finger has moved the page, as a part of the width.
+    @State private var part: CGFloat = 0
 
     func body(content: Content) -> some View {
-        let isRightToLeft = layoutDirection == .rightToLeft
         content
-            .modifier(Moved(distance: isRightToLeft ? -distance : distance))
-            .gesture(EdgeSwipe(edge: isRightToLeft ? .right : .left, isEnabled: canGoBack) { swipe in
-                let width = swipe.view?.bounds.width ?? 0
+            .modifier(Moved(animatableData: part, width: width))
+            .gesture(EdgeSwipe(
+                edge: layoutDirection == .rightToLeft ? .right : .left, isEnabled: session.canGoBack(from: entry)
+            ) { swipe in
                 let moved = abs(swipe.translation(in: swipe.view).x)
                 switch swipe.state {
                 case .began, .changed:
-                    isGoingBack = true
-                    distance = moved
-                case .ended where moved + abs(swipe.velocity(in: swipe.view).x) / 4 > width / 2:
-                    if let entry { session.goBack(from: entry) }
+                    part = moved / width
                 default:
-                    isGoingBack = false
-                    withAnimation { distance = 0 }
+                    if swipe.state == .ended, let entry, moved + abs(swipe.velocity(in: swipe.view).x) / 4 > width / 2 {
+                        session.goBack(from: entry)
+                    }
+                    withAnimation { part = 0 }
                 }
             })
-    }
-
-    /// The stacks inside of the page come first.
-    private var canGoBack: Bool {
-        guard let entry, entry == session.navigation.topPlace else { return false }
-        let page = session.shownPage(at: entry)
-        guard let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks()) else { return true }
-        return session.stackItems(in: .element(stack.viewID)).isEmpty
     }
 }
 

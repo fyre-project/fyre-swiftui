@@ -58,6 +58,14 @@ extension FyreTabSession {
         shownPage(at: entry).standsAlone(isFirst: isFirst)
     }
 
+    /// Whether a swipe, or the button of a remote, leaves a page that stands alone. The stacks inside of it come first.
+    func canGoBack(from entry: NavigationCoordinator.StackEntry?) -> Bool {
+        guard let entry, entry == navigation.topPlace else { return false }
+        let page = shownPage(at: entry)
+        guard let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks()) else { return true }
+        return stackItems(in: .element(stack.viewID)).isEmpty
+    }
+
     /// Leaves a page, and with it all in front of it.
     func goBack(from entry: NavigationCoordinator.StackEntry) {
         guard let index = navigation.path.firstIndex(of: entry) else { return }

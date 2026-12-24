@@ -109,7 +109,7 @@ private func drawing(
         .withSharpEdges()
     #if os(tvOS)
     // Sooner or later the first button would get the focus, and grow.
-    let window = HostedWindow(content, size: size, colorScheme: colorScheme, takesFocus: false)
+    let window = HostedWindow(ComesLater { content }, size: size, colorScheme: colorScheme, takesFocus: false)
     #else
     let window = HostedWindow(content, size: size, colorScheme: colorScheme)
     #endif
@@ -126,6 +126,24 @@ private func drawing(
     #endif
     return await settledDrawing(expected: expected) { window.hasAppeared ? window.draw() : nil }
 }
+
+#if os(tvOS)
+/// Tabs and sidebars that are there when a window opens look different, because the system wants to give them the focus. A
+/// page is never there so early.
+private struct ComesLater<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var isThere = false
+
+    var body: some View {
+        ZStack { if isThere { content } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task {
+                try? await Task.sleep(for: .milliseconds(500))
+                isThere = true
+            }
+    }
+}
+#endif
 
 extension View {
     /// Since iOS 26 and tvOS 26 a list blurs what is close to the edge of the window.
