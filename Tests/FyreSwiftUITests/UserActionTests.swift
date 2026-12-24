@@ -74,12 +74,12 @@ struct UserActionTests {
     }
 
     @Test(
-        "With `onSubmit`, the page hears one `submit`",
+        "With `onSubmit`, the page hears one `submit`, and then the event of the modifier",
         arguments: ["TextField", "SecureField"],
         [10, 2] as [FyreNodeID]
     )
     func submitsOnceWithModifier(control: String, listener: FyreNodeID) async throws {
-        let style = "onSubmit()"
+        let style = "onSubmit(action: saved)"
         let page = try await Page(
             element(control, style: listener == Page.controlID ? style : ""),
             rootStyle: listener == Page.rootID ? style : ""
@@ -87,18 +87,7 @@ struct UserActionTests {
         await page.focus()
         await page.type("a")
         await page.press(.return)
-        let expected = ["focus 10", "a", "a final", "submit 10 user"]
-        #expect(await page.messages(until: expected) == expected)
-        await page.close()
-    }
-
-    @Test("`onSubmit` with a name hears its own event after the submit")
-    func submitsWithNamedModifier() async throws {
-        let page = try await Page(element("TextField"), rootStyle: "onSubmit(action: saved)")
-        await page.focus()
-        await page.type("a")
-        await page.press(.return)
-        let expected = ["focus 10", "a", "a final", "submit 10 user", "saved 2 user"]
+        let expected = ["focus 10", "a", "a final", "submit 10 user", "saved \(listener) user"]
         #expect(await page.messages(until: expected) == expected)
         await page.close()
     }
@@ -314,13 +303,13 @@ struct UserActionTests {
     @Test("Return in the search field submits")
     func submitsSearch() async throws {
         let page = try await Page(element("NavigationStack", children: [
-            element("VStack", id: 20, attributes: ["q": ""], style: "searchable(text: attr(q)).onSubmit(of: .search)")
+            element("VStack", id: 20, attributes: ["q": ""], style: "searchable(text: attr(q)).onSubmit(of: .search, action: searched)")
         ]))
         #expect(await waitUntil { page.view(NSSearchField.self) != nil })
         page.window.window.makeFirstResponder(page.view(NSSearchField.self))
         await page.type("a")
         await page.press(.return)
-        let expected = ["input 20 user", "submit 20 user"]
+        let expected = ["input 20 user", "searched 20 user"]
         #expect(await page.messages(until: expected) == expected)
         await page.close()
     }

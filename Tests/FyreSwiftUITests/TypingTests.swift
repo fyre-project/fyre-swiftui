@@ -188,7 +188,7 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("A selection leaves a composition alone", arguments: [TextControl.textField, .verticalTextField, .textEditor])
+    @Test("A selection leaves a composition alone", arguments: TextControl.withSelection)
     func selectsAfterComposition(control: TextControl) async throws {
         let page = try await Page(control)
         await page.type("ab")
@@ -203,7 +203,7 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("In a rich text editor, the positions are those in the Markdown", .enabled(if: TextControl.isRichTextAvailable))
+    @Test("In a rich text editor, the positions are those in the Markdown", .enabled(if: TextControl.hasRichText))
     func selectsInMarkdown() async throws {
         let page = try await Page(.richTextEditor)
         await page.answer("a **bold** 👍🏽", to: 0, selecting: 4..<8)
@@ -436,52 +436,27 @@ struct TypingTests {
     }
 
     // An input method cannot compose in a secure field.
-    @Test("An answer leaves a composition alone", arguments: [TextControl.textField, .textEditor], [true, false])
-    func keepsComposition(control: TextControl, isNewest: Bool) async throws {
+    @Test("The page gets every change of a word, and its answers leave the word alone", arguments: TextControl.withSelection, [true, false])
+    func sendsComposition(control: TextControl, isNewest: Bool) async throws {
         let page = try await Page(control)
         await page.type("ab")
 
         await page.compose("か")
-        await page.answer(isNewest ? "ab" : "a", to: isNewest ? 2 : 1)
+        await page.answer(isNewest ? "abか" : "ab", to: isNewest ? 3 : 2)
         #expect(page.text == "abか")
         #expect(page.composition == "か")
         await page.insert("仮")
         #expect(page.text == "ab仮")
 
         await page.compose("か")
-        await page.answer(isNewest ? "ab仮" : "ab", to: isNewest ? 3 : 2)
+        await page.answer(isNewest ? "ab仮か" : "ab仮", to: isNewest ? 5 : 4)
         #expect(page.text == "ab仮か")
         #expect(page.composition == "か")
         await page.compose("")
         #expect(page.text == "ab仮")
 
-        #expect(await page.edits() == [
-            Edit("a", revision: 1),
-            Edit("ab", revision: 2),
-            Edit("ab仮", revision: 3),
-        ])
-        await page.close()
-    }
-
-    // SwiftUI's rich text editor hands over a word before it is finished.
-    @Test("The rich text editor sends a composition, and an answer leaves it alone", .enabled(if: TextControl.isRichTextAvailable))
-    func sendsComposition() async throws {
-        let page = try await Page(.richTextEditor)
-        await page.type("ab")
-
-        await page.compose("か")
-        await page.answer("ab", to: 2)
-        #expect(page.composition == "か")
-        await page.insert("仮")
-        await page.answer("abか", to: 3)
-        #expect(page.text == "ab仮")
-
-        #expect(await page.edits() == [
-            Edit("a", revision: 1),
-            Edit("ab", revision: 2),
-            Edit("abか", revision: 3),
-            Edit("ab仮", revision: 4),
-        ])
+        let texts = ["a", "ab", "abか", "ab仮", "ab仮か", "ab仮"]
+        #expect(await page.edits() == zip(texts, 1...).map { Edit($0, revision: $1) })
         await page.close()
     }
 
@@ -495,8 +470,10 @@ struct TypingTests {
         await page.compose("仮名")
         await page.insert("仮の")
         #expect(page.text == "👍🏽仮のb")
+        #expect(page.selection == NSRange(location: 6, length: 0))
         await page.compose("に")
         await page.compose("")
+        #expect(page.selection == NSRange(location: 6, length: 0))
 
         let compositions = await page.compositions()
         #expect(compositions == [
@@ -523,14 +500,13 @@ struct TypingTests {
                 nodeID: Page.controlID, state: .text(value: text, selectionStart: 1, selectionEnd: 1), editRevision: revision
             )
         }
-        let isRich = control == .richTextEditor
         let inputs = await page.inputs().filter { $0 != .focus(nodeID: Page.controlID) }
         #expect(inputs == [
             .ime(nodeID: Page.controlID, phase: .start, text: ""),
             .ime(nodeID: Page.controlID, phase: .update, text: "か"),
-        ] + (isRich ? [edit("か", 1)] : []) + [
+            edit("か", 1),
             .ime(nodeID: Page.controlID, phase: .end, text: "仮"),
-            edit("仮", isRich ? 2 : 1),
+            edit("仮", 2),
         ])
         await page.close()
     }
@@ -542,7 +518,7 @@ struct TypingTests {
         (.richTextEditor, .never), (.richTextEditor, .atOnce), (.richTextEditor, .later),
     ] as [(TextControl, EndOfWord)])
     func leavesInTheMiddleOfAWord(control: TextControl, end: EndOfWord) async throws {
-        guard TextControl.allCases.contains(control) else { return }
+        guard control != .richTextEditor || TextControl.hasRichText else { return }
         let page = try await Page(control)
         await page.type("a")
         await page.compose("に")
@@ -562,14 +538,7 @@ struct TypingTests {
             default: nil
             }
         }
-        let word = switch (control, end) {
-        // SwiftUI hands over the word before it is finished.
-        case (.richTextEditor, _): ["edit aに", "end に"]
-        // SwiftUI does not hand over the word.
-        case (.textEditor, .never), (.textEditor, .later): ["end に"]
-        default: ["end に", "edit aに"]
-        }
-        #expect(heard == ["focus", "edit a", "start ", "update に"] + word + ["last edit aに", "blur"])
+        #expect(heard == ["focus", "edit a", "start ", "update に", "edit aに", "end に", "last edit aに", "blur"])
         await page.close()
     }
 
@@ -582,36 +551,83 @@ struct TypingTests {
         await page.close()
     }
 
-    @Test("A correction waits for a composition, and shows if that is canceled", arguments: [TextControl.textField, .textEditor])
+    @Test("A correction waits for a composition, and shows if the word ends as the page knows it", arguments: TextControl.withSelection)
     func showsCorrectionAfterComposition(control: TextControl) async throws {
         let page = try await Page(control)
         await page.type("ab")
         await page.compose("か")
-        await page.answer("AB", to: 2)
+        await page.answer("ABか", to: 3)
         #expect(page.text == "abか")
         #expect(page.composition == "か")
 
-        await page.compose("")
-        #expect(await waitUntil { page.text == "AB" })
-        #expect(await page.edits() == [Edit("a", revision: 1), Edit("ab", revision: 2)])
+        await page.insert("か")
+        #expect(await waitUntil { page.text == "ABか" })
+        #expect(await page.edits().last == Edit("abか", revision: 3))
         await page.close()
     }
 
-    @Test("A composed word replaces a correction that waits for it", arguments: [TextControl.textField, .textEditor])
-    func dropsCorrectionAfterComposition(control: TextControl) async throws {
+    @Test("Another word, or none, replaces a correction that waits for the composition", arguments: TextControl.withSelection, ["仮", ""])
+    func dropsCorrectionAfterComposition(control: TextControl, word: String) async throws {
         let page = try await Page(control)
         await page.type("ab")
         await page.compose("か")
-        await page.answer("AB", to: 2)
-        await page.insert("仮")
+        await page.answer("ABか", to: 3)
+        if word.isEmpty { await page.compose("") } else { await page.insert(word) }
         #expect(await waitUntil { !page.hasWaitingValue })
         await page.settle()
-        #expect(page.text == "ab仮")
-        #expect(await page.edits().last == Edit("ab仮", revision: 3))
+        #expect(page.text == "ab\(word)")
+        #expect(await page.edits().last == Edit("ab\(word)", revision: 4))
+
+        await page.answer("AB\(word)", to: 4)
+        #expect(await waitUntil { page.text == "AB\(word)" })
         await page.close()
     }
 
-    @Test("A text the engine sets by itself waits for a composition", arguments: [TextControl.textField, .textEditor])
+    @Test("The page gets no unfinished word from a field that has a format")
+    func sendsNoWordOfFormattedField() async throws {
+        let page = try await Page(.numberField)
+        await page.compose("１")
+        #expect(await page.edits() == [])
+        await page.insert("1")
+        #expect(await page.edits() == [Edit("1", revision: 1)])
+        await page.close()
+    }
+
+    @Test("The page can change the control in the middle of a word", arguments: TextControl.withSelection)
+    func changesControlWhileComposing(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        await page.compose("か")
+        // As a page does that checks the text after each edit.
+        for (name, value) in [("prompt", "x"), ("style", "foregroundStyle(.red)"), ("style", "foregroundStyle(.blue)")] {
+            page.change([.setAttribute(nodeID: Page.controlID, name: name, value: value)])
+            await page.settle()
+        }
+        #expect(page.composition == "か")
+        await page.insert("か")
+        await page.type("c")
+        #expect(page.text == "abかc")
+        #expect(await page.edits().map(\.text) == ["a", "ab", "abか", "abかc"])
+        await page.close()
+    }
+
+    @Test("When the page disables the control in the middle of a word, it shows what the page knows", arguments: TextControl.withSelection)
+    func disablesControlWhileComposing(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        await page.compose("か")
+        page.change([.setAttribute(nodeID: Page.controlID, name: "disabled", value: "true")])
+        #expect(await waitUntil { page.isFocusGone })
+        for style in ["foregroundStyle(.red)", "foregroundStyle(.blue)"] {
+            page.change([.setAttribute(nodeID: Page.controlID, name: "style", value: style)])
+            await page.settle()
+        }
+        #expect(page.text == "abか")
+        #expect(await page.edits().last?.text == "abか")
+        await page.close()
+    }
+
+    @Test("A text the engine sets by itself waits for a composition", arguments: TextControl.withSelection)
     func setsTextAfterComposition(control: TextControl) async throws {
         let page = try await Page(control)
         await page.type("ab")
@@ -622,7 +638,7 @@ struct TypingTests {
 
         await page.insert("仮")
         #expect(await waitUntil { page.text == "set" })
-        #expect(await page.edits().last == Edit("ab仮", revision: 3))
+        #expect(await page.edits().last == Edit("ab仮", revision: 4))
         await page.close()
     }
 
@@ -657,15 +673,18 @@ enum EndOfWord {
 
 enum TextControl: String, CaseIterable {
     case textField = "TextField"
-    case verticalTextField = "TextField axis"
+    case verticalTextField = "TextField axis=vertical"
     case secureField = "SecureField"
     case textEditor = "TextEditor"
     case richTextEditor = "TextEditor rich"
 
+    /// SwiftUI hands over its value, and not its text.
+    case numberField = "TextField format=number"
+
+    static let allCases: [TextControl] = withSelection + [.secureField]
+    static let withSelection: [TextControl] = [.textField, .verticalTextField, .textEditor] + (hasRichText ? [.richTextEditor] : [])
     /// SwiftUI has a rich text editor since macOS 26.
-    static let isRichTextAvailable = if #available(macOS 26, *) { true } else { false }
-    static let allCases = [.textField, .verticalTextField, .secureField, .textEditor] + (isRichTextAvailable ? [richTextEditor] : [])
-    static let withSelection = allCases.filter { $0 != .secureField }
+    static let hasRichText = if #available(macOS 26, *) { true } else { false }
 }
 
 private struct Edit: Equatable {
@@ -719,7 +738,10 @@ private final class Page {
             controlState: FyreControlState = .none
         ) -> FyreSubtreeNode {
             let words = name.split(separator: " ").map(String.init)
-            var attributes = Dictionary(uniqueKeysWithValues: words.dropFirst().map { ($0, $0 == "axis" ? "vertical" : "true") })
+            var attributes = Dictionary(uniqueKeysWithValues: words.dropFirst().map { word in
+                let parts = word.split(separator: "=").map(String.init)
+                return (parts[0], parts.count > 1 ? parts[1] : "true")
+            })
             attributes["style"] = styles[id] ?? ""
             return FyreSubtreeNode(
                 id: id,
