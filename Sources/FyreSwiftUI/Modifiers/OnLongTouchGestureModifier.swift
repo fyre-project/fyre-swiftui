@@ -3,7 +3,7 @@ import SwiftUI
 #if os(tvOS)
 
 /// Tells the page when the user keeps a finger on the remote:
-/// `onLongTouchGesture(minimumDuration: 1, perform: touched, onTouchingChanged: touching)`.
+/// `onLongTouchGesture(minimumDuration: 1, perform: held, onTouchingChanged: holding)`.
 ///
 /// The second event says whether the user `isTouching` the remote.
 public enum OnLongTouchGestureModifier: Sendable {

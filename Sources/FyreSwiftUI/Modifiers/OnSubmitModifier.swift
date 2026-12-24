@@ -20,7 +20,6 @@ extension OnSubmitModifier: RuntimeViewModifier {
             default: .text,
             modifier: "OnSubmitModifier"
         )
-        // It has no default name, because a page could take `submit` for that of a form.
         guard let action = syntax.argument(named: "action") else {
             throw ModifierParseError.missingRequiredArgument(modifier: "OnSubmitModifier", argument: "action")
         }

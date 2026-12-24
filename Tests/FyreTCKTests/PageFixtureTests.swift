@@ -58,16 +58,14 @@ extension FyreTCKTests {
     func eventNames() throws {
         let fixture = try Fixture(contentsOf: Self.fixtures("events/style_event_names.json"))
         let parser = ModifierParser(registry: .standard())
-        for testCase in try fixture.objects("cases") {
-            let name = try testCase.string("name")
-            let parsed = parser.parse("onTapGesture(perform: \"\(name)\")")
-            let isRefused = parsed.issues.contains { $0.code == "FYRE-MOD-002" }
-            #expect(isRefused == (try testCase.bool("refused")), "\(name)")
+        let refusedNames = try fixture.strings("refused_names") + fixture.strings("refused_prefixes").map { "\($0)End" }
+        var cases = refusedNames.map { (style: "onTapGesture(perform: \"\($0)\")", isRefused: true) }
+        cases += try fixture.objects("cases").map {
+            ("onTapGesture(perform: \"\(try $0.string("name"))\")", try $0.bool("refused"))
         }
-        for testCase in try fixture.objects("modifier_cases") {
-            let style = try testCase.string("style")
-            let isRefused = parser.parse(style).issues.contains { $0.code == "FYRE-MOD-002" }
-            #expect(isRefused == (try testCase.bool("refused")), "\(style)")
+        cases += try fixture.objects("modifier_cases").map { (try $0.string("style"), try $0.bool("refused")) }
+        for (style, isRefused) in cases {
+            #expect(parser.parse(style).issues.contains { $0.code == "FYRE-MOD-002" } == isRefused, "\(style)")
         }
     }
 

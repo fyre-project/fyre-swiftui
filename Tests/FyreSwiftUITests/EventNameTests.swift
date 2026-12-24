@@ -119,14 +119,20 @@ struct EventNameTests {
         }
     }
 
+    /// The kit has a list of them, too. As soon as that one has all names, `FyreTCKTests.eventNames` is enough.
     @Test("The names are those of the client spec")
     func reservedNames() {
         let reserved = [
-            "click", "dblclick", "contextmenu", "input", "beforeinput", "change", "submit", "reset", "invalid", "formdata",
-            "focus", "blur", "focusin", "focusout", "dismiss", "close", "cancel", "toggle", "refresh",
-            "load", "error", "scroll", "wheel", "select", "selectionchange", "copy", "cut", "paste", "drop",
+            "click", "dblclick", "auxclick", "contextmenu", "input", "beforeinput", "textInput", "change", "submit",
+            "reset", "invalid", "formdata", "focus", "blur", "focusin", "focusout", "DOMActivate", "DOMFocusIn",
+            "DOMFocusOut", "select", "selectionchange", "copy", "cut", "paste", "drop", "scroll", "scrollend", "wheel",
+            "gotpointercapture", "lostpointercapture", "load", "error", "abort", "toggle", "close", "cancel", "dismiss",
+            "refresh", "success", "failure",
+            "DOMContentLoaded", "readystatechange", "pageshow", "pagehide", "pagereveal", "pageswap", "visibilitychange",
+            "beforeunload", "unload", "popstate", "hashchange", "message", "messageerror", "storage", "online", "offline",
+            "resize", "languagechange", "beforeprint", "afterprint", "unhandledrejection", "rejectionhandled",
             "key", "keyPress", "mouseUp", "pointerDown", "touchstart", "drag", "dragEnd",
-            "compositionend", "CLICK", "DragEnd"
+            "compositionend", "CLICK", "DragEnd", "PopState",
         ]
         for name in reserved {
             #expect(FyreEventName(syntax: .identifier(name)) == nil, "\(name)")
@@ -182,16 +188,18 @@ struct EventNameTests {
         // `reorderable` only says what `reorderContainer` can move.
         let namelessNames = ["ReorderableModifier"]
         let table = Set(Self.styles.map(Self.name))
-        let defaults = /(?:perform|action|update|onCompletion|handler) = "(\w+)"/
+        let defaults = /(?:rawValue\s*\}\s*\?\?|(?:perform|action|update|onCompletion|handler) =) "(\w+)"/
         // The user has just done this, and the client sends the same event anyway.
         let allowedDefaults = ["refresh"]
 
         let files = try FileManager.default.contentsOfDirectory(at: modifiers, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" }
 
+        var defaultCount = 0
         for file in files {
             let source = try String(contentsOf: file, encoding: .utf8)
             for match in source.matches(of: defaults) where !allowedDefaults.contains(String(match.1)) {
+                defaultCount += 1
                 #expect(FyreEventName(syntax: .identifier(String(match.1))) != nil, "\(file.lastPathComponent): \(match.1)")
             }
             let type = file.deletingPathExtension().lastPathComponent
@@ -203,6 +211,17 @@ struct EventNameTests {
             if FyreElementRegistry.standard().hasAnyModifier(named: baseName) {
                 #expect(table.contains(baseName), "\(baseName) is missing from the table")
             }
+        }
+        #expect(defaultCount > 40)
+    }
+
+    /// A page could take its `submit` for that of a form.
+    @Test("onSubmit needs a name")
+    func onSubmitWithoutName() {
+        for style in ["onSubmit()", "onSubmit(of: .search)"] {
+            let parsed = ModifierParser(registry: .standard()).parse(style)
+            #expect(parsed.allAsViewModifiers.modifiers.isEmpty)
+            #expect(parsed.issues.map(\.code) == ["FYRE-MOD-002"], "\(parsed.issues.map(\.message))")
         }
     }
 }

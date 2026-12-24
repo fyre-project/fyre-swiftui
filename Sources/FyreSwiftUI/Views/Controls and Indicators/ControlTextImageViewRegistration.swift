@@ -396,6 +396,8 @@ enum FyreControlHelpers {
         fyreContext: FyreRenderContext,
         isFrozenSnapshot: Bool
     ) {
+        // On a Mac, the page knows a word before SwiftUI hands it over. So a covered control may take it, too.
+        guard text != authoritative else { return draftState.syncFromAuthoritative(text) }
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
         let isEdit = draftState.applyLocalEdit(
             text,

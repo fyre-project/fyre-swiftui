@@ -1243,10 +1243,7 @@ public final class FyreTabSession: Identifiable {
     func finishTextEdit(_ nodeID: FyreNodeID) {
         guard let node = store.node(for: nodeID) else { return }
         #if os(macOS)
-        if let state = keyboard.finishWord(in: node) {
-            editControl(nodeID, state: state, isFinal: true)
-            return
-        }
+        keyboard.finishWord(in: node)
         #endif
         guard let before = node.textHashBeforeEdit else { return }
         node.textHashBeforeEdit = nil
@@ -1268,10 +1265,10 @@ public final class FyreTabSession: Identifiable {
         )
     }
 
-    /// Sends `submit` for a text field, or the event `name` of an `onSubmit` modifier.
+    /// Sends `submit` for a text field, or the event with the `name` that an `onSubmit` modifier has.
     ///
     /// The Return key reaches the field and every `onSubmit` around it at once, in an order that SwiftUI
-    /// does not tell. So they are gathered first, and the page hears the field before the others.
+    /// does not tell. So they are gathered first, and the page hears `submit` before the others.
     func submit(_ nodeID: FyreNodeID, name: String? = nil) {
         if pendingSubmits.isEmpty {
             Task { @MainActor [weak self] in self?.sendSubmits() }

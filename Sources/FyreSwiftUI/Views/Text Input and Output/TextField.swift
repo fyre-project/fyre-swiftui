@@ -59,6 +59,10 @@ struct TextField: View {
         node.attributeValue(for: "format")
     }
 
+    static func hasFormat(_ node: FyreNode) -> Bool {
+        node.tagName == "TextField" && node.attributeValue(for: "format") != nil
+    }
+
     private var currencyCode: String? {
         guard let raw = node.attributeValue(for: "currencyCode")?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty else {
@@ -104,6 +108,8 @@ struct TextField: View {
                 } else {
                     let targetNodeID = node.id
                     activeSession.finishTextEdit(targetNodeID)
+                    // SwiftUI does not hand over the word in a field that gets disabled.
+                    showPageText()
                     Task { @MainActor in
                         if !isFocused && activeSession.pendingFocusNodeID == targetNodeID {
                             activeSession.setFocus(nil)
@@ -228,6 +234,9 @@ struct TextField: View {
     }
 
     private func showPageText() {
+        // On a Mac, the page knows a word before it is finished. SwiftUI must not get it from here: the next update of the
+        // field would end the word, and the input method would write it a second time. A `TextEditor` does need it.
+        guard !isFocused || !KeyboardFocus.isComposing(in: activeSession) else { return }
         let oldText = draftState.displayedText(authoritative: currentText)
         draftState.syncFromAuthoritative(currentText)
         #if !os(tvOS) && !os(watchOS)

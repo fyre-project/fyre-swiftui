@@ -73,18 +73,22 @@ struct UserActionTests {
         await page.close()
     }
 
-    @Test("Each `onSubmit` hears its own event after the submit", arguments: ["TextField", "SecureField"])
-    func submitsWithModifier(control: String) async throws {
+    @Test(
+        "With `onSubmit`, the page hears one `submit`, and then the event of the modifier",
+        arguments: ["TextField", "SecureField"],
+        [10, 2] as [FyreNodeID]
+    )
+    func submitsOnceWithModifier(control: String, listener: FyreNodeID) async throws {
+        let style = "onSubmit(action: saved)"
         let page = try await Page(
-            element(control, style: "onSubmit(action: entered)"), rootStyle: "onSubmit(action: saved)"
+            element(control, style: listener == Page.controlID ? style : ""),
+            rootStyle: listener == Page.rootID ? style : ""
         )
         await page.focus()
         await page.type("a")
         await page.press(.return)
-        let first = ["focus 10", "a", "a final", "submit 10 user"]
-        let messages = await page.messages { $0.count == first.count + 2 }
-        #expect(messages.prefix(first.count) == first[...])
-        #expect(Set(messages.dropFirst(first.count)) == ["entered 10 user", "saved 2 user"])
+        let expected = ["focus 10", "a", "a final", "submit 10 user", "saved \(listener) user"]
+        #expect(await page.messages(until: expected) == expected)
         await page.close()
     }
 
