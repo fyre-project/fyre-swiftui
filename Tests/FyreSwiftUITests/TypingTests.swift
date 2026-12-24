@@ -572,7 +572,7 @@ struct TypingTests {
         await page.type("ab")
         await page.compose("か")
         await page.answer("ABか", to: 3)
-        if word.isEmpty { await page.compose("") } else { await page.insert(word) }
+        await page.endWord(with: word)
         #expect(await waitUntil { !page.hasWaitingValue })
         await page.settle()
         #expect(page.text == "ab\(word)")
@@ -850,6 +850,18 @@ private final class Page {
     /// An input method inserts what it has composed.
     func insert(_ text: String) async {
         editor?.insertText(text, replacementRange: Self.atTheCursor)
+        await settle()
+    }
+
+    /// An input method inserts what it has composed, or nothing. The client looks right after that whether the user still
+    /// composes a word, because it can do that at any moment.
+    func endWord(with text: String) async {
+        if text.isEmpty {
+            editor?.setMarkedText("", selectedRange: NSRange(location: 0, length: 0), replacementRange: Self.atTheCursor)
+        } else {
+            editor?.insertText(text, replacementRange: Self.atTheCursor)
+        }
+        session.store.showWaitingValues()
         await settle()
     }
 
