@@ -374,15 +374,18 @@ struct AccessibilityElementsTests {
         await page.close()
     }
 
-    @Test("A table row has its attributes and its position, and a disabled one cannot be selected")
-    func tableRow() async throws {
+    @Test("A table row has its attributes and its position, and a disabled one cannot be selected", arguments: [
+        ("", "", ""),
+        (#"<TableColumn title="ID" hidden="true" />"#, "<Text>1</Text>", "<Text>2</Text>"),
+    ])
+    func tableRow(firstColumn: String, firstCell: String, firstCellBelow: String) async throws {
         let page = try await Page("""
         <Table selection="">
-            <TableColumn title="Name" /><TableColumn title="City" />
+            \(firstColumn)<TableColumn title="Name" /><TableColumn title="City" />
             <TableRow id="row" aria-label="Ada from London" aria-disabled="true">
-                <Text>Ada</Text><Text>London</Text>
+                \(firstCell)<Text>Ada</Text><Text>London</Text>
             </TableRow>
-            <TableRow aria-hidden="true"><Text>Bob</Text><Text>Paris</Text></TableRow>
+            <TableRow aria-hidden="true">\(firstCellBelow)<Text>Bob</Text><Text>Paris</Text></TableRow>
         </Table>
         """)
         struct Row: Identifiable { let id: Int; let name: String; let city: String }
@@ -406,6 +409,18 @@ struct AccessibilityElementsTests {
             table.delegate?.outlineView?(table, shouldSelectItem: try #require(table.item(atRow: row)))
         }
         #expect(canSelect == [false, true])
+        await page.close()
+    }
+
+    @Test("The label of a table row is on its first cell that is not hidden")
+    func labelOfARowWithAHiddenCell() async throws {
+        let page = try await Page("""
+        <Table>
+            <TableColumn title="ID" /><TableColumn title="Name" />
+            <TableRow aria-label="Ada from London"><Text hidden="true">1</Text><Text>Ada</Text></TableRow>
+        </Table>
+        """)
+        #expect(await waitUntil { page.elements.contains { $0.value == "Ada from London" } }, "\(page.elements)")
         await page.close()
     }
 

@@ -125,6 +125,10 @@ struct FyreScrollContainer: ViewModifier {
                 .onChange(of: tableScroll.metrics) { _, metrics in
                     metrics.map { report(Position(metrics: $0, topInset: tableScroll.topInset)) }
                 }
+                .onChange(of: tableScroll.metrics?.viewportHeight) {
+                    // When a table grows, rows can come back that do not move.
+                    if let liveSession, liveSession.measurement.isContinuous { Task { await liveSession.measure() } }
+                }
                 #endif
         }
     }
