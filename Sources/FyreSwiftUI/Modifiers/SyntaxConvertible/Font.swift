@@ -118,15 +118,11 @@ public struct FyreCustomFontDescriptor: @unchecked Sendable {
 
     /// Resolves this custom font descriptor against the `fonts` of a page, mapping CSS `@font-face`
     /// family/weight/style aliases to their CoreText PostScript name and replaying chained modifiers.
+    @MainActor
     public func resolvedFont(
         using fonts: FyrePageFonts?
     ) -> (font: Font, shouldHideForBlockDisplay: Bool) {
-        let resolution = fonts?.registry.resolveCustomFont(
-            family: family,
-            weight: requestedWeight,
-            isItalic: requestedItalic,
-            on: fonts?.page
-        )
+        let resolution = fonts?.resolveCustomFont(family: family, weight: requestedWeight, isItalic: requestedItalic)
         let targetName = resolution?.coreTextName ?? family
         let skipWeightSteps = (resolution?.matchedAlias == true && resolution?.matchedWeight == true)
         let skipItalicSteps = (resolution?.matchedAlias == true && resolution?.matchedItalic == true)

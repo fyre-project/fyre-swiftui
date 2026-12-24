@@ -314,7 +314,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["family", "src", "weight", "fontStyle", "font-style", "display"],
                 dispatchedEvents: ["load", "error"]
             )
-        ) { FontFaceView(node: $0) }
+        ) { _ in FontFaceView() }
         registerView(
             "Image",
             contextSpecificModifiers: true,
@@ -453,6 +453,13 @@ enum FyreControlHelpers {
     @MainActor
     static func pageURL(of node: FyreNode, in session: FyreTabSession?) -> URL? {
         session?.tabShowingScreen?.pageURL ?? session?.pageURL(of: node)
+    }
+
+    /// The fonts that the page with `node` can use. Without a page, only the app has some.
+    @MainActor
+    static func fonts(of node: FyreNode?, in session: FyreTabSession?, engine: FyreEngine?) -> FyrePageFonts? {
+        let files = session?.tabShowingScreen?.pageFiles ?? node.flatMap { session?.files(ofPageWith: $0) }
+        return files?.fonts ?? (engine ?? session?.engine).map { FyrePageFonts($0.fontRegistry) }
     }
 }
 

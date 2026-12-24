@@ -185,7 +185,7 @@ struct AddressTests {
         func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
             asking.withLock { _ = $0.insert(page) }
             requested.withLock { _ = $0.insert(url.absoluteString) }
-            return FyreImageFetchResponse(data: bytes, mimeType: "image/png", statusCode: 200)
+            return FyreImageFetchResponse(data: bytes, statusCode: 200)
         }
 
         func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {

@@ -1,0 +1,516 @@
+import CoreText
+import Foundation
+import SwiftUI
+import Synchronization
+import Testing
+import FyreBridge
+@testable import FyreSwiftUI
+#if canImport(FyreTestSupport)
+import FyreTestSupport
+#endif
+
+/// Which fonts a page has, and for how long.
+@MainActor
+@Suite("Fonts of a page", .oneAtATime)
+struct PageFontsTests {
+    private static let regular = "https://app.example/regular.ttf"
+    private static let light = "https://app.example/light.ttf"
+    /// How wide the letter in each file is.
+    private static let files = [regular: BoxFont.file(), light: BoxFont.file(width: 500)]
+
+    // MARK: - One Font for Each Element
+
+    /// A script can do this 60 times a second.
+    @Test("A font that gets a new address again and again leaves nothing behind")
+    func manyAddresses() async throws {
+        let addresses = (1...100).map { "https://app.example/\($0).ttf" }
+        let files = Dictionary(uniqueKeysWithValues: addresses.enumerated().map { index, address in
+            (address, BoxFont.file(width: UInt16(10 * (index + 1))))
+        })
+        let app = FontApp(files: files, maxDiskEntries: 5)
+        let folder = try app.registry.registerFont(data: BoxFont.file()).fileURL.deletingLastPathComponent()
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2])
+
+        var names: [String] = []
+        for (index, address) in addresses.enumerated() {
+            tab.name("Brand", address, for: 2)
+            #expect(await waitUntil { tab.width(of: "Brand") == Double(10 * (index + 1)) })
+            names.append(tab.coreTextName(of: "Brand"))
+        }
+        // SwiftUI never looks again for a name that it knows, so none may come twice.
+        #expect(Set(names).count == 100)
+        #expect(await waitUntil { app.registry.registeredFontCount == 2 })
+        #expect(await waitUntil { names.filter(FontApp.isInCoreText) == [names[99]] })
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: app.registry.diskCacheDirectory.path).count == 5)
+        await app.close()
+    }
+
+    @Test("A text keeps its font until the new one is there, unless the font gets another name")
+    func newAddress() async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file()])
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2])
+        tab.name("Brand", Self.regular, for: 2)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+
+        tab.name("Brand", Self.light, for: 2)
+        #expect(await waitUntil { app.server.requests == [Self.regular, Self.light] })
+        #expect(tab.width(of: "Brand") == 2000)
+        app.server.deliver(BoxFont.file(width: 500), at: Self.light)
+        #expect(await waitUntil { tab.width(of: "Brand") == 500 })
+
+        tab.name("Headline", Self.light, for: 2)
+        #expect(tab.width(of: "Brand") == nil)
+        #expect(tab.width(of: "Headline") == 500)
+
+        app.server.deliver(Data("no font".utf8), at: "https://app.example/picture.png")
+        tab.name("Headline", "https://app.example/picture.png", for: 2)
+        #expect(await waitUntil { tab.width(of: "Headline") == nil })
+        #expect(await waitUntil { app.host.fontEvents == ["load 2", "load 2", "load 2", "error 2"] })
+        await app.close()
+    }
+
+    @Test("When an element goes, the next font with the same name counts, and an element counts more than a stylesheet")
+    func sameName() async throws {
+        let app = FontApp(files: [
+            "https://app.example/2.ttf": BoxFont.file(width: 1000), "https://app.example/3.ttf": BoxFont.file(width: 1500),
+            // The name in this file says when it is there.
+            "https://app.example/rule.ttf": BoxFont.file(named: "Written", width: 500),
+        ])
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", "https://app.example/2.ttf", for: 2)
+        tab.name("Brand", "https://app.example/3.ttf", for: 3)
+        tab.name("Brand", "https://app.example/rule.ttf")
+        #expect(await waitUntil { app.host.fontEvents.count == 2 && tab.width(of: "Written") == 500 })
+
+        #expect(tab.width(of: "Brand") == 1500)
+        tab.send([.removeNode(nodeID: 3)])
+        #expect(tab.width(of: "Brand") == 1000)
+        tab.send([.removeNode(nodeID: 2)])
+        #expect(tab.width(of: "Brand") == 500)
+        #expect(await waitUntil { app.registry.registeredFontCount == 1 })
+        await app.close()
+    }
+
+    /// The client does not see the `<head>`.
+    @Test("A font from the head goes with its element, too, if a script has moved that to the body")
+    func movedFromHead() async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.show(page: 1)
+        tab.name("Brand", Self.regular, for: 90)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        let element = FyreSubtreeNode(id: 90, kind: .element, tagName: "FontFace")
+        tab.send([.insertSubtree(parentID: 1, previousSiblingID: nil, node: element)])
+        #expect(tab.width(of: "Brand") == 2000)
+        tab.send([.removeNode(nodeID: 90)])
+        #expect(tab.width(of: "Brand") == nil)
+        await app.close()
+    }
+
+    @Test("The font of an element without a name is an error, and nobody loads it")
+    func noName() async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2])
+        let diagnostics = await captureDiagnostics { tab.name("  ", Self.regular, for: 2) }
+        #expect(diagnostics.map(\.code) == ["FYRE-FONT-001"])
+        #expect(await waitUntil { app.host.fontEvents == ["error 2"] })
+        #expect(app.server.requests == [])
+        await app.close()
+    }
+
+    @Test("With `display: block`, a text waits for its font, but not for ever")
+    func blockDisplay() async throws {
+        for (timeout, isPatient) in [(Duration.seconds(600), true), (.milliseconds(1), false)] {
+            let app = FontApp(blockDisplayTimeout: timeout)
+            let tab = try await app.openTab()
+            tab.show(page: 1, elements: [2])
+            tab.name("Brand", Self.regular, for: 2, display: .block)
+            #expect(await waitUntil { tab.font("Brand").shouldHideForBlockDisplay == isPatient })
+            #expect(tab.width(of: "Brand") == nil)
+
+            app.server.deliver(BoxFont.file(), at: Self.regular)
+            #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+            #expect(!tab.font("Brand").shouldHideForBlockDisplay)
+
+            // The text already has a font, so it does not have to hide.
+            tab.name("Brand", Self.light, for: 2, display: .block)
+            #expect(!tab.font("Brand").shouldHideForBlockDisplay)
+            app.server.deliver(BoxFont.file(width: 500), at: Self.light)
+            #expect(await waitUntil { tab.width(of: "Brand") == 500 })
+            await app.close()
+        }
+    }
+
+    @Test("With thousands of fonts on a page, each one takes as long as on a small page", arguments: [true, false])
+    func manyFonts(haveSameName: Bool) async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        let elements = (10..<5_010).map(FyreNodeID.init)
+        tab.show(page: 1, elements: [2] + elements)
+        tab.name("Brand", Self.regular, for: 2)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        // The file is there, so each of them has its font at once.
+        let time = processorTime {
+            for element in elements { tab.name(haveSameName ? "Brand" : "Font \(element)", Self.regular, for: element) }
+        }
+        #expect(tab.width(of: haveSameName ? "Brand" : "Font 5009") == 2000)
+        #expect(time < .seconds(5), "\(time)")
+        await app.close()
+    }
+
+    // MARK: - Stylesheets
+
+    /// Such as one for a narrow and one for a wide window.
+    @Test("Of two rules with the same name, the one that has come last counts, and none loads twice")
+    func rulesThatTakeTurns() async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.show(page: 1)
+        tab.name("Brand", Self.regular)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        tab.name("Brand", Self.light)
+        #expect(await waitUntil { tab.width(of: "Brand") == 500 })
+        for _ in 1...3 {
+            tab.name("Brand", Self.regular)
+            #expect(tab.width(of: "Brand") == 2000)
+            tab.name("Brand", Self.light)
+            #expect(tab.width(of: "Brand") == 500)
+        }
+        #expect(app.server.requests == [Self.regular, Self.light])
+        await app.close()
+    }
+
+    @Test("Of the fonts that nobody takes away, a page keeps the last 100", arguments: [true, false])
+    func limit(isInHead: Bool) async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file()])
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2])
+        tab.name("Brand", Self.regular, for: 2)
+        for number in 1...150 {
+            app.server.deliver(BoxFont.file(width: UInt16(number)), at: "https://app.example/\(number).ttf")
+            tab.name("Font \(number)", "https://app.example/\(number).ttf", for: isInHead ? FyreNodeID(1000 + number) : 0)
+        }
+        #expect(await waitUntil { (51...150).allSatisfy { tab.width(of: "Font \($0)") == Double($0) } })
+        #expect((1...50).allSatisfy { tab.width(of: "Font \($0)") == nil })
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        #expect(await waitUntil { app.registry.registeredFontCount == 101 })
+        await app.close()
+    }
+
+    // MARK: - Pages
+
+    @Test("A font goes with the last page that uses it, and nothing changes in the views that are still there")
+    func lastPage() async throws {
+        let app = FontApp(files: Self.files)
+        let tabs = [try await app.openTab(), try await app.openTab()]
+        for tab in tabs {
+            tab.show(page: 1, elements: [2])
+            tab.name("Brand", Self.regular, for: 2)
+            #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        }
+        #expect(app.server.requests == [Self.regular])
+        let name = tabs[0].coreTextName(of: "Brand")
+        #expect(tabs[1].coreTextName(of: "Brand") == name)
+
+        await app.engine.closeTab(tabs[0].session)
+        try await app.dropAnotherFont()
+        #expect(FontApp.isInCoreText(name))
+        #expect(tabs[1].width(of: "Brand") == 2000)
+
+        await app.engine.closeTab(tabs[1].session)
+        #expect(await waitUntil { app.registry.registeredFontCount == 0 })
+        #expect(await waitUntil { !FontApp.isInCoreText(name) })
+        #expect(tabs.map { $0.coreTextName(of: "Brand") } == [name, name])
+        await app.close()
+    }
+
+    @Test("Two pages that get the same file from the engine share it, until the last one goes")
+    func sharedFile() async throws {
+        let app = FontApp()
+        let tabs = [try await app.openTab(), try await app.openTab()]
+        for tab in tabs {
+            tab.show(page: 1, elements: [2])
+            tab.session.receiveFontFace(FyreFontFacePayload(
+                tabID: tab.session.id, nodeID: 2, descriptor: FyreFontFaceDescriptor(family: "Brand"), data: BoxFont.file()
+            ))
+            #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        }
+        #expect(app.registry.registeredFontCount == 1)
+        #expect(tabs[0].coreTextName(of: "Brand") == tabs[1].coreTextName(of: "Brand"))
+        await app.engine.closeTab(tabs[0].session)
+        try await app.dropAnotherFont()
+        #expect(tabs[1].width(of: "Brand") == 2000)
+        await app.close()
+    }
+
+    @Test("A page that the user can come back to keeps its fonts, and one that is forgotten does not")
+    func coveredPage() async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2]) { tab.name("Brand", Self.regular, for: 2) }
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        let root = try #require(tab.session.store.root)
+        let name = tab.coreTextName(of: "Brand")
+
+        tab.show(page: 10, elements: [11], index: 1) { tab.name("Other", Self.light, for: 11) }
+        #expect(await waitUntil { tab.width(of: "Other") == 500 })
+        #expect(tab.width(of: "Brand") == nil)
+        try await app.dropAnotherFont()
+        #expect(tab.session.files(ofPageWith: root).fonts?.resolveCustomFont(family: "Brand").coreTextName == name)
+        #expect(FontApp.isInCoreText(name))
+
+        tab.session.navigation.dropCoveredPages()
+        #expect(await waitUntil { app.registry.registeredFontCount == 1 })
+        #expect(await waitUntil { !FontApp.isInCoreText(name) })
+        await app.close()
+    }
+
+    @Test("An element of a covered page hears of its font when the user comes back")
+    func fontForCoveredPage() async throws {
+        let app = FontApp()
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2]) { tab.name("Brand", Self.regular, for: 2) }
+        #expect(await waitUntil { app.server.requests == [Self.regular] })
+        let fonts = try #require(tab.session.pageFiles.fonts)
+        tab.show(page: 10, index: 1)
+        app.server.deliver(BoxFont.file(), at: Self.regular)
+        #expect(await waitUntil { fonts.resolveCustomFont(family: "Brand").matchedAlias })
+        // Everything that the client has said before comes before this.
+        tab.session.dispatchCustomEvent(10, name: "later")
+        #expect(await waitUntil { app.host.fontEvents == ["later 10"] })
+
+        tab.show(page: 1, elements: [2]) { tab.name("Brand", Self.regular, for: 2) }
+        #expect(await waitUntil { app.host.fontEvents == ["later 10", "load 2"] })
+        #expect(app.server.requests == [Self.regular])
+        await app.close()
+    }
+
+    /// The engine names all fonts again when the user comes back.
+    @Test("Between pages with the same font, no text is without it, and none draws again without a reason")
+    func nextPage() async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        func nameFonts() {
+            tab.name("Brand", Self.regular)
+            tab.name("Brand", Self.light, weight: .bold)
+        }
+        tab.show(page: 1, fonts: nameFonts)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 && tab.width(of: "Brand", weight: .bold) == 500 })
+
+        for keepsPages in [true, false] {
+            tab.session.navigation.maxCoveredPages = keepsPages ? 16 : 0
+            tab.show(page: 10, index: 1, fonts: nameFonts)
+            #expect(tab.width(of: "Brand") == 2000)
+            #expect(tab.width(of: "Brand", weight: .bold) == 500)
+
+            let revision = app.registry.revision(for: "Brand")
+            tab.show(page: 1, fonts: nameFonts)
+            #expect(tab.width(of: "Brand") == 2000)
+            #expect(tab.width(of: "Brand", weight: .bold) == 500)
+            if keepsPages { #expect(app.registry.revision(for: "Brand") == revision) }
+        }
+        #expect(app.server.requests.sorted() == [Self.light, Self.regular])
+        await app.close()
+    }
+
+    #if !os(watchOS)
+    @MainActor
+    private final class Widths {
+        var all: [CGFloat] = []
+    }
+
+    @Test("On the way to the next page and back, a text is never drawn without its font", arguments: [false, true])
+    func drawnWithFont(isInAddress: Bool) async throws {
+        let address = isInAddress ? "data:font/ttf;base64,\(BoxFont.file().base64EncodedString())" : "brand.ttf"
+        let host = LocalVMLMockHost()
+        for page in ["one", "two"] {
+            host.registerRoute("/\(page)", vml: """
+            <vml>
+                <head><FontFace family="Brand" src="\(address)"/></head>
+                <body><NavigationStack><Text style='font(.custom("Brand", fixedSize: 20))'>A</Text></NavigationStack></body>
+            </vml>
+            """)
+        }
+        let widths = Widths()
+        let standard = FyreElementRegistry.standard()
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Text", descriptor: standard.elementDescriptor(for: "Text")) { node in
+            standard.renderView(for: node).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths.all.append($0) }
+        }
+        let server = FontServer(files: ["https://app.example/brand.ttf": BoxFont.file()])
+        let fonts = FyreFontRegistry(fetcher: server, cacheConfiguration: FyreFontCacheConfiguration(maxDiskEntries: 0))
+        let engine = FyreEngine(host: host, registry: registry, fontRegistry: fonts)
+        let first = try #require(URL(string: "https://app.example/one"))
+        let second = try #require(URL(string: "https://app.example/two"))
+        let session = try await engine.openTab(url: first)
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 200))
+        #expect(await waitUntil { widths.all.last == 40 })
+
+        widths.all = []
+        session.navigate(to: second)
+        #expect(await waitUntil { session.navigation.activeURL == second && widths.all.last == 40 })
+        session.goBack()
+        #expect(await waitUntil { session.navigation.activeURL == first && session.pageURL == first })
+        _ = await waitUntilStill {
+            window.layout()
+            return widths.all.count
+        }
+        #expect(Set(widths.all) == [40])
+        #expect(server.requests.count == (isInAddress ? 0 : 1))
+        window.close()
+        await engine.shutdown()
+    }
+    #endif
+
+    @Test("What the app does with its own fonts changes nothing for a page")
+    func fontsOfFontApp() async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", Self.regular, for: 2)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+        tab.name("Slow", "https://app.example/slow.ttf", for: 3)
+        #expect(await waitUntil { app.server.requests.count == 2 })
+
+        let own = try app.registry.registerFont(data: BoxFont.file(width: 1500))
+        app.registry.unregisterAll()
+        app.registry.clearDiskCache()
+        #expect(!FileManager.default.fileExists(atPath: own.fileURL.path))
+        #expect(tab.width(of: "Brand") == 2000)
+        app.server.deliver(BoxFont.file(width: 1000), at: "https://app.example/slow.ttf")
+        #expect(await waitUntil { tab.width(of: "Slow") == 1000 })
+        await app.close()
+    }
+
+    // MARK: - Files
+
+    @Test("A font can go and come back at any moment")
+    func goesAndComesBack() async throws {
+        let registry = FontApp().registry
+        let page = try #require(URL(string: "https://app.example/"))
+        let font = FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand"), data: BoxFont.file())
+        // The file has another name each time that Core Text gets it.
+        let names = Mutex<Set<String>>([])
+        let broken = Mutex<Set<String>>([])
+        try await withThrowingTaskGroup { group in
+            for _ in 1...3 {
+                group.addTask {
+                    for _ in 1...5000 where names.withLock({ $0.count < 4 }) {
+                        let file = try await registry.loadFile(for: font, on: page)
+                        let name = file.font.mark + file.font.postScriptNames[0]
+                        names.withLock { _ = $0.insert(name) }
+                        if BoxFont.width(ofFontNamed: name) != 2000 { broken.withLock { _ = $0.insert(name) } }
+                        withExtendedLifetime(file) {}
+                        // Sometimes nobody needs the file for a moment.
+                        // swiftlint:disable:next fixed_wait
+                        try await Task.sleep(for: .milliseconds(5))
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        #expect(names.withLock(\.count) == 4)
+        #expect(broken.withLock(\.self) == [])
+        #expect(await waitUntil { registry.registeredFontCount == 0 })
+    }
+}
+
+/// An app whose pages use fonts. The test is the engine and the server.
+@MainActor
+private struct FontApp {
+    let host = ProgrammaticMockHost()
+    let server: FontServer
+    let registry: FyreFontRegistry
+    let engine: FyreEngine
+
+    init(files: [String: Data] = [:], maxDiskEntries: Int = 0, blockDisplayTimeout: Duration = .seconds(3)) {
+        server = FontServer(files: files)
+        registry = FyreFontRegistry(
+            fetcher: server,
+            cacheConfiguration: FyreFontCacheConfiguration(
+                cacheDirectory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
+                maxDiskEntries: maxDiskEntries,
+                blockDisplayTimeout: blockDisplayTimeout
+            )
+        )
+        engine = FyreEngine(host: host, fontRegistry: registry)
+    }
+
+    func openTab() async throws -> FontTab {
+        FontTab(session: try await engine.openTab())
+    }
+
+    func close() async {
+        await engine.shutdown()
+        try? FileManager.default.removeItem(at: registry.diskCacheDirectory)
+    }
+
+    /// Lets go of a font. When it is gone, everything else is that nobody has used at that moment.
+    func dropAnotherFont() async throws {
+        let count = registry.registeredFontCount
+        let font = FyreFontFacePayload(
+            tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Another"), data: BoxFont.file(width: 1)
+        )
+        _ = try await registry.loadFile(for: font, on: #require(URL(string: "https://app.example/")))
+        #expect(await waitUntil { registry.registeredFontCount == count })
+    }
+
+    nonisolated static func isInCoreText(_ name: String) -> Bool {
+        CTFontCopyPostScriptName(CTFontCreateWithName(name as CFString, 12, nil)) as String == name
+    }
+}
+
+@MainActor
+private struct FontTab {
+    let session: FyreTabSession
+
+    /// Shows a page with these `<FontFace>` elements. The number of its root says which page it is. As from the engine, its
+    /// `fonts` come before the navigation event.
+    func show(page root: FyreNodeID, elements: [FyreNodeID] = [], index: Int = 0, fonts: () -> Void = {}) {
+        let url = URL(string: "https://app.example/\(root)")!
+        let children = elements.map { FyreSubtreeNode(id: $0, kind: .element, tagName: "FontFace") }
+        let body = FyreSubtreeNode(id: root, kind: .element, tagName: "body", children: children)
+        send([.resetDocument(FyreDocument(url: url, root: body))])
+        fonts()
+        session.receiveNavigation(FyreNavigationEvent(
+            tabID: session.id, kind: .committed, url: url, entryIndex: index, entryKey: "page \(root)"
+        ))
+    }
+
+    func send(_ ops: [RenderOp]) {
+        session.receiveCommit(RenderCommit(tabID: session.id, sequence: session.store.lastSequence + 1, ops: ops))
+    }
+
+    /// Names a font, as the engine does. Without an `element`, it is from a stylesheet.
+    func name(
+        _ family: String, _ address: String, for element: FyreNodeID = 0, weight: FyreFontWeight = .regular,
+        display: FyreFontDisplay = .swap
+    ) {
+        session.receiveFontFace(FyreFontFacePayload(
+            tabID: session.id,
+            nodeID: element,
+            descriptor: FyreFontFaceDescriptor(
+                family: family, sourceURL: URL(string: address), weight: weight, display: display
+            )
+        ))
+    }
+
+    /// What a text on the page gets for this name.
+    func font(_ family: String, weight: FyreFontWeight = .regular) -> FyreResolvedCustomFont {
+        let fonts = FyreControlHelpers.fonts(of: session.store.root, in: session, engine: nil)
+        return fonts!.resolveCustomFont(family: family, weight: weight)
+    }
+
+    func coreTextName(of family: String) -> String { font(family).coreTextName }
+
+    /// How wide the letter is, or `nil` if the page has no font with this name.
+    func width(of family: String, weight: FyreFontWeight = .regular) -> Double? {
+        let font = font(family, weight: weight)
+        return font.matchedAlias ? BoxFont.width(ofFontNamed: font.coreTextName) : nil
+    }
+}

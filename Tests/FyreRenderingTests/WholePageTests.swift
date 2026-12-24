@@ -61,12 +61,15 @@ struct WholePageTests {
         let token = FyreDiagnostics.addObserver { events.append($0) }
         defer { FyreDiagnostics.removeObserver(token) }
 
-        let (engine, session, fonts) = try await open()
+        let hasFont = Mutex(false)
+        let (engine, session, fonts) = try await open { event in
+            if case .customEvent(_, "load", _, _) = event { hasFont.withLock { $0 = true } }
+        }
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 600))
         defer { window.close() }
         #expect(await settledDrawing { window.hasAppeared ? window.draw() : nil } != nil)
-        #expect(await waitUntil { engine.fontRegistry.isRegistered(familyName: "BrandSans", on: Self.address) })
-        #expect(fonts.addresses == ["https://fyre.local/fonts/BrandSans-Bold.ttf"])
+        #expect(await waitUntil { hasFont.withLock(\.self) })
+        #expect(fonts.requests == [Self.fontAddress])
         await Task { @MainActor in }.value
 
         // What SwiftUI does not have on a platform is skipped there, with a warning.
@@ -128,9 +131,15 @@ struct WholePageTests {
         }
     }
 
-    private func open() async throws -> (FyreEngine, FyreTabSession, FontServer) {
-        let fonts = FontServer()
+    /// Opens the page, with a font of the system in place of its own.
+    private func open(
+        onInput: @escaping @Sendable (FyreInputEvent) -> Void = { _ in }
+    ) async throws -> (FyreEngine, FyreTabSession, FontServer) {
+        let font = CTFontCreateWithName("Courier" as CFString, 16, nil)
+        let file = try #require(CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)
+        let fonts = FontServer(files: [Self.fontAddress: try Data(contentsOf: file)])
         let host = LocalVMLMockHost()
+        host.onInput { _, _, event in onInput(event) }
         host.registerRoute("/login", vml: Self.page)
         // Saved on disk, the error screen of this page would show up in other tests.
         let engine = FyreEngine(
@@ -144,6 +153,7 @@ struct WholePageTests {
     }
 
     private static let address = URL(string: "https://fyre.local/login")
+    private static let fontAddress = "https://fyre.local/fonts/BrandSans-Bold.ttf"
 
     /// The example in section 16.1, word for word.
     private static let page = #"""
@@ -219,19 +229,6 @@ struct WholePageTests {
       </body>
     </vml>
     """#
-}
-
-/// Answers every request with a font of the system.
-private final class FontServer: FyreFontResourceFetcher {
-    private let requests = Mutex<[String]>([])
-    var addresses: [String] { requests.withLock(\.self) }
-
-    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
-        requests.withLock { $0.append(url.absoluteString) }
-        let font = CTFontCreateWithName("Courier" as CFString, 16, nil)
-        let file = try #require(CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)
-        return FyreFontFetchResponse(data: try Data(contentsOf: file), statusCode: 200)
-    }
 }
 
 private extension View {

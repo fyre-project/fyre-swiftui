@@ -12,11 +12,17 @@ struct FyreFileRecord: Encodable {
     let size: Int
 }
 
-/// The files that a page has got (client-spec 8.2). The next page has its own, and these stay for as long as the user can
-/// come back to their page.
+/// The files that a page has got (client-spec 8.2), and its fonts. The next page has its own, and these stay for as long as
+/// the user can come back to their page.
 @MainActor
 final class FyrePageFiles {
+    /// Until the first page is there, a tab has none.
+    var fonts: FyrePageFonts?
     private var files: [String: FyreUserFile] = [:]
+
+    init(fonts: FyrePageFonts? = nil) {
+        self.fonts = fonts
+    }
 
     func add(_ file: FyreUserFile) -> FyreFileRecord {
         let id = UUID().uuidString
@@ -28,6 +34,12 @@ final class FyrePageFiles {
     subscript(id: String) -> FyreUserFile? {
         get { files[id] }
         set { files[id] = newValue }
+    }
+
+    /// Lets go of everything, because the tab is closed.
+    func close() {
+        files.removeAll()
+        fonts?.close()
     }
 }
 

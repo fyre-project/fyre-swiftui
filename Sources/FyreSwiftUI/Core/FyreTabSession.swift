@@ -319,7 +319,7 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     var sleep: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
 
-    /// The files of the page that the tab shows now.
+    /// The files and fonts of the page that the engine shows now.
     @ObservationIgnored
     private(set) var pageFiles = FyrePageFiles()
 
@@ -470,8 +470,8 @@ public final class FyreTabSession: Identifiable {
         latestPendingCSSEnv = nil
         lastSentCSSEnv = nil
         lastHoverStateByNode.removeAll(keepingCapacity: false)
-        pageFiles = FyrePageFiles()
-        navigation.dropFiles()
+        pageFiles.close()
+        navigation.closeFiles()
         if pendingFocusNodeID != nil {
             pendingFocusNodeID = nil
         }
@@ -612,13 +612,16 @@ public final class FyreTabSession: Identifiable {
             }
             if isNewPage {
                 let previousFiles = pageFiles
-                pageFiles = FyrePageFiles()
+                // The events with its fonts come before the one that says whether the user has come back.
+                pageFiles = store.root.flatMap(navigation.coveredPage(with:))?.files
+                    ?? FyrePageFiles(fonts: FyrePageFonts(engine.fontRegistry, in: self))
                 if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
                     navigation.cover(previousRoot, url: pageURL, files: previousFiles)
                     isNewPageWaiting = true
                     waitForEngine { $0.showNewPage() }
                 }
             }
+            pageFiles.fonts?.dropFontsOfMissingElements()
 
             // Keep `pendingFocusNodeID` synced when server updates focus, or removes the node
             // that had pending focus.
@@ -815,6 +818,8 @@ public final class FyreTabSession: Identifiable {
         // The engine has built the page again, or a script has changed it.
         if page.root !== store.root { store.root?.takeViews(from: page.root) }
         keepOpenedViews(of: page.root)
+        // For a page that it has built again, the engine has named all fonts again, too.
+        page.files.fonts = pageFiles.fonts
         pageFiles = page.files
     }
 
@@ -1037,7 +1042,7 @@ public final class FyreTabSession: Identifiable {
     /// The engine has found a font, in a stylesheet or in a `<FontFace>` anywhere on the page.
     func receiveFontFace(_ font: FyreFontFacePayload) {
         guard !isInvalidated else { return }
-        engine.loadFontFace(font, for: self)
+        pageFiles.fonts?.receive(font, for: pageURL)
     }
 
     // MARK: - Presentation & Navigation Watchdog Hooks
