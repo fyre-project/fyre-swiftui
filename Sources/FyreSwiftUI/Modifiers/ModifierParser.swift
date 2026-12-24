@@ -696,51 +696,36 @@ public final class ModifierParser {
 
 // MARK: - Modifier Collection (ViewModifier)
 
-/// Concrete, zero-`AnyView` visual modifier layer applied unconditionally on `ModifierCollection`
-/// so adding, updating, or removing common visual/animation modifiers (`opacity`, `scaleEffect`,
-/// `rotationEffect`, `offset`, `blur`, `zIndex`) preserves SwiftUI structural view identity
-/// (`@State`, `@FocusState`, scroll position, and animations) without flipping `_ConditionalContent`.
-private struct FyreFastStyleLayer: ViewModifier {
+/// The values of ``FyreFastStyleLayer``.
+private struct FyreFastStyle {
     var opacity: Double = 1.0
-    var transform = FyreStyleTransform()
+    var effect = StyleEffect()
+    var offset = CGSize.zero
     var blurRadius: CGFloat = 0.0
     var blurOpaque: Bool = false
     var zIndex: Double?
+}
+
+/// Concrete, zero-`AnyView` visual modifier layer applied unconditionally on `ModifierCollection`
+/// so adding, updating, or removing common visual/animation modifiers (`opacity`, `offset`, `blur`,
+/// `zIndex`) preserves SwiftUI structural view identity (`@State`, `@FocusState`, scroll position,
+/// and animations) without flipping `_ConditionalContent`.
+///
+/// SwiftUI moves a view with a scale or a rotation to a whole pixel. So only an element that needs it has a
+/// ``StyleEffect`` here, and all others an `EmptyModifier`. An `if` would take time for each of them.
+private struct FyreFastStyleLayer<Effect: ViewModifier>: ViewModifier {
+    let style: FyreFastStyle
+    let effect: Effect
 
     @Environment(\.fyreGroupZIndex) private var groupZIndex
 
     func body(content: Content) -> some View {
         content
-            .opacity(opacity)
-            .modifier(transform)
-            .blur(radius: blurRadius, opaque: blurOpaque)
-            .zIndex(zIndex ?? groupZIndex)
-    }
-}
-
-/// A `scaleEffect`, a `rotationEffect` around it, and an `offset` around both.
-///
-/// Every element has this. As three modifiers, it would take a fifth more of the stack for each element around another.
-private struct FyreStyleTransform: GeometryEffect {
-    var scale = _ScaleEffect(scale: CGSize(width: 1, height: 1))
-    var rotation = _RotationEffect(angle: .zero)
-    var offset = _OffsetEffect(offset: .zero)
-
-    var animatableData: AnimatablePair<
-        _ScaleEffect.AnimatableData, AnimatablePair<_RotationEffect.AnimatableData, _OffsetEffect.AnimatableData>
-    > {
-        get { AnimatablePair(scale.animatableData, AnimatablePair(rotation.animatableData, offset.animatableData)) }
-        set {
-            scale.animatableData = newValue.first
-            rotation.animatableData = newValue.second.first
-            offset.animatableData = newValue.second.second
-        }
-    }
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        scale.effectValue(size: size)
-            .concatenating(rotation.effectValue(size: size))
-            .concatenating(offset.effectValue(size: size))
+            .opacity(style.opacity)
+            .modifier(effect)
+            .offset(style.offset)
+            .blur(radius: style.blurRadius, opaque: style.blurOpaque)
+            .zIndex(style.zIndex ?? groupZIndex)
     }
 }
 
@@ -759,6 +744,9 @@ public struct ModifierCollection: ViewModifier, Sendable {
     /// What the view would lose if a change of its modifiers made SwiftUI build it again.
     private var viewState: FyreViewState = []
 
+    /// Whether the view has room for a scale and a rotation, also while it has none.
+    var hasEffect: Bool { !viewState.isEmpty }
+
     public nonisolated init(modifiers: [AnyRuntimeViewModifier] = []) {
         self.modifiers = modifiers
     }
@@ -770,48 +758,67 @@ public struct ModifierCollection: ViewModifier, Sendable {
         return collection
     }
 
+    /// The same modifiers for the view of `node`, which also gets room for a scale and a rotation if it needs that.
+    @MainActor
+    func on(_ node: FyreNode) -> ModifierCollection {
+        let needsEffect = node.canGetEffect || modifiers.contains { StyleEffect.takes($0.modifier) }
+        let motion: FyreViewState = needsEffect && node.depth.allowsKeepingState ? .motion : []
+        return keeping(node.stateToKeep.union(motion))
+    }
+
     @ViewBuilder
     public func body(content: Content) -> some View {
-        let decomposed = Self.decompose(modifiers)
+        let (dynamic, fast) = Self.decompose(modifiers, hasEffect: hasEffect)
+        // Almost every element takes the last branch, for which SwiftUI needs the least time.
         if !viewState.isEmpty {
+            // A style that has a scale already mostly stays as it is. Room for more would take an eighth more time.
+            let isScaled = viewState == .motion && modifiers.contains { StyleEffect.takes($0.modifier) }
             content
-                .modifier(SlottedModifiers(modifiers: decomposed.dynamic, viewState: viewState))
-                .modifier(decomposed.fast)
-        } else if decomposed.dynamic.isEmpty {
-            content.modifier(decomposed.fast)
+                .modifier(SlottedModifiers(modifiers: dynamic, viewState: viewState, hasSpareSlots: !isScaled))
+                .modifier(FyreFastStyleLayer(style: fast, effect: fast.effect))
+        } else if !dynamic.isEmpty {
+            Self.applyDynamic(dynamic, to: content)
+                .modifier(FyreFastStyleLayer(style: fast, effect: EmptyModifier()))
         } else {
-            Self.applyDynamic(decomposed.dynamic, to: content)
-                .modifier(decomposed.fast)
+            content.modifier(FyreFastStyleLayer(style: fast, effect: EmptyModifier()))
         }
+    }
+
+    /// Where the last modifiers draw a view that has its place at `frame`.
+    func drawnFrame(of frame: CGRect) -> CGRect {
+        let fast = Self.decompose(modifiers, hasEffect: true).fast
+        let effect = fast.effect.effectValue(size: frame.size)
+        return CGRect(origin: .zero, size: frame.size)
+            .applying(CGAffineTransform(
+                a: effect.m11, b: effect.m12, c: effect.m21, d: effect.m22, tx: effect.m31, ty: effect.m32
+            ))
+            .offsetBy(dx: frame.minX + fast.offset.width, dy: frame.minY + fast.offset.height)
     }
 
     /// Splits `modifiers` into an order-exact dynamic prefix and a trailing concrete
     /// ``FyreFastStyleLayer`` so common visual diffs never allocate `AnyView` or reset
-    /// SwiftUI view identity.
+    /// SwiftUI view identity. `hasEffect` says whether that has room for a scale and a rotation.
     private static func decompose(
-        _ modifiers: [AnyRuntimeViewModifier]
-    ) -> (dynamic: ArraySlice<AnyRuntimeViewModifier>, fast: FyreFastStyleLayer) {
+        _ modifiers: [AnyRuntimeViewModifier],
+        hasEffect: Bool
+    ) -> (dynamic: ArraySlice<AnyRuntimeViewModifier>, fast: FyreFastStyle) {
+        var fast = FyreFastStyle()
         guard !modifiers.isEmpty else {
-            return (modifiers[0..<0], FyreFastStyleLayer())
+            return (modifiers[0..<0], fast)
         }
 
         // Scan backward collecting trailing fast-layer modifiers whose canonical rank
         // is strictly decreasing as we move right-to-left (i.e. strictly increasing left-to-right),
         // guaranteeing 100% identical SwiftUI application order.
-        var fast = FyreFastStyleLayer()
         var nextAllowedMaxRank = Int.max
         var splitIndex = modifiers.count
-
-        var idx = modifiers.count - 1
-        while idx >= 0 {
-            let candidate = modifiers[idx].modifier
-            guard let rank = fastRank(for: candidate), rank < nextAllowedMaxRank else {
-                break
-            }
-            applyToFastLayer(candidate, into: &fast)
+        while splitIndex > 0, let rank = fastRank(for: modifiers[splitIndex - 1].modifier), rank < nextAllowedMaxRank,
+              hasEffect || !StyleEffect.takes(modifiers[splitIndex - 1].modifier) {
             nextAllowedMaxRank = rank
-            splitIndex = idx
-            idx -= 1
+            splitIndex -= 1
+        }
+        for entry in modifiers[splitIndex...] {
+            applyToFastLayer(entry.modifier, into: &fast)
         }
 
         return (modifiers[0..<splitIndex], fast)
@@ -832,26 +839,17 @@ public struct ModifierCollection: ViewModifier, Sendable {
         return nil
     }
 
-    private static func applyToFastLayer(_ modifier: any RuntimeViewModifier, into layer: inout FyreFastStyleLayer) {
+    private static func applyToFastLayer(_ modifier: any RuntimeViewModifier, into layer: inout FyreFastStyle) {
         if let opacityMod = modifier as? OpacityModifier, case .opacity(let value) = opacityMod {
             layer.opacity = value
-        } else if let scaleMod = modifier as? ScaleEffectModifier {
-            layer.transform.scale = switch scaleMod {
-            case .scaleEffectWithCoreFoundationCGSizeSwiftUICoreUnitPoint(let size, let anchor):
-                _ScaleEffect(scale: size, anchor: anchor)
-            case .scaleEffectWithCoreFoundationCGFloatSwiftUICoreUnitPoint(let s, let anchor):
-                _ScaleEffect(scale: CGSize(width: s, height: s), anchor: anchor)
-            case .scaleEffectWithCoreFoundationCGFloatCoreFoundationCGFloatSwiftUICoreUnitPoint(let x, let y, let anchor):
-                _ScaleEffect(scale: CGSize(width: x, height: y), anchor: anchor)
-            }
-        } else if let rotMod = modifier as? RotationEffectModifier, case .rotationEffect(let angle, let anchor) = rotMod {
-            layer.transform.rotation = _RotationEffect(angle: angle, anchor: anchor)
+        } else if StyleEffect.takes(modifier) {
+            _ = layer.effect.take(modifier)
         } else if let offsetMod = modifier as? OffsetModifier {
             switch offsetMod {
             case .offsetWithCoreFoundationCGSize(let size):
-                layer.transform.offset = _OffsetEffect(offset: size)
+                layer.offset = size
             case .offsetWithCoreFoundationCGFloatCoreFoundationCGFloat(let x, let y):
-                layer.transform.offset = _OffsetEffect(offset: CGSize(width: x, height: y))
+                layer.offset = CGSize(width: x, height: y)
             #if os(visionOS)
             case .offset3D:
                 break
@@ -1088,7 +1086,8 @@ public struct ParsedModifier: @unchecked Sendable {
 public struct ParsedModifierCollection: @unchecked Sendable {
     public let modifiers: [ParsedModifier]
     internal let parseIssues: [ModifierResolutionIssue]
-    private let cachedViewModifiers: ModifierCollection
+    /// Like ``allAsViewModifiers``, but without a warning about the modifiers that are not for every view.
+    let viewModifiers: ModifierCollection
 
     /// Stored O(1) indicator for whether any modifier or chain-level parse issue was recorded.
     public let hasIssues: Bool
@@ -1130,7 +1129,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
             }
         }
 
-        self.cachedViewModifiers = ModifierCollection(modifiers: viewMods)
+        self.viewModifiers = ModifierCollection(modifiers: viewMods)
         self.viewContextDropIssues = dropIssues
         self.hasIssues = !parseIssues.isEmpty || anyModifierIssue
     }
@@ -1167,7 +1166,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
                 )
             }
         }
-        return cachedViewModifiers
+        return viewModifiers
     }
 
     // MARK: - Text Application
@@ -1273,11 +1272,11 @@ public struct ParsedModifierCollection: @unchecked Sendable {
 
     // MARK: - Shape Application
 
-    /// Applies the modifiers that belong to a shape, and then all others.
+    /// Applies the modifiers that belong to the shape of `node`, and then all others.
     ///
     /// The first `fill` or `stroke` turns the shape into a view, which has no `trim` any more.
     @MainActor
-    public func applyToShape<S: SwiftUI.Shape>(_ shape: S) -> AnyView {
+    public func applyToShape<S: SwiftUI.Shape>(_ shape: S, of node: FyreNode? = nil) -> AnyView {
         var currentShape: any SwiftUI.Shape = shape
         var resultView: AnyView?
         var viewModifiers: [AnyRuntimeViewModifier] = []
@@ -1313,9 +1312,10 @@ public struct ParsedModifierCollection: @unchecked Sendable {
         }
 
         let baseView = resultView ?? AnyView(currentShape)
-        if viewModifiers.isEmpty {
+        if viewModifiers.isEmpty, node?.canGetEffect != true {
             return baseView
         }
-        return AnyView(baseView.modifier(ModifierCollection(modifiers: viewModifiers)))
+        let collection = ModifierCollection(modifiers: viewModifiers)
+        return AnyView(baseView.modifier(node.map(collection.on) ?? collection))
     }
 }

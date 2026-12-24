@@ -136,7 +136,7 @@ struct TextView: View {
 
         Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
             .opacity(shouldHideForBlockDisplay ? 0 : 1)
-            .modifier(viewModifiers)
+            .modifier(viewModifiers.on(node))
             .environment(\.openURL, Self.linkAction(for: node, session: resolvedSession, openURL: openURL))
             .onAppear {
                 reportRenderedText(resolved.plainText, session: resolvedSession)

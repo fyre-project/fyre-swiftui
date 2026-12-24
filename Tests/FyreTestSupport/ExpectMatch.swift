@@ -113,13 +113,9 @@ private func drawing(
     expected: Drawing? = nil,
     patience: Duration = .milliseconds(100)
 ) async -> Drawing? {
-    // SwiftUI moves a view with an effect, such as a rotation, to the nearest whole pixel. Every element of a page has
-    // one and the expected views have none. Made to believe that pixels are this small, it hardly moves them.
-    let displayScale: CGFloat = 16
     let window = HostedWindow(
         view
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .environment(\.displayScale, displayScale)
             // On macOS the window of a test is not active, where every button is grey.
             .environment(\.appearsActive, true)
             // On a Mac with a mouse a scroll bar takes up space, and macOS can find the mouse in the middle of a test.

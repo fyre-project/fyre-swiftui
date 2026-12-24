@@ -8,13 +8,14 @@ import SwiftUI
 struct SlottedModifiers: ViewModifier {
     let modifiers: ArraySlice<AnyRuntimeViewModifier>
     let viewState: FyreViewState
+    let hasSpareSlots: Bool
 
     @State private var slots = StyleSlots()
 
     func body(content: Content) -> some View {
         // Each `AnyView` limits how deep the types nest.
         let slotsPerView = 16
-        var rest = slots.filled(with: modifiers, viewState: viewState)[...]
+        var rest = slots.filled(with: modifiers, viewState: viewState, hasSpareSlots: hasSpareSlots)[...]
         var view = AnyView(content)
         while !rest.isEmpty {
             view = Self.apply(rest.prefix(slotsPerView), to: view)
@@ -41,10 +42,15 @@ private final class StyleSlots {
 
     /// Returns the slots with `modifiers` in them. If they do not fit, there are new slots, and SwiftUI builds the
     /// view again.
-    func filled(with modifiers: ArraySlice<AnyRuntimeViewModifier>, viewState: FyreViewState) -> [any StyleSlot] {
+    func filled(
+        with modifiers: ArraySlice<AnyRuntimeViewModifier>, viewState: FyreViewState, hasSpareSlots: Bool
+    ) -> [any StyleSlot] {
         if !slots.isEmpty, let filled = Self.fill(slots, with: modifiers) { return filled }
         let spareSlots = Self.spareSlots(for: viewState)
-        slots = modifiers.map { Self.emptySlot(for: $0.modifier, from: spareSlots) } + spareSlots
+        // A rule for another state can put a scale between any two modifiers. What a script adds mostly comes at the end.
+        let room: [any StyleSlot] = viewState.contains(.motion) ? [StyleEffect()] : []
+        slots = modifiers.flatMap { room + [Self.emptySlot(for: $0.modifier, from: spareSlots)] }
+            + [StyleEffect()] + (hasSpareSlots ? spareSlots : [])
         return Self.fill(slots, with: modifiers) ?? slots
     }
 
@@ -67,7 +73,7 @@ private final class StyleSlots {
         from spareSlots: [any StyleSlot]
     ) -> any StyleSlot {
         // Styles rarely add these two later, and a flexible frame takes as much time as all spare slots together.
-        let slots = spareSlots + [FlexibleFrameSlot(), BackgroundViewSlot()]
+        let slots = spareSlots + [FlexibleFrameSlot(), BackgroundViewSlot(), StyleEffect()]
         return slots.first { slot in
             var slot = slot
             return slot.take(modifier)
@@ -364,6 +370,58 @@ private struct ClipSlot: StyleSlot {
         case .cornerRadius(let radius as CGFloat, let isAntialiased as Bool) as CornerRadiusModifier:
             shape = AnyShape(SwiftUI.RoundedRectangle(cornerRadius: radius))
             fill = FillStyle(antialiased: isAntialiased)
+        default:
+            return false
+        }
+        return true
+    }
+}
+
+/// A `scaleEffect`, and a `rotationEffect` around it. As two modifiers, they would take more of the stack.
+///
+/// SwiftUI moves a view with one to a whole pixel, also if it changes nothing. So only some elements have it.
+struct StyleEffect: StyleSlot, GeometryEffect {
+    /// The modifiers that an element can only get smoothly if it has had this from the start. The engine says which
+    /// elements a rule can give them: bit n of ``FyreNode/preparedModifiers`` stands for the name with index n.
+    static let modifierNames = [ScaleEffectModifier.baseName, RotationEffectModifier.baseName]
+
+    fileprivate var kind: StyleSlotKind { .layout }
+    private var scale = _ScaleEffect(scale: CGSize(width: 1, height: 1))
+    private var rotation = _RotationEffect(angle: .zero)
+    private var hasScale = false
+    private var hasRotation = false
+
+    var animatableData: AnimatablePair<_ScaleEffect.AnimatableData, _RotationEffect.AnimatableData> {
+        get { AnimatablePair(scale.animatableData, rotation.animatableData) }
+        set {
+            scale.animatableData = newValue.first
+            rotation.animatableData = newValue.second
+        }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        scale.effectValue(size: size).concatenating(rotation.effectValue(size: size))
+    }
+
+    static func takes(_ modifier: any RuntimeViewModifier) -> Bool {
+        modifier is ScaleEffectModifier || modifier is RotationEffectModifier
+    }
+
+    mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
+        switch modifier {
+        case let modifier as ScaleEffectModifier where !hasScale && !hasRotation:
+            scale = switch modifier {
+            case .scaleEffectWithCoreFoundationCGSizeSwiftUICoreUnitPoint(let size, let anchor):
+                _ScaleEffect(scale: size, anchor: anchor)
+            case .scaleEffectWithCoreFoundationCGFloatSwiftUICoreUnitPoint(let s, let anchor):
+                _ScaleEffect(scale: CGSize(width: s, height: s), anchor: anchor)
+            case .scaleEffectWithCoreFoundationCGFloatCoreFoundationCGFloatSwiftUICoreUnitPoint(let x, let y, let anchor):
+                _ScaleEffect(scale: CGSize(width: x, height: y), anchor: anchor)
+            }
+            hasScale = true
+        case .rotationEffect(let angle, let anchor) as RotationEffectModifier where !hasRotation:
+            rotation = _RotationEffect(angle: angle, anchor: anchor)
+            hasRotation = true
         default:
             return false
         }

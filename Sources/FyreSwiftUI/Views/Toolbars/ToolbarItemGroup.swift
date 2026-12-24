@@ -31,6 +31,7 @@ struct ToolbarItemGroup: ToolbarContent {
             SwiftUI.ToolbarItemGroup(placement: placement) {
                 node.childrenViews(in: "content", default: true)
                     .modifier(FyreUnwrappedElementModifier(node: node))
+                    .modifier(PagePointerModifier(session: session))
             } label: {
                 node.childrenViews(in: "label")
                     .disabled(node.isDisabled)
@@ -39,6 +40,7 @@ struct ToolbarItemGroup: ToolbarContent {
             SwiftUI.ToolbarItemGroup(placement: placement) {
                 node.childrenViews(in: "content", default: true)
                     .modifier(FyreUnwrappedElementModifier(node: node))
+                    .modifier(PagePointerModifier(session: session))
             }
         }
     }

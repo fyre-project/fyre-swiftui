@@ -59,6 +59,7 @@ struct ViewIdentityTests {
             "\(base).border(.red)",
             "\(base).font(.title).padding(4).background(.red).cornerRadius(4).border(.blue).opacity(0.5)",
             "\(base).frame(width: 200)",
+            "\(base).scaleEffect(1.1).rotationEffect(.degrees(1)).border(.red)",
             base,
         ] {
             await page.set("style", to: style)
@@ -117,6 +118,16 @@ struct ViewIdentityTests {
         for value in ["true", "false", nil] {
             await page.set("aria-disabled", to: value)
             #expect(page.losses == ["cursor", "keyboard"], "After \(value ?? "no value")")
+        }
+        await page.close()
+    }
+
+    @Test("The page begins to follow the pointer, and stops again")
+    func keepsFieldWhenPageFollowsPointer() async throws {
+        let page = try await Page()
+        for isWanted in [true, false, true] {
+            #expect(await page.followPointer(isWanted) == isWanted)
+            #expect(page.losses.isEmpty)
         }
         await page.close()
     }
@@ -276,6 +287,20 @@ private final class Page {
             }
         })
         await settle()
+    }
+
+    /// Whether the page needs the pointer. Returns whether the engine then hears of it.
+    func followPointer(_ isWanted: Bool) async -> Bool {
+        window.movePointer(to: nil)
+        host.emitHover(tabID: session.id, isWanted: isWanted)
+        await settle()
+        let start = host.recordedInputs.count
+        window.movePointer(to: CGPoint(x: 150, y: 200))
+        await settle()
+        let last = FyreInputEvent.customEvent(nodeID: 1, name: "last \(changes)", detailJSON: nil)
+        session.dispatchCustomEvent(1, name: "last \(changes)")
+        #expect(await waitUntil { self.host.recordedInputs.last?.event == last })
+        return host.recordedInputs.dropFirst(start).contains { $0.event == .hover(nodeID: Self.scrollViewID, isHovering: true) }
     }
 
     func close() async {
