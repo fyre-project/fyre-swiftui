@@ -294,27 +294,49 @@ struct PageFontsTests {
     @Test("Between pages with the same font, no text is without it, and none draws again without a reason")
     func nextPage() async throws {
         let app = FontApp(files: Self.files)
-        let tab = try await app.openTab()
-        func nameFonts() {
-            tab.name("Brand", Self.regular)
-            tab.name("Brand", Self.light, weight: .bold)
+        // The second tab still uses the fonts if the first one keeps no page.
+        let tabs = [try await app.openTab(), try await app.openTab()]
+        func show(page: FyreNodeID, index: Int = 0, in tab: FontTab) {
+            tab.show(page: page, index: index) {
+                tab.name("Brand", Self.regular)
+                tab.name("Brand", Self.light, weight: .bold)
+            }
         }
-        tab.show(page: 1, fonts: nameFonts)
-        #expect(await waitUntil { tab.width(of: "Brand") == 2000 && tab.width(of: "Brand", weight: .bold) == 500 })
+        for tab in tabs {
+            show(page: 1, in: tab)
+            #expect(await waitUntil { tab.width(of: "Brand") == 2000 && tab.width(of: "Brand", weight: .bold) == 500 })
+        }
 
+        let tab = tabs[0]
         for keepsPages in [true, false] {
             tab.session.navigation.maxCoveredPages = keepsPages ? 16 : 0
-            tab.show(page: 10, index: 1, fonts: nameFonts)
+            show(page: 10, index: 1, in: tab)
             #expect(tab.width(of: "Brand") == 2000)
             #expect(tab.width(of: "Brand", weight: .bold) == 500)
 
             let revision = app.registry.revision(for: "Brand")
-            tab.show(page: 1, fonts: nameFonts)
+            show(page: 1, in: tab)
             #expect(tab.width(of: "Brand") == 2000)
             #expect(tab.width(of: "Brand", weight: .bold) == 500)
             if keepsPages { #expect(app.registry.revision(for: "Brand") == revision) }
         }
         #expect(app.server.requests.sorted() == [Self.light, Self.regular])
+        await app.close()
+    }
+
+    @Test("A font stays for a second without a page, because the next page often wants it")
+    func fontWithoutPage() async throws {
+        let app = FontApp(files: Self.files)
+        let tab = try await app.openTab()
+        tab.session.navigation.maxCoveredPages = 0
+        tab.show(page: 1) { tab.name("Brand", Self.regular) }
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 })
+
+        let start = ContinuousClock.now
+        tab.show(page: 10, index: 1) { tab.name("Brand", Self.regular) }
+        let isThere = tab.width(of: "Brand") == 2000
+        // On a very busy machine, the second can be over by now.
+        #expect(isThere || start.duration(to: .now) > .seconds(1))
         await app.close()
     }
 

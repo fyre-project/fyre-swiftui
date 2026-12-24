@@ -70,16 +70,20 @@ private final class FontTab {
 
         let expected = try step.object("expected")
         let events = try expected.fontEvents()
-        #expect(await waitUntil { self.host.fontEvents.count >= eventsBefore + events.count }, place)
+        let files = try expected.get("fonts", as: [String: String].self)
+        // Nobody hears of the font of a stylesheet, so this also looks for the files.
+        let isDone = await waitUntil {
+            host.fontEvents.count >= eventsBefore + events.count && families.allSatisfy { file(for: $0) == files[$0] }
+        }
+        #expect(isDone, place)
         await loadOneMore()
         #expect(Array(host.fontEvents.dropFirst(eventsBefore).dropLast()) == events, place)
-        let files = try expected.get("fonts", as: [String: String].self)
         for family in families {
             #expect(file(for: family) == files[family], "\(place): \(family)")
         }
     }
 
-    /// A font that begins to load later than everything else in this step. When it is there, nothing else is to come.
+    /// A font that begins to load after everything else in this step. What the client has said before comes before its event.
     private func loadOneMore() async {
         checks += 1
         let id = FyreNodeID(1000 + checks)
