@@ -352,18 +352,10 @@ struct TabView: View {
         return candidate
     }
 
+    /// What the selection has for this tab: its `tag`, its `value`, as in SwiftUI, or its `id`.
     @MainActor
     static func tabValue(for tabNode: FyreNode) -> String {
-        if let styleTag = tabNode.explicitStyleStringTag(), !styleTag.isEmpty {
-            return styleTag
-        }
-        if let explicitValue = tabNode.attributeValue(for: "value") {
-            return explicitValue
-        }
-        if let explicitID = tabNode.explicitID, !explicitID.isEmpty {
-            return explicitID
-        }
-        return String(tabNode.viewID)
+        tabNode.attributeValue(for: "tag") ?? tabNode.attributeValue(for: "value") ?? tabNode.rowValue ?? String(tabNode.viewID)
     }
 
     @MainActor

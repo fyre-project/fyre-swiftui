@@ -5,8 +5,8 @@ extension ShowcaseFixtures {
 
     public static let formsInitialText = "Fyre SwiftUI"
     public static let formsInitialEditorText = "Multi-line VML text editor synced via FyreControlState."
-    public static let formsInitialDateISO = "2026-12-09T12:00:00Z"
-    public static let formsInitialColorHex = "#3B82F6"
+    public static let formsInitialDateISO = "2026-12-09"
+    public static let formsInitialColorHex = "#3b82f6"
 
     // MARK: - Screen 3: Buttons, Menus & Links (/buttons)
 
@@ -197,7 +197,10 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 4: Form Controls (/forms)
 
-    public static let formsVML: String = """
+    public static let formsVML: String = formsVML(SignUp())
+
+    static func formsVML(_ signUp: SignUp) -> String {
+        """
     <Form style="formStyle(.grouped)">
         <Section>
             <Text template="header">Text Inputs</Text>
@@ -308,8 +311,16 @@ extension ShowcaseFixtures {
                 </Button>
             </HStack>
         </Section>
+
+        <WebForm action="/forms" method="post">
+            <Section>
+                <Text template="header">A Form and Its Server</Text>
+                \(signUpControls(signUp))
+            </Section>
+        </WebForm>
     </Form>
     """
+    }
 
     // MARK: - Screen 5: Indicators & States (/indicators)
 

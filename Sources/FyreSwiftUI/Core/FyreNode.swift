@@ -53,7 +53,7 @@ struct FyreViewState: OptionSet {
     /// Elements in which nobody types, scrolls or drags.
     private static let elementsWithoutState: Set<String> = [
         "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack", "LazyVGrid", "LazyHGrid", "Grid", "GridRow",
-        "Group", "GroupBox", "ControlGroup", "Section", "ViewThatFits", "LabeledContent", "GlassEffectContainer",
+        "Group", "WebForm", "GroupBox", "ControlGroup", "Section", "ViewThatFits", "LabeledContent", "GlassEffectContainer",
         "NamespaceContext", "Text", "Label", "Image", "AsyncImage", "Color", "Rectangle", "RoundedRectangle",
         "UnevenRoundedRectangle", "ContainerRelativeShape", "Circle", "Ellipse", "Capsule", "LinearGradient",
         "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient", "Divider", "Spacer", "Gauge",
@@ -658,17 +658,20 @@ public final class FyreNode: Identifiable {
 
     // MARK: - Layout
 
+    /// Whether this element only holds others: a `<Group>`, or a `<WebForm>`, which is a group with values to send.
+    var isGroup: Bool { tagName == "Group" || tagName == "WebForm" }
+
     /// The nearest element around this one that has no view of its own. It is as large as what it shows.
     var enclosingElementWithoutView: FyreNode? {
         var ancestor = parent
-        while let current = ancestor, current.tagName == "Group" { ancestor = current.parent }
+        while let current = ancestor, current.isGroup { ancestor = current.parent }
         guard let ancestor else { return nil }
         switch ancestor.tagName {
         case "Tab", "TableRow", "ToolbarItem", "ToolbarItemGroup":
             return ancestor
         case "Section":
             var owner = ancestor.parent
-            while let current = owner, current.tagName == "Group" { owner = current.parent }
+            while let current = owner, current.isGroup { owner = current.parent }
             return owner?.tagName == "Picker" ? ancestor : nil
         default:
             return nil
@@ -694,7 +697,7 @@ public final class FyreNode: Identifiable {
         // The label of a tab is in the tab bar, away from what the tab shows.
         var stack = rawChildren.filter { $0.templateName != "label" }
         while let child = stack.popLast() {
-            if child.tagName == "Group" {
+            if child.isGroup {
                 stack += child.rawChildren
             } else if child.lastReportedIsRendered, let next = child.lastReportedFrame, next.width > 0, next.height > 0 {
                 frame = frame.union(CGRect(x: next.x, y: next.y, width: next.width, height: next.height))

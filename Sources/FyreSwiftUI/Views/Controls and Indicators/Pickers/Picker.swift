@@ -6,13 +6,14 @@
 import SwiftUI
 import FyreBridge
 
-/// A control that picks one of multiple string-tagged values.
+/// A control that picks one of several values.
 ///
 /// ## Attributes
-/// * `selection` / `value` - Selected option tag string.
+/// * `selection` / `value` - The value of the choice.
 ///
 /// ## Children
-/// * `content` (default) - Option elements (or `<Group>` / `<Section>` wrapping them).
+/// * `content` (default) - The choices (or `<Group>` / `<Section>` wrapping them). The value of each is its `tag`, or else
+///   its text.
 /// * `label` - Describes the picker.
 struct Picker: View {
     private static let maxUnwrapDepth = 64
@@ -36,17 +37,8 @@ struct Picker: View {
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? activeSession?.engine.modifierParser
-    }
 
     private var isDisabled: Bool {
         FyreControlHelpers.isDisabled(node)
@@ -121,11 +113,10 @@ struct Picker: View {
         }
 
         for child in nodes where child.kind == .element {
+            // A `<Group>` or `<Section>` with a tag is a choice of its own.
             let hasExplicitTag = child.attributeValue(for: "tag") != nil
-                || child.attributeValue(for: "value") != nil
-                || child.hasExplicitStyleTag()
 
-            if child.tagName == "Group", !hasExplicitTag {
+            if child.isGroup, !hasExplicitTag {
                 items.append(contentsOf: collectItems(from: child.nonTemplateChildren(), depth: depth + 1, seenCounts: &seenCounts))
             } else if child.tagName == "Section", !hasExplicitTag {
                 var sectionContent: [FyreNode] = []
@@ -157,10 +148,7 @@ struct Picker: View {
         guard depth <= maxUnwrapDepth else { return [] }
         var options: [FyreNode] = []
         for child in nodes where child.kind == .element {
-            let hasExplicitTag = child.attributeValue(for: "tag") != nil
-                || child.attributeValue(for: "value") != nil
-                || child.hasExplicitStyleTag()
-            if child.tagName == "Group", !hasExplicitTag {
+            if child.isGroup, child.attributeValue(for: "tag") == nil {
                 options.append(contentsOf: collectFlatOptions(from: child.nonTemplateChildren(), depth: depth + 1))
             } else {
                 options.append(child)
@@ -169,16 +157,14 @@ struct Picker: View {
         return options
     }
 
-    private func optionTag(for child: FyreNode) -> String {
-        child.explicitStyleStringTag(using: activeModifierParser)
-            ?? child.attributeValue(for: "tag")
-            ?? child.attributeValue(for: "value")
-            ?? String(describing: child.id)
+    /// As for an `option` in HTML, spaces around the text and several in a row do not count.
+    private func value(of choice: FyreNode) -> String {
+        choice.attributeValue(for: "tag") ?? choice.textContent.split(whereSeparator: \.isXMLWhitespace).joined(separator: " ")
     }
 
     private func optionView(for option: FyreNode) -> some View {
         NodeView(node: option)
-            .tag(optionTag(for: option))
+            .tag(value(of: option))
     }
 
     var body: some View {

@@ -944,17 +944,6 @@ struct ModifiersAndViewsTests {
         #expect(!parser.parse("onLongPressGesture(minimumDuration: 0.4, maximumDistance: 12)").hasIssues)
         #endif
 
-        // TagModifier accepts Bool and rejects .infinity
-        let boolTag = parser.parse("tag(true)")
-        #expect(!boolTag.hasIssues)
-        let boolTagMod = try #require(boolTag.modifiers.first?.viewModifier?.modifier as? TagModifier)
-        if case let .tag(value, _) = boolTagMod {
-            #expect((value.base as? Bool) == true)
-        } else {
-            Issue.record("Expected TagModifier with Bool value")
-        }
-        #expect(parser.parse("tag(.infinity)").modifiers.first?.issue?.code == "FYRE-MOD-002")
-
         // AnimationModifier handles .animation(nil) and renders nil vs "" attribute distinction cleanly
         let nilAnim = parser.parse("animation(nil)")
         #expect(!nilAnim.hasIssues)

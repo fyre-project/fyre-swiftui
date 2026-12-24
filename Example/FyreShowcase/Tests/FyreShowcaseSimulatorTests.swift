@@ -796,6 +796,56 @@ struct FyreShowcaseSimulatorTests {
         #expect(page.answer(to: pick) == .value(json: #"{"cancelled":true,"files":[]}"#))
         await engine.shutdown()
     }
+
+    /// `FormDataTests` uses the controls of the other systems themselves. Nothing can do that on a watch.
+    @Test("The controls that a watch has are part of a form, and the server gets their values")
+    func formOnAWatch() async throws {
+        let received = Mutex<[URLQueryItem]?>(nil)
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <ScrollView><WebForm action="/send" method="post">
+            <TextField id="text" name="text" value="Ada">Text</TextField>
+            <TextField id="number" name="number" type="number" value="1.5">Number</TextField>
+            <SecureField id="password" name="password">Password</SecureField>
+            <TextFieldLink id="link" name="link">Link</TextFieldLink>
+            <Toggle id="news" name="news" value="weekly">News</Toggle>
+            <Picker id="plan" name="plan"><Text template="label">Plan</Text><Text>Free</Text><Text>Team</Text></Picker>
+            <Slider id="size" name="size" in="0...10" step="1">Size</Slider>
+            <Stepper id="guests" name="guests" value="3">Guests</Stepper>
+            <DatePicker id="party" name="party" value="2026-12-24T17:30:00Z">Party</DatePicker>
+            <DatePicker name="birthday" displayedComponents="date" value="2026-12-24">Birthday</DatePicker>
+            <Button id="send" type="submit">Send</Button>
+        </WebForm></ScrollView>
+        """)
+        host.registerDynamicRoute("/send") { request in
+            received.withLock { $0 = request.formData }
+            return .vml("<Text>Thanks</Text>")
+        }
+        let engine = FyreEngine(host: host)
+        engine.setClientProfile(.currentSystemDefault(timeZone: try #require(TimeZone(identifier: "Europe/Berlin"))))
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        try await SimulatorTestSupport.withMountedView(FyreView(session: session), size: SimulatorTestSupport.defaultHostSize) {
+            #expect(await waitUntil { session.hasRenderedBody })
+            let edits: [(String, FyreControlState)] = [
+                ("text", .text(value: "Grace")), ("number", .text(value: "2.5")), ("password", .text(value: "swordfish")),
+                ("link", .text(value: "Hello")), ("news", .checked(true)), ("plan", .selection(values: ["Team"])),
+                ("size", .numeric(value: 7, min: 0, max: 10, step: 1)),
+                ("guests", .numeric(value: 4, min: nil, max: nil, step: nil)),
+                ("party", .date(iso8601: "2026-12-25T07:45")),
+            ]
+            for (id, state) in edits {
+                let control = try #require(SimulatorTestSupport.findNode(id: id, in: session.store.root))
+                session.editControl(control.id, state: state, isFinal: true)
+            }
+            session.activate(try #require(SimulatorTestSupport.findNode(id: "send", in: session.store.root)).id)
+            #expect(await waitUntil { received.withLock { $0 != nil } })
+        }
+        #expect(received.withLock { $0 ?? [] }.map(\.description) == [
+            "text=Grace", "number=2.5", "password=swordfish", "link=Hello", "news=weekly", "plan=Team", "size=7", "guests=4",
+            "party=2026-12-25T07:45", "birthday=2026-12-24",
+        ])
+        await engine.shutdown()
+    }
     #endif
 
     // `CollectionTests` compares such lists with SwiftUI, but does not run on a watch.

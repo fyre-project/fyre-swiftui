@@ -15,6 +15,7 @@ import FyreBridge
 /// * `start` / `min` - The first date that the user can choose.
 /// * `end` / `max` - The last date that the user can choose.
 /// * `displayedComponents` - `date`, `hourAndMinute`, or both (default).
+/// * `readonly` - Whether the user can only read the date.
 struct DatePicker: View {
     /// What `displayedComponents` can say for a day, or for a time. The engine knows both lists from the manifest.
     static let dayOnly = ["date", ".date", "[date]", "[.date]"]
@@ -29,6 +30,8 @@ struct DatePicker: View {
     /// What the user has picked. When a clock is set back, an hour comes twice, and the text of the value does not say which
     /// of the two it is.
     @State private var picked: Date?
+    /// Changes when the keyboard has changed a picker that is only there to read.
+    @State private var refusals = 0
 
     private var dates: FyreDates {
         FyreDates(in: timeZone)
@@ -61,6 +64,7 @@ struct DatePicker: View {
                 return dates.read(text, parts) ?? .now
             },
             set: { date in
+                guard !isReadOnly else { return refusals += 1 }
                 picked = date
                 let text = dates.write(date, parts)
                 guard !node.isDisabled, node.controlState != .date(iso8601: text) else { return }
@@ -85,7 +89,17 @@ struct DatePicker: View {
         return (first, parts == .day ? last.map { dates.endOfDay($0).addingTimeInterval(-1) } : last)
     }
 
+    private var isReadOnly: Bool {
+        node.presenceBool(for: "readonly")
+    }
+
     var body: some View {
+        let _ = refusals
+        picker.allowsHitTesting(!isReadOnly)
+    }
+
+    @ViewBuilder
+    private var picker: some View {
         switch range {
         case let (first?, last?):
             SwiftUI.DatePicker(selection: selection, in: first...last, displayedComponents: components) {

@@ -120,6 +120,47 @@ final class FormsUITests: ShowcaseUITestCase {
         }
     }
 
+    /// The server counts who signs up. If the Return key sent the form twice, it would jump over a number.
+    func testReturnSendsTheFormOnce() {
+        let app = open("/forms")
+        let field = app.textFields["Name"].firstMatch
+        scroll(.down, to: field, in: app)
+        focusAtEnd(field)
+        type("fyre", into: field)
+        field.typeText("\n")
+        expectAnswer("Please choose another name.", in: app)
+
+        scroll(.up, to: field, in: app)
+        focusAtEnd(field)
+        type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "Ada", into: field)
+        // On a hardware keyboard, the same key also stands for the button "Sign Up".
+        field.typeKey(.return, modifierFlags: [])
+        expectAnswer("Welcome, Ada! You are member number 1.", in: app)
+
+        scroll(.up, to: field, in: app)
+        focusAtEnd(field)
+        type("Grace", into: field)
+        field.typeText("\n")
+        expectAnswer("Welcome, Grace! You are member number 2.", in: app)
+    }
+
+    func testStartAgainBringsBackWhatThePageHasWritten() {
+        let app = open("/forms")
+        let field = app.textFields["Name"].firstMatch
+        scroll(.down, to: field, in: app)
+        focusAtEnd(field)
+        type("Ada", into: field)
+        let button = app.buttons["Start Again"].firstMatch
+        scroll(.down, to: button, in: app)
+        button.tap()
+        // An empty field shows its prompt.
+        expect(field, \.text, "Name")
+    }
+
+    private func expectAnswer(_ text: String, in app: XCUIApplication) {
+        expectToExist(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch)
+    }
+
     /// Types one key and waits for the field to change before the next. Of keys that follow each
     /// other at once, one can be lost: see `testTwoBackspacesAtOnce`.
     private func type(_ keys: String, into field: XCUIElement) {

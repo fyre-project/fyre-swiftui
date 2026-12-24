@@ -33,7 +33,12 @@ struct PageTextSelection: DynamicProperty {
         node.hasNewSelection = false
         // A new text puts the cursor at its end. Without the focus, SwiftUI has to select everything on the Tab key.
         let end = node.typedText.utf16.count
-        box.selection = (node.selectedPositions ?? (isFocused ? end..<end : nil)).flatMap(makeSelection)
+        show((node.selectedPositions ?? (isFocused ? end..<end : nil)).flatMap(makeSelection))
+    }
+
+    /// Lets the control select something that the user has not selected.
+    func show(_ selection: Any?) {
+        box.selection = selection
         box.isWaiting = true
         revision += 1
     }

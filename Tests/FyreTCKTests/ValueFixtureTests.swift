@@ -43,7 +43,7 @@ extension FyreTCKTests {
         let manifest = FyreElementRegistry.standard().makeDialectManifest()
         let known = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })
         // A Mac has no `<MultiDatePicker>`.
-        #expect(elements.map(\.tagName).filter { known[$0] == nil } == ["WebForm", "MultiDatePicker"])
+        #expect(elements.map(\.tagName).filter { known[$0] == nil } == ["MultiDatePicker"])
         for element in elements {
             guard let actual = known[element.tagName] else { continue }
             let name: Comment = "\(element.tagName)"

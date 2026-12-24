@@ -9,7 +9,8 @@ import FyreBridge
 /// A form element for entering text or formatted values.
 ///
 /// ## Attributes
-/// * `value` / `text`
+/// * `value` / `text` - With a `format`, the value and not its look: `0.25` for 25 %, and a date such as `2026-12-24T18:30`.
+/// * `type` - `number` for a number, which the page writes and gets as `1234.5`, whatever the user writes.
 /// * `prompt`
 /// * `axis` (`horizontal`, `vertical`)
 /// * `format` (`dateTime`, `url`, `iso8601`, `number`, `percent`, `currency`, `name`)
@@ -21,6 +22,7 @@ struct TextField: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.locale) private var locale
     @Environment(\.timeZone) private var timeZone
     @FocusState private var isFocused: Bool
     @State private var draftState = FyreTextDraftState()
@@ -59,8 +61,13 @@ struct TextField: View {
         node.attributeValue(for: "format")
     }
 
+    /// Whether the user reads and writes the value in another way than the page.
     static func hasFormat(_ node: FyreNode) -> Bool {
-        node.tagName == "TextField" && node.attributeValue(for: "format") != nil
+        node.tagName == "TextField" && (node.attributeValue(for: "format") != nil || isNumber(node))
+    }
+
+    private static func isNumber(_ node: FyreNode) -> Bool {
+        node.attributeValue(for: "type")?.lowercased() == "number"
     }
 
     private var currencyCode: String? {
@@ -88,6 +95,9 @@ struct TextField: View {
             }
             .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
                 showPageText()
+            }
+            .onChange(of: draftState.replacement) { _, _ in
+                showReplacement()
             }
             .onChange(of: isDisabled) { _, disabled in
                 if disabled && isFocused {
@@ -139,106 +149,104 @@ struct TextField: View {
 
     @ViewBuilder
     private var field: some View {
-        if let format {
-            switch format {
-            case "dateTime":
-                let style: Date.FormatStyle = .dateTime
-                SwiftUI.TextField(
-                    value: valueBinding(format: style, fallbackParse: { FyreDates(in: timeZone).read($0) }),
-                    format: style,
-                    prompt: prompt.map(SwiftUI.Text.init)
-                ) {
-                    label
-                }
-            case "url":
-                let style: URL.FormatStyle = .url
-                SwiftUI.TextField(
-                    value: valueBinding(format: style),
-                    format: style,
-                    prompt: prompt.map(SwiftUI.Text.init)
-                ) {
-                    label
-                }
-            case "iso8601":
-                let style = Date.ISO8601FormatStyle()
-                SwiftUI.TextField(
-                    value: valueBinding(format: style, fallbackParse: { FyreDates(in: timeZone).read($0) }),
-                    format: style,
-                    prompt: prompt.map(SwiftUI.Text.init)
-                ) {
-                    label
-                }
-            case "number":
-                let style: FloatingPointFormatStyle<Double> = .number
-                SwiftUI.TextField(
-                    value: valueBinding(format: style, fallbackParse: { FyreNumberParsing.parseDouble($0) }),
-                    format: style,
-                    prompt: prompt.map(SwiftUI.Text.init)
-                ) {
-                    label
-                }
-            case "percent":
-                let style: FloatingPointFormatStyle<Double>.Percent = .percent
-                SwiftUI.TextField(
-                    value: valueBinding(format: style, fallbackParse: { FyreNumberParsing.parseDouble($0) }),
-                    format: style,
-                    prompt: prompt.map(SwiftUI.Text.init)
-                ) {
-                    label
-                }
-            case "currency":
-                if let currencyCode, !currencyCode.isEmpty {
-                    let style: FloatingPointFormatStyle<Double>.Currency = .currency(code: currencyCode)
-                    SwiftUI.TextField(
-                        value: valueBinding(format: style, fallbackParse: { FyreNumberParsing.parseDouble($0) }),
-                        format: style,
-                        prompt: prompt.map(SwiftUI.Text.init)
-                    ) {
-                        label
-                    }
-                } else {
-                    plainField
-                }
-            case "name":
-                let style: PersonNameComponents.FormatStyle = .name(style: nameStyle)
-                SwiftUI.TextField(
-                    value: valueBinding(format: style),
-                    format: style,
-                    prompt: prompt.map(SwiftUI.Text.init)
-                ) {
-                    label
-                }
-            default:
-                plainField
-            }
-        } else {
+        switch format {
+        case "dateTime":
+            formatted(dateStyle, read: { dates.read($0) }, write: { dates.write($0, .dayAndTime) })
+        case "iso8601":
+            formatted(Date.ISO8601FormatStyle(), read: { dates.read($0) }, write: { dates.write($0, .dayAndTime) })
+        case "url":
+            formatted(URL.FormatStyle.url, read: { try? URL($0, strategy: .url) }, write: \.absoluteString)
+        case "number":
+            formatted(FloatingPointFormatStyle<Double>.number, read: FyreNumberParsing.parseDouble, write: FyreNumberParsing.text)
+        case "percent":
+            formatted(
+                FloatingPointFormatStyle<Double>.Percent.percent, read: FyreNumberParsing.parseDouble, write: FyreNumberParsing.text
+            )
+        case "currency" where currencyCode != nil:
+            formatted(
+                FloatingPointFormatStyle<Double>.Currency.currency(code: currencyCode ?? ""),
+                read: FyreNumberParsing.parseDouble, write: FyreNumberParsing.text
+            )
+        case "name":
+            formatted(
+                PersonNameComponents.FormatStyle.name(style: nameStyle),
+                read: { try? PersonNameComponents($0) }, write: { $0.formatted(.name(style: .long)) }
+            )
+        default:
             plainField
         }
     }
 
-    private var plainField: some View {
-        #if os(tvOS) || os(watchOS)
-        SwiftUI.TextField(text: textBinding, prompt: prompt.map(SwiftUI.Text.init), axis: axis) {
-            label
-        }
-        #else
+    private var dates: FyreDates {
+        FyreDates(in: timeZone)
+    }
+
+    private var dateStyle: Date.FormatStyle {
+        var style = Date.FormatStyle.dateTime
+        style.timeZone = timeZone
+        return style
+    }
+
+    /// A field that shows the value of the page in the look of `style`.
+    private func formatted<Style: ParseableFormatStyle>(
+        _ style: Style, read: @escaping (String) -> Style.FormatInput?, write: @escaping (Style.FormatInput) -> String
+    ) -> some View where Style.FormatOutput == String {
         SwiftUI.TextField(
-            text: textBinding,
-            selection: selection.binding(TextSelection.self) { reportSelection() },
-            prompt: prompt.map(SwiftUI.Text.init),
-            axis: axis
+            value: Binding(
+                get: { read(draftState.displayedText(authoritative: currentText)) },
+                set: { edit($0.map(write) ?? "") }
+            ),
+            format: style,
+            prompt: prompt.map(SwiftUI.Text.init)
         ) {
             label
         }
+    }
+
+    @ViewBuilder
+    private var plainField: some View {
+        #if os(tvOS) || os(watchOS)
+        fieldWithoutSelection
+        #else
+        if number == nil {
+            SwiftUI.TextField(
+                text: textBinding,
+                selection: selection.binding(TextSelection.self) { reportSelection() },
+                prompt: prompt.map(SwiftUI.Text.init),
+                axis: axis
+            ) {
+                label
+            }
+        } else {
+            fieldWithoutSelection
+        }
         #endif
+    }
+
+    private var fieldWithoutSelection: some View {
+        SwiftUI.TextField(text: textBinding, prompt: prompt.map(SwiftUI.Text.init), axis: axis) {
+            label
+        }
+    }
+
+    /// For a field with `type="number"`.
+    private var number: FyreNumberText? {
+        Self.isNumber(node) ? FyreNumberText(locale: locale) : nil
+    }
+
+    /// How the text of the page stands in the field.
+    private var look: String {
+        number?.look(currentText) ?? currentText
     }
 
     private func showPageText() {
         // On a Mac, the page knows a word before it is finished. SwiftUI must not get it from here: the next update of the
         // field would end the word, and the input method would write it a second time. A `TextEditor` does need it.
         guard !isFocused || !KeyboardFocus.isComposing(in: activeSession) else { return }
+        // The user can write the number of the page in another way, such as `1,50`.
+        if let number, let draft = draftState.draftText, number.value(draft) == currentText { return }
         let oldText = draftState.displayedText(authoritative: currentText)
-        draftState.syncFromAuthoritative(currentText)
+        draftState.syncFromAuthoritative(look)
         #if !os(tvOS) && !os(watchOS)
         selection.pageChanged(node, from: oldText, isFocused: isFocused) { TextSelection($0, in: currentText) }
         #endif
@@ -257,54 +265,60 @@ struct TextField: View {
         node.childrenViews()
     }
 
-    // MARK: - Binding Helpers
-
-    private func valueBinding<S: ParseableFormatStyle>(
-        format: S,
-        fallbackParse: ((String) -> S.FormatInput?)? = nil
-    ) -> Binding<S.FormatInput?> where S.FormatOutput == String {
+    private var textBinding: Binding<String> {
         Binding(
-            get: {
-                let text = draftState.displayedText(authoritative: currentText)
-                guard !text.isEmpty else { return nil }
-                if let parsed = try? format.parseStrategy.parse(text) {
-                    return parsed
-                }
-                return fallbackParse?(text)
-            },
-            set: { newValue in
-                let formatted = newValue.map(format.format) ?? ""
-                FyreControlHelpers.editText(
-                    node,
-                    text: formatted,
-                    authoritative: currentText,
-                    draftState: draftState,
-                    session: session,
-                    fyreContext: fyreContext,
-                    isFrozenSnapshot: isFrozenSnapshot
-                )
-            }
+            get: { draftState.displayedText(authoritative: look) },
+            set: { edit($0) }
         )
     }
 
-    private var textBinding: Binding<String> {
-        Binding(
-            get: {
-                draftState.displayedText(authoritative: currentText)
-            },
-            set: { newValue in
-                FyreControlHelpers.editText(
-                    node,
-                    text: newValue,
-                    selection: KeyboardFocus.selection(in: newValue, of: activeSession),
-                    authoritative: currentText,
-                    draftState: draftState,
-                    session: session,
-                    fyreContext: fyreContext,
-                    isFrozenSnapshot: isFrozenSnapshot
-                )
-            }
+    private func edit(_ text: String) {
+        FyreControlHelpers.editText(
+            node,
+            text: text,
+            value: number?.value(text),
+            // The positions in the look of a value are others for the page.
+            selection: Self.hasFormat(node) ? nil : KeyboardFocus.selection(in: text, of: activeSession),
+            authoritative: look,
+            draftState: draftState,
+            session: session,
+            fyreContext: fyreContext,
+            isFrozenSnapshot: isFrozenSnapshot
         )
+    }
+
+    private func showReplacement() {
+        guard let cursor = draftState.showReplacement() else { return }
+        #if !os(tvOS) && !os(watchOS)
+        selection.show(TextSelection(cursor..<cursor, in: textBinding.wrappedValue))
+        #endif
+    }
+}
+
+/// A number in a field with `type="number"`. The page has `1234.5`, and the user reads and writes `1234,5` in German
+/// (client-spec 4.5).
+struct FyreNumberText {
+    let locale: Locale
+
+    /// What stands in the field. What is no number stays as it is.
+    func look(_ value: String) -> String {
+        FyreNumberParsing.parseDouble(value) == nil ? value : String(value.map { signsOfUser[$0] ?? $0 })
+    }
+
+    /// What the page gets: a number, also while the user still writes `12,`, or else the text as it is.
+    func value(_ text: String) -> String {
+        let signsOfPage = Dictionary(signsOfUser.map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        var value = String(text.map { signsOfPage[$0] ?? $0 }).trimmingCharacters(in: .whitespaces)
+        if value.last == "." { value.removeLast() }
+        return FyreNumberParsing.parseDouble(value) == nil ? text : value
+    }
+
+    /// The digits and the point of the page, and what the user writes for them.
+    private var signsOfUser: [Character: Character] {
+        var signs: [Character: Character] = [:]
+        for digit in 0...9 { signs[Character("\(digit)")] = digit.formatted(.number.locale(locale)).first }
+        signs["."] = locale.decimalSeparator?.first
+        return signs
     }
 }
 

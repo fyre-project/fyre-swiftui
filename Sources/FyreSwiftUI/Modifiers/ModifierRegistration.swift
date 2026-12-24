@@ -211,7 +211,6 @@ extension FyreElementRegistry {
         registerViewModifier(SymbolVariantModifier.self)
         registerViewModifier(TabItemModifier.self)
         registerViewModifier(TabViewStyleModifier.self)
-        registerViewModifier(TagModifier.self)
         registerViewModifier(TaskModifier.self)
         registerViewModifier(TextCaseModifier.self)
         registerViewModifier(TextFieldStyleModifier.self)

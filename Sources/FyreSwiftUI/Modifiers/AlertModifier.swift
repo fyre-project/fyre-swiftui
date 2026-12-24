@@ -82,9 +82,12 @@ private struct AlertModifierBody: View {
                 ? fyreContext.withNode(activeNode).withFrozenSnapshot(false)
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             let binding = effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
+            let forms = { (slots: [ViewReference]) in
+                FyreStyleContent(opener: activeNode, session: activeSession, isPresented: isPresented, slots: slots)
+            }
             switch modifier {
             case .titleIsPresentedActions(let title, _, let actions):
-                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented, _ in
+                FyreStylePresentation(isPresented: binding, isAlert: true, formsInside: forms([actions])) { isPresented, _ in
                     content.alert(title, isPresented: isPresented) {
                         actions
                             .environment(activeNode)
@@ -94,7 +97,7 @@ private struct AlertModifierBody: View {
                     }
                 }
             case .titleIsPresentedActionsMessage(let title, _, let actions, let message):
-                FyreStylePresentation(isPresented: binding, isAlert: true) { isPresented, _ in
+                FyreStylePresentation(isPresented: binding, isAlert: true, formsInside: forms([actions, message])) { isPresented, _ in
                     content.alert(title, isPresented: isPresented) {
                         actions
                             .environment(activeNode)

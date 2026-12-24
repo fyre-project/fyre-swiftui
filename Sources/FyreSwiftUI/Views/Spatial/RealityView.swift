@@ -186,7 +186,7 @@ struct RealityView: View {
     ) {
         for child in children {
             guard child.kind == .element else { continue }
-            if child.tagName == "Group" {
+            if child.isGroup {
                 collectEntities(from: child.shownChildren, into: &output)
                 continue
             }

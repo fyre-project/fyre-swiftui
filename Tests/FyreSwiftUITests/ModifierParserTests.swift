@@ -948,37 +948,6 @@ struct ModifierParserTests {
         #expect(oversizedParsed.issues.first?.code == "FYRE-MOD-004")
     }
 
-    @Test("TagModifier unboxes String/Int tags cleanly")
-    func tagModifierUnboxesConcreteTypes() async throws {
-        let parser = makeStandardParser()
-
-        let strTag = parser.parse(#"tag("tab-home")"#)
-        #expect(!strTag.hasIssues)
-        let mod = try #require(strTag.modifiers.first?.viewModifier?.modifier as? TagModifier)
-        if case let .tag(value, includeOptional) = mod {
-            #expect((value.base as? String) == "tab-home")
-            #expect(includeOptional == true)
-        } else {
-            Issue.record("Expected TagModifier.tag")
-        }
-
-        #if !os(tvOS)
-        // The tag is what a picker selects the view by.
-        let picker = SwiftUI.Picker("Tab", selection: .constant("tab-home")) {
-            SwiftUI.Text("Home").modifier(strTag.allAsViewModifiers)
-            SwiftUI.Text("Other").tag("other")
-        }
-        .pickerStyle(.segmented)
-        await expectMatch(picker) {
-            SwiftUI.Picker("Tab", selection: .constant("tab-home")) {
-                SwiftUI.Text("Home").tag("tab-home")
-                SwiftUI.Text("Other").tag("other")
-            }
-            .pickerStyle(.segmented)
-        }
-        #endif
-    }
-
     @Test("Numeric bounds validation rejects invalid gridCellColumns, presentationDetents, containerRelativeFrame, and frame combos")
     func numericBoundsValidationRejectsOutOfDomainValues() throws {
         let parser = makeStandardParser()

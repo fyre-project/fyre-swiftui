@@ -258,7 +258,10 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 4: Form Controls (/forms)
 
-    public static let watchFormsVML: String = """
+    public static let watchFormsVML: String = watchFormsVML(SignUp())
+
+    static func watchFormsVML(_ signUp: SignUp) -> String {
+        """
     <ScrollView>
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <Text style="font(.title3).bold()">Form Controls</Text>
@@ -330,9 +333,17 @@ extension ShowcaseFixtures {
                     <Text style="font(.caption)">Reset Controls</Text>
                 </Label>
             </Button>
+
+            <WebForm action="/forms" method="post">
+                <VStack alignment="leading" spacing="8" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
+                    <Text style="font(.caption2).bold().foregroundStyle(.indigo)">A FORM AND ITS SERVER</Text>
+                    \(signUpControls(signUp))
+                </VStack>
+            </WebForm>
         </VStack>
     </ScrollView>
     """
+    }
 
     // MARK: - Watch Screen 5: Indicators & States (/indicators)
 

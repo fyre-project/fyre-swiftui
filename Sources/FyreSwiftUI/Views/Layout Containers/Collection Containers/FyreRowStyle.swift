@@ -56,6 +56,7 @@ struct FyreRowStyle: ViewModifier {
     /// For SwiftUI the innermost modifier counts. So the ones further inside replace the values of the others.
     private var values: Values {
         var values = Values()
+        values.isSelectionDisabled = row.rowValue == nil && view?.stringTag == nil
         for node in groups + [row] where node.hasEffectiveStyle {
             let parsed = (modifierParser ?? fyreContext.modifierParser)?.parse(for: node)
                 ?? ModifierParser.parseStatic(for: node)

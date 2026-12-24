@@ -131,14 +131,14 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
 
 ## Form Controls & Bidirectional State (`FyreControlState`)
 
-The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, sends a new one when the page changes them, and reports a value that it cannot read. `presenceAttributes` names those of them that only have to be there, such as `checked`, and `defaultValue` says what counts without any of them. The user's edits go back through `FyreTabSession.editControl(_:state:)`. In the same descriptor, `stateAttributes` names the attributes that mean required or invalid, for selectors such as `:invalid`. The first of `valueAttributes` also has to be in `jsProperties`, because a script finds the value there:
+The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, sends a new one when the page changes them, and reports a value that it cannot read. `presenceAttributes` names those of them that only have to be there, such as `checked`, and `defaultValue` says what counts without any of them. The user's edits go back through `FyreTabSession.editControl(_:state:)`, in the form of client-spec 3.4: a date is `2026-12-24T18:30`, in the time zone of the user (`FyreDates`). In the same descriptor, `formRole` says what the element is in a `<WebForm>`, and `stateAttributes` names what the engine cannot know about it, such as `axis="vertical"`. The first of `valueAttributes` also has to be in `jsProperties`, because a script finds the value there:
 
 ```swift
 // Its value is `isOn`, or else `checked`.
 registerView(
     "Toggle",
     descriptor: FyreElementDescriptor(
-        controlStateSchema: .checked, valueAttributes: ["isOn", "checked"], presenceAttributes: ["checked"]
+        formRole: .control, controlStateSchema: .checked, valueAttributes: ["isOn", "checked"], presenceAttributes: ["checked"]
     )
 ) { Toggle(node: $0) }
 
@@ -183,6 +183,8 @@ struct Toggle: View {
 A number also names `minAttributes`, `maxAttributes` and `stepAttributes`, and a password says `valueIsSecret: true`. Everything that hides secrets asks the registry for these attributes.
 
 Read other attributes that are true or false with `presenceBool(for:)` where being there is enough (`disabled`), and with `explicitBool(for:)` where the page has to say it (`showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
+
+`<WebForm>` sends the values of its controls to a server, as a form in a browser does. The engine gathers, checks, resets and sends them (client-spec 4.5), and the client never does. For the client it is a `<Group>`, so whatever treats a group in its own way asks `FyreNode.isGroup`. The `<Form>` of SwiftUI is something else: it arranges rows.
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 

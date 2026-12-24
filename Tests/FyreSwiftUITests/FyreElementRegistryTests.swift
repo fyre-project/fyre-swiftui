@@ -222,7 +222,7 @@ struct FyreElementRegistryTests {
             "TabView", "Tab", "TabSection",
             "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu",
             "NavigationStack", "NavigationSplitView", "NavigationLink",
-            "Color", "NamespaceContext",
+            "Color", "NamespaceContext", "WebForm",
         ]
         #if !os(tvOS)
         expectedTags += ["Table", "TableColumn", "TableRow", "DisclosureGroup", "GroupBox"]

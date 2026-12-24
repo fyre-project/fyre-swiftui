@@ -277,7 +277,7 @@ public enum ShowcaseFixtures {
         host.registerRoute(ShowcaseRoute.typography.rawValue, vml: activeTypographyVML)
         host.registerRoute(ShowcaseRoute.vssStylesheets.rawValue, vml: activeVSSStylesheetsVML)
         host.registerRoute(ShowcaseRoute.buttonsAndMenus.rawValue, vml: activeButtonsAndMenusVML)
-        host.registerRoute(ShowcaseRoute.forms.rawValue, vml: activeFormsVML)
+        host.registerDynamicRoute(ShowcaseRoute.forms.rawValue, handler: formsServer())
         host.registerRoute(ShowcaseRoute.indicators.rawValue, vml: activeIndicatorsVML)
         host.registerRoute(ShowcaseRoute.layoutAndGrids.rawValue, vml: activeLayoutAndGridsVML)
         host.registerRoute(ShowcaseRoute.collections.rawValue, vml: activeCollectionsVML)

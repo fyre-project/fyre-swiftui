@@ -19,7 +19,7 @@ struct LongListTests {
     private static let limit = 100
 
     @Test("<List> builds only the rows near the screen", arguments: [
-        LongPage.Collection.list, .reorderable, .rowsAndSection, .section, .group,
+        LongPage.Collection.list, .reorderable, .rowsAndSection, .section, .group, .webForm,
     ])
     fileprivate func list(_ collection: LongPage.Collection) async throws {
         // On macOS 27.0, also a list of SwiftUI needs a second for each change of 10,000 rows that are `reorderable()`.
@@ -180,7 +180,7 @@ private final class LongPage {
         /// A `<List>` with a `<Section>` in front of the rows.
         case rowsAndSection, movableRowsAndSection
         /// A `<List>` with a single child that holds the rows.
-        case section, group
+        case section, group, webForm
         /// A `<List>` whose rows have a style in their Swift code.
         case styledRows
     }
@@ -225,7 +225,7 @@ private final class LongPage {
         // Two rows of the `<Table>` share an id. It warns about that each time it reads its rows, once the
         // earlier warnings are forgotten.
         observer = FyreDiagnostics.addObserver { [counter] event in
-            if event.message.hasPrefix("Duplicate <TableRow>") {
+            if event.message.hasPrefix("Two <TableRow>") {
                 counter.readEveryTableRow = true
             }
         }
@@ -406,8 +406,12 @@ private final class LongPage {
                 attributes: collection == .movableRowsAndSection ? ["style": "onMove(perform: move)"] : [:],
                 children: [section] + rows
             )
-        case .section, .group:
-            let tagName = collection == .section ? "Section" : "Group"
+        case .section, .group, .webForm:
+            let tagName = switch collection {
+            case .section: "Section"
+            case .group: "Group"
+            default: "WebForm"
+            }
             let holder = FyreSubtreeNode(id: collectionID, kind: .element, tagName: tagName, children: rows)
             body = FyreSubtreeNode(id: 2, kind: .element, tagName: "List", children: [holder])
         case .table:

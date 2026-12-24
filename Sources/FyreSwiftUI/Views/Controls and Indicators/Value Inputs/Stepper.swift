@@ -78,33 +78,10 @@ struct Stepper: View {
     }
 
     private func change(to newValue: Double) {
-        let current = value.wrappedValue
-        guard !isDisabled, newValue.isFinite, newValue != current else { return }
+        guard !isDisabled, newValue.isFinite, newValue != value.wrappedValue else { return }
         FyreControlHelpers.editControl(
             node,
             state: Self.updatedControlState(for: node, value: newValue),
-            session: session,
-            fyreContext: fyreContext,
-            isFrozenSnapshot: isFrozenSnapshot
-        )
-        FyreControlHelpers.dispatchCustomEvent(
-            node,
-            name: newValue > current ? "increment" : "decrement",
-            detail: ["value": newValue, "step": Self.resolveStep(for: node, session: activeSession)],
-            isFromUser: true,
-            session: session,
-            fyreContext: fyreContext,
-            isFrozenSnapshot: isFrozenSnapshot
-        )
-    }
-
-    private func handleEditingChanged(_ isEditing: Bool) {
-        guard !isDisabled else { return }
-        FyreControlHelpers.dispatchCustomEvent(
-            node,
-            name: "editingChanged",
-            detail: ["editing": isEditing],
-            isFromUser: true,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot
@@ -118,8 +95,6 @@ struct Stepper: View {
             step: Self.resolveStep(for: node, session: activeSession)
         ) {
             node.childrenViews()
-        } onEditingChanged: { isEditing in
-            handleEditingChanged(isEditing)
         }
     }
 }

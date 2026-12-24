@@ -100,7 +100,7 @@ public struct FyreToolbarContent: ToolbarContent {
                 }
                 result.append(child)
             case .element:
-                if child.tagName == "Group",
+                if child.isGroup,
                    (child.style == nil || child.style?.isEmpty == true),
                    !child.isDisabled,
                    Self.containsToolbarPrimitive(in: child.nonTemplateChildren())
@@ -134,7 +134,7 @@ public struct FyreToolbarContent: ToolbarContent {
             switch child.tagName {
             case "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu":
                 return true
-            case "Group":
+            case "Group", "WebForm":
                 let nested = child.nonTemplateChildren()
                 for item in nested.reversed() {
                     stack.append(item)

@@ -86,6 +86,9 @@ struct SecureField: View {
         .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
             draftState.syncFromAuthoritative(currentText)
         }
+        .onChange(of: draftState.replacement) { _, _ in
+            _ = draftState.showReplacement()
+        }
         .onChange(of: isDisabled) { _, disabled in
             if disabled && isFocused {
                 isFocused = false

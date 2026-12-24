@@ -244,6 +244,232 @@ struct ControlValueTests {
         await page.close()
     }
 
+    @Test("The value of a choice is its `tag`, or else its text, and no style changes that")
+    func choices() async throws {
+        let page = try await ControlPage("""
+        <Picker selection="Big dog" style="pickerStyle(.segmented)">
+            <Text tag="a" style="tag('x')">Ant</Text>
+            <Text style="tag('y')">
+                Big
+                dog
+            </Text>
+            <Group><Text id="c" value="v">Cat<Text hidden="true">s</Text></Text></Group>
+            <Text tag="">None</Text>
+        </Picker>
+        """)
+        #expect(page.view(NSSegmentedControl.self)?.selectedSegment == 1)
+        for (index, value) in ["a", "Cat", "", "Big dog"].enumerated() {
+            try page.use(NSSegmentedControl.self) { $0.selectedSegment = [0, 2, 3, 1][index] }
+            #expect(await page.value() == .selection(values: [value]))
+        }
+        await page.close()
+    }
+
+    @Test("The page gets the selected rows in their order, by their `tag` or else their `id`", arguments: [
+        """
+        <List selection="[]">
+            <Text id="z">1</Text>
+            <Section><Text id="y" tag="m">2</Text><Group><Text id="b" style="tag('x')">3</Text></Group></Section>
+            <Text id="a">4</Text>
+        </List>
+        """,
+        """
+        <Table selection="[]">
+            <TableColumn title="Name" />
+            <TableRow id="z"><Text>1</Text></TableRow>
+            <Group><TableRow id="y" tag="m"><Text>2</Text></TableRow><TableRow id="b"><Text>3</Text></TableRow></Group>
+            <TableRow id="a"><Text>4</Text></TableRow>
+        </Table>
+        """,
+    ])
+    func orderOfRows(vml: String) async throws {
+        let page = try await ControlPage(vml)
+        let table = try #require(page.view(NSTableView.self))
+        #expect(await waitUntil { table.numberOfRows >= 4 })
+        table.selectAll(nil)
+        let all = FyreControlState.selection(values: ["z", "m", "b", "a"])
+        #expect(await waitUntil { page.node.controlState == all }, "\(page.node.controlState)")
+        #expect(await page.value() == all)
+
+        // The page can say it in any order.
+        page.set("selection", #"["a", "m"]"#)
+        #expect(await waitUntil { table.selectedRowIndexes.count == 2 })
+        await page.close()
+    }
+
+    @Test("A row that has no `tag` and no `id` cannot be selected, because the page has no name for it", arguments: [
+        "<List selection='a'><Text id='a'>1</Text><Text>2</Text></List>",
+        """
+        <Table selection='a'>
+            <TableColumn title='Name' /><TableRow id='a'><Text>1</Text></TableRow><TableRow><Text>2</Text></TableRow>
+        </Table>
+        """,
+    ])
+    func rowWithoutName(vml: String) async throws {
+        let page = try await ControlPage(vml)
+        let table = try #require(page.view(NSOutlineView.self))
+        #expect(await waitUntil { table.selectedRowIndexes == [0] })
+        let row = try #require(table.item(atRow: 1))
+        // A `Table` says beforehand that a row cannot be selected. A `List` only does not take it.
+        if table.delegate?.outlineView?(table, shouldSelectItem: row) != false {
+            table.selectRowIndexes([1], byExtendingSelection: false)
+            _ = await waitUntilStill { page.heard.count }
+        }
+        #expect(page.node.outboundEditRevision == 0 && page.node.controlState == .selection(values: ["a"]))
+        await page.close()
+    }
+
+    /// As in an app, a look that leaves something out changes the value, for example `.url` with the query of an address:
+    /// SwiftUI reads its own text again as soon as the user clicks into the field.
+    @Test("A field with a format shows the look of the value, and gives the page the value", arguments: [
+        ("percent", "0.25", "25%", "50%", "0.5"),
+        ("percent", "0.125", "12.5%", "7.25%", "0.0725"),
+        ("number", "1234.5", "1,234.5", "2,000.25", "2000.25"),
+        ("number", "3", "3", "4", "4"),
+        ("currency", "19.9", "€19.90", "€1,000.50", "1000.5"),
+        ("dateTime", "2026-12-24T18:30", "12/24/2026, 6:30\u{202F}PM", "12/25/2026, 7:45 AM", "2026-12-25T07:45"),
+        ("iso8601", "2026-12-24T18:30", "2026-12-24T17:30:00Z", "2026-12-25T06:45:00Z", "2026-12-25T07:45"),
+        ("url", "https://a.example/b", "https://a.example/b", "https://d.example/e", "https://d.example/e"),
+        ("name", "Ada Lovelace", "Ada Lovelace", "Grace Hopper", "Grace Hopper"),
+    ])
+    func formats(format: String, value: String, look: String, typed: String, result: String) async throws {
+        let page = try await ControlPage("<TextField format='\(format)' currencyCode='EUR' value='\(value)' />") {
+            $0.timeZone = try #require(TimeZone(identifier: "Europe/Berlin"))
+        }
+        #expect(page.view(NSTextField.self)?.stringValue == look)
+        try await page.edit().insertText(typed, replacementRange: NSRange(location: 0, length: look.utf16.count))
+        page.window.window.makeFirstResponder(nil)
+        #expect(await waitUntil { page.node.typedText == result }, "\(page.node.typedText)")
+        #expect(await page.value() == .text(value: result))
+        await page.close()
+    }
+
+    @Test("A field for a number shows it as the user writes it, and gives the page `1234.5`", arguments: [
+        ("de_DE", "1234,5", ["-", "-7", "-7,", "-7,2", "-7,25"], ["-", "-7", "-7", "-7.2", "-7.25"]),
+        ("en_US", "1234.5", ["0", "0.", "0.5", "0.50"], ["0", "0", "0.5", "0.50"]),
+        // People also write the number of the other language. A text is not made into a number that nobody has typed.
+        ("de_DE", "1234,5", ["1.5", "1.234,5", "1,5 kg"], ["1.5", "1.234,5", "1,5 kg"]),
+        ("ar_EG", "\u{0661}\u{0662}\u{0663}\u{0664}\u{066B}\u{0665}", ["\u{0667}\u{066B}\u{0665}"], ["7.5"]),
+    ])
+    func numbers(locale: String, look: String, typed: [String], values: [String]) async throws {
+        let page = try await ControlPage("<TextField type='number' value='1234.5' />") {
+            $0.locale = Locale(identifier: locale)
+        }
+        #expect(page.view(NSTextField.self)?.stringValue == look)
+        let editor = try await page.edit()
+        for (text, value) in zip(typed, values) {
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+            #expect(await waitUntil { page.node.typedText == value }, "\(text): \(page.node.typedText)")
+            // It has no positions, because they are others in the value.
+            #expect(await page.value() == .text(value: value))
+            page.window.layout()
+            #expect(editor.string == text)
+        }
+        // What the page sets itself always shows.
+        page.set("value", "0.25")
+        let shown = look.contains(",") ? "0,25" : look.contains(".") ? "0.25" : "\u{0660}\u{066B}\u{0662}\u{0665}"
+        #expect(await waitUntil { editor.string == shown }, "\(editor.string)")
+        await page.close()
+    }
+
+    @Test("A text takes no more characters than `maxlength`", arguments: ["TextField", "SecureField", "TextEditor"])
+    func maxLength(control: String) async throws {
+        let page = try await ControlPage("<\(control) maxlength='5' value='Ada' />")
+        let editor = try await page.edit()
+        func replace(_ range: Range<Int>, with text: String, _ result: String, cursor: Int) async {
+            editor.setSelectedRange(NSRange(range))
+            editor.insertText(text, replacementRange: Self.atTheCursor)
+            #expect(await waitUntil { editor.string == result && page.node.typedText == result }, "\(text): \(editor.string)")
+            // SwiftUI has no way to put the cursor of a `SecureField` anywhere.
+            if control != "SecureField" { #expect(editor.selectedRange() == NSRange(location: cursor, length: 0), "\(text)") }
+        }
+        await replace(3..<3, with: "!", "Ada!", cursor: 4)
+        // As in a browser, only what comes from the clipboard gets shorter, and not the text behind it.
+        await replace(0..<0, with: "<<<", "<Ada!", cursor: 1)
+        await replace(5..<5, with: "x", "<Ada!", cursor: 5)
+        await replace(2..<2, with: "x", "<Ada!", cursor: 2)
+        await replace(4..<5, with: "", "<Ada", cursor: 4)
+        // This sign counts twice, as in a script.
+        await replace(4..<4, with: "\u{1F600}", "<Ada", cursor: 4)
+        #expect(await page.value() == .text(value: "<Ada", selectionStart: 4, selectionEnd: 4) || control == "SecureField")
+
+        // The page can write more, and the user can take something away from it.
+        page.set("value", "Ada Lovelace")
+        #expect(await waitUntil { editor.string == "Ada Lovelace" })
+        await replace(0..<0, with: "x", "Ada Lovelace", cursor: 0)
+        await replace(3..<4, with: "", "AdaLovelace", cursor: 3)
+        await page.close()
+    }
+
+    @Test("`maxlength` cuts a word of an input method only when it is finished", arguments: ["TextField", "TextEditor"], [
+        "日本", "にほん",
+    ])
+    func maxLengthOfWord(control: String, finished: String) async throws {
+        let page = try await ControlPage("<\(control) maxlength='5' value='abcd' />")
+        let editor = try await page.edit()
+        editor.setSelectedRange(NSRange(location: 4, length: 0))
+        for word in ["に", "にほん"] {
+            compose(word, in: editor)
+            #expect(await waitUntil { page.node.typedText == "abcd\(word)" }, "\(page.node.typedText)")
+            page.window.layout()
+            #expect(editor.string == "abcd\(word)" && editor.hasMarkedText())
+        }
+        editor.insertText(finished, replacementRange: Self.atTheCursor)
+        let result = "abcd\(finished.prefix(1))"
+        #expect(await waitUntil { editor.string == result && page.node.typedText == result }, "\(editor.string)")
+        #expect(await page.value() == .text(value: result, selectionStart: 5, selectionEnd: 5))
+        await page.close()
+    }
+
+    /// Where the word is, or else the cursor.
+    private static let atTheCursor = NSRange(location: NSNotFound, length: 0)
+
+    /// Shows a word that an input method has not finished yet.
+    private func compose(_ word: String, in editor: NSTextView) {
+        let end = NSRange(location: word.utf16.count, length: 0)
+        editor.setMarkedText(word, selectedRange: end, replacementRange: Self.atTheCursor)
+    }
+
+    @Test("With `readonly`, the user can select a text, but not change it", arguments: ["TextField", "SecureField", "TextEditor"])
+    func readOnlyText(control: String) async throws {
+        let page = try await ControlPage("<\(control) readonly='true' value='Ada' />")
+        let editor = try await page.edit()
+        editor.setSelectedRange(NSRange(location: 1, length: 2))
+        #expect(editor.selectedRange() == NSRange(location: 1, length: 2))
+        for text in ["x", ""] {
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: 1))
+            #expect(await waitUntil { editor.string == "Ada" }, "\(editor.string)")
+        }
+        if control != "SecureField" {
+            compose("に", in: editor)
+            page.window.layout()
+            editor.insertText("に", replacementRange: Self.atTheCursor)
+            #expect(await waitUntil { editor.string == "Ada" }, "\(editor.string)")
+        }
+        #expect(page.node.outboundEditRevision == 0)
+        #expect(!page.heard.contains { if case .ime = $0 { true } else { false } })
+
+        page.set("readonly", "false")
+        #expect(await waitUntil { page.node.attributes["readonly"] == "false" })
+        editor.insertText("!", replacementRange: NSRange(location: 3, length: 0))
+        #expect(await waitUntil { page.node.typedText == "Ada!" })
+        await page.close()
+    }
+
+    @Test("With `readonly`, the user can read a date, but not change it")
+    func readOnlyDate() async throws {
+        let page = try await ControlPage("<DatePicker readonly='true' value='2026-12-24T18:30' />")
+        let picker = try #require(page.view(NSDatePicker.self))
+        let date = picker.dateValue
+        try page.use(NSDatePicker.self) { $0.dateValue = date + 86_400 }
+        #expect(await waitUntil { page.view(NSDatePicker.self)?.dateValue == date })
+        #expect(page.node.outboundEditRevision == 0)
+        // It opens nothing either.
+        let middle = picker.convert(CGPoint(x: picker.bounds.midX, y: picker.bounds.midY), to: page.window.hosting.superview)
+        #expect(page.window.hosting.hitTest(middle)?.isDescendant(of: picker) != true)
+        await page.close()
+    }
+
     @Test("The engine reads the value of an element that only this app has")
     func controlOfApp() async throws {
         let registry = FyreElementRegistry.standard()

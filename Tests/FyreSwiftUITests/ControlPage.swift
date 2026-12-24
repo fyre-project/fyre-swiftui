@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreSwiftUI
@@ -16,6 +17,10 @@ final class ControlPage {
         var timeZone = TimeZone.gmt
         var calendar = Calendar(identifier: .gregorian)
         var locale = Locale(identifier: "en_US")
+    }
+
+    private final class Record: Sendable {
+        let inputs = Mutex<[FyreInputEvent]>([])
     }
 
     private struct Screen: View {
@@ -36,18 +41,23 @@ final class ControlPage {
     let session: FyreTabSession
     private let host = LocalVMLMockHost()
     private let engine: FyreEngine
+    private let record = Record()
 
-    /// The control is the first element of the page with a value, or else the first one.
-    init(_ vml: String, now: Date? = nil, user change: (User) throws -> Void = { _ in }) async throws {
+    /// The control is the first `element` of the page, or else the first one with a value.
+    init(
+        _ vml: String, element: String? = nil, now: Date? = nil, user change: (User) throws -> Void = { _ in }
+    ) async throws {
         try change(user)
         if let now { host.setTime(now) }
         host.registerRoute("/", vml: vml)
+        host.onInput { [record] _, _, event in record.inputs.withLock { $0.append(event) } }
         engine = FyreEngine(host: host)
         engine.setClientProfile(FyreClientProfile(target: .macos, osVersion: "26.0", timeZone: user.timeZone.identifier))
         session = try await engine.openTab(url: URL(string: "https://app.example/"))
         let session = session
         #expect(await waitUntil { session.hasRenderedBody })
-        node = try #require(session.store.root?.all { $0.controlState != .none }.first)
+        let elements = session.store.root?.all { element == nil ? $0.controlState != .none : $0.tagName == element }
+        node = try #require(elements?.first)
         window = HostedWindow(AnyView(Screen(session: session, user: user)), size: CGSize(width: 400, height: 300))
         let window = window
         #expect(await waitUntil { window.hasAppeared })
@@ -69,6 +79,9 @@ final class ControlPage {
         return nil
     }
 
+    /// What the user has done, as the engine has heard it.
+    var heard: [FyreInputEvent] { record.inputs.withLock { $0 } }
+
     /// Changes an attribute of the control, as a script does.
     func set(_ name: String, _ value: String) {
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: node.id, name: name, value: value)])
@@ -78,6 +91,14 @@ final class ControlPage {
     func view<Found: NSView>(_ type: Found.Type) -> Found? {
         window.layout()
         return window.view(type)
+    }
+
+    /// Puts the cursor into the text control.
+    func edit() async throws -> NSTextView {
+        let control = try #require(view(NSTextField.self) ?? view(NSTextView.self) as NSView?)
+        #expect(window.window.makeFirstResponder(control))
+        #expect(await waitUntil { self.session.focusedTextControlID == self.node.id })
+        return try #require((control as? NSTextField)?.currentEditor() as? NSTextView ?? control as? NSTextView)
     }
 
     /// Does what a control does when the user has changed it.
@@ -98,9 +119,6 @@ extension HostedWindow {
         return nil
     }
 }
-#endif
-
-import FyreSwiftUI
 
 extension FyreNode {
     /// The elements of the page that match, from top to bottom.
@@ -114,3 +132,4 @@ extension FyreNode {
         return found
     }
 }
+#endif

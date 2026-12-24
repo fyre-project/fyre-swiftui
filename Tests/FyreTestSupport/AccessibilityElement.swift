@@ -39,6 +39,10 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
     @MainActor
     public func press() -> Bool { (object as AnyObject).accessibilityPerformPress?() ?? false }
 
+    /// Does what VoiceOver does when the user raises the value of the element, and says whether the element handles that.
+    @MainActor
+    public func increment() -> Bool { (object as AnyObject).accessibilityPerformIncrement?() ?? false }
+
     /// Whether both say the same, wherever they are.
     public static func == (left: Self, right: Self) -> Bool {
         left.words == right.words && left.children == right.children

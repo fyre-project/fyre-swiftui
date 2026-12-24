@@ -961,7 +961,7 @@ struct FyreDialogPresenter: ViewModifier {
             ) { request in
                 dialogActions(for: request)
             } message: { request in
-                SwiftUI.Text(dialogMessage(for: request))
+                dialogMessage(for: request)
             }
     }
 
@@ -983,30 +983,33 @@ struct FyreDialogPresenter: ViewModifier {
         Binding(get: { presentedDialog != nil }, set: { _ in })
     }
 
-    private func dialogTitle(for request: FyreDialogRequest?) -> String {
-        guard let request else { return "" }
-        // With several own sites, the user has to know which one asks.
-        if session.engine.sites.count > 1, let site = URL(string: request.origin)?.host() { return site }
-        switch request.kind {
-        case .alert:
-            return "Alert"
-        case .confirm:
-            return "Confirm"
-        case .prompt:
-            return "Prompt"
-        case .sendAgain:
-            return "Send the Form Again?"
+    /// With several own sites, the user has to know which one asks.
+    private func site(of request: FyreDialogRequest) -> String? {
+        session.engine.sites.count > 1 ? URL(string: request.origin)?.host() : nil
+    }
+
+    private func dialogTitle(for request: FyreDialogRequest?) -> SwiftUI.Text {
+        guard let request else { return SwiftUI.Text(verbatim: "") }
+        if let site = site(of: request) { return SwiftUI.Text(verbatim: site) }
+        return switch request.kind {
+        case .alert: SwiftUI.Text(verbatim: "Alert")
+        case .confirm: SwiftUI.Text(verbatim: "Confirm")
+        case .prompt: SwiftUI.Text(verbatim: "Prompt")
+        case .sendAgain: SwiftUI.Text(.ofClient("Send the form again?"))
         }
     }
 
-    private func dialogMessage(for request: FyreDialogRequest) -> String {
+    private func dialogMessage(for request: FyreDialogRequest) -> SwiftUI.Text {
         switch request.kind {
-        case .alert(let message),
-             .confirm(let message),
-             .prompt(let message, _):
-            return message
+        case .alert(let message), .confirm(let message), .prompt(let message, _):
+            return SwiftUI.Text(verbatim: message)
         case .sendAgain:
-            return "This page is the answer to a form. To show it again, the app has to send the form a second time. An order or a payment could then happen twice."
+            let reason = SwiftUI.Text(.ofClient("""
+            To show this page again, the form has to be sent a second time. \
+            This could repeat a purchase, a comment or another action.
+            """))
+            // The question is the title if no site has to stand there.
+            return site(of: request) == nil ? reason : SwiftUI.Text("\(SwiftUI.Text(.ofClient("Send the form again?")))\n\n\(reason)")
         }
     }
 
@@ -1036,14 +1039,26 @@ struct FyreDialogPresenter: ViewModifier {
             }
 
         case .sendAgain:
-            SwiftUI.Button("Cancel", role: .cancel) {
+            SwiftUI.Button(role: .cancel) {
                 session.respondToDialog(requestID: request.id, response: .dismissed)
+            } label: {
+                SwiftUI.Text(.ofClient("Cancel"))
             }
-            SwiftUI.Button("Send Again") {
+            SwiftUI.Button {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
+            } label: {
+                SwiftUI.Text(.ofClient("Send"))
             }
         }
     }
+}
+
+/// The content that a style opens in front of the page, for the forms in it.
+struct FyreStyleContent {
+    let opener: FyreNode
+    let session: FyreTabSession
+    let isPresented: NodeAttributeReference<Bool>
+    let slots: [ViewReference]
 }
 
 /// What the user has done with the content that a style has opened. Being an object, it also tells views inside the content
@@ -1051,7 +1066,27 @@ struct FyreDialogPresenter: ViewModifier {
 @MainActor
 @Observable
 final class FyreStyleContentState {
-    var isClosedByUser = false
+    fileprivate(set) var isClosedByUser = false
+    @ObservationIgnored fileprivate var content: FyreStyleContent?
+
+    /// Whether `node` is what the style shows.
+    func shows(_ node: FyreNode) -> Bool {
+        guard let content, let slot = node.templateName else { return false }
+        return node.parent === content.opener && content.slots.contains { $0.reference == slot }
+    }
+
+    /// Closes it as the user would, because a form in it says so. The page also hears the `value` of the submit button.
+    func close(returning value: String?) {
+        guard let content, content.isPresented.value(on: content.opener), !isClosedByUser else { return }
+        closeUntilReopened { content.isPresented.value(on: content.opener) }
+        content.isPresented.reportDismissal(returning: value, by: content.opener, in: content.session)
+    }
+
+    fileprivate func closeUntilReopened(_ isPresented: @escaping @MainActor () -> Bool) {
+        isClosedByUser = true
+        // A find bar closes while SwiftUI builds views. A binding then has an old value, and nobody sees it change.
+        Task { whenReopened(isPresented) { self.isClosedByUser = false } }
+    }
 }
 
 /// Shows what a style opens. As with a binding in SwiftUI, what the user has closed stays closed until the page opens
@@ -1060,6 +1095,8 @@ struct FyreStylePresentation<Content: View>: View {
     let isPresented: Binding<Bool>
     /// Whether the dialogs of scripts have to wait until it closes.
     var isAlert = false
+    /// What a form with `method="dialog"` closes, if it is in there.
+    var formsInside: FyreStyleContent?
     @ViewBuilder let content: (Binding<Bool>, FyreStyleContentState) -> Content
 
     @Environment(\.fyreDialogHost) private var host
@@ -1075,16 +1112,14 @@ struct FyreStylePresentation<Content: View>: View {
                 // A find bar says twice that it has closed.
                 guard newValue != isOpen else { return }
                 if !newValue, isPresented.wrappedValue {
-                    state.isClosedByUser = true
-                    // A find bar closes while SwiftUI builds views. A binding then has an old value, and nobody sees it change.
-                    Task {
-                        whenReopened({ isPresented.wrappedValue }, perform: { [state] in state.isClosedByUser = false })
-                    }
+                    state.closeUntilReopened { isPresented.wrappedValue }
                 }
                 isPresented.wrappedValue = newValue
             }
         )
+        let _ = state.content = formsInside
         content(binding, state)
+            .onAppear { formsInside?.session.contentsOfStyles.add(state) }
             .onChange(of: isAlert && isOpen, initial: true) { _, isBlocking in
                 if isBlocking {
                     host?.openAlerts.insert(id)

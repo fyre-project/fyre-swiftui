@@ -221,7 +221,9 @@ final class PageKeyboard {
         }
         if composition?.control !== control {
             guard !control.isSecure, !control.isSearchField, !anchors(in: window(of: control)).isEmpty,
-                  let nodeID = session?.focusedTextControlID,
+                  let nodeID = session?.focusedTextControlID, let node = session?.store.node(for: nodeID),
+                  // The word does not stay in a text that the user can only read.
+                  !FyreTextLimit(of: node).isReadOnly,
                   let surroundings = surroundingsOfNewWord(in: control) else { return }
             composition = Composition(nodeID: nodeID, control: control, surroundings: surroundings)
         }

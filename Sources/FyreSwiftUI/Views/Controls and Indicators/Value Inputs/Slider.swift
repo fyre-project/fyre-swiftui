@@ -140,15 +140,6 @@ struct Slider: View {
                 isFrozenSnapshot: isFrozenSnapshot
             )
         }
-        FyreControlHelpers.dispatchCustomEvent(
-            node,
-            name: "editingChanged",
-            detail: ["editing": isEditing],
-            isFromUser: true,
-            session: session,
-            fyreContext: fyreContext,
-            isFrozenSnapshot: isFrozenSnapshot
-        )
     }
 
     private func bucketChildren() -> (

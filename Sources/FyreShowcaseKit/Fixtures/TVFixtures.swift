@@ -382,7 +382,10 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 4: Form Controls (/forms)
 
-    public static let tvFormsVML: String = """
+    public static let tvFormsVML: String = tvFormsVML(SignUp())
+
+    static func tvFormsVML(_ signUp: SignUp) -> String {
+        """
     <ScrollView>
         <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -477,9 +480,17 @@ extension ShowcaseFixtures {
                     </LabeledContent>
                 </VStack>
             </HStack>
+
+            <WebForm action="/forms" method="post">
+                <VStack alignment="leading" spacing="24" style="padding(36).frame(maxWidth: .infinity, alignment: .leading).background(.ultraThinMaterial, in: .rect(cornerRadius: 28, style: .continuous))">
+                    <Text style="font(.headline)">A Form and Its Server</Text>
+                    \(signUpControls(signUp))
+                </VStack>
+            </WebForm>
         </VStack>
     </ScrollView>
     """
+    }
 
     // MARK: - Screen 5: Indicators & States (/indicators)
 

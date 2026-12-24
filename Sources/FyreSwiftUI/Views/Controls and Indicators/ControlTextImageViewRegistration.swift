@@ -12,16 +12,13 @@ extension FyreElementRegistry {
                 observedAttributes: ["role", "action", "disabled"],
                 formRole: .button,
                 defaultAriaRole: "button",
-                dispatchedEvents: ["click", "press"]
+                dispatchedEvents: ["click"]
             )
         ) { Button(node: $0) }
         #if os(iOS) || os(visionOS)
         registerView(
             "EditButton",
-            descriptor: FyreElementDescriptor(
-                defaultAriaRole: "button",
-                dispatchedEvents: ["click"]
-            )
+            descriptor: FyreElementDescriptor(defaultAriaRole: "button")
         ) { node in SystemControl(node: node) { EditButton(node: node) } }
         #endif
         #if os(iOS) || os(macOS) || os(visionOS)
@@ -78,8 +75,7 @@ extension FyreElementRegistry {
             "Link",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["destination", "href", "disabled"],
-                defaultAriaRole: "link",
-                dispatchedEvents: ["click"]
+                defaultAriaRole: "link"
             )
         ) { Link(node: $0) }
         #if !os(tvOS)
@@ -88,8 +84,7 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["item", "items", "subject", "message"],
                 defaultAriaRole: "button",
-                templateSlots: ["label"],
-                dispatchedEvents: ["click"]
+                templateSlots: ["label"]
             )
         ) { node in SystemControl(node: node) { ShareLink(node: node) } }
         registerView(
@@ -186,7 +181,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "listbox",
                 templateSlots: ["content", "label"],
                 jsProperties: ["selection", "selectedOptions"],
-                dispatchedEvents: ["change"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { Picker(node: $0) }
         #if !os(tvOS)
@@ -205,7 +200,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "slider",
                 templateSlots: ["label", "minimumValueLabel", "maximumValueLabel"],
                 jsProperties: ["value"],
-                dispatchedEvents: ["input", "change", "editingChanged"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { Slider(node: $0) }
         #endif
@@ -222,7 +217,7 @@ extension FyreElementRegistry {
                 stepAttributes: ["step"],
                 defaultAriaRole: "spinbutton",
                 jsProperties: ["value"],
-                dispatchedEvents: ["input", "change", "increment", "decrement", "editingChanged"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { Stepper(node: $0) }
         #endif
@@ -275,17 +270,15 @@ extension FyreElementRegistry {
                 defaultAriaRole: "textbox",
                 jsProperties: ["value", "selectionStart", "selectionEnd"],
                 jsMethods: ["focus", "blur"],
-                dispatchedEvents: ["input", "change", "selectionchange", "focus", "blur"]
+                dispatchedEvents: ["input", "change", "focus", "blur"] + Self.eventsOfSystemText
             )
         ) { TextEditor(node: $0).modifier(FyreToolbarFocus()) }
         #endif
         // SwiftUI has no selection of a text field on Apple TV and Apple Watch, and none of a `<SecureField>` anywhere.
         #if os(tvOS) || os(watchOS)
         let selectionProperties: [String] = []
-        let selectionEvents: [String] = []
         #else
         let selectionProperties = ["selectionStart", "selectionEnd"]
-        let selectionEvents = ["selectionchange"]
         #endif
         registerView(
             "TextField",
@@ -301,7 +294,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"] + selectionProperties,
                 jsMethods: ["focus", "blur"],
-                dispatchedEvents: ["input", "change", "submit", "focus", "blur"] + selectionEvents
+                dispatchedEvents: ["input", "change", "submit", "focus", "blur"] + Self.eventsOfSystemText
             )
         ) { TextField(node: $0).modifier(FyreToolbarFocus()) }
         registerView(
@@ -337,6 +330,13 @@ extension FyreElementRegistry {
             )
         ) { AsyncImage(node: $0) }
     }
+
+    /// Only some systems say what the user selects in a text, and which word an input method composes.
+    #if os(tvOS) || os(watchOS)
+    private static let eventsOfSystemText: [String] = []
+    #else
+    private static let eventsOfSystemText = ["selectionchange", "compositionstart", "compositionupdate", "compositionend"]
+    #endif
 }
 
 // MARK: - Shared Control Helpers
@@ -384,11 +384,12 @@ enum FyreControlHelpers {
         }
     }
 
-    /// Keeps and sends the text that a text control has written to its binding.
+    /// Keeps and sends the text that a text control has written to its binding. The page gets `value`, if there is one.
     @MainActor
     static func editText(
         _ node: FyreNode,
         text: String,
+        value: String? = nil,
         selection: Range<Int>? = nil,
         authoritative: String,
         draftState: FyreTextDraftState,
@@ -396,18 +397,28 @@ enum FyreControlHelpers {
         fyreContext: FyreRenderContext,
         isFrozenSnapshot: Bool
     ) {
+        let limit = FyreTextLimit(of: node)
+        // A word that the user composes with an input method is only cut when it is finished.
+        let isComposing = !limit.isNone && KeyboardFocus.isComposing(in: session ?? fyreContext.session)
+        let old = draftState.textBeforeWord ?? draftState.displayedText(authoritative: authoritative)
+        let cut = isComposing && !limit.isReadOnly ? nil : limit.cut(text, from: old)
+        let kept = cut?.text ?? text
+        if let cut { draftState.replace(text, with: cut) }
         // On a Mac, the page knows a word before SwiftUI hands it over. So a covered control may take it, too.
-        guard text != authoritative else { return draftState.syncFromAuthoritative(text) }
+        guard kept != authoritative else {
+            if cut == nil { draftState.syncFromAuthoritative(text, isComposing: isComposing) }
+            return
+        }
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
-        let isEdit = draftState.applyLocalEdit(
-            text,
-            authoritative: authoritative,
-            isDisabled: isDisabled(node)
-        )
+        let isDisabled = isDisabled(node)
+        let isEdit = cut == nil
+            ? draftState.applyLocalEdit(text, authoritative: authoritative, isDisabled: isDisabled, isComposing: isComposing)
+            : !isDisabled
         guard isEdit else { return }
+        let selection = selection.map { selection in cut.map { $0.cursor..<$0.cursor } ?? selection }
         editControl(
             node,
-            state: .text(value: text, selectionStart: selection?.lowerBound, selectionEnd: selection?.upperBound),
+            state: .text(value: value ?? kept, selectionStart: selection?.lowerBound, selectionEnd: selection?.upperBound),
             isFinal: false,
             session: session,
             fyreContext: fyreContext,
@@ -538,6 +549,10 @@ struct FyrePageText: Equatable {
 @Observable
 final class FyreTextDraftState {
     private(set) var draftText: String?
+    /// What the control shows instead of what the user has just written.
+    private(set) var replacement: FyreTextLimit.Cut?
+    /// The text before the word that the user composes with an input method.
+    @ObservationIgnored private(set) var textBeforeWord: String?
 
     func displayedText(authoritative: String) -> String {
         draftText ?? authoritative
@@ -549,16 +564,39 @@ final class FyreTextDraftState {
         if _draftText == nil { _draftText = text }
     }
 
-    func syncFromAuthoritative(_ text: String) {
+    /// Takes over the text of the page. On a Mac, that already has the word that the user composes.
+    func syncFromAuthoritative(_ text: String, isComposing: Bool = false) {
+        textBeforeWord = isComposing ? textBeforeWord ?? draftText : nil
         draftText = text
+        if text != replacement?.text { replacement = nil }
+    }
+
+    /// Keeps `text` for one update, and then only shows what is left of it. If SwiftUI on a Mac never got to know what the
+    /// user has written, it would leave it in the field.
+    func replace(_ text: String, with cut: FyreTextLimit.Cut) {
+        textBeforeWord = nil
+        draftText = text
+        replacement = cut
+    }
+
+    /// Returns where the cursor goes, if the control now shows something else.
+    func showReplacement() -> Int? {
+        guard let cut = replacement else { return nil }
+        draftText = cut.text
+        replacement = nil
+        return cut.cursor
     }
 
     /// Records a local edit from SwiftUI `Binding.set`.
     /// Returns `true` when the edit should be dispatched to `session.editControl`.
-    func applyLocalEdit(_ newValue: String, authoritative: String, isDisabled: Bool) -> Bool {
+    func applyLocalEdit(
+        _ newValue: String, authoritative: String, isDisabled: Bool, isComposing: Bool = false
+    ) -> Bool {
         guard !isDisabled else { return false }
+        let shown = displayedText(authoritative: authoritative)
+        textBeforeWord = isComposing ? textBeforeWord ?? shown : nil
         // When the text of the page changes, SwiftUI can write back the text that was there before.
-        guard newValue != displayedText(authoritative: authoritative) else { return false }
+        guard newValue != shown else { return false }
         draftText = newValue
         return true
     }
@@ -654,6 +692,12 @@ enum FyreNumberParsing {
             return nil
         }
         return value
+    }
+
+    /// Writes a number as a page does: `1234.5`, and `3` instead of `3.0`.
+    static func text(_ value: Double) -> String {
+        let text = "\(value)"
+        return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
     }
 
     static func parseFiniteCGFloat(_ raw: String?) -> CGFloat? {

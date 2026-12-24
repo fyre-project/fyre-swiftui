@@ -11,7 +11,7 @@ import SwiftUI
 /// Supports three modes:
 /// 1. URL-driven navigation via `destination="/path"` (or full URL). The app's own sites open in the tab, and every
 ///    other website in the browser.
-/// 2. Value-based navigation via `value="..."`, pairing with `.navigationDestination(for:)`.
+/// 2. A `value` that is no address. The page hears a `click`, and opens what it wants.
 /// 3. Declarative client-only navigation via `<... template="destination">` and `<... template="label">` / children.
 struct NavigationLink: View {
     let node: FyreNode
@@ -64,15 +64,6 @@ struct NavigationLink: View {
                     } else {
                         FyreControlHelpers.activate(
                             node,
-                            session: session,
-                            fyreContext: fyreContext,
-                            isFrozenSnapshot: isFrozenSnapshot
-                        )
-                        FyreControlHelpers.dispatchCustomEvent(
-                            node,
-                            name: "navigate",
-                            detail: ["value": value],
-                            isFromUser: true,
                             session: session,
                             fyreContext: fyreContext,
                             isFrozenSnapshot: isFrozenSnapshot

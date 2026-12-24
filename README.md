@@ -199,6 +199,31 @@ VML uses exact case-sensitive SwiftUI tag names and applies modifiers via `style
 
 A style names its own events. Modifiers skip the names that the client and the engine use themselves, such as `click` or `popstate`, so that a style can neither press a button nor tell the page that the user has gone back. A modifier of your app reads a name with `FyreEventName` to keep the same rule.
 
+### Forms
+
+`<WebForm>` sends the values of its controls to a server, as a form in a browser does. It draws nothing itself, and the controls and buttons in it are regular SwiftUI views. The `<Form>` of SwiftUI is something else: it arranges rows, and sends nothing.
+
+```xml
+<WebForm action="/profile" method="post">
+    <Form>
+        <TextField name="email" type="email" required="true">Email</TextField>
+        <DatePicker name="birthday" displayedComponents="date">Birthday</DatePicker>
+        <Button type="submit">Save</Button>
+        <Button type="reset">Undo</Button>
+    </Form>
+</WebForm>
+```
+
+An element of your app takes part if its `FyreElementDescriptor` says `formRole: .control`. To try a form without a server, let `LocalVMLMockHost` answer it:
+
+```swift
+host.registerDynamicRoute("/profile") { request in
+    let email = request.formData.first { $0.name == "email" }?.value ?? ""
+    guard email.hasSuffix("@example.com") else { return .vml(profilePage(problem: "Use your work address."), status: 422) }
+    return .redirect(to: "/welcome")
+}
+```
+
 ### Links and the App's Own Sites
 
 An app shows only its own sites: the one of the first address that it opens, and those that you add. Every other website opens in the browser of the system, where the user sees its address. Only the own sites can call the app, and deep links, Handoff and restored windows open nothing else.
