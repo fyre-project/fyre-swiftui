@@ -7,12 +7,15 @@ import UniformTypeIdentifiers
 public struct Drawing: Equatable, Sendable {
     public let width: Int
     public let height: Int
+    /// How many pixels there are per point, in each direction.
+    private let scale: CGFloat
     /// Red, green, blue and alpha of every pixel, row by row, one byte each.
     private let pixels: Data
 
-    public init?(_ image: CGImage) {
+    public init?(_ image: CGImage, scale: CGFloat) {
         width = image.width
         height = image.height
+        self.scale = scale
         var pixels = Data(count: image.width * image.height * 4)
         let isDrawn = pixels.withUnsafeMutableBytes { buffer in
             guard let context = CGContext(
@@ -40,14 +43,9 @@ public struct Drawing: Equatable, Sendable {
 
     /// Whether both look the same.
     public func looksLike(_ other: Drawing) -> Bool {
-        // A control that sits a fraction of a pixel to the side reaches 700 on iOS, which has three pixels per point,
-        // and 200 elsewhere. "1 of 8" in place of "1 of 3", in small grey text, reaches 800 on macOS.
-        #if os(iOS)
-        let limit = 1_000
-        #else
-        let limit = 400
-        #endif
-        return difference(from: other) <= limit
+        // A control that sits a fraction of a pixel to the side reaches 700 with three pixels per point, as on an iPhone,
+        // and 200 with two. "1 of 8" in place of "1 of 3", in small grey text, reaches 800 with two.
+        difference(from: other) <= (scale > 2 ? 1_000 : 400)
     }
 
     /// How far the colors of both drawings are apart, summed up over all pixels.
