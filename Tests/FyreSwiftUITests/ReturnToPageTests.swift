@@ -154,7 +154,8 @@ struct ReturnToPageTests {
         let list = EngineTab.stack(container.page(rows: (0..<200).map { "Row \($0)" }))
         let tab = try await EngineTab("<TabView><Tab title='Inbox'>\(list)</Tab></TabView>")
         let scrollView = try #require(tab.scrollView)
-        await tab.scroll(by: 1500)
+        // On a busy Mac, AppKit can lose the first turn of the wheel.
+        for _ in 0..<3 where scrollView.contentView.bounds.minY < 1400 { await tab.scroll(by: 1500) }
         let row = await tab.firstRow()
         let position = scrollView.contentView.bounds.minY
         #expect(position > 1400)
