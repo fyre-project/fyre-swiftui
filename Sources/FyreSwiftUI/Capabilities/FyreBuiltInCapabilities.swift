@@ -4,20 +4,19 @@ import os
 import SwiftUI
 import UniformTypeIdentifiers
 import FyreBridge
-#if os(macOS)
-import AppKit
-import PhotosUI
-#elseif canImport(UIKit) && !os(watchOS)
-import UIKit
 #if !os(tvOS)
 import PhotosUI
 #endif
+#if os(macOS)
+import AppKit
 #elseif os(watchOS)
 import WatchKit
+#else
+import UIKit
 #endif
 
-/// Whether the system has a clipboard, a file picker and a share sheet. Apple TV and Apple Watch have none.
-private let hasClipboardAndSheets: Bool = {
+/// Whether the system has a clipboard and a share sheet. Apple TV and Apple Watch have none.
+private let hasClipboardAndShareSheet: Bool = {
     #if os(iOS) || os(macOS) || os(visionOS)
     true
     #else
@@ -39,7 +38,7 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
 
     public init(capabilityID: String = FyreCapabilityID.clipboard) {
         self.capabilityID = capabilityID
-        self.isAvailable = hasClipboardAndSheets
+        self.isAvailable = hasClipboardAndShareSheet
         self.readHandler = {
             try await Self.systemReadString()
         }
@@ -252,7 +251,7 @@ struct FyreFilePickerRequest: Identifiable, Sendable {
     enum Answer: Sendable {
         /// The files that the user has chosen, or the one that is saved now.
         case files([URL])
-        #if os(iOS) || os(macOS) || os(visionOS)
+        #if !os(tvOS)
         case photos([PhotosPickerItem])
         #endif
         case cancelled
@@ -345,7 +344,7 @@ final class FyreFilePickerCoordinator {
         _ dialog: FyreFilePickerRequest.Dialog,
         in tabID: FyreTabID
     ) async throws -> FyreFilePickerRequest.Answer {
-        #if os(tvOS) || os(watchOS)
+        #if os(tvOS)
         return .cancelled
         #else
         guard !isInvalidated, !Task.isCancelled else { return .cancelled }
@@ -458,7 +457,8 @@ final class FyreFilePickerCoordinator {
     }
 }
 
-/// Built-in file and photo picker, which SwiftUI shows in the `FyreView` of the page that calls.
+/// Built-in file and photo picker, which SwiftUI shows in the `FyreView` of the page that calls. An Apple Watch only has
+/// photos, and an Apple TV neither.
 public struct FyreFilePickerProvider: FyreCustomCapability {
     private enum Source: String, Decodable {
         case files, photos
@@ -476,7 +476,13 @@ public struct FyreFilePickerProvider: FyreCustomCapability {
     }
 
     public let capabilityID = FyreCapabilityID.filePicker
-    public var isAvailable: Bool { hasClipboardAndSheets }
+    public var isAvailable: Bool {
+        #if os(tvOS)
+        false
+        #else
+        true
+        #endif
+    }
 
     public init() {}
 
@@ -485,6 +491,11 @@ public struct FyreFilePickerProvider: FyreCustomCapability {
             throw FyreCallError(.notFound, "'\(capabilityID)' has no method '\(call.method)'.")
         }
         let argument = try call.argument(as: Argument.self)
+        #if os(watchOS)
+        guard argument.source == .photos else {
+            throw FyreCallError(.notFound, "An Apple Watch has no files to pick, only photos.")
+        }
+        #endif
         let types = FyreFilePickerCoordinator.resolveContentTypes(from: argument.accept ?? [])
         let multiple = argument.multiple ?? false
         // While the dialog is open, the tab can go on to another page. The files are not for that one.
@@ -496,29 +507,17 @@ public struct FyreFilePickerProvider: FyreCustomCapability {
         switch answer {
         case .files(let addresses):
             return PickedFiles(files: addresses.compactMap(FyreUserFile.init).map(pageFiles.add))
-        #if os(iOS) || os(macOS) || os(visionOS)
-        case .photos(let items):
-            return PickedFiles(files: try await load(items).map(pageFiles.add))
+        #if !os(tvOS)
+        case .photos(let photos):
+            guard let files = await pageFiles.load(photos) else {
+                throw FyreCallError(.operation, "A photo could not be loaded.")
+            }
+            return PickedFiles(files: files.map(pageFiles.add))
         #endif
         case .cancelled:
             return PickedFiles(cancelled: true)
         }
     }
-
-    #if os(iOS) || os(macOS) || os(visionOS)
-    /// The system hands over copies of the photos. It fetches those that are still in iCloud.
-    private func load(_ items: [PhotosPickerItem]) async throws -> [FyreUserFile] {
-        let loading = items.map { item in Task { try await item.loadTransferable(type: FyreTransferItem.self) } }
-        var files: [FyreUserFile] = []
-        for item in loading {
-            guard case .file(let file) = try? await item.value else {
-                throw FyreCallError(.operation, "A photo could not be loaded.")
-            }
-            files.append(file)
-        }
-        return files
-    }
-    #endif
 }
 
 /// A file that a page wants to save.
@@ -565,7 +564,7 @@ struct FyreFilePickerPresenter: ViewModifier {
     let coordinator: FyreFilePickerCoordinator
     let tabID: FyreTabID
 
-    #if os(iOS) || os(macOS) || os(visionOS)
+    #if !os(tvOS)
     /// SwiftUI sets these to `false` before it says what the user did, so that must not end the request.
     @State private var picksFiles = false
     @State private var picksPhotos = false
@@ -576,9 +575,11 @@ struct FyreFilePickerPresenter: ViewModifier {
     func body(content: Content) -> some View {
         let request = coordinator.activeRequest.flatMap { $0.tabID == tabID ? $0 : nil }
         content
-            .background { filePicker(for: request) }
             .background { photoPicker(for: request) }
+            #if !os(watchOS)
+            .background { filePicker(for: request) }
             .background { saveDialog(for: request) }
+            #endif
             .onChange(of: request?.id, initial: true) {
                 if case .files = request?.dialog { picksFiles = true } else { picksFiles = false }
                 if case .photos = request?.dialog { picksPhotos = true } else { picksPhotos = false }
@@ -586,6 +587,7 @@ struct FyreFilePickerPresenter: ViewModifier {
             }
     }
 
+    #if !os(watchOS)
     private func filePicker(for request: FyreFilePickerRequest?) -> some View {
         var types: [UTType] = [.item]
         var allowsSeveral = false
@@ -600,6 +602,7 @@ struct FyreFilePickerPresenter: ViewModifier {
             finish(request, with: .success(.cancelled))
         }
     }
+    #endif
 
     private func photoPicker(for request: FyreFilePickerRequest?) -> some View {
         var filter: PHPickerFilter?
@@ -607,7 +610,9 @@ struct FyreFilePickerPresenter: ViewModifier {
         if case .photos(let types, let multiple) = request?.dialog {
             allowsSeveral = multiple
             if types.allSatisfy({ $0.conforms(to: .image) }) { filter = .images }
+            #if !os(watchOS)
             if types.allSatisfy({ $0.conforms(to: .movie) }) { filter = .videos }
+            #endif
         }
         return SwiftUI.Color.clear.photosPicker(
             isPresented: $picksPhotos,
@@ -622,6 +627,7 @@ struct FyreFilePickerPresenter: ViewModifier {
         }
     }
 
+    #if !os(watchOS)
     private func saveDialog(for request: FyreFilePickerRequest?) -> some View {
         var file: FyreSavedFile?
         if case .save(let saved) = request?.dialog { file = saved }
@@ -636,6 +642,7 @@ struct FyreFilePickerPresenter: ViewModifier {
             finish(request, with: .success(.cancelled))
         }
     }
+    #endif
 
     private func finish(
         _ request: FyreFilePickerRequest?,
@@ -662,7 +669,7 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
 
     public init(capabilityID: String = FyreCapabilityID.share) {
         self.capabilityID = capabilityID
-        self.isAvailable = hasClipboardAndSheets
+        self.isAvailable = hasClipboardAndShareSheet
         self.shareHandler = { title, text, url in
             try await Self.presentSystemShare(title: title, text: text, url: url)
         }
