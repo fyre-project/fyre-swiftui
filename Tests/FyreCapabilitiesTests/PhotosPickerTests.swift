@@ -179,6 +179,24 @@ struct PhotosPickerTests {
         #expect(page.changes.count == 1)
         await page.close()
     }
+
+    @Test("When the tab closes, its photos go, and none loads any more")
+    func closedTab() async throws {
+        let page = try await PhotoPage("\(Self.basics), maxSelectionCount: 3")
+        await page.choose("a.png")
+        let id = try #require(await page.change(1)?.files.first?.id)
+        let session = page.files.session
+        let files = session.pageFiles
+        page.isLoadingSlowly = true
+        let late = Task { await files.add([PhotosPickerItem(itemIdentifier: "b.png")]) }
+        #expect(await waitUntil { page.loaded.last == "b.png" })
+
+        await session.engine.closeTab(session)
+        #expect(await late.value == nil)
+        #expect(page.cancelled == ["b.png"])
+        #expect(files[id] == nil && files.photo(withID: id) == nil)
+        await page.close()
+    }
 }
 
 extension PhotosPickerModifier {
@@ -198,6 +216,7 @@ private final class PhotoPage {
     private var photos: [String: PhotosPickerItem] = [:]
     /// Every photo that the page has tried to load.
     private(set) var loaded: [String] = []
+    private(set) var cancelled: [String] = []
     var isLoadingSlowly = false
 
     init(_ arguments: String) async throws {
@@ -216,6 +235,7 @@ private final class PhotoPage {
     private func wait(for name: String) async {
         loaded.append(name)
         _ = await waitUntil { !self.isLoadingSlowly }
+        if Task.isCancelled { cancelled.append(name) }
     }
 
     /// Does what the modifier does when the user has chosen photos.

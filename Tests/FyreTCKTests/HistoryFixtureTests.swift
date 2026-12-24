@@ -14,7 +14,7 @@ extension FyreTCKTests {
     @MainActor
     func backAndForward(updatesInBetween: Bool) async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/back_and_forward.json")).objects("scenarios")
-        #expect(scenarios.count == 15)
+        #expect(scenarios.count == 18)
         for scenario in scenarios {
             let tab = try await HistoryTab(
                 dropsCoveredViews: scenario.bool("client_drops_covered_views"), updatesInBetween: updatesInBetween
@@ -72,12 +72,16 @@ private final class HistoryTab {
         self.updatesInBetween = updatesInBetween
         let standard = FyreElementRegistry.standard()
         let registry = FyreElementRegistry.standard()
-        for tagName in ["VStack", "TextField", "Button", "ScrollView", "List"] {
+        for tagName in ["VStack", "Text", "TextField", "Button", "ScrollView", "List"] {
             registry.registerView(tagName, descriptor: standard.elementDescriptor(for: tagName)) { [views] node in
                 Witness(node: node, views: views, content: standard.renderView(for: node))
             }
         }
-        engine = FyreEngine(host: host, registry: registry)
+        let fonts = FyreFontRegistry(
+            fetcher: FontServer(files: ["https://app.example/fonts/brand.ttf": BoxFont.file()]),
+            cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)
+        )
+        engine = FyreEngine(host: host, registry: registry, fontRegistry: fonts)
         engine.additionalSites = ["https://app.example"]
         session = try await engine.openTab()
         // The navigation event always comes, however long SwiftUI takes for its update. Only shorter waits end.
@@ -114,15 +118,19 @@ private final class HistoryTab {
         let viewsBefore = Set(views.ofElements.values)
         let rowsBefore = knownRows
         let pagesBefore = session.navigation.path.count
+        let fontEventsBefore = host.fontEvents.count
 
         // The page before a reload is still on the screen until the new one is there, so nothing else drops it.
         let isReload = try events.last?.optional("entry_key") == session.navigation.activeCommittedEntryKey
         session.navigation.maxCoveredPages = dropsCoveredViews && isReload ? 0 : 16
         let ops = try events[0].objects("ops").map { complete(try $0.renderOp()) }
         session.receiveCommit(RenderCommit(tabID: session.id, sequence: session.store.lastSequence + 1, ops: ops))
-        if events.count == 2 {
+        for font in events where font.has("family") {
+            session.receiveFontFace(try font.fontFace(tabID: session.id))
+        }
+        if let navigation = events.last, navigation.has("entry_key") {
             if updatesInBetween { await settle() }
-            session.receiveNavigation(try events[1].navigationEvent(tabID: session.id))
+            session.receiveNavigation(try navigation.navigationEvent(tabID: session.id))
         }
         await settle()
         if dropsCoveredViews {
@@ -131,6 +139,10 @@ private final class HistoryTab {
         }
         knownScrollViews += scrollViews.filter { !knownScrollViews.contains($0) }
         knownRows.formUnion(viewIDsOfRows)
+
+        let fontEvents = expected.has("sends") ? try expected.fontEvents() : []
+        #expect(await waitUntil { self.host.fontEvents.count >= fontEventsBefore + fontEvents.count }, place)
+        #expect(Array(host.fontEvents.dropFirst(fontEventsBefore)) == fontEvents, place)
 
         for (id, text) in try expected.optional("texts", as: [String: String].self) ?? [:] {
             #expect(await waitUntil { self.field?.stringValue == text }, place)

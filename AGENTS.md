@@ -131,13 +131,15 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
 
 ## Form Controls & Bidirectional State (`FyreControlState`)
 
-The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, and sends a new one when the page changes them. The user's edits go back through `FyreTabSession.editControl(_:state:)`. In the same descriptor, `stateAttributes` names the attributes that mean required or invalid, for selectors such as `:invalid`. The first of `valueAttributes` also has to be in `jsProperties`, because a script finds the value there:
+The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, sends a new one when the page changes them, and reports a value that it cannot read. `presenceAttributes` names those of them that only have to be there, such as `checked`, and `defaultValue` says what counts without any of them. The user's edits go back through `FyreTabSession.editControl(_:state:)`. In the same descriptor, `stateAttributes` names the attributes that mean required or invalid, for selectors such as `:invalid`. The first of `valueAttributes` also has to be in `jsProperties`, because a script finds the value there:
 
 ```swift
 // Its value is `isOn`, or else `checked`.
 registerView(
     "Toggle",
-    descriptor: FyreElementDescriptor(controlStateSchema: .checked, valueAttributes: ["isOn", "checked"])
+    descriptor: FyreElementDescriptor(
+        controlStateSchema: .checked, valueAttributes: ["isOn", "checked"], presenceAttributes: ["checked"]
+    )
 ) { Toggle(node: $0) }
 
 struct Toggle: View {
@@ -317,7 +319,7 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
 
-A page must not find out what pages of another origin have loaded. Say for which page you load or look up an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`.
+A page must not find out what pages of another origin have loaded. Say for which page you load an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`, and the fonts that it can use are `FyreControlHelpers.fonts(of:in:engine:)`.
 
 Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
 

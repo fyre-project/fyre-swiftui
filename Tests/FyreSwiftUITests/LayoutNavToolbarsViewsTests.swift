@@ -351,7 +351,7 @@ struct LayoutNavToolbarsViewsTests {
     // MARK: - 4. List & Table Selection Clearing, Strict JSON, Row Deduplication & Comments
 
     @Test("List single selection clears to nil on empty array, validates JSON strictly, and tags rows")
-    func listSelectionClearingAndTagging() async {
+    func listSelectionClearingAndTagging() {
         // Empty authoritative array [] MUST clear selection to nil instead of preserving stale localSelection.
         let cleared = List.resolveSingleSelection(
             authoritativeValues: [],
@@ -390,17 +390,11 @@ struct LayoutNavToolbarsViewsTests {
         )
         #expect(List.resolvedAllowsMultipleSelection(for: transientMulti, latchedMultiSelect: false) == false)
 
-        // Malformed JSON array returns [] and emits FYRE-ATTR-001 instead of literal "[broken".
-        var parsedBroken: [String] = []
-        let events = await captureDiagnostics {
-            parsedBroken = List.parseSelectionList("[broken", node: transientMulti, session: nil)
+        // Text in brackets that is no list is one row.
+        for (selection, isList) in [("[draft]", false), (#"["row1", "row2"]"#, true), (" []", true), ("[1]", false)] {
+            let list = FyreNode(id: 403, kind: .element, tagName: "List", attributes: ["selection": selection])
+            #expect(List.resolvedAllowsMultipleSelection(for: list, latchedMultiSelect: false) == isList, "\(selection)")
         }
-        #expect(parsedBroken.isEmpty)
-        #expect(events.contains { $0.code == "FYRE-ATTR-001" })
-
-        // Valid JSON array parses cleanly.
-        let parsedValid = List.parseSelectionList(#"["row1", "row2"]"#, node: transientMulti, session: nil)
-        #expect(parsedValid == ["row1", "row2"])
 
         // Row tag priority: tag > value > id > node.id
         let byTag = FyreNode(id: 410, kind: .element, tagName: "Text", attributes: ["tag": "t1", "value": "v1", "id": "i1"])
