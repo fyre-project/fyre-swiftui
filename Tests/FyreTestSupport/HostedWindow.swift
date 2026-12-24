@@ -215,16 +215,17 @@ public final class HostedWindow<Content: View> {
     }
 }
 
-/// Lays out everything in all windows, whether it has changed or not.
+/// Waits until AppKit has laid out all windows. It does that once in each frame, and never for a view that nobody can see.
 @MainActor
-func layOutWindows() {
-    let windows = NSApp?.windows ?? []
-    var views = windows.compactMap { $0.contentView?.superview }
-    while let view = views.popLast() {
-        view.needsLayout = true
-        views += view.subviews
+func endOfFrame() async {
+    func needsLayout(_ view: NSView) -> Bool {
+        !view.isHidden && (view.needsLayout || view.subviews.contains(where: needsLayout))
     }
-    windows.forEach { $0.layoutIfNeeded() }
+    for _ in 1...10 {
+        let views = (NSApp?.windows ?? []).filter(\.isVisible).compactMap { $0.contentView?.superview }
+        guard views.contains(where: needsLayout) else { return }
+        try? await Task.sleep(for: .milliseconds(5))
+    }
 }
 
 /// AppKit plays the alert sound for each key that no view uses, or that comes while no window really has the keyboard

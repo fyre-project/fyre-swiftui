@@ -455,6 +455,8 @@ private final class EngineTab {
         engine = FyreEngine(host: host)
         session = try await engine.openTab(url: URL(string: "https://app.example/home"))
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
+        // Before macOS 26, the window grows when the second page brings a toolbar, and stays like that.
+        if #unavailable(macOS 26) { window.hosting.sceneBridgingOptions = [] }
         #expect(await waitUntil { self.session.hasRenderedBody && self.window.hasAppeared })
         await settle()
     }

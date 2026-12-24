@@ -16,8 +16,9 @@ extension FyreTCKTests {
         #expect(scenarios.count == 20)
         for scenario in scenarios {
             let id = try scenario.string("id")
-            // SwiftUI's rich text editor is the only control that hands over a word before it is finished.
+            // SwiftUI's rich text editor is the only control that hands over a word before it is finished. It came with macOS 26.
             let sendsUnfinishedWords = try scenario.optional("client") == "sends_unfinished_words"
+            if #unavailable(macOS 26), sendsUnfinishedWords { continue }
             let field = try await TextFieldPage(isRichText: sendsUnfinishedWords)
             for (index, step) in try scenario.objects("steps").enumerated() {
                 try await field.run(step, place: "\(id), step \(index + 1)")
