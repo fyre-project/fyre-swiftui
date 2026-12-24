@@ -12,12 +12,14 @@ import FyreTestSupport
 @Suite("Navigation containers", .oneAtATime)
 struct NavigationContainerTests {
     private let size = CGSize(width: 400, height: 600)
+    /// The glass of tabs and sidebars changes once more when everything else is finished.
+    private let patience = Duration.seconds(1)
 
     #if !os(tvOS)
     // On an Apple TV, tabs and sidebars show where the focus is, and nothing has it in the window of a test.
     @Test("A page of tabs has one bar, at the place where SwiftUI has it")
     func tabs() async throws {
-        try await expectMatch(Self.tabsPage, size: size) {
+        try await expectMatch(Self.tabsPage, size: size, patience: patience) {
             TabView(selection: .constant("a")) {
                 Tab("One", systemImage: "house", value: "a") {
                     NavigationStack {
@@ -40,7 +42,7 @@ struct NavigationContainerTests {
             <Tab title="One" systemImage="house" value="a"><List><Text>First</Text></List></Tab>
             <Tab title="Two" systemImage="gear" value="b"><List><Text>Second</Text></List></Tab>
         </TabView>
-        """, size: size) {
+        """, size: size, patience: patience) {
             TabView(selection: .constant("a")) {
                 Tab("One", systemImage: "house", value: "a") { List { Text("First") } }
                 Tab("Two", systemImage: "gear", value: "b") { List { Text("Second") } }
@@ -55,7 +57,7 @@ struct NavigationContainerTests {
             <List template="sidebar" style='navigationTitle("Boxes")'><Text>Inbox</Text></List>
             <NavigationStack template="detail"><Text style='navigationTitle("Letter")'>Hello</Text></NavigationStack>
         </NavigationSplitView>
-        """, size: CGSize(width: 900, height: 600)) {
+        """, size: CGSize(width: 900, height: 600), patience: patience) {
             // The element always has this binding, and with one, SwiftUI does not show the sidebar at first on some devices.
             NavigationSplitView(columnVisibility: .constant(.automatic)) {
                 List { Text("Inbox") }.navigationTitle("Boxes")
@@ -152,7 +154,7 @@ struct NavigationContainerTests {
         let first = try #require(await settledDrawing { shown(in: window, size: size) })
         open()
         #expect(await waitUntil { shown(in: window, size: size) != first })
-        return try #require(await settledDrawing(patience: .seconds(1)) { shown(in: window, size: size) })
+        return try #require(await settledDrawing(patience: patience) { shown(in: window, size: size) })
     }
 
     private func shown(in window: HostedWindow<some View>, size: CGSize) -> Drawing? {
