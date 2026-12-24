@@ -44,6 +44,7 @@ struct Fixture {
     func int(_ name: String) throws -> Int { try get(name) }
     func double(_ name: String) throws -> Double { try get(name) }
     func number(_ name: String) throws -> UInt64 { try get(name, as: NSNumber.self).uint64Value }
+    func numbers(_ name: String) throws -> [UInt64] { try get(name, as: [NSNumber].self).map(\.uint64Value) }
     func url(_ name: String) throws -> URL { URL(string: try string(name)) ?? CraneWireDecoder.fallbackURL }
 
     func bytes(_ name: String) throws -> Data {

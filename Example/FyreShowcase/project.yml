@@ -131,6 +131,8 @@ targets:
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt
         buildPhase: resources
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/PointerTests.swift
+        destinationFilters: [iOS]
     dependencies:
       - target: FyreShowcase
       - package: FyreSwiftUI

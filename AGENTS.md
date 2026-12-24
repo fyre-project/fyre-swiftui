@@ -78,7 +78,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
 - **The tests of the package have to build for iPhone, Apple TV and Vision Pro, too.** What a system does not have goes into `#if`. `scripts/test-simulators.sh` builds them there, and macOS runs them.
-- **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
+- **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. Its `movePointer` moves a pointer that only this window hears of. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
 - **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning ([swift#93626](https://github.com/swiftlang/swift/issues/93626), fixed on Swift's `main`). Directly in a test function this does not happen.
@@ -241,7 +241,8 @@ public protocol RuntimeShapeModifier {
 
 SwiftUI builds a view again when the modifiers around it are of other types than before. That closes the keyboard, moves the cursor and resets the scroll position. So `SlottedModifiers` (`StyleSlots.swift`) applies the style of every element that holds a control, a scroll view or an element of the app itself: each common modifier gets a slot that stays, with a value that changes nothing.
 
-- **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this, and so do a neutral `scaleEffect` and `rotationEffect`. Before version 26, a `clipShape` without an end does, too: it moves the view into the corner of the window.
+- **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this. Before version 26, a `clipShape` without an end does, too: it moves the view into the corner of the window.
+- **A scale or a rotation moves its view to a whole pixel**, also one that changes nothing. So only two kinds of elements have a `StyleEffect` from the start: those with slots, and those that a rule can scale or rotate, for example under the pointer. The engine names the second kind (`FyreNode.preparedModifiers`, client-spec 3.4). In SwiftUI, `rotation3DEffect`, `transformEffect`, `projectionEffect` and `geometryGroup` move a view in the same way.
 - **A modifier without a slot** builds the view again when it comes or goes, as in an app.
 - **A built-in element in which nobody types, scrolls or drags** goes into `FyreViewState.elementsWithoutState`, because slots cost time.
 
@@ -296,6 +297,8 @@ Modifiers taking SwiftUI closures (`onTapGesture(perform:)`, `onLongPressGesture
 ```
 
 Pass `isFromUser: true` only for an event that follows directly from a tap, a gesture, a key, a menu item or a drop. It lets the page open a file picker or the browser.
+
+The `:hover` of a stylesheet and the `pointerenter` of a script need no modifier: while a page needs the pointer, `PagePointer` looks for the elements under it. Do not put an `onHover` around every element instead, because that makes scrolling a third slower.
 
 Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozenSnapshot)` is `true` so frozen swipe-back navigation snapshots never emit duplicate events against the live tab.
 

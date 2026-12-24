@@ -116,6 +116,19 @@ struct DeepPageTests {
         await page.close()
     }
 
+    @Test("A page whose elements a new rule can scale needs no more of the stack, either")
+    func countsRoomForEffects() async throws {
+        let stacks = FyreNodeID(1_000)..<1_049
+        let page = try await Page(Page.nest(stacks.count, "VStack", style: Self.style, around: [Page.text, Page.field]))
+        #expect(await waitUntil { page.showsText })
+        page.change(stacks.map { .setPreparedModifiers(nodeID: $0, modifiers: FyrePreparedModifiers(rawValue: 1)) })
+        #expect(await waitUntil { !page.showsText })
+        #expect(page.stack.bytes < 1_000_000)
+        page.change(stacks.map { .setPreparedModifiers(nodeID: $0, modifiers: []) })
+        #expect(await waitUntil { page.showsText })
+        await page.close()
+    }
+
     @Test("What a page adds inside of long styles that came later is not drawn where it is too deep")
     func countsLaterStylesAroundNewElements() async throws {
         var hasWarned = false

@@ -761,18 +761,16 @@ private struct FyreRootDocumentView: View {
 
     var body: some View {
         let activeBodyTemplate = session.hasRenderedBody ? resolveActiveBodyLifecycleTemplate() : nil
+        let isCovered = !session.hasRenderedBody || activeBodyTemplate?.presentation == .replace
+            || session.page(for: session.navigation.topPageEntry).isFrozen
 
         documentBody
             // `accessibilityHidden(false)` would show elements that the page hides.
             .accessibilityHidden(true, isEnabled: activeBodyTemplate?.presentation == .replace)
             // The screens below cover all the space that the page could use, however little it shows.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(PageKeyboardModifier(
-                session: session,
-                isPage: true,
-                isCovered: !session.hasRenderedBody || activeBodyTemplate?.presentation == .replace
-                    || session.page(for: session.navigation.topPageEntry).isFrozen
-            ))
+            .modifier(PageKeyboardModifier(session: session, isPage: true, isCovered: isCovered))
+            .modifier(PagePointerModifier(session: session, isCovered: isCovered))
             .overlay {
                 if let template = activeBodyTemplate, template.presentation == .replace {
                     FyreLifecycleTemplateView(
@@ -938,7 +936,7 @@ struct FyreDialogPresenter: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        withKeyboard(content)
+        withInput(content)
             .environment(\.fyreDialogHost, host)
             .onAppear {
                 host.isOpen = { [session, openedBy, isOpen] in
@@ -971,10 +969,16 @@ struct FyreDialogPresenter: ViewModifier {
             }
     }
 
-    /// The page has its keyboard further inside, where no offline screen is.
+    /// The page has these two further inside, where no offline screen is.
     @ViewBuilder
-    private func withKeyboard(_ content: Content) -> some View {
-        if isPage { content } else { content.modifier(PageKeyboardModifier(session: session)) }
+    private func withInput(_ content: Content) -> some View {
+        if isPage {
+            content
+        } else {
+            content
+                .modifier(PageKeyboardModifier(session: session))
+                .modifier(PagePointerModifier(session: session))
+        }
     }
 
     /// Only the buttons answer. SwiftUI also sets this when the sheet around the dialog closes, and then the dialog
