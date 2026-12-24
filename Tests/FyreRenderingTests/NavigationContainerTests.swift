@@ -14,7 +14,7 @@ struct NavigationContainerTests {
     private let size = CGSize(width: 400, height: 600)
 
     #if !os(tvOS)
-    // The bar of an Apple TV shows which tab has the focus, and nothing has it in the window of a test.
+    // On an Apple TV, tabs and sidebars show where the focus is, and nothing has it in the window of a test.
     @Test("A page of tabs has one bar, at the place where SwiftUI has it")
     func tabs() async throws {
         try await expectMatch(Self.tabsPage, size: size) {
@@ -47,7 +47,6 @@ struct NavigationContainerTests {
             }
         }
     }
-    #endif
 
     @Test("A page of columns looks like the same columns in SwiftUI")
     func columns() async throws {
@@ -56,7 +55,7 @@ struct NavigationContainerTests {
             <List template="sidebar" style='navigationTitle("Boxes")'><Text>Inbox</Text></List>
             <NavigationStack template="detail"><Text style='navigationTitle("Letter")'>Hello</Text></NavigationStack>
         </NavigationSplitView>
-        """, size: CGSize(width: 900, height: 600), patience: .seconds(1)) {
+        """, size: CGSize(width: 900, height: 600)) {
             // The element always has this binding, and with one, SwiftUI does not show the sidebar at first on some devices.
             NavigationSplitView(columnVisibility: .constant(.automatic)) {
                 List { Text("Inbox") }.navigationTitle("Boxes")
@@ -65,6 +64,7 @@ struct NavigationContainerTests {
             }
         }
     }
+    #endif
 
     @Test("A first page without a stack has no bar")
     func plainPage() async throws {

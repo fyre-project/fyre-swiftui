@@ -9,19 +9,15 @@ import FyreSwiftUI
 ///
 /// Each of them gets a window of `size`. If they differ, both drawings are attached to the test.
 /// `swift test --attachments-path <folder>` saves them, if the folder exists.
-///
-/// `patience` says how long the expected view has to stay the same. An Apple TV first shows a sidebar as if it had the focus.
 @MainActor
 public func expectMatch(
     _ view: some View,
     size: CGSize = CGSize(width: 320, height: 240),
-    patience: Duration = .milliseconds(100),
     sourceLocation: SourceLocation = #_sourceLocation,
     @ViewBuilder expected: () -> some View
 ) async {
     for (mode, colorScheme) in [("light", ColorScheme.light), ("dark", .dark)] {
-        guard let expected = await drawing(of: expected(), size: size, colorScheme: colorScheme, patience: patience),
-              !expected.isBlank,
+        guard let expected = await drawing(of: expected(), size: size, colorScheme: colorScheme), !expected.isBlank,
               let actual = await drawing(of: view, size: size, colorScheme: colorScheme, expected: expected)
         else {
             Issue.record("There is nothing to compare in \(mode) mode", sourceLocation: sourceLocation)
@@ -47,7 +43,6 @@ public func expectMatch(
     _ vml: String,
     registry: FyreElementRegistry = .standard(),
     size: CGSize = CGSize(width: 320, height: 240),
-    patience: Duration = .milliseconds(100),
     sourceLocation: SourceLocation = #_sourceLocation,
     @ViewBuilder expected: () -> some View
 ) async throws {
@@ -57,9 +52,7 @@ public func expectMatch(
     let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
     let hasLoaded = await waitUntil { session.hasRenderedBody }
     #expect(hasLoaded, sourceLocation: sourceLocation)
-    await expectMatch(
-        FyreView(session: session), size: size, patience: patience, sourceLocation: sourceLocation, expected: expected
-    )
+    await expectMatch(FyreView(session: session), size: size, sourceLocation: sourceLocation, expected: expected)
     await engine.shutdown()
 }
 
@@ -67,6 +60,8 @@ public func expectMatch(
 ///
 /// A drawing that looks like `expected` has to stay that way for a moment. One that does not yet gets more time, and
 /// one in a single color gets the most: on a slow machine, a window stays empty for a while.
+///
+/// `patience` says how long a drawing has to stay the same if nothing is expected.
 @MainActor
 public func settledDrawing(
     expected: Drawing? = nil, patience shortest: Duration = .milliseconds(100), draw: @MainActor () -> Drawing?
@@ -108,8 +103,7 @@ private func drawing(
     of view: some View,
     size: CGSize,
     colorScheme: ColorScheme,
-    expected: Drawing? = nil,
-    patience: Duration = .milliseconds(100)
+    expected: Drawing? = nil
 ) async -> Drawing? {
     // SwiftUI moves a view with an effect, such as a rotation, to the nearest whole pixel. Every element of a page has
     // one and the expected views have none. Made to believe that pixels are this small, it hardly moves them.
@@ -141,7 +135,7 @@ private func drawing(
     // Sooner or later the first button would get the focus, and grow.
     window.window.isUserInteractionEnabled = false
     #endif
-    return await settledDrawing(expected: expected, patience: patience) { window.hasAppeared ? window.draw() : nil }
+    return await settledDrawing(expected: expected) { window.hasAppeared ? window.draw() : nil }
 }
 
 extension View {
