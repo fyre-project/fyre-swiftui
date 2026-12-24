@@ -48,7 +48,7 @@ final class FormsUITests: ShowcaseUITestCase {
         app.typeKey("a", modifierFlags: [])
         expectLastKey("a", in: app)
 
-        let field = app.textFields.firstMatch
+        let field = app.textFields["Enter display name"]
         scroll(.up, to: field, in: app)
         focusAtEnd(field)
         field.typeKey("b", modifierFlags: .shift)
@@ -123,21 +123,20 @@ final class FormsUITests: ShowcaseUITestCase {
     /// The server counts who signs up. If the Return key sent the form twice, it would jump over a number.
     func testReturnSendsTheFormOnce() {
         let app = open("/forms")
-        let field = app.textFields["Name"].firstMatch
+        let field = app.textFields["Name"]
         scroll(.down, to: field, in: app)
         focusAtEnd(field)
         type("fyre", into: field)
         field.typeText("\n")
+        // The answer has the form at its top.
         expectAnswer("Please choose another name.", in: app)
 
-        scroll(.up, to: field, in: app)
         focusAtEnd(field)
         type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "Ada", into: field)
-        // On a hardware keyboard, the same key also stands for the button "Sign Up".
-        field.typeKey(.return, modifierFlags: [])
+        // This is the key of a hardware keyboard. It also stands for the button "Sign Up".
+        field.typeKey("\n", modifierFlags: [])
         expectAnswer("Welcome, Ada! You are member number 1.", in: app)
 
-        scroll(.up, to: field, in: app)
         focusAtEnd(field)
         type("Grace", into: field)
         field.typeText("\n")
@@ -146,15 +145,14 @@ final class FormsUITests: ShowcaseUITestCase {
 
     func testStartAgainBringsBackWhatThePageHasWritten() {
         let app = open("/forms")
-        let field = app.textFields["Name"].firstMatch
+        let field = app.textFields["Name"]
         scroll(.down, to: field, in: app)
         focusAtEnd(field)
         type("Ada", into: field)
-        let button = app.buttons["Start Again"].firstMatch
+        let button = app.buttons["Start Again"]
         scroll(.down, to: button, in: app)
         button.tap()
-        // An empty field shows its prompt.
-        expect(field, \.text, "Name")
+        expect(field, \.text, "")
     }
 
     private func expectAnswer(_ text: String, in app: XCUIApplication) {

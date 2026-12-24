@@ -8,8 +8,11 @@ extension ShowcaseFixtures {
     /// What the `<WebForm>` of the page has, and what its server has said about the last one.
     struct SignUp {
         var name = ""
-        var answer = "Try the name \u{201C}fyre\u{201D}, too. It is taken."
+        var answer: String?
         var isWrong = false
+
+        /// A page starts at its top. So the answer of the server has the form there, where the user sees it at once.
+        var isAtTop: Bool { answer != nil }
     }
 
     /// The server of the page. As on the web, it answers a wrong value with `422` and the same page.
@@ -53,7 +56,7 @@ extension ShowcaseFixtures {
         <Toggle id="signup-news" name="news" value="weekly" isOn="true">
             <Text>Newsletter</Text>
         </Toggle>
-        <Text id="signup-answer" style="font(.callout).foregroundStyle(\(signUp.isWrong ? ".red" : ".secondary"))">\(signUpText(signUp.answer))</Text>
+        <Text id="signup-answer" style="font(.callout).foregroundStyle(\(signUp.isWrong ? ".red" : ".secondary"))">\(signUpText(signUp.answer ?? "Try the name \u{201C}fyre\u{201D}, too. It is taken."))</Text>
         <Button id="signup-send" type="submit" \(style)>
             <Text>Sign Up</Text>
         </Button>

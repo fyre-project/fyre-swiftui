@@ -377,7 +377,12 @@ private final class FormPage {
 
     /// Clicks into a field and replaces what is in it.
     func type(_ text: String, into id: String) async throws {
-        try await press(id)
+        let field = try node(id).id
+        // A page takes no clicks while it slides in.
+        for _ in 1...10 where session.focusedTextControlID != field {
+            try await press(id)
+            _ = await waitUntil(timeout: .seconds(1)) { self.session.focusedTextControlID == field }
+        }
         let editor = try #require(window.window.firstResponder as? NSTextView)
         editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
     }

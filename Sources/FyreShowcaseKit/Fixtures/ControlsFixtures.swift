@@ -200,8 +200,17 @@ extension ShowcaseFixtures {
     public static let formsVML: String = formsVML(SignUp())
 
     static func formsVML(_ signUp: SignUp) -> String {
+        let form = """
+        <WebForm action="/forms" method="post">
+            <Section>
+                <Text template="header">A Form and Its Server</Text>
+                \(signUpControls(signUp))
+            </Section>
+        </WebForm>
         """
+        return """
     <Form style="formStyle(.grouped)">
+        \(signUp.isAtTop ? form : "")
         <Section>
             <Text template="header">Text Inputs</Text>
             <TextField id="form-textfield" value="\(formsInitialText)" prompt="Enter display name">
@@ -312,12 +321,7 @@ extension ShowcaseFixtures {
             </HStack>
         </Section>
 
-        <WebForm action="/forms" method="post">
-            <Section>
-                <Text template="header">A Form and Its Server</Text>
-                \(signUpControls(signUp))
-            </Section>
-        </WebForm>
+        \(signUp.isAtTop ? "" : form)
     </Form>
     """
     }
