@@ -592,11 +592,12 @@ public final class FyreTabSession: Identifiable {
             guard case let .removeNode(nodeID) = op else { return nil }
             return store.node(for: nodeID)?.enclosingElementWithoutView
         }
-        let result = animated(as: commit) {
-            let result = store.apply(commit)
-            // The page that the user has come back to shows what has changed in the same animation.
-            if result == .applied, !isNewPage, !isNewPageWaiting { returnToPage() }
-            return result
+        let result = store.apply(commit) { changes in
+            animated(as: commit) {
+                changes()
+                // The page that the user has come back to shows what has changed in the same animation.
+                if !isNewPage, !isNewPageWaiting { returnToPage() }
+            }
         }
         switch result {
         case .applied:

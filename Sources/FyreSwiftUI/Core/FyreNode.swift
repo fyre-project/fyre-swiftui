@@ -43,6 +43,8 @@ struct FyreViewState: OptionSet {
     static let scrollPosition = FyreViewState(rawValue: 1 << 1)
     /// How far an element has grown or turned, if it has a ``StyleEffect``.
     static let motion = FyreViewState(rawValue: 1 << 2)
+    /// How far an animation without an end has come in something inside.
+    static let animation = FyreViewState(rawValue: 1 << 3)
 
     /// Elements that scroll, or that hold whole pages.
     private static let scrollingElements: Set<String> = [
@@ -73,6 +75,22 @@ struct FyreViewState: OptionSet {
         } else {
             self = Self.elementsWithoutState.contains(tagName) ? [] : .input
         }
+    }
+}
+
+extension String {
+    /// Whether a style has this text somewhere. A long page asks thousands of times, and `contains` takes 50 times as long.
+    func mentions(_ text: String) -> Bool {
+        var (style, text) = (self, text)
+        return style.withUTF8 { style in
+            text.withUTF8 { memmem(style.baseAddress, style.count, $0.baseAddress, $0.count) != nil }
+        }
+    }
+
+    /// Whether a style moves its element all the time. With one of the arguments, an animator or an effect moves it only once.
+    var isEndlessAnimation: Bool {
+        mentions("repeatForever")
+            || (mentions("Animator(") || mentions("symbolEffect(")) && !mentions("trigger:") && !mentions("value:")
     }
 }
 
@@ -210,14 +228,23 @@ public final class FyreNode: Identifiable {
     /// The modifiers that a rule can give this element without a change of the page, for example under the pointer.
     public internal(set) var preparedModifiers: FyrePreparedModifiers
 
-    /// Whether a rule can scale or rotate this element without a change of the page.
-    var canGetEffect: Bool { preparedModifiers.hasEffect }
+    /// Whether the view of this element has room for a scale and a rotation.
+    var canGetEffect: Bool { preparedModifiers.hasEffect || keepsRoomForEffect }
+
+    /// Whether the view keeps that room, also if no rule can scale or rotate the element any more: it has been scaled or
+    /// rotated, or it has an animation without an end. The ``FyreNodeStore`` sets it.
+    var keepsRoomForEffect = false
+
+    /// Whether the style scales or rotates the element now.
+    var hasEffect: Bool {
+        resolvedStyleStatements?.contains(where: StyleEffect.isIn) ?? style.map(StyleEffect.isIn) ?? false
+    }
 
     /// How many modifiers the engine has resolved. A view that asks is not updated when that changes.
     var numberOfModifiers: Int { _resolvedStyleStatements?.count ?? 0 }
 
-    /// If a rule can scale or rotate this element, its view has room for that around each of the modifiers.
-    var numberOfEffects: Int { _preparedModifiers.hasEffect ? numberOfModifiers + 1 : 0 }
+    /// If the view has room for a scale and a rotation, it has that around each of the modifiers.
+    var numberOfEffects: Int { _preparedModifiers.hasEffect || _keepsRoomForEffect ? numberOfModifiers + 1 : 0 }
 
     /// Whether this node has any effective style statements or inline `style="..."` syntax.
     public var hasEffectiveStyle: Bool {
@@ -531,6 +558,20 @@ public final class FyreNode: Identifiable {
             withMutation(keyPath: \.isHidden) { depth = next }
         } else {
             depth = next
+        }
+    }
+
+    var hasEndlessAnimation: Bool {
+        resolvedStyleStatements?.contains(where: \.isEndlessAnimation) ?? style?.isEndlessAnimation ?? false
+    }
+
+    /// Lets the element and those around it, up to `root`, keep their views. In a new view, its animation would start again.
+    func keepAnimation(in root: FyreNode) {
+        keepsRoomForEffect = true
+        var node = self
+        while node !== root, let parent = node.parent, !parent.viewState.contains(.animation) {
+            parent.viewState.insert(.animation)
+            node = parent
         }
     }
 
@@ -1069,6 +1110,8 @@ public final class FyreNode: Identifiable {
         hasHadFocus = hasHadFocus || previous.hasHadFocus
         // The engine has sent the page again. The user keeps what is selected in a text that is still the same.
         if id != previous.id, typedText == previous.typedText { hasNewSelection = false }
+        // The depth of an element on another page has been counted without that room.
+        if id == previous.id { keepsRoomForEffect = previous.keepsRoomForEffect }
         if tagName == "TabView" { takeSelectedTab(from: previous) }
     }
 

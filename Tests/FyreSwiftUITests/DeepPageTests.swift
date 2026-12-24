@@ -116,15 +116,20 @@ struct DeepPageTests {
         await page.close()
     }
 
-    @Test("A page whose elements a new rule can scale needs no more of the stack, either")
-    func countsRoomForEffects() async throws {
+    @Test("A page whose elements a new rule can scale needs no more of the stack, either", arguments: [false, true])
+    func countsRoomForEffects(isScaled: Bool) async throws {
         let stacks = FyreNodeID(1_000)..<1_049
         let page = try await Page(Page.nest(stacks.count, "VStack", style: Self.style, around: [Page.text, Page.field]))
         #expect(await waitUntil { page.showsText })
-        page.change(stacks.map { .setPreparedModifiers(nodeID: $0, modifiers: FyrePreparedModifiers(rawValue: 1)) })
+        func prepare(for modifiers: FyrePreparedModifiers, style: [String]) {
+            page.change(stacks.flatMap { [
+                .setResolvedStyles(nodeID: $0, statements: style), .setPreparedModifiers(nodeID: $0, modifiers: modifiers),
+            ] })
+        }
+        prepare(for: FyrePreparedModifiers(rawValue: 1), style: Self.style + (isScaled ? ["scaleEffect(1.01)"] : []))
         #expect(await waitUntil { !page.showsText })
         #expect(page.stack.bytes < 1_000_000)
-        page.change(stacks.map { .setPreparedModifiers(nodeID: $0, modifiers: []) })
+        prepare(for: [], style: Self.style)
         #expect(await waitUntil { page.showsText })
         await page.close()
     }
@@ -182,6 +187,29 @@ struct DeepPageTests {
         #expect(!text.depth.isTooDeep())
         for id in FyreNodeID(1_000)..<1_049 { apply(.setResolvedStyles(nodeID: id, statements: Self.longStyle)) }
         #expect(text.depth.isTooDeep())
+    }
+
+    @Test("After a `pushState`, what elements keep from an earlier scale still counts")
+    func countsRoomForEffectsInCopy() throws {
+        let store = FyreNodeStore()
+        func apply(_ ops: [RenderOp]) {
+            store.apply(RenderCommit(tabID: 1, sequence: store.lastSequence + 1, ops: ops))
+        }
+        let stacks = FyreNodeID(1_000)..<1_020
+        let page = Page.nest(stacks.count, "VStack", style: Self.style, around: [])
+        apply([.resetDocument(root: FyreSubtreeNode(id: 1, kind: .element, tagName: "body", children: page))])
+        // With the long style, the page is near the limit, so the store has counted everything again.
+        for style in [Self.style + ["scaleEffect(1.01)"], Self.style, Self.longStyle, Self.style] {
+            let modifiers = FyrePreparedModifiers(rawValue: style.contains("scaleEffect(1.01)") ? 1 : 0)
+            apply(stacks.flatMap { [
+                .setPreparedModifiers(nodeID: $0, modifiers: modifiers), .setResolvedStyles(nodeID: $0, statements: style),
+            ] })
+        }
+        // The page before keeps its nodes, and this one goes on with a copy.
+        _ = store.leaveNodes()
+        let content = Page.nest(29, "HStack", firstID: 3_000, around: [Page.text])[0]
+        apply([.insertSubtree(parentID: stacks.lowerBound, previousSiblingID: nil, node: content)])
+        #expect(try #require(store.node(for: Page.text.id)).depth.isTooDeep())
     }
 
     @Test("An element is drawn when the page moves it to where it is not too deep, and goes when it moves back")
