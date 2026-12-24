@@ -176,8 +176,10 @@ public final class FyreTabSession: Identifiable {
 
     /// The text control that the user is typing into. ``pendingFocusNodeID`` can also be an element that takes no text.
     var focusedTextControlID: FyreNodeID? {
-        // A control that goes away does not say that it loses the focus.
-        guard let node = lastTextControlID.flatMap(store.node(for:)), node.lastReportedIsRendered else { return nil }
+        // A control that goes away does not say that it loses the focus. In a table, it can leave the screen and keep it.
+        guard let node = lastTextControlID.flatMap(store.node(for:)), node.renderStates.contains(where: \.isShown) else {
+            return nil
+        }
         return node.id
     }
 
@@ -1682,6 +1684,21 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
+    /// AppKit keeps the views of some rows of a table that have left the screen, and SwiftUI says nothing about that. The
+    /// elements cannot see it when they report, because a new row is not in the table yet.
+    private func hideRowsOffScreen() {
+        for update in pendingGeometryUpdates.values where update.isRendered {
+            guard let node = store.node(for: update.nodeID), node.isInRowOffScreen else { continue }
+            enqueueGeometryUpdate(
+                node: node,
+                frame: update.frame,
+                isRendered: false,
+                zOrderBase: update.zOrderBase,
+                renderedText: nil
+            )
+        }
+    }
+
     /// Measures the elements without a view of their own around those that have moved.
     private func measureElementsWithoutView() {
         var elements: [FyreNodeID: (node: FyreNode, zOrderBase: Int)] = [:]
@@ -1707,7 +1724,10 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func flushPendingGeometryUpdates() {
-        if !isInvalidated { measureElementsWithoutView() }
+        if !isInvalidated {
+            hideRowsOffScreen()
+            measureElementsWithoutView()
+        }
         geometryFlushPending = false
         guard !isInvalidated else {
             pendingGeometryUpdates.removeAll(keepingCapacity: false)

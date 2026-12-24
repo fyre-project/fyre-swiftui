@@ -47,9 +47,10 @@ final class FyreTableScroll: NSObject {
     }
 }
 
-/// An invisible view inside a cell. It tells `FyreTableScroll` which scroll view the table has.
+/// An invisible view inside each row. It tells `FyreTableScroll` which scroll view the table has, and knows where the row is.
 struct FyreTableScrollFinder: NSViewRepresentable {
     let tableScroll: FyreTableScroll
+    let row: FyreNode
 
     final class FinderView: NSView {
         var tableScroll: FyreTableScroll?
@@ -57,6 +58,16 @@ struct FyreTableScrollFinder: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             tableScroll?.follow(enclosingScrollView)
+        }
+
+        /// Whether the row is on the screen, or so close to it that the table has prepared it.
+        var isRowNeeded: Bool {
+            var view: NSView = self
+            while let parent = view.superview {
+                if let table = parent as? NSTableView { return view.frame.intersects(table.preparedContentRect) }
+                view = parent
+            }
+            return true
         }
     }
 
@@ -68,6 +79,7 @@ struct FyreTableScrollFinder: NSViewRepresentable {
 
     func updateNSView(_ view: FinderView, context: Context) {
         view.tableScroll = tableScroll
+        row.tableRowFinder = view
     }
 }
 #endif

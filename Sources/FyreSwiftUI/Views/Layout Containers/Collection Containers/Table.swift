@@ -221,11 +221,13 @@ extension Table {
         }
 
         // The cells of a hidden column are hidden with it, so the others keep their number.
-        return columnNodes.enumerated().filter { !$1.isInHiddenElement }.map { index, columnNode in
+        let shownColumns = columnNodes.indices.filter { !columnNodes[$0].isInHiddenElement }
+        return shownColumns.map { index in
+            let columnNode = columnNodes[index]
             let label = columnNode.attributeValue(for: "title")?.trimmingCharacters(in: .whitespacesAndNewlines)
                 ?? TextView.normalizeTextSegment(columnNode.textContent)
             var column = SwiftUI.TableColumn(label) { (row: FyreTableRowItem) in
-                FyreTableCellView(row: row.node, cells: row.cells, columnIndex: index)
+                FyreTableCellView(row: row.node, cells: row.cells, shownColumns: shownColumns, columnIndex: index)
             }
 
             if let fixedWidth = FyreNumberParsing.parseNonNegativeCGFloat(columnNode.attributeValue(for: "width")) {
@@ -357,11 +359,17 @@ struct FyreTableRowItem: Identifiable {
 private struct FyreTableCellView: View {
     let row: FyreNode
     let cells: [FyreNode]
+    let shownColumns: [Int]
     let columnIndex: Int
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     #if os(macOS)
     @Environment(\.fyreTableScroll) private var tableScroll
+
+    /// Whether this is the first cell of the row that is not hidden.
+    private var isFirst: Bool {
+        columnIndex == shownColumns.first { cells.indices.contains($0) && !cells[$0].isHidden }
+    }
     #endif
 
     var body: some View {
@@ -376,8 +384,8 @@ private struct FyreTableCellView: View {
                 ))
                 #if os(macOS)
                 .background {
-                    if columnIndex == 0, let tableScroll {
-                        FyreTableScrollFinder(tableScroll: tableScroll)
+                    if isFirst, let tableScroll {
+                        FyreTableScrollFinder(tableScroll: tableScroll, row: row)
                     }
                 }
                 #endif
