@@ -20,7 +20,6 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 | Check | Command |
 | --- | --- |
 | Tests on macOS | `./scripts/test-simulators.sh macos` |
-| Tests on macOS 15 | `./scripts/test-old-macos.sh pack` on a Mac with Xcode, then `./scripts/test-old-macos.sh run` on one with macOS 15 |
 | Tests with the oldest Swift | `swift test`, with the oldest Xcode that the README names |
 | Tests in a simulator | `./scripts/test-simulators.sh ios` (or `tvos`, `watchos`, `visionos`) |
 | The conformance kit | `./scripts/tck.sh run` |
@@ -36,15 +35,6 @@ GitHub runs all of these once a day on the newest commit of `main`, and before a
 - **When GitHub has no free Mac,** it cancels a job after 25 minutes. The Retry workflow then starts it again, up to 25 times. A test that failed is not run again by itself.
 - **To run everything on GitHub now,** use `gh workflow run tests.yml`, with `--ref BRANCH` for another branch.
 - **Speed is not checked on GitHub,** because its Macs share their processors. Run `./scripts/benchmark.sh` when you change the parser or the way updates reach the screen.
-
-## What is tested where
-
-| System | Tests | When |
-| --- | --- | --- |
-| macOS 27 | Those of the package and of the showcase app | Once a day |
-| macOS 15 | Those of the package | Once a day |
-| iOS, tvOS, watchOS and visionOS 27, in simulators | Those of the showcase app, and on an iPhone also its UI tests | Once a day |
-| iOS 18, tvOS 18, watchOS 11 and visionOS 2, in simulators | The same | Before a release, on your own Mac |
 
 ## Files you should not edit by hand
 

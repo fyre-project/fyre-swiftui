@@ -53,7 +53,6 @@ Version numbers follow [semantic versioning](https://semver.org), but there are 
 
 - **Until 1.0, every version may break your code or change how a page looks.** Once 0.1.0 is released, depend on `.upToNextMinor(from: "0.1.0")`. SwiftPM's `from: "0.1.0"` would also accept 0.2.0.
 - **You need Swift 6.4 (Xcode 27) or later** and iOS 18, macOS 15, tvOS 18, watchOS 11 or visionOS 2 as the oldest system. A version that needs more than the one before it counts as a breaking change.
-- **It is tested** every day on macOS 15 and 27 and in simulators with version 27 of the other systems, and before a release also in simulators with the oldest ones. [CONTRIBUTING.md](CONTRIBUTING.md#what-is-tested-where) says which tests run where.
 - **It follows** VML 2.2.0, VSS 1.2.0 and client-spec 2.0.0.
 
 ## Quick Start
