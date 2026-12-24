@@ -237,7 +237,7 @@ final class PageKeyboard {
                   let surroundings = surroundingsOfNewWord(in: control) else { return }
             composition = Composition(nodeID: nodeID, control: control, surroundings: surroundings)
         }
-        guard let known = composition else { return }
+        guard let known = composition, isOnPage(known) else { return }
         let word = text(in: control, between: known.surroundings)
         if word.isEmpty {
             // The user has canceled it, or the control writes it again as finished text.
@@ -246,15 +246,25 @@ final class PageKeyboard {
             if known.word.isEmpty { session?.dispatchIME(known.nodeID, phase: .start, text: "") }
             composition?.word = word
             session?.dispatchIME(known.nodeID, phase: .update, text: word)
+            #if os(macOS)
+            sendText(of: control, as: known.nodeID)
+            #endif
         }
     }
 
     private func finishComposition(in control: TextInput) {
         guard let known = composition, known.control === control else { return }
         composition = nil
+        guard isOnPage(known) else { return }
         let word = text(in: control, between: known.surroundings)
         if !known.word.isEmpty { session?.dispatchIME(known.nodeID, phase: word.isEmpty ? .cancel : .end, text: word) }
+        #if os(macOS)
+        if word.isEmpty { sendText(of: control, as: known.nodeID) }
+        #endif
     }
+
+    /// Whether the page can still hear of the word. It cannot if another page covers it, or if it has removed the control.
+    private func isOnPage(_ composition: Composition) -> Bool { session?.store.node(for: composition.nodeID) != nil }
 
     private func text(in control: TextInput, between surroundings: Surroundings) -> String {
         let text = control.shownText.utf16
@@ -328,17 +338,23 @@ extension PageKeyboard {
         report(keyCode, typing: typed, isDown: isDown, modifiers: modifiers, isHeard: isHeard)
     }
 
-    /// Ends the word in a `<TextEditor>` that the user leaves. Returns what the editor shows, if the page does not know it
-    /// yet: SwiftUI keeps an unfinished word to itself.
-    ///
-    /// The word stays marked. If the input method finishes it only now, it replaces the word instead of adding it again.
-    func finishWord(in node: FyreNode) -> FyreControlState? {
-        guard let known = composition, known.nodeID == node.id, let editor = known.control, !editor.isFieldEditor else { return nil }
+    /// On a Mac, SwiftUI hands over a word only when it is finished. The page gets it with every change, as on other
+    /// systems, because another page can cover this one at any time.
+    private func sendText(of control: NSTextView, as nodeID: FyreNodeID) {
+        // A rich text editor hands over its words before they are finished, and a field with a `format` hands over a value.
+        guard let session, let node = session.store.node(for: nodeID), !TextEditor.isRichEditor(node),
+              !TextField.hasFormat(node), control.string != node.typedText else { return }
+        let selected = control.selectedRange()
+        session.editControl(
+            nodeID,
+            state: .text(value: control.string, selectionStart: selected.lowerBound, selectionEnd: selected.upperBound)
+        )
+    }
+
+    /// Ends the word in a `<TextEditor>` that the user leaves. The input method may finish it only later, or not at all.
+    func finishWord(in node: FyreNode) {
+        guard let known = composition, known.nodeID == node.id, let editor = known.control, !editor.isFieldEditor else { return }
         finishComposition(in: editor)
-        // A rich text editor hands over its words before they are finished.
-        guard !TextEditor.isRichEditor(node), editor.string != node.typedText else { return nil }
-        let selected = editor.selectedRange()
-        return .text(value: editor.string, selectionStart: selected.lowerBound, selectionEnd: selected.upperBound)
     }
 
     private func window(of control: NSTextView) -> NSWindow? { KeyboardFocus.window(of: control, in: session) }

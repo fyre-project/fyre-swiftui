@@ -369,6 +369,85 @@ struct KeptPageTests {
         await tab.close()
     }
 
+    /// How a control goes while the user is composing a word in it.
+    enum Leaving: CaseIterable {
+        case push, sheet, pushState, otherTab, windowCloses
+    }
+
+    nonisolated static let textControls = [
+        "<TextField value='§' />", "<TextField axis='vertical' value='§' />", "<TextEditor value='§' />",
+        "<TextEditor rich='true' value='§' />",
+    ]
+
+    @Test("In the middle of a word, the page already has it when the control goes", arguments: textControls, Leaving.allCases)
+    func unfinishedWord(control: String, leaving: Leaving) async throws {
+        func home(_ text: String) -> TestTab.Markup {
+            let control = control.replacing("§", with: text)
+            let other = "<Tab title='B' value='b'><Text>B</Text></Tab>"
+            return leaving == .otherTab
+                ? .plain("<TabView selection='a'><Tab title='A' value='a'>\(control)</Tab>\(other)</TabView>")
+                : .stack(control)
+        }
+        let tab = try await TestTab(home("abc"))
+        var field: NSView? {
+            tab.window.all(NSView.self).first { ($0 as? NSTextField)?.isEditable ?? ($0 is NSTextView) }
+        }
+        let atTheCursor = NSRange(location: NSNotFound, length: 0)
+        func edit(at position: Int) throws -> NSTextView {
+            tab.window.window.makeFirstResponder(field)
+            let editor = try #require(tab.window.window.firstResponder as? NSTextView)
+            editor.setSelectedRange(NSRange(location: position, length: 0))
+            return editor
+        }
+        let editor = try edit(at: 3)
+        await tab.settle()
+        editor.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: atTheCursor)
+        #expect(await waitUntil { tab.texts == ["abcか"] })
+        await tab.settle()
+        let shownField = field
+        let node = try #require(tab.node { $0.tagName == "TextField" || $0.tagName == "TextEditor" })
+        #expect(tab.words == [
+            .ime(nodeID: node.id, phase: .start, text: ""), .ime(nodeID: node.id, phase: .update, text: "か"),
+        ])
+
+        switch leaving {
+        case .push:
+            try tab.show(.stack("<Text>Next</Text>"), key: "next", index: 1)
+            #expect(await waitUntil { tab.isTopOfStack("next") && field == nil })
+        case .sheet:
+            try tab.show(.plain("<Text>Next</Text>"), key: "next", index: 1, hint: .sheet)
+            #expect(await waitUntil { tab.window.window.sheets.count == 1 })
+        case .pushState:
+            tab.event(.sameDocumentPush, key: "next", index: 1)
+            #expect(await waitUntil { tab.isTopOfStack("next") && tab.session.hasMountedDestination })
+        case .otherTab:
+            let tabView = try #require(tab.node { $0.tagName == "TabView" })
+            tab.send([.setAttribute(nodeID: tabView.id, name: "selection", value: "b")])
+        case .windowCloses:
+            tab.window.close()
+        }
+        // An input method can finish the word only now. A field has already done that, if it is no longer in the window.
+        if editor.hasMarkedText() { editor.insertText("か", replacementRange: atTheCursor) }
+        await tab.settle()
+        #expect(tab.texts == ["abcか"])
+        #expect(node.typedText == "abcか")
+        func text(in field: NSView?) -> String? { (field as? NSTextField)?.stringValue ?? (field as? NSTextView)?.string }
+        #expect(text(in: shownField) == "abcか")
+        guard leaving == .push || leaving == .sheet else { return await tab.close() }
+
+        // A page that another one covers hears nothing more.
+        #expect(tab.words.count == 2)
+        try tab.show(home("abcか"), key: "home", index: 0)
+        #expect(await waitUntil { tab.isTopOfStack("home") && !tab.session.page(for: tab.session.navigation.rootEntry).isFrozen })
+        #expect(await waitUntil { tab.window.window.sheets.isEmpty })
+        #expect(await waitUntil { text(in: field) == "abcか" }, "\(text(in: field) ?? "")")
+        _ = try edit(at: 4)
+        tab.window.press("d")
+        #expect(await waitUntil { tab.texts == ["abcか", "abcかd"] }, "\(tab.texts)")
+        #expect(tab.words.count == 2)
+        await tab.close()
+    }
+
     /// When an input method finishes a word that the user was composing while another page covered the editor.
     enum LateWord: CaseIterable {
         case none, never, whileCovered
@@ -385,8 +464,7 @@ struct KeptPageTests {
         var texts: [String] = []
         if lateWord == .never {
             editor.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: end)
-            // Only a rich text editor hands over its words before they are finished.
-            if tab.node(where: TextEditor.isRichEditor) != nil { texts = ["abcか"] }
+            texts = ["abcか"]
         }
         #expect(await waitUntil { tab.texts == texts })
         try tab.show(.stack("<Text>Detail</Text>"), key: "detail", index: 1)

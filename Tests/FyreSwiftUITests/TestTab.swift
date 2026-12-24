@@ -86,6 +86,11 @@ final class TestTab {
         }
     }
 
+    /// What the page has heard about words that an input method composes.
+    var words: [FyreInputEvent] {
+        host.recordedInputs.map(\.event).filter { if case .ime = $0 { true } else { false } }
+    }
+
     func isTopOfStack(_ key: String) -> Bool {
         (session.navigation.path.last ?? session.navigation.rootEntry)?.id == key && session.navigation.activeCommittedEntryKey == key
     }

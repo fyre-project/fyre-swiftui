@@ -34,7 +34,8 @@ public func expectMatch(
             sourceLocation: sourceLocation
         )
         if !isMatch {
-            let name = "\(Test.current?.name ?? "")-\(mode)"
+            // The name of a test with arguments has colons, and GitHub saves no file with one.
+            let name = "\(Test.current?.name ?? "")-\(mode)".replacing(":", with: "")
             attach(actual, named: "\(name)-actual.png", sourceLocation: sourceLocation)
             attach(expected, named: "\(name)-expected.png", sourceLocation: sourceLocation)
         }
@@ -130,7 +131,14 @@ private func drawing(
     // Sooner or later the first button would get the focus, and grow.
     window.window.isUserInteractionEnabled = false
     #endif
-    return await settledDrawing(expected: expected, patience: patience) { window.hasAppeared ? window.draw() : nil }
+    return await settledDrawing(expected: expected, patience: patience) {
+        guard window.hasAppeared else { return nil }
+        #if os(macOS)
+        // SwiftUI gives the first text control of a new window the focus, a page does not. macOS 27.0 draws the cursor.
+        window.window.makeFirstResponder(nil)
+        #endif
+        return window.draw()
+    }
 }
 
 extension View {
