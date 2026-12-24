@@ -7,32 +7,36 @@ import FyreBridge
 enum FyreTransferItem: Transferable {
     case file(FyreUserFile)
     case text(String)
-    /// The page gets nothing of it.
+    /// Or a file that nobody can read. The page gets nothing of it.
     case folder
 
     private enum Mismatch: Error {
-        case webAddress
+        case webAddress, copy
     }
 
     /// The first one that fits counts. After an error, the next one has its turn.
     static var transferRepresentation: some TransferRepresentation {
         ProxyRepresentation { (address: URL) in
             guard address.isFileURL else { throw Mismatch.webAddress }
-            return FyreUserFile(address).map(Self.file) ?? .folder
+            return (try? FyreUserFile(address)).map(Self.file) ?? .folder
         }
         // Other apps offer a text also as a file, and a picture from a website also as its address.
         ProxyRepresentation { (text: String) in Self.text(text) }
-        FileRepresentation(importedContentType: .content, shouldAttemptToOpenInPlace: true, importing: Self.init)
+        FileRepresentation(importedContentType: .content, shouldAttemptToOpenInPlace: true, importing: Self.original)
+        FileRepresentation(importedContentType: .content, importing: Self.copy)
         ProxyRepresentation { (address: URL) in address.isFileURL ? .folder : Self.text(address.absoluteString) }
-        FileRepresentation(importedContentType: .data, shouldAttemptToOpenInPlace: true, importing: Self.init)
+        FileRepresentation(importedContentType: .data, shouldAttemptToOpenInPlace: true, importing: Self.original)
+        FileRepresentation(importedContentType: .data, importing: Self.copy)
     }
 
-    private init(_ received: ReceivedTransferredFile) throws {
-        if received.isOriginalFile {
-            self = FyreUserFile(received.file).map(Self.file) ?? .folder
-        } else {
-            self = .file(try FyreUserFile(copyOf: received.file))
-        }
+    private static func original(_ received: ReceivedTransferredFile) throws -> Self {
+        // The system removes a copy while this still runs. But for the next one, it keeps the copy until the end.
+        guard received.isOriginalFile else { throw Mismatch.copy }
+        return try FyreUserFile(received.file).map(Self.file) ?? .folder
+    }
+
+    private static func copy(_ received: ReceivedTransferredFile) throws -> Self {
+        .file(try FyreUserFile(copyOf: received.file))
     }
 
     /// Starts to load at once, because the system only allows it during the drop. Of the providers for one item, the
@@ -204,10 +208,10 @@ struct FyreTransferElement {
         return true
     }
 
-    /// Tells the page which files the user has chosen in a dialog.
+    /// Tells the page which files the user has chosen in a dialog. If nobody can read one of them, it gets none.
     func receive(_ result: Result<[URL], any Error>, as event: String) {
-        let files = (try? result.get())?.compactMap(FyreUserFile.init).map(files.add)
-        send(FyreTransferDetail(files: files ?? [], success: files != nil), as: event)
+        let records = (try? result.get()).flatMap(files.add)
+        send(FyreTransferDetail(files: records ?? [], success: records != nil), as: event)
     }
 
     /// Hands out what the page offers, and tells the page. `nil` if there is nothing.

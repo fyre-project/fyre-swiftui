@@ -228,7 +228,7 @@ private final class PhotoPage {
         files.session.pageFiles.loadPhoto = { [weak self, folder = files.folder] photo in
             let name = try #require(photo.itemIdentifier)
             await self?.wait(for: name)
-            return .file(try FyreUserFile(copyOf: folder.appending(path: name)))
+            return try FyreUserFile(copyOf: folder.appending(path: name))
         }
     }
 

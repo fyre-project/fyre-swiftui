@@ -41,6 +41,7 @@ extension FyreTCKTests {
             try $0.elementDefinition()
         }
         let manifest = FyreElementRegistry.standard().makeDialectManifest()
+        #expect(manifest.fileModifiers == (try Fixture(contentsOf: Self.fixtures("forms/files.json")).strings("file_modifiers")))
         let known = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })
         // A Mac has no `<MultiDatePicker>`.
         #expect(elements.map(\.tagName).filter { known[$0] == nil } == ["MultiDatePicker"])

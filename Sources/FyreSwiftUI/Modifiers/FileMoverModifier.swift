@@ -73,7 +73,7 @@ private struct FileMoverModifierBody<Content: View>: View {
 extension FyreTransferElement {
     /// The page keeps the file under the same ID. `place` is `nil` if the file could not be moved.
     func finishMove(of id: String?, to place: URL?, as event: String) {
-        if let id, let place { files[id] = FyreUserFile(place) }
+        if let id, let place { files[id] = try? FyreUserFile(place) }
         send(success: place != nil, as: event)
     }
 }

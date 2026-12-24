@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 import ObjectiveC
-import PhotosUI
 import SwiftUI
 import Synchronization
 import Testing
@@ -69,7 +68,8 @@ struct FilePickerTests {
         let page = try await FilePage(
             #"<Text style="frame(width: 300, height: 200).contentShape(.rect).dropDestination(action: dropped)">Here</Text>"#
         )
-        let file = try page.file("notes.txt", "")
+        // The size is known before the content is there.
+        let file = try page.file("notes.txt", "Not here yet!")
         let cloud = Cloud(file: file, content: "From far away")
         NSFileCoordinator.addFilePresenter(cloud)
         defer { NSFileCoordinator.removeFilePresenter(cloud) }
@@ -81,7 +81,7 @@ struct FilePickerTests {
             await page.drop([file as NSURL])
             record = await page.event("dropped")?.files.first
         }
-        #expect(try Data(contentsOf: file).isEmpty)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Not here yet!")
         #expect(await page.text(of: try #require(record)) == "From far away")
         await page.close()
     }
@@ -175,41 +175,21 @@ struct FilePickerTests {
 
     /// Opens the photo picker of the system, and presses "Add" or "Cancel" in it.
     private func pickPhotos(_ photos: [URL], on page: FilePage) async throws -> Answer {
+        let picker = try EmptyPhotoPicker()
+        defer { picker.close() }
         let call = page.script.startCall("fyre.filePicker", "pick", #"{"source":"photos","accept":["image/*"]}"#)
-        var picker: PHPickerViewController?
-        #expect(await waitUntil {
-            picker = photoPicker(in: page.window.window.attachedSheet)
-            return picker != nil
-        })
-        let results = try photos.map { photo in
+        #expect(await waitUntil { page.window.photoPicker != nil })
+        try page.window.choose(photos.map { photo in
             let provider = NSItemProvider()
             provider.suggestedName = photo.lastPathComponent
             provider.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { completion in
                 completion(photo, false, nil)
                 return nil
             }
-            // Only the system can create one, so there is no public way.
-            let type = try #require(NSClassFromString("PHPickerResult") as? NSObject.Type)
-            let result = type.perform(NSSelectorFromString("alloc")).takeUnretainedValue()
-            let initializer = NSSelectorFromString("_initWithItemProvider:itemIdentifier:")
-            return result.perform(initializer, with: provider, with: "1").takeUnretainedValue()
-        }
-        let finish = NSSelectorFromString("_finishPickingWithResults:action:error:")
-        let method = try #require(class_getInstanceMethod(PHPickerViewController.self, finish))
-        typealias Finish = @convention(c) (AnyObject, Selector, NSArray, Int, AnyObject?) -> Void
-        unsafeBitCast(method_getImplementation(method), to: Finish.self)(try #require(picker), finish, results as NSArray, 0, nil)
-
-        #expect(await waitUntil { page.script.answer(to: call) != nil && page.window.window.attachedSheet == nil })
+            return provider
+        })
+        #expect(await waitUntil { page.script.answer(to: call) != nil && page.window.photoPicker == nil })
         return try answer(page.script.answer(to: call))
-    }
-
-    private func photoPicker(in window: NSWindow?) -> PHPickerViewController? {
-        var views = [window?.contentView].compactMap(\.self)
-        while let view = views.popLast() {
-            if let picker = view.nextResponder as? PHPickerViewController { return picker }
-            views += view.subviews
-        }
-        return nil
     }
 
     // MARK: - Saving

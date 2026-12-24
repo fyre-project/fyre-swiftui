@@ -91,9 +91,9 @@ public final class FilePage {
         set("open", to: "true")
     }
 
-    /// Gives an attribute of the first element another value.
-    public func set(_ name: String, to value: String) {
-        guard let element else { return }
+    /// Gives an attribute another value: of the element with this `id`, or else of the first one.
+    public func set(_ name: String, to value: String, on id: String? = nil) {
+        guard let element = id.map(node) ?? element else { return }
         host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: element.id, name: name, value: value)])
     }
 

@@ -266,13 +266,16 @@ struct FyreShowcaseSimulatorTests {
         #endif
         #if os(tvOS)
         #expect(!registry.hasAnyModifier(named: "photosPicker"))
+        #expect(registry.makeDialectManifest().fileModifiers.isEmpty)
         #else
         #expect(!parser.parse("photosPicker(isPresented: attr(open), selection: attr(photo), matching: .images)").hasIssues)
         let videos = parser.parse("photosPicker(isPresented: attr(open), selection: attr(film), matching: .videos)")
         #if os(watchOS)
         #expect(videos.hasIssues)
+        #expect(registry.makeDialectManifest().fileModifiers == ["photosPicker"])
         #else
         #expect(!videos.hasIssues)
+        #expect(registry.makeDialectManifest().fileModifiers == ["fileImporter", "photosPicker"])
         #endif
         #endif
         #if os(visionOS)

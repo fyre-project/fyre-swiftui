@@ -186,6 +186,8 @@ Read other attributes that are true or false with `presenceBool(for:)` where bei
 
 `<WebForm>` sends the values of its controls to a server, as a form in a browser does. The engine gathers, checks, resets and sends them (client-spec 4.5), and the client never does. For the client it is a `<Group>`, so whatever treats a group in its own way asks `FyreNode.isGroup`. The `<Form>` of SwiftUI is something else: it arranges rows.
 
+The files of a form come from the events with a `FyreTransferDetail`, and the client does nothing more for them. The engine keeps the file records, and reads each file in parts with `fyre.files` while it sends the form. So `FyreUserFile` never reads a whole file.
+
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 
 A control that takes text needs the modifier `FyrePageFocus`. Only with it the page can give it the focus, and hears the keys and the composed words in it (`PageKeyboard`). Where it is registered, it also needs `FyreToolbarFocus`. Without that, it has no focus in a toolbar on a Mac.

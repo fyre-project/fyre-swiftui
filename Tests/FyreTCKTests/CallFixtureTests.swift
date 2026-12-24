@@ -46,7 +46,7 @@ extension FyreTCKTests {
         let observer = FyreDiagnostics.addObserver { diagnostics.append($0.code) }
         defer { FyreDiagnostics.removeObserver(observer) }
         #expect(await waitUntil { session.store.root != nil }, "\(id)")
-        session.pageFiles["k3v9x1"] = nativeCode.fileOfPage.flatMap(FyreUserFile.init)
+        session.pageFiles["k3v9x1"] = try nativeCode.takeFileOfPage()
         let call = try testCase.object("call").call(id: 1, tabID: session.id)
         host.emitCall(call)
         let hasAnswer = await waitUntil {
@@ -209,7 +209,7 @@ extension FyreTCKTests {
         for read in reads {
             let address = folder.appending(path: "draft.pdf")
             try Data(count: read.int("size")).write(to: address)
-            for file in [try #require(FyreUserFile(address)), try FyreUserFile(copyOf: address)] {
+            for file in [try #require(try FyreUserFile(address)), try FyreUserFile(copyOf: address)] {
                 let part = try await file.read(offset: read.int("offset"), length: read.int("length"))
                 #expect(try part.count == read.int("returned_bytes"), "\(read.fields)")
             }
@@ -229,7 +229,9 @@ extension FyreTCKTests {
             // What the client says about a file with this name, which can be a whole path.
             for expected in try answer.object("answer").objects("files") {
                 let path = folder.appending(path: try expected.string("name"))
-                let record = FyrePageFiles().add(try #require(FyreUserFile(path)))
+                try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data().write(to: path)
+                let record = FyrePageFiles().add(try #require(try FyreUserFile(path)))
                 let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(record))
                 let sent = Fixture(try #require(encoded as? [String: Any]))
                 #expect(Set(sent.fields.keys) == fields)
@@ -308,8 +310,8 @@ private final class NativeCode: Sendable {
     private let returnedBytes: Data?
     private let refuses: Bool
     private let folder = FileManager.default.temporaryDirectory.appending(path: "fyre-tck-\(UUID())")
-    /// The file that the page already has.
-    let fileOfPage: URL?
+    /// Whether the page already has a file.
+    private let hasFile: Bool
 
     var hasRun: Bool { run.withLock { $0 } }
 
@@ -320,8 +322,16 @@ private final class NativeCode: Sendable {
         returnedBytes = try? fixture?.bytes("returns_bytes")
         refuses = fixture?.has("refuses") == true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        fileOfPage = fixture?.has("does_not_know_the_file") == true ? nil : folder.appending(path: "draft.pdf")
-        if let returnedBytes, let fileOfPage { try returnedBytes.write(to: fileOfPage) }
+        hasFile = fixture?.has("does_not_know_the_file") != true
+    }
+
+    /// The file that the page already has. It can be gone since the user has chosen it.
+    func takeFileOfPage() throws -> FyreUserFile? {
+        guard hasFile else { return nil }
+        let address = folder.appending(path: "draft.pdf")
+        try (returnedBytes ?? Data()).write(to: address)
+        defer { if returnedBytes == nil { try? FileManager.default.removeItem(at: address) } }
+        return try FyreUserFile(address)
     }
 
     /// What the user does in a dialog.

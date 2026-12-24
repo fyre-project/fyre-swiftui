@@ -31,7 +31,7 @@ struct FormFileTests {
     /// Each name of a file, and how it stands in the data of a form.
     private static let names = [
         ("report.pdf", "report.pdf"), ("a \"b\" 100%.txt", "a %22b%22 100%.txt"), ("two\r\nlines.txt", "two%0D%0Alines.txt"),
-        ("👩‍👧 é.png", "👩‍👧 é.png"), (#"a\b.txt"#, #"a\b.txt"#), ("notes", "notes"),
+        ("👩‍👧 é.png", "👩‍👧 é.png"), ("notes", "notes"),
     ]
 
     @Test("The server gets each file as the user has chosen it, with its name and its type")
@@ -40,7 +40,7 @@ struct FormFileTests {
         let content = Data([UInt8](0...255)) + Data("\r\n--a--\r\n\r\n".utf8)
         try page.choose(Self.names.map { try page.file($0.0, content) } + [page.file("empty.txt", "")])
         let parts = await page.send()
-        let types = ["application/pdf", "text/plain", "text/plain", "image/png", "text/plain", "application/octet-stream"]
+        let types = ["application/pdf", "text/plain", "text/plain", "image/png", "application/octet-stream"]
         #expect(parts == zip(Self.names, types).map { name, type in
             FormPart(name: "cv", fileName: name.1, type: type, content: content)
         } + [FormPart(name: "cv", fileName: "empty.txt", type: "text/plain", content: Data())])
@@ -231,7 +231,7 @@ struct FormFileTests {
         try film.close()
 
         // A photo picker hands over a copy that the system removes again.
-        let file = try isCopy ? FyreUserFile(copyOf: place) : #require(FyreUserFile(place))
+        let file = try #require(try isCopy ? FyreUserFile(copyOf: place) : FyreUserFile(place))
         if isCopy { try FileManager.default.removeItem(at: place) }
         let record = page.session.pageFiles.add(file)
         #expect(record.size == size && record.name == "film.mov" && record.type == "video/quicktime")
