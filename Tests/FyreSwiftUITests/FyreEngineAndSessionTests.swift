@@ -1047,8 +1047,10 @@ struct FyreEngineAndSessionTests {
         #expect(toggle.controlState == .checked(true))
         #expect(toggle.interactionStates.contains(.checked))
 
+        #if !os(tvOS)
         let slider = try #require(findNode(withElementID: "volumeSlider", in: root))
         #expect(slider.controlState == .numeric(value: 50, min: 0, max: 100, step: 5))
+        #endif
 
         let picker = try #require(findNode(withElementID: "langPicker", in: root))
         #expect(picker.controlState == .selection(values: ["swift"]))
@@ -1305,6 +1307,7 @@ struct FyreEngineAndSessionTests {
         await engine.shutdown()
     }
 
+    #if os(macOS)
     @Test("NavigationStack push destination and sheet inherit full FyreSession environment inside NavigationSplitView")
     func navigationStackDestinationAndSheetInheritEnvironment() async throws {
         let host = LocalVMLMockHost()
@@ -1410,6 +1413,7 @@ struct FyreEngineAndSessionTests {
         }
         return drawing?.isBlank == false ? drawing : nil
     }
+    #endif
 
     // MARK: - Weak Session Lifecycle, Coalesced Start, FIFO Pump, Dialog Queue & Covered Pages
 

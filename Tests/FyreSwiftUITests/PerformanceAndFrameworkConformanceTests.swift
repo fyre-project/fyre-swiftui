@@ -286,7 +286,7 @@ struct PerformanceAndFrameworkConformanceTests {
             vml: """
             <VStack id="lv-root" spacing="12" style="padding(16)">
               <Text id="lv-title" style="font(.title).bold()">Phoenix LiveView</Text>
-              <TextField id="lv-input" value="José — &quot;Hello&quot;" style="textFieldStyle(.roundedBorder)" />
+              <TextField id="lv-input" value="José — &quot;Hello&quot;" style="textFieldStyle(.plain)" />
               <Button id="lv-inc" phx-click="increment" style="buttonStyle(.borderedProminent)">Count: 0</Button>
             </VStack>
             """

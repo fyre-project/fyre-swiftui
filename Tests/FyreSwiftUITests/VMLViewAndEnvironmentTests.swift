@@ -126,6 +126,7 @@ struct VMLViewAndEnvironmentTests {
         #expect(attrEvents.contains { $0.message.contains("Invalid empty or inverted half-open range") })
     }
 
+    #if !os(tvOS)
     // MARK: - 2. Slider `in=` Conformance (VML §10.2)
 
     @Test("Slider supports closed and half-open in= ranges, normalizes inverted in=, diagnoses invalid in=, and respects explicit min/max precedence")
@@ -251,6 +252,7 @@ struct VMLViewAndEnvironmentTests {
             }
         }
     }
+    #endif
 
     // MARK: - 4. ScrollView `axis=` Alias & Precedence (VML §13.1)
 
