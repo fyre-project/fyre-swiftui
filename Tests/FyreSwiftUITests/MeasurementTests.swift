@@ -87,6 +87,28 @@ struct MeasurementTests {
         await page.close()
     }
 
+    @Test("The page knows whether an element is there that comes or goes with a new style around it", arguments: [nil, ".default"])
+    func changesWithStyle(animation: String?) async throws {
+        let page = try await Page(#"<ZStack id="page"><VStack id="stack"><Text>Old</Text></VStack></ZStack>"#)
+        #expect(await page.ask(.untilStopped))
+        let stack = page.node("stack").id
+        // SwiftUI builds the stack again, because its style has other modifiers.
+        page.change(animation: animation, [
+            .setResolvedStyles(nodeID: stack, statements: ["padding(8)"]),
+            .insertSubtree(parentID: stack, previousSiblingID: nil, node: Page.text(1_000, "new")),
+        ])
+        await page.settle(after: 2_000)
+        #expect(page.isRendered("new"))
+
+        page.change(animation: animation, [
+            .setResolvedStyles(nodeID: stack, statements: ["padding(8)", "border(.red)"]),
+            .setAttribute(nodeID: 1_000, name: "hidden", value: ""),
+        ])
+        await page.settle(after: 3_000)
+        #expect(!page.isRendered("new"))
+        await page.close()
+    }
+
     @Test("Every view on the screen answers", arguments: [
         #"<List>\#(rows)</List>"#,
         #"<Form style="formStyle(.grouped)">\#(rows)</Form>"#,
@@ -229,7 +251,26 @@ private final class Page {
     func isRendered(_ id: String) -> Bool { session.geometry.isRendered(node(id).id) }
 
     func set(_ name: String, of id: String, to value: String) {
-        host.emitOps(tabID: session.id, ops: [.setAttribute(nodeID: node(id).id, name: name, value: value)])
+        change([.setAttribute(nodeID: node(id).id, name: name, value: value)])
+    }
+
+    func change(animation: String? = nil, _ ops: [RenderOp]) {
+        host.emitOps(tabID: session.id, ops: ops, animation: animation)
+    }
+
+    static func text(_ id: FyreNodeID, _ name: String) -> FyreSubtreeNode {
+        FyreSubtreeNode(id: id, kind: .element, tagName: "Text", attributes: ["id": name], children: [
+            FyreSubtreeNode(id: id + 1, kind: .text, textValue: name)
+        ])
+    }
+
+    /// Waits until animations are over, and until the page knows of a new text, which comes after everything else. The
+    /// text must not move anything, because an element that moves reports again where it is.
+    func settle(after id: FyreNodeID) async {
+        _ = await settledDrawing { self.window.draw() }
+        change([.insertSubtree(parentID: node("page").id, previousSiblingID: nil, node: Self.text(id, "\(id)"))])
+        let isThere = await waitUntil { self.session.geometry.isRendered(id) }
+        #expect(isThere)
     }
 
     func navigate(to address: String) {

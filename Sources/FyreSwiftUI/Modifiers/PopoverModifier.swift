@@ -87,7 +87,7 @@ private struct PopoverModifierBody: View {
                         popoverContent
                             .environment(\.fyreContext, boundContext)
                             .environment(activeNode)
-                            .environment(\.fyreOuterDepth, activeNode.depth)
+                            .environment(\.fyreOpener, activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
                     }

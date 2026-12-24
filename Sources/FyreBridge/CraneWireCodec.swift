@@ -1464,14 +1464,6 @@ struct CraneWireDecoder {
         }
         let sourceURL = try readOptString().flatMap(URL.init(string:))
         let data = try readOptRawBytes()
-        let inferredExtension: String?
-        if let rawExt = sourceURL?.pathExtension.lowercased(),
-           rawExt == "ttf" || rawExt == "otf" || rawExt == "woff2" || rawExt == "ttc"
-        {
-            inferredExtension = rawExt
-        } else {
-            inferredExtension = nil
-        }
         return FyreFontFacePayload(
             tabID: tabID,
             nodeID: nodeID,
@@ -1482,8 +1474,7 @@ struct CraneWireDecoder {
                 style: style,
                 display: display
             ),
-            data: data,
-            fileExtension: inferredExtension
+            data: data
         )
     }
 

@@ -260,19 +260,17 @@ extension Fixture {
     }
 
     func fontFace() throws -> FyreFontFacePayload {
-        let source = try url("src_url")
-        return FyreFontFacePayload(
+        FyreFontFacePayload(
             tabID: try number("tab_id"),
             nodeID: try number("node_id"),
             descriptor: FyreFontFaceDescriptor(
                 family: try string("family"),
-                sourceURL: source,
+                sourceURL: try url("src_url"),
                 weight: FyreFontWeight(rawValue: try int("weight")) ?? .regular,
                 style: try choice("style", of: [.normal, .italic, .oblique]),
                 display: try choice("display", of: [.auto, .block, .swap, .fallback, .optional])
             ),
-            data: try bytes("font_bytes_hex"),
-            fileExtension: source.pathExtension
+            data: try bytes("font_bytes_hex")
         )
     }
 

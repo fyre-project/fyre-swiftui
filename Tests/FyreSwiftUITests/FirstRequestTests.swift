@@ -208,14 +208,14 @@ struct FirstRequestTests {
     /// Checks the first request, and that the page view did not correct it later.
     private func expectDarkPortraitRequest(textSize: TextSize) async throws {
         #expect(await waitUntil { !host.requests.isEmpty })
-        let profile = try #require(host.requests.first ?? nil)
+        var profile = try #require(host.requests.first ?? nil)
         #expect(profile.colorScheme == .dark)
         #expect(profile.orientation == .portrait)
 
-        let toldBefore = host.profiles.count
         textSize.value = .xSmall
+        profile.dynamicType = "xSmall"
         #expect(await waitUntil { host.profiles.last?.dynamicType == "xSmall" })
-        #expect(host.profiles.count == toldBefore + 1)
+        #expect(host.profiles == [profile])
         await engine.shutdown()
     }
 }
@@ -265,6 +265,8 @@ private struct DarkApp: ViewModifier {
         content
             .dynamicTypeSize(textSize.value)
             .preferredColorScheme(.dark)
+            // A `HostedWindow` turns Reduce Motion off. But a tab that opens without a view asks this Mac.
+            .environment(\._accessibilityReduceMotion, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 }
 #endif

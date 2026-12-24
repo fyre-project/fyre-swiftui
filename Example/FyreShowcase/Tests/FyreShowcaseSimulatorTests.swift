@@ -14,6 +14,18 @@ import UIKit
 @testable import FyreShowcaseWatch
 #endif
 
+#if os(macOS)
+@MainActor
+@Suite("The app that runs the tests", .oneAtATime)
+struct TestHostTests {
+    @Test("The app opens no window of its own, which could come in the middle of a test")
+    func opensNoWindow() async {
+        #expect(await waitUntil { NSRunningApplication.current.isFinishedLaunching })
+        #expect(!NSApplication.shared.windows.contains { $0.title == "Fyre Showcase" })
+    }
+}
+#endif
+
 // MARK: - Multiplatform Simulator Test Helpers
 
 @MainActor
@@ -746,6 +758,27 @@ struct FyreShowcaseSimulatorTests {
     }
     #endif
 
+    // `CollectionTests` compares such lists with SwiftUI, but does not run on a watch.
+    @Test("A long list shows an element of the app that styles its row")
+    func styledRowInALongList() async throws {
+        var isShown = false
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Red") { _ in
+            SwiftUI.Text("Red").listRowBackground(SwiftUI.Color.red).onAppear { isShown = true }
+        }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/list", vml: "<List><Red />\(String(repeating: "<Text>Row</Text>", count: 500))</List>")
+        let engine = FyreEngine(host: host, registry: registry)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/list"))
+        try await SimulatorTestSupport.withMountedView(
+            FyreView(session: session),
+            size: SimulatorTestSupport.defaultHostSize
+        ) {
+            #expect(await waitUntil { isShown })
+        }
+        await engine.shutdown()
+    }
+
     // MARK: 7. Device-Native RFC 9110 Accept Negotiation & Platform-Exclusive Views
 
     @Test("Device Native route negotiates live RFC 9110 Accept header and renders platform-exclusive views cleanly")
@@ -904,15 +937,19 @@ struct FyreShowcaseSimulatorTests {
 @Suite("Composed words", .oneAtATime)
 struct ComposedWordTests {
     // The words that an input method composes, without an input method. SwiftUI on iOS sends them before they are finished.
-    @Test("The page hears which word the user composes, and when", arguments: ["TextField", "TextEditor"])
-    func reportsWords(control: String) async throws {
+    @Test("The page hears which word the user composes, and when", arguments: [
+        ("TextField", [:]), ("TextEditor", [:]), ("TextEditor", ["rich": "true"]),
+    ] as [(String, [String: String])])
+    func reportsWords(control: String, attributes: [String: String]) async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
                 FyreSubtreeNode(id: 3, kind: .element, tagName: "Form", children: [
-                    FyreSubtreeNode(id: 2, kind: .element, tagName: control, controlState: .text(value: "ab")),
+                    FyreSubtreeNode(
+                        id: 2, kind: .element, tagName: control, attributes: attributes, controlState: .text(value: "ab")
+                    ),
                 ]),
             ])),
             .setFocus(nodeID: 2),
@@ -920,9 +957,8 @@ struct ComposedWordTests {
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 300))
         defer { window.close() }
         #expect(await waitUntil { window.focusedInput != nil && session.pendingFocusNodeID == 2 })
+        // The user begins at once, while SwiftUI still updates the row of the form.
         let input = try #require(window.focusedInput)
-        // The form still moves while the keyboard appears.
-        #expect(await waitUntilStill { (input as? UIView).map { $0.convert($0.bounds, to: nil) } } != nil)
         input.moveCursor(to: 1)
 
         /// Waits until everything that has happened so far has reached the engine.
@@ -1125,15 +1161,13 @@ struct Model3DTests {
         let engine = FyreEngine(host: host, registry: registry)
         let page = try #require(URL(string: "https://app.example/shop"))
         let session = try await engine.openTab(url: page)
-        host.emitNavigation(FyreNavigationEvent(tabID: session.id, kind: .committed, url: page))
         func element(_ id: FyreNodeID, _ name: String, _ attributes: [String: String]) -> FyreSubtreeNode {
             FyreSubtreeNode(id: id, kind: .element, tagName: name, attributes: attributes, children: id > 2 ? [] : [
                 element(3, "Loading", ["template": "phase.empty"]), element(4, "Failed", ["template": "phase.failure"]),
             ])
         }
-        host.emitOps(tabID: session.id, ops: [
-            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [element(2, "Model3D", ["url": name])])),
-        ])
+        let root = FyreSubtreeNode(id: 1, kind: .document, children: [element(2, "Model3D", ["url": name])])
+        host.emitOps(tabID: session.id, ops: [.resetDocument(FyreDocument(url: page, root: root))])
 
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
         defer { window.close() }

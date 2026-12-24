@@ -196,6 +196,9 @@ public final class FyreNode: Identifiable {
     /// The modifiers that a rule can give this element without a change of the page, for example under the pointer.
     public internal(set) var preparedModifiers: FyrePreparedModifiers
 
+    /// How many modifiers the engine has resolved. A view that asks is not updated when that changes.
+    var numberOfModifiers: Int { _resolvedStyleStatements?.count ?? 0 }
+
     /// Whether this node has any effective style statements or inline `style="..."` syntax.
     public var hasEffectiveStyle: Bool {
         if let statements = resolvedStyleStatements {
@@ -237,6 +240,7 @@ public final class FyreNode: Identifiable {
     /// SwiftUI build the view again.
     private var viewState: FyreViewState
 
+    /// How deep the element is. If a change decides whether it is drawn, the views that read ``isHidden`` are updated.
     @ObservationIgnored
     private(set) var depth: FyreDepth
 
@@ -248,6 +252,10 @@ public final class FyreNode: Identifiable {
     /// Monotonically incremented on each local ``FyreTabSession/editControl(_:state:)``
     /// call targeting this node (wrapping `UInt64.max -> 1`).
     public var outboundEditRevision: UInt64 = 0
+
+    /// The value, in JSON, that the page has last heard of an attribute, until it changes the attribute itself.
+    @ObservationIgnored
+    var toldValues: [String: String] = [:]
 
     /// The hash of the text in a text control before the user has changed it, until the edit ends. This does not keep
     /// the text itself, because that can be a password.
@@ -380,12 +388,9 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     nonisolated(unsafe) public weak var parent: FyreNode?
 
-    /// Token identifying the most recent live `NodeGeometryTrackingModifier` instance
-    /// that reported geometry for this node, preventing stale `.onDisappear` callbacks
-    /// from dismissing views (e.g. closing sheets or navigation transitions) from
-    /// clobbering a newer live view's geometry state.
+    /// What shows this element on the screen, the newest one last. While SwiftUI replaces a view, there are several.
     @ObservationIgnored
-    var activeGeometryOwnerID: UInt64 = 0
+    var renderStates: [NodeGeometryTrackingModifier.RenderStateBox] = []
 
     /// Pre-order DFS paint position within the live document tree (maintained by ``FyreNodeStore``).
     @ObservationIgnored
@@ -462,7 +467,7 @@ public final class FyreNode: Identifiable {
         for child in self.rawChildren {
             child.parent = self
         }
-        updateDepth()
+        depth = FyreDepth(of: self)
         addViewStateToAncestors()
         if attributes["disabled"] != nil {
             isDisabledAttribute = presenceBool(for: "disabled")
@@ -488,8 +493,18 @@ public final class FyreNode: Identifiable {
     }
 
     /// Counts how deep this node is now. The one around it has to know its own depth already.
-    func updateDepth() {
-        depth = FyreDepth(of: self)
+    /// After a change of styles, `onlyStyles` takes much less time.
+    func updateDepth(onlyStyles: Bool = false) {
+        let previous = depth
+        let next = onlyStyles ? previous.countingModifiers(of: self) : FyreDepth(of: self)
+        guard next != previous else { return }
+        // The view only has to know near the limit. Counted from the start of a sheet, nothing is deeper than this.
+        if previous.isTooDeep() || next.isTooDeep() {
+            // Each view of an element reads this one. To observe one property more would take time on every page.
+            withMutation(keyPath: \.isHidden) { depth = next }
+        } else {
+            depth = next
+        }
     }
 
     private func addViewStateToAncestors() {
@@ -662,6 +677,7 @@ public final class FyreNode: Identifiable {
     public func setAttribute(_ name: String, value: String) -> Bool {
         guard attributes[name] != value else { return false }
         attributes[name] = value
+        toldValues[name] = nil
         return true
     }
 
@@ -670,6 +686,7 @@ public final class FyreNode: Identifiable {
     public func removeAttribute(_ name: String) -> Bool {
         guard attributes[name] != nil else { return false }
         attributes.removeValue(forKey: name)
+        toldValues[name] = nil
         return true
     }
 
@@ -1052,6 +1069,7 @@ public final class FyreNode: Identifiable {
         copy.acknowledgedEditRevision = acknowledgedEditRevision
         copy.serverControlSyncRevision = serverControlSyncRevision
         copy.textHashBeforeEdit = textHashBeforeEdit
+        copy.toldValues = toldValues
         return copy
     }
 

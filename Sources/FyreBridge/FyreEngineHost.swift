@@ -167,13 +167,11 @@ public protocol FyreImageResourceFetcher: Sendable {
 /// Raw font payload fetched by a ``FyreFontResourceFetcher``.
 public struct FyreFontFetchResponse: Sendable, Equatable {
     public let data: Data
-    public let mimeType: String?
     public let statusCode: Int?
     public let eTag: String?
 
-    public init(data: Data, mimeType: String? = nil, statusCode: Int? = nil, eTag: String? = nil) {
+    public init(data: Data, statusCode: Int? = nil, eTag: String? = nil) {
         self.data = data
-        self.mimeType = mimeType
         self.statusCode = statusCode
         self.eTag = eTag
     }

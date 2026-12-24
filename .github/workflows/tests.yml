@@ -1,0 +1,84 @@
+# Runs everything once a day on the newest commit of `main`, and before a release. CONTRIBUTING.md lists these checks, so
+# everybody can run them too. `gh workflow run tests.yml` starts it now, with `--ref BRANCH` for another branch.
+#
+# GitHub has too few Macs, and cancels a job that has waited 25 minutes for one. So there are only a few jobs, which do
+# a lot each, one run waits for the other, and retry.yml starts those jobs again that never got a Mac.
+name: Tests
+
+on:
+  schedule:
+    # At night in America, and not at a full hour, when GitHub has the most to start.
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency: macs
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  quick:
+    name: Quick checks
+    uses: ./.github/workflows/ci.yml
+
+  macos:
+    name: macOS
+    needs: quick
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The tests in a file that the project does not name would never run in a simulator.
+      - run: ./scripts/xcode-project.sh --check
+      # Each check runs even if the one before it failed. The time limit is not that of the job, which would skip the
+      # upload: a test that hangs leaves its log behind.
+      - run: ./scripts/test-simulators.sh macos
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+      - run: ./scripts/tck.sh run
+        if: ${{ !cancelled() }}
+      - run: ./scripts/audit-release.sh
+        if: ${{ !cancelled() }}
+      # Without this, nobody notices that `scripts/benchmark.sh` cannot be built.
+      - run: swift test -c release --filter PerformanceAndFrameworkConformanceTests
+        if: ${{ !cancelled() }}
+      - name: Tests with the oldest Swift
+        run: swift test --scratch-path .build/oldest-swift
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        env:
+          # Swift 6.4, the version that Package.swift asks for.
+          DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: macos-logs
+          path: .build/simulator-test-logs
+
+  simulators:
+    name: ${{ matrix.name }}
+    needs: quick
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iOS, platforms: ios }
+          - { name: visionOS, platforms: visionos }
+          - { name: tvOS and watchOS, platforms: tvos watchos }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ./scripts/test-simulators.sh ${{ matrix.platforms }}
+        timeout-minutes: 75
+      - run: ./scripts/build-devices.sh ${{ matrix.platforms }}
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ${{ matrix.name }} logs
+          path: .build/simulator-test-logs

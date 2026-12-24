@@ -38,6 +38,33 @@ struct RowTests {
         await page.engine.shutdown()
     }
 
+    @Test("A <Table> reports nothing when rows leave the screen, or when its window closes")
+    func rowsThatLeave() async throws {
+        let row = "<TableRow><Text>Ada</Text><HStack><Text>London</Text></HStack></TableRow>"
+        let page = try await ListPage("""
+        <VStack>
+            <Stateful id="marker" />
+            <Table>
+                <TableColumn title="Name" /><TableColumn title="City" />
+                \(String(repeating: row, count: 200))
+            </Table>
+        </VStack>
+        """)
+        var reports: [String] = []
+        FyreDiagnostics.onEvent = { reports.append($0.message) }
+        await page.expectRows(200)
+        let table = try #require(page.tableView)
+        for row in [199, 0, 100, 0] {
+            table.scrollRowToVisible(row)
+            await page.change([])
+        }
+        page.closeWindow()
+        // A report from the body of a view arrives in a task of its own. This one starts later, so it ends later.
+        await Task { @MainActor in }.value
+        #expect(reports == [])
+        await page.engine.shutdown()
+    }
+
     @Test("An element of the app is as many rows as it shows views")
     func elementsOfTheApp() async throws {
         let page = try await ListPage("""

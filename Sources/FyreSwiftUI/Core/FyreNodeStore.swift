@@ -55,6 +55,13 @@ public final class FyreNodeStore {
     private var paintOrderDirty: Bool = false
 
     @ObservationIgnored
+    private var pageDepth = FyrePageDepth()
+
+    /// Whether an element has got more or fewer modifiers since somebody counted how deep the elements are.
+    @ObservationIgnored
+    private var hasOldDepths = false
+
+    @ObservationIgnored
     private let secrets: FyreSecrets
 
     /// Whether the user is composing a word with an input method (IME) in this text control.
@@ -147,6 +154,8 @@ public final class FyreNodeStore {
                 index += 1
             }
         }
+
+        if hasOldDepths, pageDepth.canBeTooDeep { updateDepths() }
 
         lastSequence = commit.sequence
         return .applied
@@ -242,6 +251,8 @@ public final class FyreNodeStore {
             // come back to a page that the engine has kept, its nodes are the ones from before.
             let known = isNewPage ? coveredRoot(document.root.id)?.nodesOfPage ?? [:] : previous
             let newRoot = makeTree(from: document.root, keeping: known, isReturning: isNewPage)
+            pageDepth = FyrePageDepth()
+            hasOldDepths = false
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
             registerSubtree(newRoot, serverSyncRevision: resetSyncRev)
             if isNewPage, let previousStack {
@@ -321,14 +332,13 @@ public final class FyreNodeStore {
             break
 
         case .setResolvedStyles(let nodeID, let statements):
-            if let node = nodesByID[nodeID], node.resolvedStyleStatements != statements {
-                node.resolvedStyleStatements = statements
+            if let node = nodesByID[nodeID] {
+                setStyle(statements, of: node)
             }
 
         case .setInternedStyles(let nodeID, let indices):
-            let resolved = indices.map { styleTable[$0] }
-            if let node = nodesByID[nodeID], node.resolvedStyleStatements != resolved {
-                node.resolvedStyleStatements = resolved
+            if let node = nodesByID[nodeID] {
+                setStyle(indices.map { styleTable[$0] }, of: node)
             }
 
         case .setPreparedModifiers(let nodeID, let modifiers):
@@ -343,6 +353,27 @@ public final class FyreNodeStore {
         focusedNodeID.flatMap { nodesByID[$0] }?.isWaitingForFocus = false
         focusedNodeID = nodeID
         nodeID.flatMap { nodesByID[$0] }?.hasHadFocus = true
+    }
+
+    // MARK: - Styles
+
+    private func setStyle(_ statements: [String]?, of node: FyreNode) {
+        guard node.resolvedStyleStatements != statements else { return }
+        let previousNumber = node.numberOfModifiers
+        node.resolvedStyleStatements = statements
+        guard node.numberOfModifiers != previousNumber else { return }
+        hasOldDepths = true
+        if node.numberOfModifiers > previousNumber { pageDepth.add(node) }
+    }
+
+    /// Counts again how deep each element is.
+    private func updateDepths() {
+        hasOldDepths = false
+        var stack = [root].compactMap(\.self)
+        while let node = stack.popLast() {
+            node.updateDepth(onlyStyles: true)
+            stack += node.rawChildren
+        }
     }
 
     // MARK: - Full Copies of the Page
@@ -385,6 +416,7 @@ public final class FyreNodeStore {
             node.textValue = copy.textValue
         }
         if node.attributes != copy.attributes {
+            node.toldValues = node.toldValues.filter { node.attributes[$0.key] == copy.attributes[$0.key] }
             node.attributes = copy.attributes
         }
         if node.interactionStates != copy.interactionStates {
@@ -518,9 +550,11 @@ public final class FyreNodeStore {
 
     private func registerSubtree(_ rootNode: FyreNode, serverSyncRevision: UInt64?) {
         var discoveredStacks: [FyreNode] = []
+        var pageDepth = pageDepth
         var stack: [FyreNode] = [rootNode]
         while let current = stack.popLast() {
             nodesByID[current.id] = current
+            pageDepth.add(current)
             if let serverSyncRevision {
                 current.serverControlSyncRevision = serverSyncRevision
             }
@@ -534,6 +568,7 @@ public final class FyreNodeStore {
                 }
             }
         }
+        self.pageDepth = pageDepth
         if !discoveredStacks.isEmpty {
             navigationStackNodes.append(contentsOf: discoveredStacks)
         }

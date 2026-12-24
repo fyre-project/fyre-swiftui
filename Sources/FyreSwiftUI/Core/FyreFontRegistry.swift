@@ -287,7 +287,6 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             let page: URL?
             let maxBytes: Int
             var statusCode: Int?
-            var mimeType: String?
             var eTag: String?
             var data: Data = Data()
             var failure: (any Error)?
@@ -414,7 +413,6 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
                     disposition = .cancel
                     return
                 }
-                entry.mimeType = response.mimeType
                 if response.expectedContentLength > 0,
                    response.expectedContentLength <= Int64(min(entry.maxBytes, 4 * 1024 * 1024)) {
                     entry.data.reserveCapacity(Int(response.expectedContentLength))
@@ -477,7 +475,6 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
             continuation.resume(
                 returning: FyreFontFetchResponse(
                     data: entry.data,
-                    mimeType: entry.mimeType,
                     statusCode: entry.statusCode,
                     eTag: entry.eTag
                 )
@@ -746,19 +743,14 @@ public final class FyreFontRegistry: Sendable {
     /// Identical byte buffers are deduplicated via SHA-256 so repeated `@font-face` deliveries
     /// do not write duplicate files or re-register with CoreText.
     @discardableResult
-    public func registerFont(data: Data, fileExtension: String = "ttf") throws -> FyreRegisteredFont {
-        let registered = try register(data, fileExtension: fileExtension, for: nil)
+    public func registerFont(data: Data) throws -> FyreRegisteredFont {
+        let registered = try register(data, for: nil)
         notifyFamiliesChanged(Self.normalizedFamilies(from: registered))
         return registered
     }
 
     /// Registers a font, unless a page of the same origin, or the app itself, has already registered the same file.
-    private func register(
-        _ data: Data,
-        fileExtension: String,
-        for page: URL?,
-        address: URL? = nil
-    ) throws -> FyreRegisteredFont {
+    private func register(_ data: Data, for page: URL?, address: URL? = nil) throws -> FyreRegisteredFont {
         try validateFontData(data)
         let origin = page?.origin
         let digest = Self.sha256Hex(Data("\(origin ?? "") \(Self.sha256Hex(data))".utf8))
@@ -767,7 +759,7 @@ public final class FyreFontRegistry: Sendable {
                 return existing
             }
             let fileURL = tempDirectory
-                .appendingPathComponent("\(digest).\(Self.sanitizedExtension(fileExtension, data: data))", isDirectory: false)
+                .appendingPathComponent("\(digest).\(Self.fileExtension(of: data))", isDirectory: false)
                 .standardizedFileURL
             let newMark = "F" + String(UInt64.random(in: .min ... .max), radix: 36)
             var marked = Self.adding(origin == nil ? "" : newMark, to: data, at: fileURL)
@@ -863,14 +855,11 @@ public final class FyreFontRegistry: Sendable {
     @discardableResult
     public func registerFontFace(_ payload: FyreFontFacePayload, for page: URL? = nil) async throws -> FyreRegisteredFont {
         if let data = payload.data {
-            let ext = payload.fileExtension
-                ?? payload.descriptor.sourceURL?.pathExtension
-                ?? "ttf"
-            let registered = try register(data, fileExtension: ext, for: page)
+            let registered = try register(data, for: page)
             bindAlias(for: payload.descriptor, registered: registered, on: page)
             return registered
         }
-        return try await loadFont(payload.descriptor, for: page, fileExtension: payload.fileExtension)
+        return try await loadFont(payload.descriptor, for: page)
     }
 
     /// Loads a remote `https://` font (or validated `data:font/...;base64,...` URI)
@@ -884,11 +873,7 @@ public final class FyreFontRegistry: Sendable {
     /// `page` is the address of the page that uses the font. Without it, the font belongs to the app itself and is there
     /// for every page, and no name of a server may lead into the network of the user.
     @discardableResult
-    public func loadFont(
-        _ descriptor: FyreFontFaceDescriptor,
-        for page: URL? = nil,
-        fileExtension: String? = nil
-    ) async throws -> FyreRegisteredFont {
+    public func loadFont(_ descriptor: FyreFontFaceDescriptor, for page: URL? = nil) async throws -> FyreRegisteredFont {
         guard let url = descriptor.sourceURL else {
             reportFailure(
                 code: .font001,
@@ -908,8 +893,7 @@ public final class FyreFontRegistry: Sendable {
                 )
                 throw FyreFontRegistrationError.invalidFontData
             }
-            let safeExt = fileExtension.flatMap(FyreNode.sanitizedFontExtension) ?? "ttf"
-            let registered = try register(data, fileExtension: safeExt, for: page)
+            let registered = try register(data, for: page)
             bindAlias(for: descriptor, registered: registered, on: page)
             return registered
         }
@@ -937,11 +921,7 @@ public final class FyreFontRegistry: Sendable {
         // 2. Fast path: persistent disk cache hit (zero network I/O).
         if let cachedFileURL = findCachedDiskFile(for: download) {
             do {
-                let registered = try register(
-                    Data(contentsOf: cachedFileURL),
-                    fileExtension: cachedFileURL.pathExtension,
-                    for: page
-                )
+                let registered = try register(Data(contentsOf: cachedFileURL), for: page)
                 // Touch modification date so LRU keeps frequently used cached fonts warm.
                 try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: cachedFileURL.path)
                 state.withLock { $0.byDownload[download] = registered }
@@ -959,7 +939,7 @@ public final class FyreFontRegistry: Sendable {
             notifyFamiliesChanged([family.name])
         }
 
-        switch acquireOrCreateInFlightLoad(download, page: page, preferredExtension: fileExtension) {
+        switch acquireOrCreateInFlightLoad(download, page: page) {
         case .alreadyRegistered(let existing):
             bindAlias(for: descriptor, registered: existing, on: page)
             endLoadingState(for: family, display: descriptor.display)
@@ -1176,11 +1156,7 @@ public final class FyreFontRegistry: Sendable {
         case inFlight(UUID, Task<FyreRegisteredFont, any Error>)
     }
 
-    private func acquireOrCreateInFlightLoad(
-        _ download: FyreDownload,
-        page: URL?,
-        preferredExtension: String?
-    ) -> AcquiredFontLoad {
+    private func acquireOrCreateInFlightLoad(_ download: FyreDownload, page: URL?) -> AcquiredFontLoad {
         state.withLock { state in
             // Re-check registered cache inside the same lock as inFlight to eliminate
             // the TOCTOU race where an earlier fetch finished between fast-path check and acquire.
@@ -1202,18 +1178,8 @@ public final class FyreFontRegistry: Sendable {
                 do {
                     let response = try await self.fetchFontData(from: url, for: page, maxBytes: maxBytes)
                     try Task.checkCancellation()
-                    let inferredExt = preferredExtension
-                        ?? Self.extensionFromMimeType(response.mimeType)
-                        ?? (url.pathExtension.isEmpty ? nil : url.pathExtension)
-                        ?? "ttf"
-                    let safeExt = Self.sanitizedExtension(inferredExt, data: response.data)
-                    let registered = try self.register(
-                        response.data,
-                        fileExtension: safeExt,
-                        for: page,
-                        address: url
-                    )
-                    self.keepOnDisk(response.data, of: download, fileExtension: safeExt)
+                    let registered = try self.register(response.data, for: page, address: url)
+                    self.keepOnDisk(response.data, of: download)
                     self.completeInFlightLoad(download, entryID: entryID, registered: registered)
                     return registered
                 } catch {
@@ -1289,10 +1255,10 @@ public final class FyreFontRegistry: Sendable {
     }
 
     /// Saves a font for the next start of the app. Without space for it, the app downloads it again.
-    private func keepOnDisk(_ data: Data, of download: FyreDownload, fileExtension: String) {
+    private func keepOnDisk(_ data: Data, of download: FyreDownload) {
         guard usesDiskCache else { return }
         let fileURL = diskCacheDirectory
-            .appendingPathComponent("\(cachedFileName(for: download)).\(fileExtension)", isDirectory: false)
+            .appendingPathComponent("\(cachedFileName(for: download)).\(Self.fileExtension(of: data))", isDirectory: false)
             .standardizedFileURL
         try? FileManager.default.createDirectory(at: diskCacheDirectory, withIntermediateDirectories: true)
         try? data.write(to: fileURL, options: .atomic)
@@ -1732,36 +1698,13 @@ public final class FyreFontRegistry: Sendable {
         return result
     }
 
-    private static func extensionFromMimeType(_ mimeType: String?) -> String? {
-        guard let lower = mimeType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else {
-            return nil
+    /// The ending for the file of a font. Its address and its server can be wrong, so only its first bytes count.
+    private static func fileExtension(of font: Data) -> String {
+        switch font.prefix(4) {
+        case Data("OTTO".utf8): "otf"
+        case Data("ttcf".utf8): "ttc"
+        default: "ttf"
         }
-        switch lower {
-        case "font/ttf", "font/sfnt", "application/x-font-ttf", "application/x-font-truetype":
-            return "ttf"
-        case "font/otf", "application/x-font-opentype", "application/vnd.ms-opentype":
-            return "otf"
-        case "font/collection":
-            return "ttc"
-        default:
-            return nil
-        }
-    }
-
-    private static func sanitizedExtension(_ raw: String, data: Data) -> String {
-        if let safe = FyreNode.sanitizedFontExtension(raw), safe != "woff2" {
-            return safe
-        }
-        // Inspect SFNT signature: 'OTTO' -> otf, 'ttcf' -> ttc, otherwise ttf.
-        if data.count >= 4 {
-            let b0 = data[data.startIndex]
-            let b1 = data[data.index(data.startIndex, offsetBy: 1)]
-            let b2 = data[data.index(data.startIndex, offsetBy: 2)]
-            let b3 = data[data.index(data.startIndex, offsetBy: 3)]
-            if b0 == 0x4F, b1 == 0x54, b2 == 0x54, b3 == 0x4F { return "otf" } // OTTO
-            if b0 == 0x74, b1 == 0x74, b2 == 0x63, b3 == 0x66 { return "ttc" } // ttcf
-        }
-        return "ttf"
     }
 
     private static func sha256Hex(_ data: Data) -> String {

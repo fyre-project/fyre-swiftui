@@ -20,10 +20,6 @@ extension FyreTCKTests {
             return try resolved != (expected.bool("allowed") ? expected.get("resolved", as: [String].self).last : nil)
         }.map { try $0.string("id") }
         #expect(wrong == [])
-
-        let extensions = try fixture.object("font_extension_allowlist")
-        for name in try extensions.strings("allowed") { #expect(FyreNode.isAllowedFontExtension(name), "\(name)") }
-        for name in try extensions.strings("denied") { #expect(!FyreNode.isAllowedFontExtension(name), "\(name)") }
     }
 
     /// Where the client ends after all redirects, or `nil` if it refuses one of the addresses.

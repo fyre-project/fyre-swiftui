@@ -26,22 +26,18 @@ private final class ShowcaseFontResourceFetcher: FyreFontResourceFetcher, Sendab
             default:
                 throw FyreFontRegistrationError.invalidHTTPStatus(404)
             }
-            guard let loaded = Self.loadInstalledFontBytes(candidates: candidates) else {
+            guard let data = Self.loadInstalledFontBytes(candidates: candidates) else {
                 throw FyreFontRegistrationError.invalidFontData
             }
-            if loaded.data.count > maxBytes {
+            if data.count > maxBytes {
                 throw FyreFontRegistrationError.dataTooLarge(limitBytes: maxBytes)
             }
-            return FyreFontFetchResponse(
-                data: loaded.data,
-                mimeType: loaded.mimeType,
-                statusCode: 200
-            )
+            return FyreFontFetchResponse(data: data, statusCode: 200)
         }
         return try await fallback.fetchFontData(from: url, for: page, maxBytes: maxBytes)
     }
 
-    private static func loadInstalledFontBytes(candidates: [String]) -> (data: Data, mimeType: String)? {
+    private static func loadInstalledFontBytes(candidates: [String]) -> Data? {
         for name in candidates {
             let ctFont = CTFontCreateWithName(name as CFString, 16, nil)
             let resolvedPS = CTFontCopyPostScriptName(ctFont) as String
@@ -54,13 +50,7 @@ private final class ShowcaseFontResourceFetcher: FyreFontResourceFetcher, Sendab
                   !data.isEmpty else {
                 continue
             }
-            let mime: String
-            switch fontURL.pathExtension.lowercased() {
-            case "otf": mime = "font/otf"
-            case "ttc": mime = "font/collection"
-            default: mime = "font/ttf"
-            }
-            return (data, mime)
+            return data
         }
         return nil
     }

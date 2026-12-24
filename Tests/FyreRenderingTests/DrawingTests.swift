@@ -11,7 +11,7 @@ import FyreTestSupport
 @Suite("Comparing drawings", .oneAtATime)
 struct DrawingTests {
     /// 20 by 10 white pixels, with a black rectangle somewhere.
-    private func drawing(black: CGRect, white: CGFloat = 1, width: Int = 20) throws -> Drawing {
+    private func drawing(black: CGRect, white: CGFloat = 1, width: Int = 20, scale: CGFloat = 1) throws -> Drawing {
         let context = try #require(CGContext(
             data: nil,
             width: width,
@@ -25,7 +25,8 @@ struct DrawingTests {
         context.fill(CGRect(x: 0, y: 0, width: width, height: 10))
         context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
         context.fill(black)
-        return try #require(context.makeImage().flatMap(Drawing.init))
+        let image = try #require(context.makeImage())
+        return try #require(Drawing(image, scale: scale))
     }
 
     @Test func sameDrawing() throws {
@@ -61,6 +62,15 @@ struct DrawingTests {
 
     @Test func aShadeThatNobodySees() throws {
         #expect(try drawing(black: .zero, white: 250 / 255).looksLike(drawing(black: .zero)))
+    }
+
+    /// An iPhone has three pixels per point, so the same difference has more pixels there than on an iPad or a Mac.
+    @Test func theLimitFollowsThePixelsPerPoint() throws {
+        let blank = try drawing(black: .zero)
+        let spot = CGRect(x: 5, y: 5, width: 3, height: 1)
+        #expect(try drawing(black: spot, scale: 3).difference(from: blank) == 3 * 255)
+        #expect(try drawing(black: spot, scale: 3).looksLike(drawing(black: .zero, scale: 3)))
+        #expect(try !drawing(black: spot, scale: 2).looksLike(drawing(black: .zero, scale: 2)))
     }
 
     @Test func anotherSize() throws {

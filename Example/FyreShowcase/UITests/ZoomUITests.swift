@@ -99,10 +99,11 @@ private struct Picture {
     }
 
     /// Whether the photo is still at its place. The page moves down while it grows, so the top of the photo would be
-    /// visible above it. The page itself is wider than the photo.
+    /// visible above it. The page itself is wider than the photo, and a red back button on its way is narrower.
     func showsTop(of photo: CGRect) -> Bool {
         stride(from: photo.minY, to: photo.minY + 24, by: 2).contains { y in
-            isRed(at: CGPoint(x: photo.midX, y: y)) && isBackground(at: CGPoint(x: photo.minX - 6, y: y))
+            isRed(at: CGPoint(x: photo.minX + 4, y: y)) && isRed(at: CGPoint(x: photo.maxX - 4, y: y))
+                && isBackground(at: CGPoint(x: photo.minX - 6, y: y))
         }
     }
 }

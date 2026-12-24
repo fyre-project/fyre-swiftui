@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import Synchronization
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
@@ -243,6 +244,35 @@ struct ReturnToPageTests {
         #expect(await waitUntil { tab.host.layoutUpdateCount > updates })
         await tab.settle()
         #expect(tab.scrollView?.contentView.bounds.minY == position)
+        await tab.close()
+    }
+
+    /// The page never answers here, so its attribute keeps the first value.
+    @Test("What the page has heard of an attribute still counts, unless the engine had to build the page again", arguments: [
+        Loss.nothing, .viewsAndPageOfEngine,
+    ])
+    func toldValues(loss: Loss) async throws {
+        let tab = try await EngineTab("<VStack id='box' open='false'><TextField /></VStack>")
+        let heard = Mutex<[String]>([])
+        tab.host.onInput { _, _, event in
+            if case .customEvent(_, "change", let detail?, _) = event { heard.withLock { $0.append(detail) } }
+        }
+        func setOpen(_ isOpen: Bool) throws {
+            let open = NodeAttributeReference<Bool>(attributeName: "open")
+            open.changeBinding(node: try #require(tab.node("box")), session: tab.session).wrappedValue = isOpen
+        }
+        try setOpen(true)
+        #expect(await waitUntil { heard.withLock(\.count) == 1 })
+        await tab.openHelp()
+        try await tab.lose(loss)
+        tab.session.goBack()
+        #expect(await tab.isBack())
+
+        try setOpen(false)
+        try setOpen(true)
+        let expected = loss == .nothing ? [true, false, true] : [true, true]
+        #expect(await waitUntil { heard.withLock(\.count) >= expected.count })
+        #expect(heard.withLock(\.self) == expected.map { #"{"attribute":"open","value":\#($0)}"# })
         await tab.close()
     }
 

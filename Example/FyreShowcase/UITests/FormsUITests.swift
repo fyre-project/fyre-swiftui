@@ -20,12 +20,18 @@ final class FormsUITests: ShowcaseUITestCase {
             field.typeKey(.leftArrow, modifierFlags: [])
         }
         type("77", into: field)
-        expectField(field, and: "Display Name", toShow: "Fyre 77SwiftUI 20", in: app)
+        var text = "Fyre 77SwiftUI 20"
+        // In a busy app, iOS 18 ignores some arrow keys, also in a plain SwiftUI field. So the cursor stops further right.
+        if #unavailable(iOS 26.0), let shown = field.text, shown.contains("77"), !shown.hasSuffix("77"),
+           shown.replacing("77", with: "") == "Fyre SwiftUI 20" {
+            text = shown
+        }
+        expectField(field, and: "Display Name", toShow: text, in: app)
 
         focusAtEnd(field)
         field.typeText("\n")
         expect(field, \.hasKeyboardFocus, false)
-        expectField(field, and: "Display Name", toShow: "Fyre 77SwiftUI 20", in: app)
+        expectField(field, and: "Display Name", toShow: text, in: app)
     }
 
     func testTwoBackspacesAtOnce() {
@@ -106,7 +112,7 @@ final class FormsUITests: ShowcaseUITestCase {
         expect(stepper, \.label, "Batch Size: 3")
 
         for (button, batchSize) in [("Increment", "4"), ("Decrement", "3")] {
-            scroll(.up, to: stepper, in: app)
+            scroll(.up, to: stepper.buttons[button], in: app)
             stepper.buttons[button].tap()
             expect(stepper, \.label, "Batch Size: \(batchSize)")
             scroll(.down, to: value(nextTo: "Batch Size", in: app), in: app)
@@ -125,10 +131,11 @@ final class FormsUITests: ShowcaseUITestCase {
         }
     }
 
-    /// A tap at the right edge puts the cursor after the last character.
+    /// A tap on the right puts the cursor after the last character. On iOS 18, XCTest takes the whole row for the field,
+    /// but at its very edge a tap does nothing.
     private func focusAtEnd(_ field: XCUIElement) {
         expectToExist(field)
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         expect(field, \.hasKeyboardFocus, true)
     }
 

@@ -593,7 +593,7 @@ struct Phase2FontRegistryTests {
         let registry = FyreFontRegistry()
         defer { registry.unregisterAll() }
 
-        let first = try registry.registerFont(data: fontData, fileExtension: "ttf")
+        let first = try registry.registerFont(data: fontData)
         #expect(!first.familyNames.isEmpty)
         #expect(!first.postScriptNames.isEmpty)
         #expect(registry.registeredFontCount == 1)
@@ -601,7 +601,7 @@ struct Phase2FontRegistryTests {
         #expect(FileManager.default.fileExists(atPath: first.fileURL.path))
 
         // Identical bytes deduplicate without writing another file or incrementing count.
-        let second = try registry.registerFont(data: fontData, fileExtension: "ttf")
+        let second = try registry.registerFont(data: fontData)
         #expect(second == first)
         #expect(registry.registeredFontCount == 1)
 
@@ -715,10 +715,10 @@ struct Phase2FontRegistryTests {
         let woffBytes = Data([0x77, 0x4F, 0x46, 0x46, 0x00, 0x01, 0x00, 0x00])
 
         #expect(throws: FyreFontRegistrationError.unsupportedFormat("WOFF2")) {
-            _ = try registry.registerFont(data: woff2Bytes, fileExtension: "woff2")
+            _ = try registry.registerFont(data: woff2Bytes)
         }
         #expect(throws: FyreFontRegistrationError.unsupportedFormat("WOFF")) {
-            _ = try registry.registerFont(data: woffBytes, fileExtension: "woff")
+            _ = try registry.registerFont(data: woffBytes)
         }
 
         let gotDiagnostics = await waitUntil {
@@ -733,7 +733,7 @@ struct Phase2FontRegistryTests {
         let url = URL(string: "https://cdn.fyre.local/shared.ttf")!
         let font = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial"]))
         let fetcher = MockFontFetcher(
-            responses: [url: .success(FyreFontFetchResponse(data: font, mimeType: "font/ttf", statusCode: 200))],
+            responses: [url: .success(FyreFontFetchResponse(data: font, statusCode: 200))],
             gated: true
         )
         let registry = FyreFontRegistry(fetcher: fetcher, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
@@ -768,7 +768,7 @@ struct Phase2FontRegistryTests {
         let families = (1...50).map { "Family \($0)" }
         for _ in 1...10 {
             let fetcher = MockFontFetcher(
-                responses: [url: .success(FyreFontFetchResponse(data: font, mimeType: "font/collection", statusCode: 200))],
+                responses: [url: .success(FyreFontFetchResponse(data: font, statusCode: 200))],
                 gated: true
             )
             let registry = FyreFontRegistry(fetcher: fetcher, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
@@ -815,7 +815,7 @@ struct Phase2FontRegistryTests {
 
         let url = try #require(URL(string: "https://cdn.fyre.local/editorial-regular.ttf"))
         let fetcher1 = MockFontFetcher(
-            responses: [url: .success(FyreFontFetchResponse(data: ttfData, mimeType: "font/ttf", statusCode: 200))],
+            responses: [url: .success(FyreFontFetchResponse(data: ttfData, statusCode: 200))],
             gated: true
         )
         let config = FyreFontCacheConfiguration(cacheDirectory: cacheDir)
@@ -846,7 +846,7 @@ struct Phase2FontRegistryTests {
 
         // Second fresh registry sharing the same disk cache registers from disk with 0 network requests!
         let fetcher2 = MockFontFetcher(
-            responses: [url: .success(FyreFontFetchResponse(data: ttfData, mimeType: "font/ttf", statusCode: 200))]
+            responses: [url: .success(FyreFontFetchResponse(data: ttfData, statusCode: 200))]
         )
         let registry2 = FyreFontRegistry(fetcher: fetcher2, cacheConfiguration: config)
         defer { registry2.unregisterAll() }
@@ -872,7 +872,7 @@ struct Phase2FontRegistryTests {
 
         let blockURL = try #require(URL(string: "https://cdn.fyre.local/block-display.ttf"))
         let gatedFetcher = MockFontFetcher(
-            responses: [blockURL: .success(FyreFontFetchResponse(data: regularData, mimeType: "font/ttf", statusCode: 200))],
+            responses: [blockURL: .success(FyreFontFetchResponse(data: regularData, statusCode: 200))],
             gated: true
         )
         let registry = FyreFontRegistry(
@@ -903,24 +903,21 @@ struct Phase2FontRegistryTests {
             FyreFontFacePayload(
                 tabID: 1,
                 descriptor: FyreFontFaceDescriptor(family: "AlphaFamily", weight: .regular, style: .normal),
-                data: regularData,
-                fileExtension: "ttf"
+                data: regularData
             )
         )
         let boldRegistered = try await registry.registerFontFace(
             FyreFontFacePayload(
                 tabID: 1,
                 descriptor: FyreFontFaceDescriptor(family: "AlphaFamily", weight: .bold, style: .normal),
-                data: boldData,
-                fileExtension: "ttf"
+                data: boldData
             )
         )
         let italicRegistered = try await registry.registerFontFace(
             FyreFontFacePayload(
                 tabID: 1,
                 descriptor: FyreFontFaceDescriptor(family: "AlphaFamily", weight: .regular, style: .italic),
-                data: italicData,
-                fileExtension: "ttf"
+                data: italicData
             )
         )
 
@@ -987,7 +984,7 @@ struct Phase2FontRegistryTests {
 
         let remoteURL = try #require(URL(string: "https://cdn.fyre.local/vml-element.ttf"))
         let fetcher = MockFontFetcher(
-            responses: [remoteURL: .success(FyreFontFetchResponse(data: sampleData, mimeType: "font/ttf", statusCode: 200))]
+            responses: [remoteURL: .success(FyreFontFetchResponse(data: sampleData, statusCode: 200))]
         )
 
         let host = LocalVMLMockHost()
@@ -1005,8 +1002,7 @@ struct Phase2FontRegistryTests {
             FyreFontFacePayload(
                 tabID: firstTab.id,
                 descriptor: FyreFontFaceDescriptor(family: "CranePushedFont", weight: .bold, style: .normal),
-                data: sampleData,
-                fileExtension: "ttf"
+                data: sampleData
             )
         )
         let pushedRegistered = await waitUntil {
@@ -1109,7 +1105,7 @@ struct Phase2FontRegistryTests {
         let events = FontEvents(of: host)
         let registry = FyreFontRegistry(
             fetcher: MockFontFetcher(responses: Dictionary(uniqueKeysWithValues: addresses.map {
-                ($0, .success(FyreFontFetchResponse(data: bytes, mimeType: "font/ttf", statusCode: 200)))
+                ($0, .success(FyreFontFetchResponse(data: bytes, statusCode: 200)))
             })),
             cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)
         )
@@ -1152,7 +1148,7 @@ struct Phase2FontRegistryTests {
         let bytes = try #require(Self.loadSystemFontSample(candidates: ["Georgia", "Arial", "CourierNewPSMT"]))
         let address = try #require(URL(string: "https://cdn.example/brand.ttf"))
         let fetcher = MockFontFetcher(responses: [
-            address: .success(FyreFontFetchResponse(data: bytes, mimeType: "font/ttf", statusCode: 200)),
+            address: .success(FyreFontFetchResponse(data: bytes, statusCode: 200)),
         ])
         let registry = FyreFontRegistry(fetcher: fetcher, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
         let host = ProgrammaticMockHost()
