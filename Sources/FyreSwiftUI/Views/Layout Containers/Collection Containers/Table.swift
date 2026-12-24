@@ -365,12 +365,12 @@ private struct FyreTableCellView: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     #if os(macOS)
     @Environment(\.fyreTableScroll) private var tableScroll
+    #endif
 
     /// Whether this is the first cell of the row that is not hidden.
     private var isFirst: Bool {
         columnIndex == shownColumns.first { cells.indices.contains($0) && !cells[$0].isHidden }
     }
-    #endif
 
     var body: some View {
         // On a Mac, SwiftUI takes the environment away from cells that no row needs, and draws them once more.
@@ -380,7 +380,7 @@ private struct FyreTableCellView: View {
                     node: row,
                     isFrozenSnapshot: isFrozenSnapshot,
                     isStructuralContainer: true,
-                    isFirstPart: columnIndex == 0
+                    isFirstPart: isFirst
                 ))
                 #if os(macOS)
                 .background {

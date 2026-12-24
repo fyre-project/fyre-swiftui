@@ -53,6 +53,9 @@ struct FyreTableScrollFinder: NSViewRepresentable {
     let row: FyreNode
 
     final class FinderView: NSView {
+        /// Whether the app has shown a table. Without one, nobody has to look for rows.
+        fileprivate(set) static var isInUse = false
+
         var tableScroll: FyreTableScroll?
 
         override func viewDidMoveToWindow() {
@@ -72,6 +75,7 @@ struct FyreTableScrollFinder: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> FinderView {
+        FinderView.isInUse = true
         let view = FinderView()
         view.tableScroll = tableScroll
         return view

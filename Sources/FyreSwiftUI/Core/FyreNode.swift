@@ -638,6 +638,7 @@ public final class FyreNode: Identifiable {
     /// Whether this element is in a row of a table on a Mac that has a view, but has left the screen.
     var isInRowOffScreen: Bool {
         #if os(macOS)
+        guard FyreTableScrollFinder.FinderView.isInUse else { return false }
         var next: FyreNode? = self
         while let node = next {
             if let finder = node.tableRowFinder { return !finder.isRowNeeded }
