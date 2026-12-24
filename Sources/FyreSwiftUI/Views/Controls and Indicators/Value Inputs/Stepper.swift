@@ -33,11 +33,11 @@ struct Stepper: View {
     @MainActor
     static func resolveStep(for node: FyreNode, session: FyreTabSession?) -> Double {
         guard case let .numeric(_, _, _, parsed?) = node.controlState else { return 1.0 }
-        guard parsed.isFinite, parsed > 0 else {
+        guard parsed > 0 else {
             FyreDiagnostics.emit(
                 code: .attr001,
                 message: "Ignored non-positive Stepper step=\"\(parsed)\" (must be > 0) — fell back to 1.0.",
-                hint: "Provide a positive finite value (> 0) for 'step' on <Stepper>.",
+                hint: "Provide a positive value (> 0) for 'step' on <Stepper>.",
                 node: node,
                 session: session,
                 dedupeKey: "stepper-step:\(node.id):\(parsed)",
@@ -57,14 +57,14 @@ struct Stepper: View {
 
         let rawLower: Double?
         if case let .numeric(_, minVal?, _, _) = node.controlState {
-            rawLower = minVal.isFinite ? minVal : nil
+            rawLower = minVal
         } else {
             rawLower = range?.lower
         }
 
         let rawUpper: Double?
         if case let .numeric(_, _, maxVal?, _) = node.controlState {
-            rawUpper = maxVal.isFinite ? maxVal : nil
+            rawUpper = maxVal
         } else {
             rawUpper = range?.upper
         }
@@ -88,25 +88,8 @@ struct Stepper: View {
     }
 
     @MainActor
-    static func resolveCurrentValue(
-        for node: FyreNode,
-        lowerBound: Double?,
-        session: FyreTabSession?
-    ) -> Double {
-        guard case let .numeric(value, _, _, _) = node.controlState else { return lowerBound ?? 0.0 }
-        guard value.isFinite else {
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: "Ignored non-finite Stepper control state value (\(value)).",
-                hint: "Provide a finite number for <Stepper> value.",
-                node: node,
-                session: session,
-                dedupeKey: "stepper-val-state:\(node.id)",
-                deferSessionRecord: true
-            )
-            return lowerBound ?? 0.0
-        }
-        return value
+    static func resolveCurrentValue(for node: FyreNode, lowerBound: Double?) -> Double {
+        if case let .numeric(value, _, _, _) = node.controlState { value } else { lowerBound ?? 0.0 }
     }
 
     /// The state of the control with a new value.
@@ -122,7 +105,7 @@ struct Stepper: View {
     private var value: Binding<Double> {
         Binding {
             let bounds = Self.resolveBounds(for: node, session: activeSession)
-            return Self.resolveCurrentValue(for: node, lowerBound: bounds.lower, session: activeSession)
+            return Self.resolveCurrentValue(for: node, lowerBound: bounds.lower)
         } set: { value in
             change(to: value)
         }

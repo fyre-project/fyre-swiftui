@@ -1,0 +1,294 @@
+import Foundation
+import FyreBridge
+
+/// The fonts that a page can use: its own, and those of the app. Its own go with it.
+///
+/// As in a browser, each page has its own names for fonts. The pages of a site only share the files.
+@MainActor
+public final class FyrePageFonts {
+    /// Nobody says when a rule of a stylesheet or an element in the `<head>` is gone, and a script can write a new one again
+    /// and again. So the page keeps only the last ones.
+    private static let maxFontsOutsideBody = 100
+
+    private enum Owner: Hashable {
+        /// A `<FontFace>`.
+        case element(FyreNodeID)
+        /// An `@font-face` in a stylesheet.
+        case rule(FyreFontFaceDescriptor)
+    }
+
+    /// A font that the engine has named.
+    @MainActor
+    private final class Font {
+        /// The element, or 0 for a rule.
+        let nodeID: FyreNodeID
+        let descriptor: FyreFontFaceDescriptor
+        /// The name that the page has given it, in lower case.
+        let family: String
+        /// Of two fonts with the same name, weight and style, the one with the higher number counts.
+        var number: Int
+        /// Whether the client has seen the element. It does not know those in the `<head>`.
+        var isInBody = false
+        var file: FyreFontFile?
+        var loading: Task<Void, Never>?
+        var hiddenUntil: ContinuousClock.Instant?
+        /// Whether the element has heard of its font.
+        var isReported = false
+
+        var isRule: Bool { nodeID == 0 }
+
+        /// Whether a text that uses it shows nothing yet.
+        var isHidden: Bool { loading != nil && hiddenUntil.map { ContinuousClock.now < $0 } == true }
+
+        /// Everything that a text can call it: what the page says, and the names in the file.
+        var names: Set<String> { (file?.names ?? []).union([family]) }
+
+        init(_ payload: FyreFontFacePayload, number: Int) {
+            nodeID = payload.nodeID
+            descriptor = payload.descriptor
+            family = FyreFontRegistry.normalizeFamily(payload.descriptor.family)
+            self.number = number
+        }
+
+        deinit {
+            loading?.cancel()
+        }
+
+        /// The font of the file that `name` stands for.
+        func entry(for name: String) -> FyreFontRegistry.AliasEntry? {
+            guard let font = file?.font else { return nil }
+            // In a file with several fonts, this one has a name of its own.
+            let own = name == family ? nil : font.postScriptNames.first { FyreFontRegistry.normalizeFamily($0) == name }
+            let best = FyreFontRegistry.selectBestPostScriptName(from: font, weight: descriptor.weight, style: descriptor.style)
+            return (own ?? best).map {
+                FyreFontRegistry.AliasEntry(weight: descriptor.weight, style: descriptor.style, postScriptName: font.mark + $0)
+            }
+        }
+    }
+
+    private let registry: FyreFontRegistry
+    private weak var session: FyreTabSession?
+    private var fonts: [Owner: Font] = [:]
+    private var lastNumber = 0
+    /// What the names that a text has asked for stand for, until that changes.
+    private var knownNames: [String: [FyreFontRegistry.AliasEntry]] = [:]
+
+    /// Without a `session`, there are only the fonts of the app.
+    init(_ registry: FyreFontRegistry, in session: FyreTabSession? = nil) {
+        self.registry = registry
+        self.session = session
+    }
+
+    // MARK: - What a Text Asks
+
+    /// Finds the font for a name as ``FyreFontRegistry/resolveCustomFont(family:weight:isItalic:)`` does, but first among
+    /// those of the page. A text that asks draws again when the answer changes.
+    public func resolveCustomFont(
+        family: String,
+        weight: FyreFontWeight = .regular,
+        isItalic: Bool = false
+    ) -> FyreResolvedCustomFont {
+        _ = registry.revision(for: family)
+        let name = FyreFontRegistry.normalizeFamily(family)
+        let faces = faces(named: name)
+        if !faces.isEmpty { return FyreFontRegistry.resolvedFont(in: faces, weight: weight, isItalic: isItalic) }
+
+        let font = registry.resolveCustomFont(family: family, weight: weight, isItalic: isItalic)
+        guard !font.matchedAlias, fonts.values.contains(where: { $0.family == name && $0.isHidden }) else { return font }
+        return FyreResolvedCustomFont(
+            coreTextName: family,
+            matchedAlias: false,
+            matchedWeight: false,
+            matchedItalic: false,
+            shouldHideForBlockDisplay: true
+        )
+    }
+
+    /// The fonts that the page has given this name, or else those with this name in their files.
+    private func faces(named name: String) -> [FyreFontRegistry.AliasEntry] {
+        if let known = knownNames[name] { return known }
+        let given = fonts.values.filter { $0.family == name && $0.file != nil }
+        let matches = given.isEmpty ? fonts.values.filter { $0.file?.names.contains(name) == true } : given
+        guard !matches.isEmpty else { return [] }
+
+        var faces: [FyreFontRegistry.AliasEntry] = []
+        // An element counts more than a stylesheet, whatever comes last.
+        for font in matches.sorted(by: { ($0.isRule ? 0 : 1, $0.number) < ($1.isRule ? 0 : 1, $1.number) }) {
+            font.entry(for: name)?.add(to: &faces)
+        }
+        knownNames[name] = faces
+        return faces
+    }
+
+    /// The texts with these names look again.
+    private func change(_ names: Set<String>) {
+        for name in names { knownNames[name] = nil }
+        registry.notifyFamiliesChanged(names)
+    }
+
+    // MARK: - What the Engine Says
+
+    /// Takes a font that the engine has named. `page` is the address of the page.
+    func receive(_ payload: FyreFontFacePayload, for page: URL?) {
+        // Without a page, the font would be one of the app.
+        guard let page = page ?? URL(string: "about:blank") else { return }
+        var payload = payload
+        // Where the file will be says which one it is. So nobody has to keep the bytes to know them again.
+        if let data = payload.data { payload.descriptor.sourceURL = registry.temporaryURL(of: data, for: page.origin) }
+        let owner: Owner = payload.nodeID == 0 ? .rule(payload.descriptor) : .element(payload.nodeID)
+        lastNumber += 1
+
+        let old = fonts[owner]
+        if let old, old.descriptor == payload.descriptor, old.file != nil || old.loading != nil {
+            if old.isRule { applyAgain(old) }
+            report(old)
+            return
+        }
+        let font = Font(payload, number: old?.number ?? lastNumber)
+        font.isInBody = session?.store.node(for: font.nodeID) != nil
+        fonts[owner] = font
+        if let old, old.descriptor.hasSameName(as: font.descriptor) {
+            // The text keeps the old font until the new one is there.
+            font.file = old.file
+        } else if let old {
+            change(old.names)
+        }
+        if !font.isInBody { dropOldestFont() }
+        load(font, payload, on: page)
+    }
+
+    /// Of two rules with the same name, the one that the engine has named last applies, also if it is not new.
+    private func applyAgain(_ rule: Font) {
+        let isReplaced = fonts.values.contains {
+            $0.isRule && $0.number > rule.number && $0.descriptor.hasSameName(as: rule.descriptor)
+        }
+        guard isReplaced else { return }
+        rule.number = lastNumber
+        change(rule.names)
+    }
+
+    private func dropOldestFont() {
+        let outsideBody = fonts.filter { !$0.value.isInBody }
+        guard outsideBody.count > Self.maxFontsOutsideBody,
+              let oldest = outsideBody.min(by: { $0.value.number < $1.value.number }) else { return }
+        fonts[oldest.key] = nil
+        change(oldest.value.names)
+    }
+
+    /// Drops the fonts of elements that are gone for good. One that a commit has only moved is still in the page.
+    func dropFontsOfMissingElements() {
+        guard let store = session?.store else { return }
+        for (owner, font) in fonts where !font.isRule {
+            if store.node(for: font.nodeID) != nil {
+                font.isInBody = true
+            } else if font.isInBody {
+                fonts[owner] = nil
+                change(font.names)
+            }
+        }
+    }
+
+    /// Lets go of all files, because the tab is closed. The texts keep their names, so that nothing changes while they go.
+    func close() {
+        fonts.removeAll()
+    }
+
+    // MARK: - Loading
+
+    private func load(_ font: Font, _ payload: FyreFontFacePayload, on page: URL) {
+        do {
+            let payload = try checked(payload, on: page)
+            if let file = registry.fileInUse(at: payload.descriptor.sourceURL, on: page) {
+                finish(font, with: .success(file))
+                return
+            }
+            font.loading = Task { [weak self, weak font, registry] in
+                let result: Result<FyreFontFile, any Error>
+                do {
+                    result = .success(try await registry.loadFile(for: payload, on: page))
+                } catch {
+                    result = .failure(error)
+                }
+                guard !Task.isCancelled, let self, let font else { return }
+                finish(font, with: result)
+            }
+            if font.descriptor.display == .block, font.file == nil { hideText(of: font) }
+        } catch {
+            finish(font, with: .failure(error))
+        }
+    }
+
+    /// Throws if nobody could use the font, or if the page may not load it from its address.
+    private func checked(_ payload: FyreFontFacePayload, on page: URL) throws -> FyreFontFacePayload {
+        guard !FyreFontRegistry.normalizeFamily(payload.descriptor.family).isEmpty else {
+            FyreDiagnostics.emit(
+                code: .font001,
+                message: "A font has no name.",
+                hint: "Give each <FontFace> a family, and each @font-face a font-family.",
+                session: session
+            )
+            throw FyreFontRegistrationError.missingFamily
+        }
+        guard payload.data == nil, let address = payload.descriptor.sourceURL else { return payload }
+        guard let url = FyreNode.sanitizedURL(from: address.absoluteString, relativeTo: page, context: .font) else {
+            FyreDiagnostics.emit(
+                code: .attr001,
+                message: "Refused the address of the font '\(payload.descriptor.family)'.",
+                hint: FyreNode.FyreURLContext.font.rule,
+                address: address,
+                session: session
+            )
+            throw FyreFontRegistrationError.refusedAddress
+        }
+        var payload = payload
+        payload.descriptor.sourceURL = url
+        return payload
+    }
+
+    private func finish(_ font: Font, with result: Result<FyreFontFile, any Error>) {
+        let oldNames = font.names
+        font.loading = nil
+        switch result {
+        case .success(let file):
+            font.file = file
+            report(font)
+        case .failure(let error):
+            font.file = nil
+            report(font, error: error)
+        }
+        change(oldNames.union(font.names))
+    }
+
+    /// Tells the element that its font is there, or why it is not. A covered page is silent (client-spec 5.4). When it comes
+    /// back, the engine names all its fonts again.
+    private func report(_ font: Font, error: (any Error)? = nil) {
+        guard !font.isRule, !font.isReported, font.loading == nil,
+              let session, session.pageFiles.fonts === self else { return }
+        font.isReported = true
+        var detail = ["family": font.descriptor.family]
+        if let error {
+            detail["message"] = error.localizedDescription
+        } else {
+            detail["postScriptName"] = font.file?.font.postScriptNames.first ?? ""
+        }
+        session.dispatchCustomEvent(font.nodeID, name: error == nil ? "load" : "error", detail: detail)
+    }
+
+    /// Shows nothing in place of a text for a moment, so that it does not appear in another font first.
+    private func hideText(of font: Font) {
+        let end = ContinuousClock.now + registry.blockDisplayTimeout
+        font.hiddenUntil = end
+        change([font.family])
+        Task { [weak self, weak font] in
+            try? await Task.sleep(until: end)
+            if let font, font.loading != nil { self?.change([font.family]) }
+        }
+    }
+}
+
+private extension FyreFontFaceDescriptor {
+    /// Whether a text that uses one of them would use the other one, too.
+    func hasSameName(as other: Self) -> Bool {
+        family == other.family && weight == other.weight && style == other.style
+    }
+}

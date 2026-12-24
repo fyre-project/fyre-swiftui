@@ -44,6 +44,7 @@ struct Fixture {
     func int(_ name: String) throws -> Int { try get(name) }
     func double(_ name: String) throws -> Double { try get(name) }
     func number(_ name: String) throws -> UInt64 { try get(name, as: NSNumber.self).uint64Value }
+    func numbers(_ name: String) throws -> [UInt64] { try get(name, as: [NSNumber].self).map(\.uint64Value) }
     func url(_ name: String) throws -> URL { URL(string: try string(name)) ?? CraneWireDecoder.fallbackURL }
 
     func bytes(_ name: String) throws -> Data {
@@ -259,18 +260,19 @@ extension Fixture {
         }
     }
 
-    func fontFace() throws -> FyreFontFacePayload {
+    /// The scenarios leave out the tab.
+    func fontFace(tabID: FyreTabID? = nil) throws -> FyreFontFacePayload {
         FyreFontFacePayload(
-            tabID: try number("tab_id"),
+            tabID: try tabID ?? number("tab_id"),
             nodeID: try number("node_id"),
             descriptor: FyreFontFaceDescriptor(
                 family: try string("family"),
-                sourceURL: try url("src_url"),
+                sourceURL: try has("src_url") ? url("src_url") : nil,
                 weight: FyreFontWeight(rawValue: try int("weight")) ?? .regular,
                 style: try choice("style", of: [.normal, .italic, .oblique]),
                 display: try choice("display", of: [.auto, .block, .swap, .fallback, .optional])
             ),
-            data: try bytes("font_bytes_hex")
+            data: try has("font_bytes_hex") ? bytes("font_bytes_hex") : nil
         )
     }
 
@@ -345,6 +347,8 @@ extension Fixture {
             controlStateSchema: has("control_state_schema")
                 ? try choice("control_state_schema", of: FyreControlStateSchema.allCases) : .none,
             valueAttributes: try optional("value_attributes") ?? [],
+            presenceAttributes: try optional("presence_attributes") ?? [],
+            defaultValue: try optional("default_value"),
             valueIsSecret: try optional("value_is_secret") ?? false,
             minAttributes: try optional("min_attributes") ?? [],
             maxAttributes: try optional("max_attributes") ?? [],

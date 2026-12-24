@@ -23,11 +23,17 @@ struct FyreFileRecord: Encodable {
     }
 }
 
-/// The files that a page has got (client-spec 8.2). The next page has its own, and these stay for as long as the user can
-/// come back to their page.
+/// The files that a page has got (client-spec 8.2), and its fonts. The next page has its own, and these stay for as long as
+/// the user can come back to their page.
 @MainActor
 final class FyrePageFiles {
+    /// Until the first page is there, a tab has none.
+    var fonts: FyrePageFonts?
     private var files: [String: FyreUserFile] = [:]
+
+    init(fonts: FyrePageFonts? = nil) {
+        self.fonts = fonts
+    }
 
     func add(_ file: FyreUserFile) -> FyreFileRecord {
         let id = UUID().uuidString
@@ -78,13 +84,23 @@ final class FyrePageFiles {
         if let task = loadingPhotos[photo] { return task }
         let task = Task { () -> FyreUserFile? in
             defer { loadingPhotos[photo] = nil }
-            guard case .file(let file) = try? await loadPhoto(photo) else { return nil }
+            guard case .file(let file) = try? await loadPhoto(photo), !Task.isCancelled else { return nil }
             return file
         }
         loadingPhotos[photo] = task
         return task
     }
     #endif
+
+    /// Lets go of everything, because the tab is closed.
+    func close() {
+        files.removeAll()
+        fonts?.close()
+        #if !os(tvOS)
+        photoIDs.removeAll()
+        for loading in loadingPhotos.values { loading.cancel() }
+        #endif
+    }
 }
 
 /// A file that the user has given to a page. The app has access to it for as long as this object is there.

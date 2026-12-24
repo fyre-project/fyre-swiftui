@@ -252,7 +252,6 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
             let page: URL?
             let maxBytes: Int
             var statusCode: Int?
-            var mimeType: String?
             var data: Data = Data()
             var failure: (any Error)?
             var continuation: CheckedContinuation<FyreImageFetchResponse, any Error>?
@@ -375,7 +374,6 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
                     disposition = .cancel
                     return
                 }
-                entry.mimeType = response.mimeType
                 if response.expectedContentLength > 0,
                    response.expectedContentLength <= Int64(min(entry.maxBytes, 4 * 1024 * 1024)) {
                     entry.data.reserveCapacity(Int(response.expectedContentLength))
@@ -433,13 +431,7 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
                 continuation.resume(throwing: FyreImageLoadError.emptyResponse)
                 return
             }
-            continuation.resume(
-                returning: FyreImageFetchResponse(
-                    data: transfer.data,
-                    mimeType: transfer.mimeType,
-                    statusCode: transfer.statusCode
-                )
-            )
+            continuation.resume(returning: FyreImageFetchResponse(data: transfer.data, statusCode: transfer.statusCode))
         }
 
         func handleSessionInvalidated() {

@@ -206,6 +206,10 @@ extension ShowcaseFixtures {
                     background(var(--brand-primary), in: .capsule);
                     foregroundStyle(.white);
                 }
+
+                .vss-hover-card:hover {
+                    scaleEffect(1.04);
+                }
             </style>
         </head>
         <body>
@@ -283,6 +287,16 @@ extension ShowcaseFixtures {
                                 </Label>
                             </Button>
                         </HStack>
+                    </VStack>
+
+                    <VStack id="vss-hover-card" alignment="leading" spacing="10" class="vss-card vss-hover-card" style="animation(.bouncy)">
+                        <HStack spacing="8">
+                            <Image systemName="cursorarrow.motionlines" style="font(.headline).foregroundStyle(.indigo)" />
+                            <Text style="font(.headline)">Under the Pointer</Text>
+                            <Spacer />
+                            <Text class="vss-pill">:hover</Text>
+                        </HStack>
+                        <Text class="vss-caption">Move the pointer here on a Mac, or on an iPad with a trackpad: .vss-hover-card:hover { scaleEffect(1.04); }</Text>
                     </VStack>
 
                     <VStack id="vss-glass-card" alignment="leading" spacing="10" class="vss-glass-bar">

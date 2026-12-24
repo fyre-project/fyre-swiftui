@@ -13,12 +13,16 @@ import FyreTestSupport
 struct SecretTests {
     private static let home = URL(string: "https://app.example/")!
 
-    /// The built-in elements and one of an app, whose `pin` is a password, too.
+    /// The built-in elements and two of an app, whose `pin` is a password, too. One of them is a number.
     private static let registry = {
         let registry = FyreElementRegistry.standard()
         registry.registerView(
             "PinPad",
             descriptor: FyreElementDescriptor(controlStateSchema: .text, valueAttributes: ["pin"], valueIsSecret: true)
+        ) { _ in SwiftUI.Text("PIN") }
+        registry.registerView(
+            "PinNumber",
+            descriptor: FyreElementDescriptor(controlStateSchema: .numeric, valueAttributes: ["pin"], valueIsSecret: true)
         ) { _ in SwiftUI.Text("PIN") }
         return registry
     }()
@@ -51,6 +55,8 @@ struct SecretTests {
                 <SecureField id="password" style="opacity(attr(value)).unknown(attr(text))"/>
                 <PinPad pin="swordfish" style="opacity(attr(pin))"/>
                 <TextField hidden="true" value="swordfish" style="hidden()"/>
+                <PinNumber pin="swordfish"/>
+                <Toggle hidden="true" isOn="swordfish"/>
                 <Text nonce="swordfish" style="opacity(attr(nonce))">Sign in</Text>
               </VStack>
             </NavigationStack>
@@ -108,6 +114,8 @@ struct SecretTests {
             #expect(!text.contains("swordfish"), "\(name)")
             #expect(!text.isEmpty, "\(name)")
         }
+        // The engine cannot read the secrets of these two, and says so.
+        #expect(reports.count { $0.contains(#"="•••" is "#) } == 2, "\(reports)")
 
         // Another page covers this one.
         let key = try #require(session.navigation.activeEntryKey)

@@ -680,7 +680,7 @@ struct VSSConformanceTests {
         let imageFetcher = VSSMockImageFetcher(
             responses: [
                 assetURL: .success(
-                    FyreImageFetchResponse(data: Self.oneByOnePNGData, mimeType: "image/png", statusCode: 200)
+                    FyreImageFetchResponse(data: Self.oneByOnePNGData, statusCode: 200)
                 ),
             ]
         )
@@ -966,13 +966,12 @@ struct VSSConformanceTests {
         #expect(loaded == true)
 
         // Wait for asynchronous @font-face fetch & CoreText registration via mock fetcher (zero live network).
+        let fonts = try #require(session.pageFiles.fonts)
         let fontLoaded = await waitUntil {
             mockFontFetcher.fetchCount(for: fontURL) == 1
-                && fontRegistry.loadState(for: "BrandDisplay", on: dashboardURL) == .loaded
+                && fonts.resolveCustomFont(family: "BrandDisplay", weight: .bold).matchedAlias
         }
         #expect(fontLoaded == true)
-        #expect(fontRegistry.isRegistered(familyName: "BrandDisplay", on: dashboardURL) == true)
-        #expect(fontRegistry.resolveCustomFont(family: "BrandDisplay", weight: .bold, on: dashboardURL).matchedAlias == true)
 
         // Verify initial resolved VSS statements in light mode.
         let cardNode = try #require(Self.findLiveNode(in: session.store.root) { $0.explicitID == "card" })
@@ -1010,7 +1009,7 @@ struct VSSConformanceTests {
         ])
 
         // The light page looks like the same page in SwiftUI, with ZERO diagnostics.
-        let brandFont = fontRegistry.resolveCustomFont(family: "BrandDisplay", weight: .bold, on: dashboardURL).coreTextName
+        let brandFont = fonts.resolveCustomFont(family: "BrandDisplay", weight: .bold).coreTextName
         let root = try #require(session.store.root)
         let page = NodeView(node: root).fyreSessionEnvironment(session)
         let size = CGSize(width: 400, height: 300)
