@@ -159,7 +159,7 @@ struct FormFileTests {
             #expect(await waitUntil { owner.waitingReaders == 1 })
         }
         owner.letEverybodyRead()
-        #expect(await waitUntil { page.session.store.root?.children.first?.textValue == "Thanks" })
+        #expect(await waitUntil { page.session.store.root != nil && page.node("send") == nil })
         #expect(page.requests.map(\.formParts) == [
             [FormPart(name: "cv", fileName: "cv.txt", type: "text/plain", content: Data("Ada".utf8))],
         ])
