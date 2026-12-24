@@ -97,6 +97,7 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
   - Mark UI/runtime classes `@MainActor` (`FyreEngine`, `FyreTabSession`, `FyreNodeStore`, `FyreNode`, `FyreElementRegistry`, `ModifierParser`, `ShowcaseController`).
   - Keep `FyreBridge` types actor-agnostic `Sendable`, using `Synchronization.Mutex` for cross-thread shared state (`GeometrySnapshot`, mock hosts). Never invoke caller closures or release caller-owned objects while holding a `Mutex`.
   - Use `@Observable` for reactive SwiftUI state and `final class` for non-inheritable reference types.
+  - Start each `@Observable` class of `FyreSwiftUI` with a `FyreObservationRegistrar`. Without it, a view can miss a change that comes right after one with another animation, and shows the old value for good.
   - Do not use `isolated deinit` unless gated to macOS 15.4+ / iOS 18.4+ (deployment targets are iOS 18.0 / macOS 15.0 / tvOS 18.0 / watchOS 11.0 / visionOS 2.0).
   - Use iterative DFS / iterative teardown on DOM trees (`FyreNode`, `FyreSubtreeNode`) to prevent stack overflow on deeply nested documents.
 - **SwiftUI Type Collisions**:

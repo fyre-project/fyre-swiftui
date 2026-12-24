@@ -160,6 +160,8 @@ public final class FyreNWPathReachabilityProvider: FyreReachabilityProviding, Se
 @Observable
 @MainActor
 public final class FyreReachabilityMonitor {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private struct ProviderState: Sendable {
         var provider: any FyreReachabilityProviding
         var isStarted: Bool = false

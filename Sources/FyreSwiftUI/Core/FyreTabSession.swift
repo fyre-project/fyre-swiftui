@@ -69,6 +69,8 @@ public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
 @Observable
 @MainActor
 public final class FyreTabSession: Identifiable {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private static let maxDiagnostics = 20
     private static let maxHistoryTraversalSteps = 1_024
 

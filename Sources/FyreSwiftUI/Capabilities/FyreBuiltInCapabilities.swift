@@ -267,6 +267,8 @@ struct FyreFilePickerRequest: Identifiable, Sendable {
 @Observable
 @MainActor
 final class FyreFilePickerCoordinator {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private struct QueuedEntry {
         let request: FyreFilePickerRequest
         let continuation: CheckedContinuation<FyreFilePickerRequest.Answer, any Error>
