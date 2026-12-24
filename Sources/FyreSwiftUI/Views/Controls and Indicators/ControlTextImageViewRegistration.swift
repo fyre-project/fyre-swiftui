@@ -533,6 +533,12 @@ final class FyreTextDraftState {
         draftText ?? authoritative
     }
 
+    /// Takes over the text of the page before the control shows it the first time, without telling anyone. If a `TextEditor`
+    /// updated again right after it has appeared, its row on iOS would be higher than in an app.
+    func start(with text: String) {
+        if _draftText == nil { _draftText = text }
+    }
+
     func syncFromAuthoritative(_ text: String) {
         draftText = text
     }
