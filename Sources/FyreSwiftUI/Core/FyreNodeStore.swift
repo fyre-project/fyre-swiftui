@@ -66,7 +66,8 @@ public final class FyreNodeStore {
     @ObservationIgnored
     private let secrets: FyreSecrets
 
-    /// Whether the user is composing a word with an input method (IME) in this text control.
+    /// Whether the user composes a word with an input method (IME) in this text control, or has ended one and the page has not
+    /// heard of that yet.
     @ObservationIgnored
     var isComposing: (FyreNodeID) -> Bool = { _ in false }
 
@@ -471,7 +472,7 @@ public final class FyreNodeStore {
         }
     }
 
-    private func showWaitingValues() {
+    func showWaitingValues() {
         for (nodeID, value) in waitingValues where !isComposing(nodeID) {
             waitingValues[nodeID] = nil
             if let node = nodesByID[nodeID] {
