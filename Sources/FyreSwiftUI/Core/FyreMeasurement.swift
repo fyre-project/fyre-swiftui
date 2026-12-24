@@ -119,7 +119,10 @@ final class TrackedView {
     }
     /// What ``PagePointer`` has parsed for the element.
     var pointerStyle: PagePointer.Style?
-    var isShown = true
+    /// When a page slides in, the views below it go once it is there.
+    var isShown = true {
+        didSet { if !isShown { element?.pointer.lookAgain() } }
+    }
 
     nonisolated init() {}
 }

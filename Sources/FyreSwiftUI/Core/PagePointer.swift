@@ -128,9 +128,9 @@ final class PagePointer {
         lastLocation = location
     }
 
-    /// After views have come. SwiftUI builds some of them anew when a style changes, and many come at once.
+    /// After views have come or gone. SwiftUI builds some of them anew when a style changes, and many come at once.
     func lookAgain() {
-        guard !isLooking else { return }
+        guard !isLooking, session?.isPointerWanted == true else { return }
         isLooking = true
         Task {
             isLooking = false

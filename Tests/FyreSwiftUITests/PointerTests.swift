@@ -307,6 +307,15 @@ struct PointerTests {
         await page.close()
     }
 
+    @Test("The pointer rests while the element in front goes away")
+    func elementGoes() async throws {
+        let page = try await PointerPage("<Color id='it' style='foregroundStyle(.yellow)' /><Color id='front' />")
+        #expect(await page.isOver("it", at: [page.box("it").middle]) == [false])
+        page.host.emitOps(tabID: page.session.id, ops: [.removeNode(nodeID: page.id("front"))])
+        #expect(await waitUntil { page.elementsBelowPointer.contains(page.id("it")) })
+        await page.close()
+    }
+
     @Test("Under an offline screen, the pointer is over nothing")
     func offlineScreen() async throws {
         let page = try await PointerPage("<Text id='it' style='frame(width: 100, height: 100)'>A</Text>")
