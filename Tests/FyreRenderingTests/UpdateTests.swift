@@ -96,7 +96,7 @@ private final class Page {
         host.emitOps(tabID: session.id, ops: [.resetDocument(root: root)])
         let window = HostedWindow(FyreView(session: session), size: Self.size)
         self.window = window
-        window.hosting.safeAreaRegions = []
+        window.ignoreSafeArea()
         #expect(await settledDrawing { window.hasAppeared ? window.draw() : nil } != nil)
     }
 
@@ -125,7 +125,7 @@ private final class Page {
     ) async throws {
         let view = expected().frame(maxWidth: .infinity, maxHeight: .infinity)
         let other = HostedWindow(view, size: Self.size)
-        other.hosting.safeAreaRegions = []
+        other.ignoreSafeArea()
         let drawing = await settledDrawing { other.hasAppeared ? other.draw() : nil }
         other.close()
         let expected = try #require(drawing, sourceLocation: sourceLocation)

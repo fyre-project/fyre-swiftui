@@ -19,6 +19,12 @@ struct EventNameTests {
         if #available(macOS 27, *) {
             styles.append("reorderContainer(move: §)")
         }
+        // They need Xcode 27.3, too.
+        #if (os(iOS) || os(macOS) || os(visionOS)) && compiler(>=6.4.4)
+        if #available(iOS 27.3, macOS 27.3, visionOS 27.3, *) {
+            styles += ["photosPickerOnPrimaryAction(§)", "photosPickerOnSecondaryAction(§)"]
+        }
+        #endif
         #if os(tvOS)
         styles += [
             "onLongTouchGesture(perform: §)", "onLongTouchGesture(perform: rowShown, onTouchingChanged: §)",

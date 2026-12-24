@@ -85,6 +85,107 @@ struct PhotosPickerTests {
         #expect(messages.count == 1 && messages[0].contains("'\(name)'"), "\(messages)")
     }
 
+    // MARK: - The Other Modifiers
+
+    private func parse<Modifier: RuntimeViewModifier>(_ type: Modifier.Type, _ arguments: String) throws -> Modifier {
+        let call = ModifierSyntaxParser.parseChains(from: "\(Modifier.baseName)(\(arguments))").calls.first
+        return try Modifier(syntax: try #require(call))
+    }
+
+    @Test("A page can write every value of the modifiers that change the picker")
+    func otherValues() throws {
+        for (text, style) in [(".presentation", .presentation), (".inline", .inline), (".compact", .compact)] as [(String, PhotosPickerStyle)] {
+            #expect(try parse(PhotosPickerStyleModifier.self, text).style == style, "\(text)")
+        }
+        let visibility = try parse(PhotosPickerAccessoryVisibilityModifier.self, ".hidden")
+        #expect(visibility.visibility == .hidden && visibility.edges == .all)
+        #expect(try parse(PhotosPickerAccessoryVisibilityModifier.self, ".visible, edges: [.top, .bottom]").edges == [.top, .bottom])
+
+        let capabilities: [(String, PHPickerCapabilities)] = [
+            (".search", .search), (".stagingArea", .stagingArea), (".collectionNavigation", .collectionNavigation),
+            (".selectionActions", .selectionActions), (".sensitivityAnalysisIntervention", .sensitivityAnalysisIntervention),
+            ("[.search, .stagingArea]", [.search, .stagingArea]), ("[]", []),
+        ]
+        for (text, value) in capabilities {
+            #expect(try parse(PhotosPickerDisabledCapabilitiesModifier.self, text).capabilities == value, "\(text)")
+        }
+
+        guard #available(macOS 27.0, *) else { return }
+        let options: [(String, PHPickerMetadataOptions)] = [
+            (".removeLocation", .removeLocation), (".removeCaptions", .removeCaptions), (".removeKeywords", .removeKeywords),
+            ("[.removeLocation, .removeKeywords]", [.removeLocation, .removeKeywords]),
+        ]
+        for (text, value) in options {
+            #expect(try parse(PhotosPickerMetadataOptionsModifier.self, text).options == value, "\(text)")
+        }
+        #expect(try parse(PhotosPickerSearchTextModifier.self, #""Flowers""#).text == "Flowers")
+        #expect(try parse(PhotosPickerSearchTextModifier.self, "nil").text == nil)
+    }
+
+    #if compiler(>=6.4.4)
+    @available(macOS 27.3, *)
+    @Test("A page can write every value of the modifiers that came with 27.3")
+    func newestValues() throws {
+        for (text, value) in [
+            (".automaticInteractiveDismissal", .automaticInteractiveDismissal), (".sidebar", .sidebar),
+            (".automaticPreferredContentSize", .automaticPreferredContentSize),
+        ] as [(String, PHPickerCapabilities)] {
+            #expect(try parse(PhotosPickerDisabledCapabilitiesModifier.self, text).capabilities == value, "\(text)")
+        }
+        #expect(try parse(PhotosPickerMetadataOptionsModifier.self, ".removeAppleReferenceImage").options == .removeAppleReferenceImage)
+
+        #expect(try parse(PhotosPickerAspectRatioModifier.self, ".device").aspectRatio == .device)
+        #expect(try parse(PhotosPickerAspectRatioModifier.self, "PHPickerAspectRatio(1.5)").aspectRatio == PHPickerAspectRatio(1.5))
+        #expect(try parse(PhotosPickerAspectRatioModifier.self, "nil").aspectRatio == nil)
+        #expect(try parse(PhotosPickerAutomaticDismissDisabledModifier.self, "").isDisabled)
+        #expect(try !parse(PhotosPickerAutomaticDismissDisabledModifier.self, "false").isDisabled)
+        #expect(try parse(PhotosPickerTitleModifier.self, #""Profile Photo""#).text == "Profile Photo")
+        #expect(try parse(PhotosPickerPromptModifier.self, #""Choose one""#).text == "Choose one")
+        #expect(try parse(PhotosPickerContainerIdentifierModifier.self, #""A-1/L0/001""#).text == "A-1/L0/001")
+
+        let primary: [(String, PHPickerPrimaryButtonType)] = [
+            ("automatic", .automatic), ("hidden", .hidden), ("add", .add), ("done", .done), ("edit", .edit), ("save", .save),
+            ("next", .next), ("choose", .choose), ("continue", .continue),
+        ]
+        let secondary: [(String, PHPickerSecondaryButtonType)] = [
+            ("automatic", .automatic), ("hidden", .hidden), ("cancel", .cancel), ("back", .back), ("close", .close),
+            ("clear", .clear),
+        ]
+        for (text, value) in primary {
+            #expect(try parse(PhotosPickerButtonTypeModifier.self, "primary: .\(text), secondary: .back").primary == value, "\(text)")
+        }
+        for (text, value) in secondary {
+            #expect(try parse(PhotosPickerButtonTypeModifier.self, "primary: .done, secondary: .\(text)").secondary == value, "\(text)")
+        }
+    }
+
+    @available(macOS 27.3, *)
+    @Test("A warning names the argument that is wrong, also in a modifier that came with 27.3", arguments: [
+        ("photosPickerAspectRatio()", "aspectRatio"), ("photosPickerAspectRatio(1.5)", "aspectRatio"),
+        ("photosPickerAspectRatio(PHPickerAspectRatio(0))", "aspectRatio"),
+        ("photosPickerAutomaticDismissDisabled(.always)", "isDisabled"),
+        ("photosPickerButtonType(primary: .done)", "secondary"), ("photosPickerButtonType(primary: .cancel, secondary: .back)", "primary"),
+        ("photosPickerContainerIdentifier()", "containerIdentifier"), ("photosPickerPrompt()", "prompt"), ("photosPickerTitle()", "title"),
+        ("photosPickerOnPrimaryAction()", "action"), ("photosPickerOnSecondaryAction()", "action"),
+    ])
+    func wrongNewestArguments(style: String, name: String) {
+        let messages = ModifierParser.parseStatic(style).issues.map(\.message)
+        #expect(messages.count == 1 && messages[0].contains("'\(name)'"), "\(messages)")
+    }
+    #endif
+
+    @Test("A warning names the argument that is wrong in a modifier that changes the picker", arguments: [
+        ("photosPickerStyle()", "style"), ("photosPickerStyle(.grid)", "style"),
+        ("photosPickerAccessoryVisibility(edges: .top)", "visibility"),
+        ("photosPickerAccessoryVisibility(.hidden, edges: .middle)", "edges"),
+        ("photosPickerDisabledCapabilities()", "disabledCapabilities"),
+        ("photosPickerDisabledCapabilities([.search, .zoom])", "disabledCapabilities"),
+    ])
+    func wrongOtherArguments(style: String, name: String) {
+        let messages = ModifierParser.parseStatic(style).issues.map(\.message)
+        #expect(messages.count == 1 && messages[0].contains("'\(name)'"), "\(messages)")
+    }
+
     // MARK: - Choosing
 
     @Test("A page gets the photo that the user chooses, and the user finds it selected the next time")
@@ -159,8 +260,6 @@ struct PhotosPickerTests {
         page.isLoadingSlowly = true
         let first = Task { await page.choose("a.png") }
         #expect(await waitUntil { page.loaded == ["a.png"] })
-        // The modifier does this when the user chooses again.
-        first.cancel()
         let second = Task { await page.choose("a.png", "b.png") }
         #expect(await waitUntil { page.loaded == ["a.png", "b.png"] })
         page.isLoadingSlowly = false
@@ -177,6 +276,25 @@ struct PhotosPickerTests {
         page.files.session.dispatchCustomEvent(try #require(page.files.session.store.root).id, name: "later", detailJSON: "{}")
         #expect(await page.files.event("later") != nil)
         #expect(page.changes.count == 1)
+        await page.close()
+    }
+
+    @Test("With `.continuous`, a page that has not answered yet hears each choice once")
+    func continuousChoice() async throws {
+        let page = try await PhotoPage("\(Self.basics), selectionBehavior: .continuous")
+        page.isOpen = true
+        await page.choose("a.png")
+        await page.choose("a.png", "b.png")
+        // When the picker closes, SwiftUI writes the photos again, and then those that the page still has.
+        await page.choose("a.png", "b.png")
+        page.isOpen = false
+        await page.choose()
+        // The page has not taken them, so it hears of them again the next time.
+        page.isOpen = true
+        await page.choose("a.png", "b.png")
+        page.files.session.dispatchCustomEvent(try #require(page.files.session.store.root).id, name: "later", detailJSON: "{}")
+        #expect(await page.files.event("later") != nil)
+        #expect(page.changes.map { $0.files.map(\.name) } == [["a.png"], ["a.png", "b.png"], ["a.png", "b.png"]])
         await page.close()
     }
 
@@ -212,6 +330,10 @@ private final class PhotoPage {
     let files: FilePage
     private let element: FyreTransferElement
     private let modifier: PhotosPickerModifier
+    private let choice = PhotoChoice()
+    var isOpen = false {
+        didSet { choice.start(with: isOpen ? photosOfPage : nil) }
+    }
     /// SwiftUI hands over the same item again for a photo that stays selected. Two items with one identifier are not equal.
     private var photos: [String: PhotosPickerItem] = [:]
     /// Every photo that the page has tried to load.
@@ -238,16 +360,18 @@ private final class PhotoPage {
         if Task.isCancelled { cancelled.append(name) }
     }
 
-    /// Does what the modifier does when the user has chosen photos.
+    /// The user chooses photos. Returns when the page has heard of them.
     func choose(_ names: String...) async {
         for name in names where photos[name] == nil { photos[name] = PhotosPickerItem(itemIdentifier: name) }
-        await element.choose(names.compactMap { photos[$0] }, with: modifier)
+        let binding = choice.binding(for: element, modifier: modifier, photosOfPage: photosOfPage, isOpen: .constant(isOpen))
+        binding.wrappedValue = names.compactMap { photos[$0] }
+        await choice.loading?.value
     }
 
+    private var photosOfPage: [PhotosPickerItem] { element.photos(in: element.selection(of: modifier)) }
+
     /// The photos that are selected when the picker opens.
-    var selected: [String] {
-        element.selection(of: modifier).ids.compactMap { element.files.photo(withID: $0)?.itemIdentifier }
-    }
+    var selected: [String] { photosOfPage.compactMap(\.itemIdentifier) }
 
     var changes: [FilePage.Event] { files.events.filter { $0.name == "change" } }
 
