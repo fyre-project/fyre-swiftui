@@ -10,6 +10,14 @@ import FyreTestSupport
 @Suite("Measurement", .oneAtATime)
 @MainActor
 struct MeasurementTests {
+    /// Its cells are single lines of text, because then AppKit keeps the views of the rows that leave the screen.
+    private static func table(firstColumn: String = "", firstCell: String = "<Text>0</Text>") -> String {
+        let rows = (0..<200).map {
+            #"<TableRow id="row-\#($0)">\#($0 == 0 ? firstCell : "<Text>\($0)</Text>")<HStack><Text>Text</Text></HStack></TableRow>"#
+        }
+        return #"<Table id="table"><TableColumn title="A" \#(firstColumn) /><TableColumn title="B" />\#(rows.joined())</Table>"#
+    }
+
     private nonisolated static let rows = (0..<100).map { #"<Text id="row-\#($0)" style="frame(height: 40)">Row \#($0)</Text>"# }.joined()
     private nonisolated static let tableRows = (0..<100).map { #"<TableRow id="row-\#($0)"><Text>Row \#($0)</Text></TableRow>"# }.joined()
 
@@ -84,6 +92,67 @@ struct MeasurementTests {
         #expect(await page.ask(.once))
         #expect(!page.isRendered("row-0"))
         #expect(page.isRendered("row-93"))
+        await page.close()
+    }
+
+    /// AppKit keeps the views of some rows that have left the screen, and SwiftUI says nothing about that.
+    @Test("Of a table, only the rows on the screen are there", arguments: [FyreMeasurementMode.once, .untilStopped], [
+        // Also without a cell in the first column.
+        "", #"hidden="""#,
+    ])
+    func table(mode: FyreMeasurementMode, firstColumn: String) async throws {
+        let page = try await Page(Self.table(firstColumn: firstColumn))
+        #expect(await page.ask(mode))
+        // Some rows leave before SwiftUI has drawn them.
+        for rows in [[199], [0], [100, 199], [150, 50, 0]] {
+            rows.forEach { page.tableView.scrollRowToVisible($0) }
+            if mode == .once { #expect(await page.ask(.once)) }
+            #expect(await waitUntil { page.wrongRows == [] }, "\(page.wrongRows)")
+        }
+        await page.close()
+    }
+
+    @Test("Rows of a table that come back without moving are there again")
+    func tableGrows() async throws {
+        let page = try await Page(Self.table())
+        #expect(await page.ask(.untilStopped))
+        for row in [199, 0, 30, 0] {
+            page.tableView.scrollRowToVisible(row)
+            #expect(await waitUntil { page.wrongRows == [] }, "\(page.wrongRows)")
+        }
+        page.window.window.setContentSize(CGSize(width: 300, height: 600))
+        #expect(await waitUntil { page.wrongRows == [] }, "\(page.wrongRows)")
+        await page.close()
+    }
+
+    @Test("The rows of a table on the screen are there after others go, after the table is sorted, and until the window closes")
+    func tableChanges() async throws {
+        let page = try await Page(Self.table())
+        #expect(await page.ask(.untilStopped))
+        for row in [199, 0, 100, 0] {
+            page.tableView.scrollRowToVisible(row)
+            #expect(await waitUntil { page.wrongRows == [] }, "\(page.wrongRows)")
+        }
+        page.change((0..<3).map { .removeNode(nodeID: page.node("row-\($0)").id) })
+        #expect(await waitUntil { page.rows.count == 197 && page.wrongRows == [] }, "\(page.wrongRows)")
+        page.sortRows()
+        #expect(await waitUntil { page.rows.last?.explicitID == "row-3" && page.wrongRows == [] }, "\(page.wrongRows)")
+
+        page.window.close()
+        #expect(await waitUntil { !page.rows.contains { page.session.geometry.isRendered($0.id) } })
+        await page.close()
+    }
+
+    @Test("The user stays in a text field when its row leaves the screen")
+    func fieldInTable() async throws {
+        let page = try await Page(Self.table(firstCell: #"<TextField id="field" />"#))
+        page.window.window.makeFirstResponder(try #require(page.find(NSTextField.self)))
+        let field = page.node("field").id
+        #expect(await waitUntil { page.session.focusedTextControlID == field })
+        page.tableView.scrollRowToVisible(199)
+        #expect(await page.ask(.once))
+        #expect(!page.isRendered("field"))
+        #expect(page.session.focusedTextControlID == field)
         await page.close()
     }
 
@@ -213,7 +282,7 @@ private final class Page {
     let session: FyreTabSession
     private let engine: FyreEngine
     private let host = ProgrammaticMockHost()
-    private let window: HostedWindow<FyreView>
+    let window: HostedWindow<FyreView>
 
     init(_ vml: String) async throws {
         engine = FyreEngine(host: host)
@@ -273,6 +342,37 @@ private final class Page {
         #expect(isThere)
     }
 
+    var tableView: NSTableView { find(NSTableView.self)! }
+
+    var rows: [FyreNode] { node("table").children.filter { $0.tagName == "TableRow" } }
+
+    /// The rows on the screen that are not there, and the other way round. AppKit can already have those next to it.
+    var wrongRows: [String] {
+        window.layout()
+        let onScreen = tableView.rows(in: tableView.visibleRect)
+        let prepared = tableView.rows(in: tableView.preparedContentRect)
+        return rows.enumerated().filter { index, row in
+            // All that is in a row comes and goes with it.
+            [row, row.children[1], row.children[1].children[0]].contains { node in
+                session.geometry.isRendered(node.id)
+                    ? !onScreen.contains(index) && !prepared.contains(index)
+                    : onScreen.contains(index)
+            }
+        }.map { $1.explicitID! }
+    }
+
+    /// Turns the order of the rows around, in a new copy of the page.
+    func sortRows() {
+        func copy(_ node: FyreNode) -> FyreSubtreeNode {
+            let children = node.tagName == "Table" ? node.children.filter { $0.tagName != "TableRow" } + rows.reversed() : node.children
+            return FyreSubtreeNode(
+                id: node.id, kind: node.kind, tagName: node.tagName, textValue: node.textValue,
+                attributes: node.attributes, children: children.map(copy)
+            )
+        }
+        change([.resetDocument(root: copy(session.store.root!))])
+    }
+
     func navigate(to address: String) {
         host.emitNavigation(FyreNavigationEvent(
             tabID: session.id, kind: .committed, url: URL(string: address)!, entryIndex: 0, entryKey: "page"
@@ -281,14 +381,9 @@ private final class Page {
 
     /// Scrolls as a user would, and waits until the page knows, and the engine too.
     func scroll(to y: Double) async {
-        var views = [window.hosting as NSView]
-        while let view = views.popLast() {
-            if let scrollView = view as? NSScrollView {
-                scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
-                scrollView.reflectScrolledClipView(scrollView.contentView)
-                break
-            }
-            views += view.subviews
+        if let scrollView = find(NSScrollView.self) {
+            scrollView.contentView.scroll(to: NSPoint(x: 0, y: y))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
         }
         let answers = host.layoutUpdateCount
         let hasScrolled = await waitUntil {
@@ -296,6 +391,16 @@ private final class Page {
             return self.host.layoutUpdateCount > answers
         }
         #expect(hasScrolled)
+    }
+
+    /// The first AppKit view of this type.
+    func find<V: NSView>(_ type: V.Type) -> V? {
+        var views = [window.hosting as NSView]
+        while let view = views.popLast() {
+            if let match = view as? V { return match }
+            views += view.subviews
+        }
+        return nil
     }
 
     func close() async {
