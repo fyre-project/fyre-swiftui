@@ -239,12 +239,14 @@ struct ModifiersAndViewsTests {
         #expect(safeLinkNode.linkURL(relativeTo: nil, session: nil)?.absoluteString == "https://fyre.dev/guide")
 
         // 3. ShareLink rejects dangerous schemes while preserving "Meeting:10am" as plain String item
+        #if !os(tvOS)
         for raw in dangerousURLs {
             #expect(ShareLink.shareURL(from: raw, page: nil) == nil, "<ShareLink> must reject URL '\(raw)'")
             #expect(ShareLink.isAddress(raw), "<ShareLink> must not share '\(raw)' as a text")
         }
         #expect(!ShareLink.isAddress("Meeting:10am"))
         #expect(ShareLink.shareURL(from: "https://fyre.dev", page: nil)?.absoluteString == "https://fyre.dev/")
+        #endif
 
         // 4. AsyncImage rejects dangerous schemes as .invalid
         let baseURL = try #require(URL(string: "https://fyre.dev/app"))
@@ -357,6 +359,7 @@ struct ModifiersAndViewsTests {
         #expect(!infiniteFrame.hasIssues)
         #expect(infiniteFrame.modifiers.first?.viewModifier?.modifier is FrameModifier)
 
+        #if !os(tvOS)
         // Slider min="0" max="1e20" step="1" falls back to continuous slider with FYRE-ATTR-001
         let hugeStepSlider = FyreNode(
             id: 92_100,
@@ -372,6 +375,7 @@ struct ModifiersAndViewsTests {
         }
         #expect(resolvedStep == nil)
         #expect(sliderEvents.contains { $0.code == "FYRE-ATTR-001" && $0.message.contains("Slider step") })
+        #endif
     }
 
     // MARK: - EventModifiers, OnDelete/OnMove/OnInsert Composition & Presentation Modifiers
@@ -1022,6 +1026,7 @@ struct ModifiersAndViewsTests {
             Issue.record("Expected single JSON object to parse as .fixed(80)")
         }
 
+        #if !os(tvOS)
         // 5. GroupBox empty title="" preserves label template
         let groupBoxNode = FyreNode(
             id: 92_600,
@@ -1033,6 +1038,7 @@ struct ModifiersAndViewsTests {
                 FyreNode(id: 92_602, kind: .element, tagName: "Text", attributes: ["verbatim": "Body Content"]),
             ]
         )
+        #endif
 
         // 6. TextField format="name" without nameStyle renders cleanly (uses default .medium)
         let nameFieldNode = FyreNode(
@@ -1063,6 +1069,7 @@ struct ModifiersAndViewsTests {
                 .environment(engine.modifierParser)
                 .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine, node: viewNode))
         }
+        #if !os(tvOS)
         await expectMatch(page(groupBoxNode), size: size) {
             SwiftUI.GroupBox {
                 SwiftUI.Text("Body Content")
@@ -1070,6 +1077,7 @@ struct ModifiersAndViewsTests {
                 SwiftUI.Text("Custom Header")
             }
         }
+        #endif
         await expectMatch(page(nameFieldNode), size: size) {
             SwiftUI.TextField(
                 "",
@@ -1085,6 +1093,7 @@ struct ModifiersAndViewsTests {
             }
         }
 
+        #if !os(tvOS)
         // 8. Table duplicate row ID salting (including explicit collision with "<id>#<nodeID>") & iterative collectElements
         let rowA = FyreNode(id: 501, kind: .element, tagName: "TableRow", attributes: ["id": "dup"])
         let rowB = FyreNode(id: 502, kind: .element, tagName: "TableRow", attributes: ["id": "dup#503"])
@@ -1105,6 +1114,7 @@ struct ModifiersAndViewsTests {
         let deepTable = FyreNode(id: 96_999, kind: .element, tagName: "Table", children: [deepTableChild])
         let resolvedDeepRows = Table.resolveRowNodes(in: deepTable)
         #expect(resolvedDeepRows.map(\.id) == [95_000])
+        #endif
 
         // 9. ToolbarItem iterative collect over 1,500-level nested <Group>
         var deepToolbarChild = FyreNode(id: 97_000, kind: .element, tagName: "ToolbarItem", attributes: ["placement": "automatic"])
@@ -1153,9 +1163,12 @@ struct ModifiersAndViewsTests {
 
         // 11. SharePreview, Tab, ToolbarItem* registered in FyreElementRegistry.standard()
         let standardRegistry = FyreElementRegistry.standard()
-        for tag in ["SharePreview", "Tab", "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu"] {
+        for tag in ["Tab", "ToolbarItem", "ToolbarItemGroup", "ToolbarTitleMenu"] {
             #expect(standardRegistry.hasView(for: tag), "Expected '\(tag)' to be registered in FyreElementRegistry.standard()")
         }
+        #if !os(tvOS)
+        #expect(standardRegistry.hasView(for: "SharePreview"))
+        #endif
     }
 
     // MARK: - Oversized Style Cache Exclusion, Issue Cap, Raw Truncation & Equatable

@@ -227,6 +227,21 @@ schemes:
       targets:
         - FyreShowcaseUITests
 
+  # The tests of the package itself.
+  FyrePackageTests:
+    build:
+      targets:
+        # XcodeGen wants a target of the project here.
+        FyreShowcase: none
+    test:
+      config: Debug
+      targets:
+        - package: FyreSwiftUI/FyreBridgeTests
+        - package: FyreSwiftUI/FyreSwiftUITests
+        - package: FyreSwiftUI/FyreRenderingTests
+        - package: FyreSwiftUI/FyreCapabilitiesTests
+        - package: FyreSwiftUI/FyreTCKTests
+
   FyreShowcaseWatch:
     build:
       targets:

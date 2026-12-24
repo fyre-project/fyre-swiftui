@@ -3,7 +3,7 @@ import SwiftUI
 import Testing
 import FyreBridge
 import FyreSwiftUI
-#if canImport(FyreTestSupport)
+#if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
 

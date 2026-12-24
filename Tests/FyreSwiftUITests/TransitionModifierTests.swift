@@ -6,7 +6,8 @@ import FyreTestSupport
 @MainActor
 @Suite("Navigation and glass transitions", .oneAtATime)
 struct TransitionModifierTests {
-    /// These tests run on macOS. `FyreRenderingTests` checks the systems that have the transitions.
+    #if os(macOS)
+    /// `FyreRenderingTests` checks the systems that have the transitions.
     @Test(arguments: [
         (#"navigationTransition(.zoom(sourceID: "p1", in: photos))"#, "macOS has no zoom transition"),
         ("navigationTransition(.crossFade)", "macOS has no crossFade transition"),
@@ -16,6 +17,7 @@ struct TransitionModifierTests {
         #expect(issue.code == "FYRE-MOD-002")
         #expect(issue.message.contains(reason), "\(issue.message)")
     }
+    #endif
 
     @Test(arguments: [
         #"navigationTransition(.zoom)"#,
@@ -35,8 +37,9 @@ struct TransitionModifierTests {
         #expect(ModifierParser.parseStatic("navigationTransition(.automatic)").issues.isEmpty)
     }
 
+    #if !os(visionOS)
     @Test func glassTransitions() throws {
-        guard #available(macOS 26, *) else { return }
+        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
         let transitions: [(String, SwiftUI.GlassEffectTransition)] = [
             ("identity", .identity), ("materialize", .materialize), ("matchedGeometry", .matchedGeometry),
         ]
@@ -52,4 +55,5 @@ struct TransitionModifierTests {
             #expect(String(reflecting: transition) == String(reflecting: expected))
         }
     }
+    #endif
 }

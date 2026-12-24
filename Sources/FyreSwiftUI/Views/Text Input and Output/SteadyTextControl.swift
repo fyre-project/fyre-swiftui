@@ -11,15 +11,16 @@ import SwiftUI
 /// (FB26086693).
 struct SteadyTextControl<Control: View, Value: Equatable>: View, @MainActor Equatable {
     let text: Value
-    /// ``PageTextSelection/revision``
-    var selection = 0
-    let instanceID: UInt64
-    let isFrozen: Bool
+    /// With another number, the control updates although its text is the same.
+    var revision = 0
+    /// A control needs these two if its bindings keep the element.
+    var instanceID: UInt64 = 0
+    var isFrozen = false
     /// The attributes it reads update the control by themselves.
     @ViewBuilder let control: () -> Control
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.text == rhs.text && lhs.selection == rhs.selection && lhs.instanceID == rhs.instanceID && lhs.isFrozen == rhs.isFrozen
+        lhs.text == rhs.text && lhs.revision == rhs.revision && lhs.instanceID == rhs.instanceID && lhs.isFrozen == rhs.isFrozen
     }
 
     var body: some View {

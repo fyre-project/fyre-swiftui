@@ -2,7 +2,7 @@ import SwiftUI
 import Testing
 import FyreBridge
 import FyreSwiftUI
-#if canImport(FyreTestSupport)
+#if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
 
@@ -247,7 +247,7 @@ struct ModifierFormTests {
         }
         expectIssue("handPointerBehavior(.writing)", naming: "behavior")
         expectIssue("upperLimbVisibility(.gone)", naming: "visibility")
-        expectIssue("hoverEffectGroup(id: 3, in: cards)", naming: "id")
+        expectIssue("hoverEffectGroup(id: .card, in: cards)", naming: "id")
         expectIssue(#"hoverEffectGroup(id: "card")"#, naming: "in")
         expectIssue("hoverEffectGroup(in: cards, behavior: .leads)", naming: "behavior")
         #endif
@@ -364,8 +364,8 @@ struct ModifierFormTests {
 
     @Test("The remote of Apple TV", arguments: [
         "pageCommand(value: attr(page), in: 0...9)", "pageCommand(value: attr(page), in: 1...9, step: 2)",
-        "onMoveCommand(perform: moved)", "onLongTouchGesture(perform: touched)",
-        "onLongTouchGesture(minimumDuration: 1, perform: touched, onTouchingChanged: touching)",
+        "onMoveCommand(perform: moved)", "onLongTouchGesture(perform: pressed)",
+        "onLongTouchGesture(minimumDuration: 1, perform: pressed, onTouchingChanged: pressing)",
         "continuityDevicePicker(isPresented: attr(open))",
         "continuityDevicePicker(isPresented: attr(open), onDidConnect: connected)",
     ])
@@ -378,8 +378,8 @@ struct ModifierFormTests {
     @Test("The remote of Apple TV, wrong", arguments: [
         ("pageCommand(value: 1, in: 0...3)", "value"), ("pageCommand(value: attr(page), in: 3)", "in"),
         ("pageCommand(value: attr(page), in: 0...3, step: 0)", "step"), ("onLongTouchGesture(perform: click)", "perform"),
-        ("onLongTouchGesture(minimumDuration: -1, perform: touched)", "minimumDuration"),
-        ("onLongTouchGesture(onTouchingChanged: click, perform: touched)", "onTouchingChanged"),
+        ("onLongTouchGesture(minimumDuration: -1, perform: pressed)", "minimumDuration"),
+        ("onLongTouchGesture(onTouchingChanged: click, perform: pressed)", "onTouchingChanged"),
         ("continuityDevicePicker(isPresented: true)", "isPresented"),
         ("continuityDevicePicker(isPresented: attr(open), onDidConnect: click)", "onDidConnect"),
     ])

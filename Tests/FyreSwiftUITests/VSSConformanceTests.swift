@@ -294,7 +294,9 @@ struct VSSConformanceTests {
         #expect(caps.supportedModifiers.contains("italic"))
         #expect(caps.supportedModifiers.contains("resizable"))
         #expect(caps.supportedModifiers.contains("fill"))
+        #if !os(visionOS)
         #expect(caps.supportedModifiers.contains("glassEffect"))
+        #endif
         #expect(caps.supportedModifiers.contains("tabViewStyle"))
         #expect(caps.supportedModifiers.contains("vssCacheProbe"))
 

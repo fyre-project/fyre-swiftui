@@ -2,7 +2,7 @@ import FyreSwiftUI
 import ImageIO
 import SwiftUI
 import Testing
-#if canImport(FyreTestSupport)
+#if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
 

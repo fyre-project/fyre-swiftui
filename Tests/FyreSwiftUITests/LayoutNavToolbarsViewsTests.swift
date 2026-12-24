@@ -407,6 +407,7 @@ struct LayoutNavToolbarsViewsTests {
         #expect(List.rowTag(for: byFallback) == "413")
     }
 
+    #if !os(tvOS)
     @Test("Table deduplicates row IDs, handles empty id, unwraps nested Groups, and excludes comments from cells")
     func tableRowDeduplicationGroupUnwrappingAndComments() async {
         let row1 = FyreNode(
@@ -470,6 +471,7 @@ struct LayoutNavToolbarsViewsTests {
         #expect(builtRows[0].cells[0].id == 512)
         #expect(builtRows[0].cells[1].id == 515)
     }
+    #endif
 
     // MARK: - 5. TabView Empty selection="" & value="" & Dynamic Removal
 

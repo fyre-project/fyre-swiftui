@@ -317,6 +317,7 @@ struct ControlsTextMediaViewsTests {
 
     // MARK: - 7. Slider, Stepper, Toggle, DatePicker, MultiDatePicker, Picker, ShareLink, AsyncImage, ImageView
 
+    #if !os(tvOS)
     @Test("Slider and Stepper normalize ranges, validate step, emit FYRE-ATTR-001, and keep them in an edit")
     func sliderAndStepperEdgeCases() async {
         // Slider with only min="50" defaults upperBound to 51 (not flipping into 1...50).
@@ -370,6 +371,7 @@ struct ControlsTextMediaViewsTests {
         let constraint = MultiDatePicker.resolveDateRange(start: singleDayStart, end: singleDayStart)
         #expect(constraint == .range(singleDayStart..<expectedEnd))
     }
+    #endif
 
     @Test("AsyncImage resolves relative url/src and classifies empty vs invalid URLs cleanly")
     func asyncImageURLResolution() throws {
@@ -412,6 +414,8 @@ struct ControlsTextMediaViewsTests {
         #expect(dataNode.safeURL(for: "src", context: .link) == nil)
     }
 
+    #if !os(visionOS)
+    // A Vision Pro has a scene like this at once, and never shows it.
     @Test("<RealityView> shows its phase.empty until the scene is there")
     func realityViewPlaceholder() async throws {
         var events: [String] = []
@@ -436,6 +440,7 @@ struct ControlsTextMediaViewsTests {
         let element = registry.makeDialectManifest().elements.first { $0.tagName == "RealityView" }
         #expect(element?.templateSlots == ["phase.empty"])
     }
+    #endif
 
     @Test("Picker recursively unwraps untagged Group and preserves Section structure")
     func pickerRecursiveGroupUnwrappingAndSections() {
@@ -463,6 +468,7 @@ struct ControlsTextMediaViewsTests {
         }
     }
 
+    #if !os(tvOS)
     @Test("ShareLink handles uppercase URL schemes and subset preview matching with extra unused previews")
     func shareLinkUppercaseSchemeAndSubsetPreviews() {
         #expect(ShareLink.shareURL(from: "HTTPS://fyre.dev/docs", page: nil)?.absoluteString == "https://fyre.dev/docs")
@@ -503,6 +509,7 @@ struct ControlsTextMediaViewsTests {
             Issue.record("Expected .imageOnly preview branch when referenced item has image")
         }
     }
+    #endif
 
     @Test("ImageView resolvedLabel skips comment and whitespace-only text children")
     func imageViewResolvedLabelSkipsCommentsAndWhitespace() {
@@ -577,7 +584,9 @@ struct ControlsTextMediaViewsTests {
                 SwiftUI.Text(URLError(.badURL).localizedDescription)
                     .frame(width: 60, height: 40)
                     .clipShape(.rect(cornerRadius: 8))
+                #if !os(tvOS)
                 SwiftUI.Gauge(value: 50, in: 50...51) { EmptyView() }
+                #endif
                 SwiftUI.ProgressView(timerInterval: june(1)...june(10))
                 SwiftUI.Color(.sRGB, red: 10 / 255, green: 20 / 255, blue: 30 / 255)
                 SwiftUI.ContentUnavailableView {

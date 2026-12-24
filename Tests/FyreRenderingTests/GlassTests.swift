@@ -1,7 +1,7 @@
 #if !os(visionOS)
 import SwiftUI
 import Testing
-#if canImport(FyreTestSupport)
+#if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
 

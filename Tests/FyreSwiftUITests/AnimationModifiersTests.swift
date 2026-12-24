@@ -556,6 +556,7 @@ struct AnimationModifiersTests {
         }
     }
 
+    #if !os(tvOS)
     @Test("Animations & Motion showcase renders with zero diagnostics and executes every atomic RenderOp interaction")
     func animationsShowcaseInteractiveFlow() async throws {
         let controller = ShowcaseController(usesDiskCache: false)
@@ -630,6 +631,7 @@ struct AnimationModifiersTests {
 
         await controller.shutdown()
     }
+    #endif
 
     @Test("VMLSyntaxHighlighter preserves exact characters and produces multi-color runs for VML and embedded SwiftUI styles")
     func vmlSyntaxHighlighterPreservesTextAndTokenizesMarkupAndStyles() {

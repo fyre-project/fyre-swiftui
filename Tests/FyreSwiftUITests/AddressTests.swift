@@ -107,6 +107,7 @@ struct AddressTests {
         #expect(FyreNode.sanitizedURL(from: address, relativeTo: Self.page, context: .link) != nil)
     }
 
+    #if !os(tvOS)
     @Test("A shared item is an address only if it starts like one", arguments: [
         ("../orders/5", "https://app.example/orders/5"),
         ("/orders/5", "https://app.example/orders/5"),
@@ -120,6 +121,7 @@ struct AddressTests {
         #expect(ShareLink.shareURL(from: item, page: Self.page)?.absoluteString == expected)
         #expect(!ShareLink.isAddress("Meeting: 10 am\nat https://app.example/"))
     }
+    #endif
 
     @Test("All elements resolve an address against their page, and report one that is refused")
     func elements() async throws {
@@ -161,7 +163,9 @@ struct AddressTests {
         ])
         // Its own server may be in the network of the user.
         #expect(downloads.pages == [Self.page])
-        let isReported = await waitUntil { Self.refusals(in: session) == 6 }
+        // An Apple TV has no <ShareLink>.
+        let refused = engine.registry.hasView(for: "ShareLink") ? 6 : 5
+        let isReported = await waitUntil { Self.refusals(in: session) == refused }
         #expect(isReported, "\(session.debugDiagnostics.map(\.message))")
         window.close()
         await engine.shutdown()
