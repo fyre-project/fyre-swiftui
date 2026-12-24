@@ -1041,6 +1041,50 @@ struct ComposedWordTests {
         ])
         await engine.shutdown()
     }
+
+    @Test("A page that another one covers has the word, and hears nothing more of it", arguments: [
+        ("TextField", [:]), ("TextEditor", [:]), ("TextEditor", ["rich": "true"]),
+    ] as [(String, [String: String])])
+    func coveredPage(control: String, attributes: [String: String]) async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        engine.additionalSites = ["https://app.example"]
+        let session = try await engine.openTab()
+        func show(_ page: FyreSubtreeNode, withID id: FyreNodeID, at index: Int) {
+            let stack = FyreSubtreeNode(id: id + 1, kind: .element, tagName: "NavigationStack", children: [page])
+            host.emitOps(tabID: session.id, ops: [
+                .resetDocument(root: FyreSubtreeNode(id: id, kind: .element, tagName: "body", children: [stack])),
+            ])
+            host.emitNavigation(FyreNavigationEvent(
+                tabID: session.id, kind: .committed, url: URL(string: "https://app.example/\(index)")!,
+                entryIndex: index, entryKey: "\(index)"
+            ))
+        }
+        show(FyreSubtreeNode(
+            id: 3, kind: .element, tagName: control, attributes: attributes, controlState: .text(value: "ab")
+        ), withID: 1, at: 0)
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 300))
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared && window.textInput != nil })
+        let input = try #require(window.textInput)
+        (input as? UIView)?.becomeFirstResponder()
+        #expect(await waitUntil { session.pendingFocusNodeID == 3 })
+        input.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0))
+
+        show(FyreSubtreeNode(id: 13, kind: .element, tagName: "Text", attributes: ["verbatim": "Next"]), withID: 11, at: 1)
+        #expect(await waitUntil { session.navigation.path.count == 1 && (input as? UIView)?.window == nil })
+        session.dispatchCustomEvent(11, name: "last")
+        #expect(await waitUntil { host.recordedInputs.last?.event == .customEvent(nodeID: 11, name: "last", detailJSON: nil) })
+        let heard = host.recordedInputs.compactMap { input -> String? in
+            switch input.event {
+            case .ime(3, let phase, let text): "\(phase) \(text)"
+            case .editControl(3, .text(let text, _, _), _, _): text
+            default: nil
+            }
+        }
+        #expect(heard == ["start ", "update か", "abか"])
+        await engine.shutdown()
+    }
 }
 
 @MainActor

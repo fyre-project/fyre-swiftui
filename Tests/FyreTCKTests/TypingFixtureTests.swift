@@ -14,19 +14,22 @@ extension FyreTCKTests {
     @MainActor
     func typingScenarios() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("store/sequence_and_atomicity.json")).objects("typing_scenarios")
-        #expect(scenarios.count == 20)
+            // The others are for a client that sends a word only when it is finished.
+            .filter { try $0.optional("client") != "waits_for_the_word" }
+        #expect(scenarios.count == 17)
         for scenario in scenarios {
             let id = try scenario.string("id")
-            // SwiftUI's rich text editor is the only control that hands over a word before it is finished.
-            let sendsUnfinishedWords = try scenario.optional("client") == "sends_unfinished_words"
-            let page = try await TextFieldPage(isRichText: sendsUnfinishedWords)
-            for (index, step) in try scenario.objects("steps").enumerated() {
-                try await page.run(step, place: "\(id), step \(index + 1)")
+            // SwiftUI's rich text editor hands over an unfinished word by itself.
+            for isRichText in scenario.has("client") ? [false, true] : [false] {
+                let page = try await TextFieldPage(isRichText: isRichText)
+                for (index, step) in try scenario.objects("steps").enumerated() {
+                    try await page.run(step, place: "\(id), step \(index + 1), rich text: \(isRichText)")
+                }
+                let composed = try scenario.objects("steps").filter { $0.has("ime") }
+                    .map { "\(try $0.string("ime")) \(try $0.string("text"))" }
+                #expect(page.sentCompositions == composed, "\(id)")
+                await page.close()
             }
-            let composed = try scenario.objects("steps").filter { $0.has("ime") }
-                .map { "\(try $0.string("ime")) \(try $0.string("text"))" }
-            #expect(page.sentCompositions == composed, "\(id)")
-            await page.close()
         }
     }
 }

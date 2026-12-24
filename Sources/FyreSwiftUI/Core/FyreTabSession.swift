@@ -1277,10 +1277,7 @@ public final class FyreTabSession: Identifiable {
     func finishTextEdit(_ nodeID: FyreNodeID) {
         guard let node = store.node(for: nodeID) else { return }
         #if os(macOS)
-        if let state = keyboard.finishWord(in: node) {
-            editControl(nodeID, state: state, isFinal: true)
-            return
-        }
+        keyboard.finishWord(in: node)
         #endif
         guard let before = node.textHashBeforeEdit else { return }
         node.textHashBeforeEdit = nil
