@@ -34,7 +34,8 @@ struct FyreWrongValueMarker: View {
                     .onAppear { wrongValue.isOnScreen = true }
                     .onDisappear { wrongValue.isOnScreen = false }
             }
-            .onAppear { isShown = true }
+            // Not right away: a list of a Mac may still be building the row.
+            .task { isShown = true }
             // The user has clicked elsewhere, or the message itself.
             .onChange(of: isShown) { if !isShown { session?.wrongValues.end() } }
             #elseif os(iOS) || os(visionOS)
@@ -71,8 +72,11 @@ struct FyreWrongValueFocus: ViewModifier {
                 // The keyboard of a field that the user leaves goes, also if this control cannot have the focus.
                 session?.window?.endEditing(true)
                 #endif
-                isFocused = true
-                isTold = true
+                // Not right away: a list of a Mac may still be building the row.
+                Task {
+                    isFocused = true
+                    isTold = true
+                }
             }
             .onChange(of: isFocused) {
                 guard isTold, let session else { return }
