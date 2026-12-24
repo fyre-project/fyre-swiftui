@@ -72,14 +72,15 @@ struct FyreRows: View {
     var body: some View {
         if reorderable != nil, let container, !container.isForm, items.allSatisfy({ isOneView($0.node) }) {
             editable(ForEach(items) { typedRow($0.node, in: container) })
-        } else if isSplit {
-            ForEach(runs) { run in
-                let children = Array(items[run.range])
-                if case .rows = run.id, let container {
-                    editable(ForEach(children) { typedRow($0.node, in: container) }, firstIndex: run.range.lowerBound)
-                } else {
-                    editable(ForEach(children) { openRows($0) }, firstIndex: run.range.lowerBound)
-                }
+        } else if isSplit, let container {
+            // SwiftUI goes through all rows of a `ForEach` that is inside another one. So the first run of rows, which is
+            // nearly always the longest, is not inside one.
+            let start = items.firstIndex { isOneView($0.node) } ?? items.count
+            let end = items[start...].firstIndex { !isOneView($0.node) } ?? items.count
+            openRows(at: 0..<start)
+            typedRows(at: start..<end, in: container)
+            ForEach(runs(from: end)) { run in
+                if case .rows = run.id { typedRows(at: run.range, in: container) } else { openRows(at: run.range) }
             }
         } else {
             editable(ForEach(items) { child in
@@ -116,6 +117,14 @@ struct FyreRows: View {
             style: FyreRowStyle(row: child, groups: container.groups),
             hasStyleInSwift: hasStyleInSwift(child, in: container)
         )
+    }
+
+    private func typedRows(at range: Range<Int>, in container: FyreRowContainer) -> some View {
+        editable(ForEach(Array(items[range])) { typedRow($0.node, in: container) }, firstIndex: range.lowerBound)
+    }
+
+    private func openRows(at range: Range<Int>) -> some View {
+        editable(ForEach(Array(items[range])) { openRows($0) }, firstIndex: range.lowerBound)
     }
 
     /// A child that can be any number of rows.
@@ -191,10 +200,10 @@ struct FyreRows: View {
         let range: Range<Int>
     }
 
-    private var runs: [Run] {
+    private func runs(from first: Int) -> [Run] {
         var runs: [Run] = []
         var rowRuns = 0
-        var start = 0
+        var start = first
         while start < items.count {
             let end = items[start...].firstIndex { !isOneView($0.node) } ?? items.count
             if start < end {
@@ -356,5 +365,10 @@ private struct FyreTypedRow: View {
             .modifier(style.passingOn(children.first))
             .tag(children.first?.stringTag ?? List.rowTag(for: row.node))
         }
+
+        /// Before version 26, SwiftUI does not get this from the type of the body, and would build every row of a list.
+        nonisolated static func _viewListCount(
+            inputs: _ViewListCountInputs, body: (_ViewListCountInputs) -> Int?
+        ) -> Int? { 1 }
     }
 }
