@@ -23,6 +23,7 @@ struct StackHistoryTests {
             let expected = user.model.screen
             let isRight = await waitUntil(timeout: .seconds(2)) { user.isAtRest && user.screen == expected }
             try #require(isRight, "\(user.steps)\nshows \(user.screen)\ninstead of \(expected)")
+            try #require(user.hasOwnFiles(), "\(user.steps)\nhas the files of another page")
         }
         await user.engine.shutdown()
     }
@@ -306,6 +307,8 @@ private final class User {
     let session: FyreTabSession
     private(set) var model = Model()
     private(set) var steps: [Step] = []
+    /// The files and fonts of each page, by its number.
+    private var files: [Int: FyrePageFiles] = [:]
 
     init() async throws {
         engine = FyreEngine(host: host)
@@ -338,6 +341,12 @@ private final class User {
     var isAtRest: Bool {
         session.pageURL == Self.url(of: model.front) && session.navigation.activeURL == session.pageURL
             && session.store.root.map(session.isFrozen(pageWith:)) == false
+    }
+
+    /// Whether the page in front has the same files as the last time, and no other page has them.
+    func hasOwnFiles() -> Bool {
+        let known = files.updateValue(session.pageFiles, forKey: model.front)
+        return known.map { $0 === session.pageFiles } != false && files.count { $0.value === session.pageFiles } == 1
     }
 
     var screen: Screen {
