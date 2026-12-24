@@ -49,6 +49,10 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/test-simulators.sh visionos            # visionOS 2+ Simulator (FyreShowcaseTests)
 ./scripts/test-simulators.sh ios@oldest          # The oldest iOS that we support (or tvos@oldest, watchos@oldest, visionos@oldest)
 
+# Run the tests of the package on macOS 15, which Xcode 27 does not run on
+./scripts/test-old-macos.sh pack                 # On a Mac with Xcode: build them, and pack them into .build/old-macos-tests.tgz
+./scripts/test-old-macos.sh run                  # On a Mac with macOS 15 and that file, in a clone at the same path
+
 # Run the 16-screen showcase via SwiftPM (macOS)
 swift run FyrePreviewApp
 swift run FyrePreviewApp --route /navigation
