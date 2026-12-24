@@ -788,8 +788,8 @@ private struct FyreRootDocumentView: View {
         let activeBodyTemplate = session.hasRenderedBody ? resolveActiveBodyLifecycleTemplate() : nil
 
         documentBody
-            // `accessibilityHidden(false)` would show elements that the page hides.
-            .accessibilityHidden(true, isEnabled: activeBodyTemplate?.presentation == .replace)
+            // VoiceOver does not find it then, and on visionOS, it would shine through the screen above.
+            .opacity(activeBodyTemplate?.presentation == .replace ? 0 : 1)
             // The screens below cover all the space that the page could use, however little it shows.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .modifier(PageKeyboardModifier(
