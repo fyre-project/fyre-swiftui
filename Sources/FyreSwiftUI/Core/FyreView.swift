@@ -22,6 +22,8 @@ struct FyreStartupRetryFramePreferenceKey: PreferenceKey {
 @Observable
 @MainActor
 private final class OwnedSessionBox {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private struct Storage: @unchecked Sendable {
         var engine: FyreEngine?
         var session: FyreTabSession?
@@ -922,6 +924,8 @@ private struct FyreOutsideAddressModifier: ViewModifier {
 @MainActor
 @Observable
 final class FyreDialogHost {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// Whether the page still wants the content open.
     @ObservationIgnored var isOpen: () -> Bool = { true }
 
@@ -1068,6 +1072,8 @@ struct FyreDialogPresenter: ViewModifier {
 @MainActor
 @Observable
 final class FyreStyleContentState {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     var isClosedByUser = false
 }
 

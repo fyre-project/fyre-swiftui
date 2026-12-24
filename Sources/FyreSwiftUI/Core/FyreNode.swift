@@ -91,6 +91,8 @@ private extension FyrePreparedModifiers {
 @Observable
 @MainActor
 public final class FyreNode: Identifiable {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private static var nextInstanceID: UInt64 = 0
     private static var nextChildIdentityVersion: UInt64 = 0
     private static var nextServerControlSyncRevision: UInt64 = 0

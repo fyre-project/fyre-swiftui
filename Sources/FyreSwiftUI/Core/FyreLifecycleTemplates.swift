@@ -226,6 +226,8 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
 @Observable
 @MainActor
 public final class FyreLifecycleTemplateStore {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// Current on-disk cache JSON schema version.
     public nonisolated static let cacheSchemaVersion: Int = 1
 

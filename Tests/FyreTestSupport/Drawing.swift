@@ -97,6 +97,17 @@ public struct Drawing: Equatable, Sendable {
         return excess
     }
 
+    /// Where the first and the last pixel with this color are in the row of pixels at `y`, in points.
+    public func part(ofRowAt y: CGFloat, red: UInt8, green: UInt8, blue: UInt8) -> ClosedRange<CGFloat>? {
+        let row = min(max(Int(y * scale), 0), height - 1) * width * 4
+        let matches = (0..<width).filter { x in
+            // The color of a display is never quite the one of the page.
+            zip(pixels[(row + x * 4)...], [red, green, blue]).allSatisfy { abs(Int($0) - Int($1)) < 40 }
+        }
+        guard let first = matches.first, let last = matches.last else { return nil }
+        return CGFloat(first) / scale...CGFloat(last + 1) / scale
+    }
+
     /// The drawing as a PNG file, to attach to a failed test.
     public var png: Data? {
         guard let provider = CGDataProvider(data: pixels as CFData),

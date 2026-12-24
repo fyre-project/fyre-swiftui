@@ -9,6 +9,8 @@ import FyreBridge
 @Observable
 @MainActor
 public final class NavigationCoordinator {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "Navigation")
 
     /// Represents a single entry in the native navigation hierarchy.
