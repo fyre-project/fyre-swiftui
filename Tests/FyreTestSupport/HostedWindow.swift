@@ -131,20 +131,35 @@ public final class HostedWindow<Content: View> {
         window.contentView?.bounds.height ?? window.contentLayoutRect.height
     }
 
-    private func click(_ point: NSPoint) {
-        for (index, type) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
-            let event = NSEvent.mouseEvent(
+    private func click(_ point: NSPoint) { drag(from: point, along: []) }
+
+    /// Presses the mouse at a point of the window, moves it to others, and lets it go at the last one.
+    public func drag(from start: NSPoint, along path: [NSPoint]) {
+        func event(_ type: NSEvent.EventType, at point: NSPoint) -> NSEvent? {
+            NSEvent.mouseEvent(
                 with: type,
                 location: point,
                 modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber,
                 context: nil,
-                eventNumber: index + 1,
+                eventNumber: 1,
                 clickCount: 1,
-                pressure: type == .leftMouseDown ? 1 : 0
+                pressure: type == .leftMouseUp ? 0 : 1
             )
-            if let event { window.sendEvent(event) }
+        }
+        // Many controls wait for the next events themselves while the mouse is down, before macOS 26 also every button. So
+        // these are there before.
+        let moves = path.map { event(.leftMouseDragged, at: $0) }
+        for event in (moves + [event(.leftMouseUp, at: path.last ?? start)]).compactMap(\.self) {
+            NSApplication.shared.postEvent(event, atStart: false)
+        }
+        event(.leftMouseDown, at: start).map(window.sendEvent)
+        // All others get them from the window.
+        while let event = NSApplication.shared.nextEvent(
+            matching: [.leftMouseDragged, .leftMouseUp], until: nil, inMode: .eventTracking, dequeue: true
+        ) {
+            window.sendEvent(event)
         }
     }
 }

@@ -612,30 +612,8 @@ private final class EngineTab {
     }
 
     private func drag(in view: NSView, from start: NSPoint, by distance: CGFloat) {
-        func event(_ type: NSEvent.EventType, _ distance: CGFloat) -> NSEvent? {
-            NSEvent.mouseEvent(
-                with: type,
-                location: view.convert(NSPoint(x: start.x, y: start.y + distance), to: nil),
-                modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.window.windowNumber,
-                context: nil,
-                eventNumber: 1,
-                clickCount: 1,
-                pressure: type == .leftMouseUp ? 0 : 1
-            )
-        }
-        // Some views wait for the next events themselves while the mouse is down. So these are there before.
-        for type in [NSEvent.EventType.leftMouseDragged, .leftMouseUp] {
-            event(type, distance).map { NSApplication.shared.postEvent($0, atStart: false) }
-        }
-        event(.leftMouseDown, 0).map(window.window.sendEvent)
-        // All others get them from the window.
-        while let event = NSApplication.shared.nextEvent(
-            matching: [.leftMouseDragged, .leftMouseUp], until: nil, inMode: .eventTracking, dequeue: true
-        ) {
-            window.window.sendEvent(event)
-        }
+        let points = [start.y, start.y + distance].map { view.convert(NSPoint(x: start.x, y: $0), to: nil) }
+        window.drag(from: points[0], along: [points[1]])
     }
 
     /// Sends what the End key does to the view that would get it.
