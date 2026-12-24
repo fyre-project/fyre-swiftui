@@ -15,16 +15,33 @@ import FyreBridge
 /// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing on iOS/macOS/visionOS 26+
 /// * `format` — set `format="markdown"` to opt in to rich Markdown editing on iOS/macOS/visionOS 26+
 struct TextEditor: View {
-    let node: FyreNode
+    private let newNode: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fontResolutionContext) private var fontResolutionContext
     @FocusState private var isFocused: Bool
+    @State private var element: Element
     @State private var draftState = FyreTextDraftState()
     @State private var richDraft: RichDraft
     private var selection = PageTextSelection()
+
+    /// The element, and whether another page covers it. The bindings of the editor ask here each time. If the editor
+    /// updated instead whenever the user comes back to a page, its row on iOS would get higher than in an app.
+    @MainActor
+    private final class Element {
+        var node: FyreNode
+        var isFrozen = false
+        /// Whether the user has been in the editor.
+        var isUsed = false
+        /// How often the editor had to update although its text is the same.
+        var updates = 0
+
+        init(node: FyreNode) {
+            self.node = node
+        }
+    }
 
     /// The rich text, and the Markdown that it stands for. It is an object for the same reason as ``FyreTextDraftState``.
     @MainActor
@@ -40,11 +57,15 @@ struct TextEditor: View {
     }
 
     init(node: FyreNode) {
-        self.node = node
+        newNode = node
+        _element = State(initialValue: Element(node: node))
         let richDraft = RichDraft()
         if Self.isRichTextMode(for: node) { richDraft.show(node.typedText) }
         _richDraft = State(initialValue: richDraft)
     }
+
+    private var node: FyreNode { element.node }
+    private var isFrozen: Bool { element.isFrozen }
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
@@ -83,7 +104,7 @@ struct TextEditor: View {
                 return richDraft.markdown == displayed ? richDraft.text : Self.attributedString(fromMarkdown: displayed)
             },
             set: { newAttributed in
-                guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
+                guard !isDisabled, !isFrozen else { return }
                 let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
                 richDraft.text = newAttributed
                 richDraft.markdown = markdown.text
@@ -104,8 +125,8 @@ struct TextEditor: View {
             authoritative: currentText,
             draftState: draftState,
             session: session,
-            fyreContext: fyreContext,
-            isFrozenSnapshot: isFrozenSnapshot
+            fyreContext: fyreContext.withFrozenSnapshot(isFrozen),
+            isFrozenSnapshot: isFrozen
         )
     }
 
@@ -164,7 +185,7 @@ struct TextEditor: View {
 
     private func reportSelection() {
         let text = draftState.displayedText(authoritative: currentText)
-        guard !isFrozenSnapshot, !fyreContext.isFrozenSnapshot, text == currentText else { return }
+        guard !isFrozen, text == currentText else { return }
         // In a rich text editor, the positions of the page are those in its Markdown.
         let markdown = isRichEditor ? richMarkdown : nil
         guard !isRichEditor || markdown != nil else { return }
@@ -176,17 +197,22 @@ struct TextEditor: View {
     }
 
     private func steady(_ text: some Equatable, editor: @escaping () -> SwiftUI.TextEditor) -> some View {
-        SteadyTextControl(
-            text: text,
-            selection: selection.revision,
-            instanceID: node.instanceID,
-            isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot,
-            control: editor
-        )
-        .equatable()
+        SteadyTextControl(text: text, revision: selection.revision + element.updates, control: editor).equatable()
+    }
+
+    /// Runs before the editor shows anything.
+    private func prepare() {
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        element.isUsed = element.isUsed || isFocused
+        // An input method can finish a word after the page was covered. Then the editor has to show the text of the page again.
+        if element.isUsed, element.node !== newNode || element.isFrozen != isFrozen { element.updates += 1 }
+        element.node = newNode
+        element.isFrozen = isFrozen
+        draftState.start(with: currentText)
     }
 
     var body: some View {
+        let _ = prepare()
         editorView
             .focused($isFocused)
             .onAppear {
@@ -209,8 +235,7 @@ struct TextEditor: View {
                 }
             }
             .onChange(of: isFocused) { _, focused in
-                guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
-                guard let activeSession else { return }
+                guard !isFrozen, let activeSession else { return }
                 if focused {
                     guard !isDisabled else {
                         isFocused = false
@@ -232,7 +257,7 @@ struct TextEditor: View {
             .modifier(FyrePageFocus(
                 node: node,
                 session: activeSession,
-                isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot,
+                isFrozen: isFrozen,
                 isFocused: $isFocused
             ))
     }

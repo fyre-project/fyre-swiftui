@@ -121,7 +121,7 @@ struct TextField: View {
     private var steadyField: some View {
         SteadyTextControl(
             text: textBinding.wrappedValue,
-            selection: selection.revision,
+            revision: selection.revision,
             instanceID: node.instanceID,
             isFrozen: isFrozenSnapshot || fyreContext.isFrozenSnapshot
         ) {
