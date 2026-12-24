@@ -19,14 +19,16 @@ struct FormDataTests {
     func everyControl() async throws {
         let page = try await FormPage()
         let expected = try page.changeEverything()
-        #expect(await page.send().map(\.description) == expected)
+        let data = await page.send().map(\.description)
+        #expect(data == expected)
         await page.close()
     }
 
     @Test("Without a change, the server gets what the page has written, in the form that each control has")
     func nothingChanged() async throws {
         let page = try await FormPage()
-        #expect(await page.send().map(\.description) == FormPage.unchanged)
+        let data = await page.send().map(\.description)
+        #expect(data == FormPage.unchanged)
         await page.close()
     }
 
@@ -39,7 +41,8 @@ struct FormDataTests {
         page.window.write("Grace", in: 0, andStay: true)
         page.press("reset")
         #expect(await waitUntil { shown() == before }, "\(shown())")
-        #expect(await page.send().map(\.description) == FormPage.unchanged)
+        let data = await page.send().map(\.description)
+        #expect(data == FormPage.unchanged)
         await page.close()
     }
 
@@ -51,7 +54,8 @@ struct FormDataTests {
         <WebForm action="/send" method="post"><TextField name="name" value="Ada">Name</TextField></WebForm>
         """)
         page.window.pressReturn(in: 0)
-        #expect(await page.waitForData().map(\.description) == ["name=Ada"])
+        let data = await page.waitForData().map(\.description)
+        #expect(data == ["name=Ada"])
         await page.close()
     }
 
@@ -77,7 +81,8 @@ struct FormDataTests {
         #expect(await waitUntil { window.textInEditor == "Dear " }, "\(window.textInEditor)")
         #endif
         let expected = ["name=Ada", "pin=1234", "member=7"] + (Self.hasEditor ? ["note=Dear "] : [])
-        #expect(await page.send().map(\.description) == expected)
+        let data = await page.send().map(\.description)
+        #expect(data == expected)
         await page.close()
     }
 

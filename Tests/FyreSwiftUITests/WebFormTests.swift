@@ -115,7 +115,7 @@ struct WebFormTests {
     @Test("A page that says with 422 what is wrong shows as any other page")
     func wrongValue() async throws {
         let page = try await FormPage(Self.form) { request in
-            request.formData.first?.value == "Ada" ? .redirect(to: "/last") : .vml("<Text>Who?</Text>\(Self.form)", status: 422)
+            request.formData.first?.value == "Ada" ? .redirect(to: "/last") : .vml("<VStack><Text>Who?</Text>\(Self.form)</VStack>", status: 422)
         }
         try await page.press("send")
         #expect(await waitUntil { page.texts.first == "Who?" })
@@ -128,9 +128,9 @@ struct WebFormTests {
 
     /// A form that asks for a name.
     private nonisolated static let form = """
-    <WebForm action="/send" method="post">
+    <WebForm action="/send" method="post"><VStack>
         <TextField id="field" name="name" /><Button id="send" type="submit">Send</Button>
-    </WebForm>
+    </VStack></WebForm>
     """
 
     // MARK: Sending again
@@ -380,11 +380,8 @@ private final class FormPage {
     /// Clicks into a field and replaces what is in it.
     func type(_ text: String, into id: String) async throws {
         let field = try node(id).id
-        // A page takes no clicks while it slides in.
-        for _ in 1...10 where session.focusedTextControlID != field {
-            try await press(id)
-            _ = await waitUntil(timeout: .seconds(1)) { self.session.focusedTextControlID == field }
-        }
+        try await press(id)
+        #expect(await waitUntil { self.session.focusedTextControlID == field })
         let editor = try #require(window.window.firstResponder as? NSTextView)
         editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
     }
