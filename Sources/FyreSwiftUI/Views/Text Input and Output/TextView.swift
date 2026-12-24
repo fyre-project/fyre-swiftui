@@ -60,9 +60,7 @@ struct TextView: View {
     }
 
     private var activeFonts: FyrePageFonts? {
-        (engine ?? fyreContext.engine ?? activeSession?.engine).map {
-            FyrePageFonts($0.fontRegistry, of: FyreControlHelpers.pageURL(of: node, in: activeSession))
-        }
+        FyreControlHelpers.fonts(of: node, in: activeSession, engine: engine ?? fyreContext.engine)
     }
 
     private var content: String? {
@@ -136,7 +134,7 @@ struct TextView: View {
 
         Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
             .opacity(shouldHideForBlockDisplay ? 0 : 1)
-            .modifier(viewModifiers)
+            .modifier(viewModifiers.on(node))
             .environment(\.openURL, Self.linkAction(for: node, session: resolvedSession, openURL: openURL))
             .onAppear {
                 reportRenderedText(resolved.plainText, session: resolvedSession)

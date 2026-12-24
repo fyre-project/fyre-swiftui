@@ -205,7 +205,7 @@ public struct NodeView: View {
     }
 
     /// The first `zIndex` of a style, because for SwiftUI the innermost one counts.
-    private static func explicitZIndex(in modifiers: ModifierCollection) -> Double? {
+    static func explicitZIndex(in modifiers: ModifierCollection) -> Double? {
         for entry in modifiers.modifiers {
             if case .zIndex(let value) = entry.modifier as? ZIndexModifier { return value }
         }
@@ -298,7 +298,6 @@ public struct NodeView: View {
         zOrderBase: Int
     ) -> some View {
         let boundContext = nodeContext
-        let _ = registry.reportWrongValue(of: node, session: activeSession)
         let renderResult = registry.renderViewResult(for: node, onError: { error in
             FyreDiagnostics.emit(
                 code: .view001,
@@ -318,7 +317,10 @@ public struct NodeView: View {
             // and destroys descendant SwiftUI `@State` / focus / IME drafts.
             // Apply style modifiers INSIDE `.environment(node)` / `.environment(\.fyreContext, ...)`
             // so node-aware modifiers always resolve this node rather than its parent.
-            let style = modifierCollection.keeping(node.stateToKeep)
+            // An element that applies its style itself has the effects there, too.
+            let style = registry.isContextSpecificModifierView(node.tagName)
+                ? modifierCollection.keeping(node.stateToKeep)
+                : modifierCollection.on(node)
             let groupZIndex = childGroupZIndex(registry: registry, modifiers: modifierCollection)
             // Here and not in a modifier of its own, `if` takes nothing from the stack.
             if FyreControlAttributes.areOnControl(node) {
@@ -438,6 +440,8 @@ struct NodeGeometryTrackingModifier: ViewModifier {
     let renderedText: String?
     let zOrderBase: Int
 
+    @Environment(\.fyrePointer) private var pointer
+
     /// Non-observable box holding the views of the element and the last reported node, so that changing it never sets
     /// off a SwiftUI update.
     @MainActor
@@ -460,6 +464,10 @@ struct NodeGeometryTrackingModifier: ViewModifier {
             guard !views.contains(where: { $0.view === view }) else { return }
             views.removeAll { $0.view == nil }
             views.append(WeakTrackedView(view: view))
+        }
+
+        func set(_ element: PagePointer.Element?) {
+            for view in shownViews { view.element = element }
         }
     }
 
@@ -492,8 +500,13 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         }
     }
 
+    private var element: PagePointer.Element? {
+        pointer.map { PagePointer.Element(node: node, pointer: $0) }
+    }
+
     private func report(_ view: TrackedView, to session: FyreTabSession) {
         resolvedStateBox().add(view)
+        view.element = element
         report(to: session)
     }
 
@@ -528,6 +541,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         if let previousNode = resolvedStateBox().lastNode, previousNode !== node {
             reportGone(previousNode, to: session)
         }
+        resolvedStateBox().set(element)
         report(to: session)
     }
 

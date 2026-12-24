@@ -50,14 +50,10 @@ private struct CustomFontModifierBody<Content: View>: View {
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(\.fyreContext) private var fyreContext
 
-    private var fonts: FyrePageFonts? {
-        let page = (node ?? fyreContext.node).flatMap { FyreControlHelpers.pageURL(of: $0, in: fyreContext.session) }
-        return (engine ?? fyreContext.engine ?? fyreContext.session?.engine).map { FyrePageFonts($0.fontRegistry, of: page) }
-    }
-
     var body: some View {
-        // Subscribes ONLY to this family's @Observable slot so remote font registration swaps live.
-        let _ = fonts?.registry.revision(for: descriptor.family)
+        let fonts = FyreControlHelpers.fonts(
+            of: node ?? fyreContext.node, in: fyreContext.session, engine: engine ?? fyreContext.engine
+        )
         let resolved = descriptor.resolvedFont(using: fonts)
         content
             .font(resolved.font)
@@ -78,7 +74,6 @@ extension FontModifier: RuntimeTextModifier {
         case .font(let value0):
             return (content.font(value0), false)
         case .custom(let descriptor):
-            let _ = fonts?.registry.revision(for: descriptor.family)
             let resolved = descriptor.resolvedFont(using: fonts)
             return (content.font(resolved.font), resolved.shouldHideForBlockDisplay)
         }

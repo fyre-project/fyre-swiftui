@@ -107,9 +107,6 @@ public final class FyreEngine {
     @ObservationIgnored
     private let memoryPressureMonitor = FyreMemoryPressureMonitor()
 
-    @ObservationIgnored
-    private var fontLoadTasks: [UUID: Task<Void, Never>] = [:]
-
     #if os(visionOS)
     @ObservationIgnored
     private(set) lazy var modelLoader = host.imageResourceFetcher.map { FyreModelLoader(fetcher: $0) } ?? FyreModelLoader()
@@ -433,12 +430,6 @@ public final class FyreEngine {
         let inFlightStart = startTask
         inFlightStart?.cancel()
         startTask = nil
-
-        let pendingFontTasks = Array(fontLoadTasks.values)
-        fontLoadTasks.removeAll()
-        for fontTask in pendingFontTasks {
-            fontTask.cancel()
-        }
 
         let pendingMaintenance = maintenanceTask
         maintenanceTask = nil
@@ -773,52 +764,6 @@ public final class FyreEngine {
         case .measurement(let tabID, _), .hover(let tabID, _):
             routeTabEvent(event, tabID: tabID)
         }
-    }
-
-    /// Loads a font, and tells the element that it belongs to.
-    func loadFontFace(_ payload: FyreFontFacePayload, for session: FyreTabSession) {
-        // The tab can be at another page when the task begins. Without a page, the font would be one of the app.
-        let page = session.pageURL ?? URL(string: "about:blank")
-        let taskID = UUID()
-        fontLoadTasks[taskID] = Task { [weak self, weak session, fontRegistry] in
-            defer { self?.fontLoadTasks.removeValue(forKey: taskID) }
-            guard !Task.isCancelled else { return }
-            let event: String
-            var detail = ["family": payload.descriptor.family]
-            do {
-                guard let checked = try self?.checked(payload, on: page, of: session) else { return }
-                let font = try await fontRegistry.registerFontFace(checked, for: page)
-                event = "load"
-                detail["postScriptName"] = font.postScriptNames.first ?? ""
-            } catch is CancellationError {
-                return
-            } catch {
-                event = "error"
-                detail["message"] = error.localizedDescription
-            }
-            guard !Task.isCancelled, payload.nodeID != 0 else { return }
-            session?.dispatchCustomEvent(payload.nodeID, name: event, detail: detail)
-        }
-    }
-
-    /// Throws if the page may not load a font from this address.
-    private func checked(
-        _ payload: FyreFontFacePayload, on page: URL?, of session: FyreTabSession?
-    ) throws -> FyreFontFacePayload {
-        guard payload.data == nil, let address = payload.descriptor.sourceURL else { return payload }
-        if let url = FyreNode.sanitizedURL(from: address.absoluteString, relativeTo: page, context: .font) {
-            var payload = payload
-            payload.descriptor.sourceURL = url
-            return payload
-        }
-        FyreDiagnostics.emit(
-            code: .attr001,
-            message: "Refused the address of the font '\(payload.descriptor.family)'.",
-            hint: FyreNode.FyreURLContext.font.rule,
-            address: address,
-            session: session
-        )
-        throw FyreFontRegistrationError.refusedAddress
     }
 
     private func routeTabEvent(_ event: FyreHostQueuedEvent, tabID: FyreTabID) {

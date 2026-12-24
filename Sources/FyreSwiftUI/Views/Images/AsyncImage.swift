@@ -169,13 +169,13 @@ struct AsyncImage: View {
         if isImagePlaceholder {
             if case let .success(image) = phase {
                 let (modifiedImage, viewModifiers) = parsedStyle?.applyToImage(image) ?? (image, .empty)
-                modifiedImage.modifier(viewModifiers)
+                modifiedImage.modifier(viewModifiers.on(node))
             }
         } else if isErrorPlaceholder {
             if case let .failure(error) = phase {
                 let errorText = SwiftUI.Text(verbatim: error.localizedDescription)
                 let (modifiedText, viewModifiers) = parsedStyle?.applyToText(errorText) ?? (errorText, .empty)
-                modifiedText.modifier(viewModifiers)
+                modifiedText.modifier(viewModifiers.on(node))
             }
         } else {
             let split = splitImageAndViewModifiers(from: parsedStyle)
@@ -190,7 +190,7 @@ struct AsyncImage: View {
                 imageModifiers: split.imageModifiers,
                 templates: templates
             )
-            .modifier(split.viewModifiers)
+            .modifier(split.viewModifiers.on(node))
         }
     }
 

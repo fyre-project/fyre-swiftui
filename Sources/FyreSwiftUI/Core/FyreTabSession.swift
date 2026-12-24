@@ -264,10 +264,6 @@ public final class FyreTabSession: Identifiable {
     /// The address of the page. The navigation event, which has it too, only comes after the page.
     private(set) var pageURL: URL?
 
-    /// The font of each `<FontFace>` as the page has written it, when the client loaded it last.
-    @ObservationIgnored
-    private var fontsOfElements: [FyreNodeID: FyreFontFaceDescriptor] = [:]
-
     @ObservationIgnored
     private var geometryFlushPending: Bool = false
 
@@ -300,7 +296,7 @@ public final class FyreTabSession: Identifiable {
     private var lastSentCSSEnv: FyreCSSEnv?
 
     @ObservationIgnored
-    private var lastHoverStateByNode: [FyreNodeID: Bool] = [:]
+    private var hoveredElements = HoveredElements()
 
     /// Whether the page needs to know where the pointer is. Only then the elements report it.
     private(set) var isPointerWanted = false
@@ -323,7 +319,7 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     var sleep: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
 
-    /// The files of the page that the tab shows now.
+    /// The files and fonts of the page that the engine shows now.
     @ObservationIgnored
     private(set) var pageFiles = FyrePageFiles()
 
@@ -464,7 +460,6 @@ public final class FyreTabSession: Identifiable {
         geometryFlushPending = false
         pendingGeometryUpdates.removeAll(keepingCapacity: false)
         measurement.finish()
-        fontsOfElements.removeAll(keepingCapacity: false)
         if lastNavigationFailure != nil {
             lastNavigationFailure = nil
         }
@@ -474,9 +469,9 @@ public final class FyreTabSession: Identifiable {
         cssEnvUpdatePending = false
         latestPendingCSSEnv = nil
         lastSentCSSEnv = nil
-        lastHoverStateByNode.removeAll(keepingCapacity: false)
-        pageFiles = FyrePageFiles()
-        navigation.dropFiles()
+        hoveredElements = HoveredElements()
+        pageFiles.close()
+        navigation.closeFiles()
         if pendingFocusNodeID != nil {
             pendingFocusNodeID = nil
         }
@@ -600,7 +595,6 @@ public final class FyreTabSession: Identifiable {
                 measureElementWithoutView(node, zOrderBase: node.lastReportedZOrderBase)
             }
             if isNewCopy {
-                fontsOfElements = fontsOfElements.filter { store.node(for: $0.key) != nil }
                 receiveHoverRequest(false)
                 stopWaitingForCopy()
                 if latestScrollCommand != nil {
@@ -618,13 +612,16 @@ public final class FyreTabSession: Identifiable {
             }
             if isNewPage {
                 let previousFiles = pageFiles
-                pageFiles = FyrePageFiles()
+                // The events with its fonts come before the one that says whether the user has come back.
+                pageFiles = store.root.flatMap(navigation.coveredPage(with:))?.files
+                    ?? FyrePageFiles(fonts: FyrePageFonts(engine.fontRegistry, in: self))
                 if let previousRoot, navigation.rootEntry != nil, !isNewPageWaiting {
                     navigation.cover(previousRoot, url: pageURL, files: previousFiles)
                     isNewPageWaiting = true
                     waitForEngine { $0.showNewPage() }
                 }
             }
+            pageFiles.fonts?.dropFontsOfMissingElements()
 
             // Keep `pendingFocusNodeID` synced when server updates focus, or removes the node
             // that had pending focus.
@@ -637,8 +634,7 @@ public final class FyreTabSession: Identifiable {
                 }
             }
 
-            // Dispatch any programmatic scroll commands and declarative <FontFace> loads
-            // after structural mutations complete.
+            // Dispatch any programmatic scroll commands after structural mutations complete.
             for op in commit.ops {
                 switch op {
                 case let .scrollTo(nodeID, x, y, animated):
@@ -657,7 +653,6 @@ public final class FyreTabSession: Identifiable {
                 if pageURL != document.url { pageURL = document.url }
                 if engine.isOwnSite(document.url.absoluteString) { engine.lifecycleTemplates.keepTemplates(of: document) }
             }
-            loadFonts(after: commit)
 
             let previouslyHadRenderedBody = hasRenderedBody
             let bodyRendered = Self.containsRenderableBody(in: store.root)
@@ -823,6 +818,8 @@ public final class FyreTabSession: Identifiable {
         // The engine has built the page again, or a script has changed it.
         if page.root !== store.root { store.root?.takeViews(from: page.root) }
         keepOpenedViews(of: page.root)
+        // For a page that it has built again, the engine has named all fonts again, too.
+        page.files.fonts = pageFiles.fonts
         pageFiles = page.files
     }
 
@@ -979,7 +976,11 @@ public final class FyreTabSession: Identifiable {
     func receiveHoverRequest(_ isWanted: Bool) {
         if isPointerWanted != isWanted { isPointerWanted = isWanted }
         // The engine has forgotten where the pointer was, too.
-        if !isWanted { lastHoverStateByNode.removeAll(keepingCapacity: true) }
+        if !isWanted { hoveredElements = HoveredElements() }
+    }
+
+    func pointer(_ place: PagePointer, isOver elements: Set<FyreNodeID>, hasMoved: Bool) {
+        hoveredElements.set(elements, in: place, hasMoved: hasMoved).forEach(dispatchInput)
     }
 
     /// Returns once ``geometry`` and the nodes know where every element on the screen is now.
@@ -1045,42 +1046,7 @@ public final class FyreTabSession: Identifiable {
     /// The engine has found a font, in a stylesheet or in a `<FontFace>` anywhere on the page.
     func receiveFontFace(_ font: FyreFontFacePayload) {
         guard !isInvalidated else { return }
-        if let node = store.node(for: font.nodeID) { fontsOfElements[node.id] = FontFaceView.descriptor(for: node) }
-        engine.loadFontFace(font, for: self)
-    }
-
-    /// The engine says nothing about a `<FontFace>` without an address, or when an attribute of one changes.
-    private func loadFonts(after commit: RenderCommit) {
-        for op in commit.ops {
-            switch op {
-            case .resetDocument(let document):
-                if let root = store.node(for: document.root.id) { loadFontsWithoutAddress(in: root) }
-            case .insertSubtree(_, _, let subtree):
-                if let node = store.node(for: subtree.id) { loadFontsWithoutAddress(in: node) }
-            case .setAttribute(let nodeID, _, _), .removeAttribute(let nodeID, _):
-                if let node = store.node(for: nodeID) { loadFont(of: node) }
-            default:
-                break
-            }
-        }
-    }
-
-    private func loadFontsWithoutAddress(in root: FyreNode) {
-        var stack: [FyreNode] = [root]
-        while let node = stack.popLast() {
-            if node.tagName == "FontFace", (node.attributeValue(for: "src") ?? "").allSatisfy(\.isWhitespace) {
-                loadFont(of: node)
-            }
-            stack.append(contentsOf: node.rawChildren.reversed())
-        }
-    }
-
-    /// Does nothing for a font that the element has already got.
-    private func loadFont(of node: FyreNode) {
-        guard node.tagName == "FontFace", let descriptor = FontFaceView.descriptor(for: node),
-              fontsOfElements[node.id] != descriptor else { return }
-        fontsOfElements[node.id] = descriptor
-        engine.loadFontFace(FyreFontFacePayload(tabID: id, nodeID: node.id, descriptor: descriptor), for: self)
+        pageFiles.fonts?.receive(font, for: pageURL)
     }
 
     // MARK: - Presentation & Navigation Watchdog Hooks
@@ -1365,17 +1331,9 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
-    /// Reports hover state changes for `nodeID`, coalescing duplicate consecutive identical states.
+    /// Says for an element that the pointer is over it, or no longer. The engine hears each change once.
     public func setHover(_ nodeID: FyreNodeID, isHovering: Bool) {
-        if lastHoverStateByNode[nodeID] == isHovering {
-            return
-        }
-        if isHovering {
-            lastHoverStateByNode[nodeID] = true
-        } else {
-            lastHoverStateByNode[nodeID] = false
-        }
-        dispatchInput(.hover(nodeID: nodeID, isHovering: isHovering))
+        hoveredElements.set(nodeID, isHovering: isHovering).forEach(dispatchInput)
     }
 
     /// Dispatches a named custom DOM event with an optional JSON-encoded detail payload.

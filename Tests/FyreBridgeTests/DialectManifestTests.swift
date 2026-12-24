@@ -171,6 +171,7 @@ struct DialectManifestTests {
                     formAssociated: true,
                     controlStateSchema: .checked,
                     valueAttributes: ["checked"],
+                    presenceAttributes: ["checked"],
                     defaultAriaRole: "checkbox"
                 ),
                 FyreElementDefinitionSpec(
@@ -187,7 +188,8 @@ struct DialectManifestTests {
                     observedAttributes: ["value"],
                     formAssociated: true,
                     controlStateSchema: .date,
-                    valueAttributes: ["value"]
+                    valueAttributes: ["value"],
+                    defaultValue: "2000-01-01"
                 ),
                 FyreElementDefinitionSpec(
                     tagName: "VacationDates",
@@ -221,9 +223,9 @@ struct DialectManifestTests {
               <Link href="https://fyre.dev">Docs</Link>
               <RatingBar value="3.5" min="0" max="5" step="0.5" />
               <PinInput value="4242" />
-              <ConsentChip checked="true" />
+              <ConsentChip checked="" />
               <TagSelector values="swift,zig" multiple="true" />
-              <BirthdayInput value="2026-12-13" />
+              <BirthdayInput />
               <VacationDates dates="2026-12-24,2026-12-25" />
               <SwatchPicker color="#FF3366" />
             </VStack>
@@ -246,7 +248,7 @@ struct DialectManifestTests {
         #expect(selector.controlState == .selection(values: ["swift", "zig"]))
 
         let birthday = try #require(findElement(named: "BirthdayInput", in: root))
-        #expect(birthday.controlState == .date(iso8601: "2026-12-13"))
+        #expect(birthday.controlState == .date(iso8601: "2000-01-01"))
 
         let vacation = try #require(findElement(named: "VacationDates", in: root))
         #expect(vacation.controlState == .multiDate(iso8601Values: ["2026-12-24", "2026-12-25"]))

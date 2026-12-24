@@ -979,6 +979,14 @@ struct ShowcaseFixturesTests {
         }
         #expect(session.store.root?.id == initialRootID)
 
+        // 6. The pointer moves over the last card, and away again
+        let hoverCard = try #require(Self.findNode(elementID: "vss-hover-card", in: initialRoot))
+        #expect(session.isPointerWanted && hoverCard.canGetEffect)
+        for isHovering in [true, false] {
+            session.setHover(hoverCard.id, isHovering: isHovering)
+            try await waitUntil { hoverCard.resolvedStyleStatements?.contains("scaleEffect(1.04)") == isHovering }
+        }
+
         // Post-interaction render also emits zero diagnostics.
         await renderSession(session, controller: controller)
         #expect(

@@ -169,7 +169,7 @@ struct Phase2ImageLoaderTests {
         let url = URL(string: "https://cdn.fyre.local/avatar.png")!
         let png = try MediaTestFixtures.makePNGData(width: 16, height: 16)
         let fetcher = StubImageFetcher(
-            responses: [url: .success(FyreImageFetchResponse(data: png, mimeType: "image/png", statusCode: 200))],
+            responses: [url: .success(FyreImageFetchResponse(data: png, statusCode: 200))],
             isHeld: true
         )
         let loader = FyreImageLoader(fetcher: fetcher)
@@ -213,8 +213,8 @@ struct Phase2ImageLoaderTests {
         let png = try MediaTestFixtures.makePNGData(width: 10, height: 10)
         let fetcher = StubImageFetcher(
             responses: [
-                sharedURL: .success(FyreImageFetchResponse(data: png, mimeType: "image/png", statusCode: 200)),
-                soloURL: .success(FyreImageFetchResponse(data: png, mimeType: "image/png", statusCode: 200)),
+                sharedURL: .success(FyreImageFetchResponse(data: png, statusCode: 200)),
+                soloURL: .success(FyreImageFetchResponse(data: png, statusCode: 200)),
             ],
             isHeld: true
         )
@@ -418,7 +418,7 @@ struct Phase2ImageLoaderTests {
         let failureURL = URL(string: "https://cdn.fyre.local/broken.png")!
         let png = try MediaTestFixtures.makePNGData(width: 24, height: 24)
         let fetcher = StubImageFetcher(responses: [
-            successURL: .success(FyreImageFetchResponse(data: png, mimeType: "image/png", statusCode: 200)),
+            successURL: .success(FyreImageFetchResponse(data: png, statusCode: 200)),
             failureURL: .failure(FyreImageLoadError.invalidHTTPStatus(503)),
         ])
 
@@ -744,6 +744,8 @@ struct Phase2FontRegistryTests {
             return task
         }
         let staying = await load("Staying")
+        // Otherwise the other one could begin the download, and take it along when it is cancelled.
+        #expect(await waitUntil { fetcher.fetchCount(for: url) == 1 })
         let cancelled = await load("Cancelled")
 
         cancelled.cancel()
@@ -899,27 +901,14 @@ struct Phase2FontRegistryTests {
             betaObserved.withLock { $0 = true }
         }
 
-        let regularRegistered = try await registry.registerFontFace(
-            FyreFontFacePayload(
-                tabID: 1,
-                descriptor: FyreFontFaceDescriptor(family: "AlphaFamily", weight: .regular, style: .normal),
-                data: regularData
-            )
-        )
-        let boldRegistered = try await registry.registerFontFace(
-            FyreFontFacePayload(
-                tabID: 1,
-                descriptor: FyreFontFaceDescriptor(family: "AlphaFamily", weight: .bold, style: .normal),
-                data: boldData
-            )
-        )
-        let italicRegistered = try await registry.registerFontFace(
-            FyreFontFacePayload(
-                tabID: 1,
-                descriptor: FyreFontFaceDescriptor(family: "AlphaFamily", weight: .regular, style: .italic),
-                data: italicData
-            )
-        )
+        func register(_ data: Data, weight: FyreFontWeight, style: FyreFontStyle) throws -> FyreRegisteredFont {
+            let font = try registry.registerFont(data: data)
+            registry.bindAlias(for: FyreFontFaceDescriptor(family: "AlphaFamily", weight: weight, style: style), registered: font)
+            return font
+        }
+        let regularRegistered = try register(regularData, weight: .regular, style: .normal)
+        let boldRegistered = try register(boldData, weight: .bold, style: .normal)
+        let italicRegistered = try register(italicData, weight: .regular, style: .italic)
 
         #expect(registry.revision(for: "AlphaFamily") > alphaBefore)
         #expect(registry.revision(for: "BetaFamily") == betaBefore)
@@ -994,24 +983,8 @@ struct Phase2FontRegistryTests {
             cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: cacheDir)
         )
         let engine = FyreEngine(host: host, registry: .standard(), fontRegistry: customRegistry)
-        let firstTab = try await engine.openTab()
-        let noPage = URL(string: "about:blank")
 
-        // 1. Host-pushed @font-face (Crane delivery path) registers automatically on engine.fontRegistry.
-        host.emitFontFace(
-            FyreFontFacePayload(
-                tabID: firstTab.id,
-                descriptor: FyreFontFaceDescriptor(family: "CranePushedFont", weight: .bold, style: .normal),
-                data: sampleData
-            )
-        )
-        let pushedRegistered = await waitUntil {
-            engine.fontRegistry.isRegistered(familyName: "CranePushedFont", on: noPage)
-        }
-        #expect(pushedRegistered == true)
-        #expect(engine.fontRegistry.resolveCustomFont(family: "CranePushedFont", weight: .bold, on: noPage).matchedAlias == true)
-
-        // 2. Declarative <FontFace> VML element triggers remote load and reactive swap on <Text>.
+        // 1. Declarative <FontFace> VML element triggers remote load and reactive swap on <Text>.
         let vml = """
         <VStack>
             <FontFace family="DeclarativeWebFont" src="https://cdn.fyre.local/vml-element.ttf" weight="regular" display="swap" />
@@ -1031,13 +1004,26 @@ struct Phase2FontRegistryTests {
             defer { window.close() }
 
             let elementLoaded = await waitUntil {
-                engine.fontRegistry.isRegistered(familyName: "DeclarativeWebFont", on: session.pageURL)
+                session.pageFiles.fonts?.resolveCustomFont(family: "DeclarativeWebFont").matchedAlias == true
             }
             #expect(elementLoaded == true)
             #expect(fetcher.fetchCount(for: remoteURL) == 1)
             #expect(session.debugDiagnostics.isEmpty)
         }
         #endif
+
+        // 2. The host can also send the file itself (Crane delivery path).
+        host.emitFontFace(
+            FyreFontFacePayload(
+                tabID: session.id,
+                descriptor: FyreFontFaceDescriptor(family: "CranePushedFont", weight: .bold, style: .normal),
+                data: sampleData
+            )
+        )
+        let pushedRegistered = await waitUntil {
+            session.pageFiles.fonts?.resolveCustomFont(family: "CranePushedFont", weight: .bold).matchedAlias == true
+        }
+        #expect(pushedRegistered == true)
 
         await engine.shutdown()
         customRegistry.unregisterAll()

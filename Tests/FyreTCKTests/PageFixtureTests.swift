@@ -189,7 +189,7 @@ extension FyreTCKTests {
     @MainActor
     func styles() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("vss/vss_conformance.json")).objects("cases")
-        #expect(cases.count == 31)
+        #expect(cases.count == 32)
         for testCase in cases {
             for part in testCase.has("subcases") ? try testCase.objects("subcases") : [testCase] {
                 try await checkStyles(part, id: "\(testCase.string("id")) \(part.fields["name"] ?? "")")

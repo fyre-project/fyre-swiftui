@@ -89,7 +89,7 @@ struct ImageView: View {
                     }
                     return parsed.applyToImage(baseImage)
                 }()
-                modifiedImage.modifier(viewModifiers)
+                modifiedImage.modifier(viewModifiers.on(node))
             case .image:
                 baseImage
             }

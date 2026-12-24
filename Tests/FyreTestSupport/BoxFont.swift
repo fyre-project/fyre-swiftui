@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 
 /// A font that only has the letter A, a box of any width.
@@ -9,6 +10,14 @@ public enum BoxFont {
         return (isBold ? bold : regular)
             .replacing(bytes([2000]), with: bytes([width]))
             .replacing(bytes("Qeorgia".utf16), with: bytes(name.utf16))
+    }
+
+    /// How wide an A is in the font that Core Text has under this name, in thousandths of the size.
+    public static func width(ofFontNamed name: String) -> Double {
+        let text = NSAttributedString(string: "A", attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName(name as CFString, 1000, nil),
+        ])
+        return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(text), nil, nil, nil).rounded()
     }
 
     private static let regular = Data(base64Encoded: """

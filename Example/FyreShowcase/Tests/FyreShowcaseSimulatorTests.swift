@@ -936,39 +936,34 @@ struct FyreShowcaseSimulatorTests {
     func fontsOfDifferentSites() async throws {
         let registry = FyreFontRegistry()
         /// How wide SwiftUI draws the letter A in a stack, which can make it bold.
-        func width(of family: String, on page: URL?, isBold: Bool = false) -> Int? {
-            let name = registry.resolveCustomFont(family: family, on: page).coreTextName
+        func width(of family: String, on page: FyrePageFonts, isBold: Bool = false) -> Int? {
+            let name = page.resolveCustomFont(family: family).coreTextName
             return ImageRenderer(content: SwiftUI.HStack {
                 SwiftUI.Text("A").font(.custom(name, fixedSize: 20))
             }.bold(isBold)).cgImage?.width
         }
-        let systemWidth = width(of: "Georgia", on: nil)
-        let sites = [(URL(string: "https://app.example/"), 2000), (URL(string: "https://shop.example/"), 500)] as [(URL?, UInt16)]
-        for (page, width) in sites {
-            for name in ["Qeorgia", "Georgia"] {
-                let font = try await registry.registerFontFace(FyreFontFacePayload(
-                    tabID: 1,
-                    descriptor: FyreFontFaceDescriptor(family: "Brand \(name)"),
-                    data: BoxFont.file(named: name, width: width)
-                ), for: page)
-                #expect(font.postScriptNames == [name])
-            }
+        func load(_ family: String, weight: FyreFontWeight = .regular, _ file: Data, for page: (fonts: FyrePageFonts, address: String)) async {
+            let descriptor = FyreFontFaceDescriptor(family: family, weight: weight)
+            page.fonts.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: file), for: URL(string: page.address))
+            let isThere = await waitUntil { page.fonts.resolveCustomFont(family: family, weight: weight).matchedWeight }
+            #expect(isThere)
         }
+        let withoutFonts = FyrePageFonts(registry)
+        let systemWidth = width(of: "Georgia", on: withoutFonts)
+        let pages = ["https://app.example/", "https://shop.example/"].map { (fonts: FyrePageFonts(registry), address: $0) }
         for name in ["Qeorgia", "Georgia"] {
+            await load("Brand \(name)", BoxFont.file(named: name, width: 2000), for: pages[0])
+            await load("Brand \(name)", BoxFont.file(named: name, width: 500), for: pages[1])
             for family in [name, "Brand \(name)"] {
-                #expect(sites.map { width(of: family, on: $0.0) } == [40, 10])
+                #expect(pages.map { width(of: family, on: $0.fonts) } == [40, 10])
             }
         }
-        #expect(width(of: "Georgia", on: nil) == systemWidth)
+        #expect(width(of: "Georgia", on: withoutFonts) == systemWidth)
         #expect(registry.registeredFontCount == 4)
 
         // Only the first site has a bold file, too.
-        _ = try await registry.registerFontFace(FyreFontFacePayload(
-            tabID: 1,
-            descriptor: FyreFontFaceDescriptor(family: "Brand Qeorgia", weight: .bold),
-            data: BoxFont.file(width: 1500, isBold: true)
-        ), for: sites[0].0)
-        #expect(sites.map { width(of: "Brand Qeorgia", on: $0.0, isBold: true) } == [30, 10])
+        await load("Brand Qeorgia", weight: .bold, BoxFont.file(width: 1500, isBold: true), for: pages[0])
+        #expect(pages.map { width(of: "Brand Qeorgia", on: $0.fonts, isBold: true) } == [30, 10])
     }
 }
 

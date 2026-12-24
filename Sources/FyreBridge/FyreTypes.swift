@@ -963,8 +963,8 @@ public struct FyreStateAttribute: Sendable, Equatable, Hashable {
     public let state: State
     /// The name of the attribute.
     public let name: String
-    /// The value that means the state, in upper or lower case. Without one, the attribute is read like every boolean one,
-    /// and a placeholder is any text.
+    /// The value that means the state, in upper or lower case. An attribute such as `aria-selected`, which has to say it,
+    /// needs `true`. Without a value, the attribute only has to be there, like `required`, and a placeholder is any text.
     public let value: String?
 
     public init(_ state: State, _ name: String, value: String? = nil) {
@@ -984,6 +984,11 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
     /// below.
     public let valueAttributes: [String]
+    /// Those of them that only have to be there to mean true, such as `checked`. All others have to say `true` or `false`.
+    public let presenceAttributes: [String]
+    /// The value of an element that has none of them, as the first one would write it. Without this, it is empty, false or
+    /// the lowest number.
+    public let defaultValue: String?
     /// Whether the value is a password.
     public let valueIsSecret: Bool
     /// The attributes that hold the lowest value of a number.
@@ -1012,6 +1017,8 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         formAssociated: Bool = false,
         controlStateSchema: FyreControlStateSchema = .none,
         valueAttributes: [String] = [],
+        presenceAttributes: [String] = [],
+        defaultValue: String? = nil,
         valueIsSecret: Bool = false,
         minAttributes: [String] = [],
         maxAttributes: [String] = [],
@@ -1031,6 +1038,8 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.formAssociated = formAssociated
         self.controlStateSchema = controlStateSchema
         self.valueAttributes = valueAttributes
+        self.presenceAttributes = presenceAttributes
+        self.defaultValue = defaultValue
         self.valueIsSecret = valueIsSecret
         self.minAttributes = minAttributes
         self.maxAttributes = maxAttributes

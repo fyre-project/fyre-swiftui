@@ -216,6 +216,7 @@ private struct FyreToolbarChildContent: ToolbarContent {
             default:
                 SwiftUI.ToolbarItem(placement: .automatic) {
                     NodeView(node: child)
+                        .modifier(PagePointerModifier(session: session))
                 }
             }
         } else {
@@ -258,6 +259,7 @@ private struct FyreCustomizableToolbarChildContent: CustomizableToolbarContent {
                     placement: .automatic
                 ) {
                     NodeView(node: child)
+                        .modifier(PagePointerModifier(session: session))
                 }
             }
         } else {
@@ -287,6 +289,7 @@ struct ToolbarItem: ToolbarContent {
         SwiftUI.ToolbarItem(placement: placement) {
             node.childrenViews()
                 .modifier(FyreUnwrappedElementModifier(node: node))
+                .modifier(PagePointerModifier(session: session))
         }
         .fyreTransitionSource(modifiers, in: transitionNamespace)
         .fyreSharedBackground(modifiers)
@@ -327,6 +330,7 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
         SwiftUI.ToolbarItem(id: itemID, placement: placement) {
             node.childrenViews(in: "content", default: true)
                 .modifier(FyreUnwrappedElementModifier(node: node))
+                .modifier(PagePointerModifier(session: session))
         }
         .fyreTransitionSource(modifiers, in: transitionNamespace)
         .fyreSharedBackground(modifiers)

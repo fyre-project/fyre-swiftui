@@ -27,6 +27,10 @@ struct ControlValueTests {
                 tagName: tagName,
                 controlStateSchema: schema,
                 valueAttributes: attributes,
+                // `isOn` and `isExpanded` have to say it.
+                presenceAttributes: attributes.filter { $0 == "checked" },
+                // Without a value, these two are open and black. All others are closed, off or empty.
+                defaultValue: ["Section": "true", "ColorPicker": "#000000"][tagName],
                 valueIsSecret: tagName == "SecureField"
             )
         }
@@ -52,6 +56,8 @@ struct ControlValueTests {
                 tagName: $0.tagName,
                 controlStateSchema: $0.controlStateSchema,
                 valueAttributes: $0.valueAttributes,
+                presenceAttributes: $0.presenceAttributes,
+                defaultValue: $0.defaultValue,
                 valueIsSecret: $0.valueIsSecret,
                 minAttributes: $0.minAttributes,
                 maxAttributes: $0.maxAttributes,
@@ -79,6 +85,10 @@ struct ControlValueTests {
         ("<TextEditor required='true' />", ["invalid"]),
         ("<Toggle required='true' />", ["invalid"]),
         ("<Toggle required='true' isOn='true' />", ["checked"]),
+        ("<Toggle checked='' />", ["checked"]),
+        ("<Section />", ["checked"]),
+        ("<Section isExpanded='false' />", []),
+        ("<DisclosureGroup />", []),
         ("<Picker required='true' />", ["invalid"]),
         ("<Picker required='true' selection='a' />", []),
         ("<DatePicker invalid='true' />", ["invalid"]),
@@ -231,8 +241,7 @@ struct ControlValueTests {
         await engine.shutdown()
     }
 
-    /// The engine makes a value of anything, and says nothing about it.
-    @Test("The author hears of a value that is no number, or neither true nor false", arguments: [
+    @Test("The author hears of a value that the engine cannot read, and only once", arguments: [
         ("<Slider value='much' />", "value"),
         ("<Slider min='-inf' />", "min"),
         ("<Slider upperBound='NaN' />", "upperBound"),
@@ -240,17 +249,22 @@ struct ControlValueTests {
         ("<Toggle isOn='yes' />", "isOn"),
         ("<Toggle checked='yes' />", "checked"),
         ("<DisclosureGroup isExpanded='' />", "isExpanded"),
+        ("<List><Section isExpanded='no'><Text>A</Text></Section></List>", "isExpanded"),
+        ("<DatePicker selection='tomorrow' />", "selection"),
+        ("<ColorPicker selection='ff5500' />", "selection"),
+        ("<ColorPicker selection='system-red' />", "selection"),
         ("<Slider value='1' min='0' max='2' step='0.5' />", nil),
         ("<Toggle checked='' />", nil),
         ("<Toggle isOn='false' checked='yes' />", nil),
+        ("<List selection='[draft]'><Text id='[draft]'>A</Text></List>", nil),
     ])
     func wrongValues(vml: String, attribute: String?) async throws {
         let host = LocalVMLMockHost()
         host.registerRoute("/", vml: vml)
         let engine = FyreEngine(host: host)
-        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         var messages: [String] = []
         let observer = FyreDiagnostics.addObserver { messages.append("\($0.code) \($0.message)") }
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 300))
         #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
         window.layout()
@@ -258,7 +272,8 @@ struct ControlValueTests {
         await Task { @MainActor in }.value
         FyreDiagnostics.removeObserver(observer)
         #expect(messages.count == (attribute == nil ? 0 : 1), "\(messages)")
-        #expect(messages.allSatisfy { $0.hasPrefix("FYRE-ATTR-001") && $0.contains("\(attribute ?? "")=") })
+        #expect(messages.allSatisfy { $0.hasPrefix("FYRE-CONSOLE-001") && $0.contains("\(attribute ?? "")=") })
+        #expect(session.debugDiagnostics.count == messages.count)
         window.close()
         await engine.shutdown()
     }
