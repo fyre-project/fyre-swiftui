@@ -1,4 +1,8 @@
 import Foundation
+#if !os(tvOS)
+import PhotosUI
+import SwiftUI
+#endif
 import UniformTypeIdentifiers
 import FyreBridge
 
@@ -10,6 +14,13 @@ struct FyreFileRecord: Encodable {
     let type: String
     /// The number of bytes.
     let size: Int
+
+    init(id: String, file: FyreUserFile) {
+        self.id = id
+        name = file.name
+        type = UTType(filenameExtension: URL(filePath: file.name).pathExtension)?.preferredMIMEType ?? ""
+        size = file.size
+    }
 }
 
 /// The files that a page has got (client-spec 8.2). The next page has its own, and these stay for as long as the user can
@@ -21,14 +32,59 @@ final class FyrePageFiles {
     func add(_ file: FyreUserFile) -> FyreFileRecord {
         let id = UUID().uuidString
         files[id] = file
-        let type = UTType(filenameExtension: URL(filePath: file.name).pathExtension)?.preferredMIMEType
-        return FyreFileRecord(id: id, name: file.name, type: type ?? "", size: file.size)
+        return FyreFileRecord(id: id, file: file)
     }
 
     subscript(id: String) -> FyreUserFile? {
         get { files[id] }
         set { files[id] = newValue }
     }
+
+    #if !os(tvOS)
+    /// The `id` of each photo that the page has got from a `photosPicker`.
+    private var photoIDs: [PhotosPickerItem: String] = [:]
+    /// The photos that still load. The user can choose more in the meantime.
+    private var loadingPhotos: [PhotosPickerItem: Task<FyreUserFile?, Never>] = [:]
+    /// The system hands over a copy of the photo, and fetches one that is still in iCloud. Tests bring their own photos.
+    var loadPhoto: @Sendable (PhotosPickerItem) async throws -> FyreTransferItem? = {
+        try await $0.loadTransferable(type: FyreTransferItem.self)
+    }
+
+    func photo(withID id: String) -> PhotosPickerItem? { photoIDs.first { $0.value == id }?.key }
+
+    /// Loads photos. Returns `nil` if one of them cannot be loaded.
+    func load(_ photos: [PhotosPickerItem]) async -> [FyreUserFile]? {
+        let loading = photos.map(load)
+        var files: [FyreUserFile] = []
+        for photo in loading {
+            guard let file = await photo.value else { return nil }
+            files.append(file)
+        }
+        return files
+    }
+
+    /// The same for a `photosPicker`. A photo that the page already has keeps its `id`.
+    func add(_ photos: [PhotosPickerItem]) async -> [FyreFileRecord]? {
+        let newPhotos = photos.filter { photoIDs[$0] == nil }
+        guard let newFiles = await load(newPhotos) else { return nil }
+        for (photo, file) in zip(newPhotos, newFiles) where photoIDs[photo] == nil { photoIDs[photo] = add(file).id }
+        return photos.compactMap { photo in
+            guard let id = photoIDs[photo], let file = files[id] else { return nil }
+            return FyreFileRecord(id: id, file: file)
+        }
+    }
+
+    private func load(_ photo: PhotosPickerItem) -> Task<FyreUserFile?, Never> {
+        if let task = loadingPhotos[photo] { return task }
+        let task = Task { () -> FyreUserFile? in
+            defer { loadingPhotos[photo] = nil }
+            guard case .file(let file) = try? await loadPhoto(photo) else { return nil }
+            return file
+        }
+        loadingPhotos[photo] = task
+        return task
+    }
+    #endif
 }
 
 /// A file that the user has given to a page. The app has access to it for as long as this object is there.
@@ -140,6 +196,9 @@ struct FyreFilesProvider: FyreCustomCapability {
 
     @MainActor
     private func save(_ call: FyrePageCall) async throws -> [String: Bool] {
+        #if os(watchOS)
+        throw FyreCallError(.notFound, "An Apple Watch has no dialog in which the user could save a file.")
+        #else
         struct Argument: Decodable {
             let name: String
             let type, text: String?
@@ -155,5 +214,6 @@ struct FyreFilesProvider: FyreCustomCapability {
         let answer = try await call.session.engine.filePickerCoordinator.show(.save(file), in: call.session.id)
         if case .cancelled = answer { return ["saved": false] }
         return ["saved": true]
+        #endif
     }
 }

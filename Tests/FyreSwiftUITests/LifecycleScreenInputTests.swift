@@ -79,6 +79,7 @@ struct LifecycleScreenInputTests {
         "onDrop(of: [.plainText], perform: dropped)",
         "onPasteCommand(of: [.plainText], perform: pasted)",
         "pasteDestination(action: pasted)",
+        "photosPicker(isPresented: attr(open), selection: attr(photo))",
         "userActivity(\"details\")",
     ])
     func dropsSystemModifiers(modifier: String) async throws {

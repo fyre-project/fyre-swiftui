@@ -259,7 +259,7 @@ A page can also offer something: `draggable`, `onDrag` and `itemProvider` let th
 <Text id="card-1" style='focusable().onCopyCommand("Ada Lovelace").onCutCommand("Ada Lovelace", perform: wasCut)'>Ada</Text>
 ```
 
-None of this needs a permission, also not the photos. The modifiers `fileImporter`, `fileExporter` and `fileMover` open the same dialogs when an attribute of the page says so. If the app leaves out `fyre.filePicker`, `fyre.files` goes with it: these modifiers do nothing, and drops and pastes only bring texts.
+None of this needs a permission, also not the photos. The modifiers `fileImporter`, `photosPicker`, `fileExporter` and `fileMover` open the same dialogs when an attribute of the page says so. An Apple Watch only has photos, and no other files. If the app leaves out `fyre.filePicker`, `fyre.files` goes with it: these modifiers do nothing, and drops and pastes only bring texts.
 
 ## Specifications & Contributor Guide
 

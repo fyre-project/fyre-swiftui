@@ -129,15 +129,22 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
 
     // MARK: - Reporting
 
-    /// Tells the page which value the attribute should have. If it has that one already, the page only hears of it when it
-    /// has last heard of another one: a slow page has not answered that yet.
+    /// Notes which value the attribute should have, and says whether the page has to hear of it. If the attribute has that
+    /// one already, it only has to when it has last heard of another one: a slow page has not answered that yet.
+    @MainActor
+    func isNews(json value: String, isInAttribute: Bool, for node: FyreNode) -> Bool {
+        guard !isInAttribute || (node.toldValues[attributeName] ?? value) != value else { return false }
+        node.toldValues[attributeName] = value
+        return true
+    }
+
+    /// Tells the page which value the attribute should have, if it has to hear of it.
     @MainActor
     func report(
         json value: String, isInAttribute: Bool, to node: FyreNode, in session: FyreTabSession,
         as event: String = "change", isFromUser: Bool
     ) {
-        guard !isInAttribute || (node.toldValues[attributeName] ?? value) != value else { return }
-        node.toldValues[attributeName] = value
+        guard isNews(json: value, isInAttribute: isInAttribute, for: node) else { return }
         let detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, rawJSON: value)
         session.dispatchCustomEvent(node.id, name: event, detailJSON: detailJSON, isFromUser: isFromUser)
     }

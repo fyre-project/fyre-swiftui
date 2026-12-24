@@ -79,8 +79,37 @@ struct FyreTransferDetail: Encodable {
     var location: Location?
     /// The row in front of which the user has dropped it.
     var index: Int?
-    /// Whether a `fileImporter` has done its work.
+    /// The attribute that a `photosPicker` names, and what it should be now.
+    var attribute: String?
+    var value: FyrePhotoSelection?
+    /// Whether a `fileImporter` or a `photosPicker` has done its work.
     var success: Bool?
+}
+
+/// The photos that an attribute names: the `id` of one, or a list of them.
+struct FyrePhotoSelection: Encodable, Equatable {
+    let ids: [String]
+    let isList: Bool
+
+    init(ids: [String], isList: Bool) {
+        self.ids = ids
+        self.isList = isList
+    }
+
+    /// Reads an attribute. With `isList`, it is a list even if it does not look like one.
+    init(_ text: String, isList: Bool) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("[") {
+            self.init(ids: (try? FyrePageJSON.decode([String].self, from: text)) ?? [], isList: true)
+        } else {
+            self.init(ids: text.isEmpty ? [] : [text], isList: isList)
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        if isList { try container.encode(ids) } else { try container.encode(ids.first) }
+    }
 }
 
 /// The element whose modifier takes what the user drops, pastes or chooses.

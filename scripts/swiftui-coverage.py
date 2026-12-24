@@ -19,7 +19,8 @@ DEPLOYMENT = {"ios": (18, 0), "macos": (15, 0), "tvos": (18, 0), "watchos": (11,
 
 # SwiftUI, and the frameworks that add their own modifiers to SwiftUI's views.
 FRAMEWORKS = [
-    "SwiftUI", "SwiftUICore", "_AuthenticationServices_SwiftUI", "_AVKit_SwiftUI", "_RealityKit_SwiftUI",
+    "SwiftUI", "SwiftUICore", "_AuthenticationServices_SwiftUI", "_AVKit_SwiftUI", "_PhotosUI_SwiftUI",
+    "_RealityKit_SwiftUI",
 ]
 # The kinds of thing that a style can change.
 MODIFIED = {"View", "Text", "Image", "Shape", "InsettableShape", "DynamicViewContent"}
