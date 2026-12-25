@@ -36,7 +36,7 @@ final class FyreModelLoader {
         deinit { task.cancel() }
     }
 
-    private let fetcher: any FyreImageResourceFetcher
+    let fetcher: any FyreImageResourceFetcher
     /// Elements on pages of the same origin share their models.
     private var entries: [FyreDownload: Entry] = [:]
 

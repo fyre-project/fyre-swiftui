@@ -358,6 +358,7 @@ extension FyreElementRegistry {
                 templateSlots: ["phase.empty", "phase.success", "phase.failure"]
             )
         ) { AsyncImage(node: $0) }
+        registerView("VideoPlayer", descriptor: FyreElementDescriptor(observedAttributes: ["url"])) { VideoPlayer(node: $0) }
     }
 
     /// Only some systems say what the user selects in a text, and which word an input method composes.
