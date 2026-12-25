@@ -172,28 +172,34 @@ struct ProbeLongPageTests {
         return process
     }
 
-    /// Where the time goes when 2,000 texts come and go.
+    /// Where the time goes when 2,000 texts come and go, in a page and in plain SwiftUI. `sample` needs some seconds until it begins, so
+    /// they come again and again.
     @Test(.enabled(if: mode == "profile"))
     func profile() async throws {
         let page = try await Self.open(Self.texts(2_000))
-        var process = sample("open-page", seconds: 14)
-        try await Task.sleep(for: .seconds(2))
-        var start = ContinuousClock.now
-        var window: HostedWindow<FyreView>? = HostedWindow(FyreView(session: page.session), size: CGSize(width: 390, height: 600))
-        weak let hosting = window?.hosting
-        _ = await waitUntil(timeout: .seconds(300)) { window?.hasAppeared == true && page.session.hasRenderedBody }
-        window?.layout()
-        say("profile: open \(Int(start.duration(to: .now) / .milliseconds(1))) ms")
-        _ = await waitUntil(timeout: .seconds(120)) { !process.isRunning }
-        process = sample("close-page", seconds: 9)
-        try await Task.sleep(for: .seconds(2))
-        start = .now
-        window?.close()
-        window = nil
-        _ = await waitUntil(timeout: .seconds(60)) { hosting == nil }
-        say("profile: close \(Int(start.duration(to: .now) / .milliseconds(1))) ms")
-        _ = await waitUntil(timeout: .seconds(120)) { !process.isRunning }
+        await repeatedly("page", FyreView(session: page.session)) { page.session.hasRenderedBody }
         await page.engine.shutdown()
+        await repeatedly("plain", Rows(rows: (0..<2_000).map(Row.init)))
+    }
+
+    private func repeatedly(
+        _ name: String, _ view: some SwiftUI.View, isThere: @escaping @MainActor () -> Bool = { true }
+    ) async {
+        let process = sample(name, seconds: 40)
+        let start = ContinuousClock.now
+        var times: [String] = []
+        while process.isRunning, start.duration(to: .now) < .seconds(90) {
+            let begin = ContinuousClock.now
+            let window = HostedWindow(view, size: CGSize(width: 390, height: 600))
+            _ = await waitUntil(timeout: .seconds(300)) { window.hasAppeared && isThere() }
+            window.layout()
+            let middle = ContinuousClock.now
+            window.close()
+            await Task.yield()
+            times.append("\(Int(begin.duration(to: middle) / .milliseconds(1)))/\(Int(middle.duration(to: .now) / .milliseconds(1)))")
+        }
+        say("profile of \(name), open/close in ms: \(times.joined(separator: ", "))")
+        _ = await waitUntil(timeout: .seconds(120)) { !process.isRunning }
     }
     #endif
 }
