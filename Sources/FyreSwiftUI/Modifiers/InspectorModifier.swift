@@ -73,17 +73,19 @@ private struct InspectorModifierBody: View {
                         isSheet: isSheet
                     )
                 ) { binding, state in
-                    content.inspector(isPresented: binding) {
-                        let opened = inspectorContent
-                            .environment(activeNode)
-                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
-                            .environment(\.fyreContext, resolvedContext)
-                            .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
-                        // A narrow window shows the inspector as a sheet. A wide one shows it as a part of the page.
-                        if isSheet {
-                            opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
-                        } else {
-                            opened
+                    ClosesWhenOpen(isPresented: binding) { binding in
+                        content.inspector(isPresented: binding) {
+                            let opened = inspectorContent
+                                .environment(activeNode)
+                                .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                                .environment(\.fyreContext, resolvedContext)
+                                .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
+                            // A narrow window shows the inspector as a sheet. A wide one shows it as a part of the page.
+                            if isSheet {
+                                opened.modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
+                            } else {
+                                opened
+                            }
                         }
                     }
                 }
@@ -91,6 +93,42 @@ private struct InspectorModifierBody: View {
         } else {
             content
         }
+    }
+}
+
+/// Tells SwiftUI only then that the page has closed an inspector when it is fully open.
+///
+/// On a Mac, SwiftUI writes `true` into the binding when an inspector is fully open. If an app has closed it in the meantime, it stays open.
+private struct ClosesWhenOpen<Content: View>: View {
+    @Binding var isPresented: Bool
+    @ViewBuilder let content: (Binding<Bool>) -> Content
+
+    @State private var isOpening = false
+    /// Ends the opening if SwiftUI does not say that it is over.
+    @State private var end: Task<Void, Never>?
+
+    var body: some View {
+        content(Binding(
+            get: { isPresented || isOpening },
+            set: { newValue in
+                if isOpening {
+                    isOpening = false
+                    if newValue { return }
+                }
+                isPresented = newValue
+            }
+        ))
+        #if os(macOS)
+        .onEveryChange(of: isPresented, initial: true) { _, isPresented in
+            guard isPresented else { return }
+            isOpening = true
+            end?.cancel()
+            end = Task {
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled { isOpening = false }
+            }
+        }
+        #endif
     }
 }
 #endif
