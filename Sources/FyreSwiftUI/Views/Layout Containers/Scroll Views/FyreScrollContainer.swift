@@ -218,6 +218,12 @@ struct FyreScrollContainer: ViewModifier {
         waitForRest(.milliseconds(100))
     }
 
+    /// SwiftUI goes back to what `position` has asked for whenever the content or the view gets another size. So a scroll with a
+    /// `ScrollViewProxy` has to take that away.
+    private func clearPosition() {
+        position = rowExchange.request == nil ? ScrollPosition() : ScrollPosition(idType: FyreRenderID.self)
+    }
+
     // MARK: - The first row
 
     /// Tells the engine which row is the first one on the screen, once nothing has moved for a while. Not before, because
@@ -244,6 +250,7 @@ struct FyreScrollContainer: ViewModifier {
     private func scrollToAttributeTarget(with proxy: ScrollViewProxy) {
         guard let target = AttributeTarget(of: node) else { return }
         scrollByPage()
+        clearPosition()
         if let row = node.descendant(withID: target.row) {
             proxy.scrollTo(row, anchor: target.anchor)
         } else {
@@ -334,6 +341,7 @@ struct FyreScrollContainer: ViewModifier {
                 }
             case let .node(nodeID, anchor):
                 guard let target = liveSession.store.node(for: nodeID) else { continue }
+                clearPosition()
                 // The view of a container inside this one may only exist after this one has scrolled to it.
                 let inner = container(insideFor: command, in: liveSession)
                 scroll(to: inner ?? target, anchor: UnitPoint(anchor), animation: animation, with: proxy) {
