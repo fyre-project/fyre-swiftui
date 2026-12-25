@@ -88,7 +88,7 @@ private struct AccessibilityActionKindBody<Content: View>: View {
 
     var body: some View {
         content.accessibilityAction(kind) {
-            guard !effectiveFrozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: effectiveFrozen) else { return }
             activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}", isFromUser: true)
         }
     }
@@ -110,7 +110,7 @@ private struct AccessibilityActionNamedBody<Content: View>: View {
 
     var body: some View {
         content.accessibilityAction(named: name) {
-            guard !effectiveFrozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: effectiveFrozen) else { return }
             activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detail: ["name": name], isFromUser: true)
         }
     }
@@ -132,7 +132,7 @@ private struct AccessibilityActionLabelledBody<Content: View>: View {
 
     var body: some View {
         content.accessibilityAction {
-            guard !effectiveFrozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: effectiveFrozen) else { return }
             activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}", isFromUser: true)
         } label: {
             label

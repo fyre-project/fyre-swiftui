@@ -103,7 +103,7 @@ private struct OnLongPressGestureModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         let perform = {
-            guard !frozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: frozen) else { return }
             activeSession.dispatchCustomEvent(
                 activeNode.id,
                 name: eventName,
@@ -114,7 +114,7 @@ private struct OnLongPressGestureModifierBody<Content: View>: View {
 
         let onPressingChanged: ((Bool) -> Void)? = pressingName.map { name in
             { isPressing in
-                guard !frozen, let activeNode, let activeSession else { return }
+                guard let activeNode, let activeSession, !activeSession.drops(name, of: activeNode, if: frozen) else { return }
                 // A scroll starts with a press too. So this is no tap: it opens no file picker and ends no edit.
                 activeSession.dispatchCustomEvent(
                     activeNode.id, name: name, detail: ["isPressing": isPressing], isFromUser: false, isPress: false

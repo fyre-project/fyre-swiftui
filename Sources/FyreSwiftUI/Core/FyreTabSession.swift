@@ -116,7 +116,21 @@ public final class FyreTabSession: Identifiable {
 
     #endif
     /// Currently active modal dialog requested by the engine, if any.
-    var activeDialog: FyreDialogRequest?
+    var activeDialog: FyreDialogRequest? {
+        didSet {
+            if let oldValue, isFromScript(oldValue) { hasShownScriptDialog = true }
+        }
+    }
+
+    /// The page has shown a dialog, so the next one offers to show no more of them.
+    private var hasShownScriptDialog = false
+
+    /// The user wants no more dialogs of this page, so the client answers them as cancelled.
+    var blocksScriptDialogs = false {
+        didSet {
+            if blocksScriptDialogs { cancelWaitingScriptDialogs() }
+        }
+    }
 
     /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
     var dialogHosts: [FyreDialogHost] = []
@@ -721,6 +735,8 @@ public final class FyreTabSession: Identifiable {
             }
             if isNewPage {
                 closeDialogsOfCalls()
+                hasShownScriptDialog = false
+                blocksScriptDialogs = false
                 let previousFiles = pageFiles
                 // The events with its fonts come before the one that says whether the user has come back.
                 pageFiles = store.root.flatMap(navigation.coveredPage(with:))?.files
@@ -1029,6 +1045,7 @@ public final class FyreTabSession: Identifiable {
             }
             return
         }
+        if blocksScriptDialogs, isFromScript(request) { return sendDialogAnswer(.dismissed, to: request.id) }
         leaving.questionHasCome(request)
 
         if activeDialog == nil && pendingDialogs.isEmpty {
@@ -1040,6 +1057,26 @@ public final class FyreTabSession: Identifiable {
                 promoteNextPendingDialogIfNeeded()
             }
         }
+    }
+
+    /// Whether `request` is an `alert`, `confirm` or `prompt` of the page, and not of the client.
+    private func isFromScript(_ request: FyreDialogRequest) -> Bool {
+        switch request.kind {
+        case .alert, .confirm, .prompt: request.id != Self.messageID && request.id != FyreWrongValues.dialogID
+        case .leavePage, .sendAgain: false
+        }
+    }
+
+    /// Whether `request` offers to block all further dialogs of the page, as browsers do from the second one on.
+    func offersToBlockDialogs(with request: FyreDialogRequest) -> Bool {
+        hasShownScriptDialog && isFromScript(request)
+    }
+
+    /// The one that is open keeps waiting for the user.
+    private func cancelWaitingScriptDialogs() {
+        for request in pendingDialogs where isFromScript(request) { sendDialogAnswer(.dismissed, to: request.id) }
+        pendingDialogs.removeAll(where: isFromScript)
+        syncPendingDialogCount()
     }
 
     /// Runs the native code that a page has called, and gives the page its answer. Nothing waits for it.
@@ -1839,9 +1876,9 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// The `onDismiss` of a sheet or a cover of `node`: the page hears `event`, if the element is still on it.
-    func sheetDidClose(of node: FyreNode, as event: String?) {
+    func sheetDidClose(of node: FyreNode, as event: String?, isFrozen: Bool) {
         removeClosedDialogHosts()
-        guard let event, store.node(for: node.id) === node else { return }
+        guard let event, !drops(event, of: node, if: isFrozen), store.node(for: node.id) === node else { return }
         dispatchCustomEvent(node.id, name: event, detailJSON: "{}")
     }
 
@@ -2096,10 +2133,20 @@ public final class FyreTabSession: Identifiable {
         let queued = pendingGeometryUpdates
         pendingGeometryUpdates.removeAll(keepingCapacity: true)
 
-        let shiftedRenderedNodes = store.recomputePaintOrderIfNeeded()
+        var shown: [FyreNode] = []
+        var hidden: Set<FyreNodeID> = []
+        for update in queued.values {
+            guard let node = store.node(for: update.nodeID), node.instanceID == update.instanceID else { continue }
+            if update.isRendered {
+                shown.append(node)
+            } else {
+                hidden.insert(node.id)
+            }
+        }
+        let renumbered = store.placeInPaintOrder(shown, hidden: hidden)
 
         var batch: [(nodeID: FyreNodeID, frame: FyreRect, isRendered: Bool, zOrder: Int, renderedText: String?)] = []
-        batch.reserveCapacity(queued.count + shiftedRenderedNodes.count)
+        batch.reserveCapacity(queued.count + renumbered.count)
 
         for (_, update) in queued {
             guard let liveNode = store.node(for: update.nodeID),
@@ -2120,7 +2167,7 @@ public final class FyreTabSession: Identifiable {
             ))
         }
 
-        for shifted in shiftedRenderedNodes where queued[shifted.id] == nil {
+        for shifted in renumbered where queued[shifted.id] == nil {
             guard store.node(for: shifted.id) === shifted,
                   shifted.lastReportedIsRendered,
                   let frame = shifted.lastReportedFrame
@@ -2389,6 +2436,23 @@ public final class FyreTabSession: Identifiable {
             return
         }
         outboundContinuation.yield(operation)
+    }
+
+    /// Whether `event` of `node` goes nowhere: its page is frozen, because another one covers it or the user has left it.
+    /// The developer hears of it once for each element and event.
+    func drops(_ event: String, of node: FyreNode?, if isFrozen: Bool) -> Bool {
+        if isFrozen {
+            FyreDiagnostics.emit(
+                code: .evt002,
+                severity: .info,
+                message: "The event '\(event)' was dropped, because nobody can use its page now.",
+                hint: "Another page or a sheet covers the page, or the user has left it.",
+                node: node,
+                session: self,
+                dedupeKey: node.map { "covered:\($0.instanceID):\(event)" }
+            )
+        }
+        return isFrozen
     }
 
     func reportDropped(from nodeID: FyreNodeID? = nil) {

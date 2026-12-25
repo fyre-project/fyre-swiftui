@@ -209,3 +209,69 @@ private struct WindowsApp: App {
     }
 }
 #endif
+
+#if os(macOS)
+// The part of the README for a Mac. It has no `@main` here, and no pages.
+
+private let home = URL(string: "https://app.example/")!
+
+struct QuickStartApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        WindowGroup {
+            PageWindow(engine: delegate.engine)
+        }
+        .commands { PageCommands() }
+    }
+
+    // `makeServer()` of above, without `private`.
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let engine = FyreEngine(host: QuickStartApp.makeServer())
+
+    /// The pages that can ask have been asked when the last window closed.
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool {
+        Task {
+            await engine.shutdown()
+            app.terminate(nil)
+        }
+        return false
+    }
+}
+
+struct PageWindow: View {
+    let engine: FyreEngine
+    @State private var session: FyreTabSession?
+
+    var body: some View {
+        if let session {
+            FyreView(session: session)
+                .focusedSceneValue(session)
+        } else {
+            ProgressView()
+                .task { session = try? await engine.openTab(url: home) }
+        }
+    }
+}
+
+struct PageCommands: Commands {
+    @FocusedValue(FyreTabSession.self) private var session
+
+    var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            Button("Reload") { session?.reload() }.keyboardShortcut("r")
+        }
+        CommandMenu("History") {
+            Button("Back") { session?.goBack() }.keyboardShortcut("[")
+            Button("Forward") { session?.goForward() }.keyboardShortcut("]")
+            Button("Home") { session?.navigate(to: home) }.keyboardShortcut("h", modifiers: [.command, .shift])
+        }
+    }
+}
+
+extension QuickStartApp {
+    static func makeServer() -> LocalVMLMockHost { LocalVMLMockHost() }
+}
+#endif

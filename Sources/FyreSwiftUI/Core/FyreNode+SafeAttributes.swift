@@ -23,6 +23,31 @@ extension FyreNode {
         bool(for: name, isPresence: false, session: session)
     }
 
+    /// The interval of a `<ProgressView>` or `<Text>` that runs by itself, from `timerInterval:start` and
+    /// `timerInterval:end`, or `timerIntervalStart` and `timerIntervalEnd`.
+    func timerInterval(in timeZone: TimeZone, session: FyreTabSession?) -> ClosedRange<Date>? {
+        func date(_ name: String) -> Date? {
+            attributeValue(for: name).flatMap { FyreDates(in: timeZone).read($0) }
+        }
+        guard let start = date("timerInterval:start") ?? date("timerIntervalStart"),
+              let end = date("timerInterval:end") ?? date("timerIntervalEnd") else {
+            return nil
+        }
+        if start > end {
+            FyreDiagnostics.emit(
+                code: .attr001,
+                message: "Normalized inverted <\(tagName)> timerInterval (start > end).",
+                hint: "Ensure 'timerInterval:start' is earlier than or equal to 'timerInterval:end'.",
+                node: self,
+                session: session,
+                dedupeKey: "timer-inv:\(id):\(start.timeIntervalSinceReferenceDate):\(end.timeIntervalSinceReferenceDate)",
+                deferSessionRecord: true
+            )
+            return end...start
+        }
+        return start...end
+    }
+
     /// The value of a boolean attribute (VML 3.4), or `nil` if it is not a known one.
     nonisolated static func parseBool(_ raw: String, for name: String, isPresence: Bool) -> Bool? {
         switch raw {

@@ -62,7 +62,7 @@ private struct OnPencilSqueezeBody<Content: View>: View {
 
         content
             .onPencilSqueeze { phase in
-                guard !frozen, let activeNode, let activeSession else { return }
+                guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: frozen) else { return }
                 let payload = PencilSqueezeGesturePhaseValue(phase)
                 switch phase {
                 case .active:

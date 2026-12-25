@@ -9,7 +9,8 @@ import UIKit
 #endif
 
 extension FyreClientProfile {
-    /// What the app's front window looks like, for a tab that opens before a ``FyreView`` can tell.
+    /// What the app's front window looks like, for a tab that opens before a ``FyreView`` can tell. The color scheme is
+    /// the system's, because a window can show what its page asks for.
     @MainActor
     static func current() -> FyreClientProfile {
         var profile = currentSystemDefault()
@@ -17,7 +18,7 @@ extension FyreClientProfile {
         #if os(macOS)
         let app: NSApplication? = NSApp
         let window = frontWindow
-        if let appearance = window?.effectiveAppearance ?? app?.effectiveAppearance {
+        if let appearance = app?.effectiveAppearance {
             profile.colorScheme = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
         }
         if let app {
@@ -47,7 +48,7 @@ extension FyreClientProfile {
         #else
         let window = frontWindow
         let traits = frontTraits
-        profile.colorScheme = traits.userInterfaceStyle == .dark ? .dark : .light
+        profile.colorScheme = (frontScene?.traitCollection ?? traits).userInterfaceStyle == .dark ? .dark : .light
         profile.contrast = traits.accessibilityContrast == .high ? .increased : .standard
         profile.boldText = traits.legibilityWeight == .bold
         profile.layoutDirection = traits.layoutDirection == .rightToLeft ? .rtl : .ltr
@@ -226,6 +227,41 @@ struct FyreDisplayReader: UIViewRepresentable {
     }
 
     func updateUIView(_ view: ReaderView, context: Context) {}
+}
+#endif
+
+#if os(iOS) || os(tvOS)
+/// An invisible view that says when the user changes between light and dark in the system. What a page asks for with
+/// `preferredColorScheme` only changes its window, and not its scene.
+struct FyreSystemColorSchemeReader: UIViewRepresentable {
+    let onChange: @MainActor (ColorScheme) -> Void
+
+    final class ReaderView: UIView {
+        var onChange: (@MainActor (ColorScheme) -> Void)?
+        private var observed: (scene: UIWindowScene, registration: any UITraitChangeRegistration)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let observed { observed.scene.unregisterForTraitChanges(observed.registration) }
+            observed = window?.windowScene.map { scene in
+                let registration = scene.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (scene: UIWindowScene, _: UITraitCollection) in
+                    self?.onChange?(scene.traitCollection.userInterfaceStyle == .dark ? .dark : .light)
+                }
+                return (scene, registration)
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> ReaderView {
+        let view = ReaderView()
+        view.onChange = onChange
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: ReaderView, context: Context) {
+        view.onChange = onChange
+    }
 }
 #endif
 

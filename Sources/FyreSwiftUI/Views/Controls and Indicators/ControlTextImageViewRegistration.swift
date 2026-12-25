@@ -330,7 +330,7 @@ extension FyreElementRegistry {
             "Text",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["content", "verbatim", "markdown", "date", "date:start", "dateStart", "date:end", "dateEnd", "dateStyle", "value", "format", "currencyCode", "nameStyle"],
+                observedAttributes: ["content", "verbatim", "markdown", "date", "date:start", "dateStart", "date:end", "dateEnd", "dateStyle", "timerInterval:start", "timerIntervalStart", "timerInterval:end", "timerIntervalEnd", "pauseTime", "countsDown", "showsHours", "value", "format", "currencyCode", "nameStyle"],
                 defaultAriaRole: "text"
             )
         ) { TextView(node: $0, in: $1) }
@@ -389,10 +389,11 @@ enum FyreControlHelpers {
         fyreContext: FyreRenderContext = .detached,
         isFrozenSnapshot: Bool
     ) {
-        guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         if let activeSession = session ?? fyreContext.session {
+            guard !activeSession.drops("click", of: node, if: isFrozen) else { return }
             activeSession.activate(node.id)
-        } else {
+        } else if !isFrozen {
             fyreContext.withNode(node).activate(node.id)
         }
     }
@@ -406,10 +407,11 @@ enum FyreControlHelpers {
         fyreContext: FyreRenderContext = .detached,
         isFrozenSnapshot: Bool
     ) {
-        guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         if let activeSession = session ?? fyreContext.session {
+            guard !activeSession.drops("input", of: node, if: isFrozen) else { return }
             activeSession.editControl(node.id, state: state, isFinal: isFinal)
-        } else {
+        } else if !isFrozen {
             fyreContext.withNode(node).editControl(node.id, state: state, isFinal: isFinal)
         }
     }
@@ -439,7 +441,8 @@ enum FyreControlHelpers {
             if cut == nil { draftState.syncFromAuthoritative(text, isComposing: isComposing) }
             return
         }
-        guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
+        guard (session ?? fyreContext.session)?.drops("input", of: node, if: isFrozen) != true else { return }
         let isDisabled = isDisabled(node)
         let isEdit = cut == nil
             ? draftState.applyLocalEdit(text, authoritative: authoritative, isDisabled: isDisabled, isComposing: isComposing)
@@ -466,10 +469,11 @@ enum FyreControlHelpers {
         fyreContext: FyreRenderContext,
         isFrozenSnapshot: Bool
     ) {
-        guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         if let activeSession = session ?? fyreContext.session {
+            guard !activeSession.drops(name, of: node, if: isFrozen) else { return }
             activeSession.dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser)
-        } else {
+        } else if !isFrozen {
             fyreContext.withNode(node).dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser)
         }
     }
@@ -482,11 +486,12 @@ enum FyreControlHelpers {
         fyreContext: FyreRenderContext,
         isFrozenSnapshot: Bool
     ) {
-        guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
+        let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
         if let activeSession = session ?? fyreContext.session {
+            guard !activeSession.drops("navigate", of: node, if: isFrozen) else { return }
             activeSession.lastUsedNode = node
             activeSession.navigate(to: url)
-        } else {
+        } else if !isFrozen {
             fyreContext.withNode(node).navigate(to: url)
         }
     }

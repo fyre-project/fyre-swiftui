@@ -142,6 +142,43 @@ struct KeptPageTests {
         await tab.close()
     }
 
+    @Test("The developer hears once of each event that a covered page drops")
+    func saysWhatItDrops() async throws {
+        let tab = try await TestTab(.stack(#"<Text style="onDisappear(perform: left)">Home</Text>"#))
+        let text = try #require(tab.node { $0.tagName == "Text" })
+        var reports: [FyreDiagnosticEvent] = []
+        let minimum = FyreDiagnostics.minimumSeverity
+        FyreDiagnostics.minimumSeverity = .info
+        let observer = FyreDiagnostics.addObserver { if $0.code == "FYRE-EVT-002" { reports.append($0) } }
+        defer {
+            FyreDiagnostics.removeObserver(observer)
+            FyreDiagnostics.minimumSeverity = minimum
+        }
+        // The text disappears when its page is covered already. A Mac does not say that about the first page (#311).
+        try tab.show(.stack("<Text>Next</Text>"), key: "next", index: 1)
+        #if !os(macOS)
+        #expect(await waitUntil { !reports.isEmpty })
+        #endif
+        await tab.settle()
+        let context = FyreRenderContext(session: tab.session, node: text, isFrozenSnapshot: true)
+        context.dispatchCustomEvent(text.id, name: "left")
+        context.activate(text.id)
+        context.activate(text.id)
+        // A dialog for files and a sheet can close after their page is covered.
+        FyreTransferElement(node: text, session: tab.session, isFrozen: true).sendCancellation(as: "cancelled")
+        tab.session.sheetDidClose(of: text, as: "dismissed", isFrozen: true)
+        #expect(reports.map(\.severity) == [.info, .info, .info, .info], "\(reports)")
+        #expect(zip(reports, ["left", "click", "cancelled", "dismissed"]).allSatisfy { $0.message.contains($1) })
+        #expect(!tab.host.recordedInputs.contains {
+            switch $0.event {
+            case .activate: true
+            case .customEvent(_, let name, _, _): name == "left"
+            default: false
+            }
+        })
+        await tab.close()
+    }
+
     @Test("No modifier builds the page again when another one covers it", arguments: [
         "accessibilityLabel(\"Rows\")",
         "alert(\"Title\", isPresented: attr(open), actions: :actions)",

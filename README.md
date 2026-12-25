@@ -55,6 +55,70 @@ struct QuickStartApp: App {
 
 The app shows a list. A tap on "Mars" opens the second page, with the animation and the back button of the system.
 
+### On a Mac
+
+Every app on a computer also loads a page again with Command-R, has a menu "History", and ends when its last window closes. For this, let each window keep its tab. The imports and `@main` stay as they are:
+
+```swift
+private let home = URL(string: "https://app.example/")!
+
+struct QuickStartApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        WindowGroup {
+            PageWindow(engine: delegate.engine)
+        }
+        .commands { PageCommands() }
+    }
+
+    // `makeServer()` of above, without `private`.
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let engine = FyreEngine(host: QuickStartApp.makeServer())
+
+    /// The pages that can ask have been asked when the last window closed.
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool {
+        Task {
+            await engine.shutdown()
+            app.terminate(nil)
+        }
+        return false
+    }
+}
+
+struct PageWindow: View {
+    let engine: FyreEngine
+    @State private var session: FyreTabSession?
+
+    var body: some View {
+        if let session {
+            FyreView(session: session)
+                .focusedSceneValue(session)
+        } else {
+            ProgressView()
+                .task { session = try? await engine.openTab(url: home) }
+        }
+    }
+}
+
+struct PageCommands: Commands {
+    @FocusedValue(FyreTabSession.self) private var session
+
+    var body: some Commands {
+        CommandGroup(after: .toolbar) {
+            Button("Reload") { session?.reload() }.keyboardShortcut("r")
+        }
+        CommandMenu("History") {
+            Button("Back") { session?.goBack() }.keyboardShortcut("[")
+            Button("Forward") { session?.goForward() }.keyboardShortcut("]")
+            Button("Home") { session?.navigate(to: home) }.keyboardShortcut("h", modifiers: [.command, .shift])
+        }
+    }
+}
+```
+
 ## What Works Today
 
 - **A page has to come from inside your app for now.** The engine that loads pages from a website is Crane, and it is not ready yet. Until then, `crane-mock` stands in for it, and only knows the pages, stylesheets and answers that your app gives it, as `makeServer()` does above. With the address of your own server, a `FyreView` only shows an error.

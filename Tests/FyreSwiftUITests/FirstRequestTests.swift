@@ -168,6 +168,42 @@ struct FirstRequestTests {
         try await expectDarkPortraitRequest(textSize: textSize)
     }
 
+    @Test("What a page asks for with preferredColorScheme is not the wish of the user", arguments: [FyreColorScheme.light, .dark])
+    func pageAsksForColorScheme(user: FyreColorScheme) async throws {
+        let other: FyreColorScheme = user == .dark ? .light : .dark
+        func appearance(_ scheme: FyreColorScheme) -> NSAppearance? {
+            NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+        }
+        NSApplication.shared.appearance = appearance(user)
+        defer { NSApplication.shared.appearance = nil }
+        let tab = try await TestTab(.plain("<Text>Film</Text>"))
+        // As the window of an app, it follows the app.
+        tab.window.window.appearance = nil
+        var heard: FyreColorScheme? { tab.host.clientProfileHistory.last?.profile.colorScheme }
+        var shown: NSAppearance.Name? { tab.window.window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) }
+        #expect(await waitUntil { heard == user })
+
+        let before = tab.host.clientProfileHistory.count
+        let asking = "<Text style='preferredColorScheme(.\(other))'>Film</Text>"
+        try tab.show(.plain(asking), key: "home", index: 0)
+        #expect(await waitUntil { shown == appearance(other)?.name })
+        await tab.settle()
+        #expect(tab.host.clientProfileHistory.dropFirst(before).allSatisfy { $0.profile.colorScheme == user })
+
+        // The user changes it in the system.
+        NSApplication.shared.appearance = appearance(other)
+        #expect(await waitUntil { heard == other })
+        NSApplication.shared.appearance = appearance(user)
+        #expect(await waitUntil { heard == user })
+
+        try tab.show(.plain("<Text>Film</Text>"), key: "home", index: 0)
+        #expect(await waitUntil { shown == appearance(user)?.name && heard == user })
+        // SwiftUI can still show what the page had asked for. The user's choice counts also if it is the same.
+        NSApplication.shared.appearance = appearance(other)
+        #expect(await waitUntil { heard == other })
+        await tab.close()
+    }
+
     @Test("The profile says which colors the screen of its window shows, also when the window moves to another one")
     func colorsOfTheScreen() async throws {
         let other = WindowOnAnyScreen(size: size, showsP3: true)

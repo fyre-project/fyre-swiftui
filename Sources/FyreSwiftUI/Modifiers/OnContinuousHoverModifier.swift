@@ -67,7 +67,7 @@ private struct OnContinuousHoverModifierBody<Content: View>: View {
 
         content
             .onContinuousHover(coordinateSpace: coordinateSpace) { phase in
-                guard !frozen, let activeNode, let activeSession else { return }
+                guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: frozen) else { return }
                 switch phase {
                 case .active(let location):
                     activeSession.setHover(activeNode.id, isHovering: true)

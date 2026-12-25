@@ -466,6 +466,11 @@ private struct FyreWindowProfileModifier: ViewModifier {
     @Binding var display: FyreDisplay
     let onChange: @MainActor (FyreClientProfile) -> Void
 
+    /// What the page asks for with `preferredColorScheme`. Then the window shows that, and not what the user has chosen.
+    @State private var pageScheme: ColorScheme?
+    /// What the user has chosen, in the system or in the app. It stays while the page asks for something else.
+    @State private var userScheme: ColorScheme?
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -512,7 +517,7 @@ private struct FyreWindowProfileModifier: ViewModifier {
         }
 
         profile.displayGamut = display.gamut
-        profile.colorScheme = (colorScheme == .dark) ? .dark : .light
+        profile.colorScheme = (userScheme ?? colorScheme) == .dark ? .dark : .light
         profile.contrast = (colorSchemeContrast == .increased) ? .increased : .standard
         profile.reducedMotion = reduceMotion
         profile.reducedTransparency = reduceTransparency
@@ -527,6 +532,16 @@ private struct FyreWindowProfileModifier: ViewModifier {
     func body(content: Content) -> some View {
         let profile = computedProfile
         content
+            .onPreferenceChange(PreferredColorSchemeKey.self) { pageScheme = $0 }
+            .onEveryChange(of: colorScheme, initial: true) { old, scheme in
+                // The first value counts also if a page asks already, because the window follows the page only later.
+                if userScheme == nil || (pageScheme == nil && old != scheme) { userScheme = scheme }
+            }
+            #if os(macOS)
+            .onReceive(NSApplication.shared.publisher(for: \.effectiveAppearance).dropFirst()) { appearance in
+                userChoseInSystem(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light)
+            }
+            #endif
             .onAppear { report(profile) }
             .onEveryChange(of: profile) { report(profile) }
             .onEveryChange(of: session?.id) { report(profile) }
@@ -535,6 +550,17 @@ private struct FyreWindowProfileModifier: ViewModifier {
                 FyreDisplayReader { display = $0 }
             }
             #endif
+            #if os(iOS) || os(tvOS)
+            .background {
+                FyreSystemColorSchemeReader(onChange: userChoseInSystem)
+            }
+            #endif
+    }
+
+    /// SwiftUI does not say what the user chooses while a page asks for something else. It can also still show that
+    /// after the page has stopped asking.
+    private func userChoseInSystem(_ scheme: ColorScheme) {
+        if pageScheme != nil || userScheme != colorScheme { userScheme = scheme }
     }
 
     private func report(_ profile: FyreClientProfile) {
@@ -681,6 +707,8 @@ private struct FyreStartupLifecycleContentView: View {
                         }
                     }
                 )
+            } else if engine.lifecycleTemplates.isUnread(startupOrigin) {
+                SwiftUI.Color.clear
             } else {
                 startupFallbackView
             }
@@ -794,6 +822,8 @@ private struct FyreRootDocumentView: View {
                 context: lifecycleContext,
                 onAction: handleLifecycleAction
             )
+        } else if session.engine.lifecycleTemplates.isUnread(session.activeOrigin) {
+            SwiftUI.Color.clear
         } else if let error = session.lastNavigationError {
             SwiftUI.ContentUnavailableView {
                 SwiftUI.Label(.ofClient("Unable to Load Page"), systemImage: "wifi.exclamationmark")
@@ -991,7 +1021,7 @@ struct FyreDialogPresenter: ViewModifier {
     private var presentedDialog: FyreDialogRequest? { isInFront ? session.activeDialog : nil }
 
     func body(content: Content) -> some View {
-        withInput(content)
+        withAlerts(withInput(content))
             #if os(iOS) || os(visionOS)
             .modifier(FyreWrongValueLayer(session: session))
             #endif
@@ -1016,15 +1046,6 @@ struct FyreDialogPresenter: ViewModifier {
                     promptInputText = ""
                 }
             }
-            .alert(
-                dialogTitle(for: presentedDialog),
-                isPresented: dialogPresentedBinding,
-                presenting: presentedDialog
-            ) { request in
-                dialogActions(for: request)
-            } message: { request in
-                dialogMessage(for: request)
-            }
             .background {
                 SwiftUI.Color.clear.modifier(FyreFilePickerPresenter(
                     coordinator: session.engine.filePickerCoordinator, tabID: isInFront ? session.id : nil
@@ -1045,10 +1066,37 @@ struct FyreDialogPresenter: ViewModifier {
         }
     }
 
-    /// Only the buttons answer. SwiftUI also sets this when the sheet around the dialog closes, and then the dialog
-    /// appears in what is left.
-    private var dialogPresentedBinding: Binding<Bool> {
-        Binding(get: { presentedDialog != nil }, set: { _ in })
+    /// The alert with the dialog. On a Mac, SwiftUI has a checkbox to block further ones. It cannot add it to an alert that
+    /// is there, so the alert with it is a second one.
+    @ViewBuilder
+    private func withAlerts(_ content: some View) -> some View {
+        #if os(macOS)
+        let offers = { presentedDialog.map { session.offersToBlockDialogs(with: $0) } == true }
+        alert(content, with: { offers() ? nil : presentedDialog })
+            .background {
+                alert(SwiftUI.Color.clear, with: { offers() ? presentedDialog : nil })
+                    .dialogSuppressionToggle(
+                        SwiftUI.Text(verbatim: word(.ofClient("Block Dialogs"))),
+                        isSuppressed: Binding(get: { session.blocksScriptDialogs }, set: { session.blocksScriptDialogs = $0 })
+                    )
+            }
+        #else
+        alert(content, with: { presentedDialog })
+        #endif
+    }
+
+    /// Only the buttons answer. SwiftUI also sets `isPresented` when the sheet around the dialog closes, and then the
+    /// dialog appears in what is left.
+    private func alert(_ content: some View, with dialog: @escaping () -> FyreDialogRequest?) -> some View {
+        content.alert(
+            dialogTitle(for: dialog()),
+            isPresented: Binding(get: { dialog() != nil }, set: { _ in }),
+            presenting: dialog()
+        ) { request in
+            dialogActions(for: request)
+        } message: { request in
+            dialogMessage(for: request)
+        }
     }
 
     /// With several own sites, the user has to know which one asks.
@@ -1135,6 +1183,15 @@ struct FyreDialogPresenter: ViewModifier {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
             }
         }
+        // A Mac has a checkbox for this.
+        #if !os(macOS)
+        if session.offersToBlockDialogs(with: request) {
+            SwiftUI.Button(word(.ofClient("Block Dialogs"))) {
+                session.blocksScriptDialogs = true
+                session.respondToDialog(requestID: request.id, response: .dismissed)
+            }
+        }
+        #endif
     }
 }
 

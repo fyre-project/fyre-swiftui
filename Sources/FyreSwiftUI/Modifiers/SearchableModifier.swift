@@ -11,6 +11,9 @@ import FyreBridge
 /// - `.searchable(text: attr(searchText), isPresented: attr(isSearching))`
 /// - `.searchable(text: attr(searchText), tokens: attr(searchTokens), token: :tokenTemplate)`
 /// - `.searchable(text: attr(searchText), tokens: attr(searchTokens), suggestedTokens: attr(suggestions), token: :tokenTemplate)`
+///
+/// `token` names one element for each token, and its `tag` says for which one, as with the choices of a `<Picker>`. A token
+/// without such an element shows its `label`.
 enum SearchableModifier: @unchecked Sendable {
     case searchable(text: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, isPresented: NodeAttributeReference<Bool>?)
     case searchableWithTokens(text: NodeAttributeReference<String>, tokens: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference, isPresented: NodeAttributeReference<Bool>?)
@@ -143,17 +146,6 @@ struct SearchToken: Identifiable, Hashable, Codable, Sendable {
     let label: String
 }
 
-private struct SearchTokenKey: EnvironmentKey {
-    static let defaultValue: SearchToken? = nil
-}
-
-extension EnvironmentValues {
-    var searchToken: SearchToken? {
-        get { self[SearchTokenKey.self] }
-        set { self[SearchTokenKey.self] = newValue }
-    }
-}
-
 /// Helper view for `searchable` with tokens.
 private struct SearchableWithTokensModifierBody<Content: View>: View {
     let text: NodeAttributeReference<String>
@@ -188,7 +180,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                 return decoded
             },
             set: { newValue in
-                guard !frozen else { return }
+                guard !session.drops("change", of: node, if: frozen) else { return }
                 guard let data = try? SearchableBindingSupport.jsonEncoder.encode(newValue),
                       let jsonString = String(data: data, encoding: .utf8) else {
                     return
@@ -214,9 +206,11 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
             namespace: namespace,
             isFrozenSnapshot: isFrozenSnapshot || fyreContext.isFrozenSnapshot
         )
-        if let templateName = tokenTemplate.reference, node.hasTemplate(templateName) {
-            tokenTemplate
-                .environment(\.searchToken, token)
+        let element = tokenTemplate.reference.flatMap { name in
+            node.childNodes(in: name).first { $0.attributeValue(for: "tag") == token.id }
+        }
+        if let element {
+            NodeView(node: element)
                 .environment(\.fyreContext, boundContext)
                 .environment(node)
                 .fyreSessionEnvironment(session, namespace: namespace)

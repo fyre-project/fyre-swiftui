@@ -209,10 +209,36 @@ struct CoverageTests {
         #expect(stale.isEmpty, "Heard on \(Self.platform), so the note is out of date: \(stale)")
     }
 
+    /// Styles with the modifiers that an element without a view of its own takes itself. Each other name is tried as
+    /// `name(x)`.
+    private static let elementStyles = [
+        "axisBehavior": "axisBehavior(.automatic)", "contentMarginsRemoved": "contentMarginsRemoved()",
+        "defaultSectionExpansion": "defaultSectionExpansion(.automatic)", "help": #"help("x")"#,
+        "matchedTransitionSource": "matchedTransitionSource(id: 'x', in: x)",
+        "sharedBackgroundVisibility": "sharedBackgroundVisibility(.visible)",
+        "visibilityPriority": "visibilityPriority(.high)",
+    ]
+
+    @Test("Each modifier of a tab, a toolbar item, and a table row or column is taken, or the list says why", arguments: [
+        ("TabContent", "Tab"), ("ToolbarContent", "ToolbarItem"), ("CustomizableToolbarContent", "ToolbarItem"),
+        ("TableRowContent", "TableRow"), ("TableColumnContent", "TableColumn"),
+    ])
+    func content(part: String, tag: String) throws {
+        let entries = try Self.list(part)
+        try #require(!entries.isEmpty)
+        let taken = entries.filter { entry in
+            let style = Self.elementStyles[entry.name] ?? "\(entry.name)(x)"
+            let node = FyreNode(id: 1, kind: .element, tagName: tag, attributes: ["style": style])
+            return node.elementModifiers(session: nil).contains { type(of: $0).baseName == entry.name }
+        }
+        Self.check(Set(taken.map(\.name)), against: entries)
+    }
+
     @Test("Each note gives a reason")
     func reasons() throws {
         let reason = /([a-z ]+: )?(takes code.*|SwiftUI makes it|old name|an attribute|own name of the client|not done yet \(#[0-9]+\))/
-        let sections = ["modifiers", "elements", "forms", "actions"]
+        let parts = ["TabContent", "ToolbarContent", "CustomizableToolbarContent", "TableRowContent", "TableColumnContent"]
+        let sections = ["modifiers", "elements", "forms", "actions"] + parts
         let unclear = try sections.flatMap { try Self.list($0) }
             .filter { !$0.note.isEmpty && $0.note.wholeMatch(of: reason) == nil }
             .map { "\($0.name): \($0.note)" }

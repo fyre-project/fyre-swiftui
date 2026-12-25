@@ -23,30 +23,6 @@ struct ProgressView: View {
     let session: FyreTabSession?
     let timeZone: TimeZone
 
-    private func resolveTimerInterval() -> ClosedRange<Date>? {
-        func date(_ name: String) -> Date? {
-            node.attributeValue(for: name).flatMap { FyreDates(in: timeZone).read($0) }
-        }
-        guard let start = date("timerInterval:start") ?? date("timerIntervalStart"),
-              let end = date("timerInterval:end") ?? date("timerIntervalEnd") else {
-            return nil
-        }
-
-        if start > end {
-            FyreDiagnostics.emit(
-                code: .attr001,
-                message: "Normalized inverted ProgressView timerInterval (start > end).",
-                hint: "Ensure 'timerInterval:start' is earlier than or equal to 'timerInterval:end'.",
-                node: node,
-                session: session,
-                dedupeKey: "progress-timer-inv:\(node.id):\(start.timeIntervalSinceReferenceDate):\(end.timeIntervalSinceReferenceDate)",
-                deferSessionRecord: true
-            )
-            return end...start
-        }
-        return start...end
-    }
-
     private var countsDown: Bool {
         node.explicitBool(for: "countsDown", session: session) ?? true
     }
@@ -98,7 +74,7 @@ struct ProgressView: View {
         let hasCurrent = !currentItems.isEmpty
 
         SwiftUI.Group {
-            if let interval = resolveTimerInterval() {
+            if let interval = node.timerInterval(in: timeZone, session: session) {
                 switch (hasLabel, hasCurrent) {
                 case (false, false):
                     SwiftUI.ProgressView(

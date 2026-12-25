@@ -56,7 +56,7 @@ private struct OnPencilDoubleTapBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         content.onPencilDoubleTap { value in
-            guard !frozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: frozen) else { return }
             let payload = PencilDoubleTapValue(value)
             let detailJSON = (try? Self.jsonEncoder.encode(payload))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"

@@ -107,7 +107,7 @@ struct TextEditor: View {
                 return richDraft.markdown == displayed ? richDraft.text : Self.attributedString(fromMarkdown: displayed)
             },
             set: { newAttributed in
-                guard !isDisabled, !isFrozen else { return }
+                guard !isDisabled, activeSession?.drops("input", of: node, if: isFrozen) != true else { return }
                 let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
                 richDraft.text = newAttributed
                 richDraft.markdown = markdown.text
@@ -194,7 +194,7 @@ struct TextEditor: View {
 
     private func reportSelection() {
         let text = draftState.displayedText(authoritative: currentText)
-        guard !isFrozen, text == currentText else { return }
+        guard text == currentText, activeSession?.drops("selectionchange", of: node, if: isFrozen) != true else { return }
         // In a rich text editor, the positions of the page are those in its Markdown.
         let markdown = isRichEditor ? richMarkdown : nil
         guard !isRichEditor || markdown != nil else { return }
@@ -259,7 +259,8 @@ struct TextEditor: View {
                 }
             }
             .onEveryChange(of: isFocused) { _, focused in
-                guard !isFrozen, let activeSession else { return }
+                guard let activeSession,
+                      !activeSession.drops(focused ? "focus" : "blur", of: node, if: isFrozen) else { return }
                 if focused {
                     guard !isDisabled else {
                         isFocused = false

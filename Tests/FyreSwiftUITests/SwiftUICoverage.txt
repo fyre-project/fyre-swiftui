@@ -8,6 +8,9 @@
 # `SwiftUI makes it` (nobody writes it, such as `TupleView`), or `not done yet (#issue)`.
 # `own name of the client` marks what Apple does not have.
 #
+# [TabContent] and the other parts with the name of a SwiftUI type list the modifiers of the elements that have no view of
+# their own, such as <Tab>. A name without a note is one that such an element takes in its style.
+#
 # [forms] names the forms of a modifier that the client does not take. A form is its argument labels, those of its
 # views among them, without the arguments that take other code. SwiftUIForms.txt has all forms, and CoverageTests
 # fails for one that is neither taken nor listed here.
@@ -745,6 +748,61 @@ WindowVisibilityToggle                        macos                             
 ZStack                                        ios macos tvos watchos visionos
 ZStackContent3D                               visionos                                        | SwiftUI makes it
 
+[TabContent]
+accessibilityHint                             ios macos tvos watchos visionos                 | an attribute
+accessibilityIdentifier                       ios macos tvos watchos visionos                 | not done yet (#355)
+accessibilityInputLabels                      ios macos tvos watchos visionos                 | not done yet (#355)
+accessibilityLabel                            ios macos tvos watchos visionos                 | an attribute
+accessibilityValue                            ios macos tvos watchos visionos                 | an attribute
+badge                                         ios macos visionos                              | an attribute
+contextMenu                                   ios macos visionos                              | not done yet (#355)
+customizationBehavior                         ios macos visionos                              | not done yet (#323)
+customizationID                               ios macos tvos watchos visionos                 | not done yet (#323)
+defaultSectionExpansion                       ios:27 macos:27 tvos:27 watchos:27 visionos:27
+defaultVisibility                             ios macos visionos                              | not done yet (#323)
+disabled                                      ios:18.4 macos:15.4 tvos:18.4 visionos:2.4      | an attribute
+draggable                                     ios:18.1 macos:15.1 visionos:2.1                | not done yet (#355)
+dropDestination                               ios macos visionos                              | not done yet (#355)
+help                                          ios:27 macos:27 tvos:27 watchos:27 visionos:27
+hidden                                        ios macos visionos                              | an attribute
+popover                                       ios macos visionos                              | not done yet (#355)
+sectionActions                                ios macos tvos visionos                         | not done yet (#355)
+springLoadingBehavior                         ios macos tvos watchos visionos                 | not done yet (#355)
+swipeActions                                  ios macos visionos                              | not done yet (#355)
+tabPlacement                                  ios macos tvos watchos visionos                 | not done yet (#323)
+
+[ToolbarContent]
+axisBehavior                                  ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
+contentMarginsRemoved                         ios:27 macos:27 tvos:27 watchos:27 visionos:27
+hidden                                        ios:26.4 macos tvos:27.2 watchos:27.2 visionos:26.4 | an attribute
+matchedTransitionSource                       ios:26
+sharedBackgroundVisibility                    ios:26 macos:26
+visibilityPriority                            ios:27 macos:26.1 tvos:27 watchos:27 visionos:27
+
+[CustomizableToolbarContent]
+axisBehavior                                  ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
+contentMarginsRemoved                         ios:27 macos:27 tvos:27 watchos:27 visionos:27
+customizationBehavior                         ios macos tvos watchos visionos                 | an attribute
+defaultCustomization                          ios macos tvos watchos visionos                 | an attribute
+hidden                                        ios:26.4 macos tvos:27.2 watchos:27.2 visionos:26.4 | an attribute
+matchedTransitionSource                       ios:26
+sharedBackgroundVisibility                    ios:26 macos:26
+visibilityPriority                            ios:27 macos:26.1 tvos:27 watchos:27 visionos:27
+
+[TableRowContent]
+contextMenu                                   ios macos visionos                              | not done yet (#356)
+draggable                                     ios macos visionos                              | not done yet (#356)
+dropDestination                               ios macos visionos                              | not done yet (#356)
+itemProvider                                  ios macos visionos                              | not done yet (#356)
+onHover                                       macos                                           | not done yet (#356)
+selectionDisabled                             ios macos visionos                              | an attribute
+
+[TableColumnContent]
+alignment                                     ios macos visionos                              | not done yet (#357)
+customizationID                               ios macos visionos                              | not done yet (#357)
+defaultVisibility                             ios macos visionos                              | not done yet (#357)
+disabledCustomizationBehavior                 ios macos visionos                              | not done yet (#357)
+
 [forms]
 accessibilityRotor(_:entries:entryID:entryLabel:)  ios macos tvos watchos visionos                 | takes code: key paths into entries of the app
 accessibilityRotor(_:entries:entryLabel:)     ios macos tvos watchos visionos                 | takes code: key paths into entries of the app
@@ -784,6 +842,7 @@ importableFromServices(for:)                  macos                             
 keyframeAnimator(initialValue:repeating:content:keyframes:)  ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 keyframeAnimator(initialValue:trigger:content:keyframes:)  ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 manipulable(transform:coordinateSpace:operations:inertia:isEnabled:)  visionos:26                                     | takes code: a transform of the app
+navigationDestination(for:destination:)       ios macos tvos watchos visionos                 | takes code: a type
 navigationDestination(item:destination:)      ios macos tvos watchos visionos                 | takes code: an item of the app
 onDrop(of:delegate:)                          ios macos visionos                              | takes code: a delegate
 onGeometryChange3D(for:)                      visionos                                        | takes code: a type

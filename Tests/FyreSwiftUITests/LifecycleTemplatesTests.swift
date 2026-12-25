@@ -316,7 +316,10 @@ struct LifecycleTemplatesTests {
 
         engine.clearSavedScreens()
         await store.flushPersistence()
-        for store in [store, FyreLifecycleTemplateStore(bundledTemplates: own, cacheDirectory: folder)] {
+        let later = FyreLifecycleTemplateStore(bundledTemplates: own, cacheDirectory: folder)
+        for store in [store, later] {
+            store.preloadOrigin(site)
+            await store.flushPersistence()
             #expect(store.template(for: .error, origin: site)?.source == .bundled)
         }
     }
@@ -347,7 +350,10 @@ struct LifecycleTemplatesTests {
         let origin = try #require(FyreLifecycleTemplateStore.originKey(for: uncachedURL))
         #expect(origin == "https://fresh.example.com")
 
-        // Tier 3 bundled fallback resolves before any network or disk cache exists.
+        // Tier 3 bundled fallback resolves before any network or disk cache exists. A tab has the screens of its site
+        // read first.
+        store.preloadOrigin(origin)
+        await store.flushPersistence()
         let resolvedLaunch = try #require(engine.lifecycleTemplates.template(for: .launch, origin: origin))
         let resolvedDisconnected = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
         #expect(resolvedLaunch.source == .bundled)
@@ -638,6 +644,7 @@ struct LifecycleTemplatesTests {
         let session = try await engine.openTab(url: slotsURL)
         let slotsLoaded = await waitUntil { session.hasRenderedBody && session.connectionState == .connected }
         #expect(slotsLoaded == true)
+        await store.flushPersistence()
 
         let errorTemplate = try #require(engine.lifecycleTemplates.template(for: .error, origin: origin))
         let disconnectedTemplate = try #require(engine.lifecycleTemplates.template(for: .disconnected, origin: origin))
@@ -722,6 +729,8 @@ struct LifecycleTemplatesTests {
         let engine2 = FyreEngine(host: host2, lifecycleTemplateStore: store2)
 
         // BEFORE any network response, Tier 2 disk cache must override old Tier 3 bundled templates.
+        engine2.lifecycleTemplates.preloadOrigin(origin)
+        await engine2.lifecycleTemplates.flushPersistence()
         let cachedDisconnected = try #require(engine2.lifecycleTemplates.template(for: .disconnected, origin: origin))
         let cachedLaunch = try #require(engine2.lifecycleTemplates.template(for: .launch, origin: origin))
         let cachedError = try #require(engine2.lifecycleTemplates.template(for: .error, origin: origin))
@@ -768,6 +777,8 @@ struct LifecycleTemplatesTests {
             bundledTemplates: bundledSet,
             cacheDirectory: tempDir
         )
+        store3.preloadOrigin(origin)
+        await store3.flushPersistence()
         #expect(store3.template(for: .disconnected, origin: origin)?.source == .bundled)
 
         await engine2.shutdown()
@@ -1521,6 +1532,8 @@ struct LifecycleTemplatesTests {
         second.preloadOrigin(origin)
         await second.flushPersistence()
         let third = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        third.preloadOrigin(origin)
+        await third.flushPersistence()
         #expect(third.template(for: .disconnected, origin: origin)?.text.contains("New") == true)
     }
 
@@ -1615,12 +1628,12 @@ struct LifecycleTemplatesTests {
         // The second one reads the same files again, as an app does that starts again.
         let readers = [store, FyreLifecycleTemplateStore(cacheDirectory: tempDir)]
         let events = await captureDiagnostics {
+            // One after the other, so that no reader meets a file that the other one is deleting.
             for reader in readers {
                 for origin in hostileOrigins + [partialOrigin] { reader.preloadOrigin(origin) }
+                await reader.flushPersistence()
             }
         }
-        // They look at a damaged file once more before they delete it. That must not happen in the next test.
-        for reader in readers { await reader.flushPersistence() }
         #expect(events.map(\.code) == Array(repeating: "FYRE-LIFECYCLE-001", count: 6))
         for (event, origin) in zip(events, hostileOrigins + [partialOrigin]) {
             #expect(event.message.contains(origin))

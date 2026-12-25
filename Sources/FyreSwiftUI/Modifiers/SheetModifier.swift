@@ -77,7 +77,7 @@ private struct SheetModifierBody: View {
                 let forms = FyreStyleContent(opener: activeNode, session: activeSession, isPresented: isPresented, slots: [sheetContent], isSheet: true)
                 FyreStylePresentation(isPresented: binding, formsInside: forms) { binding, state in
                     content.sheet(isPresented: binding, onDismiss: {
-                        activeSession.sheetDidClose(of: activeNode, as: frozen ? nil : onDismiss)
+                        activeSession.sheetDidClose(of: activeNode, as: onDismiss, isFrozen: frozen)
                     }, content: {
                         SwiftUI.VStack { sheetContent }
                             .environment(\.fyreContext, boundContext)

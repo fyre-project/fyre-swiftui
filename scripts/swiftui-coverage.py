@@ -5,6 +5,9 @@ The list says on which platforms Apple has each modifier and element. Run this a
 It keeps the notes of the list, which are written by hand, and adds new modifiers and views without one.
 CoverageTests then fails until each new one is registered or has a note.
 
+Tabs, toolbar items and the rows and columns of a table have no view of their own, and SwiftUI has their modifiers on
+types of their own. The list has a part for each of those types.
+
 A form of a modifier is the set of its argument labels, such as `contentMargins(for:edges:alignment:)`, with those of
 the views that it takes. SwiftUIForms.txt has all of them. The list names those that the client does not take, and
 CoverageTests fails until each new form is taken or named there.
@@ -33,8 +36,9 @@ FRAMEWORKS = [
 ]
 # The kinds of thing that a style can change.
 MODIFIED = {"View", "Text", "Image", "Shape", "InsettableShape", "DynamicViewContent"}
-# Toolbar items and tabs have modifiers of their own. Of those that no view has, these are compared.
-CONTENT = {"ToolbarContent", "CustomizableToolbarContent", "TabContent"}
+# What a page writes as an element without a view of its own, such as `<Tab>`. Each has a part of the list.
+CONTENT = ["TabContent", "ToolbarContent", "CustomizableToolbarContent", "TableRowContent", "TableColumnContent"]
+# Of the modifiers that they have and no view has, these are also registered for a style.
 OF_CONTENT = {
     "axisBehavior", "contentMarginsRemoved", "defaultSectionExpansion", "sharedBackgroundVisibility", "visibilityPriority",
 }
@@ -212,7 +216,7 @@ def declarations(source, conforms):
             method = re.match(r'(?:[\w()]+ )*?func ([a-z]\w*)', line)
             words = line.split("func ")[0].split()
             type_name = stack[-1][1]
-            modifies = type_name in MODIFIED or method and type_name in CONTENT and method.group(1) in OF_CONTENT
+            modifies = type_name in MODIFIED or type_name in CONTENT
             if method and modifies and "public" in words and "static" not in words and method.group(1) not in NOT_MODIFIERS:
                 yield type_name, method.group(1), stack[-1][2] + attributes, line
             # Only the types at the top can be views.
@@ -235,9 +239,10 @@ def add(table, name, platform, introduced, deprecated):
 
 
 def read_sdks():
-    """Returns the modifiers, the public structs, the forms of the modifiers and the actions, each as
-    {name: {platform: (version, deprecated)}}, and the names of the structs that are views."""
+    """Returns the modifiers, the public structs, the forms of the modifiers, the actions and the modifiers of each type
+    in CONTENT, each as {name: {platform: (version, deprecated)}}, and the names of the structs that are views."""
     modifiers, structs, rows, forms, actions, conforms = {}, {}, {}, {}, {}, {}
+    contents = {type_name: {} for type_name in CONTENT}
     for platform, sdk in PLATFORMS.items():
         for file in interface_files(sdk):
             for type_name, member, attributes, line in declarations(file.read_text(), conforms):
@@ -247,6 +252,10 @@ def read_sdks():
                 if member is None:
                     add(structs, type_name, platform, introduced, deprecated)
                     continue
+                if type_name in CONTENT and member != "init":
+                    add(contents[type_name], member, platform, introduced, deprecated)
+                    if member not in OF_CONTENT:
+                        continue
                 arguments, closures = labels(line)
                 for label in closures:
                     name = f"{type_name if member == 'init' else member}({label}:)"
@@ -265,7 +274,7 @@ def read_sdks():
     views &= structs.keys()
     # An initializer is named after its type, and only those of views count.
     actions = {name: found for name, found in actions.items() if name[0].islower() or name.split("(")[0] in views}
-    return rows | modifiers, structs, views, forms, actions
+    return rows | modifiers, structs, views, forms, actions, contents
 
 
 def platform_words(found):
@@ -281,7 +290,7 @@ def platform_words(found):
 
 def read_list():
     """The sections of the list, each as {name: (platforms, note)}."""
-    sections, section = {"modifiers": {}, "elements": {}, "forms": {}, "actions": {}}, None
+    sections, section = {name: {} for name in ["modifiers", "elements", *CONTENT, "forms", "actions"]}, None
     if LIST.exists():
         for line in LIST.read_text().splitlines():
             if line.startswith("["):
@@ -305,7 +314,7 @@ def current(table):
 
 
 def main():
-    modifiers, structs, views, forms, actions = read_sdks()
+    modifiers, structs, views, forms, actions, contents = read_sdks()
     old = read_list()
     header = [line for line in (LIST.read_text().splitlines() if LIST.exists() else []) if line.startswith("#")]
     lines = header + ["", "[modifiers]"]
@@ -328,6 +337,15 @@ def main():
             note = "old name"
         lines.append(row(name, platforms, note))
 
+    for type_name in CONTENT:
+        lines += ["", f"[{type_name}]"]
+        for name in sorted(contents[type_name], key=str.lower):
+            found = contents[type_name][name]
+            note = old[type_name].get(name, ("", ""))[1]
+            if not note and all(deprecated for _, deprecated in found.values()):
+                note = "old name"
+            lines.append(row(name, platform_words(found), note))
+
     forms, actions = current(forms), current(actions)
     # Written by hand, and kept here as long as the SDK has the form or action.
     for section, found in (("forms", forms), ("actions", actions)):
@@ -343,8 +361,9 @@ def main():
     lines += [row(form, forms[form]) for form in sorted(forms, key=str.lower)]
     lines += ["", "[actions]"] + [row(name, actions[name]) for name in sorted(actions, key=str.lower)]
     FORMS.write_text("\n".join(lines) + "\n")
-    print(f"Wrote {len(modifiers)} modifiers, {len(elements)} elements, {len(forms)} forms and {len(actions)} actions "
-          f"to {LIST.parent}")
+    of_content = sum(len(names) for names in contents.values())
+    print(f"Wrote {len(modifiers)} modifiers, {len(elements)} elements, {of_content} modifiers of elements without "
+          f"a view, {len(forms)} forms and {len(actions)} actions to {LIST.parent}")
 
 
 if __name__ == "__main__":

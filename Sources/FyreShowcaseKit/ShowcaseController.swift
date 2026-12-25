@@ -323,6 +323,13 @@ final class ShowcaseController {
     @ObservationIgnored private var benchmarkTask: Task<Void, Never>?
     @ObservationIgnored private var benchmarkGeneration: UInt64 = 0
 
+    /// Those that have not gone yet, so that a Mac app can shut their engines down before it ends.
+    private static let living = NSHashTable<ShowcaseController>.weakObjects()
+
+    static func shutdownAll() async {
+        for controller in living.allObjects { await controller.shutdown() }
+    }
+
     init() {
         let localHost = LocalVMLMockHost()
         localHost.fontResourceFetcher = ShowcaseFontResourceFetcher()
@@ -351,6 +358,7 @@ final class ShowcaseController {
 
         registerHostHandlers()
         startEventConsumers()
+        Self.living.add(self)
     }
 
     static func routeFromLaunchArguments() -> ShowcaseRoute? {

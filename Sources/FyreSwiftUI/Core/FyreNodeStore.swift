@@ -64,7 +64,7 @@ public final class FyreNodeStore {
     private var nodesByID: [FyreNodeID: FyreNode] = [:]
 
     @ObservationIgnored
-    private var paintOrderDirty: Bool = false
+    private var paintOrder = FyrePaintOrder()
 
     @ObservationIgnored
     private var pageDepth = FyrePageDepth()
@@ -211,7 +211,7 @@ public final class FyreNodeStore {
         if !navigationContainers.isEmpty {
             navigationContainers.removeAll(keepingCapacity: false)
         }
-        paintOrderDirty = false
+        paintOrder = FyrePaintOrder()
         syncNodeCount()
         geometry?.reset()
         if root != nil {
@@ -223,32 +223,10 @@ public final class FyreNodeStore {
         }
     }
 
-    /// Recomputes iterative pre-order DFS `treePaintOrder` across the live document tree
-    /// whenever structure changed, returning rendered nodes whose paint order shifted.
-    @discardableResult
-    func recomputePaintOrderIfNeeded() -> [FyreNode] {
-        guard paintOrderDirty else { return [] }
-        paintOrderDirty = false
-        guard let root else { return [] }
-
-        var shiftedRenderedNodes: [FyreNode] = []
-        var stack: [FyreNode] = [root]
-        var order = 0
-        while let current = stack.popLast() {
-            if current.treePaintOrder != order {
-                current.treePaintOrder = order
-                if current.lastReportedIsRendered {
-                    shiftedRenderedNodes.append(current)
-                }
-            }
-            order &+= 1
-            if !current.rawChildren.isEmpty {
-                for child in current.rawChildren.reversed() {
-                    stack.append(child)
-                }
-            }
-        }
-        return shiftedRenderedNodes
+    /// Gives the elements that have come onto the screen their places in the paint order, and takes them from those that
+    /// have left it. Returns the elements whose number has changed.
+    func placeInPaintOrder(_ shown: [FyreNode], hidden: Set<FyreNodeID>) -> [FyreNode] {
+        paintOrder.place(shown, hidden: hidden) { nodesByID[$0] }
     }
 
     /// Reclaims excess hash-table buffer capacity after large tree shrinks or memory pressure.
@@ -304,7 +282,11 @@ public final class FyreNodeStore {
             } else if let focusedNodeID, nodesByID[focusedNodeID] == nil {
                 noteFocus(nil)
             }
-            paintOrderDirty = true
+            if isNewPage {
+                paintOrder = FyrePaintOrder()
+            } else {
+                paintOrder.isStale = true
+            }
             shrinkIfNeeded()
 
         case .insertSubtree(let parentID, let previousSiblingID, let subtree):
@@ -317,11 +299,10 @@ public final class FyreNodeStore {
 
             parent.insertChild(newNode, after: previousSiblingID)
             newNode.parent = parent
-            paintOrderDirty = true
 
             if hadContainers && navigationContainers.count > previousCount {
-                _ = recomputePaintOrderIfNeeded()
-                navigationContainers.sort { $0.treePaintOrder < $1.treePaintOrder }
+                var order = FyreDocumentOrder()
+                navigationContainers.sort { order.isBefore($0, $1) }
             }
 
         case .removeNode(let nodeID):
@@ -690,7 +671,6 @@ public final class FyreNodeStore {
         }
         if !removedIDs.isEmpty {
             geometry?.removeNodes(removedIDs)
-            paintOrderDirty = true
         }
         syncNodeCount()
     }
@@ -751,7 +731,6 @@ public final class FyreNodeStore {
         }
         if !removedIDs.isEmpty {
             geometry?.removeNodes(removedIDs)
-            paintOrderDirty = true
         }
         syncNodeCount()
     }
