@@ -453,6 +453,66 @@ struct KeyboardTests {
         await page.close()
     }
 
+    @Test("In a popover of the app, the page puts the cursor into a field from the start, and into another one later")
+    func popoverOfApp() async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        host.emitOps(tabID: session.id, ops: [.resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
+            FyreSubtreeNode(id: 2, kind: .element, tagName: "VStack", children: [
+                FyreSubtreeNode(id: 10, kind: .element, tagName: "TextField", controlState: .text(value: "first")),
+                FyreSubtreeNode(
+                    id: 11, kind: .element, tagName: "TextField", attributes: ["focus": "true", "style": "focused(attr(focus))"],
+                    controlState: .text(value: "second")
+                ),
+            ]),
+        ]))])
+        #expect(await waitUntil { session.store.root != nil })
+        let popover = Popover()
+        let window = HostedWindow(PopoverOfApp(session: session, popover: popover), size: CGSize(width: 300, height: 300))
+        #expect(await waitUntil { window.hasAppeared })
+        popover.isOpen = true
+        /// The text of the field that has the cursor.
+        var text: String? { (window.window.childWindows?.first?.firstResponder as? NSTextView)?.string }
+        #expect(await waitUntil { text == "second" })
+        host.emitOps(tabID: session.id, ops: [.setFocus(nodeID: 10)])
+        #expect(await waitUntil { text == "first" })
+        popover.isOpen = false
+        #expect(await waitUntil { window.window.childWindows?.isEmpty != false })
+        window.close()
+        await engine.shutdown()
+    }
+
+    @Test("A new field gets the cursor if the page wants it there", arguments: [false, true])
+    func newField(isFromScript: Bool) async throws {
+        let page = try await Page()
+        let field = FyreSubtreeNode(
+            id: 30, kind: .element, tagName: "TextField",
+            attributes: isFromScript ? [:] : ["focus": "true", "style": "focused(attr(focus))"], controlState: .text(value: "new")
+        )
+        let ops: [RenderOp] = [.insertSubtree(parentID: Page.root, previousSiblingID: Page.text, node: field)]
+        page.host.emitOps(tabID: page.session.id, ops: isFromScript ? ops + [.setFocus(nodeID: field.id)] : ops)
+        #expect(await waitUntil { (page.window.window.firstResponder as? NSTextView)?.string == "new" })
+        #expect(await waitUntil { page.session.pendingFocusNodeID == field.id })
+        await page.close()
+    }
+
+    @Observable
+    final class Popover {
+        var isOpen = false
+    }
+
+    struct PopoverOfApp: View {
+        let session: FyreTabSession
+        let popover: Popover
+
+        var body: some View {
+            SwiftUI.Text("App").popover(isPresented: Bindable(popover).isOpen) {
+                FyreView(session: session).frame(width: 200, height: 100)
+            }
+        }
+    }
+
     enum Cover: CaseIterable {
         case nothing, screenOfApp, offlineScreen
     }
