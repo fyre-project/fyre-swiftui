@@ -1,0 +1,115 @@
+name: Try
+on:
+  push:
+    branches: [try-macos-15-d]
+permissions:
+  contents: read
+concurrency:
+  group: try-macos-15-d
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: f938f314a38e6cf1bf3b4fa857e5174082474c85
+      - run: swift build --build-tests
+      - run: |
+          set -eux
+          products="$(dirname "$(find .build -type d -name FyreSwiftUITests.xctest -not -path '*/Release/*' | head -1)")"
+          platform="$DEVELOPER_DIR/Platforms/MacOSX.platform/Developer"
+          toolchain="$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr"
+          mkdir -p .tests/Frameworks .tests/lib
+          cp -R "$products"/*.xctest .tests/
+          cp -R "$products"/*.bundle .tests/ || true
+          cp -R "$platform"/Library/Frameworks/{Testing,XCTest,XCUIAutomation}.framework "$platform"/Library/Frameworks/_Testing_*.framework .tests/Frameworks/
+          cp -R "$platform"/Library/PrivateFrameworks/*.framework .tests/Frameworks/
+          cp "$platform"/usr/lib/*.dylib .tests/lib/
+          cp "$toolchain"/lib/swift-6.2/macosx/*.dylib .tests/lib/
+          cp "$toolchain"/libexec/swift/pm/swiftpm-testing-helper .tests/
+          tar -czf tests.tgz .tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests
+          path: tests.tgz
+  run:
+    needs: build
+    name: ${{ matrix.machine == 'macos-15' && 'run' || 'run-new' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 150
+    env:
+      SUITES: "FyreSwiftUITests.MeasurementTests"
+    steps:
+      # Some tests read the sources, at the path where they were built.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: f938f314a38e6cf1bf3b4fa857e5174082474c85
+      - uses: actions/download-artifact@v7
+        with:
+          name: tests
+      - run: |
+          sw_vers
+          tar -xzf tests.tgz
+          mkdir pictures
+          export DYLD_FRAMEWORK_PATH="$PWD/.tests/Frameworks" DYLD_LIBRARY_PATH="$PWD/.tests/lib"
+          cat > one.sh <<'END'
+          # xargs would not pass these on.
+          export DYLD_FRAMEWORK_PATH="$PWD/.tests/Frameworks" DYLD_LIBRARY_PATH="$PWD/.tests/lib"
+          suite="${1%%@*}" bundle="${1%%.*}" log="$1.log"
+          case "$1" in *@*) export PROBE_MODE="${1#*@}" ;; esac
+          binary=".tests/$bundle.xctest/Contents/MacOS/$bundle"
+          ./.tests/swiftpm-testing-helper --test-bundle-path "$binary" "$binary" --testing-library swift-testing \
+            --filter "^${suite/./\\.}/" --attachments-path "$PWD/pictures" > "$log" 2>&1 &
+          pid=$!
+          for (( second = 0; second < 600; second += 1 )); do
+            kill -0 "$pid" 2>/dev/null || break
+            # What a suite does that takes long.
+            case "$second" in 40 | 90 | 150 | 250) sample "$pid" 2 -file "$1.$second.sample.txt" > /dev/null 2>&1 || true ;; esac
+            sleep 1
+          done
+          {
+            if kill -0 "$pid" 2>/dev/null; then
+              sample "$pid" 2 -file "$1.sample.txt" > /dev/null 2>&1 || true
+              kill -9 "$pid"; echo "RESULT $1 HANGS in: $(grep -a '^◇ Test ' "$log" | grep -av 'Test case\|Test run' | tail -1 | cut -c1-200)"
+            else
+              echo "RESULT $1 $second seconds, $(grep -aE '^. Test run with' "$log" | tail -1 | cut -c1-140)"
+            fi
+            grep -a '^✘ Test .* recorded an issue' "$log" | cut -c1-420 | awk '{ key = substr($0, 1, 90) } n[key]++ < 3' | head -14 || true
+            grep -a '^PROBE' "$log" | cut -c1-600 | head -200 || true
+            grep -aE 'Fatal error|dyld|Assertion|\*\*\* Term' "$log" | cut -c1-300 | head -4 || true
+          } > "$1.result" 2>&1
+          cat "$1.result"
+          END
+          case " $SUITES " in "  " | *" all "*)
+            SUITES="${SUITES/all/}"
+            for bundle in FyreBridgeTests FyreTCKTests FyreCapabilitiesTests FyreRenderingTests FyreSwiftUITests; do
+              binary=".tests/$bundle.xctest/Contents/MacOS/$bundle"
+              SUITES+=" $(./.tests/swiftpm-testing-helper --test-bundle-path "$binary" "$binary" --testing-library swift-testing --list-tests 2>/dev/null | sed -nE "s/^($bundle\\.[A-Za-z0-9_]+)\\/.*/\\1/p" | sort -u | tr '\n' ' ')"
+            done
+          esac
+          # Three at a time, because the Mac has three processors.
+          xargs -n 1 -P 3 bash one.sh <<< "$SUITES" || true
+          # What SwiftUI complains about.
+          log show --last 2h --style compact --predicate 'eventMessage CONTAINS "times per frame" OR eventMessage CONTAINS "is cycling between"' 2>/dev/null             | cut -c 1-400 > complaints.log || true
+          echo "PROBE complaints: $(wc -l < complaints.log)"
+          sed -E 's/.*(onChange|onGeometryChange|onScroll|Geometry|Bound pref|bound pref)/\1/' complaints.log | cut -c1-160 | sort | uniq -c | sort -rn | head -30 || true
+          # The system writes the report of a crash a moment later.
+          sleep 20; cp ~/Library/Logs/DiagnosticReports/* . 2>/dev/null || true
+        shell: bash -o pipefail {0}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.machine == 'macos-15' && 'logs' || 'logs-new' }}
+          path: |
+            *.log
+            *.sample.txt
+            *.ips
+            pictures
