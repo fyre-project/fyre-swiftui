@@ -35,7 +35,7 @@ extension TextInputAutocapitalizationModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .textInputAutocapitalization(let value):
-            _content.textInputAutocapitalization(value)
+            _content.textInputAutocapitalization(value).fyreStyled(.capitalization)
         }
     }
 }

@@ -25,7 +25,7 @@ extension AutocorrectionDisabledModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .autocorrectionDisabled(let value):
-            _content.autocorrectionDisabled(value)
+            _content.autocorrectionDisabled(value).fyreStyled(.autocorrection)
         }
     }
 }

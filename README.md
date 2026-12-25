@@ -238,6 +238,65 @@ host.registerDynamicRoute("/profile") { request in
 }
 ```
 
+### Keyboards and AutoFill
+
+The `type` of a `<TextField>` chooses the keyboard: `email`, `tel`, `url`, `number` or `search`. With `email` and `url`, the user also writes without capital letters and autocorrection. `autocomplete` on a field, or else on its `<WebForm>`, says in the words of the [HTML standard](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#autofill) what the system can suggest, such as a name or a saved password. With `off`, it suggests nothing. A modifier of the page for the same thing wins, such as `keyboardType` or `textContentType`.
+
+```xml
+<WebForm action="/session" method="post">
+    <TextField name="user" autocomplete="username">User name</TextField>
+    <SecureField name="password" autocomplete="current-password">Password</SecureField>
+    <Button type="submit">Sign In</Button>
+</WebForm>
+```
+
+For saved passwords, the app has to name the website with `webcredentials:` in its associated domains, as Apple explains in [Supporting associated domains](https://developer.apple.com/documentation/xcode/supporting-associated-domains).
+
+A name can have words such as `section-a`, `shipping`, `billing`, `home`, `work` or `mobile` in front, as in `shipping home tel`, and `webauthn` after it. Each one stands for this content type:
+
+| `autocomplete` | `textContentType` |
+| --- | --- |
+| `name` | `name` |
+| `honorific-prefix` | `namePrefix` |
+| `given-name` | `givenName` |
+| `additional-name` | `middleName` |
+| `family-name` | `familyName` |
+| `honorific-suffix` | `nameSuffix` |
+| `nickname` | `nickname` |
+| `username`, or `webauthn` alone | `username` |
+| `current-password` | `password` |
+| `new-password` | `newPassword` |
+| `one-time-code` | `oneTimeCode` |
+| `organization-title` | `jobTitle` |
+| `organization` | `organizationName` |
+| `street-address` | `fullStreetAddress` |
+| `address-line1` | `streetAddressLine1` |
+| `address-line2` | `streetAddressLine2` |
+| `address-level1` | `addressState` |
+| `address-level2` | `addressCity` |
+| `address-level3` | `sublocality` |
+| `country-name` | `countryName` |
+| `postal-code` | `postalCode` |
+| `cc-name` | `creditCardName` |
+| `cc-given-name` | `creditCardGivenName` |
+| `cc-additional-name` | `creditCardMiddleName` |
+| `cc-family-name` | `creditCardFamilyName` |
+| `cc-number` | `creditCardNumber` |
+| `cc-exp` | `creditCardExpiration` |
+| `cc-exp-month` | `creditCardExpirationMonth` |
+| `cc-exp-year` | `creditCardExpirationYear` |
+| `cc-csc` | `creditCardSecurityCode` |
+| `cc-type` | `creditCardType` |
+| `bday` | `birthdate` |
+| `bday-day` | `birthdateDay` |
+| `bday-month` | `birthdateMonth` |
+| `bday-year` | `birthdateYear` |
+| `tel` | `telephoneNumber` |
+| `email` | `emailAddress` |
+| `url` | `URL` |
+
+The other names of the standard have no content type, such as `language` or `tel-national`. An Apple Watch also has none for birthdays, and for a credit card only the one of the number.
+
 ### Links and the App's Own Sites
 
 An app shows only its own sites: the one of the first address that it opens, and those that you add. Every other website opens in the browser of the system, where the user sees its address. Only the own sites can call the app, and deep links, Handoff and restored windows open nothing else.

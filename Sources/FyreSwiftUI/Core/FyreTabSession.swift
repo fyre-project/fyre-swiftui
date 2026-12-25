@@ -1408,6 +1408,14 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
+    /// A password manager also fills fields that the user is not in. Nobody leaves those, so their edit ends right away.
+    func finishFilledText(_ nodeID: FyreNodeID) {
+        guard let typing = focusedTextControlID, typing != nodeID, let node = store.node(for: nodeID),
+              // SwiftUI can say a moment late that the user is in the field, so ask the system, too.
+              KeyboardFocus.selection(in: node.typedText, of: self) == nil else { return }
+        finishTextEdit(nodeID)
+    }
+
     /// Tells the page what the user has selected in a text control. That is no edit, so it gets no number.
     func reportSelection(_ positions: Range<Int>, in node: FyreNode) {
         node.controlState = .text(

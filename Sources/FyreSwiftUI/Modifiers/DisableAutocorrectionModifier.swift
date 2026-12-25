@@ -34,7 +34,7 @@ extension DisableAutocorrectionModifier: RuntimeViewModifier {
         case .disableAutocorrection(let value0Any):
             if #available(iOS 13.0, macOS 10.15, tvOS 13.0, visionOS 1.0, watchOS 8.0, *) {
                 if let value0 = value0Any as? Swift.Bool? {
-        _content.disableAutocorrection(value0)
+        _content.disableAutocorrection(value0).fyreStyled(.autocorrection)
     } else {
         _content
     }
