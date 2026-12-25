@@ -60,6 +60,8 @@ struct FyreRegisteredFont: Sendable, Equatable {
 
     /// What Core Text has in front of these names. It is empty for a font of the app.
     var mark = ""
+    /// Whether one of the fonts has more than one weight, or something else that can vary.
+    var isVariable = false
 
     init(familyNames: [String], postScriptNames: [String], fileURL: URL) {
         self.familyNames = familyNames
@@ -77,6 +79,7 @@ private extension FyreRegisteredFont {
             fileURL: fileURL
         )
         font.mark = mark
+        font.isVariable = isVariable
         return font
     }
 }
@@ -219,12 +222,12 @@ final class FyreFontRegistry: Sendable {
 
     /// A font that a name stands for.
     struct AliasEntry: Sendable, Equatable {
-        let weight: FyreFontWeight
-        let style: FyreFontStyle
+        let face: FyreFontFace
         /// The name in Core Text.
         let postScriptName: String
 
-        func hasSameFace(as other: AliasEntry) -> Bool { weight == other.weight && style == other.style }
+        var weight: FyreFontWeight { face.weight }
+        var style: FyreFontStyle { face.style }
     }
 
     /// A font file that Core Text has.
@@ -267,10 +270,17 @@ final class FyreFontRegistry: Sendable {
         var activeWaiters: Int
     }
 
+    /// A font as the app has registered it.
+    private struct AppFont: Sendable, Equatable {
+        let entry: AliasEntry
+        let font: FyreRegisteredFont
+        /// Whether the file says the same about the weight and the slant.
+        let isAsInFile: Bool
+    }
+
     /// The fonts of the app that have one name.
     private struct AppFamily: Sendable {
-        /// The fonts as the app has registered them.
-        var fonts: [(face: AliasEntry, file: URL)] = []
+        var fonts: [AppFont] = []
         /// What a text gets. There is nothing until the first names are ready.
         var faces: [AliasEntry] = []
         /// Files with a common mark. There are none as long as the texts use the names in the files.
@@ -279,11 +289,16 @@ final class FyreFontRegistry: Sendable {
         var isInUse = false
         /// Whether the app has other fonts by now.
         var isOutdated = false
+
+        /// Whether SwiftUI finds the bold and the italic font by the names in the files.
+        var canUseNamesInFiles: Bool {
+            !isInUse && (fonts.count == 1 || fonts.allSatisfy(\.isAsInFile) && Set(fonts.flatMap(\.font.familyNames)).count == 1)
+        }
     }
 
     /// The fonts of a family of the app that are on their way with `display: block`.
     private struct ActiveBlockLoad: Sendable {
-        var faces: [AliasEntry]
+        var faces: [FyreFontFace]
         /// The end of the time of the first one. No text waits for longer, also if another one has begun later.
         let deadline: ContinuousClock.Instant
         var timeoutTask: Task<Void, Never>?
@@ -529,90 +544,125 @@ final class FyreFontRegistry: Sendable {
 
     // MARK: - Fonts That Belong Together
 
-    /// A font that shows nothing. It has the place of one that is still on its way, and takes the space of the one that a text
-    /// would show otherwise.
-    struct InvisibleFont: Sendable {
-        let weight: FyreFontWeight
-        let style: FyreFontStyle
-        /// The font that a text would show otherwise.
-        let model: FyreFontFile
-        let nameOfModel: String
+    /// A font of a family. Core Text gets a copy of it, so that all of them have one mark.
+    struct Relative: Sendable {
+        let file: FyreFontFile
+        /// The weight and the slant of the copy, which also gets a new name. Without this, all that stays as in the file.
+        var face: FyreFontFace?
+        /// While the font is on its way: the name in Core Text of the one in `file` that a text would show otherwise. The copy
+        /// takes the space of that one, but shows nothing.
+        var model: String?
 
-        /// Says which one it is, as the content of a file does.
-        var content: URL { model.content.appendingPathExtension(label) }
-        var label: String { "\(weight.rawValue)-\(style.rawValue)" }
+        /// Says which copy it is, as the content of a file does.
+        var content: URL {
+            guard let face else { return file.content }
+            return file.content.appendingPathExtension(model == nil ? face.label : "\(face.label)-invisible")
+        }
 
-        /// Its name in a family, or `nil` if the system has not taken it.
-        func entry(among files: [FyreFontFile]) -> AliasEntry? {
-            guard let font = files.first(where: { $0.content == content })?.font, let name = font.postScriptNames.first
-            else { return nil }
-            return AliasEntry(weight: weight, style: style, postScriptName: font.mark + name)
+        /// What a text gets that waits for this font, unless the system has not taken the copy.
+        func entryOfInvisibleFont(among copies: [FyreFontFile]) -> AliasEntry? {
+            guard model != nil, let face, let copy = copies.first(where: { $0.content == content }) else { return nil }
+            return FyreFontRegistry.entry(for: face, in: copy.font)
         }
     }
 
-    /// One for each font that a text has to wait for, unless it is there. So SwiftUI itself decides which text waits, also inside
-    /// a bold stack.
-    static func invisibleFonts(
-        for waiting: [AliasEntry], among fonts: [(face: AliasEntry, file: FyreFontFile)]
-    ) -> [InvisibleFont] {
-        guard !fonts.isEmpty else { return [] }
-        var faces = fonts.map(\.face)
-        return waiting.compactMap { face in
-            guard !faces.contains(where: { $0.hasSameFace(as: face) }) else { return nil }
-            faces.append(face)
-            let other = matchCSSAlias(in: fonts.map(\.face), targetWeight: face.weight, targetItalic: face.style.isSlanted)
-            return fonts.first { $0.face == other }.map {
-                InvisibleFont(weight: face.weight, style: face.style, model: $0.file, nameOfModel: other.postScriptName)
+    /// The family of the `fonts` with one name. Core Text can also find a bold or an italic one among the `others`.
+    ///
+    /// As in a browser, only the page says how bold each font of a name is. But if each file has a name of its own, the files
+    /// say it, as in SwiftUI. A file with several fonts or weights always does.
+    ///
+    /// For each font that a text has to wait for, there is an invisible one. So SwiftUI itself decides which text waits, also
+    /// inside a bold stack.
+    static func relatives(
+        of fonts: [(entry: AliasEntry, file: FyreFontFile?)], others: [FyreFontFile] = [], waiting: [FyreFontFace]
+    ) -> [Relative] {
+        let isOnlyFont = fonts.count == 1 && waiting.isEmpty
+        var relatives: [Relative] = []
+        func add(_ file: FyreFontFile, as face: FyreFontFace?) {
+            let names = file.font.postScriptNames
+            if let face, names.count == 1, !file.font.isVariable {
+                relatives.append(Relative(file: file, face: face))
+            } else if relatives.allSatisfy({ Set(names).isDisjoint(with: $0.file.font.postScriptNames) }) {
+                // Of two files with the same names, Core Text would only take one.
+                relatives.append(Relative(file: file))
             }
         }
+        for font in fonts {
+            if let file = font.file { add(file, as: isOnlyFont ? nil : font.entry.face) }
+        }
+        for file in others { add(file, as: nil) }
+
+        var faces = fonts.map(\.entry.face)
+        for face in waiting where !fonts.isEmpty && !faces.contains(face) {
+            faces.append(face)
+            let other = matchCSSAlias(in: fonts.map(\.entry), targetWeight: face.weight, targetItalic: face.style.isSlanted)
+            if let file = fonts.first(where: { $0.entry == other })?.file {
+                relatives.append(Relative(file: file, face: face, model: other.postScriptName))
+            }
+        }
+        return relatives
     }
 
-    /// Registers files once more, with one new mark for all of them. Only then Core Text finds the bold one when a stack
-    /// around a text is bold.
+    /// What a text gets for a font: the copy as the page or as the file says, or else the file alone. In a file with several
+    /// fonts, it can be the one with this `name`.
+    static func entry(
+        for face: FyreFontFace, in file: FyreFontFile, among copies: [FyreFontFile], named name: String? = nil
+    ) -> AliasEntry? {
+        let contents = [Relative(file: file, face: face).content, file.content]
+        let copy = contents.compactMap { content in copies.first { $0.content == content } }.first
+        return entry(for: face, in: (copy ?? file).font, named: name)
+    }
+
+    private static func entry(for face: FyreFontFace, in font: FyreRegisteredFont, named name: String? = nil) -> AliasEntry? {
+        let own = font.postScriptNames.first { normalizeFamily($0) == name }
+        let best = selectBestPostScriptName(from: font, weight: face.weight, style: face.style)
+        return (own ?? best).map { AliasEntry(face: face, postScriptName: font.mark + $0) }
+    }
+
+    /// Registers fonts once more, as one family with a new mark. Only then Core Text finds the bold one when a stack around a
+    /// text is bold.
     ///
     /// No other file gets this mark later. SwiftUI never looks again for a name that it knows, so nobody would notice it.
     /// An invisible font that this system does not take is not among them.
-    func registerFamily(_ files: [FyreFontFile], _ invisible: [InvisibleFont] = []) async throws -> [FyreFontFile] {
-        try registration.withLock { _ in try makeFamily(files, invisible) }
+    func registerFamily(_ relatives: [Relative]) async throws -> [FyreFontFile] {
+        try registration.withLock { _ in try makeFamily(relatives) }
     }
 
     /// Needs the lock for `registration`.
-    private func makeFamily(_ files: [FyreFontFile], _ invisible: [InvisibleFont] = []) throws -> [FyreFontFile] {
-        if let family = family(files.map(\.content) + invisible.map(\.content)) { return family }
+    private func makeFamily(_ relatives: [Relative]) throws -> [FyreFontFile] {
+        if let family = family(relatives.map(\.content)) { return family }
         let mark = Self.newMark()
-        let copies = try files.map { file in
-            var font = FyreRegisteredFont(
-                familyNames: file.font.familyNames,
-                postScriptNames: file.font.postScriptNames,
-                fileURL: tempDirectory.appendingPathComponent("\(mark)-\(file.content.lastPathComponent)", isDirectory: false)
-            )
-            font.mark = mark
-            let data = try Data(contentsOf: file.font.fileURL)
-            let copy = file.font.mark.isEmpty
-                ? FyreFontNames.adding(mark, to: data) : FyreFontNames.replacing(file.font.mark, with: mark, in: data)
-            guard let copy else { throw FyreFontRegistrationError.invalidFontData }
-            return try register(copy, as: font, content: file.content, origin: file.origin)
+        // A file that keeps its names also keeps its family. The others join it.
+        let familyName = relatives.first { $0.face == nil }?.file.font.familyNames.first ?? ""
+        return try relatives.enumerated().compactMap { index, relative -> FyreFontFile? in
+            let name = "\(mark)-\(relative.face?.label ?? "\(index)")"
+            if relative.model != nil { return try? register(relative, named: name, in: familyName, mark: mark) }
+            return try register(relative, named: name, in: familyName, mark: mark)
         }
-        return copies + invisible.compactMap { register($0, mark: mark) }
     }
 
-    private func register(_ invisible: InvisibleFont, mark: String) -> FyreFontFile? {
-        let model = CTFontCreateWithName(invisible.nameOfModel as CFString, 0, nil)
-        let name = "\(mark)-\(invisible.label)"
-        let fileURL = tempDirectory.appendingPathComponent("\(name).ttf", isDirectory: false)
-        guard CTFontCopyPostScriptName(model) as String == invisible.nameOfModel,
-              let file = FyreInvisibleFont.file(
-                like: model,
-                name: name,
-                family: mark + (CTFontCopyFamilyName(model) as String).dropFirst(invisible.model.font.mark.count),
-                weight: invisible.weight.rawValue,
-                isItalic: invisible.style.isSlanted
-              ),
-              let font = Self.font(in: file, mark: mark, at: fileURL)
-        else {
-            return nil
+    private func register(_ relative: Relative, named name: String, in family: String, mark: String) throws -> FyreFontFile {
+        guard let copy = try Self.copy(of: relative, named: name, in: family, mark: mark) else {
+            throw FyreFontRegistrationError.invalidFontData
         }
-        return try? register(file, as: font, content: invisible.content, origin: invisible.model.origin)
+        let fileURL = tempDirectory.appendingPathComponent("\(name).\(Self.fileExtension(of: copy))", isDirectory: false)
+        guard let font = Self.font(in: copy, mark: mark, at: fileURL) else { throw FyreFontRegistrationError.invalidFontData }
+        return try register(copy, as: font, content: relative.content, origin: relative.file.origin)
+    }
+
+    /// The file of a copy, or `nil` if the font is an unusual one.
+    private static func copy(of relative: Relative, named name: String, in family: String, mark: String) throws -> Data? {
+        if let model = relative.model, let face = relative.face {
+            let font = CTFontCreateWithName(model as CFString, 0, nil)
+            guard CTFontCopyPostScriptName(font) as String == model else { return nil }
+            return FyreInvisibleFont.file(like: font, named: name, in: mark + family, as: face)
+        }
+        let font = relative.file.font
+        let file = try Data(contentsOf: font.fileURL)
+        if let face = relative.face, let copy = FyreFontNames.renaming(file, to: name, in: mark + family, as: face) { return copy }
+        let copy = font.mark.isEmpty
+            ? FyreFontNames.adding(mark, to: file) : FyreFontNames.replacing(font.mark, with: mark, in: file)
+        return font.familyNames.contains(family) ? copy : copy.flatMap { FyreFontNames.moving($0, to: mark + family) }
     }
 
     /// The files with these contents and a mark that they share, if Core Text has them like that, and no other file with it.
@@ -808,22 +858,18 @@ final class FyreFontRegistry: Sendable {
     /// Manually associates a CSS `font-family` alias + weight/style with an already-registered font of the app.
     func bindAlias(for descriptor: FyreFontFaceDescriptor, registered: FyreRegisteredFont) {
         let family = Self.normalizeFamily(descriptor.family)
-        guard !family.isEmpty,
-              let postScriptName = Self.selectBestPostScriptName(
-                from: registered,
-                weight: descriptor.weight,
-                style: descriptor.style
-              ) else {
-            return
-        }
-
-        let face = AliasEntry(weight: descriptor.weight, style: descriptor.style, postScriptName: postScriptName)
+        let face = descriptor.face
+        guard !family.isEmpty, let entry = Self.entry(for: face, in: registered) else { return }
+        let traits = CTFontGetSymbolicTraits(CTFontCreateWithName(entry.postScriptName as CFString, 0, nil))
+        let isAsInFile = traits.contains(.traitBold) == (face.weight >= .semibold)
+            && traits.contains(.traitItalic) == face.style.isSlanted
+        let font = AppFont(entry: entry, font: registered, isAsInFile: isAsInFile)
         state.withLock { state in
             state.registeredFamilyNames.insert(descriptor.family)
             var known = state.aliases[family] ?? AppFamily()
-            guard !known.fonts.contains(where: { $0 == (face, registered.fileURL) }) else { return }
-            known.fonts.removeAll { $0.face.hasSameFace(as: face) }
-            known.fonts.append((face, registered.fileURL))
+            guard !known.fonts.contains(font) else { return }
+            known.fonts.removeAll { $0.entry.face == face }
+            known.fonts.append(font)
             known.isOutdated = true
             state.aliases[family] = known
         }
@@ -838,16 +884,15 @@ final class FyreFontRegistry: Sendable {
     private func updateFamily(_ name: String) {
         // Two fonts of a family can come at the same time.
         registration.withLock { _ in
-            var waiting: [AliasEntry] = []
+            var waiting: [FyreFontFace] = []
             let family = state.withLock { state -> AppFamily? in
                 guard let family = state.aliases[name] else { return nil }
-                let faces = family.fonts.map(\.face)
                 if let load = state.activeBlockLoads[name], ContinuousClock.now < load.deadline {
-                    waiting = load.faces.filter { face in !faces.contains { $0.hasSameFace(as: face) } }
+                    waiting = load.faces.filter { face in !family.fonts.contains { $0.entry.face == face } }
                 }
                 state.aliases[name]?.isOutdated = false
-                if waiting.isEmpty, family.files.isEmpty, !family.isInUse || !family.isOutdated {
-                    state.aliases[name]?.faces = faces
+                if waiting.isEmpty, family.files.isEmpty, family.canUseNamesInFiles || !family.isOutdated {
+                    state.aliases[name]?.faces = family.fonts.map(\.entry)
                     state.loadStates[name] = .loaded
                     return nil
                 }
@@ -855,24 +900,17 @@ final class FyreFontRegistry: Sendable {
             }
             guard let family else { return }
 
-            let fonts = family.fonts.compactMap { font in
-                useFile { $0.font.fileURL == font.file }.map { (face: font.face, file: $0) }
-            }
-            var files: [FyreFontFile] = []
-            for font in fonts where !files.contains(where: { $0.content == font.file.content }) { files.append(font.file) }
-            let invisible = Self.invisibleFonts(for: waiting, among: fonts)
+            let fonts = family.fonts.map { font in (entry: font.entry, file: useFile { $0.font.fileURL == font.font.fileURL }) }
+            let relatives = Self.relatives(of: fonts, waiting: waiting)
             // Without a common mark, for example on a full disk, a text still gets each file alone.
-            let copies = (try? makeFamily(files, invisible)) ?? []
-            let faces = family.fonts.map { font in
-                let mark = copies.first { $0.content == font.file }?.font.mark ?? ""
-                return AliasEntry(
-                    weight: font.face.weight, style: font.face.style, postScriptName: mark + font.face.postScriptName
-                )
+            let copies = (try? makeFamily(relatives)) ?? []
+            let faces = fonts.map { font in
+                font.file.flatMap { Self.entry(for: font.entry.face, in: $0, among: copies) } ?? font.entry
             }
             // The old files go after the lock is free.
             _ = state.withLock { state -> [FyreFontFile]? in
                 guard let old = state.aliases[name]?.files else { return nil }
-                state.aliases[name]?.faces = faces + invisible.compactMap { $0.entry(among: copies) }
+                state.aliases[name]?.faces = faces + relatives.compactMap { $0.entryOfInvisibleFont(among: copies) }
                 state.aliases[name]?.files = copies
                 state.loadStates[name] = .loaded
                 return old
@@ -1092,7 +1130,6 @@ final class FyreFontRegistry: Sendable {
     private func beginLoadingState(for family: String, _ descriptor: FyreFontFaceDescriptor) -> Bool {
         guard !family.isEmpty else { return false }
         let blockTimeout = configuration.blockDisplayTimeout
-        let face = AliasEntry(weight: descriptor.weight, style: descriptor.style, postScriptName: "")
         return state.withLock { state in
             let isThere = state.aliases[family] != nil
             if !isThere { state.loadStates[family] = .loading(display: descriptor.display) }
@@ -1100,7 +1137,7 @@ final class FyreFontRegistry: Sendable {
                 return false
             }
             if state.activeBlockLoads[family] != nil {
-                state.activeBlockLoads[family]?.faces.append(face)
+                state.activeBlockLoads[family]?.faces.append(descriptor.face)
                 return false
             }
             // A text that is on the screen does not hide again.
@@ -1113,7 +1150,7 @@ final class FyreFontRegistry: Sendable {
                 self.updateFamily(family)
                 self.notifyFamiliesChanged([family])
             }
-            state.activeBlockLoads[family] = ActiveBlockLoad(faces: [face], deadline: deadline, timeoutTask: timeoutTask)
+            state.activeBlockLoads[family] = ActiveBlockLoad(faces: [descriptor.face], deadline: deadline, timeoutTask: timeoutTask)
             return true
         }
     }
@@ -1132,7 +1169,7 @@ final class FyreFontRegistry: Sendable {
             guard descriptor.display == .block, var active = state.activeBlockLoads[family] else {
                 return nil
             }
-            let index = active.faces.firstIndex { $0.weight == descriptor.weight && $0.style == descriptor.style }
+            let index = active.faces.firstIndex(of: descriptor.face)
             if let index { active.faces.remove(at: index) }
             state.activeBlockLoads[family] = active.faces.isEmpty ? nil : active
             return active.faces.isEmpty ? active.timeoutTask : nil
@@ -1262,7 +1299,7 @@ final class FyreFontRegistry: Sendable {
     private func record(_ file: File) {
         state.withLock { state in
             state.files.append(file)
-            guard file.origin == nil else { return }
+            guard file.origin == nil, file.font.mark.isEmpty else { return }
             state.registeredFamilyNames.formUnion(file.font.familyNames)
         }
     }
@@ -1414,11 +1451,15 @@ final class FyreFontRegistry: Sendable {
             }
         }
 
-        return FyreRegisteredFont(
+        var font = FyreRegisteredFont(
             familyNames: families,
             postScriptNames: postScripts,
             fileURL: fileURL
         )
+        font.isVariable = descriptors.contains {
+            (CTFontDescriptorCopyAttribute($0, kCTFontVariationAxesAttribute) as? [Any])?.isEmpty == false
+        }
+        return font
     }
 
     static func normalizeFamily(_ raw: String) -> String {

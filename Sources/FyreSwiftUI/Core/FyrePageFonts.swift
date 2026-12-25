@@ -40,11 +40,6 @@ final class FyrePageFonts {
         var isRule: Bool { nodeID == 0 }
         var isInBlockPeriod: Bool { file == nil && loading != nil && hiddenUntil.map { ContinuousClock.now < $0 } == true }
 
-        /// What the page says about it. As long as it is on its way, it has no name in Core Text.
-        var face: FyreFontRegistry.AliasEntry {
-            FyreFontRegistry.AliasEntry(weight: descriptor.weight, style: descriptor.style, postScriptName: "")
-        }
-
         /// Everything that a text can call it: what the page says, and the names in the file.
         var names: Set<String> { (file?.names ?? []).union([family]) }
 
@@ -59,18 +54,10 @@ final class FyrePageFonts {
             loading?.cancel()
         }
 
-        func hasSameFace(as other: Font) -> Bool {
-            descriptor.weight == other.descriptor.weight && descriptor.style == other.descriptor.style
-        }
-
-        /// The font of the file that `name` stands for. Among `relatives`, that has another mark than alone.
-        func entry(for name: String, among relatives: [FyreFontFile]) -> FyreFontRegistry.AliasEntry? {
-            guard let font = relatives.first(where: { $0.content == file?.content })?.font ?? file?.font else { return nil }
-            // In a file with several fonts, this one has a name of its own.
-            let own = name == family ? nil : font.postScriptNames.first { FyreFontRegistry.normalizeFamily($0) == name }
-            let best = FyreFontRegistry.selectBestPostScriptName(from: font, weight: descriptor.weight, style: descriptor.style)
-            return (own ?? best).map {
-                FyreFontRegistry.AliasEntry(weight: descriptor.weight, style: descriptor.style, postScriptName: font.mark + $0)
+        /// The font of the file that `name` stands for, by the names of its copy if there is one.
+        func entry(for name: String, among copies: [FyreFontFile]) -> FyreFontRegistry.AliasEntry? {
+            file.flatMap {
+                FyreFontRegistry.entry(for: descriptor.face, in: $0, among: copies, named: name == family ? nil : name)
             }
         }
     }
@@ -80,7 +67,7 @@ final class FyrePageFonts {
         /// None while the text waits for its first font.
         var faces: [FyreFontRegistry.AliasEntry] = []
         /// The other ones that the page has named. They are on their way, and have no name in Core Text yet.
-        var missing: [(face: FyreFontRegistry.AliasEntry, hiddenUntil: ContinuousClock.Instant?)] = []
+        var missing: [(face: FyreFontFace, hiddenUntil: ContinuousClock.Instant?)] = []
         /// Everything that these fonts can be called.
         let names: Set<String>
         var family = Family()
@@ -94,9 +81,10 @@ final class FyrePageFonts {
             if waitsForFamily { return true }
             guard !missing.isEmpty else { return false }
             let best = FyreFontRegistry.matchCSSAlias(
-                in: faces + missing.map(\.face), targetWeight: weight, targetItalic: isItalic
+                in: faces + missing.map { FyreFontRegistry.AliasEntry(face: $0.face, postScriptName: "") },
+                targetWeight: weight, targetItalic: isItalic
             )
-            return missing.contains { $0.face == best && $0.hiddenUntil.map { ContinuousClock.now < $0 } == true }
+            return missing.contains { $0.face == best.face && $0.hiddenUntil.map { ContinuousClock.now < $0 } == true }
         }
     }
 
@@ -165,29 +153,27 @@ final class FyrePageFonts {
         var winners: [Font] = []
         // An element counts more than a stylesheet, whatever comes last.
         for font in matches.sorted(by: { ($0.isRule ? 0 : 1, $0.number) > ($1.isRule ? 0 : 1, $1.number) })
-        where !winners.contains(where: { $0.hasSameFace(as: font) }) {
+        where !winners.contains(where: { $0.descriptor.face == font.descriptor.face }) {
             winners.append(font)
         }
 
-        let files = files(of: winners, named: name)
-        let invisible = FyreFontRegistry.invisibleFonts(
-            for: given.filter(\.isInBlockPeriod).map(\.face),
-            among: winners.compactMap { font in
-                font.file.flatMap { file in font.entry(for: name, among: []).map { (face: $0, file: file) } }
-            }
+        let relatives = FyreFontRegistry.relatives(
+            of: winners.compactMap { font in font.entry(for: name, among: []).map { (entry: $0, file: font.file) } },
+            others: others(than: winners, named: name),
+            waiting: given.filter(\.isInBlockPeriod).map(\.descriptor.face)
         )
-        let contents = files.map(\.content) + invisible.map(\.content)
+        let contents = relatives.map(\.content)
         // One without files could not be made, for example on a full disk. With another file, the page tries again.
         let family = [known?.family, made].compactMap(\.self).first { $0.contents == contents }
             ?? (contents.count < 2 ? [] : registry.family(contents)).map { Family(contents: contents, files: $0) }
         var new = Known(
             faces: winners.reversed().compactMap { $0.entry(for: name, among: family?.files ?? []) }
-                + invisible.compactMap { $0.entry(among: family?.files ?? []) },
+                + relatives.compactMap { $0.entryOfInvisibleFont(among: family?.files ?? []) },
             names: Set(matches.flatMap(\.names)).union([name]),
             family: family ?? Family()
         )
         if family == nil {
-            registerFamily(files, invisible, named: name)
+            registerFamily(relatives, named: name)
             // Until that is done, the texts keep what they have, also if they still wait. With only some of the files, one in
             // a bold stack would lose its bold font for a moment.
             if let known {
@@ -197,35 +183,26 @@ final class FyrePageFonts {
             }
         }
         new.missing = given.filter { $0.file != nil || $0.loading != nil }.compactMap { font in
-            let isThere = new.faces.contains { $0.hasSameFace(as: font.face) }
-            return isThere ? nil : (face: font.face, hiddenUntil: font.hiddenUntil)
+            let isThere = new.faces.contains { $0.face == font.descriptor.face }
+            return isThere ? nil : (face: font.descriptor.face, hiddenUntil: font.hiddenUntil)
         }
         knownNames[name] = new
         return new
     }
 
-    /// The files of these fonts, and those in which Core Text looks for their bold and italic ones. A page can also give each
-    /// file of a family a name of its own.
-    private func files(of fonts: [Font], named name: String) -> [FyreFontFile] {
+    /// The other files in which Core Text looks for the bold and the italic one of these fonts. A page can give each file of a
+    /// family a name of its own.
+    private func others(than fonts: [Font], named name: String) -> [FyreFontFile] {
         let names = Set(fonts.flatMap { $0.file?.names ?? [] })
-        let others = self.fonts.values.filter { $0.family != name && $0.file?.names.isDisjoint(with: names) == false }
-        var files: [FyreFontFile] = []
-        // Of two files with the same names, Core Text would only take one.
-        for file in (fonts + others.sorted { $0.number > $1.number }).compactMap(\.file)
-        where files.allSatisfy({ Set($0.font.postScriptNames).isDisjoint(with: file.font.postScriptNames) }) {
-            files.append(file)
-        }
-        return files
+        return self.fonts.values.filter { $0.family != name && $0.file?.names.isDisjoint(with: names) == false }
+            .sorted { $0.number > $1.number }.compactMap(\.file)
     }
 
-    private func registerFamily(
-        _ files: [FyreFontFile], _ invisible: [FyreFontRegistry.InvisibleFont], named name: String
-    ) {
+    private func registerFamily(_ relatives: [FyreFontRegistry.Relative], named name: String) {
         guard unfinishedNames.insert(name).inserted else { return }
         Task { [weak self, registry] in
             let made = Family(
-                contents: files.map(\.content) + invisible.map(\.content),
-                files: (try? await registry.registerFamily(files, invisible)) ?? []
+                contents: relatives.map(\.content), files: (try? await registry.registerFamily(relatives)) ?? []
             )
             guard let self else { return }
             unfinishedNames.remove(name)
