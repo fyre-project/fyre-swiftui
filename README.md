@@ -253,7 +253,7 @@ If a restored window can open first, name all your sites. A site needs `https`. 
 
 ### Going From Page to Page
 
-Every page slides in over the one before, with the back button and the swipe of the platform. A page needs no `<NavigationStack>` for that, and no `<VStack>` around its elements: wherever it opens, those at its top stand one below the other. If a `<NavigationStack>` is around the whole page, there is still only one bar, and its title and style apply to this page only. On a sheet, a `<NavigationStack>` is always one of its own, and its style applies to all of it. If the next page has one at the same place, it appears in the sheet, too. Otherwise the sheet closes.
+Every page slides in over the one before, with the back button and the swipe of the platform. A page needs no `<NavigationStack>` for that, and no `<VStack>` around its elements: wherever it opens, those at its top stand one below the other. If a `<NavigationStack>` is around the whole page, there is still only one bar, and its title and style apply to this page only. A message that a script puts next to it later stands above or below its content, under the bar. On a sheet, a `<NavigationStack>` is always one of its own, and its style applies to all of it. If the next page has one at the same place, it appears in the sheet, too. Otherwise the sheet closes.
 
 A page can have stacks further inside, for example one in each tab:
 

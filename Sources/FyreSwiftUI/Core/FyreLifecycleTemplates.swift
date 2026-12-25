@@ -834,19 +834,17 @@ public struct FyreLifecycleTemplateView: View {
             if isFullScreen {
                 applyEnvironment(
                     of: screen,
-                    to: NodeView(node: root)
+                    to: SwiftUI.VStack { NodeView(node: root) }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.background)
                 )
             } else {
                 applyEnvironment(
                     of: screen,
-                    to: SwiftUI.VStack(spacing: 0) {
-                        NodeView(node: root)
-                            .padding(.horizontal, 14)
-                            .padding(.top, 10)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .top)
+                    to: SwiftUI.VStack { NodeView(node: root) }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                        .frame(maxWidth: .infinity, alignment: .top)
                 )
             }
         }

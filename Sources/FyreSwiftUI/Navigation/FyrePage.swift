@@ -102,17 +102,33 @@ extension FyreTabSession {
     }
 }
 
-extension FyreShownPage {
-    /// The outermost element, if that is a `<NavigationStack>`. It stands for the stack that the client keeps around every
-    /// page. A `<NamespaceContext>` around it shows nothing itself.
-    var clientStack: FyreNode? {
-        guard var node = root else { return nil }
-        while node.kind != .element || ["vml", "body", "NamespaceContext"].contains(node.tagName) {
+extension FyreNode {
+    /// Whether this element shows nothing itself, and can be around the outermost one of a page.
+    private var isEnvelope: Bool { kind != .element || ["vml", "body", "NamespaceContext"].contains(tagName) }
+
+    /// The outermost element of this page, if that is a `<NavigationStack>`.
+    var outermostStack: FyreNode? {
+        var node = self
+        while node.isEnvelope {
             let children = node.renderableChildren
             guard children.count == 1 else { return nil }
             node = children[0]
         }
         return node.tagName == "NavigationStack" ? node : nil
+    }
+
+    fileprivate var isInEnvelope: Bool { ancestors.dropFirst().allSatisfy(\.isEnvelope) }
+}
+
+extension FyreShownPage {
+    /// The `<NavigationStack>` that stands for the stack that the client keeps around every page: the one that was the
+    /// outermost element when it came.
+    ///
+    /// Another stack, tabs or columns that a script puts next to it need a page that stands alone.
+    var clientStack: FyreNode? {
+        guard let stack = navigationStacks.first(where: { $0.isClientStack == true && $0.isInEnvelope }) else { return nil }
+        let isAlone = containers.allSatisfy { $0.ancestors.contains { $0 === stack } || !$0.isInPlace }
+        return isAlone ? stack : nil
     }
 
     var navigationStacks: [FyreNode] { containers.filter { $0.tagName == "NavigationStack" } }

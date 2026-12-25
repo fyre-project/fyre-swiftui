@@ -104,6 +104,47 @@ struct ReturnToPageTests {
         await tab.close()
     }
 
+    @Test("A script puts messages next to the stack of the page, and the user loses nothing, also after another page")
+    func messagesNextToStack() async throws {
+        let rows = (0..<100).map { "<Text>Row \($0)</Text>" }.joined()
+        let tab = try await EngineTab("<VStack><Form><TextField id='field' /></Form><List>\(rows)</List></VStack>")
+        await tab.scroll(by: 500)
+        try await tab.type("tea")
+        let field = try #require(tab.field)
+        let scrollView = try #require(tab.scrollView)
+        let position = scrollView.contentView.bounds.minY
+        field.currentEditor()?.selectedRange = NSRange(location: 2, length: 0)
+        func expectNoLoss() async {
+            #expect(await tab.keepsCursor(at: 2))
+            #expect(tab.field === field && field.stringValue == "tea")
+            #expect(tab.scrollView === scrollView && scrollView.contentView.bounds.minY == position)
+        }
+
+        let body = try #require(tab.session.store.root)
+        let stack = try #require(body.children.first)
+        let messages = try ["Above", "Below"].map { text in
+            var id = try #require(tab.host.allocateNodeIDs(count: 3, in: tab.session.id))
+            let document = try LocalVMLParser.parse("<Text>\(text)</Text>", manifest: .standard, startingNodeID: &id)
+            return try #require(document.children.first)
+        }
+        tab.host.emitOps(tabID: tab.session.id, ops: [
+            .insertSubtree(parentID: body.id, previousSiblingID: nil, node: messages[0]),
+            .insertSubtree(parentID: body.id, previousSiblingID: stack.id, node: messages[1]),
+        ])
+        #expect(await waitUntil { body.children.count == 3 })
+        await expectNoLoss()
+
+        await tab.openHelp()
+        tab.session.goBack()
+        #expect(await tab.isBack())
+        await expectNoLoss()
+
+        tab.host.emitOps(tabID: tab.session.id, ops: messages.map { .removeNode(nodeID: $0.id) })
+        #expect(await waitUntil { tab.session.store.root?.children.count == 1 })
+        await expectNoLoss()
+        await tab.close()
+    }
+
     @Test("What the engine has not heard does not stay in the field")
     func lostEdit() async throws {
         let tab = try await EngineTab("<VStack><TextField id=\"field\" /><Text>Form</Text></VStack>")

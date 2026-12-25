@@ -78,6 +78,31 @@ struct WholePageTests {
         await engine.shutdown()
     }
 
+    @Test("Several elements of a full-screen offline page are one below the other")
+    func offlineGroup() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/orders", vml: """
+        <vml>
+            <head><Group template="disconnected" presentation="replace"><Text>You are</Text><Text>offline.</Text></Group></head>
+            <body><List><Text>Orders</Text></List></body>
+        </vml>
+        """)
+        let engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(cacheDirectory: nil))
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/orders"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        host.simulateConnectionState(tabID: session.id, state: .disconnected(reason: nil))
+        #expect(await waitUntil { session.connectionState == .disconnected(reason: nil) })
+        await expectMatch(FyreView(session: session)) {
+            VStack {
+                Text("You are")
+                Text("offline.")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.background)
+        }
+        await engine.shutdown()
+    }
+
     @Test("The login page loads and draws without a warning, and gets its font")
     func warnings() async throws {
         var events: [FyreDiagnosticEvent] = []

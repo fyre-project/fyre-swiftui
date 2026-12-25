@@ -154,6 +154,11 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var shownTab: String?
 
+    /// Whether this `<NavigationStack>` stands for the stack that the client keeps around every page. The ``FyreNodeStore``
+    /// decides it once.
+    @ObservationIgnored
+    var isClientStack: Bool?
+
     public let kind: FyreNodeKind
     public let tagName: String
 
@@ -1156,6 +1161,7 @@ public final class FyreNode: Identifiable {
             secrets: secrets
         )
         copy.takeView(of: self)
+        copy.isClientStack = isClientStack
         copy.treePaintOrder = treePaintOrder
         copy.outboundEditRevision = outboundEditRevision
         copy.acknowledgedEditRevision = acknowledgedEditRevision

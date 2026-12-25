@@ -7,7 +7,8 @@ import FyreSwiftUI
 
 /// Checks that `view` looks the same as `expected`, in light and in dark.
 ///
-/// Each of them gets a window of `size`. If they differ, both drawings are attached to the test.
+/// Each of them is one view, and gets a window of `size`. On iOS, several views would each get a part of it. If they differ, both
+/// drawings are attached to the test.
 /// `swift test --attachments-path <folder>` saves them, if the folder exists.
 ///
 /// `patience` says how long `expected` has to stay the same before it counts as finished.
