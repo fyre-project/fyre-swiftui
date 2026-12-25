@@ -40,6 +40,8 @@ struct ClientTextTests {
     func banner(language: String, text: String, button: String) async throws {
         let network = FyreReachabilityMonitor(provider: NoNetwork(), initialSnapshot: .offline)
         let app = try await App(["/": "<Text>Home</Text>"], language: language) { AnyView($0.fyreReachabilityMonitor(network)) }
+        // A page whose connection to the server still stands has no banner.
+        app.host.simulateConnectionState(tabID: app.session.id, state: .disconnected(reason: nil))
         await app.shows(text, button)
         await app.close()
     }
