@@ -145,7 +145,7 @@ private struct NavigationDestinationForValueBody<Content: View>: View {
                     .environment(\.navigationValue, value)
                     .environment(\.fyreContext, boundContext)
                     .environment(activeNode)
-                    .environment(\.fyreOpener, activeNode)
+                    .opened(by: activeNode)
                     .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
             }
         } else {
@@ -193,7 +193,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
                         .modifier(FrozenPage(isFrozen: frozen))
                         .environment(\.fyreContext, boundContext)
                         .environment(activeNode)
-                        .environment(\.fyreOpener, activeNode)
+                        .opened(by: activeNode)
                         .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                 }
             }

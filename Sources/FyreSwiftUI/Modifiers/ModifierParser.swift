@@ -784,7 +784,7 @@ struct ModifierCollection: ViewModifier, Sendable {
             // A style that has a scale already mostly stays as it is. Room for more would take an eighth more time.
             let isScaled = viewState == .motion && modifiers.contains { StyleEffect.takes($0.modifier) }
             content
-                .modifier(SlottedModifiers(modifiers: dynamic, viewState: viewState, hasSpareSlots: !isScaled))
+                .modifier(SlottedModifiers(modifiers: dynamic, viewState: viewState, room: isScaled ? .none : .all))
                 .modifier(FyreFastStyleLayer(style: fast, effect: fast.effect))
         } else if !dynamic.isEmpty {
             Self.applyDynamic(dynamic, to: content)

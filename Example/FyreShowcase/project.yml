@@ -190,6 +190,7 @@ targets:
     sources:
       - path: Tests
       - path: ../../Tests/FyreTestSupport
+      - path: ../../Tests/FyreRenderingTests/InheritedModifierTests.swift
       - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt
         buildPhase: resources

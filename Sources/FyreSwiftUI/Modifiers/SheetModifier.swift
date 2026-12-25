@@ -78,7 +78,7 @@ private struct SheetModifierBody: View {
                         SwiftUI.VStack { sheetContent }
                             .environment(\.fyreContext, boundContext)
                             .environment(activeNode)
-                            .environment(\.fyreOpener, activeNode)
+                            .opened(by: activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
                     }
