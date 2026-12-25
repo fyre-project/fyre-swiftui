@@ -18,8 +18,9 @@ extension FyreTCKTests {
         #expect(scenarios.count == 17)
         for scenario in scenarios {
             let id = try scenario.string("id")
-            // SwiftUI's rich text editor hands over an unfinished word by itself.
-            for isRichText in scenario.has("client") ? [false, true] : [false] {
+            // SwiftUI's rich text editor, which came with macOS 26, hands over an unfinished word by itself.
+            let hasRichText = if #available(macOS 26, *) { scenario.has("client") } else { false }
+            for isRichText in hasRichText ? [false, true] : [false] {
                 let field = try await TextFieldPage(isRichText: isRichText)
                 for (index, step) in try scenario.objects("steps").enumerated() {
                     try await field.run(step, place: "\(id), step \(index + 1), rich text: \(isRichText)")

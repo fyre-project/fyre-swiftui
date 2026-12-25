@@ -226,6 +226,8 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
 @Observable
 @MainActor
 public final class FyreLifecycleTemplateStore {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// Current on-disk cache JSON schema version.
     public nonisolated static let cacheSchemaVersion: Int = 1
 
@@ -319,9 +321,13 @@ public final class FyreLifecycleTemplateStore {
     @ObservationIgnored
     private var persistenceTask: Task<Void, Never>?
 
-    /// Default cache directory (`Library/Caches/<app>/dev.fyre.crane.lifecycle/`).
+    /// Default cache directory (`Library/Caches/<app>/dev.fyre.crane.lifecycle/`). All Mac apps without a sandbox share
+    /// `Library/Caches`.
     public static func defaultCacheDirectory() -> URL? {
-        FileManager.default.fyreCacheDirectory(named: "dev.fyre.crane.lifecycle")
+        let app = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appending(path: app, directoryHint: .isDirectory)
+            .appending(path: "dev.fyre.crane.lifecycle", directoryHint: .isDirectory)
     }
 
     private nonisolated static let forbiddenOriginSchemes: Set<String> = [

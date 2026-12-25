@@ -47,6 +47,8 @@ struct TextEditor: View {
     @MainActor
     @Observable
     final class RichDraft {
+        @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
         var text = AttributedString()
         var markdown = ""
 

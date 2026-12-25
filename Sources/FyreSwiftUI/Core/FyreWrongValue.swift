@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class FyreWrongValue {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     let message: String
     /// Where the message is, while it is on the screen. On a Mac, in the window of its popover.
     var messageFrame: CGRect?
@@ -33,6 +35,8 @@ final class FyreWrongValue {
 @MainActor
 @Observable
 final class FyreWrongValues {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// The alert of an Apple TV or an Apple Watch. The engine does not know it.
     static let dialogID = UInt64.max - 1
 

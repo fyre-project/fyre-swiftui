@@ -409,7 +409,6 @@ struct LifecycleTemplatesTests {
     @MainActor
     func firstOnlineConnectOverridesBundledHeadTemplatesAndLoadsFontFace() async throws {
         let tempDir = try Self.makeIsolatedTempDirectory(label: "tier1-live-head")
-        let fontCacheDir = tempDir.appendingPathComponent("fonts", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let fontURL = try #require(URL(string: "https://cdn.example.com/head.ttf"))
@@ -421,10 +420,7 @@ struct LifecycleTemplatesTests {
                 ),
             ]
         )
-        let fontRegistry = FyreFontRegistry(
-            fetcher: fontFetcher,
-            cacheConfiguration: FyreFontCacheConfiguration(cacheDirectory: fontCacheDir)
-        )
+        let fontRegistry = FyreFontRegistry(fetcher: fontFetcher)
 
         let bundledSet = try Self.makeBundledTemplateSet()
         let store = FyreLifecycleTemplateStore(
@@ -1466,14 +1462,12 @@ struct LifecycleTemplatesTests {
 
     // MARK: - 10. Disk Cache Security & Resilience
 
-    @Test("Each app has its own folder for offline screens and fonts")
+    @Test("Each app has its own folder for offline screens")
     @MainActor
-    func cacheFoldersBelongToTheApp() {
+    func cacheFolderBelongsToTheApp() {
         let app = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
-        let folders = [FyreLifecycleTemplateStore.defaultCacheDirectory(), FyreFontRegistry().diskCacheDirectory]
-        #expect(folders.map { $0?.pathComponents.suffix(3) } == [
-            ["Caches", app, "dev.fyre.crane.lifecycle"], ["Caches", app, "dev.fyre.crane.fonts"],
-        ])
+        let folder = FyreLifecycleTemplateStore.defaultCacheDirectory()
+        #expect(folder?.pathComponents.suffix(3) == ["Caches", app, "dev.fyre.crane.lifecycle"])
     }
 
     @Test("10. Disk cache safely ignores corrupt JSON, wrong schemaVersion, mismatched origin, oversized files, and non-regular entries")

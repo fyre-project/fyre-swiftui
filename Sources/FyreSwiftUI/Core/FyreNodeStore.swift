@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import FyreBridge
 
 extension RenderCommit {
@@ -16,6 +17,8 @@ extension RenderCommit {
 @Observable
 @MainActor
 public final class FyreNodeStore {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     /// Result of applying a ``RenderCommit`` batch.
     public enum ApplyResult: Sendable, Equatable {
         /// All operations in the commit were validated and applied atomically.
@@ -40,9 +43,9 @@ public final class FyreNodeStore {
     /// Observable total number of live nodes indexed in this store.
     public private(set) var nodeCount: Int = 0
 
-    /// Indexed `<NavigationStack>` element nodes in document pre-order so views can
-    /// locate live stacks in O(K) without traversing the full DOM tree.
-    public private(set) var navigationStackNodes: [FyreNode] = []
+    /// The `<NavigationStack>`, `<NavigationSplitView>` and `<TabView>` elements in the order of the document, so that
+    /// nobody has to look through the whole page for them.
+    public private(set) var navigationContainers: [FyreNode] = []
 
     /// Optional geometry snapshot kept in sync on document reset and subtree removal.
     @ObservationIgnored
@@ -64,7 +67,8 @@ public final class FyreNodeStore {
     @ObservationIgnored
     private let secrets: FyreSecrets
 
-    /// Whether the user is composing a word with an input method (IME) in this text control.
+    /// Whether the user composes a word with an input method (IME) in this text control, or has ended one and the page has not
+    /// heard of that yet.
     @ObservationIgnored
     var isComposing: (FyreNodeID) -> Bool = { _ in false }
 
@@ -87,17 +91,6 @@ public final class FyreNodeStore {
         nodesByID[id]
     }
 
-    /// Resolves a live `<NavigationStack>` node from the indexed list without full-tree DFS.
-    ///
-    /// - When `preferredID` is non-empty (after trimming whitespace), returns the first
-    ///   `<NavigationStack>` whose trimmed explicit `id` matches `preferredID`, falling back
-    ///   only to an anonymous `<NavigationStack>` (never one declaring a different `id`).
-    /// - When `preferredID` is `nil` or empty, returns the first `<NavigationStack>` in document order.
-    /// - A hidden `<NavigationStack>` does not count.
-    public func navigationStackNode(id preferredID: String? = nil) -> FyreNode? {
-        navigationStackNodes.filter { !$0.isInHiddenElement }.navigationStack(id: preferredID)
-    }
-
     /// Computes the next expected non-zero commit sequence (wrapping `UInt64.max -> 1`).
     static func nextSequence(after seq: UInt64) -> UInt64 {
         seq == UInt64.max ? 1 : seq &+ 1
@@ -118,6 +111,11 @@ public final class FyreNodeStore {
     ///   `.invalidBatch`, and nothing changes.
     @discardableResult
     public func apply(_ commit: RenderCommit) -> ApplyResult {
+        apply(commit) { $0() }
+    }
+
+    /// The same, but `animated` makes the changes, for example in an animation.
+    func apply(_ commit: RenderCommit, animated: (() -> Void) -> Void) -> ApplyResult {
         let signpost = FyreSignposts.beginInterval("ApplyCommit")
         defer { FyreSignposts.endInterval("ApplyCommit", signpost) }
 
@@ -136,6 +134,12 @@ public final class FyreNodeStore {
             return .invalidBatch(reason: problem)
         }
 
+        makeRoomForEffects(of: commit)
+        animated { applyOps(of: commit) }
+        return .applied
+    }
+
+    private func applyOps(of commit: RenderCommit) {
         var index = 0
         let count = commit.ops.count
         while index < count {
@@ -158,7 +162,6 @@ public final class FyreNodeStore {
         if hasOldDepths, pageDepth.canBeTooDeep { updateDepths() }
 
         lastSequence = commit.sequence
-        return .applied
     }
 
     /// Leaves the nodes to the page that another one covers now, and goes on with a copy of them.
@@ -166,7 +169,7 @@ public final class FyreNodeStore {
         guard let original = root else { return nil }
         geometry?.removeNodes(Array(nodesByID.keys))
         nodesByID.removeAll(keepingCapacity: true)
-        navigationStackNodes.removeAll(keepingCapacity: true)
+        navigationContainers.removeAll(keepingCapacity: true)
         let copy = original.copy()
         registerSubtree(copy, serverSyncRevision: nil)
         root = copy
@@ -178,8 +181,8 @@ public final class FyreNodeStore {
         root?.unlinkSubtreeIteratively()
         nodesByID.removeAll(keepingCapacity: false)
         waitingValues.removeAll()
-        if !navigationStackNodes.isEmpty {
-            navigationStackNodes.removeAll(keepingCapacity: false)
+        if !navigationContainers.isEmpty {
+            navigationContainers.removeAll(keepingCapacity: false)
         }
         paintOrderDirty = false
         syncNodeCount()
@@ -241,10 +244,9 @@ public final class FyreNodeStore {
         case .resetDocument(let document):
             let previous = nodesByID
             let isNewPage = document.root.id != root?.id
-            let previousStack = navigationStackNode()
             nodesByID.removeAll(keepingCapacity: true)
-            if !navigationStackNodes.isEmpty {
-                navigationStackNodes.removeAll(keepingCapacity: true)
+            if !navigationContainers.isEmpty {
+                navigationContainers.removeAll(keepingCapacity: true)
             }
 
             // Another page has nodes of its own. The user may come back to those that are there now. If the user has just
@@ -255,9 +257,6 @@ public final class FyreNodeStore {
             hasOldDepths = false
             let resetSyncRev = FyreNode.allocateServerControlSyncRevision()
             registerSubtree(newRoot, serverSyncRevision: resetSyncRev)
-            if isNewPage, let previousStack {
-                navigationStackNode()?.takeViewsOfAncestors(from: previousStack)
-            }
             if root !== newRoot {
                 root = newRoot
             }
@@ -284,8 +283,8 @@ public final class FyreNodeStore {
         case .insertSubtree(let parentID, let previousSiblingID, let subtree):
             guard let parent = nodesByID[parentID] else { return }
 
-            let hadNavigationStacks = !navigationStackNodes.isEmpty
-            let previousStackCount = navigationStackNodes.count
+            let hadContainers = !navigationContainers.isEmpty
+            let previousCount = navigationContainers.count
             let newNode = FyreNode(subtree: subtree, parent: parent, secrets: secrets)
             registerSubtree(newNode, serverSyncRevision: nil)
 
@@ -293,9 +292,9 @@ public final class FyreNodeStore {
             newNode.parent = parent
             paintOrderDirty = true
 
-            if hadNavigationStacks && navigationStackNodes.count > previousStackCount {
+            if hadContainers && navigationContainers.count > previousCount {
                 _ = recomputePaintOrderIfNeeded()
-                navigationStackNodes.sort { $0.treePaintOrder < $1.treePaintOrder }
+                navigationContainers.sort { $0.treePaintOrder < $1.treePaintOrder }
             }
 
         case .removeNode(let nodeID):
@@ -350,6 +349,45 @@ public final class FyreNodeStore {
         }
     }
 
+    /// Changes which elements have room for a scale and a rotation, before `commit` changes anything else.
+    ///
+    /// SwiftUI builds their views again for that. Nobody sees it, because everything still has its old value, and nothing is
+    /// animated. Then `commit` can scale the elements in its own animation.
+    private func makeRoomForEffects(of commit: RenderCommit) {
+        guard !commit.isFullCopy else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            for op in commit.ops {
+                switch op {
+                case .setPreparedModifiers(let nodeID, _):
+                    if let node = nodesByID[nodeID], node.hasEffect { keepRoomForEffect(of: node) }
+                    applyOp(op, styleTable: [])
+                case .setAttribute(let nodeID, "style", let style):
+                    // Without a style sheet, the client reads the style itself.
+                    guard let node = nodesByID[nodeID], node.resolvedStyleStatements == nil else { continue }
+                    if node.hasEffect || StyleEffect.isIn(style) || style.isEndlessAnimation { keepRoomForEffect(of: node) }
+                case .removeAttribute(let nodeID, "style"):
+                    guard let node = nodesByID[nodeID], node.resolvedStyleStatements == nil else { continue }
+                    if node.hasEffect { keepRoomForEffect(of: node) }
+                default:
+                    break
+                }
+            }
+            // SwiftUI must not draw elements that have become too deep.
+            if hasOldDepths, pageDepth.canBeTooDeep { updateDepths() }
+        }
+    }
+
+    /// For the way back, and for the next time.
+    private func keepRoomForEffect(of node: FyreNode) {
+        // On a page that is nearly too deep, the room could cost an element its place.
+        guard !node.keepsRoomForEffect, !pageDepth.canBeTooDeep else { return }
+        node.keepsRoomForEffect = true
+        hasOldDepths = true
+        pageDepth.add(node)
+    }
+
     private func setFocus(_ nodeID: FyreNodeID?) {
         guard focusedNodeID != nodeID else { return }
         focusedNodeID.flatMap { nodesByID[$0] }?.isWaitingForFocus = false
@@ -363,6 +401,8 @@ public final class FyreNodeStore {
         guard node.resolvedStyleStatements != statements else { return }
         let previousNumber = node.numberOfModifiers
         node.resolvedStyleStatements = statements
+        // SwiftUI builds the view again now, so it does not have to when a scale comes.
+        if node.hasEndlessAnimation { keepRoomForEffect(of: node) }
         guard node.numberOfModifiers != previousNumber else { return }
         hasOldDepths = true
         if node.numberOfModifiers > previousNumber { pageDepth.add(node) }
@@ -484,7 +524,7 @@ public final class FyreNodeStore {
         }
     }
 
-    private func showWaitingValues() {
+    func showWaitingValues() {
         for (nodeID, value) in waitingValues where !isComposing(nodeID) {
             waitingValues[nodeID] = nil
             if let node = nodesByID[nodeID] {
@@ -551,17 +591,20 @@ public final class FyreNodeStore {
     // MARK: - Iterative Subtree Registration & Eviction
 
     private func registerSubtree(_ rootNode: FyreNode, serverSyncRevision: UInt64?) {
-        var discoveredStacks: [FyreNode] = []
+        var discovered: [FyreNode] = []
         var pageDepth = pageDepth
         var stack: [FyreNode] = [rootNode]
         while let current = stack.popLast() {
             nodesByID[current.id] = current
+            if current.hasEndlessAnimation { current.keepAnimation(in: rootNode) }
+            // Its depth has been counted without that room.
+            if current.keepsRoomForEffect { hasOldDepths = true }
             pageDepth.add(current)
             if let serverSyncRevision {
                 current.serverControlSyncRevision = serverSyncRevision
             }
-            if current.kind == .element && current.tagName == "NavigationStack" {
-                discoveredStacks.append(current)
+            if current.isNavigationContainer {
+                discovered.append(current)
             }
             if !current.rawChildren.isEmpty {
                 for child in current.rawChildren.reversed() {
@@ -571,8 +614,8 @@ public final class FyreNodeStore {
             }
         }
         self.pageDepth = pageDepth
-        if !discoveredStacks.isEmpty {
-            navigationStackNodes.append(contentsOf: discoveredStacks)
+        if !discovered.isEmpty {
+            navigationContainers.append(contentsOf: discovered)
         }
         syncNodeCount()
     }
@@ -586,17 +629,17 @@ public final class FyreNodeStore {
         }
 
         var removedIDs: [FyreNodeID] = []
-        var removedStacks: Set<ObjectIdentifier> = []
+        var removedContainers: Set<ObjectIdentifier> = []
         var clearFocus = false
         collectAndRemoveSubtree(
             node,
             removedIDs: &removedIDs,
-            removedStacks: &removedStacks,
+            removedContainers: &removedContainers,
             clearFocus: &clearFocus
         )
 
-        if !removedStacks.isEmpty {
-            navigationStackNodes.removeAll { removedStacks.contains(ObjectIdentifier($0)) }
+        if !removedContainers.isEmpty {
+            navigationContainers.removeAll { removedContainers.contains(ObjectIdentifier($0)) }
         }
         if clearFocus {
             focusedNodeID = nil
@@ -644,20 +687,20 @@ public final class FyreNodeStore {
         }
 
         var removedIDs: [FyreNodeID] = []
-        var removedStacks: Set<ObjectIdentifier> = []
+        var removedContainers: Set<ObjectIdentifier> = []
         var clearFocus = false
         for target in targets {
             guard nodesByID[target.id] === target else { continue }
             collectAndRemoveSubtree(
                 target,
                 removedIDs: &removedIDs,
-                removedStacks: &removedStacks,
+                removedContainers: &removedContainers,
                 clearFocus: &clearFocus
             )
         }
 
-        if !removedStacks.isEmpty {
-            navigationStackNodes.removeAll { removedStacks.contains(ObjectIdentifier($0)) }
+        if !removedContainers.isEmpty {
+            navigationContainers.removeAll { removedContainers.contains(ObjectIdentifier($0)) }
         }
         if clearFocus {
             focusedNodeID = nil
@@ -672,7 +715,7 @@ public final class FyreNodeStore {
     private func collectAndRemoveSubtree(
         _ rootNode: FyreNode,
         removedIDs: inout [FyreNodeID],
-        removedStacks: inout Set<ObjectIdentifier>,
+        removedContainers: inout Set<ObjectIdentifier>,
         clearFocus: inout Bool
     ) {
         let trackedFocus = focusedNodeID
@@ -684,8 +727,8 @@ public final class FyreNodeStore {
             if trackedFocus == current.id {
                 clearFocus = true
             }
-            if current.kind == .element && current.tagName == "NavigationStack" {
-                removedStacks.insert(ObjectIdentifier(current))
+            if current.isNavigationContainer {
+                removedContainers.insert(ObjectIdentifier(current))
             }
             let detachedChildren = current.drainRawChildrenForEviction()
             if !detachedChildren.isEmpty {

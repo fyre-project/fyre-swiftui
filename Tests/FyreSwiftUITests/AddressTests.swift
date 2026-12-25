@@ -149,7 +149,7 @@ struct AddressTests {
         let engine = FyreEngine(
             host: host,
             imageLoader: FyreImageLoader(fetcher: downloads),
-            fontRegistry: FyreFontRegistry(fetcher: downloads, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0))
+            fontRegistry: FyreFontRegistry(fetcher: downloads)
         )
         let session = try await engine.openTab(url: Self.page)
         #expect(await waitUntil { session.hasRenderedBody })

@@ -29,6 +29,9 @@ final class FyreModelLoader {
         models[download] = Shown(model: model)
         return model
     }
+
+    /// Forgets what nobody shows at the moment.
+    func clearCache() { (fetcher as? FyreDefaultImageFetcher)?.clearCache() }
 }
 
 /// A model that elements show. When the last one lets go of it, the download ends and the file goes away.

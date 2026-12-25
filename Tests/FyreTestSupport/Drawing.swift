@@ -55,18 +55,24 @@ public struct Drawing: Equatable, Sendable {
     public func difference(from other: Drawing) -> Int {
         guard self != other else { return 0 }
         guard width == other.width, height == other.height else { return .max }
+        // Nobody sees less than this. A test draws the shadow of a picker on tvOS slightly too light, and the edge of a glass
+        // tab bar on iOS.
+        let invisible = 8
         return pixels.withUnsafeBytes { pixels in
             other.pixels.withUnsafeBytes { otherPixels in
-                (0..<width * height).reduce(0) { sum, pixel in
-                    let bytes = pixel * 4..<pixel * 4 + 4
-                    guard !pixels[bytes].elementsEqual(otherPixels[bytes]) else { return sum }
+                let colors = pixels.assumingMemoryBound(to: SIMD4<UInt8>.self)
+                let otherColors = otherPixels.assumingMemoryBound(to: SIMD4<UInt8>.self)
+                return (0..<width * height).reduce(0) { sum, pixel in
+                    let (color, otherColor) = (colors[pixel], otherColors[pixel])
+                    guard color != otherColor else { return sum }
+                    // The pixels around it can only make the difference smaller, and to compare all of them takes long.
+                    let distance = pointwiseMax(color, otherColor) &- pointwiseMin(color, otherColor)
+                    guard distance.max() > invisible else { return sum }
                     let difference = max(
                         excess(of: pixel, in: pixels, over: otherPixels),
                         excess(of: pixel, in: otherPixels, over: pixels)
                     )
-                    // Nobody sees less than this. A test draws the shadow of a picker on tvOS slightly too light, and
-                    // the edge of a glass tab bar on iOS.
-                    return difference > 8 ? sum + difference : sum
+                    return difference > invisible ? sum + difference : sum
                 }
             }
         }
@@ -89,6 +95,17 @@ public struct Drawing: Equatable, Sendable {
             excess = max(excess, lowest - color, color - highest)
         }
         return excess
+    }
+
+    /// Where the first and the last pixel with this color are in the row of pixels at `y`, in points.
+    public func part(ofRowAt y: CGFloat, red: UInt8, green: UInt8, blue: UInt8) -> ClosedRange<CGFloat>? {
+        let row = min(max(Int(y * scale), 0), height - 1) * width * 4
+        let matches = (0..<width).filter { x in
+            // The color of a display is never quite the one of the page.
+            zip(pixels[(row + x * 4)...], [red, green, blue]).allSatisfy { abs(Int($0) - Int($1)) < 40 }
+        }
+        guard let first = matches.first, let last = matches.last else { return nil }
+        return CGFloat(first) / scale...CGFloat(last + 1) / scale
     }
 
     /// The drawing as a PNG file, to attach to a failed test.

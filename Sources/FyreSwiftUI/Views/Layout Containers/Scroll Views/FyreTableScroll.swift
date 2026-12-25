@@ -12,6 +12,8 @@ extension EnvironmentValues {
 @Observable
 @MainActor
 final class FyreTableScroll: NSObject {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
     private(set) var metrics: FyreScrollMetrics?
     var topInset: Double { Double(insets.top) }
     private var insets: NSEdgeInsets { scrollView?.contentView.contentInsets ?? NSEdgeInsets() }

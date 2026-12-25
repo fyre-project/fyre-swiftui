@@ -55,6 +55,29 @@ struct WholePageTests {
         await engine.shutdown()
     }
 
+    /// A window of a Vision Pro is made of glass, so a background alone does not cover a page.
+    @Test("Nobody sees the page below a full-screen offline page")
+    func offline() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/orders", vml: """
+        <vml>
+            <head><Text template="disconnected" presentation="replace">You are offline.</Text></head>
+            <body><List><Text>Orders</Text></List></body>
+        </vml>
+        """)
+        let engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(cacheDirectory: nil))
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/orders"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        host.simulateConnectionState(tabID: session.id, state: .disconnected(reason: nil))
+        #expect(await waitUntil { session.connectionState == .disconnected(reason: nil) })
+        await expectMatch(FyreView(session: session)) {
+            Text("You are offline.")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.background)
+        }
+        await engine.shutdown()
+    }
+
     @Test("The login page loads and draws without a warning, and gets its font")
     func warnings() async throws {
         var events: [FyreDiagnosticEvent] = []
@@ -134,17 +157,17 @@ struct WholePageTests {
     /// Opens the page, with a font of the system in place of its own.
     private func open(
         onInput: @escaping @Sendable (FyreInputEvent) -> Void = { _ in }
-    ) async throws -> (FyreEngine, FyreTabSession, FontServer) {
+    ) async throws -> (FyreEngine, FyreTabSession, FileServer) {
         let font = CTFontCreateWithName("Courier" as CFString, 16, nil)
         let file = try #require(CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)
-        let fonts = FontServer(files: [Self.fontAddress: try Data(contentsOf: file)])
+        let fonts = FileServer(files: [Self.fontAddress: try Data(contentsOf: file)])
         let host = LocalVMLMockHost()
         host.onInput { _, _, event in onInput(event) }
         host.registerRoute("/login", vml: Self.page)
         // Saved on disk, the error screen of this page would show up in other tests.
         let engine = FyreEngine(
             host: host,
-            fontRegistry: FyreFontRegistry(fetcher: fonts, cacheConfiguration: FyreFontCacheConfiguration(maxDiskBytes: 0)),
+            fontRegistry: FyreFontRegistry(fetcher: fonts),
             lifecycleTemplateStore: FyreLifecycleTemplateStore(cacheDirectory: nil)
         )
         let session = try await engine.openTab(url: Self.address)

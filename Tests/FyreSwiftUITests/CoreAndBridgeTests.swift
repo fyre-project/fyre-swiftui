@@ -477,8 +477,8 @@ struct CoreAndBridgeTests {
         #expect(weakLeaf == nil)
     }
 
-    @Test("FyreNodeStore.navigationStackNode(id:) resolves whitespace-trimmed IDs, anonymous fallback, and document order")
-    func navigationStackIndexedLookupWithTrimmedIDs() throws {
+    @Test("The store knows the elements with pages inside, in the order of the document")
+    func navigationContainers() throws {
         let store = FyreNodeStore()
         let root = FyreSubtreeNode(
             id: 1,
@@ -489,32 +489,20 @@ struct CoreAndBridgeTests {
                     kind: .element,
                     tagName: "VStack",
                     children: [
-                        FyreSubtreeNode(id: 10, kind: .element, tagName: "NavigationStack", attributes: ["id": "  primary-nav  "]),
-                        FyreSubtreeNode(id: 20, kind: .element, tagName: "NavigationStack"),
-                        FyreSubtreeNode(id: 30, kind: .element, tagName: "NavigationStack", attributes: ["id": "secondary-nav"]),
+                        FyreSubtreeNode(id: 10, kind: .element, tagName: "NavigationStack"),
+                        FyreSubtreeNode(id: 20, kind: .element, tagName: "TabView"),
+                        FyreSubtreeNode(id: 25, kind: .element, tagName: "Text"),
+                        FyreSubtreeNode(id: 30, kind: .element, tagName: "NavigationSplitView"),
                     ]
                 )
             ]
         )
         #expect(store.apply(RenderCommit(tabID: 1, sequence: 1, ops: [.resetDocument(root: root)])) == .applied)
-        #expect(store.navigationStackNodes.map(\.id) == [10, 20, 30])
-
-        #expect(store.navigationStackNode(id: "primary-nav")?.id == 10)
-        #expect(store.navigationStackNode(id: "  primary-nav\n")?.id == 10)
-        #expect(store.navigationStackNode(id: "secondary-nav")?.id == 30)
-        // Unknown ID falls back ONLY to anonymous stack (20), never to a differently named stack.
-        #expect(store.navigationStackNode(id: "missing-nav")?.id == 20)
-        // Nil / whitespace-only ID returns first stack in document order.
-        #expect(store.navigationStackNode(id: nil)?.id == 10)
-        #expect(store.navigationStackNode(id: "   ")?.id == 10)
-
-        // Removing anonymous stack (20) causes unknown ID lookup to return nil rather than hijacking named stacks.
+        #expect(store.navigationContainers.map(\.id) == [10, 20, 30])
         #expect(store.apply(RenderCommit(tabID: 1, sequence: 2, ops: [.removeNode(nodeID: 20)])) == .applied)
-        #expect(store.navigationStackNodes.map(\.id) == [10, 30])
-        #expect(store.navigationStackNode(id: "missing-nav") == nil)
+        #expect(store.navigationContainers.map(\.id) == [10, 30])
 
-        // Inserting a new stack before node 10 preserves document pre-order in navigationStackNodes.
-        let prependedStack = FyreSubtreeNode(id: 5, kind: .element, tagName: "NavigationStack", attributes: ["id": "first-nav"])
+        let prependedStack = FyreSubtreeNode(id: 5, kind: .element, tagName: "NavigationStack")
         #expect(
             store.apply(
                 RenderCommit(
@@ -524,8 +512,7 @@ struct CoreAndBridgeTests {
                 )
             ) == .applied
         )
-        #expect(store.navigationStackNodes.map(\.id) == [5, 10, 30])
-        #expect(store.navigationStackNode(id: nil)?.id == 5)
+        #expect(store.navigationContainers.map(\.id) == [5, 10, 30])
     }
 
     // MARK: - Pop Across Skipped History Index
@@ -591,7 +578,7 @@ struct CoreAndBridgeTests {
         #expect(await waitUntil { session.navigation.activeSheet != nil } == true)
 
         _ = wrapper.inner.loadVML(
-            "<NavigationStack><VStack><Text>Detail Screen</Text></VStack></NavigationStack>",
+            "<VStack><Text>Detail Screen</Text></VStack>",
             into: session.id,
             url: url2,
             presentationHint: .push
@@ -899,7 +886,12 @@ struct CoreAndBridgeTests {
         #expect(recoveredAfterRetry == true)
 
         state2.isMounted = false
-        #expect(await waitUntil { wrapper2.openTabs.isEmpty } == true)
+        let isClosed = await waitUntil {
+            // Before macOS 26, SwiftUI keeps a view with the button that was clicked last until the next click.
+            if #unavailable(macOS 26) { window2.click(content: CGRect(x: 0, y: 0, width: 1, height: 1)) }
+            return wrapper2.openTabs.isEmpty
+        }
+        #expect(isClosed)
         await engine2.shutdown()
     }
     #endif
@@ -1074,7 +1066,12 @@ struct CoreAndBridgeTests {
 
         let widthBefore = measuredWidth
         window.window.setContentSize(NSSize(width: 620, height: 440))
-        #expect(await waitUntil { measuredWidth > widthBefore })
+        if #available(macOS 26, *) {
+            #expect(await waitUntil { measuredWidth > widthBefore })
+        } else {
+            // There, SwiftUI only measures the tab that shows.
+            window.layout()
+        }
         #expect(session.store.node(for: 10)?.lastReportedIsRendered == false)
         #expect(session.geometry.isRendered(10) == false)
 

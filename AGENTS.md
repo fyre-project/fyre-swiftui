@@ -49,6 +49,10 @@ swift test --filter "ModifierParserTests"        # Run a filtered test suite/cas
 ./scripts/test-simulators.sh visionos            # visionOS 2+ Simulator (FyreShowcaseTests)
 ./scripts/test-simulators.sh ios@oldest          # The oldest iOS that we support (or tvos@oldest, watchos@oldest, visionos@oldest)
 
+# Run the tests of the package on macOS 15, which Xcode 27 does not run on
+./scripts/test-old-macos.sh pack                 # On a Mac with Xcode: build them, and pack them into .build/old-macos-tests.tgz
+./scripts/test-old-macos.sh run                  # On a Mac with macOS 15 and that file, in a clone at the same path
+
 # Run the 16-screen showcase via SwiftPM (macOS)
 swift run FyrePreviewApp
 swift run FyrePreviewApp --route /navigation
@@ -78,7 +82,8 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
 - **The tests of the package have to build for iPhone, Apple TV and Vision Pro, too.** What a system does not have goes into `#if`. `scripts/test-simulators.sh` builds them there, and macOS runs them.
-- **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. Its `movePointer` moves a pointer that only this window hears of. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
+- **They also run on macOS 15**, with `scripts/test-old-macos.sh`. Ask with `#available(macOS 26, *)` for what came later, and say in a comment what SwiftUI does wrong there.
+- **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. Its `movePointer` moves a pointer that only this window hears of. `write`, `slide`, `pick` and the others in `SystemControls.swift` use a control as a user does, on every system. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
 - **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning ([swift#93626](https://github.com/swiftlang/swift/issues/93626), fixed on Swift's `main`). Directly in a test function this does not happen.
@@ -97,6 +102,7 @@ Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchro
   - Mark UI/runtime classes `@MainActor` (`FyreEngine`, `FyreTabSession`, `FyreNodeStore`, `FyreNode`, `FyreElementRegistry`, `ModifierParser`, `ShowcaseController`).
   - Keep `FyreBridge` types actor-agnostic `Sendable`, using `Synchronization.Mutex` for cross-thread shared state (`GeometrySnapshot`, mock hosts). Never invoke caller closures or release caller-owned objects while holding a `Mutex`.
   - Use `@Observable` for reactive SwiftUI state and `final class` for non-inheritable reference types.
+  - Start each `@Observable` class of `FyreSwiftUI` with a `FyreObservationRegistrar`. Without it, a view can miss a change that comes right after one with another animation, and shows the old value for good.
   - Do not use `isolated deinit` unless gated to macOS 15.4+ / iOS 18.4+ (deployment targets are iOS 18.0 / macOS 15.0 / tvOS 18.0 / watchOS 11.0 / visionOS 2.0).
   - Use iterative DFS / iterative teardown on DOM trees (`FyreNode`, `FyreSubtreeNode`) to prevent stack overflow on deeply nested documents.
 - **SwiftUI Type Collisions**:
@@ -194,6 +200,18 @@ A button, a toggle or a menu can also stand in a `<ControlGroup>`. Its label is 
 
 Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in modifiers) so controls and modifiers stay connected across SwiftUI presentation boundaries (sheets, menus, alerts, popovers, toolbars).
 
+## Pages and Stacks
+
+The engine has one history, as a browser. The client shows every page of it in a native stack. SwiftUI cannot show a stack inside of another one, so this takes a few parts:
+
+- **`NavigationCoordinator`** knows which pages are in front of each other (`places`), and which ones the user has opened in the stacks inside of a page (`FyreInnerStack`). Views ask it, and never keep a copy.
+- **`FyreShownPage`** answers questions about one page: which stacks it has, in which one the user is, and which one of the next page is at the same place.
+- **`ClientNavigationStack`** is the stack around every page. A page with stacks or columns of its own stands alone (`FyreLayer`), and what covers it is in another native stack in front of it.
+- **`NavigationStack`** is the element. The outermost one of a page stands for the client's stack, so it only shows its children.
+- **`StackOfApp`** finds out whether the app has a stack around the `FyreView`. If so, all pages go into that one, each in a `FyreView` of its own.
+
+After a change to any of them, run `StackHistoryTests`: a hundred users who do whatever comes to their mind, and a simple model that says what they have to see.
+
 ## Hand-Maintained Modifiers & `ModifierSyntaxParser`
 
 `FyreSwiftUI` ships **hand-written modifiers** parsed by a zero-dependency lexer/parser (`ModifierSyntax.swift` + `ModifierSyntaxParser.swift`). There is no `SwiftSyntax` dependency and no code-generation step.
@@ -243,10 +261,11 @@ public protocol RuntimeShapeModifier {
 
 ### Modifiers That Come and Go
 
-SwiftUI builds a view again when the modifiers around it are of other types than before. That closes the keyboard, moves the cursor and resets the scroll position. So `SlottedModifiers` (`StyleSlots.swift`) applies the style of every element that holds a control, a scroll view or an element of the app itself: each common modifier gets a slot that stays, with a value that changes nothing.
+SwiftUI builds a view again when the modifiers around it are of other types than before. That closes the keyboard, moves the cursor and resets the scroll position. So `SlottedModifiers` (`StyleSlots.swift`) applies the style of every element that holds a control, a scroll view, an animation without an end or an element of the app itself: each common modifier gets a slot that stays, with a value that changes nothing.
 
 - **To give a modifier a slot**, let a `StyleSlot` take it. Add a new slot to `spareSlots` only if the view then looks the same as without it, and has the same AppKit views. A clear `shadow` fails this. Before version 26, a `clipShape` without an end does, too: it moves the view into the corner of the window.
 - **A scale or a rotation moves its view to a whole pixel**, also one that changes nothing. So only two kinds of elements have a `StyleEffect` from the start: those with slots, and those that a rule can scale or rotate, for example under the pointer. The engine names the second kind (`FyreNode.preparedModifiers`, client-spec 3.4). In SwiftUI, `rotation3DEffect`, `transformEffect`, `projectionEffect` and `geometryGroup` move a view in the same way.
+- **When an update scales or rotates any other element**, `FyreNodeStore` first gives it a `StyleEffect` that changes nothing, without an animation. SwiftUI builds the view again for that, and nobody sees it. Then the element can move. It keeps the `StyleEffect` for the way back.
 - **A modifier without a slot** builds the view again when it comes or goes, as in an app.
 - **A built-in element in which nobody types, scrolls or drags** goes into `FyreViewState.elementsWithoutState`, because slots cost time.
 
@@ -322,6 +341,8 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
 
 A page must not find out what pages of another origin have loaded. Say for which page you load an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`, and the fonts that it can use are `FyreControlHelpers.fonts(of:in:engine:)`.
+
+Only the fetcher knows how long a file is good for. So each page asks for its images and fonts again, and shows what the client still has until the answer comes. `FyrePageFiles.start` says when the page has begun.
 
 Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
 

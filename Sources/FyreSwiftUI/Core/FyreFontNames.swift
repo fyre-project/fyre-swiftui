@@ -20,6 +20,20 @@ struct FyreFontNames {
         FyreFontNames(file: [UInt8](font), mark: mark).markedFont()
     }
 
+    /// Returns a font that has a mark with another one, which is as long.
+    static func replacing(_ mark: String, with newMark: String, in font: Data) -> Data {
+        var font = font
+        for encoding in [String.Encoding.utf8, .utf16BigEndian] {
+            guard let old = mark.data(using: encoding), let new = newMark.data(using: encoding) else { continue }
+            var end = font.startIndex
+            while let place = font.range(of: old, in: end..<font.endIndex) {
+                font.replaceSubrange(place, with: new)
+                end = place.upperBound
+            }
+        }
+        return font
+    }
+
     private func markedFont() -> Data? {
         guard let faces else { return nil }
         var result = file

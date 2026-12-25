@@ -186,6 +186,7 @@ struct AsyncImage: View {
             asyncImageContent(
                 resolvedURL: resolvedURL,
                 page: page,
+                pageStart: FyreControlHelpers.files(of: node, in: activeSession)?.start,
                 scale: resolveScale(),
                 imageModifiers: split.imageModifiers,
                 templates: templates
@@ -217,6 +218,7 @@ struct AsyncImage: View {
     private func asyncImageContent(
         resolvedURL: ResolvedURL,
         page: URL?,
+        pageStart: ContinuousClock.Instant?,
         scale: CGFloat,
         imageModifiers: [AnyRuntimeImageModifier],
         templates: (empty: [FyreNode], success: [FyreNode], failure: [FyreNode])
@@ -247,6 +249,7 @@ struct AsyncImage: View {
             FyreManagedAsyncImage(
                 url: targetURL,
                 page: page,
+                pageStart: pageStart,
                 scale: scale,
                 loader: activeImageLoader
             ) { phase in
@@ -293,75 +296,53 @@ struct AsyncImage: View {
 /// and memory-pressure-evictable LRU caching) into SwiftUI's `AsyncImagePhase` view contract.
 @MainActor
 private struct FyreManagedAsyncImage<Content: View>: View {
-    private struct LoadKey: Equatable {
-        let download: FyreDownload?
-        let scale: CGFloat
+    private struct Request: Equatable {
+        let download: FyreDownload
+        /// The next page asks for the same image again.
+        let pageStart: ContinuousClock.Instant?
     }
 
     let url: URL?
     let page: URL?
+    let pageStart: ContinuousClock.Instant?
     let scale: CGFloat
     let loader: FyreImageLoader
-    let content: (AsyncImagePhase) -> Content
+    @ViewBuilder let content: (AsyncImagePhase) -> Content
 
-    @State private var loaded: LoadKey?
-    @State private var phase: AsyncImagePhase = .empty
+    @State private var answer: (request: Request, result: Result<FyreDecodedImage, any Error>)?
 
-    init(
-        url: URL?,
-        page: URL?,
-        scale: CGFloat,
-        loader: FyreImageLoader,
-        @ViewBuilder content: @escaping (AsyncImagePhase) -> Content
-    ) {
-        self.url = url
-        self.page = page
-        self.scale = scale
-        self.loader = loader
-        self.content = content
+    private var request: Request? {
+        url.map { Request(download: FyreDownload($0, for: page), pageStart: pageStart) }
     }
 
-    private var key: LoadKey {
-        LoadKey(download: url.map { FyreDownload($0, for: page) }, scale: scale)
+    /// The image from this address, also if it is older than the page.
+    private var image: FyreDecodedImage? {
+        guard let url, let request else { return nil }
+        if let answer, answer.request.download == request.download, case .success(let image) = answer.result { return image }
+        return loader.cachedImage(from: url, for: page)
     }
 
-    private var effectivePhase: AsyncImagePhase {
-        guard let url else {
-            return .empty
-        }
-        if loaded == key {
-            return phase
-        }
-        if let cached = loader.cachedImage(from: url, for: page) {
-            return .success(cached.swiftUIImage(scale: scale))
-        }
-        return .empty
+    private var phase: AsyncImagePhase {
+        if let answer, answer.request == request, case .failure(let error) = answer.result { return .failure(error) }
+        return image.map { .success($0.swiftUIImage(scale: scale)) } ?? .empty
     }
 
     var body: some View {
-        content(effectivePhase)
-            .task(id: key) {
-                loaded = key
-                guard let url else {
-                    phase = .empty
-                    return
-                }
-                if let cached = loader.cachedImage(from: url, for: page) {
-                    phase = .success(cached.swiftUIImage(scale: scale))
-                    return
-                }
-                phase = .empty
-                do {
-                    let decoded = try await loader.loadImage(from: url, for: page)
-                    guard !Task.isCancelled else { return }
-                    phase = .success(decoded.swiftUIImage(scale: scale))
-                } catch is CancellationError {
-                    return
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    phase = .failure(error)
-                }
-            }
+        content(phase).task(id: request) { await load() }
+    }
+
+    private func load() async {
+        guard let url, let request else { return }
+        // The view has only been away.
+        if let answer, answer.request == request, case .success = answer.result { return }
+        do {
+            let image = try await loader.loadImage(from: url, for: page, since: pageStart)
+            guard !Task.isCancelled else { return }
+            answer = (request, .success(image))
+        } catch {
+            guard !Task.isCancelled, error.isAnswer || image == nil else { return }
+            answer = (request, .failure(error))
+        }
     }
 }
 

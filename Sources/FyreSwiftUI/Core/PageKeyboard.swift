@@ -190,11 +190,23 @@ final class PageKeyboard {
         }
         let anchors = anchors(in: input.flatMap(self.window) ?? window)
         guard !anchors.isEmpty else { return false }
-        // Without a focus, a key goes to the window, to the view around everything or to the sheet at the top.
-        let isNowhere = focused === window
-            || (focused as? PlatformView).map { view in anchors.contains { $0.isDescendant(of: view) } } == true
+        let isNowhere = focused === window || (focused as? PlatformView).map { isAroundControls($0, of: anchors) } == true
         return isNowhere || anchors.contains(where: \.place.hasFocus)
             || input != nil && session?.focusedTextControlID != nil
+    }
+
+    /// Without a focus, a key goes to the view around everything, to the sheet at the top or, on iOS, to what a native stack
+    /// shows. Unlike the others, that is in front of the page's anchor and not around it.
+    private func isAroundControls(_ view: PlatformView, of anchors: [AnchorView]) -> Bool {
+        if anchors.contains(where: { $0.isDescendant(of: view) }) { return true }
+        #if os(macOS)
+        return false
+        #else
+        let controller = sequence(first: view as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
+        guard controller?.viewIfLoaded === view else { return false }
+        let center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        return anchors.contains { $0.bounds.contains($0.convert(center, from: view)) }
+        #endif
     }
 
     /// What the user can use of the page in a window. That is nothing if the window belongs to the app around the page,
@@ -204,6 +216,12 @@ final class PageKeyboard {
     }
 
     // MARK: - Composed words
+
+    /// Whether the user has changed or ended a word in this control, and the page has not heard of that yet.
+    func hasUnsentWord(in nodeID: FyreNodeID) -> Bool {
+        guard let composition, composition.nodeID == nodeID, let control = composition.control else { return false }
+        return control.shownText != session?.store.node(for: nodeID)?.typedText
+    }
 
     /// Before an edit reaches the page. It can have a word that is not finished yet, and SwiftUI writes the text of some
     /// controls before the system says that it has changed.

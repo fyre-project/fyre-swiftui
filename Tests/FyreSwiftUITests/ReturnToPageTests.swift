@@ -55,6 +55,11 @@ struct ReturnToPageTests {
         case field = "<TextField id='text' value='tea ime' />"
         case editor = "<TextEditor id='text' value='tea ime' />"
         case markdownEditor = "<TextEditor id='text' value='**tea** ime' format='markdown' />"
+
+        static var allCases: [Self] {
+            // Before macOS 26, a text editor shows the Markdown as it is written.
+            if #available(macOS 26, *) { [.field, .editor, .markdownEditor] } else { [.field, .editor] }
+        }
     }
 
     @Test("The cursor is where it was, and the engine hears what the user does next", arguments: TextControl.allCases, [Loss.nothing, .views])
@@ -135,7 +140,8 @@ struct ReturnToPageTests {
         #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 50 })
         await tab.settle()
         if loss == .nothing { #expect(scrollView.contentView.bounds.minY == position) }
-        #expect(await tab.firstRow() == row)
+        let rowNow = await tab.firstRow()
+        #expect(rowNow == row)
 
         // The engine knows all of it again, and nothing moves the view afterwards.
         let last = tab.scrollView?.contentView.bounds.minY
@@ -145,6 +151,26 @@ struct ReturnToPageTests {
         #expect(await tab.isBack())
         #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - (last ?? 0)) < 5 })
         #expect(tab.session.debugDiagnostics.isEmpty)
+        await tab.close()
+    }
+
+    /// SwiftUI has built its views again.
+    @Test("A page with a stack in each tab is where it was, too", arguments: Container.allCases)
+    func positionInTab(container: Container) async throws {
+        let list = EngineTab.stack(container.page(rows: (0..<200).map { "Row \($0)" }))
+        let tab = try await EngineTab("<TabView><Tab title='Inbox'>\(list)</Tab></TabView>")
+        let scrollView = try #require(tab.scrollView)
+        await tab.scroll(by: 1500)
+        let row = await tab.firstRow()
+        let position = scrollView.contentView.bounds.minY
+        #expect(position > 1400)
+
+        await tab.openHelp()
+        tab.session.goBack()
+        #expect(await tab.isBack())
+        #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 50 })
+        await tab.settle()
+        #expect(await tab.firstRow() == row)
         await tab.close()
     }
 
@@ -341,8 +367,8 @@ struct ScrollReportTests {
         if !mover.isUser { tab.session.sleep = time.wait }
 
         switch mover {
-        case .wheel: tab.window.scroll(scrollView, by: 300)
-        case .trackpad: tab.window.scroll(scrollView, by: 300, isTouching: true)
+        case .wheel: await tab.window.scroll(scrollView, by: 300)
+        case .trackpad: await tab.window.scroll(scrollView, by: 300, isTouching: true)
         case .scrollBar: tab.dragScrollBar(of: scrollView)
         case .keyboard: tab.pressEnd(in: scrollView)
         case .page: tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100)])
@@ -449,6 +475,8 @@ private final class EngineTab {
         engine = FyreEngine(host: host)
         session = try await engine.openTab(url: URL(string: "https://app.example/home"))
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
+        // Before macOS 26, the window grows when the second page brings a toolbar, and stays like that.
+        if #unavailable(macOS 26) { window.hosting.sceneBridgingOptions = [] }
         #expect(await waitUntil { self.session.hasRenderedBody && self.window.hasAppeared })
         await settle()
     }
@@ -586,7 +614,7 @@ private final class EngineTab {
 
     func scroll(by distance: Int32) async {
         guard let scrollView else { return }
-        window.scroll(scrollView, by: distance)
+        await window.scroll(scrollView, by: distance)
         await settle()
     }
 
@@ -612,30 +640,8 @@ private final class EngineTab {
     }
 
     private func drag(in view: NSView, from start: NSPoint, by distance: CGFloat) {
-        func event(_ type: NSEvent.EventType, _ distance: CGFloat) -> NSEvent? {
-            NSEvent.mouseEvent(
-                with: type,
-                location: view.convert(NSPoint(x: start.x, y: start.y + distance), to: nil),
-                modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.window.windowNumber,
-                context: nil,
-                eventNumber: 1,
-                clickCount: 1,
-                pressure: type == .leftMouseUp ? 0 : 1
-            )
-        }
-        // Some views wait for the next events themselves while the mouse is down. So these are there before.
-        for type in [NSEvent.EventType.leftMouseDragged, .leftMouseUp] {
-            event(type, distance).map { NSApplication.shared.postEvent($0, atStart: false) }
-        }
-        event(.leftMouseDown, 0).map(window.window.sendEvent)
-        // All others get them from the window.
-        while let event = NSApplication.shared.nextEvent(
-            matching: [.leftMouseDragged, .leftMouseUp], until: nil, inMode: .eventTracking, dequeue: true
-        ) {
-            window.window.sendEvent(event)
-        }
+        let points = [start.y, start.y + distance].map { view.convert(NSPoint(x: start.x, y: $0), to: nil) }
+        window.drag(from: points[0], along: [points[1]])
     }
 
     /// Sends what the End key does to the view that would get it.

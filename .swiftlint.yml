@@ -53,3 +53,8 @@ custom_rules:
     regex: '\.(absoluteString|relativeString|path|query|fragment)(\(.*?\))?, privacy: \.public'
     message: "Log only the scheme and host of an address, with schemeAndHost. The rest can hold a login token."
     severity: error
+  observation_registrar:
+    included: Sources/FyreSwiftUI/.*\.swift
+    regex: '@Observable\n(\s*@MainActor\n)?[^\n]*\bclass\b[^\n]*\n(?!\s*@ObservationIgnored private let _\$observationRegistrar = FyreObservationRegistrar\(\)\n)'
+    message: "Start an @Observable class with a FyreObservationRegistrar. Without it, a view can miss a change."
+    severity: error

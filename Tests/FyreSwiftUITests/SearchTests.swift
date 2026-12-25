@@ -253,7 +253,7 @@ private final class SearchPage {
     private let host = ProgrammaticMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
-    let window: HostedWindow<AnyView>
+    let window: HostedWindow<FyreView>
     private var changes = 0
 
     init(_ modifier: SearchModifiers, style: String? = nil) async throws {
@@ -276,10 +276,7 @@ private final class SearchPage {
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [isInSidebar ? splitView : list]))
         ])
-        let view = FyreView(session: session)
-        window = HostedWindow(
-            isInSidebar ? AnyView(view) : AnyView(NavigationStack { view }), size: CGSize(width: 700, height: 200)
-        )
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 700, height: 200))
         #expect(await waitUntil { self.field != nil })
         window.window.makeFirstResponder(field)
         await settle()

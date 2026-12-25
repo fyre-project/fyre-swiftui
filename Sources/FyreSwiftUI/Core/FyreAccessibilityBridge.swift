@@ -501,25 +501,38 @@ private struct NativeState: View {
 
     var body: some View {
         if let state = spec.toggleState {
-            SwiftUI.Color.clear
-                .allowsHitTesting(false)
-                .accessibilityRepresentation {
-                    let sources = Binding.constant([state != "false", state == "true"])
-                    let toggle = SwiftUI.Toggle("", sources: sources, isOn: \.self).labelsHidden().disabled(true)
-                    #if os(macOS)
-                    if spec.role == "switch" {
-                        toggle.toggleStyle(.button)
-                    } else {
-                        toggle.toggleStyle(.checkbox)
-                    }
-                    #else
-                    toggle.toggleStyle(.switch)
-                    #endif
-                }
+            if hearsOfRepresentedToggle {
+                SwiftUI.Color.clear.allowsHitTesting(false).accessibilityRepresentation { toggle(state) }
+            } else {
+                toggle(state).frame(width: 0, height: 0).clipped()
+            }
         } else if spec.role == "progressbar", let fraction = spec.valueFraction {
             SwiftUI.Color.clear
                 .allowsHitTesting(false)
                 .accessibilityRepresentation { SwiftUI.ProgressView(value: fraction) }
         }
+    }
+
+    /// Before macOS 26, VoiceOver does not hear of a toggle that is only in a representation.
+    private var hearsOfRepresentedToggle: Bool {
+        #if os(macOS)
+        if #unavailable(macOS 26) { return false }
+        #endif
+        return true
+    }
+
+    @ViewBuilder
+    private func toggle(_ state: String) -> some View {
+        let sources = Binding.constant([state != "false", state == "true"])
+        let toggle = SwiftUI.Toggle("", sources: sources, isOn: \.self).labelsHidden().disabled(true)
+        #if os(macOS)
+        if spec.role == "switch" {
+            toggle.toggleStyle(.button)
+        } else {
+            toggle.toggleStyle(.checkbox)
+        }
+        #else
+        toggle.toggleStyle(.switch)
+        #endif
     }
 }

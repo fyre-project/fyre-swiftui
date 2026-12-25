@@ -343,7 +343,7 @@ struct WrongValueTests {
             #if !os(tvOS)
             case .textEditor: window.writeInEditor("Ada")
             case .list: window.selectRow(1)
-            case .slider: window.slide(by: 3)
+            case .slider: window.slide(to: 3, of: 10)
             case .stepper: window.step(to: 2)
             case .date: window.pick(Date(timeIntervalSinceReferenceDate: 0), in: 0)
             case .color: window.pick(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
