@@ -357,6 +357,14 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private(set) var pageFiles = FyrePageFiles()
 
+    /// The roots of all pages of the tab, until nobody needs their elements any more.
+    @ObservationIgnored
+    private let knownRoots = NSHashTable<FyreNode>.weakObjects()
+
+    /// Whether a page that is gone is still on the screen, because it moves away.
+    @ObservationIgnored
+    private var isPageLeaving = false
+
     /// Watchdog delay before flagging a SwiftUI sheet or pop transition that never materialized. A page that zooms
     /// back takes almost a second.
     @ObservationIgnored
@@ -563,6 +571,33 @@ public final class FyreTabSession: Identifiable {
             navigation.dropElements()
             store.reset()
         }
+        knownRoots.allObjects.forEach { $0.unlinkSubtreeIteratively() }
+        knownRoots.removeAllObjects()
+    }
+
+    /// Lets go of the elements of all pages that nobody can come back to, once they have left the screen.
+    ///
+    /// SwiftUI keeps the environment of some controls. Each element is in the environment of what it contains, so one control would keep
+    /// its whole page (#296).
+    private func emptyGonePages() {
+        let pages = [store.root].compactMap(\.self) + navigation.coveredRoots
+        pages.forEach(knownRoots.add)
+        isPageLeaving = false
+        for root in knownRoots.allObjects where !pages.contains(where: { $0 === root }) {
+            if root.nodesOfPage.values.contains(where: \.isOnScreen) {
+                isPageLeaving = true
+            } else {
+                root.unlinkSubtreeIteratively()
+                knownRoots.remove(root)
+            }
+        }
+    }
+
+    /// An element has left the screen, perhaps as the last one of its page.
+    func elementHasGone() {
+        guard isPageLeaving else { return }
+        isPageLeaving = false
+        Task { emptyGonePages() }
     }
 
     /// Awaits all dialog answers and all enqueued outbound operations after ``invalidate()`` finishes the pump.
@@ -575,6 +610,7 @@ public final class FyreTabSession: Identifiable {
 
     func handleMemoryPressure() {
         navigation.dropCoveredPages()
+        emptyGonePages()
         store.shrinkIfNeeded()
     }
 
@@ -673,6 +709,7 @@ public final class FyreTabSession: Identifiable {
                     isNewPageWaiting = true
                     waitForEngine { $0.showNewPage() }
                 }
+                emptyGonePages()
             }
             pageFiles.fonts?.dropFontsOfMissingElements()
 
@@ -817,6 +854,7 @@ public final class FyreTabSession: Identifiable {
 
     func receiveNavigation(_ event: FyreNavigationEvent) {
         guard !isInvalidated else { return }
+        defer { emptyGonePages() }
 
         if let origin = FyreLifecycleTemplateStore.originKey(for: event.url) {
             if activeOrigin != origin {
@@ -904,6 +942,7 @@ public final class FyreTabSession: Identifiable {
         endOfWait?.cancel()
         endOfWait = nil
         let covered = navigation.uncover(store.root)
+        defer { if covered != nil { emptyGonePages() } }
         if let covered {
             // A page that the engine has built again begins once more, and the engine has named all its fonts again.
             covered.files.start = pageFiles.start
@@ -963,6 +1002,7 @@ public final class FyreTabSession: Identifiable {
         guard isNewPageWaiting else { return }
         isNewPageWaiting = false
         _ = navigation.uncover(store.root)
+        emptyGonePages()
     }
 
     /// Runs `action` if the engine sends nothing for a second that ends the wait earlier.

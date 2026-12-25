@@ -562,6 +562,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         let box = resolvedStateBox()
         let states = node.renderStates.filter { $0 === box || $0.isShown }
         node.renderStates = states.filter { $0 !== box }
+        session.elementHasGone()
         guard states.last === box, session.store.node(for: node.id) === node else { return }
         // SwiftUI updates a view once more that it is about to replace. Then another one still shows the element.
         let other = node.renderStates.last
