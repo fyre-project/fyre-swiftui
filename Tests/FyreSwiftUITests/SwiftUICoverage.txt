@@ -817,3 +817,5 @@ textInputSuggestions(_:id:content:)           macos                             
 userActivity(_:element:)                      ios macos tvos watchos visionos                 | takes code: a value of the app
 
 [actions]
+TextField(onCommit:)                          visionos                                        | old name
+TextField(onEditingChanged:)                  visionos                                        | old name

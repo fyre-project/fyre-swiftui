@@ -148,6 +148,8 @@ targets:
         destinationFilters: [iOS]
       - path: ../../Tests/FyreSwiftUITests/SheetFormTests.swift
         destinationFilters: [iOS]
+      - path: ../../Tests/FyreSwiftUITests/ActionTests.swift
+        destinationFilters: [iOS]
       - path: ../../Tests/FyreSwiftUITests/FileNameTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/FileTab.swift

@@ -25,6 +25,14 @@ struct EventNameTests {
             styles += ["photosPickerOnPrimaryAction(§)", "photosPickerOnSecondaryAction(§)"]
         }
         #endif
+        #if os(iOS) || os(macOS) || os(visionOS)
+        styles.append("contextMenu(menu: :slot, primaryAction: §)")
+        #endif
+        #if os(watchOS)
+        styles += [
+            "digitalCrownRotation(attr(value), onChange: §)", "digitalCrownRotation(attr(value), onIdle: §)",
+        ]
+        #endif
         #if os(tvOS)
         styles += [
             "onLongTouchGesture(perform: §)", "onLongTouchGesture(perform: rowShown, onTouchingChanged: §)",
@@ -107,7 +115,15 @@ struct EventNameTests {
         "onExitCommand(perform: §)",
         "onModifierKeysChanged(§)",
         "onMoveCommand(perform: §)",
-        "pasteDestination(action: §)"
+        "pasteDestination(action: §)",
+        "sheet(isPresented: attr(shown), content: :slot, onDismiss: §)",
+        "fullScreenCover(isPresented: attr(shown), content: :slot, onDismiss: §)",
+        "fileImporter(isPresented: attr(shown), allowedContentTypes: [.plainText], onCancellation: §)",
+        "fileExporter(isPresented: attr(shown), item: 'a', onCancellation: §)",
+        "fileMover(isPresented: attr(shown), onCancellation: §)",
+        "onLongPressGesture(onPressingChanged: §)",
+        "cuttable('a', action: §)",
+        "swipeActions(content: :slot, onPresentationChanged: §)"
     ]
 
     @Test("Every modifier refuses the client's own names and takes any other")
