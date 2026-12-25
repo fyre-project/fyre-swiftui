@@ -126,12 +126,12 @@ final class FyreWindowGuard: NSObject, NSWindowDelegate {
         return true
     }
 
-    private func ask(on window: NSWindow, in locale: Locale) async -> Bool {
+    private func ask(on window: NSWindow, in appLocale: Locale) async -> Bool {
         let alert = NSAlert()
-        alert.messageText = String(.ofClient("Leave this page?"), in: locale)
-        alert.informativeText = String(.ofClient("Changes may be lost, and uploads may stop."), in: locale)
-        alert.addButton(withTitle: String(.ofClient("Leave"), in: locale)).hasDestructiveAction = true
-        alert.addButton(withTitle: String(.ofClient("Stay"), in: locale)).keyEquivalent = "\u{1b}"
+        alert.messageText = String(.ofClient("Leave this page?"), in: appLocale)
+        alert.informativeText = String(.ofClient("Changes may be lost, and uploads may stop."), in: appLocale)
+        alert.addButton(withTitle: String(.ofClient("Leave"), in: appLocale)).hasDestructiveAction = true
+        alert.addButton(withTitle: String(.ofClient("Stay"), in: appLocale)).keyEquivalent = "\u{1b}"
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 
