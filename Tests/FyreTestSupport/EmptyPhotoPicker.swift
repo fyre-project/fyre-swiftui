@@ -61,6 +61,9 @@ extension HostedWindow {
         }
         let delegate = try #require(picker.value(forKey: "delegate") as? NSObject)
         delegate.perform(NSSelectorFromString("picker:didFinishPicking:"), with: picker, with: results as NSArray)
+        // Since 27.3, SwiftUI then hears which button it was.
+        let button = NSSelectorFromString(photos.isEmpty ? "pickerDidPerformSecondaryAction:" : "pickerDidPerformPrimaryAction:")
+        if delegate.responds(to: button) { delegate.perform(button, with: picker) }
     }
 }
 

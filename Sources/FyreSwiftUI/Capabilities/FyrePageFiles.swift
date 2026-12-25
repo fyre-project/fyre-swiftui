@@ -59,6 +59,8 @@ final class FyrePageFiles {
     private var photoIDs: [PhotosPickerItem: String] = [:]
     /// The photos that still load. The user can choose more in the meantime.
     private var loadingPhotos: [PhotosPickerItem: Task<FyreUserFile?, Never>] = [:]
+    /// Ends when the page has heard which photos the user has just chosen. `nil` if it has already.
+    var choice: Task<Void, Never>?
     /// The system hands over a copy of the photo, and fetches one that is still in iCloud. Tests bring their own photos.
     var loadPhoto: @Sendable (PhotosPickerItem) async throws -> FyreUserFile? = { photo in
         // PhotosUI also has an asynchronous function for this. But that one does not end when nobody waits for the photo any more.

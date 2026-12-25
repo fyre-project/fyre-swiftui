@@ -331,7 +331,7 @@ private final class PhotoPage {
     private let element: FyreTransferElement
     private let modifier: PhotosPickerModifier
     private let choice = PhotoChoice()
-    var isOpen = false {
+    var isOpen = true {
         didSet { choice.start(with: isOpen ? photosOfPage : nil) }
     }
     /// SwiftUI hands over the same item again for a photo that stays selected. Two items with one identifier are not equal.

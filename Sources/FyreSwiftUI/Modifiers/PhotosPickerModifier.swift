@@ -117,7 +117,9 @@ final class PhotoChoice {
     /// drop what the user has tapped since, or close the picker.
     private var selected: [PhotosPickerItem]?
     @ObservationIgnored
-    private(set) var loading: Task<Void, Never>?
+    private(set) var loading: Task<Void, Never>? {
+        didSet { files?.choice = loading }
+    }
     /// Where the photos load.
     @ObservationIgnored
     private weak var files: FyrePageFiles?

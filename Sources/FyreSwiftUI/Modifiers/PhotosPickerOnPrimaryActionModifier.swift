@@ -3,7 +3,7 @@ import PhotosUI
 import SwiftUI
 
 /// Tells the page that the user has tapped the button that ends the choice in a `photosPicker`:
-/// `photosPickerOnPrimaryAction(chosen)`. The `change` with the photos can come later, because they have to load first.
+/// `photosPickerOnPrimaryAction(chosen)`. The photos have to load first, so the page hears of the tap after the `change` with them.
 @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
 public struct PhotosPickerOnPrimaryActionModifier: Sendable {
     let action: String
@@ -32,11 +32,21 @@ private struct PhotosPickerOnPrimaryActionModifierBody<Content: View>: View {
     let action: String
     let content: Content
 
+    private let target = FyreTransferTarget()
     private let events = FyreEventSender(isFromUser: true)
 
     var body: some View {
         let send = events.send
-        content.photosPickerOnPrimaryAction { send(action, [:]) }
+        let files = target.element?.files
+        content.photosPickerOnPrimaryAction {
+            // SwiftUI has already said which photos these are.
+            let loading = files?.choice
+            Task {
+                await loading?.value
+                // The user can still tap "Cancel" while they load.
+                if loading?.isCancelled != true { send(action, [:]) }
+            }
+        }
     }
 }
 #endif

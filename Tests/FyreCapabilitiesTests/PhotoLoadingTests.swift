@@ -57,6 +57,44 @@ struct PhotoLoadingTests {
         await page.close()
     }
 
+    #if compiler(>=6.4.4)
+    @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+    @Test("A page that closes the picker and sends the form when the user taps \"Add\" already has the photo")
+    func primaryAction() async throws {
+        let page = try await PhotoForm(and: ".photosPickerAutomaticDismissDisabled().photosPickerOnPrimaryAction(added)")
+        let photo = try page.photo("a.png")
+        try await page.open()
+        try page.choose([photo])
+        #expect(await waitUntil { photo.isLoading })
+        #expect(await page.isStillOpen())
+        #expect(page.events.isEmpty)
+
+        photo.arrive()
+        #expect(await page.heard(2).map(\.name) == ["change", "added"])
+        // Only the page closes this one.
+        #expect(page.isOpen)
+        page.set("choosing", to: "false")
+        #expect(await page.send().map(\.fileName) == ["a.png"])
+        #expect(await waitUntil { !page.isOpen })
+        await page.close()
+    }
+
+    @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+    @Test("If the user taps \"Cancel\" while a photo loads, the page does not hear of \"Add\"")
+    func secondaryAction() async throws {
+        let page = try await PhotoForm(and: ".photosPickerOnPrimaryAction(added).photosPickerOnSecondaryAction(cancelled)")
+        let photo = try page.photo("a.png")
+        try await page.open()
+        try page.choose([photo])
+        #expect(await waitUntil { photo.isLoading })
+        try page.choose([])
+        #expect(await waitUntil { !page.isOpen && photo.isCancelled })
+        photo.arrive()
+        #expect(try await page.eventsSoFar().map(\.name) == ["dismiss", "cancelled"])
+        await page.close()
+    }
+    #endif
+
     /// The system removes the copy of a photo very early if the client asks for the original.
     @Test("Of 100 photos at once, all arrive")
     func manyPhotos() async throws {
@@ -165,11 +203,11 @@ private final class PhotoForm {
 
     private static let style = "photosPicker(isPresented: attr(choosing), selection: attr(chosen), matching: .images"
 
-    init(_ arguments: String = "") async throws {
+    init(_ arguments: String = "", and modifiers: String = "") async throws {
         library = try EmptyPhotoPicker()
         files = try await FilePage("""
         <WebForm action="/send" method="post" enctype="multipart/form-data">
-            <Button id="photo" name="photo" choosing="false" style="\(Self.style)\(arguments))">Choose a Photo</Button>
+            <Button id="photo" name="photo" choosing="false" style="\(Self.style)\(arguments))\(modifiers)">Photo</Button>
             <Button id="send" type="submit">Send</Button><Button id="reset" type="reset">Undo All Changes</Button>
         </WebForm>
         """)
