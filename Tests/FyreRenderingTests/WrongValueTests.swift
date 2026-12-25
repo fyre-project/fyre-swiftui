@@ -215,6 +215,33 @@ struct WrongValueTests {
         #expect(page.window.reaches(UISwitch.self))
         await page.close()
     }
+
+    @Test("The message comes to rest wherever its field is")
+    func bubbleRests() async throws {
+        let page = try await Page("""
+        <WebForm action="/send" method="post"><VStack id="space" pad="200" style="padding(.top, attr(pad))">
+            <TextField id="mail" name="mail" required="true" />
+            <Button id="send" type="submit">Send</Button>
+        </VStack></WebForm>
+        """)
+        page.send()
+        #expect(await page.shows("mail", Page.text("valueMissing")))
+        let wrongValue = try #require(page.node("mail")?.wrongValue)
+        let space = try #require(page.node("space"))
+        // The field moves by about a pixel at a time. At some places, a bubble that takes its size from where it stands
+        // never stops moving, and the app does nothing else.
+        for step in 1...60 {
+            let before = await waitUntilStill { wrongValue.messageFrame }
+            let pad = "\(200 + Double(step) * 2 / 3)"
+            page.host.emitOps(tabID: page.session.id, ops: [.setAttribute(nodeID: space.id, name: "pad", value: pad)])
+            #expect(await waitUntil { wrongValue.messageFrame != before }, "step \(step)")
+            let rests = await waitUntilStill(timeout: .seconds(5)) { wrongValue.messageFrame } != nil
+            #expect(rests, "step \(step)")
+            // A window that stays with such a bubble would slow down every test after this one.
+            if !rests { break }
+        }
+        await page.close()
+    }
     #endif
 
     // MARK: VoiceOver
