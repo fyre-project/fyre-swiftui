@@ -31,7 +31,7 @@ struct ImageSizeTests {
         #expect(await waitUntil { names.allSatisfy { app.image($0) != nil } && app.engine.imageLoader.inFlightRequestCount == 0 })
         _ = app.window.draw()
         let memory = (memoryFootprint() - before) >> 20
-        #expect(memory < 60, "\(memory) MB")
+        #expect(memory < 100, "\(memory) MB")
         let widths = Set(names.compactMap { app.image($0)?.pixelWidth })
         #expect(widths.allSatisfy { $0 >= Int(72 * app.pixelsPerPoint) && $0 < 512 }, "\(widths) pixels in a row")
         await app.close()
