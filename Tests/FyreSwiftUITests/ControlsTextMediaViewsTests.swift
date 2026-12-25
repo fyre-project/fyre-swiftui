@@ -195,6 +195,33 @@ struct ControlsTextMediaViewsTests {
 
     // MARK: - 6. ShapeView
 
+    #if !os(watchOS)
+    @Test("A <Text> with a time interval counts to its end and stops there, as Text(timerInterval:) does")
+    func textOfTimerInterval() async throws {
+        let start = try Date("2000-01-01T12:00:00Z", strategy: .iso8601)
+        let range = start...(start + 2 * 60 * 60)
+        let attributes = #"timerInterval:start="2000-01-01T12:00:00Z" timerInterval:end="2000-01-01T14:00:00Z""#
+        // Each has ended, or is paused, so that it does not change while it is drawn.
+        try await expectMatch("""
+            <VStack>
+                <Text \(attributes)/>
+                <Text timerIntervalStart="2000-01-01T12:00:00Z" timerIntervalEnd="2000-01-01T14:00:00Z" countsDown="false"/>
+                <Text \(attributes) countsDown="false" showsHours="false"/>
+                <Text \(attributes) pauseTime="2000-01-01T12:01:00Z"/>
+                <Text timerInterval:start="2000-01-01T14:00:00Z" timerInterval:end="2000-01-01T12:00:00Z"/>
+            </VStack>
+            """) {
+            SwiftUI.VStack {
+                SwiftUI.Text(timerInterval: range)
+                SwiftUI.Text(timerInterval: range, countsDown: false)
+                SwiftUI.Text(timerInterval: range, countsDown: false, showsHours: false)
+                SwiftUI.Text(timerInterval: range, pauseTime: start + 60)
+                SwiftUI.Text(timerInterval: range)
+            }
+        }
+    }
+    #endif
+
     @Test("ShapeView parseCornerSize rejects booleans, clamps negative values with diagnostics, and ignores style modifier chain for cornerStyle")
     func shapeViewCornerSizeAndStyleNoCollision() async {
         // Reject CFBoolean in JSON cornerSize.
