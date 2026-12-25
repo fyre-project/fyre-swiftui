@@ -148,7 +148,10 @@ struct ControlsTextMediaViewsTests {
         ])
         let engine = FyreEngine(host: LocalVMLMockHost(), registry: .standard())
         let window = HostedWindow(
-            VStack(node: page).environment(engine).environment(engine.modifierParser),
+            VStack(node: page)
+                .environment(engine)
+                .environment(engine.modifierParser)
+                .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine)),
             size: CGSize(width: 300, height: 200)
         )
         defer { window.close() }

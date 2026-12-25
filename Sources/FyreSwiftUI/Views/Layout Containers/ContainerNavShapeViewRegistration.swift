@@ -481,7 +481,7 @@ extension FyreNode {
         case .text:
             return !textValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .element:
-            return !NodeView.nonVisualDocumentTags.contains(tagName)
+            return !NodeContent.nonVisualDocumentTags.contains(tagName)
         case .document, .documentFragment, .documentType:
             return true
         }

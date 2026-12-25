@@ -213,6 +213,42 @@ struct FirstEffectTests {
     }
 }
 
+@MainActor
+@Suite("An update of one element in a page", .oneAtATime)
+struct SingleUpdateTests {
+    @Test("The elements in a stack do not run again when its spacing changes")
+    func spacing() async throws {
+        var runs = 0
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Gauge") { _ in
+            runs += 1
+            return Color.red.frame(width: 10, height: 1)
+        }
+        let rows = String(repeating: "<Gauge />", count: 50)
+        let page = try await Page("<VStack id='it' spacing='0'>\(rows)</VStack>", registry: registry)
+        #expect(runs >= 50)
+        runs = 0
+        let before = page.window.draw()
+        page.update([.setAttribute(nodeID: page.id("it"), name: "spacing", value: "2")], nil)
+        #expect(await waitUntil { page.window.draw() != before })
+        #expect(runs == 0)
+        await page.close()
+    }
+
+    #if os(macOS)
+    /// SwiftUI finds out in the background what is in a view, and compares the bytes of the old and the new one until then. On a
+    /// busy device, it can take long until it knows. In this process it never does, because the job gets no thread.
+    @Test("The elements also do not run again while SwiftUI compares them byte by byte")
+    func spacingAtStart() async {
+        await #expect(processExitsWith: .success) {
+            let never = DispatchSemaphore(value: 0)
+            for _ in 0..<200 { DispatchQueue.global(qos: .utility).async { never.wait() } }
+            try await OneAtATimeTrait.inOwnProcess { try await SingleUpdateTests().spacing() }
+        }
+    }
+    #endif
+}
+
 /// A page in a window. It finds its elements by their `id`.
 @MainActor
 private final class Page {

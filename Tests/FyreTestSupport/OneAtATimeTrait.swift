@@ -75,6 +75,15 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
     }
     #endif
 
+    #if os(macOS)
+    /// Does for the body of an exit test, which runs in a process of its own, what the trait does for a test.
+    @MainActor
+    public static func inOwnProcess(_ body: () async throws -> Void) async rethrows {
+        BackgroundApp.start()
+        try await $hasTurn.withValue(true) { try await body() }
+    }
+    #endif
+
     static func requireTurn() {
         precondition(hasTurn, "The suite of a test that creates a HostedWindow needs the .oneAtATime trait")
     }
