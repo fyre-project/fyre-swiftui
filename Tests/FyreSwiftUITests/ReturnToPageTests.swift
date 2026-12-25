@@ -480,6 +480,30 @@ struct ScrollReportTests {
         }
     }
 
+    /// A list can load more when the user is near its end.
+    @Test("When rows come below while the user drags the scroll bar, it is still the user", arguments: [Container.lazyVStack, .list, .table])
+    func rowsBelowDuringDrag(container: Container) async throws {
+        let tab = try await EngineTab(container.unevenPage(0..<100))
+        let scrollView = try #require(tab.scrollView)
+        // The scroll bar of a trackpad is only there while somebody scrolls.
+        scrollView.scrollerStyle = .legacy
+        await tab.rest()
+        let reports = ScrollReports(to: tab.session.geometry)
+        try await tab.dragScrollBar(of: scrollView) {
+            let height = scrollView.documentView?.frame.height
+            try await tab.add(container.unevenPage(100..<200), to: container)
+            #expect(await waitUntil { scrollView.documentView?.frame.height != height })
+        }
+        var steps: [Bool] = []
+        var last = 0.0
+        for case .position(_, let y, let isFromUser) in reports.all where y != last {
+            steps.append(isFromUser)
+            last = y
+        }
+        #expect(steps.count >= 2 && !steps.contains(false), "\(reports.all)")
+        await tab.close()
+    }
+
     /// The view moves after `change`, and nothing says that it was the user.
     private func expectOnlyMovement(in tab: EngineTab, after change: () async throws -> Void) async throws {
         let scrollView = try #require(tab.scrollView)
@@ -871,6 +895,34 @@ private final class EngineTab {
         guard let scroller = scrollView.verticalScroller else { return }
         let knob = scroller.rect(for: .knob)
         drag(in: scroller, from: NSPoint(x: knob.midX, y: knob.midY), by: 40)
+    }
+
+    /// Drags the scroll bar in two steps. The mouse stays down between them, while the page changes.
+    func dragScrollBar(of scrollView: NSScrollView, during change: @escaping () async throws -> Void) async throws {
+        let scroller = try #require(scrollView.verticalScroller)
+        let knob = scroller.rect(for: .knob)
+        func event(_ type: NSEvent.EventType, by distance: CGFloat) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type, location: scroller.convert(NSPoint(x: knob.midX, y: knob.midY + distance), to: nil), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1
+            )
+        }
+        func post(_ type: NSEvent.EventType, by distance: CGFloat) {
+            event(type, by: distance).map { NSApplication.shared.postEvent($0, atStart: false) }
+        }
+        let steps = Task {
+            defer { post(.leftMouseUp, by: 80) }
+            for distance: CGFloat in [40, 80] {
+                let start = scrollView.contentView.bounds.minY
+                post(.leftMouseDragged, by: distance)
+                #expect(await waitUntil { scrollView.contentView.bounds.minY != start })
+                if distance == 40 { try await change() }
+            }
+        }
+        // The scroll bar waits for the next events itself. Tasks only go on meanwhile if it does not wait inside of one.
+        _ = await react(to: { true }, with: { event(.leftMouseDown, by: 0).map(self.window.window.sendEvent) })
+        try await steps.value
     }
 
     /// The text begins 6 points from the edge. A click on the edge itself selects all of it.
