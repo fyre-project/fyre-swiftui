@@ -16,6 +16,7 @@ struct NavigationSplitView: View {
     @Environment(\.fyreNearestStack) private var nearestStack
     /// What the user has chosen, until the page asks for something else.
     @State private var chosenVisibility: NavigationSplitViewVisibility?
+    @State private var stack = NativeStack()
 
     /// SwiftUI gets the value of the page itself. If it only got a copy that follows, it could end with the wrong columns on
     /// macOS 15 when the page changes them several times in a frame.
@@ -44,6 +45,7 @@ struct NavigationSplitView: View {
             .environment(\.fyreEntryToLeave, nil)
             // A column without a stack opens what is inside of a link in the next column.
             .environment(\.fyreNearestStack, nearestStack?.id == .app ? nearestStack : nil)
+            .environment(\.fyreStackOfColumns, stack)
             .onEveryChange(of: node.instanceID) {
                 // What the user has hidden stays hidden if the page does not say what it wants.
                 if requestedVisibility != nil { chosenVisibility = nil }

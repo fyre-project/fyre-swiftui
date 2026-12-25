@@ -116,6 +116,25 @@ struct HoldTests {
         await page.close()
     }
 
+    /// What opens right after the user has left a page.
+    enum Next: CaseIterable { case newPage, samePage, severalPages }
+
+    /// SwiftUI alone would take the new page for the one that the user leaves.
+    @Test("What opens while the question closes stays there, with the right pages below it", arguments: Next.allCases, [false, true])
+    func nextPage(next: Next, isInSheetOfApp: Bool) async throws {
+        let page = try await HeldPage(isInSheetOfApp: isInSheetOfApp)
+        for _ in 1...(next == .newPage ? 4 : 2) {
+            page.session.setStackItems([], in: isInSheetOfApp ? .app : .client(from: 0))
+            #expect(await waitUntil { page.question != nil })
+            page.session.respondToDialog(.accepted(text: nil))
+            #expect(await waitUntil { page.session.pageURL == HeldPage.start })
+            if next == .severalPages { page.session.navigate(to: HeldPage.list) }
+            try await page.openForm(isNew: next != .samePage)
+            #expect(page.stack?.viewControllers.count == (next == .severalPages ? 3 : 2))
+        }
+        await page.close()
+    }
+
     @Test("Where nobody can ask, a sheet closes as always")
     func nativeSheet() async throws {
         let page = try await HeldPage(isTouched: false, hint: .sheet)
@@ -129,6 +148,7 @@ struct HoldTests {
 @MainActor
 private final class HeldPage {
     static let start = URL(string: "https://app.example/")!
+    static let list = URL(string: "https://app.example/list")!
     static let form = URL(string: "https://app.example/form")!
     /// The field stays in sight when the user scrolls a bit. Otherwise the system itself scrolls to it when the keyboard comes back,
     /// in any app.
@@ -158,6 +178,7 @@ private final class HeldPage {
         isListening: Bool = true, isTouched: Bool = true, hint: FyrePresentationHint? = nil, isInSheetOfApp: Bool = false
     ) async throws {
         host.registerRoute("/", vml: "<NavigationStack><Text>Start</Text></NavigationStack>")
+        host.registerRoute("/list", vml: "<Text>List</Text>")
         host.registerRoute("/form", vml: Self.content)
         engine = FyreEngine(host: host)
         session = try await engine.openTab(url: Self.start)
@@ -169,14 +190,22 @@ private final class HeldPage {
         try await openForm(isListening: isListening, isTouched: isTouched, hint: hint)
     }
 
-    func openForm(isListening: Bool = true, isTouched: Bool = true, hint: FyrePresentationHint? = nil) async throws {
-        if let hint {
+    /// Without `isNew`, the user goes forward to the form that they have left, and it is as it was.
+    func openForm(
+        isListening: Bool = true, isTouched: Bool = true, hint: FyrePresentationHint? = nil, isNew: Bool = true
+    ) async throws {
+        if !isNew {
+            session.goForward()
+        } else if let hint {
             host.loadVML(Self.content, into: session.id, url: Self.form, presentationHint: hint)
         } else {
             session.navigate(to: Self.form)
         }
-        #expect(await waitUntil { self.session.navigation.activeURL == Self.form && self.field != nil })
-        #expect(await waitUntil { self.isAtRest })
+        #expect(await waitUntil { self.session.navigation.activeURL == Self.form && self.isAtRest && self.hasField(isNew: isNew) })
+        guard isNew else {
+            #expect(await waitUntil { self.session.navigation.entryThatCanAsk != nil && self.field?.text == "Ada" })
+            return
+        }
         if isListening { host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: session.id) }
         guard isTouched else { return }
         await fillIn()
@@ -221,11 +250,16 @@ private final class HeldPage {
     // MARK: The Page
 
     var field: UITextField? { view(UITextField.self) }
+    /// The one that the user has filled in last. Until its page has gone, it is still there.
+    private weak var lastField: UITextField?
+
+    private func hasField(isNew: Bool) -> Bool { field.map { !isNew || $0 !== lastField } == true }
 
     /// The user types, puts the cursor behind the first letter, and scrolls. The client only believes a cursor in the control that has the
     /// focus, and it hears of that a moment later.
     private func fillIn() async {
         guard let field else { return }
+        lastField = field
         field.becomeFirstResponder()
         #expect(await waitUntil { self.knownField != nil })
         field.insertText("Ada")

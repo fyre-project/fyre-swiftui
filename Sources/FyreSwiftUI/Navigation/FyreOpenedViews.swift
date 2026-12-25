@@ -59,6 +59,10 @@ struct FyreNearestStack: Equatable {
 extension EnvironmentValues {
     /// `nil` where SwiftUI alone shows what opens, for example on a sheet or in a column without a stack.
     @Entry var fyreNearestStack: FyreNearestStack?
+    /// The stack of the columns around an element. On an iPhone, they share one.
+    @Entry var fyreStackOfColumns: NativeStack?
+    /// In a stack of the app, the one of the page that has opened this one.
+    @Entry var fyreStackBelow: NativeStack?
 }
 
 extension FyreTabSession {

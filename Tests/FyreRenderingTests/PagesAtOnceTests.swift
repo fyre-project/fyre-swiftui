@@ -10,7 +10,7 @@ import FyreTestSupport
 
 /// The engine opens and closes pages while the app is busy, and SwiftUI hears of all of it in the same moment.
 ///
-/// It takes over only the first two or three changes of the path of a stack, and then stays at a wrong page.
+/// It takes over only the first two or three changes of the path of a stack in a frame, and then stays at a wrong page.
 @MainActor
 @Suite("Several pages at once", .oneAtATime)
 struct PagesAtOnceTests {
@@ -19,6 +19,8 @@ struct PagesAtOnceTests {
         case atOnce
         /// Each one as soon as the client knows the one before, and before the next frame.
         case oneByOne
+        /// The same, but the main thread also does something else in between.
+        case fewTurnsLater
     }
 
     @Test("When several pages open at once, the last one is on the screen", arguments: [2, 3, 6], Pace.allCases)
@@ -52,6 +54,21 @@ struct PagesAtOnceTests {
         #expect(await tab.shows(1))
         await tab.close()
     }
+
+    #if !os(tvOS)
+    /// On an iPhone, all columns are in one native stack. SwiftUI alone never shows a view that opens there while another one goes back.
+    @Test("In columns without a stack, the next view comes when the one before has gone", arguments: Pace.allCases)
+    func nextViewInColumns(pace: Pace) async throws {
+        let tab = try await Tab(hasColumns: true)
+        tab.set("open", to: "true", on: "first")
+        #expect(await tab.shows(1))
+        tab.set("open", to: "false", on: "first")
+        await tab.hears("open", "false", of: "first", pace)
+        tab.set("open", to: "true", on: "second")
+        #expect(await tab.shows(2))
+        await tab.close()
+    }
+    #endif
 }
 
 /// A tab in a window. Each of its pages has another color.
@@ -63,7 +80,9 @@ private final class Tab {
     private static let colors: [(red: UInt8, green: UInt8, blue: UInt8)] = [
         (0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255), (0, 255, 255), (128, 128, 128),
     ]
-    private static let size = CGSize(width: 400, height: 400)
+    private let size: CGSize
+    /// How much of the width a page has at least.
+    private let share: Double
 
     private let host = LocalVMLMockHost()
     private let engine: FyreEngine
@@ -72,18 +91,28 @@ private final class Tab {
     /// Each change has another animation. SwiftUI takes those with the same one together.
     private var changes = 0
 
-    init() async throws {
-        host.registerRoute("/0", vml: """
-        <VStack id="page">
-            <VStack id="opener" open="false" style="navigationDestination(isPresented: attr(open), destination: :inside)">
-                \(Self.color(0))<VStack template="inside">\(Self.color(Self.inside))</VStack>
+    /// With columns, the two elements in the first one can open the pages 1 and 2 in front of it.
+    init(hasColumns: Bool = false) async throws {
+        size = CGSize(width: hasColumns ? 900 : 400, height: 400)
+        share = hasColumns ? 0.3 : 0.8
+        func opener(_ id: String, _ number: Int, opens other: Int) -> String {
+            """
+            <VStack id="\(id)" open="false" style="navigationDestination(isPresented: attr(open), destination: :inside)">
+                \(Self.color(number))<VStack template="inside">\(Self.color(other))</VStack>
             </VStack>
-            <Text id="text">0</Text>
-        </VStack>
+            """
+        }
+        host.registerRoute("/0", vml: hasColumns ? """
+        <NavigationSplitView columnVisibility="all">
+            <VStack template="sidebar">\(opener("first", 0, opens: 1))\(opener("second", 0, opens: 2))</VStack>
+            <VStack template="detail">\(Self.color(0))</VStack>
+        </NavigationSplitView>
+        """ : """
+        <VStack id="page">\(opener("opener", 0, opens: Self.inside))<Text id="text">0</Text></VStack>
         """)
         engine = FyreEngine(host: host)
         session = try await engine.openTab(url: Self.url(0))
-        window = HostedWindow(FyreView(session: session), size: Self.size)
+        window = HostedWindow(FyreView(session: session), size: size)
         window.ignoreSafeArea()
         #expect(await shows(0))
     }
@@ -102,18 +131,23 @@ private final class Tab {
         let page = "<VStack id=\"page\">\(Self.color(number))<Text id=\"text\">0</Text></VStack>"
         _ = host.loadVML(page, into: session.id, url: Self.url(number), presentationHint: .push)
         change([.setText(nodeID: node("text")?.children.first?.id ?? 0, text: "\(number)")])
-        if pace == .oneByOne { await waitInFrame { self.session.navigation.path.count == number } }
+        await wait(pace) { self.session.navigation.path.count == number }
     }
 
     func addRow(_ number: Int, _ pace: PagesAtOnceTests.Pace) async {
         guard let id = host.allocateNodeID(in: session.id), let page = node("page") else { return }
         let row = FyreSubtreeNode(id: id, kind: .element, tagName: "Spacer")
         change([.insertSubtree(parentID: page.id, previousSiblingID: nil, node: row)])
-        if pace == .oneByOne { await waitInFrame { self.session.store.node(for: id) != nil } }
+        await wait(pace) { self.session.store.node(for: id) != nil }
     }
 
-    func set(_ name: String, to value: String) {
-        change([.setAttribute(nodeID: node("opener")?.id ?? 0, name: name, value: value)])
+    func set(_ name: String, to value: String, on id: String = "opener") {
+        change([.setAttribute(nodeID: node(id)?.id ?? 0, name: name, value: value)])
+    }
+
+    /// Waits until the client knows this value.
+    func hears(_ name: String, _ value: String, of id: String, _ pace: PagesAtOnceTests.Pace) async {
+        await wait(pace) { self.session.store.root?.descendant(withID: id)?.attributes[name] == value }
     }
 
     /// Goes back without waiting until the app has heard of it.
@@ -138,9 +172,11 @@ private final class Tab {
     }
 
     /// `waitUntil` would let time pass, and the next frame would come.
-    private func waitInFrame(for condition: () -> Bool) async {
+    private func wait(_ pace: PagesAtOnceTests.Pace, until isKnown: () -> Bool) async {
+        guard pace != .atOnce else { return }
         let end = ContinuousClock.now + .seconds(30)
-        while !condition(), ContinuousClock.now < end { await Task.yield() }
+        while !isKnown(), ContinuousClock.now < end { await Task.yield() }
+        if pace == .fewTurnsLater { for _ in 0..<3 { await Task.yield() } }
     }
 
     // MARK: What is on the screen
@@ -151,12 +187,12 @@ private final class Tab {
         return await waitUntil {
             #if os(macOS)
             // A bar that comes makes the window larger.
-            self.window.window.setContentSize(Self.size)
+            self.window.window.setContentSize(self.size)
             #endif
             let part = self.window.draw()?.part(
-                ofRowAt: Self.size.height / 2, red: color.red, green: color.green, blue: color.blue
+                ofRowAt: self.size.height / 2, red: color.red, green: color.green, blue: color.blue
             )
-            return part.map { $0.upperBound - $0.lowerBound > Self.size.width * 0.8 } == true
+            return part.map { $0.upperBound - $0.lowerBound > self.size.width * self.share } == true
         }
     }
 
