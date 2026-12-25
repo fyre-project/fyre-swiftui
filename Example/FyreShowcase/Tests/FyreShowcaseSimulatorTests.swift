@@ -727,7 +727,7 @@ struct FyreShowcaseSimulatorTests {
         CGImageDestinationAddImage(dest, cgImage, nil)
         #expect(CGImageDestinationFinalize(dest))
 
-        let decoded = try FyreImageLoader.decodeImage(from: pngData as Data, maxPixelDimension: 128)
+        let decoded = try FyreImageFile.decode(pngData as Data, maxSide: 128)
         #expect(decoded.pixelWidth == 16)
         #expect(decoded.pixelHeight == 16)
 

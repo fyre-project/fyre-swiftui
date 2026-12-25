@@ -71,6 +71,14 @@ enum ResizableModifier: RuntimeImageModifier {
         }
     }
 
+    /// What repeats, and what lies outside of `capInsets`, keeps its own size.
+    var pixels: ImagePixels {
+        switch self {
+        case .resizable0, .resizable2(resizingMode: .stretch): .ofView
+        default: .all
+        }
+    }
+
     func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
         switch self {
         case .resizable0:
