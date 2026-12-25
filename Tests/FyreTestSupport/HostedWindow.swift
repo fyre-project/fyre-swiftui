@@ -126,13 +126,16 @@ public final class HostedWindow<Content: View> {
     }
 
     /// Moves the pointer to a point in SwiftUI's global coordinates, which start above the title bar, or out of the
-    /// window. Only this window hears of it, or one that it has opened: the real pointer stays where it is.
-    public func movePointer(to point: CGPoint?, in opened: NSWindow? = nil) {
+    /// window. Only this window hears of it, or one that it has opened: the real pointer stays where it is. If another app has
+    /// a window in front there (`isCovered`), this one only hears that the pointer has left it.
+    public func movePointer(to point: CGPoint?, in opened: NSWindow? = nil, isCovered: Bool = false) {
         _ = isPointerVisible
         layout()
-        let frameView = (opened ?? window).contentView?.superview ?? hosting
+        let window = opened ?? window
+        let frameView = window.contentView?.superview ?? hosting
         let location = point.map { NSPoint(x: $0.x, y: frameView.bounds.height - $0.y) } ?? NSPoint(x: -1, y: -1)
-        let areas = trackingAreas(at: location, in: frameView)
+        BackgroundApp.movePointer(to: location, in: window)
+        let areas = isCovered ? [] : trackingAreas(at: location, in: frameView)
         for area in areasBelowPointer where !areas.contains(area) {
             (area.owner as? NSResponder)?.mouseExited(with: PointerEvent(.mouseExited, at: location, in: area))
         }

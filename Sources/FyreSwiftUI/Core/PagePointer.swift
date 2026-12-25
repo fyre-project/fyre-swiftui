@@ -19,36 +19,123 @@ struct PagePointerModifier: ViewModifier {
     let session: FyreTabSession?
     /// Whether nobody can use the page now, as in ``PageKeyboardModifier``.
     var isCovered = false
+    /// Whether it goes around something in a toolbar, and not around a page.
+    var isInToolbar = false
 
     #if os(iOS) || os(macOS) || os(visionOS)
     @State private var pointer = PagePointer()
 
     func body(content: Content) -> some View {
-        content
+        listening(content)
             .environment(\.fyrePointer, pointer)
-            // On Vision Pro, this only hears of a trackpad or a mouse. The system tells no app where somebody looks.
-            .onContinuousHover(coordinateSpace: .global) { phase in
-                if case .active(let location) = phase {
-                    pointer.location = location
-                } else {
-                    pointer.location = nil
-                }
-                pointer.look(in: session)
-            }
             .onEveryChange(of: session?.isPointerWanted) { pointer.look(in: session) }
             .onEveryChange(of: isCovered, initial: true) {
                 pointer.isCovered = isCovered
                 pointer.look(in: session)
             }
-            .onDisappear {
-                pointer.location = nil
-                pointer.look(in: session)
+    }
+
+    /// On a Mac, SwiftUI looks through all views of a page at every move if this has an `onContinuousHover`, also while nobody
+    /// needs that. So there, a page hears of the pointer from a view of AppKit. A toolbar has only a few views.
+    @ViewBuilder
+    private func listening(_ content: Content) -> some View {
+        #if os(macOS)
+        if isInToolbar {
+            hovering(content)
+        } else {
+            content.overlay {
+                PointerArea(pointer: pointer) { pointer.look(in: session) }
+                    .ignoresSafeArea()
+                    // Otherwise VoiceOver finds this under the pointer, and not the element behind it.
+                    .accessibilityHidden(true)
             }
+        }
+        #else
+        hovering(content)
+        #endif
+    }
+
+    /// On Vision Pro, this only hears of a trackpad or a mouse. The system tells no app where somebody looks.
+    private func hovering(_ content: Content) -> some View {
+        content
+            .onContinuousHover(coordinateSpace: .global) { phase in
+                if case .active(let location) = phase { move(to: location) } else { move(to: nil) }
+            }
+            .onDisappear { move(to: nil) }
+    }
+
+    private func move(to location: CGPoint?) {
+        pointer.location = { location }
+        pointer.look(in: session)
     }
     #else
     func body(content: Content) -> some View { content }
     #endif
 }
+
+#if os(macOS)
+/// Lies in front of a page, and lets everything through to it. It only knows where the pointer is.
+private struct PointerArea: NSViewRepresentable {
+    let pointer: PagePointer
+    let onMove: () -> Void
+
+    func makeNSView(context: Context) -> AreaView {
+        let view = AreaView()
+        pointer.location = { [weak view] in view?.location }
+        return view
+    }
+
+    func updateNSView(_ view: AreaView, context: Context) { view.onMove = onMove }
+
+    final class AreaView: NSView {
+        var onMove: () -> Void = {}
+        /// The window does not know when the pointer is over another one in front of it.
+        private var hasLeft = false
+        private var isLooking = false
+
+        /// See ``PagePointer/location``. When the page appears below a pointer that rests, another window can be in front there.
+        /// SwiftUI's own hover does not ask for that, and neither does this.
+        var location: CGPoint? {
+            guard !hasLeft, let window else { return nil }
+            let place = window.mouseLocationOutsideOfEventStream
+            isLooking = true
+            defer { isLooking = false }
+            // The frame around the content would take the edge for itself, because the user resizes the window there.
+            guard window.contentView?.hitTest(place) === self else { return nil }
+            return CGPoint(x: place.x, y: window.frame.height - place.y)
+        }
+
+        init() {
+            super.init(frame: .zero)
+            let options: NSTrackingArea.Options = [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect]
+            addTrackingArea(NSTrackingArea(rect: .zero, options: options, owner: self))
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { isLooking ? self : nil }
+
+        /// The page can appear below a pointer that rests.
+        override func layout() {
+            super.layout()
+            Task { onMove() }
+        }
+
+        override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+
+        override func mouseMoved(with event: NSEvent) {
+            hasLeft = false
+            onMove()
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            hasLeft = true
+            onMove()
+        }
+    }
+}
+#endif
 
 /// Finds the elements under the pointer.
 @MainActor
@@ -100,8 +187,8 @@ final class PagePointer {
     ]
     private static let solidModifiers: Set<String> = ["background", "contentShape", "glassEffect"]
 
-    /// In the window, or `nil` if the pointer is elsewhere.
-    var location: CGPoint?
+    /// Says where the pointer is in the window. `nil` if it is elsewhere, or over something in front of the page.
+    var location: @MainActor () -> CGPoint? = { nil }
     var isCovered = false
     /// Where it was at the last look.
     private var lastLocation: CGPoint?
@@ -117,7 +204,7 @@ final class PagePointer {
             session.measurement.wantsProxies = false
             return
         }
-        let location = isCovered ? nil : location
+        let location = isCovered ? nil : location()
         var elements: Set<FyreNodeID> = []
         if let location {
             // Before the first look, the views do not know where they are. They call `lookAgain()` when they do.

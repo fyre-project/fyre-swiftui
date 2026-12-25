@@ -87,6 +87,14 @@ extension HostedWindow {
         withAccessibility { (window.toolbar?.items ?? []).compactMap(\.view).flatMap(\.accessibilityElements) }
     }
 
+    /// The element that VoiceOver finds under the pointer at a point in SwiftUI's global coordinates.
+    public func accessibilityElement(at point: CGPoint) -> AccessibilityElement? {
+        withAccessibility {
+            let place = window.convertPoint(toScreen: NSPoint(x: point.x, y: window.frame.height - point.y))
+            return (hosting.accessibilityHitTest(place) as? NSObject).map(AccessibilityElement.init)
+        }
+    }
+
     /// Clicks the middle of an element, as VoiceOver does if the element says no when it is pressed.
     public func click(_ element: AccessibilityElement) {
         drag(from: window.convertPoint(fromScreen: NSPoint(x: element.frame.midX, y: element.frame.midY)), along: [])

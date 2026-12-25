@@ -42,13 +42,14 @@ struct PointerTests {
         ])
         let hint = try #require(page.node("it"))
         page.window.movePointer(to: hint.box.middle)
-        // It may come back once, because SwiftUI has built its view anew, and that can also be late.
-        #expect(await waitUntil { page.changes(of: hint).count >= 4 })
-        for _ in 0..<5 {
-            #expect(await waitUntil { hint.resolvedStyleStatements?.contains("hidden()") == false })
+        #expect(await waitUntil { page.changes(of: hint).count >= 2 })
+        for _ in 0..<10 {
+            // Then SwiftUI has shown the last change, and the page looks again what is under the pointer.
             await page.session.measure()
+            #expect(await waitUntil { hint.resolvedStyleStatements?.contains("hidden()") == false })
         }
-        #expect(page.changes(of: hint) == [true, false, true, false])
+        // It may come back once, because SwiftUI has built its view anew.
+        #expect(page.changes(of: hint).count <= 4)
         await page.close()
     }
 
@@ -76,6 +77,71 @@ struct PointerTests {
         #expect(page.changes(of: home) == [true, true])
         await page.close()
     }
+
+    @Test("Where the app has something in front of the page, the pointer is not over the page")
+    func somethingInFront() async throws {
+        let page = try await PointerPage("<Color id='it' />", inFront: Color.red.frame(width: 60))
+        let middle = page.box("it").middle
+        let points = [middle, CGPoint(x: middle.x + 40, y: middle.y), middle]
+        #expect(await page.isOver("it", at: points) == [false, true, false])
+        await page.close()
+    }
+
+    #if os(macOS)
+    @Test("VoiceOver finds the element under the pointer")
+    func voiceOver() async throws {
+        let page = try await PointerPage("<Text id='it' style='frame(width: 100, height: 100)'>Hello</Text>")
+        #expect(page.window.accessibilityElement(at: page.box("it").middle)?.value == "Hello")
+        await page.close()
+    }
+
+    @Test("When another window comes in front, the pointer is no longer over the page, also after a change of the page")
+    func coveredWindow() async throws {
+        let page = try await PointerPage("<Text id='it' style='frame(width: 100, height: 100)'>A</Text>")
+        let middle = page.box("it").middle
+        #expect(await page.isOver("it", at: [middle]) == [true])
+        page.window.movePointer(to: middle, isCovered: true)
+        #expect(await waitUntil { page.elementsBelowPointer == [] })
+        try page.show("<Text id='next' style='frame(width: 100, height: 100)'>B</Text>")
+        page.host.emitHover(tabID: page.session.id, isWanted: true)
+        #expect(await waitUntil { page.isShown("next") })
+        for _ in 0..<10 { await page.session.measure() }
+        #expect(page.elementsBelowPointer == [])
+        #expect(await page.isOver("next", at: [middle]) == [true])
+        await page.close()
+    }
+
+    @Test("A page that appears below a resting pointer knows that at once, as a view in SwiftUI does")
+    func appearsBelowPointer() async throws {
+        var isOver = false
+        let stock = HostedWindow(AnyView(EmptyView()), size: PointerPage.size)
+        stock.movePointer(to: CGPoint(x: 100, y: 100))
+        stock.hosting.rootView = HostedRoot(content: AnyView(Color.red.onHover { isOver = $0 }))
+        #expect(await waitUntil { isOver })
+        stock.close()
+
+        let page = try await PointerPage("<Text id='it' style='frame(width: 100, height: 100)'>A</Text>", needsPointer: false)
+        let content = page.window.hosting.rootView, middle = page.box("it").middle
+        page.window.hosting.rootView = HostedRoot(content: AnyView(EmptyView()))
+        #expect(await waitUntil { !page.isShown("it") })
+        page.window.movePointer(to: middle)
+        page.host.emitHover(tabID: page.session.id, isWanted: true)
+        #expect(await waitUntil { page.session.isPointerWanted })
+        page.window.hosting.rootView = content
+        #expect(await waitUntil { page.elementsBelowPointer.contains(page.id("it")) })
+        await page.close()
+    }
+
+    @Test("SwiftUI itself does not follow the pointer in a page, because it would look through all views at every move")
+    func swiftUIDoesNotFollow() async throws {
+        let page = try await PointerPage("<Text id='it'>A</Text>")
+        let stock = HostedWindow(Text("A"), size: PointerPage.size)
+        #expect(await waitUntil { stock.hasAppeared })
+        #expect(page.window.hosting.trackingAreas.count == stock.hosting.trackingAreas.count)
+        stock.close()
+        await page.close()
+    }
+    #endif
 
     // MARK: - The same as in SwiftUI
 
@@ -229,7 +295,7 @@ struct PointerTests {
         await page.close()
     }
 
-    @Test("The pointer is over what a page shows in its toolbar, in a sheet and in a popover", arguments: [
+    @Test("The pointer is over what a page shows in its toolbar, and in a sheet or a popover until that closes", arguments: [
         "sheet(isPresented: attr(open), content: :more)", "popover(isPresented: attr(open), content: :more)", "toolbar(content: :more)",
     ])
     func otherPlaces(style: String) async throws {
@@ -251,6 +317,10 @@ struct PointerTests {
             page.window.movePointerInFront(to: page.box("it").middle)
             return page.elementsBelowPointer.isSuperset(of: [page.id("it"), page.id("opener")])
         })
+        if !isToolbar {
+            page.set("open", to: "false", of: "opener")
+            #expect(await waitUntil { !page.elementsBelowPointer.contains(page.id("it")) })
+        }
         await page.close()
     }
 
@@ -419,19 +489,19 @@ private final class PointerPage {
 
     let host = ProgrammaticMockHost()
     let session: FyreTabSession
-    let window: HostedWindow<FyreView>
+    let window: HostedWindow<AnyView>
     private let engine: FyreEngine
     private var questions = 0
     /// Every page has nodes with other numbers.
     private var nextID: FyreNodeID = 1
 
-    init(size: CGSize = size, _ vml: String, needsPointer: Bool = true) async throws {
+    init(size: CGSize = size, _ vml: String, needsPointer: Bool = true, inFront: some View = EmptyView()) async throws {
         let offline = "<Text template=\"disconnected\" presentation=\"replace\">Offline</Text>"
         engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(
             bundledTemplates: try FyreLifecycleTemplateSet(vml: offline), cacheDirectory: nil
         ))
         session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
-        window = HostedWindow(FyreView(session: session), size: size)
+        window = HostedWindow(AnyView(FyreView(session: session).overlay { inFront }), size: size)
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
         try show(vml)
         #expect(await waitUntil { self.isShown("page") && !self.box("page").isEmpty })

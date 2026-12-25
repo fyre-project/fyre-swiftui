@@ -715,6 +715,8 @@ private struct FyreFastStyle {
 ///
 /// SwiftUI moves a view with a scale or a rotation to a whole pixel. So only an element that needs it has a
 /// ``StyleEffect`` here, and all others an `EmptyModifier`. An `if` would take time for each of them.
+///
+/// The offset is outside of the blur, because SwiftUI then needs less time for each step of a scroll.
 private struct FyreFastStyleLayer<Effect: ViewModifier>: ViewModifier {
     let style: FyreFastStyle
     let effect: Effect
@@ -725,8 +727,8 @@ private struct FyreFastStyleLayer<Effect: ViewModifier>: ViewModifier {
         content
             .opacity(style.opacity)
             .modifier(effect)
-            .offset(style.offset)
             .blur(radius: style.blurRadius, opaque: style.blurOpaque)
+            .offset(style.offset)
             .zIndex(style.zIndex ?? groupZIndex)
     }
 }
@@ -751,6 +753,12 @@ public struct ModifierCollection: ViewModifier, Sendable {
 
     public nonisolated init(modifiers: [AnyRuntimeViewModifier] = []) {
         self.modifiers = modifiers
+        // So that ``FyreFastStyleLayer`` can take both. This draws the same, unless the blur is opaque.
+        for index in modifiers.indices.dropLast() where Self.fastRank(for: modifiers[index].modifier) == Self.offsetRank {
+            if case .blur(_, opaque: false) = modifiers[index + 1].modifier as? BlurModifier {
+                self.modifiers.swapAt(index, index + 1)
+            }
+        }
     }
 
     /// The same modifiers, applied so that a view with a state keeps it when they change. This costs time.
@@ -826,17 +834,19 @@ public struct ModifierCollection: ViewModifier, Sendable {
         return (modifiers[0..<splitIndex], fast)
     }
 
-    private static func fastRank(for modifier: any RuntimeViewModifier) -> Int? {
+    private nonisolated static let offsetRank = 4
+
+    private nonisolated static func fastRank(for modifier: any RuntimeViewModifier) -> Int? {
         if modifier is OpacityModifier { return 0 }
         if modifier is ScaleEffectModifier { return 1 }
         if modifier is RotationEffectModifier { return 2 }
+        if modifier is BlurModifier { return 3 }
         if let offset = modifier as? OffsetModifier {
             #if os(visionOS)
             if case .offset3D = offset { return nil }
             #endif
-            return 3
+            return offsetRank
         }
-        if modifier is BlurModifier { return 4 }
         if modifier is ZIndexModifier { return 5 }
         return nil
     }
@@ -903,7 +913,8 @@ public struct ModifierCollection: ViewModifier, Sendable {
 // MARK: - AnyRuntimeViewModifier
 
 public struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
-    let modifier: any RuntimeViewModifier
+    // The struct is `Sendable` as a whole, so any thread may read it.
+    nonisolated(unsafe) let modifier: any RuntimeViewModifier
 
     public init(_ modifier: any RuntimeViewModifier) {
         self.modifier = modifier
