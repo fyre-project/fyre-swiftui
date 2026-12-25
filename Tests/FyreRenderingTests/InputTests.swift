@@ -60,17 +60,17 @@ struct InputTests {
         }
     }
 
-    /// In a row on iOS, SwiftUI makes an editor smaller than its text, and lets the text scroll.
+    /// In a row on iOS, SwiftUI makes an editor smaller than its text, and lets the text scroll. On a busy device, its list measures
+    /// all rows once more a moment later, and then they get higher. So SwiftUI's own editor is on the same page.
     @Test(arguments: ["VStack", "List", "Form"], [false, true])
     func heightOfATextEditor(container: String, isRich: Bool) async throws {
-        let editors = NotesEditors.texts.flatMap { text in
-            ["frame()", "frame(minHeight: 84)", "frame(height: 84)"].map { NotesEditors.vml(text, isRich: isRich, style: $0) }
-        }.joined()
-        try await expectMatch("<\(container)>\(editors)</\(container)>", size: CGSize(width: 320, height: 800)) {
-            switch container {
-            case "List": List { NotesEditors(isRich: isRich) }
-            case "Form": Form { NotesEditors(isRich: isRich) }
-            default: VStack { NotesEditors(isRich: isRich) }
+        for text in ["One line", EditorPage.longText] {
+            for style in ["", "frame(minHeight: 84)", "frame(height: 84)"] {
+                let page = try await EditorPage(text, isRich: isRich, style: style, in: container)
+                let heights = try #require(await waitUntilStill(page.heights))
+                // In a stack, both share the space, and one can get a pixel more.
+                #expect(abs(heights[0] - heights[1]) < 1, "\(heights) with \(text.count) letters, \(style)")
+                await page.close()
             }
         }
     }
@@ -81,38 +81,15 @@ struct InputTests {
     func heightOfATextEditorAfterAnotherPage(isRich: Bool) async throws {
         // Before version 26, SwiftUI also measures it again when a page comes back.
         guard #available(iOS 26, macOS 26, visionOS 26, *) else { return }
-        let text = NotesEditors.texts[1]
-        let registry = FyreElementRegistry.standard()
-        registry.registerView("StockEditor") { _ in NotesEditors.editor(text, isRich: isRich) }
-        let host = LocalVMLMockHost()
-        let editors = NotesEditors.vml(text, isRich: isRich) + "<StockEditor />"
-        host.registerRoute("/notes", vml: "<NavigationStack><Form>\(editors)</Form></NavigationStack>")
-        host.registerRoute("/next", vml: "<NavigationStack><Text>Next</Text></NavigationStack>")
-        let engine = FyreEngine(host: host, registry: registry)
-        let session = try await engine.openTab(url: URL(string: "https://fyre.local/notes"))
-        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
-        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 600))
-        defer { window.close() }
-        /// How high both rows are, that of the page first.
-        func heights() -> [Double]? {
-            window.layout()
-            var nodes = [session.store.root].compactMap(\.self)
-            var heights: [String: Double] = [:]
-            while let node = nodes.popLast() {
-                heights[node.tagName] = session.geometry.clientRects(for: node.id).first?.height
-                nodes += node.children
-            }
-            guard let own = heights["TextEditor"], let stock = heights["StockEditor"] else { return nil }
-            return [own, stock]
-        }
-        let before = try #require(await waitUntilStill(heights))
-        session.navigate(to: try #require(URL(string: "https://fyre.local/next")))
-        #expect(await waitUntil { session.hasMountedDestination && heights() == nil })
-        session.goBack()
-        #expect(await waitUntil { !session.hasMountedDestination && heights() != nil })
-        let after = try #require(await waitUntilStill(heights))
+        let page = try await EditorPage(EditorPage.longText, isRich: isRich, in: "Form")
+        let before = try #require(await waitUntilStill(page.heights))
+        page.session.navigate(to: try #require(URL(string: "https://fyre.local/next")))
+        #expect(await waitUntil { page.session.hasMountedDestination && page.heights() == nil })
+        page.session.goBack()
+        #expect(await waitUntil { !page.session.hasMountedDestination && page.heights() != nil })
+        let after = try #require(await waitUntilStill(page.heights))
         #expect(after[0] == before[0] || after[0] <= after[1], "\(before), \(after)")
-        await engine.shutdown()
+        await page.close()
     }
 
     @Test func slider() async throws {
@@ -159,30 +136,55 @@ struct InputTests {
 }
 
 #if !os(tvOS)
-private struct NotesEditors: View {
-    static let texts = ["One line", (1...8).map { "Line \($0)" }.joined(separator: "\n")]
+/// A page with a text editor, and with one of SwiftUI's own below it that has the same text and the same style.
+@MainActor
+private final class EditorPage {
+    /// Higher than a row.
+    static let longText = (1...8).map { "Line \($0)" }.joined(separator: "\n")
 
-    let isRich: Bool
+    let session: FyreTabSession
+    private let engine: FyreEngine
+    private let window: HostedWindow<FyreView>
 
-    static func vml(_ text: String, isRich: Bool, style: String = "") -> String {
-        #"<TextEditor value="\#(text.replacing("\n", with: "&#10;"))" rich="\#(isRich)" style="\#(style)" />"#
-    }
-
-    var body: some View {
-        ForEach(Self.texts, id: \.self) { text in
-            Self.editor(text, isRich: isRich)
-            Self.editor(text, isRich: isRich).frame(minHeight: 84)
-            Self.editor(text, isRich: isRich).frame(height: 84)
-        }
+    init(_ text: String, isRich: Bool, style: String = "", in container: String) async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("StockEditor") { _ in Self.stockEditor(text, isRich: isRich) }
+        let host = LocalVMLMockHost()
+        let value = text.replacing("\n", with: "&#10;")
+        let editors = #"<TextEditor value="\#(value)" rich="\#(isRich)" style="\#(style)" /><StockEditor style="\#(style)" />"#
+        host.registerRoute("/notes", vml: "<NavigationStack><\(container)>\(editors)</\(container)></NavigationStack>")
+        host.registerRoute("/next", vml: "<NavigationStack><Text>Next</Text></NavigationStack>")
+        engine = FyreEngine(host: host, registry: registry)
+        session = try await engine.openTab(url: URL(string: "https://fyre.local/notes"))
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 600))
     }
 
     @ViewBuilder
-    static func editor(_ text: String, isRich: Bool) -> some View {
+    private static func stockEditor(_ text: String, isRich: Bool) -> some View {
         if isRich, #available(iOS 26, macOS 26, visionOS 26, *) {
             TextEditor(text: .constant(AttributedString(text)))
         } else {
             TextEditor(text: .constant(text))
         }
+    }
+
+    /// How high the editor of the page is, and then how high SwiftUI's own is. `nil` while another page covers them.
+    func heights() -> [Double]? {
+        window.layout()
+        var nodes = [session.store.root].compactMap(\.self)
+        var heights: [String: Double] = [:]
+        while let node = nodes.popLast() {
+            heights[node.tagName] = session.geometry.clientRects(for: node.id).first?.height
+            nodes += node.children
+        }
+        guard let own = heights["TextEditor"], let stock = heights["StockEditor"] else { return nil }
+        return [own, stock]
+    }
+
+    func close() async {
+        window.close()
+        await engine.shutdown()
     }
 }
 #endif
