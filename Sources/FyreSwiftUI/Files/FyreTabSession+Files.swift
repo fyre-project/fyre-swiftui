@@ -89,6 +89,7 @@ extension FyreTabSession {
                 // From now on it belongs to the app, also if the tab closes.
                 serverFiles.removeAll { $0 === file }
                 await action(place)
+                endWithoutPage()
                 return await FyreFileFolder.shared.remove(place)
             }
             let isOnItsPage = isMountedInFyreView && file.pageID == navigation.topEntry?.id
@@ -136,6 +137,7 @@ extension FyreTabSession {
     /// The user is done with a file, or does not want it any more.
     func close(_ file: FyreServerFile) {
         serverFiles.removeAll { $0 === file }
+        endWithoutPage()
         file.dialog?.cancel()
         let host = engine.host
         file.perform {
@@ -149,5 +151,10 @@ extension FyreTabSession {
 
     func closeFiles() {
         for file in serverFiles { close(file) }
+    }
+
+    /// A window that a script has opened for a file has nothing else to show.
+    private func endWithoutPage() {
+        if isScriptClosable, !hasRenderedBody, serverFiles.isEmpty { end() }
     }
 }

@@ -729,16 +729,10 @@ private final class Site {
         return nil
     }
 
-    func goBack() async throws {
-        #expect(await waitUntil { hasBackButton })
-        let items = (window.window.toolbar?.items ?? []).filter { $0.itemIdentifier.rawValue.hasSuffix("navigationStack.back") }
-        let button = items.compactMap(\.view).flatMap(\.accessibilityElements).flatMap(\.all).first { $0.role.hasPrefix("AXButton") }
-        _ = try #require(button).press()
-    }
+    func goBack() async throws { try await window.pressBack() }
 
-    var hasBackButton: Bool {
-        window.window.toolbar?.items.contains { $0.itemIdentifier.rawValue.hasSuffix("navigationStack.back") } == true
-    }
+    var hasBackButton: Bool { window.backItem != nil }
+
     private func texts(in elements: [AccessibilityElement]) -> [String] {
         elements.flatMap(\.all).filter { $0.role == "AXStaticText" }.compactMap { $0.value ?? $0.label }
     }

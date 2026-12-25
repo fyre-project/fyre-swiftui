@@ -86,6 +86,7 @@ struct StackOfApp<Content: View>: View {
             AnyView(nextView(next, session))
                 .environment(\.openURL, openURL)
                 .modifier(NotesDestination(session: session, item: next))
+                .modifier(HoldsItem(session: session, item: next, stackID: .app))
                 .id(next)
         }
     }

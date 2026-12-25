@@ -82,6 +82,17 @@ extension ShowcaseFixtures {
                         <Image systemName="chevron.right" style="font(.caption).bold().foregroundStyle(.tertiary)" />
                     </HStack>
                 </NavigationLink>
+                <NavigationLink id="nav-link-draft" destination="/navigation/draft" style="buttonStyle(.plain)">
+                    <HStack spacing="12" style="padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)">
+                        <Image systemName="questionmark.circle.fill" style="font(.title2).foregroundStyle(.pink)" />
+                        <VStack alignment="leading" spacing="2">
+                            <Text style="font(.body)">Page That Asks</Text>
+                            <Text style="font(.caption).foregroundStyle(.secondary)">Once you have changed something, it asks before you leave it</Text>
+                        </VStack>
+                        <Spacer />
+                        <Image systemName="chevron.right" style="font(.caption).bold().foregroundStyle(.tertiary)" />
+                    </HStack>
+                </NavigationLink>
             </Section>
 
             <Section>
@@ -264,7 +275,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    // MARK: - /navigation/orders, /navigation/order
+    // MARK: - /navigation/orders, /navigation/order, /navigation/draft
 
     public static let ordersVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Orders">
@@ -278,6 +289,19 @@ extension ShowcaseFixtures {
                 \(orderRows)
             </Section>
         </List>
+    </NavigationStack>
+    """
+
+    /// Its script does what VML 7.4 shows: from the first change on, it listens for `beforeunload` and cancels it.
+    public static let draftVML: String = """
+    <NavigationStack id="preview-nav" navigationTitle="Message">
+        <Form id="nav-draft" style='navigationTitle("Message")'>
+            <Section>
+                <TextField id="nav-draft-text" prompt="Type a message" />
+                <Toggle id="nav-draft-copy">Send Me a Copy</Toggle>
+                <Text template="footer">Change something and go back. The page asks first, because the message is not sent yet. As on the web, it cancels the event beforeunload.</Text>
+            </Section>
+        </Form>
     </NavigationStack>
     """
 

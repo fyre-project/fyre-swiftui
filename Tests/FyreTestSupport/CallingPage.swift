@@ -1,6 +1,26 @@
 import Foundation
 import Synchronization
+import Testing
 import FyreBridge
+import FyreSwiftUI
+
+extension LocalVMLMockHost {
+    /// Waits until the engine has got everything that the client has sent for a tab so far. Without this, a script or a server that
+    /// a test plays can be faster than what the user has just done.
+    @MainActor
+    public func catchUp(with session: FyreTabSession) async {
+        final class Arrival: Sendable {
+            let hasCome = Atomic(false)
+        }
+        let (arrival, name) = (Arrival(), "caught-up-\(UUID())")
+        onInput { _, _, event in
+            if case .customEvent(_, name, _, _) = event { arrival.hasCome.store(true, ordering: .relaxed) }
+        }
+        session.dispatchCustomEvent(0, name: name)
+        let hasCome = await waitUntil { arrival.hasCome.load(ordering: .relaxed) }
+        if !hasCome { Issue.record("The engine has not got everything from the client") }
+    }
+}
 
 /// Calls the app as the script of a page does, and hears the answers.
 @MainActor

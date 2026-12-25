@@ -101,6 +101,26 @@ extension DismissalConfirmationDialogModifier: RuntimeViewModifier {
     }
 }
 
+#if os(iOS)
+@available(iOS 27.0, *)
+extension DismissalConfirmationDialogModifier {
+    /// Whether the page wants the system to ask now.
+    fileprivate var isWanted: Bool {
+        switch self {
+        case .dismissalConfirmationDialogWithSwiftUICoreLocalizedStringKeySwiftBoolView(_, let isWanted, _),
+             .dismissalConfirmationDialogWithFoundationLocalizedStringResourceSwiftBoolView(_, let isWanted, _),
+             .dismissalConfirmationDialogWithStringSwiftBoolView(_, let isWanted, _),
+             .dismissalConfirmationDialogWithSwiftUICoreTextSwiftBoolView(_, let isWanted, _),
+             .dismissalConfirmationDialogWithSwiftUICoreLocalizedStringKeySwiftBoolViewView(_, let isWanted, _, _),
+             .dismissalConfirmationDialogWithFoundationLocalizedStringResourceSwiftBoolViewView(_, let isWanted, _, _),
+             .dismissalConfirmationDialogWithStringSwiftBoolViewView(_, let isWanted, _, _),
+             .dismissalConfirmationDialogWithSwiftUICoreTextSwiftBoolViewView(_, let isWanted, _, _):
+            isWanted
+        }
+    }
+}
+#endif
+
 @available(iOS 27.0, macOS 15.0, *)
 private struct DismissalConfirmationDialogModifierBody<Content: View>: View {
     let modifier: DismissalConfirmationDialogModifier
@@ -111,6 +131,10 @@ private struct DismissalConfirmationDialogModifierBody<Content: View>: View {
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+
+    #if os(iOS)
+    @State private var id = UUID()
+    #endif
 
     private var activeNode: FyreNode? { node ?? fyreContext.node }
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
@@ -146,6 +170,19 @@ private struct DismissalConfirmationDialogModifierBody<Content: View>: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        dialog
+            .onEveryChange(of: modifier.isWanted && !effectiveFrozen, initial: true) { _, isWanted in
+                if isWanted { activeSession?.dismissalDialogs.insert(id) } else { activeSession?.dismissalDialogs.remove(id) }
+            }
+            .onDisappear { activeSession?.dismissalDialogs.remove(id) }
+        #else
+        dialog
+        #endif
+    }
+
+    @ViewBuilder
+    private var dialog: some View {
         switch modifier {
         case .dismissalConfirmationDialogWithSwiftUICoreLocalizedStringKeySwiftBoolView(let value0, shouldPresent: let shouldPresent, actions: let actions):
             content.dismissalConfirmationDialog(value0, shouldPresent: shouldPresent && !effectiveFrozen, actions: { propagated(actions) })

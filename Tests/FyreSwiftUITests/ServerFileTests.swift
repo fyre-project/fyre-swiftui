@@ -312,6 +312,18 @@ struct ServerFileTests {
         await tab.close()
     }
 
+    @Test("A window that a script has opened for a file closes with it", arguments: [false, true])
+    func windowOfScript(hasPage: Bool) async throws {
+        let tab = try await FileTab(first: hasPage ? .vml("<Text>Home</Text>") : .file("%PDF-1.7"), isScriptClosable: true)
+        if hasPage { tab.load(.file("%PDF-1.7")) }
+        let file = try #require(await tab.file { $0.state == .open })
+        #expect(!tab.session.isOver)
+        tab.session.close(file)
+        #expect(tab.session.isOver == !hasPage)
+        if !hasPage { #expect(await waitUntil { tab.engine.session(for: tab.session.id) == nil }) }
+        await tab.close()
+    }
+
     // MARK: - The Mark
 
     @Test("A file has the mark for files from the internet before anybody gets it, or nobody gets it")

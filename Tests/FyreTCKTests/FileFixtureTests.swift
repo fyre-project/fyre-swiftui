@@ -96,17 +96,4 @@ extension FyreTCKTests {
         #expect(await waitUntil { session.debugDiagnostics.contains { $0.message.contains("settled") } })
     }
 }
-
-private extension Fixture {
-    func answer() throws -> FyreRouteResponse {
-        var headers = try get("headers", as: [String: String].self)
-        return FyreRouteResponse(
-            status: try int("status"),
-            contentType: headers.removeValue(forKey: "Content-Type") ?? "",
-            location: headers.removeValue(forKey: "Location"),
-            headers: headers,
-            body: try has("body_hex") ? bytes("body_hex") : Data(string("body").utf8)
-        )
-    }
-}
 #endif

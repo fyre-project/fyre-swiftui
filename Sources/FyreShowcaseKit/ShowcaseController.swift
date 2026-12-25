@@ -1738,6 +1738,9 @@ public final class ShowcaseController {
         var ops: [RenderOp] = []
 
         switch (elementID, controlState) {
+        case ("nav-draft-text", _), ("nav-draft-copy", _):
+            host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: tabID)
+
         // MARK: Screen 3 — Buttons disabled toggle
         case ("toggle-buttons-disabled", .checked(let isDisabled)):
             let style = "buttonStyle(.borderedProminent).disabled(\(isDisabled ? "true" : "false"))"
