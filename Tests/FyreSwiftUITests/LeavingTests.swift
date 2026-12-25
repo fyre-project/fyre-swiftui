@@ -451,7 +451,7 @@ struct LeavingTests {
 
         tab.session.setStackItems([], in: tab.stackID)
         #expect(await waitUntil { !tab.host.recordedNavigations.isEmpty })
-        #expect(tab.host.recordedNavigations.map(\.action) == [.goHistory(delta: -2, isLeaving: true)])
+        #expect(tab.host.recordedNavigations.map(\.action) == [.goHistory(delta: -2)])
         tab.host.emitDialog(FyreDialogRequest(id: 1, tabID: tab.session.id, kind: .leavePage))
         try #require(await waitUntil { tab.session.activeDialog != nil && tab.isTopOfStack("form") })
         tab.session.respondToDialog(.accepted(text: nil))

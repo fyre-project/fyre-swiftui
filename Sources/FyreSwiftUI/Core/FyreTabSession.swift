@@ -953,14 +953,14 @@ public final class FyreTabSession: Identifiable {
     /// Lets the user go on with the page in front of an inner stack.
     func useInnerStack(_ id: FyreNodeID) {
         // The page that the user goes away from stays in its own stack.
-        perform(navigation.use(innerStack: id), isLeaving: false)
+        perform(navigation.use(innerStack: id))
     }
 
-    func perform(_ move: NavigationCoordinator.Move, isLeaving: Bool = true) {
+    func perform(_ move: NavigationCoordinator.Move) {
         switch move {
         case .none: break
-        case .go(let steps): leaving.goBack(-steps, isLeaving: isLeaving)
-        case .open(let url): navigate(to: url)
+        case .go(let steps): leaving.goBack(-steps)
+        case .show(let entry): leaving.go(to: entry)
         }
     }
 
@@ -1656,15 +1656,22 @@ public final class FyreTabSession: Identifiable {
 
     /// Traverses this tab's session history atomically by `delta` steps
     /// (negative for back, positive for forward), clamped to a safe step ceiling.
-    ///
-    /// `isLeaving` is false if the user can still see the pages in between, for example in another tab of the page.
-    public func goHistory(delta: Int, isLeaving: Bool = true) {
+    public func goHistory(delta: Int) {
         guard delta != 0 else { return }
         let clampedDelta = min(max(delta, -Self.maxHistoryTraversalSteps), Self.maxHistoryTraversalSteps)
         let host = engine.host
         let tabID = id
         enqueueOutbound {
-            await host.goHistory(tabID: tabID, delta: clampedDelta, isLeaving: isLeaving)
+            await host.goHistory(tabID: tabID, delta: clampedDelta)
+        }
+    }
+
+    /// Goes to a page that a stack still shows, wherever the engine has it.
+    func returnToEntry(_ entry: NavigationCoordinator.StackEntry) {
+        let host = engine.host
+        let tabID = id
+        enqueueOutbound {
+            await host.returnToEntry(tabID: tabID, entryKey: entry.id, url: entry.url, left: [])
         }
     }
 

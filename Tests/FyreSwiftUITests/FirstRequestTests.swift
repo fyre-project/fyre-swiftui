@@ -51,7 +51,9 @@ private final class ForgetfulHost: FyreEngineHost {
     func navigate(tabID: FyreTabID, url: URL) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {}
+    func goHistory(tabID: FyreTabID, delta: Int) async {}
+    func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {}
+    func forgetEntry(tabID: FyreTabID, entryKey: String) async {}
     func requestResync(tabID: FyreTabID) async {}
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {}
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {}

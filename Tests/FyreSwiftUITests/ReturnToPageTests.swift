@@ -36,7 +36,7 @@ struct ReturnToPageTests {
         switch way {
         case .byScript: tab.session.goBack()
         case .byHand: tab.session.navigation.path = []
-        case .twoSteps: await tab.host.goHistory(tabID: tab.session.id, delta: -2, isLeaving: true)
+        case .twoSteps: await tab.host.goHistory(tabID: tab.session.id, delta: -2)
         }
         #expect(await tab.isBack())
         #expect(tab.field === field)

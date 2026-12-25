@@ -59,7 +59,9 @@ struct CraneTabHistory: Sendable, Equatable {
 enum CraneRecordedNavAction: Sendable, Equatable {
     case navigate(String)
     case reload
-    case goHistory(Int64, isLeaving: Bool)
+    case goHistory(Int64)
+    case returnToEntry(key: String, url: String, left: [String])
+    case forgetEntry(key: String)
     case retry(isFromUser: Bool)
     case close(promptUnload: Bool)
 }
@@ -1713,9 +1715,11 @@ struct CraneWireDecoder {
             switch try readU8() {
             case 0: action = .navigate(try readString())
             case 1: action = .reload
-            case 2: action = .goHistory(try readI64(), isLeaving: try readBool())
+            case 2: action = .goHistory(try readI64())
             case 3: action = .retry(isFromUser: try readBool())
             case 4: action = .close(promptUnload: try readBool())
+            case 5: action = .returnToEntry(key: try readString(), url: try readString(), left: try readStringList())
+            case 6: action = .forgetEntry(key: try readString())
             default: throw CraneWireError.invalidTag
             }
             items.append((tabID: tabID, action: action))

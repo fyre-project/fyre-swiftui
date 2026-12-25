@@ -42,7 +42,12 @@ final class FyreLeaving {
     private var isAsking: Bool { session.dialogs.contains(where: \.isFromEngine) }
 
     /// The user goes `steps` back in the history. If a page can ask, it is still there.
-    func goBack(_ steps: Int, isLeaving: Bool = true) {
+    func goBack(_ steps: Int) { take { session.goHistory(delta: -steps) } }
+
+    /// The user goes to a page that a stack still shows.
+    func go(to entry: NavigationCoordinator.StackEntry) { take { session.returnToEntry(entry) } }
+
+    private func take(_ step: () -> Void) {
         // Before the engine has followed, a second step begins on a page that the user has not used.
         if place == nil || navigation.isHoldingStep {
             place = navigation.activeCommittedEntryKey.map {
@@ -54,7 +59,7 @@ final class FyreLeaving {
         }
         // The newest wish counts.
         if !isAsking { endClosing(false) }
-        session.goHistory(delta: -steps, isLeaving: isLeaving)
+        step()
         if navigation.isHoldingStep {
             waitForEngine()
             pageStays()

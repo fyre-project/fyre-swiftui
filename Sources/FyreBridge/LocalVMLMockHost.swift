@@ -1010,8 +1010,22 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         crane_mock_host_retry(handle, tabID, isFromUser)
     }
 
-    public func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
-        crane_mock_host_go_history(handle, tabID, Int64(delta), isLeaving)
+    public func goHistory(tabID: FyreTabID, delta: Int) async {
+        crane_mock_host_go_history(handle, tabID, Int64(delta))
+    }
+
+    public func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {
+        var encoder = CraneWireEncoder(capacity: 64)
+        encoder.writeStringList(left)
+        withCraneBytes(entryKey) { key in
+            withCraneBytes(url.absoluteString) { url in
+                withCraneBytes(encoder.bytes) { crane_mock_host_return_to_entry(handle, tabID, key, url, $0) }
+            }
+        }
+    }
+
+    public func forgetEntry(tabID: FyreTabID, entryKey: String) async {
+        withCraneBytes(entryKey) { crane_mock_host_forget_entry(handle, tabID, $0) }
     }
 
     public func requestResync(tabID: FyreTabID) async {

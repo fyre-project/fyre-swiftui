@@ -1058,7 +1058,7 @@ public enum FyreFormRole: UInt8, Sendable, CaseIterable {
 
 /// Typed control-state schema declared for an element with a value in a ``FyreDialectManifest``.
 ///
-/// Raw values are those of `ControlStateSchema` on the wire (`0 = none` through `7 = color`).
+/// Raw values are those of `ControlStateSchema` on the wire (`0 = none` through `8 = files`).
 public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIterable {
     case none = 0
     case text = 1
@@ -1068,6 +1068,8 @@ public enum FyreControlStateSchema: UInt8, Sendable, Equatable, Hashable, CaseIt
     case date = 5
     case multiDate = 6
     case color = 7
+    /// The user chooses files with it. They are in no control state, but in the event `change`.
+    case files = 8
 }
 
 /// An attribute that says something about its element, such as `axis="vertical"`. The value of a control and selectors like

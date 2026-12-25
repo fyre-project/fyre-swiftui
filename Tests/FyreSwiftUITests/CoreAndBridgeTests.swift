@@ -27,7 +27,7 @@ private enum SimulatedOpenFailureError: Error, LocalizedError {
 }
 
 /// Controllable mock host supporting suspension gates on `start()`, `createTab()`, and `shutdown()`,
-/// plus recording exact `goHistory(tabID:delta:isLeaving:)` deltas and optional dialog emission during `createTab()`.
+/// plus recording exact `goHistory(tabID:delta:)` deltas and optional dialog emission during `createTab()`.
 private final class GatedTestHost: FyreEngineHost, Sendable {
     private struct GateState: Sendable {
         var holdStart = false
@@ -252,10 +252,14 @@ private final class GatedTestHost: FyreEngineHost, Sendable {
     func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
     func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
     func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
+    func goHistory(tabID: FyreTabID, delta: Int) async {
         gate.withLock { $0.recordedHistoryDeltas.append((tabID, delta)) }
-        await inner.goHistory(tabID: tabID, delta: delta, isLeaving: isLeaving)
+        await inner.goHistory(tabID: tabID, delta: delta)
     }
+    func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {
+        await inner.returnToEntry(tabID: tabID, entryKey: entryKey, url: url, left: left)
+    }
+    func forgetEntry(tabID: FyreTabID, entryKey: String) async { await inner.forgetEntry(tabID: tabID, entryKey: entryKey) }
     func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
@@ -397,10 +401,14 @@ private final class RecordingLocalVMLHostWrapper: FyreEngineHost, Sendable {
     func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
     func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
     func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
+    func goHistory(tabID: FyreTabID, delta: Int) async {
         gate.withLock { $0.recordedHistoryDeltas.append(delta) }
-        await inner.goHistory(tabID: tabID, delta: delta, isLeaving: isLeaving)
+        await inner.goHistory(tabID: tabID, delta: delta)
     }
+    func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {
+        await inner.returnToEntry(tabID: tabID, entryKey: entryKey, url: url, left: left)
+    }
+    func forgetEntry(tabID: FyreTabID, entryKey: String) async { await inner.forgetEntry(tabID: tabID, entryKey: entryKey) }
     func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
