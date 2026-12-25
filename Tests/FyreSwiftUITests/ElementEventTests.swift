@@ -51,7 +51,7 @@ struct ElementEventTests {
         let others = FyreDialectManifest.standard.elements.filter { !$0.dispatchedEvents.isEmpty && Self.pages[$0.tagName] == nil }
         #expect(others.map { "\($0.tagName): \($0.dispatchedEvents.joined(separator: ", "))" } == [
             "Box: click", "Cone: click", "Cylinder: click", "FontFace: load, error", "NavigationSplitView: change",
-            "PasteButton: paste", "SignInWithAppleButton: success, failure", "Sphere: click", "Text3D: click",
+            "PasteButton: paste", "PhotosPicker: change", "SignInWithAppleButton: success, failure", "Sphere: click", "Text3D: click",
         ])
     }
 

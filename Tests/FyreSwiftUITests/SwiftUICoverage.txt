@@ -673,7 +673,7 @@ OutlineSubgroupChildren                       ios macos visionos                
 PasteButton                                   ios macos visionos
 Path                                          ios macos tvos watchos visionos
 PhaseAnimator                                 ios macos tvos watchos visionos                 | takes code
-PhotosPicker                                  ios macos watchos visionos                      | not done yet (#283)
+PhotosPicker                                  ios macos watchos visionos
 Picker                                        ios macos tvos watchos visionos
 PlaceholderContentView                        ios macos tvos watchos visionos                 | SwiftUI makes it
 PresentedWindowContent                        ios macos visionos                              | SwiftUI makes it

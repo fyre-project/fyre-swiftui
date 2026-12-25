@@ -31,6 +31,19 @@ extension FyreElementRegistry {
             )
         ) { node in SystemControl(node: node) { PasteButton(node: node) } }
         #endif
+        #if !os(tvOS)
+        registerView(
+            "PhotosPicker",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: [
+                    "selection", "maxSelectionCount", "selectionRange", "selectionBehavior", "matching",
+                    "preferredItemEncoding", "disabled",
+                ],
+                defaultAriaRole: "button",
+                dispatchedEvents: ["change"]
+            )
+        ) { node in SystemControl(node: node) { PhotosPickerView(node: node) } }
+        #endif
         // Has no attributes. It does what `renameAction` says, on the button or a view around it.
         registerView(
             "RenameButton",

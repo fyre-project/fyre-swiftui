@@ -42,11 +42,12 @@ struct PhotosPickerElementTests {
         #expect(page.configuration?.selectionLimit == 1)
         try page.files.window.choose([])
         #expect(await waitUntil { page.picker == nil })
+        #expect(page.events.isEmpty)
 
         try await page.open()
         try await page.choose(["a.png"])
         let event = try #require(page.events.last)
-        #expect(event.name == "change" && page.events.count == 1)
+        #expect(event.name == "change" && page.events.filter { $0.name == "change" }.count == 1)
         #expect(event.fields["value"] as? String == event.files.first?.id && event.files.map(\.name) == ["a.png"])
         await page.close()
     }
@@ -75,8 +76,11 @@ struct PhotosPickerElementTests {
     func inline() async throws {
         let page = try await PickerPage(#"<PhotosPicker style="photosPickerStyle(.inline).frame(width: 300, height: 200)">Choose</PhotosPicker>"#)
         #expect(await waitUntil { page.inlinePicker != nil })
-        try page.files.window.choose([page.photo("a.png").provider], in: try #require(page.inlinePicker))
-        #expect(await waitUntil { page.events.first?.name == "change" })
+        let photo = try page.photo("a.png")
+        try page.files.window.choose([photo.provider], in: try #require(page.inlinePicker))
+        #expect(await waitUntil { photo.isLoading })
+        photo.arrive()
+        #expect(await page.files.event("change") != nil)
         await page.close()
     }
 

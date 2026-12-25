@@ -44,6 +44,7 @@ struct LifecycleScreenInputTests {
 
     @Test("A control that talks to the system by itself is turned off", arguments: [
         "<PasteButton/>",
+        "<PhotosPicker>Choose</PhotosPicker>",
         "<RenameButton style=\"renameAction()\"/>",
         "<ShareLink item=\"Details\"/>",
         "<SignInWithAppleButton/>",
