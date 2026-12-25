@@ -913,7 +913,8 @@ public struct ModifierCollection: ViewModifier, Sendable {
 // MARK: - AnyRuntimeViewModifier
 
 public struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
-    let modifier: any RuntimeViewModifier
+    // The struct is `Sendable` as a whole, so any thread may read it.
+    nonisolated(unsafe) let modifier: any RuntimeViewModifier
 
     public init(_ modifier: any RuntimeViewModifier) {
         self.modifier = modifier
