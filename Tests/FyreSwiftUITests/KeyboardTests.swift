@@ -216,6 +216,29 @@ struct KeyboardTests {
         await page.close()
     }
 
+    @Test("A script that focuses a text control again does not disturb a user who is selecting or composing there", arguments: [
+        Page.textField, Page.textEditor,
+    ])
+    func focusesWhileUserTypes(control: FyreNodeID) async throws {
+        let page = try await Page()
+        await page.focus(control)
+        let editor = try #require(page.window.window.firstResponder as? NSTextView)
+        editor.insertText("hello", replacementRange: NSRange(location: NSNotFound, length: 0))
+        for isComposing in [false, true] {
+            editor.setSelectedRange(NSRange(location: 1, length: isComposing ? 0 : 3))
+            if isComposing { page.compose("か") }
+            let text = editor.string, selection = editor.selectedRange()
+            page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: control)])
+            await page.settle()
+            #expect(page.window.window.firstResponder === editor)
+            #expect(editor.string == text)
+            #expect(editor.selectedRange() == selection)
+            #expect(editor.hasMarkedText() == isComposing)
+        }
+        #expect(await page.focusMoves() == [control])
+        await page.close()
+    }
+
     @Test("The page can take the focus away from a text control that the user has gone to")
     func takesFocusAway() async throws {
         let page = try await Page()
