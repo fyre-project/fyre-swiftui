@@ -317,6 +317,17 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["click"]
             )
         ) { NavigationLink(node: $0) }
+        #if canImport(SwiftUI, _version: 8.1)
+        if #available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *) {
+            registerView(
+                "ArrangementView",
+                descriptor: FyreElementDescriptor(
+                    defaultAriaRole: "group",
+                    templateSlots: ["primary", "secondary"]
+                )
+            ) { ArrangementView(node: $0) }
+        }
+        #endif
         #if os(macOS)
         registerView(
             "HSplitView",

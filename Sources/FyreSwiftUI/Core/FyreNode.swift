@@ -56,7 +56,7 @@ struct FyreViewState: OptionSet {
     private static let elementsWithoutState: Set<String> = [
         "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack", "LazyVGrid", "LazyHGrid", "Grid", "GridRow",
         "Group", "WebForm", "GroupBox", "ControlGroup", "Section", "ViewThatFits", "LabeledContent", "GlassEffectContainer",
-        "NamespaceContext", "Text", "Label", "Image", "AsyncImage", "Color", "Rectangle", "RoundedRectangle",
+        "NamespaceContext", "ArrangementView", "Text", "Label", "Image", "AsyncImage", "Color", "Rectangle", "RoundedRectangle",
         "UnevenRoundedRectangle", "ContainerRelativeShape", "Circle", "Ellipse", "Capsule", "LinearGradient",
         "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient", "Divider", "Spacer", "Gauge",
         "ProgressView", "ContentUnavailableView", "FontFace", "Button", "RenameButton", "SignInWithAppleButton",

@@ -220,7 +220,7 @@ public struct NodeView: View {
         return registry.isContextSpecificModifierView(node.tagName) ? groupZIndex : 0
     }
 
-    private static func zIndexOffset(from explicitZIndex: Double) -> Int {
+    static func zIndexOffset(from explicitZIndex: Double) -> Int {
         guard explicitZIndex.isFinite else { return 0 }
         // Quantize to 0.01 precision clamped to [-1_000, +1_000] * 16_384 = [-1_638_400_000, +1_638_400_000],
         // preserving distinct sub-integer zIndex ordering and fitting safely inside 32-bit Int (watchOS).
@@ -229,7 +229,7 @@ public struct NodeView: View {
         return quantized * 16_384
     }
 
-    private static func saturatingAdd(_ a: Int, _ b: Int) -> Int {
+    static func saturatingAdd(_ a: Int, _ b: Int) -> Int {
         let (sum, overflow) = a.addingReportingOverflow(b)
         if overflow {
             return b >= 0 ? Int.max : Int.min

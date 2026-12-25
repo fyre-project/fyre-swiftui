@@ -76,12 +76,12 @@ extension FrameModifier: RuntimeViewModifier {
         self = .frame
     }
 
-    private static func sanitizeFixedDimension(_ value: CoreFoundation.CGFloat?) -> CoreFoundation.CGFloat? {
+    static func sanitizeFixedDimension(_ value: CoreFoundation.CGFloat?) -> CoreFoundation.CGFloat? {
         guard let value, value.isFinite else { return nil }
         return Swift.max(0, value)
     }
 
-    private static func sanitizeFlexibleAxis(
+    static func sanitizeFlexibleAxis(
         min minVal: CoreFoundation.CGFloat?,
         ideal idealVal: CoreFoundation.CGFloat?,
         max maxVal: CoreFoundation.CGFloat?
