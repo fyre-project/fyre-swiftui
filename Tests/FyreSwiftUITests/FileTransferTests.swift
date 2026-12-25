@@ -47,10 +47,11 @@ struct FileTransferTests {
         #expect(await page.drop([picture, address as NSURL, link as NSURL]))
 
         let event = try #require(await page.event("dropped"))
-        #expect(event.files.map(\.name) == ["file.png"])
         #expect(event.files.map(\.type) == ["image/png"])
         #expect(event.text == ["https://fyre.dev/about", "https://fyre.dev/logo.png"])
         let file = try #require(event.files.first)
+        // The system invents a name in the language of the user.
+        #expect(file.name.hasSuffix(".png") && !file.name.hasPrefix("."), "\(file.name)")
         #expect(await page.text(of: file) == "picture")
         await page.close()
     }
@@ -137,6 +138,27 @@ struct FileTransferTests {
         await page.close()
     }
 
+    /// The system removes the copy of a picture very early if the client asks for the original.
+    @Test("Of 100 pictures that people drop at once, all arrive")
+    func manyPictures() async throws {
+        let page = try await FilePage()
+        let pictures = (1...100).map { number in
+            let picture = NSItemProvider()
+            picture.suggestedName = "\(number).png"
+            picture.registerDataRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { finish in
+                finish(Data("Picture \(number)".utf8), nil)
+                return nil
+            }
+            return [picture]
+        }
+        #expect(FyreTransferElement(node: try #require(page.session.store.root), session: page.session)
+            .receive(pictures, as: "dropped"))
+        let files = try #require(await page.event("dropped")).files
+        #expect(files.map(\.name) == (1...100).map { "\($0).png" })
+        #expect(await page.text(of: try #require(files.last)) == "Picture 100")
+        await page.close()
+    }
+
     nonisolated static let pastes = ["pasteDestination(action: pasted)", "onPasteCommand(of: [.data], perform: pasted)"]
 
     @Test("A page gets the files and texts that people paste", arguments: pastes)
@@ -154,6 +176,30 @@ struct FileTransferTests {
         #expect(event.text == ["a text"])
         #expect(event.isFromUser)
         #expect(await page.text(of: try #require(event.files.first)) == "Hello")
+        await page.close()
+    }
+
+    @Test("A form sends the files that people drop or paste on its file field, too", arguments: drops + pastes)
+    func form(style: String) async throws {
+        let page = try await FilePage("""
+        <WebForm action="/send" method="post" enctype="multipart/form-data">
+            <Text name="cv" style="fileImporter(isPresented: attr(open), allowedContentTypes: [.data]).\(Self.area).focusable().\(style)">Here</Text>
+            <Button id="send" type="submit">Send</Button>
+        </WebForm>
+        """)
+        let clipboard = Clipboard([try page.file("cv.txt", "Ada") as NSURL, "a text" as NSString])
+        defer { clipboard.close() }
+        if Self.drops.contains(style) {
+            await page.drop([try page.file("cv.txt", "Ada") as NSURL, "a text" as NSString])
+        } else {
+            #expect(await page.edit(#selector(NSText.paste(_:))))
+        }
+        #expect(await waitUntil { !page.events.isEmpty })
+        page.press("send")
+        #expect(await waitUntil { page.requests.count == 1 })
+        #expect(page.requests.first?.formParts == [
+            FormPart(name: "cv", fileName: "cv.txt", type: "text/plain", content: Data("Ada".utf8)),
+        ])
         await page.close()
     }
 

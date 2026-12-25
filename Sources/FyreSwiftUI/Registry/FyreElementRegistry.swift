@@ -816,6 +816,7 @@ public final class FyreElementRegistry {
             modifiers: registeredModifierNames.sorted(),
             attributeReferences: attributeReferences.sorted(),
             preparedModifiers: StyleEffect.modifierNames,
+            fileModifiers: ["fileImporter", "photosPicker"].filter(registeredModifierNames.contains),
             nativeFunctions: nativeFunctions.keys.sorted(),
             capabilityIDs: capabilities.keys.sorted(),
             validationMessages: FyreValidationMessage.texts

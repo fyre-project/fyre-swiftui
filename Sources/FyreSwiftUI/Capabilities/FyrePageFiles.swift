@@ -3,6 +3,7 @@ import Foundation
 import PhotosUI
 import SwiftUI
 #endif
+import Synchronization
 import UniformTypeIdentifiers
 import FyreBridge
 
@@ -43,6 +44,11 @@ final class FyrePageFiles {
         return FyreFileRecord(id: id, file: file)
     }
 
+    /// Keeps what the user has chosen, without folders. Returns `nil` if nobody can read one of the files.
+    func add(_ addresses: [URL]) -> [FyreFileRecord]? {
+        (try? addresses.compactMap { try FyreUserFile($0) })?.map(add)
+    }
+
     subscript(id: String) -> FyreUserFile? {
         get { files[id] }
         set { files[id] = newValue }
@@ -53,9 +59,23 @@ final class FyrePageFiles {
     private var photoIDs: [PhotosPickerItem: String] = [:]
     /// The photos that still load. The user can choose more in the meantime.
     private var loadingPhotos: [PhotosPickerItem: Task<FyreUserFile?, Never>] = [:]
+    /// Ends when the page has heard which photos the user has just chosen. `nil` if it has already.
+    var choice: Task<Void, Never>?
     /// The system hands over a copy of the photo, and fetches one that is still in iCloud. Tests bring their own photos.
-    var loadPhoto: @Sendable (PhotosPickerItem) async throws -> FyreTransferItem? = {
-        try await $0.loadTransferable(type: FyreTransferItem.self)
+    var loadPhoto: @Sendable (PhotosPickerItem) async throws -> FyreUserFile? = { photo in
+        // PhotosUI also has an asynchronous function for this. But that one does not end when nobody waits for the photo any more.
+        let (loaded, continuation) = AsyncStream.makeStream(of: FyreUserFile.self)
+        let progress = photo.loadTransferable(type: FyrePhoto.self) { result in
+            switch result {
+            case .success(let photo):
+                if let photo { continuation.yield(photo.file) }
+            case .failure(let error):
+                FyreLoggers.engine.warning("Cannot load a photo: \(error.localizedDescription, privacy: .private)")
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { if case .cancelled = $0 { progress.cancel() } }
+        return await loaded.first { _ in true }
     }
 
     func photo(withID id: String) -> PhotosPickerItem? { photoIDs.first { $0.value == id }?.key }
@@ -85,12 +105,18 @@ final class FyrePageFiles {
     private func load(_ photo: PhotosPickerItem) -> Task<FyreUserFile?, Never> {
         if let task = loadingPhotos[photo] { return task }
         let task = Task { () -> FyreUserFile? in
-            defer { loadingPhotos[photo] = nil }
-            guard case .file(let file) = try? await loadPhoto(photo), !Task.isCancelled else { return nil }
+            let file = try? await loadPhoto(photo)
+            if Task.isCancelled { return nil }
+            loadingPhotos[photo] = nil
             return file
         }
         loadingPhotos[photo] = task
         return task
+    }
+
+    /// Nobody waits for these photos any more.
+    func stopLoading(_ photos: [PhotosPickerItem]) {
+        for photo in photos { loadingPhotos.removeValue(forKey: photo)?.cancel() }
     }
     #endif
 
@@ -100,10 +126,22 @@ final class FyrePageFiles {
         fonts?.close()
         #if !os(tvOS)
         photoIDs.removeAll()
-        for loading in loadingPhotos.values { loading.cancel() }
+        stopLoading(Array(loadingPhotos.keys))
         #endif
     }
 }
+
+#if !os(tvOS)
+/// A photo or a film from the library, of which the system always hands over a copy.
+private struct FyrePhoto: Transferable {
+    let file: FyreUserFile
+
+    static var transferRepresentation: some TransferRepresentation {
+        // With `shouldAttemptToOpenInPlace`, the system would remove the copy while this still runs.
+        FileRepresentation(importedContentType: .content) { Self(file: try FyreUserFile(copyOf: $0.file)) }
+    }
+}
+#endif
 
 /// A file that the user has given to a page. The app has access to it for as long as this object is there.
 ///
@@ -111,32 +149,40 @@ final class FyrePageFiles {
 final class FyreUserFile: Sendable {
     private enum Content {
         case original(URL, hasScope: Bool)
-        case copy(Data)
+        /// The system has removed these two in the meantime. So nothing of them stays on the disk when the app ends.
+        case mapped(Data)
+        case open(FileHandle)
     }
 
     let name: String
     let size: Int
     private let content: Content
+    /// When the file had last changed before somebody read it for the first time.
+    private let firstVersion = Mutex<timespec?>(nil)
+    private let reading = Mutex(())
 
     private static let readingQueue = OperationQueue()
     private static let maximumLength = 1 << 20
 
-    /// Returns `nil` for a folder.
-    init?(_ url: URL) {
+    /// Returns `nil` for a folder. Fails if nobody can say how large the file is, for example because it is gone.
+    init?(_ url: URL) throws {
         content = .original(url, hasScope: url.startAccessingSecurityScopedResource())
         name = Self.lastPart(of: url.lastPathComponent)
-        // This also knows a file that is still in iCloud.
-        let values = try? url.promisedItemResourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+        // This also knows a file that is still in iCloud. Of a link, it would only know the link itself.
+        let values = try? url.resolvingSymlinksInPath().promisedItemResourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
         size = values?.fileSize ?? 0
         if values?.isDirectory == true { return nil }
+        if values?.fileSize == nil { throw CocoaError(.fileReadUnknown) }
     }
 
     /// Keeps what is in a file that the system removes again.
     init(copyOf url: URL) throws {
-        // Mapped, so that a film does not fill the memory.
-        let data = try Data(contentsOf: url, options: .alwaysMapped)
-        content = .copy(data)
-        size = data.count
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, let size = values.fileSize else { throw CocoaError(.fileReadUnknown) }
+        self.size = size
+        // An app can only have a few hundred files open, and an iPhone has too little address space to map a long film.
+        content = size > 64 << 20
+            ? .open(try FileHandle(forReadingFrom: url)) : .mapped(try Data(contentsOf: url, options: .alwaysMapped))
         // The system invents a hidden name if the other app does not name its file.
         name = url.lastPathComponent.hasPrefix(".") ? "file.\(url.pathExtension)" : Self.lastPart(of: url.lastPathComponent)
     }
@@ -159,21 +205,52 @@ final class FyreUserFile: Sendable {
     func read(offset: Int, length: Int) async throws -> Data {
         let length = min(length, Self.maximumLength)
         switch content {
-        case .copy(let data):
+        case .mapped(let data):
             return Data(data.dropFirst(offset).prefix(length))
+        case .open(let file):
+            // The page and a form can read at the same time.
+            return try reading.withLock { _ in try Self.read(file, offset: offset, length: length) }
         case .original(let url, _):
-            // The coordinator first fetches a file that is still in iCloud.
-            let intent = NSFileAccessIntent.readingIntent(with: url)
-            return try await withCheckedThrowingContinuation { continuation in
-                NSFileCoordinator().coordinate(with: [intent], queue: Self.readingQueue) { error in
-                    continuation.resume(with: Result {
-                        if let error { throw error }
-                        let file = try FileHandle(forReadingFrom: intent.url)
-                        try file.seek(toOffset: UInt64(offset))
-                        return try file.read(upToCount: length) ?? Data()
-                    })
+            // Every thread may cancel it.
+            nonisolated(unsafe) let coordinator = NSFileCoordinator()
+            // The coordinator first fetches a file that is still in iCloud. No app has to save its changes for this, because the
+            // page has heard how large the file is now.
+            let intent = NSFileAccessIntent.readingIntent(with: url, options: .withoutChanges)
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    coordinator.coordinate(with: [intent], queue: Self.readingQueue) { error in
+                        continuation.resume(with: Result {
+                            if let error { throw error }
+                            let file = try FileHandle(forReadingFrom: intent.url)
+                            try self.checkVersion(of: file)
+                            let part = try Self.read(file, offset: offset, length: length)
+                            try self.checkVersion(of: file)
+                            return part
+                        })
+                    }
                 }
+            } onCancel: {
+                coordinator.cancel()
             }
+        }
+    }
+
+    private static func read(_ file: FileHandle, offset: Int, length: Int) throws -> Data {
+        try file.seek(toOffset: UInt64(offset))
+        return try file.read(upToCount: length) ?? Data()
+    }
+
+    /// Fails if somebody has changed the file. Otherwise a page or a server could get parts of two versions.
+    private func checkVersion(of file: FileHandle) throws {
+        var status = stat()
+        guard fstat(file.fileDescriptor, &status) == 0 else { throw CocoaError(.fileReadUnknown) }
+        let version = status.st_mtimespec
+        let isFirst = firstVersion.withLock { first in
+            if first == nil { first = version }
+            return first?.tv_sec == version.tv_sec && first?.tv_nsec == version.tv_nsec
+        }
+        guard isFirst, status.st_size == size else {
+            throw FyreCallError(.notReadable, "The file has changed since the user has chosen it.")
         }
     }
 }
@@ -205,6 +282,8 @@ struct FyreFilesProvider: FyreCustomCapability {
         }
         do {
             return try await file.read(offset: argument.offset, length: argument.length)
+        } catch let error as FyreCallError {
+            throw error
         } catch {
             // The page does not get the error itself, which names the folder.
             FyreLoggers.engine.warning("Cannot read a file: \(error.localizedDescription, privacy: .private)")

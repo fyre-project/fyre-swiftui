@@ -137,6 +137,10 @@ targets:
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/PointerTests.swift
         destinationFilters: [iOS]
+      - path: ../../Tests/FyreCapabilitiesTests/FormFileTests.swift
+        destinationFilters: [iOS, visionOS]
+      - path: ../../Tests/FyreCapabilitiesTests/PhotoLoadingTests.swift
+        destinationFilters: [iOS, visionOS]
     dependencies:
       - target: FyreShowcase
       - package: FyreSwiftUI

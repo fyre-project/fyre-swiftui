@@ -81,6 +81,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **To find out where an element is, ask first**, as the engine does: `host.emitMeasurement(tabID: session.id, mode: .untilStopped)`. While nobody asks, `session.geometry` only knows the viewport and the scroll positions.
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
 - **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
+- **Never show a test the photos of whoever runs it.** With an `EmptyPhotoPicker`, SwiftUI's photo picker opens without them, and the test says what the user chooses.
 - **The tests of the package have to build for iPhone, Apple TV and Vision Pro, too.** What a system does not have goes into `#if`. `scripts/test-simulators.sh` builds them there, and macOS runs them.
 - **They also run on macOS 15**, with `scripts/test-old-macos.sh`. Ask with `#available(macOS 26, *)` for what came later, and say in a comment what SwiftUI does wrong there.
 - **Show a view in a `HostedWindow`, and close it.** A test that leaves a window open fails. Its `send` shows a key to the page before the control gets it, as the system does. Its `movePointer` moves a pointer that only this window hears of, and on an Apple TV its `moveFocus` does what the remote does. `write`, `slide`, `pick` and the others in `SystemControls.swift` use a control as a user does, on every system. To check what code reports to `FyreDiagnostics`, use `captureDiagnostics`.
@@ -192,6 +193,8 @@ A number also names `minAttributes`, `maxAttributes` and `stepAttributes`, and a
 Read other attributes that are true or false with `presenceBool(for:)` where being there is enough (`disabled`), and with `explicitBool(for:)` where the page has to say it (`showsIndicators`). The second one returns `nil` if the attribute is missing or wrong: then use the default that SwiftUI has.
 
 `<WebForm>` sends the values of its controls to a server, as a form in a browser does. The engine gathers, checks, resets and sends them (client-spec 4.5), and the client never does. For the client it is a `<Group>`, so whatever treats a group in its own way asks `FyreNode.isGroup`. The `<Form>` of SwiftUI is something else: it arranges rows.
+
+The files of a form come from the events with a `FyreTransferDetail`, and the client does nothing more for them. The engine keeps the file records, and reads each file in parts with `fyre.files` while it sends the form. So `FyreUserFile` never reads a whole file.
 
 An element with `hidden` is not on the screen. The helpers of `FyreNode` leave it out, such as `childrenViews()`, `childNodes(in:)` and `renderableChildren`. Whatever goes through `node.children` itself to show something has to do that, too.
 

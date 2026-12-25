@@ -279,6 +279,21 @@ struct PhotosPickerTests {
         await page.close()
     }
 
+    /// The picker can cover the whole page, and an iPhone can be turned while it is open.
+    @Test("A photo still loads when the page appears again behind the picker")
+    func appearsAgain() async throws {
+        let page = try await PhotoPage(Self.basics)
+        page.isLoadingSlowly = true
+        page.isOpen = true
+        let choice = Task { await page.choose("a.png") }
+        #expect(await waitUntil { page.loaded == ["a.png"] })
+        page.isOpen = true
+        page.isLoadingSlowly = false
+        await choice.value
+        #expect(await page.change(1)?.files.map(\.name) == ["a.png"])
+        await page.close()
+    }
+
     @Test("With `.continuous`, a page that has not answered yet hears each choice once")
     func continuousChoice() async throws {
         let page = try await PhotoPage("\(Self.basics), selectionBehavior: .continuous")
@@ -331,7 +346,7 @@ private final class PhotoPage {
     private let element: FyreTransferElement
     private let modifier: PhotosPickerModifier
     private let choice = PhotoChoice()
-    var isOpen = false {
+    var isOpen = true {
         didSet { choice.start(with: isOpen ? photosOfPage : nil) }
     }
     /// SwiftUI hands over the same item again for a photo that stays selected. Two items with one identifier are not equal.
@@ -350,7 +365,7 @@ private final class PhotoPage {
         files.session.pageFiles.loadPhoto = { [weak self, folder = files.folder] photo in
             let name = try #require(photo.itemIdentifier)
             await self?.wait(for: name)
-            return .file(try FyreUserFile(copyOf: folder.appending(path: name)))
+            return try FyreUserFile(copyOf: folder.appending(path: name))
         }
     }
 

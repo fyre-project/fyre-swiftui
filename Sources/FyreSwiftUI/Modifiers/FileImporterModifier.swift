@@ -70,8 +70,7 @@ private struct FileImporterModifierBody<Content: View>: View {
                         allowedContentTypes: allowedContentTypes,
                         allowsMultipleSelection: allowsMultipleSelection
                     ) { result in
-                        let files = (try? result.get())?.compactMap(FyreUserFile.init).map(element.files.add)
-                        element.send(FyreTransferDetail(files: files ?? [], success: files != nil), as: onCompletion)
+                        element.receive(result, as: onCompletion)
                     }
                 }
             }

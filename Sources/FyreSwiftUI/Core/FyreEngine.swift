@@ -987,11 +987,12 @@ public final class FyreEngine {
         guard let session = session(for: call.tabID) else {
             throw FyreCallError(.operation, "The tab is closed.")
         }
+        let isFunction = call.method.isEmpty
         let element = session.store.node(for: call.nodeID)
-        guard element != nil || call.nodeID == 0 else {
+        // The engine reads the files of a form on its way to a server, also if a script has taken the form off the page.
+        guard element != nil || call.nodeID == 0 || !isFunction else {
             throw FyreCallError(.operation, "The element is not on the page any more.")
         }
-        let isFunction = call.method.isEmpty
         let pageCall = FyrePageCall(
             origin: call.origin,
             url: call.url,

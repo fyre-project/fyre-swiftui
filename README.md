@@ -215,7 +215,20 @@ A style names its own events. Modifiers skip the names that the client and the e
 </WebForm>
 ```
 
-An element of your app takes part if its `FyreElementDescriptor` says `formRole: .control`. To try a form without a server, let `LocalVMLMockHost` answer it:
+Files come from SwiftUI's own pickers. An element with a `name`, and with `fileImporter` or `photosPicker` in its `style` attribute, sends what the user has chosen there, or has dropped or pasted on it:
+
+```xml
+<WebForm action="/apply" method="post" enctype="multipart/form-data">
+    <Button id="cv" name="cv" style="fileImporter(isPresented: attr(choosing), allowedContentTypes: [.pdf])">
+        Choose your CV
+    </Button>
+    <Button type="submit">Send</Button>
+</WebForm>
+```
+
+The page opens the picker by setting `choosing`, and shows the names of the files itself. The client hands the engine one part of a file after the other, so a film of several gigabytes never has to fit into the memory.
+
+An element of your app takes part if its `FyreElementDescriptor` says `formRole: .control`. To try a form without a server, let `LocalVMLMockHost` answer it. It takes at most 32 MB for each form:
 
 ```swift
 host.registerDynamicRoute("/profile") { request in
@@ -285,7 +298,7 @@ A page can also offer something: `draggable`, `onDrag` and `itemProvider` let th
 <Text id="card-1" style='focusable().onCopyCommand("Ada Lovelace").onCutCommand("Ada Lovelace", perform: wasCut)'>Ada</Text>
 ```
 
-None of this needs a permission, also not the photos. The modifiers `fileImporter`, `photosPicker`, `fileExporter` and `fileMover` open the same dialogs when an attribute of the page says so. SwiftUI's other modifiers for the photo picker change what it shows, such as `photosPickerDisabledCapabilities(.search)`. An Apple Watch only has photos, and no other files. If the app leaves out `fyre.filePicker`, `fyre.files` goes with it: these modifiers do nothing, and drops and pastes only bring texts.
+None of this needs a permission, also not the photos. The modifiers `fileImporter`, `photosPicker`, `fileExporter` and `fileMover` open the same dialogs when an attribute of the page says so. The photo picker stays open until the chosen photos are there, also if they have to come from iCloud first. SwiftUI's other modifiers for the photo picker change what it shows, such as `photosPickerDisabledCapabilities(.search)`. An Apple Watch only has photos, and no other files. If the app leaves out `fyre.filePicker`, `fyre.files` goes with it: these modifiers do nothing, and drops and pastes only bring texts.
 
 ## Specifications & Contributor Guide
 

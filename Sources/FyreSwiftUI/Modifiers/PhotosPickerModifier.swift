@@ -7,7 +7,8 @@ import FyreBridge
 ///
 /// A page writes `photosPicker(isPresented: attr(choosing), selection: attr(photo), matching: .images)`. The attribute
 /// holds the `id` of the photo. If it holds a list, such as `[]`, the user can choose several. What the page writes into it
-/// while the picker is open counts the next time that it opens.
+/// while the picker is open counts the next time that it opens. The picker stays open until the photos have loaded, so the page
+/// hears `change` before `dismiss`.
 public struct PhotosPickerModifier: Sendable {
     let isPresented: NodeAttributeReference<Bool>
     let selection: NodeAttributeReference<[String]>
@@ -17,6 +18,15 @@ public struct PhotosPickerModifier: Sendable {
     let selectionBehavior: PhotosPickerSelectionBehavior
     let filter: PHPickerFilter?
     let preferredItemEncoding: PhotosPickerItem.EncodingDisambiguationPolicy
+
+    /// Whether each tap on a photo counts at once. Then there is no "Cancel".
+    var isContinuous: Bool {
+        #if os(watchOS)
+        false
+        #else
+        selectionBehavior == .continuous || selectionBehavior == .continuousAndOrdered
+        #endif
+    }
 }
 
 extension PhotosPickerModifier: RuntimeViewModifier {
@@ -73,7 +83,7 @@ private struct PhotosPickerModifierBody<Content: View>: View {
             let photosOfPage = element.photos(in: selection)
             FyreStylePresentation(isPresented: element.isPresented(modifier.isPresented)) { isPresented, _ in
                 content.photosPicker(
-                    isPresented: isPresented,
+                    isPresented: choice.presentation(of: modifier, isOpen: isPresented),
                     selection: choice.binding(for: element, modifier: modifier, photosOfPage: photosOfPage, isOpen: isPresented),
                     maxSelectionCount: selection.isList ? modifier.maxSelectionCount : 1,
                     selectionBehavior: modifier.selectionBehavior,
@@ -83,6 +93,10 @@ private struct PhotosPickerModifierBody<Content: View>: View {
                 .onEveryChange(of: isPresented.wrappedValue, initial: true) { _, isOpen in
                     choice.start(with: isOpen ? photosOfPage : nil)
                 }
+                .onDisappear {
+                    // The page also disappears when the picker covers all of it.
+                    if !element.isOnPage { choice.start(with: nil) }
+                }
             }
         } else {
             content
@@ -91,6 +105,9 @@ private struct PhotosPickerModifierBody<Content: View>: View {
 }
 
 /// What the user chooses in the picker, each time that it opens.
+///
+/// The picker stays open until the photos are there, as in a browser. Otherwise, the user could send a form that does not have
+/// them yet, and nobody would notice.
 @MainActor
 @Observable
 final class PhotoChoice {
@@ -100,11 +117,44 @@ final class PhotoChoice {
     /// drop what the user has tapped since, or close the picker.
     private var selected: [PhotosPickerItem]?
     @ObservationIgnored
-    private(set) var loading: Task<Void, Never>?
+    private(set) var loading: Task<Void, Never>? {
+        didSet { files?.choice = loading }
+    }
+    /// Where the photos load.
+    @ObservationIgnored
+    private weak var files: FyrePageFiles?
+    /// Whether SwiftUI has said which photos the user has chosen, and will say next that the picker closes.
+    @ObservationIgnored
+    private var hasChosen = false
+    /// Whether the picker closes as soon as the photos are there.
+    @ObservationIgnored
+    private var isClosing = false
 
     /// Begins with the photos of the page when the picker opens, and with `nil` when it closes.
     func start(with photos: [PhotosPickerItem]?) {
+        // The page can appear again while the picker is open.
+        if photos != nil, selected != nil { return }
+        stopLoading()
+        hasChosen = false
         selected = photos
+    }
+
+    /// Whether the picker is open. When the user has chosen photos, it waits for them.
+    func presentation(of modifier: PhotosPickerModifier, isOpen: Binding<Bool>) -> Binding<Bool> {
+        Binding {
+            isOpen.wrappedValue
+        } set: { newValue in
+            // After "Add", SwiftUI says what is selected, and then that the picker closes. After "Cancel", it only says the
+            // second.
+            let isCancel = !self.hasChosen && !modifier.isContinuous
+            self.hasChosen = false
+            if !newValue, self.loading != nil, !isCancel {
+                self.isClosing = true
+            } else {
+                if !newValue { self.stopLoading() }
+                isOpen.wrappedValue = newValue
+            }
+        }
     }
 
     /// What SwiftUI's picker shows as selected. What the user chooses there is loaded, and then the page hears of it.
@@ -114,17 +164,36 @@ final class PhotoChoice {
         Binding {
             self.selected ?? photosOfPage
         } set: { photos in
-            // With `.continuous`, SwiftUI also writes what is there already: the same photos once more when the picker closes,
-            // and then those of the page.
-            guard photos != self.selected ?? photosOfPage else { return }
-            if isOpen.wrappedValue { self.selected = photos }
+            self.hasChosen = true
+            let old = self.selected ?? photosOfPage
+            // With `.continuous`, SwiftUI also writes what is there already, and once more after the picker has closed.
+            guard isOpen.wrappedValue, photos != old else { return }
+            self.selected = photos
+            self.files = element.files
+            element.files.stopLoading(Array(Set(old).subtracting(photos)))
             self.loading?.cancel()
-            self.loading = Task { await element.choose(photos, with: modifier) }
+            self.loading = Task {
+                await element.choose(photos, with: modifier)
+                guard !Task.isCancelled else { return }
+                self.loading = nil
+                if self.isClosing { isOpen.wrappedValue = false }
+            }
         }
+    }
+
+    /// Nobody waits for the photos any more. The page hears nothing of them.
+    private func stopLoading() {
+        isClosing = false
+        loading?.cancel()
+        loading = nil
+        // If one photo could not be loaded, others can still be on their way.
+        files?.stopLoading(selected ?? [])
     }
 }
 
 extension FyreTransferElement {
+    fileprivate var isOnPage: Bool { session.store.node(for: node.id) === node }
+
     /// Which photos the attribute of the element names.
     func selection(of modifier: PhotosPickerModifier) -> FyrePhotoSelection {
         FyrePhotoSelection(modifier.selection.text(on: node) ?? "", isList: modifier.allowsSeveral)

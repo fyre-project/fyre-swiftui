@@ -508,7 +508,8 @@ public struct FyreFilePickerProvider: FyreCustomCapability {
         )
         switch answer {
         case .files(let addresses):
-            return PickedFiles(files: addresses.compactMap(FyreUserFile.init).map(pageFiles.add))
+            guard let files = pageFiles.add(addresses) else { throw FyreCallError(.operation, "A file cannot be read.") }
+            return PickedFiles(files: files)
         #if !os(tvOS)
         case .photos(let photos):
             guard let files = await pageFiles.load(photos) else {
