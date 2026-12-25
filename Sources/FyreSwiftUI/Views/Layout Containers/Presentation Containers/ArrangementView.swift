@@ -29,7 +29,7 @@ private struct OverlayOrder<Content: View>: View {
     @Environment(\.fyreZOrder) private var zOrder
 
     var body: some View {
-        content.environment(\.fyreZOrder, NodeView.saturatingAdd(zOrder, NodeView.zIndexOffset(from: Double(zIndex))))
+        content.environment(\.fyreZOrder, NodeContent.saturatingAdd(zOrder, NodeContent.zIndexOffset(from: Double(zIndex))))
     }
 }
 #endif
