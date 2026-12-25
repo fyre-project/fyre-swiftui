@@ -1784,6 +1784,39 @@ struct VideoLoadingTests {
     }
 
     #if os(watchOS)
+    @Test("<VideoPlayer> loads its video only once it is on the screen")
+    func loadsOnScreen() async throws {
+        let server = try await LocalServer(headers: ["Content-Type: video/mp4"], body: Data("not a video".utf8), ranges: true)
+        defer { server.stop() }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: """
+        <ScrollView id="scroll"><VStack>
+            <Color style="frame(height: 900)"/>
+            <VideoPlayer id="video" url="film.mp4" style="frame(height: 100)"/>
+        </VStack></ScrollView>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: server.url.appending(path: "page"))
+        try await SimulatorTestSupport.withMountedView(
+            FyreView(session: session), size: SimulatorTestSupport.defaultHostSize
+        ) {
+            #expect(await waitUntilStill { server.requests.count } == 0)
+            let scroll = try #require(session.store.root?.descendant(withID: "scroll"))
+            session.store.apply(RenderCommit(
+                tabID: session.id, sequence: session.store.lastSequence + 1,
+                ops: [.setAttribute(nodeID: scroll.id, name: "scrollPosition", value: "video")]
+            ))
+            #expect(await waitUntil { server.requests.count == 1 })
+            // Its file goes with it, so that the other test finds none.
+            let video = try #require(session.store.root?.descendant(withID: "video"))
+            session.store.apply(RenderCommit(
+                tabID: session.id, sequence: session.store.lastSequence + 1, ops: [.removeNode(nodeID: video.id)]
+            ))
+            #expect(await waitUntil { Self.videos().isEmpty })
+        }
+        await engine.shutdown()
+    }
+
     /// The videos that the app keeps for a page.
     private static func videos() -> [URL] {
         let files = FileManager.default.enumerator(at: .cachesDirectory, includingPropertiesForKeys: nil)?.allObjects
