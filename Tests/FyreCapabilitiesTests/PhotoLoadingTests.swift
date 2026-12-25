@@ -144,7 +144,13 @@ struct PhotoLoadingTests {
         #expect(await waitUntil { !page.isOpen })
         #expect(await waitUntil { photo.isCancelled })
         photo.arrive()
-        #expect(try await page.eventsSoFar().map(\.name) == (end == .userCancels ? ["dismiss"] : []))
+        let events = try await page.eventsSoFar().map(\.name)
+        switch end {
+        case .userCancels: #expect(events == ["dismiss"])
+        case .pageCloses: #expect(events.isEmpty)
+        // SwiftUI can still say that the picker has closed. But no page has the element any more, so none hears it.
+        case .pageGoes, .elementGoes: #expect(!events.contains("change"), "\(events)")
+        }
         await page.close()
     }
 
