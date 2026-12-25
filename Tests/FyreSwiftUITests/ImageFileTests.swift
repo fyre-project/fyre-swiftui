@@ -22,6 +22,16 @@ struct ImageFileTests {
         #expect(photo.file.halvings(for: pixels) == halvings)
     }
 
+    @Test("An image has at most as many pixels as the client can keep in memory, and no side is too long for a graphics chip", arguments: [
+        (1600, 1200, 2_000_000, 1600, 1200), (1600, 1200, 1_000_000, 1132, 849), (1600, 1200, 480_000, 800, 600), (9000, 60, 1_000_000, 6364, 43),
+    ])
+    func largestSize(width: Int, height: Int, maxPixels: Int, expectedWidth: Int, expectedHeight: Int) throws {
+        let image = try FyreImageFile.decode(photoFile(width: width, height: height), maxPixels: maxPixels)
+        #expect(image.pixelWidth == expectedWidth && abs(image.pixelHeight - expectedHeight) <= 1)
+        #expect(image.file.width == width && image.file.height == height)
+        #expect(image.file.halvings(for: CGSize(width: 9000, height: 9000)) == image.halvings)
+    }
+
     @Test("Views that need an image in the same size share it, and it goes with the last one")
     func sharedImage() async throws {
         let file = try FyreImageFile.decode(photoFile(width: 1600, height: 1200), for: .zero).file
