@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreCraneMock
@@ -634,6 +635,45 @@ struct StackTests {
         try tab.show(.stack("<TextField prompt='Home'/>"), key: "home", index: 0)
         #expect(await waitUntil { fields() == ["Home"] && tab.isTopOfStack("home") })
         #expect(await waitUntil { tab.host.visibility(for: tab.session.id) == true })
+        await tab.close()
+    }
+
+    @Test("In an app, a page that opens as soon as the user has left the last one is there", arguments: PlaceInApp.allCases)
+    func nextPageInApp(place: PlaceInApp) async throws {
+        let app = App()
+        app.path = ["fyre"]
+        let site = try await Site([
+            "/": "<NavigationStack>\(Self.screen("First"))</NavigationStack>",
+            "/2": Self.screen("Second"),
+            "/3": Self.screen("Third"),
+        ]) { AnyView(AppScreens(app: app, place: place, page: $0)) }
+        #expect(await waitUntil { site.fields == ["First"] })
+        for _ in 1...2 {
+            for (path, title) in [("/2", "Second"), ("/3", "Third")] {
+                site.session.setStackItems([], in: .app)
+                site.open(path)
+                #expect(await waitUntil { site.path == path && site.fields == [title] }, "\(site.path ?? "") \(site.fields)")
+            }
+        }
+        await site.close()
+    }
+
+    @Test("A sheet that opens together with its page opens only once", arguments: PlaceInApp.allCases)
+    func sheetWithItsPage(place: PlaceInApp) async throws {
+        let app = App()
+        app.path = ["fyre"]
+        let tab = try await TestTab(.stack("<Text>Home</Text>")) { AnyView(AppScreens(app: app, place: place, page: $0)) }
+        let count = Mutex(0)
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSWindow.willBeginSheetNotification, object: tab.window.window, queue: nil
+        ) { _ in count.withLock { $0 += 1 } }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        try tab.show(.plain("<Text>Detail</Text>"), key: "detail", index: 1)
+        try tab.show(.plain("<Text>Sheet</Text>"), key: "sheet", index: 2, hint: .sheet)
+        #expect(await waitUntil { tab.session.isDestinationMounted("detail") && tab.window.window.sheets.count == 1 })
+        await tab.settle()
+        #expect(count.withLock { $0 } == 1)
         await tab.close()
     }
 }
