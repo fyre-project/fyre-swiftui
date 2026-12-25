@@ -1105,9 +1105,48 @@ struct FyreShowcaseSimulatorTests {
         #expect(pages.map { width(of: "Brand Qeorgia", on: $0.fonts, isBold: true) } == [30, 10])
     }
 
-    @Test("A text in a bold stack that waits for its font shows nothing on this system, and takes the space of the regular one")
+    @Test("A bold stack finds the bold font of a page on this system, whatever the file says about itself")
+    func boldFontOfAnotherFamily() async throws {
+        for bold in [BoxFont.file(named: "Boxbold", isBold: true), BoxFont.file(named: "Boxbold"), BoxFont.file()] {
+            let page = FyrePageFonts(FyreFontRegistry())
+            for (weight, file) in [(.regular, BoxFont.file(width: 1000)), (.bold, bold)] as [(FyreFontWeight, Data)] {
+                let descriptor = FyreFontFaceDescriptor(family: "Brand", weight: weight)
+                page.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: file), for: URL(string: "https://app.example/"))
+            }
+            func width(isBold: Bool) -> Int? {
+                let text = SwiftUI.Text("A").font(.custom(page.resolveCustomFont(family: "Brand").coreTextName, fixedSize: 20))
+                return ImageRenderer(content: SwiftUI.HStack { text }.bold(isBold)).cgImage?.width
+            }
+            #expect(await waitUntil { [false, true].map { width(isBold: $0) } == [20, 40] })
+        }
+    }
+
+    @Test("A page gets each weight of a variable font on this system", arguments: [true, false])
+    func weightsOfVariableFont(hasNamedWeights: Bool) async throws {
+        let page = FyrePageFonts(FyreFontRegistry())
+        for weight in FyreFontWeight.allCases {
+            page.receive(FyreFontFacePayload(
+                tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand", weight: weight),
+                data: BoxFont.variableFile(hasNamedWeights: hasNamedWeights)
+            ), for: URL(string: "https://app.example/"))
+        }
+        /// In tenths of the size of the font, because SwiftUI rounds up.
+        func width(_ weight: FyreFontWeight, isBold: Bool = false) -> Int? {
+            let name = page.resolveCustomFont(family: "Brand", weight: weight).coreTextName
+            let text = SwiftUI.Text("A").font(.custom(name, fixedSize: 100))
+            return ImageRenderer(content: SwiftUI.HStack { text }.bold(isBold)).cgImage.map { $0.width / 10 }
+        }
+        func widths() -> [Int?] { FyreFontWeight.allCases.map { width($0) } }
+        let expected = FyreFontWeight.allCases.map { 6 + $0.rawValue / 100 }
+        // The rules come one after the other.
+        _ = await waitUntil(timeout: .seconds(5)) { widths() == expected }
+        #expect(widths() == expected)
+        #expect(width(.regular, isBold: true) == 13)
+    }
+
+    @Test("A text that waits for its font shows nothing on this system, and takes the space of the font that is there")
     func textThatWaitsForItsFont() async throws {
-        let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])
+        let server = FileServer()
         let page = FyrePageFonts(FyreFontRegistry(
             fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600))
         ))
@@ -1116,13 +1155,16 @@ struct FyreShowcaseSimulatorTests {
             let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: address, weight: weight, display: .block)
             page.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor), for: URL(string: "https://app.example/"))
         }
-        func look(isBold: Bool) -> String {
-            let font = page.resolveCustomFont(family: "Brand")
-            let text = SwiftUI.Text("A").font(.custom(font.coreTextName, fixedSize: 20))
+        func look(_ name: String? = nil, isBold: Bool) -> String {
+            let name = name ?? page.resolveCustomFont(family: "Brand").coreTextName
+            let text = SwiftUI.Text("A").font(.custom(name, fixedSize: 20))
             let image = ImageRenderer(content: SwiftUI.HStack { text }.bold(isBold)).cgImage
-            guard !font.shouldHideForBlockDisplay, let drawing = image.flatMap({ Drawing($0, scale: 1) }) else { return "hidden" }
+            guard let drawing = image.flatMap({ Drawing($0, scale: 1) }) else { return "no picture" }
             return "\(drawing.width) points of \(drawing.isBlank ? "nothing" : "a letter")"
         }
+        #expect(look(isBold: false) == look("There is no such font", isBold: false).replacing("a letter", with: "nothing"))
+        #expect(look(isBold: true).hasSuffix("points of nothing"))
+        server.deliver(BoxFont.file(width: 1000), at: "https://app.example/regular.ttf")
         #expect(await waitUntil { look(isBold: false) == "20 points of a letter" })
         #expect(look(isBold: true) == "20 points of nothing")
         server.deliver(BoxFont.file(isBold: true), at: "https://app.example/bold.ttf")
