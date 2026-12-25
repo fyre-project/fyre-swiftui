@@ -88,7 +88,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **To check what a page looks like, use `expectMatch`.** It compares the page with the same view written in SwiftUI. That an image exists, or is not blank, proves nothing. `swift test --attachments-path <folder>` saves both pictures of a failed comparison, if the folder exists. `scripts/test-simulators.sh` saves them in `.build/simulator-test-logs`.
 - **A bug that the client still has goes into `withKnownIssue("What is wrong (#54)")`**, with the number of its issue. The test fails when the bug is fixed, so nobody forgets to remove the mark.
 - **Inside a closure, store a result before you check it:** `let isReady = await waitUntil { … }`, then `#expect(isReady)`. When an enclosing closure holds one closure inside `#expect` or `#require` and another outside, Swift 6.4 can run the code of the first in place of the second, without a warning ([swift#93626](https://github.com/swiftlang/swift/issues/93626), fixed on Swift's `main`). Directly in a test function this does not happen.
-- **UI tests (`Example/FyreShowcase/UITests`) use XCTest**, because Swift Testing cannot run them. Give every wait 30 seconds or more, and mark a bug of the client with `XCTExpectFailure`.
+- **UI tests (`Example/FyreShowcase/UITests`) use XCTest**, because Swift Testing cannot run them. Run them only in simulators, because they write to the real pasteboard of the device. Give every wait 30 seconds or more, and mark a bug of the client with `XCTExpectFailure`.
 - **Time limits only run in `scripts/benchmark.sh`** (the `.benchmark` trait). To catch work that grows too fast with its input, limit its `processorTime` instead.
 
 ## Code Style & Concurrency Guidelines
