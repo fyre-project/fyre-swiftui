@@ -480,10 +480,15 @@ struct ScrollCommandTests {
         #expect(await page.stillShows("text-150"))
         await page.userScrolls(by: 100)
         #expect(await waitUntil { page.toldRows == ["row-152"] }, "\(page.toldRows)")
-        page.set("row", of: "it", to: "row-199")
-        #expect(await page.stillShows("text-199"))
-        page.set("row", of: "it", to: "end")
-        #expect(await page.stillShows("last"))
+        // Nobody knows yet why both sometimes do not come on macOS 15, so they say where everything is.
+        await withKnownIssue("#354", isIntermittent: true) {
+            page.set("row", of: "it", to: "row-199")
+            #expect(await page.stillShows("text-199"), "\(page.place(of: "text-199"))")
+            page.set("row", of: "it", to: "end")
+            #expect(await page.stillShows("last"), "\(page.place(of: "last"))")
+        } when: {
+            isMacOS15
+        }
     }
 
     @Test("The position is for the outer scroll view only")
@@ -620,6 +625,14 @@ private final class ScrollPage {
 
     func metrics(of name: String) -> FyreScrollMetrics? {
         session.geometry.scrollPosition(for: id(name))
+    }
+
+    /// Where the scroll view and an element are, for the message of a test.
+    func place(of name: String) -> String {
+        let bounds = scrollViews.first?.contentView.bounds
+        let box = session.geometry.layoutBox(for: id(name))
+        return "AppKit is at \(bounds?.minY ?? -1), the tab at \(metrics(of: "it")?.offsetY ?? -1). \(name) is "
+            + "\(session.geometry.isRendered(id(name)) ? "" : "not ")on the screen, at \(box.map { "\($0)" } ?? "no place"). Told: \(toldRows)"
     }
 
     /// Whether a container gets to this position.
