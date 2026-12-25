@@ -215,6 +215,11 @@ public final class FyreTabSession: Identifiable {
         return node.id
     }
 
+    /// The text control with an edit that has not ended yet. Maybe it does not have the focus: SwiftUI says that late, and something
+    /// else than the keyboard can fill a control, too.
+    @ObservationIgnored
+    private var editedTextControlID: FyreNodeID?
+
     #if os(iOS) || os(macOS) || os(visionOS)
     /// What the page hears of the keyboard.
     @ObservationIgnored
@@ -1405,6 +1410,7 @@ public final class FyreTabSession: Identifiable {
         if let node = store.node(for: nodeID) {
             if case .text = state {
                 node.textHashBeforeEdit = isFinal ? nil : node.textHashBeforeEdit ?? node.typedText.hashValue
+                editedTextControlID = isFinal ? nil : nodeID
             }
             node.outboundEditRevision &+= 1
             if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
@@ -1427,12 +1433,12 @@ public final class FyreTabSession: Identifiable {
         sendLastEdit(of: nodeID)
     }
 
-    /// Ends the edit of the text control that the user is in, because they press the element `nodeID`.
+    /// Ends the last edit of a text control, because the user presses the element `nodeID`.
     ///
     /// In a browser, the press takes the focus from the control, so the page hears `change` before anything else (client-spec 4.2).
     /// SwiftUI leaves the focus there, and also a word that an input method composes.
     func finishTyping(before nodeID: FyreNodeID? = nil) {
-        if let typing = lastTextControlID, typing != nodeID { sendLastEdit(of: typing) }
+        if let edited = editedTextControlID, edited != nodeID { sendLastEdit(of: edited) }
     }
 
     private func sendLastEdit(of nodeID: FyreNodeID) {
