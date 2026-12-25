@@ -111,10 +111,13 @@ struct TextEditor: View {
         Binding(
             get: { shownRichText },
             set: { newAttributed in
-                // SwiftUI also sets it when the user only moves the cursor. Then the page keeps its own Markdown.
-                guard !isDisabled, !isFrozen, newAttributed != shownRichText else { return }
-                let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
+                guard !isDisabled, !isFrozen else { return }
+                let isSame = newAttributed == shownRichText
+                // SwiftUI often sets the same text again. If nobody takes it, a new color of the editor ends the word that the user composes.
                 richDraft.text = newAttributed
+                // The page keeps its own Markdown until there is an edit.
+                guard !isSame else { return }
+                let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
                 richDraft.markdown = markdown.text
                 applyLocalEdit(
                     markdown.text,
