@@ -92,21 +92,21 @@ struct TabView: View {
 
     var body: some View {
         tabContent
-            .onChange(of: ShownTab(nodeID: node.id, value: currentSelection), initial: true) { _, shown in
+            .onEveryChange(of: ShownTab(nodeID: node.id, value: currentSelection), initial: true) { _, shown in
                 node.shownTab = shown.value
             }
-            .onChange(of: node.id) { _, _ in
+            .onEveryChange(of: node.id) { _, _ in
                 hasLocalOverride = false
                 // The tab of the user stays if the page does not say which one it wants.
                 if let selection = authoritativeSelection { localSelection = selection }
             }
-            .onChange(of: authoritativeSelection) { _, newValue in
+            .onEveryChange(of: authoritativeSelection) { _, newValue in
                 hasLocalOverride = false
                 if let newValue {
                     localSelection = newValue
                 }
             }
-            .onChange(of: availableTabValues) { oldValues, newValues in
+            .onEveryChange(of: availableTabValues) { oldValues, newValues in
                 guard let fallback = newValues.first else { return }
                 if let local = localSelection, oldValues.contains(local), !newValues.contains(local) {
                     localSelection = fallback

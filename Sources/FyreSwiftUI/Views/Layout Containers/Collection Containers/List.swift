@@ -61,10 +61,10 @@ struct List: View {
             }
         }
         .modifier(FyreScrollContainer(node: node))
-        .onChange(of: node.id) { _, _ in
+        .onEveryChange(of: node.id) { _, _ in
             latchedMultiSelect = Self.initialMultiSelectLatch(for: node)
         }
-        .onChange(of: node.selectedValues.count > 1) { _, isSeveral in
+        .onEveryChange(of: node.selectedValues.count > 1) { _, isSeveral in
             if isSeveral { latchedMultiSelect = true }
         }
     }

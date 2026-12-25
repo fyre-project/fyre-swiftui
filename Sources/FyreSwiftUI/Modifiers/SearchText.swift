@@ -40,8 +40,8 @@ struct SearchText<Field: View>: View {
 
     var body: some View {
         selecting(field(text))
-            .onChange(of: pageText, initial: true) { showPageText() }
-            .task(id: hasWaitingText) {
+            .onEveryChange(of: pageText, initial: true) { showPageText() }
+            .task(every: hasWaitingText) {
                 while hasWaitingText {
                     guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
                     showPageText()
@@ -108,9 +108,9 @@ private struct SearchCloser: View {
     var body: some View {
         SwiftUI.Color.clear
             .background { PageAnchor(session: session, place: place) }
-            .onChange(of: isSearching && !isFrozen, initial: true) { place.isSearching = isSearching && !isFrozen }
-            .onChange(of: isCovered, initial: true) { place.isCovered = isCovered }
-            .onChange(of: isSearching) { wasSearching, isSearching in
+            .onEveryChange(of: isSearching && !isFrozen, initial: true) { place.isSearching = isSearching && !isFrozen }
+            .onEveryChange(of: isCovered, initial: true) { place.isCovered = isCovered }
+            .onEveryChange(of: isSearching) { wasSearching, isSearching in
                 guard !isFrozen, wasSearching, !isSearching else { return }
                 session.dispatchCustomEvent(node.id, name: "dismiss", detailJSON: "{}", isFromUser: true)
             }
@@ -156,10 +156,10 @@ private struct SearchSelectionField: ViewModifier {
     func body(content: Content) -> some View {
         content
             .searchSelection($selection)
-            .onChange(of: pageValue, initial: true) {
+            .onEveryChange(of: pageValue, initial: true) {
                 Task { showPageSelection() }
             }
-            .onChange(of: selection) { report(writtenPositions) }
+            .onEveryChange(of: selection) { report(writtenPositions) }
             #if os(macOS)
             .background {
                 SidebarSearchReader {

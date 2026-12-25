@@ -27,12 +27,12 @@ struct ClientNavigationStack: View {
             }
         }
         .animation(.default, value: layers)
-        .onGeometryChange(for: CGFloat.self) {
+        .onEveryGeometryChange(for: CGFloat.self) {
             $0.size.width + $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing
         } action: {
             width = $0
         }
-        .onChange(of: layerInFront) {
+        .onEveryChange(of: layerInFront) {
             // SwiftUI leaves the keyboard open for a field that is behind another layer.
             (KeyboardFocus.textInput(in: session) as? UIResponder)?.resignFirstResponder()
         }

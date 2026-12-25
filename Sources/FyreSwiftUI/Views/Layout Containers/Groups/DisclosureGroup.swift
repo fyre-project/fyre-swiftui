@@ -68,7 +68,7 @@ struct DisclosureGroup: View {
         } label: {
             node.childrenViews(in: "label")
         }
-        .onChange(of: authoritativeExpanded) { _, newValue in
+        .onEveryChange(of: authoritativeExpanded) { _, newValue in
             hasLocalOverride = false
             if let newValue {
                 localExpanded = newValue

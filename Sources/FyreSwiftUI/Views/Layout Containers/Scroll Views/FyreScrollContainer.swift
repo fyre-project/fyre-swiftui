@@ -88,7 +88,7 @@ struct FyreScrollContainer: ViewModifier {
                 // It is for this scroll view, and not for others inside.
                 .environment(\.fyreRowPosition, nil)
                 .scrollPosition($position, anchor: rowPosition?.anchor)
-                .onChange(of: position) { reportRow() }
+                .onEveryChange(of: position) { reportRow() }
                 .onScrollGeometryChange(for: Position.self) {
                     Position(metrics: FyreScrollMetrics($0), topInset: $0.contentInsets.top)
                 } action: { _, position in
@@ -117,15 +117,15 @@ struct FyreScrollContainer: ViewModifier {
                     scrollToRequestedRow()
                     carryOutCommands(with: proxy)
                 }
-                .onChange(of: AttributeTarget(of: node)) { scrollToAttributeTarget(with: proxy) }
-                .onChange(of: rowRequest) { scrollToRequestedRow() }
-                .onChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
+                .onEveryChange(of: AttributeTarget(of: node)) { scrollToAttributeTarget(with: proxy) }
+                .onEveryChange(of: rowRequest) { scrollToRequestedRow() }
+                .onEveryChange(of: liveSession?.scrollCommandRevision) { carryOutCommands(with: proxy) }
                 #if os(macOS)
                 .environment(\.fyreTableScroll, tableScroll)
-                .onChange(of: tableScroll.metrics) { _, metrics in
+                .onEveryChange(of: tableScroll.metrics) { _, metrics in
                     metrics.map { report(Position(metrics: $0, topInset: tableScroll.topInset)) }
                 }
-                .onChange(of: tableScroll.metrics?.viewportHeight) {
+                .onEveryChange(of: tableScroll.metrics?.viewportHeight) {
                     // When a table grows, rows can come back that do not move.
                     if let liveSession, liveSession.measurement.isContinuous { Task { await liveSession.measure() } }
                 }

@@ -50,6 +50,19 @@ struct NavigationContainerTests {
         }
     }
 
+    @Test("What is next to the tabs of a page is above them, as in SwiftUI")
+    func textAboveTabs() async throws {
+        try await expectMatch("""
+        <Text>Offline</Text>
+        <TabView><Tab title="One" systemImage="house" value="a"><List><Text>First</Text></List></Tab></TabView>
+        """, size: size, patience: patience) {
+            VStack {
+                Text("Offline")
+                TabView(selection: .constant("a")) { Tab("One", systemImage: "house", value: "a") { List { Text("First") } } }
+            }
+        }
+    }
+
     @Test("A page of columns looks like the same columns in SwiftUI")
     func columns() async throws {
         try await expectMatch("""
@@ -116,6 +129,43 @@ struct NavigationContainerTests {
         expect(actual, toLookLike: expected)
     }
 
+    @Test("The next page with several elements looks as in a VStack")
+    func severalElementsOnNextPage() async throws {
+        let expected = try await drawing(size: size) { isPushed in
+            NavigationStack {
+                Text("First").navigationDestination(isPresented: isPushed) {
+                    VStack {
+                        Text("Hello")
+                        List { Text("Row") }
+                    }
+                }
+            }
+        }
+        let next = "<Text>Hello</Text><List><Text>Row</Text></List>"
+        let actual = try await drawing(size: size, from: "<Text>First</Text>", to: next) { $0 }
+        expect(actual, toLookLike: expected)
+    }
+
+    @Test("Several elements at the top of a page are one below the other, wherever an app shows it", arguments: PlaceInApp.allCases)
+    func severalElementsInApp(place: PlaceInApp) async throws {
+        let size = CGSize(width: 500, height: 240)
+        let window = HostedWindow(AppScreens(place: place == .column ? .stackInColumn : place) {
+            VStack {
+                Text("Hello")
+                Text("World")
+            }
+        }, size: size)
+        let expected = try #require(await settledDrawing(patience: patience) { shown(in: window, size: size) })
+        window.close()
+
+        let session = try await openTab(with: "<Text>Hello</Text><Text>World</Text>", then: "")
+        let page = HostedWindow(AppScreens(place: place) { FyreView(session: session) }, size: size)
+        let actual = try #require(await settledDrawing(expected: expected) { shown(in: page, size: size) })
+        expect(actual, toLookLike: expected)
+        page.close()
+        await session.engine.shutdown()
+    }
+
     // MARK: - Pages that open while the user looks
 
     private static let nextURL = URL(string: "https://fyre.local/next")!
@@ -131,9 +181,11 @@ struct NavigationContainerTests {
         return session
     }
 
-    /// The letter in a tab of the client that first shows `page`, in an app around the `FyreView`.
-    private func drawing(size: CGSize, from page: String, in app: (FyreView) -> some View) async throws -> Drawing {
-        let session = try await openTab(with: page, then: Self.letterPage)
+    /// The next page of a tab of the client that first shows `page`, in an app around the `FyreView`.
+    private func drawing(
+        size: CGSize, from page: String, to next: String = Self.letterPage, in app: (FyreView) -> some View
+    ) async throws -> Drawing {
+        let session = try await openTab(with: page, then: next)
         let window = HostedWindow(app(FyreView(session: session)), size: size)
         let drawing = try await drawing(in: window, size: size) { session.navigate(to: Self.nextURL) }
         await session.engine.shutdown()

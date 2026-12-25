@@ -187,7 +187,7 @@ public struct FyreView: View {
                     }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onGeometryChange(for: CGSize.self) { proxy in
+                .onEveryGeometryChange(for: CGSize.self) { proxy in
                     proxy.size
                 } action: { newSize in
                     lastViewportSize = newSize
@@ -210,7 +210,7 @@ public struct FyreView: View {
                 }
             )
         )
-        .task(id: OpenTaskID(url: initialURL, retryNonce: retryNonce)) {
+        .task(every: OpenTaskID(url: initialURL, retryNonce: retryNonce)) {
             guard externalSession == nil else { return }
             if let startupOrigin = FyreLifecycleTemplateStore.originKey(for: initialURL) {
                 engine.lifecycleTemplates.preloadOrigin(startupOrigin)
@@ -240,7 +240,7 @@ public struct FyreView: View {
             autoReloadOnReconnect: autoReloadOnReconnect
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: place, initial: true) { session.placeInApp = place }
+        .onEveryChange(of: place, initial: true) { session.placeInApp = place }
         .modifier(FyreModalPresenter(session: session, item: item))
         .fyreSessionEnvironment(session, namespace: namespace)
         .environment(\.navigationTransitionNamespace, namespace)
@@ -248,7 +248,7 @@ public struct FyreView: View {
         .modifier(FyreFallbackEditModeModifier())
         #endif
         .modifier(FyreVoiceOverFocusModifier(session: session))
-        .onGeometryChange(for: CGSize.self) { proxy in
+        .onEveryGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { newSize in
             lastViewportSize = newSize
@@ -259,21 +259,21 @@ public struct FyreView: View {
                 session.originInWindow = view.frame.map { CGPoint(x: $0.x, y: $0.y) } ?? .zero
             }
         }
-        .onGeometryChange(for: EdgeInsets.self) { proxy in
+        .onEveryGeometryChange(for: EdgeInsets.self) { proxy in
             proxy.safeAreaInsets
         } action: { newInsets in
             lastSafeAreaInsets = newInsets
             syncCSSEnv(for: session, safeArea: newInsets)
         }
-        .onChange(of: [displayScale, display.refreshRateHz]) { _, _ in
+        .onEveryChange(of: [displayScale, display.refreshRateHz]) { _, _ in
             if lastViewportSize.width > 0 || lastViewportSize.height > 0 {
                 updateViewport(for: session, size: lastViewportSize)
             }
         }
-        .onChange(of: dynamicTypeSize) { _, _ in
+        .onEveryChange(of: dynamicTypeSize) { _, _ in
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
-        .onChange(of: layoutDirection) { _, _ in
+        .onEveryChange(of: layoutDirection) { _, _ in
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
         .onAppear {
@@ -285,13 +285,13 @@ public struct FyreView: View {
             session.noteFyreViewMounted(false)
             session.setVisibility(session.isMountedInFyreView && scenePhase == .active)
         }
-        .onChange(of: scenePhase) { _, newPhase in
+        .onEveryChange(of: scenePhase) { _, newPhase in
             session.setVisibility(session.isMountedInFyreView && newPhase == .active)
             if newPhase == .background {
                 engine.flushStorage()
             }
         }
-        .onChange(of: isInFront(session)) {
+        .onEveryChange(of: isInFront(session)) {
             updateViewport(for: session, size: lastViewportSize)
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
@@ -300,7 +300,7 @@ public struct FyreView: View {
             // The area of the page goes on under the bars, and the insets count from there, too.
             FyreKeyboardReader(height: $keyboardHeight).ignoresSafeArea()
         }
-        .onChange(of: keyboardHeight) {
+        .onEveryChange(of: keyboardHeight) {
             syncCSSEnv(for: session, safeArea: lastSafeAreaInsets)
         }
         #endif
@@ -499,8 +499,8 @@ private struct FyreWindowProfileModifier: ViewModifier {
         let profile = computedProfile
         content
             .onAppear { report(profile) }
-            .onChange(of: profile) { report(profile) }
-            .onChange(of: session?.id) { report(profile) }
+            .onEveryChange(of: profile) { report(profile) }
+            .onEveryChange(of: session?.id) { report(profile) }
             #if !os(watchOS)
             .background {
                 FyreDisplayReader { display = $0 }
@@ -533,7 +533,7 @@ private struct FyreVoiceOverFocusModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.fyreAccessibilityFocus, $accessibilityFocusedNodeID)
-            .onChange(of: hasModalOverlay ? nil : session.store.focusedNodeID, initial: true) { _, newFocus in
+            .onEveryChange(of: hasModalOverlay ? nil : session.store.focusedNodeID, initial: true) { _, newFocus in
                 accessibilityFocusedNodeID = newFocus
             }
     }
@@ -910,7 +910,7 @@ private struct FyreOutsideAddressModifier: ViewModifier {
         }
         content
             .environment(\.openURL, action)
-            .onChange(of: session.outsideAddress, initial: true) {
+            .onEveryChange(of: session.outsideAddress, initial: true) {
                 if let url = session.takeOutsideAddress() { action(url) }
             }
     }
@@ -976,7 +976,7 @@ struct FyreDialogPresenter: ViewModifier {
                 session.removeClosedDialogHosts()
             }
             #endif
-            .onChange(of: presentedDialog, initial: true) { _, newDialog in
+            .onEveryChange(of: presentedDialog, initial: true) { _, newDialog in
                 if case .prompt(_, let defaultText) = newDialog?.kind {
                     promptInputText = defaultText
                 } else {
@@ -1151,7 +1151,7 @@ struct FyreStylePresentation<Content: View>: View {
         let _ = state.content = formsInside
         content(binding, state)
             .onAppear { formsInside?.session.contentsOfStyles.add(state) }
-            .onChange(of: isAlert && isOpen, initial: true) { _, isBlocking in
+            .onEveryChange(of: isAlert && isOpen, initial: true) { _, isBlocking in
                 if isBlocking {
                     host?.openAlerts.insert(id)
                 } else {

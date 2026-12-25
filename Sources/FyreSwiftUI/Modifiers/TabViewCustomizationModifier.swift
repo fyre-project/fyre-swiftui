@@ -74,7 +74,7 @@ private struct TabViewCustomizationModifierBody: View {
         case .customizationReference(let attrRef):
             content
                 .tabViewCustomization($customization)
-                .onChange(of: customization) { _, _ in
+                .onEveryChange(of: customization) { _, _ in
                     guard !frozen, let activeNode, let activeSession else { return }
                     activeSession.dispatchCustomEvent(
                         activeNode.id,

@@ -376,6 +376,19 @@ struct StackTests {
         await site.close()
     }
 
+    @Test("Several elements at the top of a stack in a tab have one back button together")
+    func backButtonOfSeveralElements() async throws {
+        let site = try await Site([
+            "/": Self.screen("Login"),
+            "/home": Self.tabs(inbox: "<TextField prompt='One'/><TextField prompt='Two'/>", settings: Self.screen("Options")),
+        ])
+        site.open("/home")
+        #expect(await waitUntil { site.fields == ["One", "Two"] && site.ownBackButton != nil })
+        let buttons = site.window.toolbarAccessibilityElements.flatMap(\.all).filter { $0.role.hasPrefix("AXButton") }
+        #expect(buttons.filter { $0.label == "Back" }.count == 1)
+        await site.close()
+    }
+
     // MARK: - Sheets
 
     @Test("A page opens in the stack of a sheet, and closing the sheet leaves both")
