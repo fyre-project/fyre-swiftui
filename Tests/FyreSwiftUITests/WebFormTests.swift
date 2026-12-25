@@ -191,7 +191,7 @@ struct WebFormTests {
         """)
         try await page.press("news")
         #expect(await waitUntil { (try? page.node("news").controlState) == .checked(false) })
-        try await page.type("2,", into: "amount")
+        try await page.type("2.", into: "amount")
         try await page.type("Goodbye", into: "note")
         try await page.type("Grace", into: "field")
         #expect(await waitUntil { page.texts(of: ["field", "note", "amount"]) == ["Grace", "Goodbye", "2"] })
