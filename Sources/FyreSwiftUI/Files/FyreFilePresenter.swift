@@ -139,7 +139,7 @@ private struct FyreFileCard: View {
                 session.close(file)
             } label: {
                 SwiftUI.Label {
-                    SwiftUI.Text(.ofClient("Cancel"))
+                    SwiftUI.Text(verbatim: word(.ofClient("Cancel")))
                 } icon: {
                     SwiftUI.Image(systemName: "xmark")
                 }
@@ -169,10 +169,13 @@ private struct FyreFileCard: View {
         }
     }
 
+    /// A sheet of the page has the language of the page, and the client speaks that of the app.
+    private func word(_ resource: LocalizedStringResource) -> String { String(resource, in: session.appLocale) }
+
     private var message: String {
         let text = switch file.state {
-        case .brokenOff: String(localized: .ofClient("The connection was lost."))
-        case .notWritten, .notMoved: String(localized: .ofClient("The file could not be saved. There may not be enough space."))
+        case .brokenOff: word(.ofClient("The connection was lost."))
+        case .notWritten, .notMoved: word(.ofClient("The file could not be saved. There may not be enough space."))
         case .loading, .waiting, .open: amount
         }
         return [file.otherSite, text].compactMap(\.self).joined(separator: " · ")
@@ -180,19 +183,19 @@ private struct FyreFileCard: View {
 
     private var amount: String {
         func text(_ bytes: UInt64) -> String {
-            Int64(clamping: bytes).formatted(.byteCount(style: .file, spellsOutZero: false))
+            Int64(clamping: bytes).formatted(.byteCount(style: .file, spellsOutZero: false).locale(session.appLocale))
         }
         guard file.state == .loading, let size = file.offer.size else { return text(file.received) }
-        return String(localized: .ofClient("\(text(file.received)) of \(text(size))"))
+        return word(.ofClient("\(text(file.received)) of \(text(size))"))
     }
 
     @ViewBuilder
     private var action: some View {
         switch file.state {
         case .waiting, .notMoved:
-            SwiftUI.Button { session.open(file) } label: { SwiftUI.Text(.ofClient(file.hasPreview ? "Open" : "Save")) }
+            SwiftUI.Button(word(.ofClient(file.hasPreview ? "Open" : "Save"))) { session.open(file) }
         case .brokenOff:
-            SwiftUI.Button { session.tryAgain(file) } label: { SwiftUI.Text(.ofClient("Try Again")) }
+            SwiftUI.Button(word(.ofClient("Try Again"))) { session.tryAgain(file) }
         case .loading, .notWritten, .open:
             SwiftUI.EmptyView()
         }

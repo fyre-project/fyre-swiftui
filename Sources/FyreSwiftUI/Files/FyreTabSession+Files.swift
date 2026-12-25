@@ -13,7 +13,7 @@ extension FyreTabSession {
     func receiveFile(_ offer: FyreFileOffer) {
         // The engine itself ends the files of a closed tab.
         guard !isInvalidated else { return }
-        reportMissingPage(String(localized: .ofClient("This address leads to a file.")), at: offer.url)
+        reportMissingPage(String(.ofClient("This address leads to a file."), in: appLocale), at: offer.url)
         guard offer.hasUserActivation else {
             FyreDiagnostics.emit(
                 code: .nav004,
@@ -32,11 +32,12 @@ extension FyreTabSession {
             offer,
             handling: handling,
             pageID: navigation.topEntry?.id,
-            otherSite: engine.isOwnSite(offer.url.absoluteString) ? nil : offer.url.host()
+            otherSite: engine.isOwnSite(offer.url.absoluteString) ? nil : offer.url.host(),
+            in: appLocale
         )
         #if os(tvOS) || os(watchOS)
         if case .show = handling {
-            showMessage(String(localized: .ofClient("This device cannot open “\(file.name.text)”.")))
+            showMessage(String(.ofClient("This device cannot open “\(file.name.text)”."), in: appLocale))
             return refuse(offer)
         }
         #endif

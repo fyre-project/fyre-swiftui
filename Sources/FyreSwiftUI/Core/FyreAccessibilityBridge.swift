@@ -390,8 +390,9 @@ private struct FyreAccessibilityAttributes: ViewModifier {
         if let hidden = spec.hidden { view = view.accessibilityHidden(hidden) }
         // As with `aria-invalid`, and a screen reader also says what is wrong.
         if let message = node.wrongValue?.message {
+            let label = String(.ofClient("Invalid data"), in: appLocale)
             view = view.accessibilityCustomContent(
-                SwiftUI.Text(.ofClient("Invalid data")), SwiftUI.Text(verbatim: message), importance: .high
+                SwiftUI.Text(verbatim: label), SwiftUI.Text(verbatim: message), importance: .high
             )
         }
         return view.modifier

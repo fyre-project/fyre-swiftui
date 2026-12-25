@@ -307,7 +307,7 @@ struct FyreFilesProvider: FyreCustomCapability {
             throw FyreCallError(.data, "To save a file, pass its name, and either a text or base64.")
         }
         // A page can deceive the user with a name as well as a server.
-        let name = FyreFileName(argument.name, mimeType: argument.type).text
+        let name = FyreFileName(argument.name, mimeType: argument.type, in: call.session.appLocale).text
         guard let file = await FyreFileFolder.shared.write(data, as: name, from: call.url) else {
             throw FyreCallError(.operation, "The file cannot be written.")
         }
