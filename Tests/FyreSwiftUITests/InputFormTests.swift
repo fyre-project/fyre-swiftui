@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// What a page hears from the forms of the input modifiers, next to the same view written in SwiftUI.
@@ -130,7 +130,7 @@ struct InputFormTests {
         @State var text = ""
 
         var body: some View {
-            form.stock(TextEditor(text: $text), heard: heard)
+            form.stock(SwiftUI.TextEditor(text: $text), heard: heard)
         }
     }
 
@@ -346,7 +346,7 @@ struct InputFormTests {
     func shortcutLocalization(name: String, localization: KeyboardShortcut.Localization) async throws {
         var presses = 0
         let stock = HostedWindow(
-            Button("Go") { presses += 1 }
+            SwiftUI.Button("Go") { presses += 1 }
                 .keyboardShortcut("[", modifiers: [], localization: localization)
                 .environment(\.layoutDirection, .rightToLeft),
             size: Self.size

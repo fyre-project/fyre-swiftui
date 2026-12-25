@@ -27,6 +27,10 @@ extension FyreTabSession {
     var reports: [String] { debugDiagnostics.map { "\($0.code ?? "Without a code:") \($0.message)" } }
 }
 
+/// What is wrong with a `style`, as the author of the page reads it.
+@MainActor
+func problems(in style: String) -> [String] { ModifierParser.parseStatic(style).issues.map(\.message) }
+
 extension FyreNode {
     /// The styles that the engine has found for this element.
     var styles: [String]? { resolvedStyleStatements }
