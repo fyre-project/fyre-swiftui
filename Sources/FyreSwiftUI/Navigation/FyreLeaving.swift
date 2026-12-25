@@ -146,6 +146,7 @@ final class FyreLeaving {
         navigation.entryThatCanAsk = nil
         patience?.cancel()
         endOfPlace?.cancel()
+        place = nil
         endClosing(true)
     }
 
