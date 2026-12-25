@@ -6,7 +6,7 @@ import os
 import SwiftUI
 import Synchronization
 
-/// Primary active network interface reported by ``FyreReachabilityMonitor``.
+/// How the device is connected to the network.
 public enum FyreNetworkInterfaceKind: String, Sendable, Equatable, Hashable, CaseIterable {
     case wifi
     case cellular
@@ -16,7 +16,7 @@ public enum FyreNetworkInterfaceKind: String, Sendable, Equatable, Hashable, Cas
     case none
 }
 
-/// Immutable point-in-time snapshot of network reachability characteristics.
+/// What the network is like at one moment.
 public struct FyreReachabilitySnapshot: Sendable, Equatable, Hashable {
     public let isConnected: Bool
     public let isExpensive: Bool
@@ -150,13 +150,9 @@ final class FyreNWPathReachabilityProvider: FyreReachabilityProviding, Sendable 
     }
 }
 
-/// Thread-safe, `@Observable`, `@MainActor` network reachability monitor backed by
-/// Apple's `Network.NWPathMonitor` (or an injected ``FyreReachabilityProviding`` test double).
+/// Knows whether the device has a network.
 ///
-/// Monitoring starts lazily when ``start()`` is invoked (or when mounted in ``FyreView`` /
-/// ``FyreOfflineBannerView``), stops deterministically in ``stop()`` and `deinit`, and fires
-/// ``onReconnect`` (and increments ``reconnectRevision``) **only** when transitioning from
-/// `isConnected == false` to `isConnected == true`.
+/// A ``FyreView`` with a monitor tells the user when there is none, and loads a page that has failed again when it is back.
 @Observable
 @MainActor
 public final class FyreReachabilityMonitor {

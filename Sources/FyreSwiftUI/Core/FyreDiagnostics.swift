@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// Severity level for a Fyre runtime diagnostic event.
+/// How serious a problem is.
 public enum FyreDiagnosticSeverity: String, Sendable, Comparable, CaseIterable {
     case info
     case warning
@@ -20,7 +20,7 @@ public enum FyreDiagnosticSeverity: String, Sendable, Comparable, CaseIterable {
     }
 }
 
-/// Functional subsystem category for a Fyre runtime diagnostic event.
+/// What a problem is about.
 public enum FyreDiagnosticCategory: String, Sendable, CaseIterable {
     case view
     case tag
@@ -101,9 +101,7 @@ enum FyreDiagnosticCode: String, Sendable, CaseIterable {
     }
 }
 
-/// A structured, developer-actionable runtime diagnostic emitted whenever Fyre
-/// degrades gracefully instead of crashing (unsupported tag, misparsed modifier,
-/// malformed attribute, missing environment, or stalled SwiftUI navigation/presentation).
+/// A problem that Fyre has found, such as a wrong name in a page: what is wrong, where, and what to do.
 public struct FyreDiagnosticEvent: Identifiable, Sendable, Equatable {
     public let id: UUID
     public let timestamp: Date
@@ -161,13 +159,9 @@ public struct FyreDiagnosticEvent: Identifiable, Sendable, Equatable {
     }
 }
 
-/// Central runtime diagnostics hub for `FyreSwiftUI`.
+/// Says what is wrong in a page.
 ///
-/// Whenever `FyreSwiftUI` encounters unsupported markup, invalid modifier syntax,
-/// malformed numeric attributes, missing SwiftUI environment objects, or stalled
-/// native navigation/sheet transitions, it degrades safely AND reports a structured
-/// ``FyreDiagnosticEvent`` through this hub so developers immediately see **what**
-/// went wrong, **where** in the VML tree it occurred, and **how** to fix it.
+/// A mistake in a page never ends the app. Fyre leaves out what it cannot show, and reports it here. The console of Xcode shows it, too.
 @MainActor
 public enum FyreDiagnostics {
     private static let maxDedupeKeys = 1024

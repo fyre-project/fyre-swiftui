@@ -3,9 +3,9 @@ import os
 import SwiftUI
 import FyreBridge
 
-/// Declarative metadata describing a registered element's observed attributes,
-/// role in a form, control-state schema, default ARIA role, template slots,
-/// and JS DOM surface for inclusion in ``FyreDialectManifest``.
+/// What the engine has to know about an element of the app.
+///
+/// A control has to say so, and in which attributes its value is. The rest is for scripts and assistive technologies.
 public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     public let observedAttributes: [String]
     /// What the element is in a `<WebForm>`. A form checks the value of a `.control`, and sends it under its `name`.
@@ -91,11 +91,10 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     }
 }
 
-/// Runtime registry mapping exact case-sensitive element tag names, SwiftUI
-/// modifiers, native functions, and host capabilities.
+/// The elements, modifiers, functions and capabilities that a page can use.
 ///
-/// Register views, modifiers and functions before ``FyreEngine/start()``. Later calls change nothing and
-/// report `FYRE-REG-001`. Capabilities can come and go at any time.
+/// ``standard()`` has those of SwiftUI. Add those of your app before ``FyreEngine/start()``. Later calls change nothing and report
+/// `FYRE-REG-001`. Only capabilities can come and go at any time.
 @MainActor
 public final class FyreElementRegistry {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "Registry")
