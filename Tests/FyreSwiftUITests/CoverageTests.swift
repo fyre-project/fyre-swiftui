@@ -213,7 +213,7 @@ struct CoverageTests {
     /// `name(x)`.
     private static let elementStyles = [
         "axisBehavior": "axisBehavior(.automatic)", "contentMarginsRemoved": "contentMarginsRemoved()",
-        "defaultSectionExpansion": "defaultSectionExpansion(.expanded)", "help": #"help("x")"#,
+        "defaultSectionExpansion": "defaultSectionExpansion(.automatic)", "help": #"help("x")"#,
         "matchedTransitionSource": "matchedTransitionSource(id: 'x', in: x)",
         "sharedBackgroundVisibility": "sharedBackgroundVisibility(.visible)",
         "visibilityPriority": "visibilityPriority(.high)",
