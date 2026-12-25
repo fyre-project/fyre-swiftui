@@ -159,6 +159,33 @@ struct KeyboardTests {
         await page.close()
     }
 
+    @Test("The page hears that the user has left a text control, however soon after the page has focused it", arguments: [
+        false, true,
+    ], [false, true])
+    func userIsQuicker(goesToNext: Bool, isInToolbar: Bool) async throws {
+        let page = try await Page(isInToolbar: isInToolbar)
+        var moves: [FyreNodeID?] = []
+        // The user is never where the page puts the focus next. Otherwise the control has it before the page has asked.
+        for (control, following) in [
+            (Page.textField, Page.secureField), (Page.textEditor, Page.textField), (Page.secureField, Page.textEditor),
+        ] {
+            let next = goesToNext ? following : nil
+            for round in 1...2 {
+                page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: control)])
+                let hasLeft = await react(to: { page.focusedControl == control }, with: { page.go(to: next) })
+                #expect(hasLeft)
+                #expect(
+                    await waitUntil { page.session.pendingFocusNodeID == next },
+                    "\(control), round \(round): the page believes \(String(describing: page.session.pendingFocusNodeID))"
+                )
+                #expect(page.focusedControl == next)
+                moves.append(next)
+            }
+        }
+        #expect(await page.focusMoves() == moves)
+        await page.close()
+    }
+
     @Test("The page can take the focus away from a text control that the user has gone to")
     func takesFocusAway() async throws {
         let page = try await Page()
@@ -512,8 +539,13 @@ private final class Page {
     var isInSecureField: Bool { (window.window.firstResponder as? NSTextView)?.delegate is NSSecureTextField }
 
     /// The user goes to a text control, or leaves all of them.
-    func focus(_ nodeID: FyreNodeID?) async {
+    func go(to nodeID: FyreNodeID?) {
         window.window.makeFirstResponder(nodeID.map { fields[Int($0 - Self.textField)] })
+    }
+
+    /// The user goes there, and the page hears of it.
+    func focus(_ nodeID: FyreNodeID?) async {
+        go(to: nodeID)
         #expect(await waitUntil { self.session.pendingFocusNodeID == nodeID })
     }
 

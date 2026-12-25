@@ -1,3 +1,5 @@
+import CoreFoundation
+
 /// Whether this is a Mac with macOS 15. A test marks what is known to go wrong there with `withKnownIssue` and the number of
 /// the issue.
 public let isMacOS15 = if #available(macOS 26, *) { false } else { true }
@@ -36,6 +38,28 @@ public func waitUntil(
     if #unavailable(macOS 26) { await endOfFrame() }
     #endif
     return true
+}
+
+/// Runs `reaction` at the start of the first turn of the main run loop in which `condition` holds, where the next tap or key
+/// would come. Says whether there was one.
+///
+/// So this shows what happens when the user is quicker than SwiftUI.
+@MainActor
+public func react(
+    to condition: @escaping @MainActor () -> Bool, with reaction: @escaping @MainActor () -> Void
+) async -> Bool {
+    var hasReacted = false
+    // Events come after everything that begins a turn.
+    let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeSources.rawValue, true, .max) { _, _ in
+        MainActor.assumeIsolated {
+            guard !hasReacted, condition() else { return }
+            hasReacted = true
+            reaction()
+        }
+    }
+    CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    defer { CFRunLoopObserverInvalidate(observer) }
+    return await waitUntil { hasReacted }
 }
 
 /// Waits until `value` has stopped changing, and returns it.
