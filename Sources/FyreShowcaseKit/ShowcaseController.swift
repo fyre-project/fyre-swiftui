@@ -1874,6 +1874,11 @@ final class ShowcaseController {
         session: FyreTabSession
     ) async {
         switch (elementID, name) {
+        case ("form-textfield", "selectionchange"):
+            let detail = try? JSONSerialization.jsonObject(with: Data((detailJSON ?? "").utf8)) as? [String: Int]
+            guard let end = detail?["selectionEnd"] else { return }
+            await updateText(elementID: "sync-cursor", text: "\(end)", tabID: tabID, session: session)
+
         case ("nav-detail-2", "change"):
             let detail = try? JSONSerialization.jsonObject(with: Data((detailJSON ?? "").utf8)) as? [String: Any]
             guard let title = detail?["value"] as? String, title != "Detail #1",

@@ -306,6 +306,10 @@ extension ShowcaseFixtures {
                 <Text id="sync-colorpicker" template="content" style="font(.callout).monospaced().foregroundStyle(.secondary)">\(formsInitialColorHex)</Text>
             </LabeledContent>
             <LabeledContent>
+                <Text template="label">Cursor</Text>
+                <Text id="sync-cursor" template="content" style="font(.callout).monospaced().foregroundStyle(.secondary)">none</Text>
+            </LabeledContent>
+            <LabeledContent>
                 <Text template="label">Last Key</Text>
                 <Text id="sync-key" template="content" style="font(.callout).monospaced().foregroundStyle(.secondary)">none</Text>
             </LabeledContent>

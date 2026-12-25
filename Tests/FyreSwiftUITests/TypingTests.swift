@@ -114,6 +114,18 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("The page hears where the user has clicked into a text that did not have the focus", arguments: TextControl.withSelection)
+    func clicksIntoText(control: TextControl) async throws {
+        let page = try await Page(control, hasFocus: false)
+        await page.answer("abcdefgh", to: 0)
+        await page.click()
+        let selection = try #require(page.selection)
+        #expect(selection.length == 0 && 1..<8 ~= selection.location)
+        #expect(await page.inputs().first == .focus(nodeID: Page.controlID))
+        #expect(await page.selectionEvents() == [Range(selection)])
+        await page.close()
+    }
+
     @Test("The page selects everything, and the user types over it", arguments: TextControl.withSelection)
     func typesOverSelection(control: TextControl) async throws {
         let page = try await Page(control)
@@ -919,6 +931,14 @@ private final class Page {
     func focus() async {
         window.window.makeFirstResponder(field)
         #expect(await waitUntil { self.host.recordedInputs.contains { $0.event == .focus(nodeID: Self.controlID) } })
+    }
+
+    /// Clicks into the text of the control, a few letters after its start.
+    func click() async {
+        guard let field else { return }
+        window.drag(from: field.convert(NSPoint(x: 30, y: field.isFlipped ? 8 : field.bounds.height - 8), to: nil), along: [])
+        #expect(await waitUntil { self.editor != nil })
+        await settle()
     }
 
     /// Leaves the control.
