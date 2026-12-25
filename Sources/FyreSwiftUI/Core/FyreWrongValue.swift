@@ -156,7 +156,7 @@ final class FyreWrongValues {
         node.wrongValue = FyreWrongValue(message: message)
         control = node
         #if os(tvOS) || os(watchOS)
-        await giveFocus(to: node, message)
+        if !node.choosesWithFocus { await giveFocus(to: node, message) }
         guard !Task.isCancelled else { return }
         session.receiveDialog(FyreDialogRequest(id: Self.dialogID, tabID: session.id, kind: .alert(message: message)))
         #endif
@@ -214,6 +214,16 @@ extension FyreNode {
 
     /// Whether a view of the element is on the screen.
     var isOnScreen: Bool { renderStates.contains(where: \.isShown) }
+
+    /// Whether the focus alone chooses a value here, so that only the user may move it. On an Apple TV, a picker without a style has
+    /// segments, and the first one is chosen as soon as they have the focus. The client cannot be sure of the style.
+    var choosesWithFocus: Bool {
+        #if os(tvOS)
+        tagName == "Picker"
+        #else
+        false
+        #endif
+    }
 
     /// Whether the element is a group or a section that does not show `child`.
     fileprivate func isClosed(around child: FyreNode) -> Bool {
