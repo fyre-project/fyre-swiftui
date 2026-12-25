@@ -65,6 +65,19 @@ struct TestSupportTests {
         }
     }
 
+    @Test("No test reaches a pasteboard that all apps share, so what the user has copied stays there")
+    func pasteboardsOfTheUserStayAsTheyAre() {
+        for name in [.general, .drag, .find, .font, .ruler] as [NSPasteboard.Name] {
+            #expect(NSPasteboard(name: name).name != name)
+        }
+        let own = NSPasteboard.general.name
+        #expect(own != .general)
+        let clipboard = Clipboard()
+        #expect(![own, .general].contains(NSPasteboard.general.name))
+        clipboard.close()
+        #expect(NSPasteboard.general.name == own)
+    }
+
     @Test("A hosted window appears, redraws, and receives clicks without a pumped run loop")
     func hostedWindowIsLive() async {
         let model = ClickModel()

@@ -112,6 +112,35 @@ struct WebFormTests {
         await page.close()
     }
 
+    @Test("A form around the stack of its page also has the controls in a view that a link opens")
+    func formAroundStack() async throws {
+        let page = try await FormPage("""
+        <WebForm action="/send" method="post" style="toolbar(content: :actions)">
+            <NavigationStack><VStack>
+                <TextField id="name" name="name" value="Ada" />
+                <NavigationLink id="link">
+                    <Text>Address</Text>
+                    <VStack template="destination">
+                        <TextField id="city" name="city" value="London" /><Button id="reset" type="reset">Undo</Button>
+                    </VStack>
+                </NavigationLink>
+            </VStack></NavigationStack>
+            <ToolbarItem template="actions"><Button type="submit" name="way" value="save">Save</Button></ToolbarItem>
+        </WebForm>
+        """)
+        try await page.type("Grace", into: "name")
+        try await page.press("link")
+        #expect(await waitUntil { page.session.hasMountedDestination })
+        try await page.type("Paris", into: "city")
+        #expect(await waitUntil { page.texts(of: ["name", "city"]) == ["Grace", "Paris"] })
+        try await page.press("reset")
+        #expect(await waitUntil { page.texts(of: ["name", "city"]) == ["Ada", "London"] })
+        try await page.type("Paris", into: "city")
+        page.window.press(.return)
+        #expect(await page.sent(1) == ["name=Ada&city=Paris&way=save"])
+        await page.close()
+    }
+
     @Test("A page that says with 422 what is wrong shows as any other page")
     func wrongValue() async throws {
         let page = try await FormPage(Self.form) { request in

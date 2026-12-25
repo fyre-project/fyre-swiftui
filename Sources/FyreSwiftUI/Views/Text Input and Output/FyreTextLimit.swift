@@ -21,12 +21,22 @@ struct FyreTextLimit {
     init(of node: FyreNode) {
         isReadOnly = node.presenceBool(for: "readonly")
         // A number or a date has no length.
-        maxLength = TextField.hasFormat(node) ? nil : node.attributeValue(for: "maxlength").flatMap { Int($0) }
+        maxLength = TextField.hasFormat(node) ? nil : node.attributeValue(for: "maxlength").flatMap(Self.length)
         #if os(tvOS) || os(watchOS)
         isMarkdown = false
         #else
         isMarkdown = TextEditor.isRichEditor(node)
         #endif
+    }
+
+    /// Reads a length by the "rules for parsing non-negative integers" of the HTML standard. `10px` is 10. Without a number, or with
+    /// one below 0 such as `-1`, there is no limit.
+    private static func length(_ text: String) -> Int? {
+        var rest = text.unicodeScalars.drop { " \t\n\r\u{C}".unicodeScalars.contains($0) }
+        let isNegative = rest.first == "-"
+        if isNegative || rest.first == "+" { rest.removeFirst() }
+        let length = Int(String(rest.prefix { ("0"..."9").contains($0) }))
+        return isNegative && length != 0 ? nil : length
     }
 
     var isNone: Bool { !isReadOnly && maxLength == nil }

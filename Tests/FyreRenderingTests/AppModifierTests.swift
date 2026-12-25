@@ -126,7 +126,7 @@ struct AppModifierTests {
     ])
     func mistakes(style: String, reason: String) async throws {
         var events: [FyreDiagnosticEvent] = []
-        let observer = FyreDiagnostics.addObserver { events.append($0) }
+        let observer = FyreDiagnostics.addObserver { if $0.category == .modifier { events.append($0) } }
         defer { FyreDiagnostics.removeObserver(observer) }
         let host = LocalVMLMockHost()
         host.registerRoute("/page", vml: "<Rectangle style='\(style)'/>")

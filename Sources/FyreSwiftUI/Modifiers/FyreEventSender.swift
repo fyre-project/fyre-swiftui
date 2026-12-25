@@ -8,14 +8,17 @@ import FyreBridge
 struct FyreEventSender: DynamicProperty {
     /// Whether a tap, a gesture or a key causes the events. Reports, such as of a drag over an element, are not.
     let isFromUser: Bool
+    /// Whether the user presses something on the page, and not a key.
+    private let isPress: Bool
 
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
-    init(isFromUser: Bool) {
+    init(isFromUser: Bool, isPress: Bool? = nil) {
         self.isFromUser = isFromUser
+        self.isPress = isPress ?? isFromUser
     }
 
     /// The element that the events come from, or `nil` if there is nothing to send to, as on a frozen page. Read it in `body`.
@@ -29,9 +32,9 @@ struct FyreEventSender: DynamicProperty {
         let node = node ?? fyreContext.node
         let session = session ?? fyreContext.session
         let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-        return { [isFromUser] name, detail in
+        return { [isFromUser, isPress] name, detail in
             guard !isFrozen, let node, let session else { return }
-            session.dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser)
+            session.dispatchCustomEvent(node.id, name: name, detail: detail, isFromUser: isFromUser, isPress: isPress)
         }
     }
 }

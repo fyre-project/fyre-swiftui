@@ -12,6 +12,7 @@ enum BackgroundApp {
 
     private static let isRunning: Bool = {
         useOwnHome()
+        OwnPasteboards.use()
         NSApplication.shared.setActivationPolicy(.prohibited)
         NSApplication.shared.finishLaunching()
         hideWindows()

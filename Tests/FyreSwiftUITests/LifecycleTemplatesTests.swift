@@ -1494,6 +1494,35 @@ struct LifecycleTemplatesTests {
         #expect(folder?.pathComponents.suffix(3) == ["Caches", app, "dev.fyre.crane.lifecycle"])
     }
 
+    @Test("A damaged file does not stay, unless another version of the app has saved it", arguments: [
+        (#"{"schemaVersion": 1, "templates": "an older form"}"#, false),
+        ("not even JSON", false),
+        (#"{"schemaVersion": 2, "screens": ["a newer form"]}"#, true),
+    ])
+    @MainActor
+    func damagedFile(content: String, stays: Bool) async throws {
+        let folder = try Self.makeIsolatedTempDirectory(label: "cache-damaged")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let origin = "https://app.example.com"
+        let file = FyreLifecycleTemplateStore.cacheFileURL(forOrigin: origin, in: folder)
+
+        try Data(content.utf8).write(to: file)
+        let first = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        first.preloadOrigin(origin)
+        await first.flushPersistence()
+        #expect(FileManager.default.fileExists(atPath: file.path) == stays)
+
+        // What a page brings takes its place, also if that is before the store looks for a file.
+        try Data(content.utf8).write(to: file)
+        let second = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        let screens = try Self.screens(in: #"<VStack template="disconnected"><Text>New</Text></VStack>"#)
+        second.updateRemoteTemplates(screens, forOrigin: origin)
+        second.preloadOrigin(origin)
+        await second.flushPersistence()
+        let third = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        #expect(third.template(for: .disconnected, origin: origin)?.text.contains("New") == true)
+    }
+
     @Test("10. Disk cache safely ignores corrupt JSON, wrong schemaVersion, mismatched origin, oversized files, and non-regular entries")
     @MainActor
     func diskCacheSecurityAndResilienceIgnoresCorruptInvalidAndOversizedFiles() async throws {
@@ -1582,12 +1611,15 @@ struct LifecycleTemplatesTests {
             cacheDirectory: tempDir
         )
         let hostileOrigins = [corruptOrigin, wrongVersionOrigin, victimOrigin, oversizedOrigin, directoryOrigin]
+        // The second one reads the same files again, as an app does that starts again.
+        let readers = [store, FyreLifecycleTemplateStore(cacheDirectory: tempDir)]
         let events = await captureDiagnostics {
-            // The second one reads the same files again, as an app does that starts again.
-            for reader in [store, FyreLifecycleTemplateStore(cacheDirectory: tempDir)] {
+            for reader in readers {
                 for origin in hostileOrigins + [partialOrigin] { reader.preloadOrigin(origin) }
             }
         }
+        // They look at a damaged file once more before they delete it. That must not happen in the next test.
+        for reader in readers { await reader.flushPersistence() }
         #expect(events.map(\.code) == Array(repeating: "FYRE-LIFECYCLE-001", count: 6))
         for (event, origin) in zip(events, hostileOrigins + [partialOrigin]) {
             #expect(event.message.contains(origin))

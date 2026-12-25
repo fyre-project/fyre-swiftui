@@ -752,17 +752,11 @@ struct ShowcaseFixturesTests {
     }
 
     #if os(macOS)
-    @Test("The Copy button next to the source of a page goes through fyre.clipboard")
+    @Test("The Copy button copies the source of the page next to it")
     func copySource() async throws {
-        let copied = Mutex<String?>(nil)
+        let clipboard = Clipboard()
+        defer { clipboard.close() }
         let controller = ShowcaseController()
-        controller.engine.registry.registerCapability(FyreClipboardProvider(
-            read: { nil },
-            write: { text in
-                copied.withLock { $0 = text }
-                return true
-            }
-        ))
         controller.selectedRoute = .counter
         controller.showVMLInspector = true
         await controller.ensureStartedAndOpenActive()
@@ -775,7 +769,7 @@ struct ShowcaseFixturesTests {
             return button != nil
         }
         #expect(button?.press() == true)
-        try await waitUntil { copied.withLock { $0 } == controller.vmlSource(for: .counter) }
+        try await waitUntil { clipboard.text == [controller.vmlSource(for: .counter)] }
         await controller.shutdown()
     }
     #endif

@@ -879,20 +879,10 @@ public final class FyreNode: Identifiable {
         shownChildren.filter { $0.templateName == nil }
     }
 
-    /// Returns non-template child nodes that produce visible render output,
-    /// excluding `.comment`, `.template`, whitespace-only `.text` and hidden nodes.
+    /// Returns non-template child nodes that produce visible render output, excluding `.comment`, `.template`,
+    /// whitespace-only `.text` and hidden nodes, and elements such as `<style>`.
     public func renderableNonTemplateChildren() -> [FyreNode] {
-        shownChildren.filter { child in
-            guard child.templateName == nil else { return false }
-            switch child.kind {
-            case .comment, .template:
-                return false
-            case .text:
-                return !child.textValue.allSatisfy(\.isXMLWhitespace)
-            case .document, .element, .documentType, .documentFragment:
-                return true
-            }
-        }
+        renderableChildren.filter { $0.templateName == nil }
     }
 
     /// Returns child nodes matching `template` that are not hidden, optionally including untemplated

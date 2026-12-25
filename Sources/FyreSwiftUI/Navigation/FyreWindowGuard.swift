@@ -54,7 +54,10 @@ struct WindowHolder: NSViewRepresentable {
                 let isPeriod = event.charactersIgnoringModifiers == "." && event.modifierFlags.contains(.command)
                 guard let self, let window, window.isSheet, event.window === window, event.keyCode == 53 || isPeriod,
                       !KeyboardFocus.isComposing(in: session) else { return event }
-                // Also if the app has a button with this key: on a sheet that can close, SwiftUI does not press that either.
+                // SwiftUI lets the keys press a button for `cancelAction` on the sheet: on macOS 15 both, and later only Escape, while the
+                // cursor is in no text. Otherwise they close the sheet.
+                let isForButton = if #available(macOS 26, *) { !isPeriod && !(window.firstResponder is NSText) } else { true }
+                if isForButton, KeyboardFocus.pressButton(for: "\u{1b}", keyCode: 53, in: window) { return nil }
                 closeSheet()
                 return nil
             }

@@ -237,6 +237,11 @@ public final class FyreTabSession: Identifiable {
         return node.id
     }
 
+    /// The text control with an edit that has not ended yet. Maybe it does not have the focus: SwiftUI says that late, and something
+    /// else than the keyboard can fill a control, too.
+    @ObservationIgnored
+    private var editedTextControlID: FyreNodeID?
+
     #if os(iOS) || os(macOS) || os(visionOS)
     /// What the page hears of the keyboard.
     @ObservationIgnored
@@ -382,6 +387,14 @@ public final class FyreTabSession: Identifiable {
     @ObservationIgnored
     private(set) var pageFiles = FyrePageFiles()
 
+    /// The roots of all pages of the tab, until nobody needs their elements any more.
+    @ObservationIgnored
+    private let knownRoots = NSHashTable<FyreNode>.weakObjects()
+
+    /// Whether a page that is gone is still on the screen, because it moves away.
+    @ObservationIgnored
+    private var isPageLeaving = false
+
     /// Watchdog delay before flagging a SwiftUI sheet or pop transition that never materialized. A page that zooms
     /// back takes almost a second.
     @ObservationIgnored
@@ -450,6 +463,7 @@ public final class FyreTabSession: Identifiable {
             return KeyboardFocus.isComposing(in: self)
         }
         self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
+        self.store.hasView = { [registry = engine.registry] in registry.hasView(for: $0) }
         self.measurement.onLeave = { [weak self] in self?.hide($0) }
         self.navigation.onMove = { [weak self] in self?.leaving.follow($0) }
         self.navigation.onForget = { [weak self] in self?.forgetEntry($0) }
@@ -575,6 +589,33 @@ public final class FyreTabSession: Identifiable {
             navigation.dropElements()
             store.reset()
         }
+        knownRoots.allObjects.forEach { $0.unlinkSubtreeIteratively() }
+        knownRoots.removeAllObjects()
+    }
+
+    /// Lets go of the elements of all pages that nobody can come back to, once they have left the screen.
+    ///
+    /// SwiftUI keeps the environment of some controls. Each element is in the environment of what it contains, so one control would keep
+    /// its whole page (#296).
+    private func emptyGonePages() {
+        let pages = [store.root].compactMap(\.self) + navigation.coveredRoots
+        pages.forEach(knownRoots.add)
+        isPageLeaving = false
+        for root in knownRoots.allObjects where !pages.contains(where: { $0 === root }) {
+            if root.nodesOfPage.values.contains(where: \.isOnScreen) {
+                isPageLeaving = true
+            } else {
+                root.unlinkSubtreeIteratively()
+                knownRoots.remove(root)
+            }
+        }
+    }
+
+    /// An element has left the screen, perhaps as the last one of its page.
+    func elementHasGone() {
+        guard isPageLeaving else { return }
+        isPageLeaving = false
+        Task { emptyGonePages() }
     }
 
     /// Awaits all dialog answers and all enqueued outbound operations after ``invalidate()`` finishes the pump.
@@ -587,6 +628,7 @@ public final class FyreTabSession: Identifiable {
 
     func handleMemoryPressure() {
         navigation.dropCoveredPages()
+        emptyGonePages()
         store.shrinkIfNeeded()
     }
 
@@ -686,6 +728,7 @@ public final class FyreTabSession: Identifiable {
                     isNewPageWaiting = true
                     waitForEngine { $0.showNewPage() }
                 }
+                emptyGonePages()
             }
             pageFiles.fonts?.dropFontsOfMissingElements()
 
@@ -812,10 +855,8 @@ public final class FyreTabSession: Identifiable {
                     }
                 case "body":
                     return true
-                case "head", "link", "meta", "title", "script", "style":
-                    continue
                 default:
-                    return true
+                    if node.isRenderableInContainer { return true }
                 }
             case .text:
                 if !node.textValue.allSatisfy(\.isXMLWhitespace) {
@@ -830,6 +871,7 @@ public final class FyreTabSession: Identifiable {
 
     func receiveNavigation(_ event: FyreNavigationEvent) {
         guard !isInvalidated else { return }
+        defer { emptyGonePages() }
 
         if let origin = FyreLifecycleTemplateStore.originKey(for: event.url) {
             if activeOrigin != origin {
@@ -918,6 +960,7 @@ public final class FyreTabSession: Identifiable {
         endOfWait?.cancel()
         endOfWait = nil
         let covered = navigation.uncover(store.root)
+        defer { if covered != nil { emptyGonePages() } }
         if let covered {
             // A page that the engine has built again begins once more, and the engine has named all its fonts again.
             covered.files.start = pageFiles.start
@@ -963,6 +1006,7 @@ public final class FyreTabSession: Identifiable {
         guard isNewPageWaiting else { return }
         isNewPageWaiting = false
         _ = navigation.uncover(store.root)
+        emptyGonePages()
     }
 
     /// Runs `action` if the engine sends nothing for a second that ends the wait earlier.
@@ -1410,6 +1454,7 @@ public final class FyreTabSession: Identifiable {
         if let index = pendingSubmits.firstIndex(where: { $0.name == nil }) {
             finishTextEdit(pendingSubmits.remove(at: index).nodeID)
         }
+        finishTyping(before: nodeID)
         hasJustActivated = true
         Task { @MainActor [weak self] in self?.hasJustActivated = false }
         wrongValues.userPressed(nodeID)
@@ -1421,6 +1466,7 @@ public final class FyreTabSession: Identifiable {
     ///
     /// `isFinal` says that the user is done with this change, for example by leaving the text field.
     public func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false) {
+        finishTyping(before: nodeID)
         #if os(iOS) || os(macOS) || os(visionOS)
         if case .text = state { keyboard.reportComposition() }
         #endif
@@ -1430,6 +1476,7 @@ public final class FyreTabSession: Identifiable {
         if let node = store.node(for: nodeID) {
             if case .text = state {
                 node.textHashBeforeEdit = isFinal ? nil : node.textHashBeforeEdit ?? node.typedText.hashValue
+                editedTextControlID = isFinal ? nil : nodeID
             }
             node.outboundEditRevision &+= 1
             if node.outboundEditRevision == 0 { node.outboundEditRevision = 1 }
@@ -1446,11 +1493,22 @@ public final class FyreTabSession: Identifiable {
 
     /// Ends the edit of a text control, if the user has changed its text since the last end.
     func finishTextEdit(_ nodeID: FyreNodeID) {
-        guard let node = store.node(for: nodeID) else { return }
         #if os(macOS)
-        keyboard.finishWord(in: node)
+        if let node = store.node(for: nodeID) { keyboard.finishWord(in: node) }
         #endif
-        guard let before = node.textHashBeforeEdit else { return }
+        sendLastEdit(of: nodeID)
+    }
+
+    /// Ends the last edit of a text control, because the user presses the element `nodeID`.
+    ///
+    /// In a browser, the press takes the focus from the control, so the page hears `change` before anything else (client-spec 4.2).
+    /// SwiftUI leaves the focus there, and also a word that an input method composes.
+    func finishTyping(before nodeID: FyreNodeID? = nil) {
+        if let edited = editedTextControlID, edited != nodeID { sendLastEdit(of: edited) }
+    }
+
+    private func sendLastEdit(of nodeID: FyreNodeID) {
+        guard let node = store.node(for: nodeID), let before = node.textHashBeforeEdit else { return }
         node.textHashBeforeEdit = nil
         if node.typedText.hashValue != before {
             editControl(nodeID, state: node.controlState, isFinal: true)
@@ -1589,6 +1647,13 @@ public final class FyreTabSession: Identifiable {
         detailJSON: String? = nil,
         isFromUser: Bool = false
     ) {
+        dispatchCustomEvent(nodeID, name: name, detailJSON: detailJSON, isFromUser: isFromUser, isPress: isFromUser)
+    }
+
+    /// `isPress` says that the user has pressed something on the page. A key or a drop does not take the focus from a text control
+    /// in a browser either.
+    func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detailJSON: String?, isFromUser: Bool, isPress: Bool) {
+        if isPress { finishTyping(before: nodeID) }
         dispatchInput(.customEvent(nodeID: nodeID, name: name, detailJSON: detailJSON, isFromUser: isFromUser))
     }
 
@@ -1599,6 +1664,10 @@ public final class FyreTabSession: Identifiable {
         detail: [String: Any],
         isFromUser: Bool = false
     ) {
+        dispatchCustomEvent(nodeID, name: name, detail: detail, isFromUser: isFromUser, isPress: isFromUser)
+    }
+
+    func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detail: [String: Any], isFromUser: Bool, isPress: Bool) {
         guard JSONSerialization.isValidJSONObject(detail) else {
             FyreDiagnostics.emit(
                 code: .evt001,
@@ -1612,7 +1681,7 @@ public final class FyreTabSession: Identifiable {
         do {
             let data = try JSONSerialization.data(withJSONObject: detail, options: [])
             let json = String(decoding: data, as: UTF8.self)
-            dispatchCustomEvent(nodeID, name: name, detailJSON: json, isFromUser: isFromUser)
+            dispatchCustomEvent(nodeID, name: name, detailJSON: json, isFromUser: isFromUser, isPress: isPress)
         } catch {
             FyreDiagnostics.emit(
                 code: .evt001,

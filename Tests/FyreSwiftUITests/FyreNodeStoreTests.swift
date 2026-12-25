@@ -1392,7 +1392,7 @@ struct FyreNodeStoreTests {
         #expect(vstack.nonTemplateChildren().map(\.id) == [5])
     }
 
-    @Test("renderableNonTemplateChildren filters comments, templates, and whitespace text; duplicate stableRenderIDs disambiguate")
+    @Test("renderableNonTemplateChildren filters whatever shows nothing; duplicate stableRenderIDs disambiguate")
     func renderableChildrenAndDuplicateStableRenderIDDisambiguation() {
         let parent = FyreNode(
             id: 1,
@@ -1408,6 +1408,9 @@ struct FyreNodeStoreTests {
                 FyreNode(id: 8, kind: .element, tagName: "NavigationStack"),
                 FyreNode(id: 9, kind: .element, tagName: "Text", attributes: ["id": "dup"]),
                 FyreNode(id: 10, kind: .element, tagName: "Text", attributes: ["id": "dup"]),
+                FyreNode(id: 11, kind: .element, tagName: "style"),
+                FyreNode(id: 12, kind: .element, tagName: "script"),
+                FyreNode(id: 13, kind: .element, tagName: "FontFace"),
             ]
         )
 

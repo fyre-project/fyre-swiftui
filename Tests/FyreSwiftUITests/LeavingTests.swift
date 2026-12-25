@@ -298,22 +298,31 @@ struct LeavingTests {
         await engine.shutdown()
     }
 
-    @Test("Escape and Command-Period close a sheet of the app only after the user has answered", arguments: [
-        ("\u{1b}", true), (".", true), ("\u{1b}", false),
-    ])
-    func sheetOfApp(key: String, isAsking: Bool) async throws {
-        let tab = try await AskingTab(isTouched: isAsking, around: .sheet, startsWithForm: true)
+    /// If the sheet has a button with `keyboardShortcut(.cancelAction)`, SwiftUI on macOS 15 lets both keys press that, and nothing closes.
+    /// Later systems do so only with Escape, while the cursor is in no text.
+    @Test("Escape and Command-Period do what SwiftUI does on a sheet of the app, but it only closes after the user has answered", arguments: [
+        ("\u{1b}", true), ("\u{1b}", false), (".", true),
+    ], [(true, true), (true, false), (false, true)])
+    func sheetOfApp(press: (key: String, isInField: Bool), sheet: (isAsking: Bool, hasButton: Bool)) async throws {
+        let ((key, isInField), (isAsking, hasButton)) = (press, sheet)
+        let tab = try await AskingTab(isTouched: isAsking, around: .sheet, hasCancelButton: hasButton, startsWithForm: true)
+        if hasButton, isMacOS15 || key == "\u{1b}" && !isInField {
+            try await tab.pressToClose(key, isInField: isInField)
+            #expect(await waitUntil { tab.app.cancels == 1 })
+            await tab.settle()
+            #expect(tab.app.showsPage && tab.window.window.sheets.count == 1 && tab.dialog == nil)
+            return await tab.close()
+        }
         for button in isAsking ? ["Stay", "Leave"] : [] {
-            try await tab.pressToClose(key)
+            try await tab.pressToClose(key, isInField: isInField)
             let isAsked = await waitUntil { tab.hasButton(button) }
             try #require(isAsked, "\(button), page: \(tab.app.showsPage), sheets: \(tab.window.window.sheets.count), \(tab.textsOfDialog)")
             #expect(tab.app.showsPage && tab.window.window.sheets.count == 1)
             tab.pressInDialog(button)
             #expect(await waitUntil { tab.dialog == nil })
         }
-        if !isAsking { try await tab.pressToClose(key) }
+        if !isAsking { try await tab.pressToClose(key, isInField: isInField) }
         #expect(await waitUntil { !tab.app.showsPage && tab.window.window.sheets.isEmpty })
-        // The app does the same without a page that can ask: its button is for the mouse.
         #expect(tab.app.cancels == 0)
         #expect(!isAsking || tab.engine.session(for: tab.session.id) == nil)
         await tab.close()
@@ -581,11 +590,13 @@ private final class AppAround {
     }
 
     let place: Place
+    /// Whether the sheet has a button for Escape.
+    let hasCancelButton: Bool
     var showsPage = true
     /// How often the user has pressed the button of the app.
     var cancels = 0
 
-    init(_ place: Place) { self.place = place }
+    init(_ place: Place, hasCancelButton: Bool) { (self.place, self.hasCancelButton) = (place, hasCancelButton) }
 }
 
 private struct AppAroundView: View {
@@ -604,7 +615,7 @@ private struct AppAroundView: View {
             SwiftUI.Text("My App").sheet(isPresented: $app.showsPage) {
                 SwiftUI.VStack {
                     FyreView(session: session)
-                    SwiftUI.Button("Cancel") { app.cancels += 1 }.keyboardShortcut(.cancelAction)
+                    if app.hasCancelButton { SwiftUI.Button("Cancel") { app.cancels += 1 }.keyboardShortcut(.cancelAction) }
                 }
                 .frame(width: 360, height: 300)
             }
@@ -632,9 +643,9 @@ private final class AskingTab {
     init(
         language: String = "en", listener: String? = "preventDefault", isTouched: Bool = true, pagesBefore: [String] = [],
         hint: FyrePresentationHint? = nil, isInTab: Bool = false, isScriptClosable: Bool = false,
-        around place: AppAround.Place = .window, startsWithForm: Bool = false
+        around place: AppAround.Place = .window, hasCancelButton: Bool = true, startsWithForm: Bool = false
     ) async throws {
-        app = AppAround(place)
+        app = AppAround(place, hasCancelButton: hasCancelButton)
         isOnSheet = hint != nil || place == .sheet
         func page(_ content: String) -> String {
             let stack = "<NavigationStack>\(content)</NavigationStack>"
@@ -726,12 +737,12 @@ private final class AskingTab {
         for letter in text { window.press(KeyEquivalent(letter)) }
     }
 
-    /// Presses Escape, or Command and a period, in the field of a sheet. Whoever listens to all keys of the app hears it first.
-    func pressToClose(_ key: String) async throws {
+    /// Presses Escape, or Command and a period, on a sheet. Whoever listens to all keys of the app hears it first.
+    func pressToClose(_ key: String, isInField: Bool) async throws {
         let isThere = await waitUntil { window.window.sheets.first.map { !views(NSTextField.self, in: $0).isEmpty } == true }
         #expect(isThere)
         let sheet = try #require(window.window.sheets.first)
-        sheet.makeFirstResponder(views(NSTextField.self, in: sheet).first(where: \.isEditable))
+        sheet.makeFirstResponder(isInField ? views(NSTextField.self, in: sheet).first(where: \.isEditable) : nil)
         let event = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: key == "." ? .command : [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber, context: nil, characters: key,

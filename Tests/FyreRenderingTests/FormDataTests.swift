@@ -59,6 +59,26 @@ struct FormDataTests {
         await page.close()
     }
 
+    #if !os(tvOS)
+    /// In a browser, the button takes the focus from the field. In SwiftUI, the user stays in it. On an Apple TV, they have already left
+    /// the text when they come to a button.
+    ///
+    /// The press comes so soon that SwiftUI may not have said yet that the user is in the field.
+    @Test("The page hears that the user has changed a field before it hears of the button", arguments: ["TextField", "SecureField"])
+    func buttonAfterTyping(control: String) async throws {
+        let page = try await FormPage("""
+        <WebForm action="/send" method="post"><VStack>
+            <\(control) name="name">Name</\(control)><Button id="send" type="submit">Send</Button>
+        </VStack></WebForm>
+        """)
+        page.window.write("Ada", in: 0, andStay: true)
+        let data = await page.send().map(\.description)
+        #expect(data == ["name=Ada"])
+        #expect(page.events == ["Ada", "activate"])
+        await page.close()
+    }
+    #endif
+
     #if os(iOS) || os(visionOS)
     /// There the key goes to the next field, or the system presses a button. With a `submit` of the field, a form would be sent
     /// too early, or twice.
@@ -125,6 +145,25 @@ struct FormDataTests {
         let expected = ["name=Ada", "pin=1234", "member=7"] + (Self.hasEditor ? ["note=Dear "] : [])
         let data = await page.send().map(\.description)
         #expect(data == expected)
+        await page.close()
+    }
+
+    /// By the "rules for parsing non-negative integers" of the HTML standard. Without a number, there is no limit.
+    @Test("The client reads `maxlength` as a browser does", arguments: [
+        ("-1", 12), (" 10", 10), ("+10", 10), ("10px", 10), ("10.9", 10), ("1e1", 1), ("-0", 0), ("", 12), ("none", 12),
+    ])
+    func length(written: String, length: Int) async throws {
+        let page = try await FormPage("""
+        <WebForm action="/send" method="post"><VStack>
+            <TextField name="name" maxlength="\(written)">Name</TextField>
+            <Button id="send" type="submit">Send</Button>
+        </VStack></WebForm>
+        """)
+        page.window.write("Ada Lovelace", in: 0)
+        let expected = String("Ada Lovelace".prefix(length))
+        #expect(await waitUntil { page.window.text(in: 0) == expected }, "\(page.window.text(in: 0))")
+        let data = await page.send().map(\.description)
+        #expect(data == ["name=\(expected)"])
         await page.close()
     }
 

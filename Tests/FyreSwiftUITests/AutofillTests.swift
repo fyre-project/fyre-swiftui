@@ -235,21 +235,47 @@ struct AutofillTests {
         // The system fills both fields, also the one that the user is not in, and says so.
         page.fill(fields[0], with: "ada")
         page.fill(fields[1], with: "secret")
-        #expect(await waitUntil { page.heard.count == 5 }, "\(page.heard)")
-        // The page hears `change` from the password at once, and from the user name when the user leaves it.
+        #expect(await waitUntil { page.heard.count == 6 }, "\(page.heard)")
+        // As in a browser, the page hears `change` from both at once.
         #expect(page.heard == [
             .input(password, "old"), .change(password, "old"),
-            .input(user, "ada"), .input(password, "secret"), .change(password, "secret"),
+            .input(user, "ada"), .change(user, "ada"), .input(password, "secret"), .change(password, "secret"),
         ])
         #expect(page.fields.map(\.shownText) == ["ada", "secret", "Keep"])
 
-        // Then the user goes to the password and types. That is no fill, so it has no `change` yet.
+        // Then the user goes to the password and types. That is no fill, so it has no `change` before the user presses the button.
         page.window.write("Other", in: 1, andStay: true)
+        #expect(await waitUntil { page.heard.last == .input(password, "Other") }, "\(page.heard)")
         page.session.activate(try page.element("send").id)
         #expect(await waitUntil { page.sent != nil && page.heard.contains(.activate) })
-        let typing = page.heard.prefix { $0 != .activate }
-        #expect(typing.contains(.input(password, "Other")) && !typing.contains(.change(password, "Other")), "\(page.heard)")
+        #expect(page.heard.suffix(3) == [.input(password, "Other"), .change(password, "Other"), .activate], "\(page.heard)")
         #expect(page.sent == "user=ada&password=Other&note=Keep")
+        await page.close()
+    }
+
+    /// SwiftUI can say late that the user is in a field, and here nobody is in one at all.
+    @Test("The page hears `change` before the button, also from fields that never had the focus")
+    func fieldsWithoutFocus() async throws {
+        let page = try await AutofillPage("""
+        <WebForm action="/send" method="post"><VStack>
+            <TextField id="user" name="user" autocomplete="username" />
+            <SecureField id="password" name="password" autocomplete="current-password" />
+            <Button id="send" type="submit">Send</Button>
+        </VStack></WebForm>
+        """)
+        let user = try page.element("user").id, password = try page.element("password").id
+        let fields = page.fields
+        try #require(fields.count == 2)
+        #expect(await waitUntil { page.session.focusedTextControlID == nil })
+        page.fill(fields[0], with: "ada")
+        page.fill(fields[1], with: "secret")
+        #expect(await waitUntil { page.heard.contains(.input(password, "secret")) }, "\(page.heard)")
+        page.session.activate(try page.element("send").id)
+        #expect(await waitUntil { page.sent != nil })
+        #expect(page.heard == [
+            .input(user, "ada"), .change(user, "ada"), .input(password, "secret"), .change(password, "secret"), .activate,
+        ], "\(page.heard)")
+        #expect(page.sent == "user=ada&password=secret")
         await page.close()
     }
     #endif

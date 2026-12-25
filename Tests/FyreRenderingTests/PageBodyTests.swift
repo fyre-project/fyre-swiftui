@@ -92,10 +92,13 @@ struct PageBodyTests {
         }
     }
 
-    @Test("Several elements in a <body>, or in the stack around them, share its style", arguments: ["body", "NavigationStack"])
-    func styleOfSeveralElements(tagName: String) async throws {
-        let elements = "<\(tagName) style='padding(20).background(.yellow)'><Text>Hello</Text><Text>World</Text></\(tagName)>"
-        try await expectMatch(tagName == "body" ? "<vml>\(elements)</vml>" : elements) {
+    @Test("Several elements in a <body>, in the stack around them, or in a group around that, share its style", arguments: [
+        "<vml><body _><Text>Hello</Text><Text>World</Text></body></vml>",
+        "<NavigationStack _><Text>Hello</Text><Text>World</Text></NavigationStack>",
+        "<Group _><NavigationStack><Text>Hello</Text><Text>World</Text></NavigationStack></Group>",
+    ])
+    func styleOfSeveralElements(page: String) async throws {
+        try await expectMatch(page.replacing("_", with: "style='padding(20).background(.yellow)'")) {
             VStack {
                 Text("Hello")
                 Text("World")

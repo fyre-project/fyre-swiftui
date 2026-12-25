@@ -11,6 +11,7 @@ struct PasteButton: View {
         let element = target.element(for: node)
         SwiftUI.PasteButton(supportedContentTypes: element?.readableTypes ?? []) { providers in
             guard !FyreControlHelpers.isDisabled(node) else { return }
+            element?.session.finishTyping(before: node.id)
             element?.receive(providers.map { [$0] }, as: "paste")
         }
     }

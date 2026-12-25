@@ -148,19 +148,72 @@ struct ClosedTabTests {
     }
 }
 
+/// The same for a page that is gone while its tab stays open. The environment of a control has every element around it, up to the root
+/// of the page. So the root must not keep the others (#296).
+@MainActor
+@Suite("Pages that are gone", .oneAtATime)
+struct GonePageTests {
+    /// How a tab loses a page for good.
+    enum Way: CaseIterable {
+        /// Another page takes its place in the history.
+        case replaced
+        /// The user goes back from it and opens another page.
+        case leftBehind
+        /// Another page covers it, and memory is short.
+        case dropped
+    }
+
+    @Test(
+        "A page that nobody can come back to is gone with everything in it",
+        arguments: ClosedTabTests.Input.allCases, Way.allCases
+    )
+    func pageInOpenTab(input: ClosedTabTests.Input, way: Way) async throws {
+        let isSecond = way == .leftBehind
+        let text = "<Text>Another page</Text>"
+        let app = SmallApp(page: isSecond ? text : input.page, nextPage: isSecond ? input.page : text)
+        let session = try await app.engine.openTab(url: app.address)
+        await app.show(FyreView(session: session))
+        #expect(await waitUntil { session.navigation.rootEntry != nil })
+        if isSecond { session.navigate(to: app.nextAddress) }
+        #expect(await waitUntil { app.shown.pixels != nil && session.navigation.path.count == (isSecond ? 1 : 0) })
+        weak let root = session.store.root
+        app.window.map { input.type("Ada", in: $0) }
+
+        switch way {
+        case .replaced:
+            app.host.loadVML(text, into: session.id, url: app.nextAddress, presentationHint: .replace)
+        case .leftBehind:
+            session.goBack()
+            #expect(await waitUntil { session.navigation.path.isEmpty && session.navigation.coveredPageCount == 1 })
+            app.host.registerRoute("/third", vml: text)
+            session.navigate(to: URL(string: "https://app.example/third")!)
+        case .dropped:
+            session.navigate(to: app.nextAddress)
+            #expect(await waitUntil { session.navigation.path.count == 1 && session.navigation.coveredPageCount == 1 })
+            app.engine.handleMemoryPressure(.critical)
+        }
+        #expect(await waitUntil(timeout: .seconds(10)) {
+            app.shown.element == nil && app.shown.pixels == nil && root?.children.isEmpty ?? true
+        })
+        #expect(session.store.root?.children.isEmpty == false)
+        app.closeWindow()
+        await app.engine.shutdown()
+    }
+}
+
 /// An app that shows a tab in a window.
 @MainActor
 private final class SmallApp {
     let address = URL(string: "https://app.example/")!
     let nextAddress = URL(string: "https://app.example/next")!
+    let host = LocalVMLMockHost()
     let engine: FyreEngine
     let shown = Shown()
     private(set) var window: HostedWindow<FyreView>?
 
-    init(page: String) {
-        let host = LocalVMLMockHost()
+    init(page: String, nextPage: String = "<NavigationStack><List><Text>Second</Text><Picture /></List></NavigationStack>") {
         host.registerRoute(address.path, vml: page)
-        host.registerRoute(nextAddress.path, vml: "<NavigationStack><List><Text>Second</Text><Picture /></List></NavigationStack>")
+        host.registerRoute(nextAddress.path, vml: nextPage)
         let registry = FyreElementRegistry.standard()
         registry.registerView("Picture") { [shown] in Picture(element: $0, shown: shown) }
         engine = FyreEngine(host: host, registry: registry)

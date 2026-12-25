@@ -68,15 +68,16 @@ struct NodeContent: View {
     private static let structuralContainerTags: Set<String> = [
         "Section", "Group", "WebForm", "GridRow",
         "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu",
-        "TableRow", "TableColumn", "NamespaceContext", "FontFace",
-        "vml", "body", "head", "link", "meta", "title",
+        "TableRow", "TableColumn", "NamespaceContext",
+        "vml", "body",
     ]
 
     /// The structural containers whose children belong to the view around them.
     private static let groupTags: Set<String> = ["Section", "Group", "WebForm", "GridRow", "NamespaceContext"]
 
+    /// Elements that never show anything, wherever they are.
     static let nonVisualDocumentTags: Set<String> = [
-        "head", "link", "meta", "title", "script", "style",
+        "head", "link", "meta", "title", "script", "style", "FontFace",
     ]
 
     /// Whether `node` reports where it is.
@@ -141,17 +142,14 @@ struct NodeContent: View {
     @ViewBuilder
     private var elementBody: some View {
         switch node.tagName {
-        case "head", "link", "meta", "title", "script", "style":
+        case _ where Self.nonVisualDocumentTags.contains(node.tagName):
             EmptyView()
         case "vml":
             if let bodyNode = node.children.first(where: { $0.kind == .element && $0.tagName == "body" }) {
                 // Without `AnyView`, the type of this body would lead back to itself, and iOS 18 would crash.
                 AnyView(NodeView(node: bodyNode))
             } else {
-                let renderable = node.renderableNonTemplateChildren().filter { child in
-                    !(child.kind == .element && Self.nonVisualDocumentTags.contains(child.tagName))
-                }
-                ForEach(FyreNode.disambiguatedChildren(renderable)) { item in
+                ForEach(FyreNode.disambiguatedChildren(node.renderableNonTemplateChildren())) { item in
                     NodeView(node: item.node)
                 }
             }
@@ -562,6 +560,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         let box = resolvedStateBox()
         let states = node.renderStates.filter { $0 === box || $0.isShown }
         node.renderStates = states.filter { $0 !== box }
+        session.elementHasGone()
         guard states.last === box, session.store.node(for: node.id) === node else { return }
         // SwiftUI updates a view once more that it is about to replace. Then another one still shows the element.
         let other = node.renderStates.last

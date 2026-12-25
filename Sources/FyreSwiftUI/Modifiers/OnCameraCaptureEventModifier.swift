@@ -57,7 +57,7 @@ private struct OnCameraCaptureEventBody<Content: View>: View {
     let secondaryName: String?
     let content: Content
 
-    private let events = FyreEventSender(isFromUser: true)
+    private let events = FyreEventSender(isFromUser: true, isPress: false)
 
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?

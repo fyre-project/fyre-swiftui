@@ -36,6 +36,7 @@ struct SignInWithAppleButtonView: View {
         appleSignIn.makeButton(
             label ?? .signIn,
             { request in
+                activeSession?.finishTyping(before: node.id)
                 request.requestedScopes = scopes
                 request.nonce = node.attributeValue(for: "nonce")
                 request.state = node.attributeValue(for: "state")

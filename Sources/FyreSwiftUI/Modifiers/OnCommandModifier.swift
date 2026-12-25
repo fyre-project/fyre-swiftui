@@ -58,7 +58,8 @@ private struct OnCommandModifierBody<Content: View>: View {
                 activeNode.id,
                 name: eventName,
                 detail: ["selector": String(describing: selector)],
-                isFromUser: true
+                isFromUser: true,
+                isPress: false
             )
         }
     }
