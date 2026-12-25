@@ -151,6 +151,25 @@ final class PageKeyboard {
         }
     }
 
+    /// Lets SwiftUI update the views before the next tap or key comes.
+    ///
+    /// Only an update tells a view that it has got the focus, or has lost it. If the user moved the focus on before that, the
+    /// view would hear of neither, and the page would believe that the focus is still where a script has put it.
+    private func updateViews() {
+        // Not right away, because it can be SwiftUI that moves the focus now.
+        let activities: CFRunLoopActivity = [.beforeSources, .beforeWaiting, .exit]
+        let observer = CFRunLoopObserverCreateWithHandler(nil, activities.rawValue, false, 0) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                #if os(macOS)
+                _ = self?.session?.layOut()
+                #else
+                self?.session?.window?.layoutIfNeeded()
+                #endif
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
+
     private func stopListening() {
         #if os(macOS)
         monitor.map(NSEvent.removeMonitor)
@@ -304,6 +323,7 @@ extension PageKeyboard {
         let place: Place
         let isPage: Bool
         private weak var keyboard: PageKeyboard?
+        private var focus: NSKeyValueObservation?
 
         init(keyboard: PageKeyboard, place: Place, isPage: Bool) {
             self.keyboard = keyboard
@@ -318,6 +338,11 @@ extension PageKeyboard {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if window == nil { keyboard?.remove(self) } else { keyboard?.add(self) }
+            // Later systems update the views at once when the focus moves.
+            guard #unavailable(macOS 26) else { return }
+            focus = window?.observe(\.firstResponder) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.keyboard?.updateViews() }
+            }
         }
     }
 }
@@ -490,19 +515,6 @@ extension PageKeyboard {
             modifiers: FyreKeyModifiers(key.modifierFlags),
             isHeard: hasKeyboard(in: press.window, focused: press.responder)
         )
-    }
-
-    /// Lets SwiftUI update the views before the next tap or key comes.
-    ///
-    /// Only an update tells a view that it has got the focus, or has lost it. If the user moved the focus on before that, the
-    /// view would hear of neither, and the page would believe that the focus is still where a script has put it.
-    private func updateViews() {
-        // Not right away, because it can be SwiftUI that moves the focus now.
-        let activities = CFRunLoopActivity.beforeSources.rawValue | CFRunLoopActivity.beforeWaiting.rawValue
-        let observer = CFRunLoopObserverCreateWithHandler(nil, activities, false, 0) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.session?.window?.layoutIfNeeded() }
-        }
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     private func window(of control: TextInput) -> UIWindow? { (control as? UIView)?.window }
