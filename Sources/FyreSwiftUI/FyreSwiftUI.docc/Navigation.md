@@ -58,7 +58,7 @@ Both only open pages of the app's own sites.
 
 ## Several Windows
 
-On a Mac, an iPad and a Vision Pro, a page can open a window with `window.open`. Say with a modifier of the ``FyreView`` which scene shows it:
+On a Mac, an iPad and a Vision Pro, a page can open a window with `window.open`, or with the `target` of a form. Say with a modifier of the ``FyreView`` which scene shows it:
 
 ```swift
 .fyreWindowOpenSupport(session: session, windowID: "page")
@@ -69,6 +69,17 @@ WindowGroup(id: "page", for: FyreWindowOpenRequest.self) { $request in
     if let request { FyreView(window: request, engine: engine) }
 }
 ```
+
+With `target="_blank"`, each answer gets a new window. A name means one window:
+
+```xml
+<WebForm action="/orders/print" target="print">
+    <TextField name="number">Order</TextField>
+    <Button type="submit">Show</Button>
+</WebForm>
+```
+
+The first order opens the window, and every other one comes into it and brings it to the front. There, "back" leads to the order before. A name only counts for the pages of one website. A page in such a window can open further ones, too. In an app with a single window, such as on an iPhone, and without `fyreWindowOpenSupport`, the page appears in the tab itself.
 
 A script can close a window that a script has opened, and no other one. For a window or a sheet of your app that a page may close, pass `isScriptClosable: true` to the ``FyreView``.
 

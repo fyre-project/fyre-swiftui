@@ -13,7 +13,7 @@ extension FyreTCKTests {
     @MainActor
     func leavingPages() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/leaving.json")).objects("scenarios")
-        #expect(scenarios.count == 93)
+        #expect(scenarios.count == 96)
         for scenario in scenarios {
             let tab = try await LeavingTab(scenario)
             for (index, step) in try scenario.objects("steps").enumerated() {
@@ -40,6 +40,8 @@ private final class LeavingTab {
     /// What the user has to see.
     private var index = 0
     private var url: URL
+    /// What the engine still has when the client is ahead of it.
+    private var pageOfEngine: (index: Int, url: URL)?
     private var isAsked = false
     private var hasFailed = false
     /// The entry of the page that can ask.
@@ -134,9 +136,15 @@ private final class LeavingTab {
         for event in try step.objects("expected") where event.has("client_gets") {
             let message = try event.object("client_gets")
             switch try message.int("event_kind") {
-            case 2: (index, url, hasFailed) = (try message.int("entry_index"), try message.url("url"), false)
-            case 3: isAsked = true
-            case 5: hasFailed = true
+            case 2:
+                (index, url, hasFailed) = (try message.int("entry_index"), try message.url("url"), false)
+                pageOfEngine = nil
+            case 3:
+                isAsked = true
+                comeBack()
+            case 5:
+                hasFailed = true
+                comeBack()
             case 11: isAsked = false
             case 15: asker = try message.entry("entry_index")
             case 16: isClosed = true
@@ -155,11 +163,17 @@ private final class LeavingTab {
         await settle()
         #expect(session.navigation.entryThatCanAsk == asker, place)
         #expect(showsItsPage, "\(place): \(session.navigation.activeURL?.absoluteString ?? "nothing")")
-        #expect(session.pageURL == url, place)
+        #expect(session.pageURL == pageOfEngine?.url ?? url, place)
         entries[url] = session.navigation.topEntry
-        #expect(!session.page(for: session.navigation.topEntry).isFrozen, place)
+        #expect(session.page(for: session.navigation.topEntry).isFrozen == (pageOfEngine != nil), place)
         #expect(session.activeDialog?.kind == (isAsked ? .leavePage : nil), place)
         #expect((session.lastNavigationError != nil) == hasFailed, place)
+    }
+
+    /// If the client is ahead of the engine, it shows the page again that the user has left.
+    private func comeBack() {
+        if let pageOfEngine { (index, url) = pageOfEngine }
+        pageOfEngine = nil
     }
 
     private func user(_ step: Fixture, place: Comment) async throws {
@@ -173,6 +187,7 @@ private final class LeavingTab {
             if let hint {
                 _ = host.loadVML(Self.page, into: session.id, url: try step.url("url"), presentationHint: hint)
             } else {
+                if step.has("while_it_loads") { try sendForm(whileItLoads: step.object("while_it_loads")) }
                 session.navigate(to: try step.url("url"))
             }
         case "sends_the_form":
@@ -183,6 +198,10 @@ private final class LeavingTab {
             session.setStackItems(session.stackItems(in: stack).dropLast(try step.int("by")), in: stack)
             // The engine has had no time to answer yet.
             #expect(try showsItsPage == step.bool("client_waits"), place)
+            guard try !step.bool("client_waits") else { break }
+            pageOfEngine = pageOfEngine ?? (index, url)
+            index -= try step.int("by")
+            url = entries.values.first { $0.entryIndex == index }?.url ?? url
         case "goes_to_another_stack": session.returnToEntry(try #require(entries[try step.url("url")]))
         case "reloads": session.reload()
         case "types": await touch()
@@ -192,6 +211,18 @@ private final class LeavingTab {
             closing = Task { [engine, session] in await engine.closeTab(session, promptUnload: true) }
             #expect(await waitUntil { self.session.leaving.isClosing || !mustAsk }, place)
         case let action: throw Fixture.Problem.field("user", in: action)
+        }
+    }
+
+    /// The next page has a script that sends its form right away.
+    private func sendForm(whileItLoads step: Fixture) throws {
+        #expect(try step.string("script") == "form.submit")
+        let address = try step.string("url")
+        let page = Self.page.replacing(#"method="post""#, with: #"method="post" action="\#(address)""#)
+        answers.next.withLock { $0 = [.vml(page)] }
+        host.onPageEvent { [weak host] tabID, name in
+            guard name == "load", let form = host?.currentRoot(for: tabID)?.formWithAddress else { return }
+            host?.runScript("submit", on: form.id, in: tabID)
         }
     }
 
@@ -226,6 +257,12 @@ private final class LeavingTab {
 
     private func node(_ id: String) throws -> FyreNodeID {
         try #require(session.store.root?.descendant(withID: id)?.id)
+    }
+}
+
+private extension FyreSubtreeNode {
+    var formWithAddress: FyreSubtreeNode? {
+        attributes["action"] != nil ? self : children.lazy.compactMap(\.formWithAddress).first
     }
 }
 

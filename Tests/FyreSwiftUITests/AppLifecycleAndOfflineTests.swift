@@ -274,62 +274,38 @@ struct AppLifecycleAndOfflineTests {
 
     // MARK: - 2. Multi-Window `window.open` Scene Support
 
-    @Test("FyreWindowCoordinator binds to session.navigation.onWindowOpen and dispatches FyreWindowOpenRequest")
+    @Test("A page opens only addresses of the web in a window, and without the view that opens it, the tab shows the page itself")
     @MainActor
-    func windowCoordinatorDispatchesWindowOpenRequests() async throws {
+    func windowRequests() async throws {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
+        engine.additionalSites = ["https://docs.example.com"]
         let session = try await engine.openTab()
+        let address = try #require(URL(string: "https://docs.example.com/reference?section=api"))
+        let script = try #require(URL(string: "javascript:window.close()"))
 
-        let coordinator = FyreWindowCoordinator()
-        var receivedRequests: [FyreWindowOpenRequest] = []
-        coordinator.onOpenRequest = { request in
-            receivedRequests.append(request)
-        }
+        var requests: [FyreWindowOpenRequest] = []
+        var coordinator: FyreWindowCoordinator? = FyreWindowCoordinator()
+        coordinator?.onOpenRequest = { requests.append($0) }
+        coordinator?.bind(to: session)
+        for url in [script, address] { session.navigation.onWindowOpen?(FyreWindowOpenRequest(url: url)) }
+        #expect(requests.map(\.url) == [address] && host.recordedNavigations.isEmpty)
 
-        coordinator.bind(to: session)
-
-        let popupURL = try #require(URL(string: "https://docs.example.com/reference?section=api"))
-        session.navigation.onWindowOpen?(popupURL)
-
-        let latest = try #require(coordinator.latestRequest)
-        #expect(latest.url == popupURL)
-        #expect(coordinator.dispatchRevision == 1)
-        #expect(coordinator.pendingRequests == [latest])
-        #expect(coordinator.requestHistory == [latest])
-        #expect(receivedRequests == [latest])
-
-        // Codable + Hashable round-trip for SwiftUI WindowGroup(id:for:) payloads.
-        let richRequest = FyreWindowOpenRequest(
-            url: popupURL,
-            targetName: "docs-window",
-            features: "width=900,height=640"
-        )
-        let encoded = try JSONEncoder().encode(richRequest)
-        let decoded = try JSONDecoder().decode(FyreWindowOpenRequest.self, from: encoded)
-        #expect(decoded == richRequest)
-
-        // Unsafe URLs are rejected without incrementing dispatchRevision.
-        let unsafeURL = try #require(URL(string: "javascript:window.close()"))
-        session.navigation.onWindowOpen?(unsafeURL)
-        #expect(coordinator.dispatchRevision == 1)
-        #expect(coordinator.pendingRequests.count == 1)
-
-        // Consuming pending requests drains pending queue while retaining history.
-        let drained = coordinator.consumeAllPendingRequests()
-        #expect(drained == [latest])
-        #expect(coordinator.pendingRequests.isEmpty)
-        #expect(coordinator.requestHistory == [latest])
-
-        // Unbinding clears the navigation hook.
-        coordinator.unbind(from: session)
-        #expect(session.navigation.onWindowOpen == nil)
-
-        // Verify ViewModifier compiles cleanly across platforms.
-        let _ = FyreView(session: session)
-            .fyreWindowOpenSupport(session: session, windowID: "fyre-secondary", coordinator: coordinator)
-
+        // The view keeps the coordinator.
+        coordinator = nil
+        session.navigation.onWindowOpen?(FyreWindowOpenRequest(url: address))
+        #expect(await waitUntil { host.recordedNavigations.map(\.action) == [.navigate(url: address)] })
+        #expect(requests.count == 1)
         await engine.shutdown()
+    }
+
+    @Test("SwiftUI can save what a window shows, and find the window again")
+    func savedWindowRequest() throws {
+        let address = try #require(URL(string: "https://docs.example.com/reference?section=api"))
+        let request = FyreWindowOpenRequest(url: address, targetName: "docs-window", features: "width=900,height=640")
+        let saved = try JSONDecoder().decode(FyreWindowOpenRequest.self, from: JSONEncoder().encode(request))
+        #expect(saved == request && saved.url == address)
+        #expect(saved.targetName == "docs-window" && saved.features == "width=900,height=640")
     }
 
     // MARK: - 3. State Restoration

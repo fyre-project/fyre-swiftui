@@ -420,12 +420,15 @@ public struct FyreOpenURLRequest: Sendable, Equatable {
     public let target: Target
     /// Whether the user has just tapped or pressed a key.
     public let hasUserActivation: Bool
+    /// Every address with the same name comes into the same window. Without a name, each one gets a new window.
+    public let windowName: String?
 
-    public init(tabID: FyreTabID, url: URL, target: Target, hasUserActivation: Bool) {
+    public init(tabID: FyreTabID, url: URL, target: Target, hasUserActivation: Bool, windowName: String? = nil) {
         self.tabID = tabID
         self.url = url
         self.target = target
         self.hasUserActivation = hasUserActivation
+        self.windowName = windowName
     }
 }
 
@@ -1108,6 +1111,8 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
     public let observedAttributes: [String]
     /// What the element is in a form.
     public let formRole: FyreFormRole
+    /// The element only has this role with one of these attributes, whatever it says. If this is empty, it always has it.
+    public let formRoleAttributes: [String]
     public let controlStateSchema: FyreControlStateSchema
     /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
     /// below.
@@ -1148,6 +1153,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         tagName: String,
         observedAttributes: [String] = [],
         formRole: FyreFormRole = .none,
+        formRoleAttributes: [String] = [],
         controlStateSchema: FyreControlStateSchema = .none,
         valueAttributes: [String] = [],
         presenceAttributes: [String] = [],
@@ -1171,6 +1177,7 @@ public struct FyreElementDefinitionSpec: Sendable, Equatable, Hashable {
         self.tagName = tagName
         self.observedAttributes = observedAttributes
         self.formRole = formRole
+        self.formRoleAttributes = formRoleAttributes
         self.controlStateSchema = controlStateSchema
         self.valueAttributes = valueAttributes
         self.presenceAttributes = presenceAttributes

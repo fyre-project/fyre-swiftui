@@ -144,9 +144,9 @@ final class NavigationCoordinator {
     @ObservationIgnored
     var onOpenExternalURL: (@MainActor (URL) -> Void)?
 
-    /// Callback invoked when `window.open` requests a new window/tab.
+    /// Shows an address in another window. Without it, the tab shows the address itself.
     @ObservationIgnored
-    var onWindowOpen: (@MainActor (URL) -> Void)?
+    var onWindowOpen: (@MainActor (FyreWindowOpenRequest) -> Void)?
 
     /// Callback invoked when the user pops `popCount` entries interactively (e.g. swipe-back or Back button).
     @ObservationIgnored

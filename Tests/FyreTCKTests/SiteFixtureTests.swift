@@ -23,7 +23,7 @@ extension FyreTCKTests {
     @MainActor
     func ownSites() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json")).objects("cases")
-        #expect(cases.count == 55)
+        #expect(cases.count == 68)
         for testCase in cases {
             let expected = try testCase.object("expected")
             // Some scripts and redirects stay in the engine, and the client hears nothing of them.
@@ -44,7 +44,7 @@ private final class LinkPage {
     @MainActor
     private final class System {
         var opened: [URL] = []
-        var windows: [URL] = []
+        var windows: [FyreWindowOpenRequest] = []
     }
 
     private static let size = CGSize(width: 300, height: 200)
@@ -56,6 +56,8 @@ private final class LinkPage {
     private let engine: FyreEngine
     private let session: FyreTabSession
     private let window: HostedWindow<AnyView>
+    /// The windows that the page has opened before.
+    private var openWindows: [FyreWindowOpenRequest: HostedWindow<FyreView>] = [:]
 
     init(_ testCase: Fixture) async throws {
         self.testCase = testCase
@@ -83,7 +85,6 @@ private final class LinkPage {
             host.emitOps(tabID: session.id, ops: [.resetDocument(root: content)])
         }
         #expect(await waitUntil { session.hasRenderedBody == hasShown })
-        session.navigation.onWindowOpen = { [system] in system.windows.append($0) }
 
         let open = OpenURLAction { [system] url in
             system.opened.append(url)
@@ -92,6 +93,8 @@ private final class LinkPage {
         let window = HostedWindow(
             AnyView(
                 FyreView(session: session)
+                    .fyreWindowOpenSupport(session: session, windowID: "page")
+                    .environment(\.windowsOfTest, FyreWindowsOfTest { [system] in system.windows.append($1) })
                     .environment(\.fyreHasBrowser, try testCase.bool("system_has_browser"))
                     .environment(\.openURL, open)
             ),
@@ -99,11 +102,26 @@ private final class LinkPage {
         )
         self.window = window
         #expect(await waitUntil { window.hasAppeared })
+        for name in try testCase.strings("open_windows") { try await openWindow(home, named: name) }
         session.clearDiagnostics()
+    }
+
+    private func openWindow(_ address: URL, named name: String) async throws {
+        host.emitOpenURL(
+            FyreOpenURLRequest(tabID: session.id, url: address, target: .newWindow, hasUserActivation: true, windowName: name)
+        )
+        let hasAsked = await waitUntil { [system] in !system.windows.isEmpty }
+        #expect(hasAsked)
+        let request = try #require(system.windows.first)
+        system.windows = []
+        openWindows[request] = HostedWindow(FyreView(window: request, engine: engine), size: Self.size)
+        let isOpen = await waitUntil { [engine, session] in engine.session(for: session.id + 1)?.isMountedInFyreView == true }
+        #expect(isOpen)
     }
 
     func close() async {
         window.close()
+        openWindows.values.forEach { $0.close() }
         await engine.shutdown()
     }
 
@@ -133,9 +151,15 @@ private final class LinkPage {
         // The answer to a form can lead elsewhere.
         let outside = try expected.optional("engine_sends", as: [String: Any].self).map { try Fixture($0).url("url") } ?? address
         #expect(system.opened == (result == "open_outside" ? [outside] : []), "\(id)")
-        #expect(system.windows == (result == "open_window" ? [address] : []), "\(id)")
-        let navigations = host.recordedNavigations.map(\.action)
-        #expect(navigations == (result == "navigate_tab" ? [.navigate(url: address)] : []), "\(id)")
+        // SwiftUI brings a window to the front if its request is equal to the new one, and otherwise opens another.
+        let newWindows = system.windows.filter { openWindows[$0] == nil }
+        #expect(newWindows.map(\.url) == (result == "open_window" ? [address] : []), "\(id)")
+        #expect(system.windows.count == (["open_window", "show_in_the_window"].contains(result) ? 1 : 0), "\(id)")
+        let tabID = ["navigate_tab": session.id, "show_in_the_window": session.id + 1][result]
+        let navigations: [ProgrammaticMockHost.RecordedNavigation] = tabID.map {
+            [.init(tabID: $0, action: .navigate(url: address))]
+        } ?? []
+        #expect(host.recordedNavigations == navigations, "\(id)")
         #expect((session.activeDialog != nil) == (result == "show_address"), "\(id)")
 
         let codes = session.debugDiagnostics.map(\.code)
@@ -149,7 +173,7 @@ private final class LinkPage {
             switch result {
             case "open_outside": !system.opened.isEmpty
             case "open_window": !system.windows.isEmpty
-            case "navigate_tab": !host.recordedNavigations.isEmpty
+            case "navigate_tab", "show_in_the_window": !host.recordedNavigations.isEmpty
             case "show_address": session.activeDialog?.kind.message.contains(address.absoluteString) == true
             case "nothing": session.debugDiagnostics.contains { $0.code == diagnostic }
             default: false

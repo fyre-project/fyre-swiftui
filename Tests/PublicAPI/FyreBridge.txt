@@ -212,7 +212,7 @@ FyreDocument: let root: FyreSubtreeNode
 FyreDocument: let title: String?
 FyreDocument: let url: URL
 FyreDocument: struct FyreDocument : Sendable, Equatable
-FyreElementDefinitionSpec: init(tagName: String, observedAttributes: [String] = [], formRole: FyreFormRole = .none, controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], contextSpecificModifiers: Bool = false, jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
+FyreElementDefinitionSpec: init(tagName: String, observedAttributes: [String] = [], formRole: FyreFormRole = .none, formRoleAttributes: [String] = [], controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], contextSpecificModifiers: Bool = false, jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
 FyreElementDefinitionSpec: let contextSpecificModifiers: Bool
 FyreElementDefinitionSpec: let controlStateSchema: FyreControlStateSchema
 FyreElementDefinitionSpec: let defaultAriaRole: String
@@ -221,6 +221,7 @@ FyreElementDefinitionSpec: let defaultMin: String?
 FyreElementDefinitionSpec: let defaultValue: String?
 FyreElementDefinitionSpec: let dispatchedEvents: [String]
 FyreElementDefinitionSpec: let formRole: FyreFormRole
+FyreElementDefinitionSpec: let formRoleAttributes: [String]
 FyreElementDefinitionSpec: let jsMethods: [String]
 FyreElementDefinitionSpec: let jsProperties: [String]
 FyreElementDefinitionSpec: let maxAttributes: [String]
@@ -506,11 +507,12 @@ FyreNotificationPermission: enum FyreNotificationPermission : String, Sendable, 
 FyreOpenURLRequest.Target: case browser
 FyreOpenURLRequest.Target: case newWindow
 FyreOpenURLRequest.Target: enum Target : UInt8, Sendable, Equatable
-FyreOpenURLRequest: init(tabID: FyreTabID, url: URL, target: FyreOpenURLRequest.Target, hasUserActivation: Bool)
+FyreOpenURLRequest: init(tabID: FyreTabID, url: URL, target: FyreOpenURLRequest.Target, hasUserActivation: Bool, windowName: String? = nil)
 FyreOpenURLRequest: let hasUserActivation: Bool
 FyreOpenURLRequest: let tabID: FyreTabID
 FyreOpenURLRequest: let target: FyreOpenURLRequest.Target
 FyreOpenURLRequest: let url: URL
+FyreOpenURLRequest: let windowName: String?
 FyreOpenURLRequest: struct FyreOpenURLRequest : Sendable, Equatable
 FyreOrientation: case landscape
 FyreOrientation: case portrait

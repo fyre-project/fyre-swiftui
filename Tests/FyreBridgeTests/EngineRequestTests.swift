@@ -68,7 +68,7 @@ struct EngineRequestTests {
             method: "write",
             argumentJSON: #"{"text":"Grüße 🚀"}"#
         )
-        let address = FyreOpenURLRequest(tabID: tabID, url: page, target: .newWindow, hasUserActivation: true)
+        let address = FyreOpenURLRequest(tabID: tabID, url: page, target: .newWindow, hasUserActivation: true, windowName: "Grüße")
 
         host.emitCall(call)
         host.emitOpenURL(address)

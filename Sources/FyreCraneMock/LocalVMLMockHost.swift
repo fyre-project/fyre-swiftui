@@ -192,6 +192,11 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         init(_ probe: @escaping @Sendable (String) -> Bool) { self.probe = probe }
     }
 
+    private final class PageEventBox: @unchecked Sendable {
+        let handler: @Sendable (FyreTabID, String) -> Void
+        init(_ handler: @escaping @Sendable (FyreTabID, String) -> Void) { self.handler = handler }
+    }
+
     private let handle: OpaquePointer
     private let lifecycleLock = Mutex<Void>(())
     private let eventRelay: EventRelayBox
@@ -310,6 +315,19 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     private static let cDestroyProbeBox: crane_destroy_ctx_fn = { ctx in
         guard let ctx else { return }
         Unmanaged<ProbeBox>.fromOpaque(ctx).release()
+    }
+
+    private static let cDestroyPageEventBox: crane_destroy_ctx_fn = { ctx in
+        guard let ctx else { return }
+        Unmanaged<PageEventBox>.fromOpaque(ctx).release()
+    }
+
+    private static let cPageEventCallback: crane_page_event_fn = { ctx, tabID, eventWire in
+        guard let ctx else { return false }
+        let box = Unmanaged<PageEventBox>.fromOpaque(ctx).takeUnretainedValue()
+        var decoder = CraneWireDecoder(bytes: eventWire)
+        if let name = try? decoder.readString() { box.handler(tabID, name) }
+        return false
     }
 
     private static let cProbeCallback: crane_supports_probe_fn = { ctx, stmtBytes in
@@ -816,6 +834,13 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         withCraneBytes(method) { name in
             withCraneBytes(encoder.bytes) { _ = crane_mock_host_run_script(handle, tabID, nodeID, name, $0, nil) }
         }
+    }
+
+    /// Runs `handler` in the middle of each event that a page hears. So what ``runScript(_:_:on:in:)`` does there for `load`, a script
+    /// does while its page still loads.
+    func onPageEvent(_ handler: @escaping @Sendable (FyreTabID, _ name: String) -> Void) {
+        let context = Unmanaged.passRetained(PageEventBox(handler)).toOpaque()
+        crane_mock_host_set_event_hook(handle, Self.cPageEventCallback, context, Self.cDestroyPageEventBox)
     }
 
     /// Asks the client where the elements of `tabID` are.

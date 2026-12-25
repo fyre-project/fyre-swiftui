@@ -236,17 +236,21 @@ struct FyreDeepLinkRouter: Sendable, Equatable {
 
 // MARK: - Multi-Window `window.open` Scene Support
 
-/// A window that a page wants to open with `window.open`.
+/// An address that a page opens in another window, with `window.open` or with the `target` of a form.
 ///
-/// It is a value for SwiftUI's `WindowGroup(id:for:)`. A ``FyreView`` in the new window shows it.
+/// It is a value for SwiftUI's `WindowGroup(id:for:)`. A ``FyreView`` in the new window shows it. Two of these are equal if they are for the
+/// same window. So SwiftUI brings a window that is still there to the front, and opens no second one.
 public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
-    public let id: UUID
+    /// Which window it is. The pages of a website find it again by the name that one of them has given to it.
+    public let id: String
     public let url: URL
     public let targetName: String?
     public let features: String?
+    /// The window group of the app in which it opens. `nil` if the app has opened the window itself.
+    var windowID: String?
 
     init(
-        id: UUID = UUID(),
+        id: String = UUID().uuidString,
         url: URL,
         targetName: String? = nil,
         features: String? = nil
@@ -256,176 +260,89 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
         self.targetName = targetName
         self.features = features
     }
+
+    /// `page` opens `url` in the window with this name, or in a new one if there is no name.
+    init(url: URL, targetName: String?, openedBy page: URL?) {
+        let site = page.flatMap { FyreNode.site(of: $0.absoluteString) } ?? "null"
+        self.init(id: targetName.map { "\(site) \($0)" } ?? UUID().uuidString, url: url, targetName: targetName)
+    }
+
+    public static func == (first: FyreWindowOpenRequest, second: FyreWindowOpenRequest) -> Bool { first.id == second.id }
+
+    public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// Coordinates `window.open` requests emitted through ``NavigationCoordinator/onWindowOpen``
-/// with the windows of SwiftUI, or with what an app with a single window shows instead.
-@Observable
+/// What a `FyreView` shows first. The number grows whenever a page opens an address in its window, because it can be the same again.
+struct FyreWindowAddress: Hashable {
+    var url: URL?
+    var number = 0
+}
+
+/// Shows the requests of a tab the way that the app has set around its `FyreView`.
+///
+/// The view keeps this for as long as it is there, and gives it the actions of the app. So it also works when another page covers the
+/// view in a stack of the app. SwiftUI says then that the view has disappeared.
 @MainActor
 final class FyreWindowCoordinator {
-    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
-
-    private static let maxRetainedRequests = 64
-
-    /// Most recently dispatched window-open request, if any.
-    private(set) var latestRequest: FyreWindowOpenRequest?
-
-    /// Queue of unconsumed window-open requests awaiting scene dispatch (bounded at 64).
-    private(set) var pendingRequests: [FyreWindowOpenRequest] = []
-
-    /// Bounded recent history of all accepted window-open requests (capped at 64).
-    private(set) var requestHistory: [FyreWindowOpenRequest] = []
-
-    /// Monotonically incremented on every accepted request so SwiftUI modifiers can react
-    /// cleanly without overwriting ``onOpenRequest``.
-    private(set) var dispatchRevision: UInt64 = 0
-
-    /// Optional callback invoked on `@MainActor` whenever a valid request is dispatched.
-    @ObservationIgnored
     var onOpenRequest: (@MainActor (FyreWindowOpenRequest) -> Void)?
 
-    @ObservationIgnored
-    private var boundNavigations: [ObjectIdentifier: WeakNavigationBox] = [:]
-
-    private struct WeakNavigationBox {
-        weak var value: NavigationCoordinator?
-    }
-
-    init() {}
-
-    /// Binds this coordinator to `session.navigation.onWindowOpen`.
     func bind(to session: FyreTabSession) {
-        bind(to: session.navigation)
-    }
-
-    /// Binds this coordinator to `navigation.onWindowOpen`.
-    func bind(to navigation: NavigationCoordinator) {
-        pruneDeadNavigations()
-        let key = ObjectIdentifier(navigation)
-        boundNavigations[key] = WeakNavigationBox(value: navigation)
-        navigation.onWindowOpen = { [weak self] url in
-            self?.dispatch(url: url)
+        session.navigation.onWindowOpen = { [weak self, weak session] request in
+            // Without the view, nobody knows how to open a window.
+            if let self { dispatch(request) } else { session?.navigate(to: request.url) }
         }
     }
 
-    /// Unbinds this coordinator from `session.navigation`.
-    func unbind(from session: FyreTabSession) {
-        unbind(from: session.navigation)
-    }
-
-    /// Unbinds this coordinator from `navigation`.
-    func unbind(from navigation: NavigationCoordinator) {
-        let key = ObjectIdentifier(navigation)
-        if boundNavigations.removeValue(forKey: key) != nil {
-            navigation.onWindowOpen = nil
-        }
-        pruneDeadNavigations()
-    }
-
-    /// Records and dispatches a new ``FyreWindowOpenRequest`` for `url`.
-    ///
     /// An address that cannot be the one of a page is rejected and logged.
-    @discardableResult
-    func dispatch(
-        url: URL,
-        targetName: String? = nil,
-        features: String? = nil
-    ) -> FyreWindowOpenRequest? {
-        guard let url = FyreNode.sanitizedURL(from: url.absoluteString, context: .navigation) else {
+    func dispatch(_ request: FyreWindowOpenRequest) {
+        guard FyreNode.sanitizedURL(from: request.url.absoluteString, context: .navigation) != nil else {
             FyreLoggers.navigation.warning(
-                "Rejected window.open request with unsafe or missing URL scheme '\(url.scheme ?? "<none>", privacy: .public)'"
+                "Rejected window.open request with unsafe or missing URL scheme '\(request.url.scheme ?? "<none>", privacy: .public)'"
             )
-            return nil
+            return
         }
-
-        let request = FyreWindowOpenRequest(
-            url: url,
-            targetName: targetName,
-            features: features
-        )
-        latestRequest = request
-
-        pendingRequests.append(request)
-        if pendingRequests.count > Self.maxRetainedRequests {
-            pendingRequests.removeFirst(pendingRequests.count - Self.maxRetainedRequests)
-        }
-
-        requestHistory.append(request)
-        if requestHistory.count > Self.maxRetainedRequests {
-            requestHistory.removeFirst(requestHistory.count - Self.maxRetainedRequests)
-        }
-
-        dispatchRevision &+= 1
-        FyreLoggers.navigation.debug(
-            "Dispatched window.open request \(request.id.uuidString, privacy: .public) for \(url.schemeAndHost, privacy: .public)"
-        )
+        FyreLoggers.navigation.debug("Dispatched window.open request for \(request.url.schemeAndHost, privacy: .public)")
         onOpenRequest?(request)
-        return request
     }
+}
 
-    /// Removes and returns all pending requests in FIFO order.
-    @discardableResult
-    func consumeAllPendingRequests() -> [FyreWindowOpenRequest] {
-        guard !pendingRequests.isEmpty else { return [] }
-        let drained = pendingRequests
-        pendingRequests.removeAll()
-        return drained
-    }
-
-    private func pruneDeadNavigations() {
-        let deadKeys = boundNavigations.compactMap { key, box in
-            box.value == nil ? key : nil
-        }
-        for key in deadKeys {
-            boundNavigations.removeValue(forKey: key)
-        }
-    }
+/// Stands in for the windows of SwiftUI in the tests, because it opens none without an app.
+struct FyreWindowsOfTest {
+    let open: @MainActor (_ windowID: String?, FyreWindowOpenRequest) -> Void
 }
 
 extension EnvironmentValues {
-    /// Optional ``FyreWindowCoordinator`` injected into the SwiftUI environment.
-    @Entry var fyreWindowCoordinator: FyreWindowCoordinator? = nil
+    @Entry var windowsOfTest: FyreWindowsOfTest?
 }
 
 @MainActor
 private struct FyreWindowOpenSupportModifier: ViewModifier {
     let session: FyreTabSession
-    let windowID: String
-    let externalCoordinator: FyreWindowCoordinator?
+    /// The window group in which the windows open. Without it, SwiftUI finds the one for the type of the request.
+    let windowID: String?
     let fallback: (@MainActor (FyreWindowOpenRequest) -> Void)?
 
-    @State private var ownedCoordinator = FyreWindowCoordinator()
-    @Environment(\.fyreWindowCoordinator) private var environmentCoordinator
+    @State private var coordinator = FyreWindowCoordinator()
+    @Environment(\.windowsOfTest) private var windowsOfTest
     #if os(macOS) || os(iOS) || os(visionOS)
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     #endif
 
-    private var activeCoordinator: FyreWindowCoordinator {
-        externalCoordinator ?? environmentCoordinator ?? ownedCoordinator
-    }
-
     func body(content: Content) -> some View {
-        let coordinator = activeCoordinator
-        content
-            .onAppear {
-                coordinator.bind(to: session)
-                drainPendingRequests(from: coordinator)
-            }
-            .onEveryChange(of: session.id) { _, _ in
-                coordinator.bind(to: session)
-            }
-            .onDisappear {
-                coordinator.unbind(from: session)
-            }
-            .onEveryChange(of: coordinator.dispatchRevision) { _, _ in
-                drainPendingRequests(from: coordinator)
-            }
+        let _ = coordinator.onOpenRequest = show
+        content.onEveryChange(of: session.id, initial: true) { coordinator.bind(to: session) }
     }
 
-    private func drainPendingRequests(from coordinator: FyreWindowCoordinator) {
-        for request in coordinator.consumeAllPendingRequests() {
+    /// The coordinator keeps this, so it must not hold the view.
+    private var show: @MainActor (FyreWindowOpenRequest) -> Void {
+        { [session, windowID, showWindow, fallback] request in
             if let showWindow {
+                // SwiftUI does not tell a window that is there already about the new address.
+                session.engine.show(request)
+                // A page in the new window can open further ones in the same group.
+                var request = request
+                request.windowID = windowID
                 showWindow(request)
             } else if let fallback {
                 fallback(request)
@@ -440,8 +357,13 @@ private struct FyreWindowOpenSupportModifier: ViewModifier {
 
     /// `nil` if the app has a single window, as on an iPhone. SwiftUI would open nothing there.
     private var showWindow: (@MainActor (FyreWindowOpenRequest) -> Void)? {
+        if let windowsOfTest { return { [windowID] in windowsOfTest.open(windowID, $0) } }
         #if os(macOS) || os(iOS) || os(visionOS)
-        if supportsMultipleWindows { return { openWindow(id: windowID, value: $0) } }
+        if supportsMultipleWindows {
+            return { [windowID, openWindow] request in
+                if let windowID { openWindow(id: windowID, value: request) } else { openWindow(value: request) }
+            }
+        }
         #endif
         return nil
     }
@@ -458,23 +380,17 @@ extension View {
         windowID: String,
         fallback: (@MainActor (FyreWindowOpenRequest) -> Void)? = nil
     ) -> some View {
-        fyreWindowOpenSupport(session: session, windowID: windowID, coordinator: nil, fallback: fallback)
+        modifier(FyreWindowOpenSupportModifier(session: session, windowID: windowID, fallback: fallback))
     }
 
-    func fyreWindowOpenSupport(
-        session: FyreTabSession,
-        windowID: String,
-        coordinator: FyreWindowCoordinator?,
-        fallback: (@MainActor (FyreWindowOpenRequest) -> Void)? = nil
-    ) -> some View {
-        modifier(
-            FyreWindowOpenSupportModifier(
-                session: session,
-                windowID: windowID,
-                externalCoordinator: coordinator,
-                fallback: fallback
-            )
-        )
+    /// Lets a page in a window that a page or the app has opened open further ones, too.
+    @ViewBuilder
+    func opensFurtherWindows(session: FyreTabSession, window: FyreWindowOpenRequest?) -> some View {
+        if let window {
+            modifier(FyreWindowOpenSupportModifier(session: session, windowID: window.windowID, fallback: nil))
+        } else {
+            self
+        }
     }
 }
 
