@@ -6,6 +6,11 @@ class ShowcaseUITestCase: XCTestCase {
     /// GitHub's machines are slow.
     let timeout: TimeInterval = 30
 
+    /// Another test may have left the iPhone on its side.
+    override func setUp() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     func open(_ route: String) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
