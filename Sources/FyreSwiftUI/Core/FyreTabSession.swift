@@ -1529,6 +1529,16 @@ public final class FyreTabSession: Identifiable {
         dispatchInput(.focus(nodeID: nodeID))
     }
 
+    /// An element has lost the focus. The page hears that nothing has it, unless something else gets it, or a script wants it
+    /// back in this element. Both only show a moment later.
+    func loseFocus(_ nodeID: FyreNodeID, isFocused: @escaping @MainActor () -> Bool) {
+        let request = store.focusRequest
+        Task {
+            guard !isFocused(), pendingFocusNodeID == nodeID, store.focusRequest == request else { return }
+            setFocus(nil)
+        }
+    }
+
     func noteTextControl(_ nodeID: FyreNodeID, hasFocus: Bool) {
         if hasFocus {
             lastTextControlID = nodeID
