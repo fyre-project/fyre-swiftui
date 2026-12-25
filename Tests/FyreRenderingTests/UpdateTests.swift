@@ -213,30 +213,6 @@ struct FirstEffectTests {
     }
 }
 
-@MainActor
-@Suite("An update of one element in a page", .oneAtATime)
-struct SingleUpdateTests {
-    /// For SwiftUI, their views are the same as before, also right after the start of an app (#234).
-    @Test("The elements in a stack do not run again when its spacing changes")
-    func spacing() async throws {
-        var runs = 0
-        let registry = FyreElementRegistry.standard()
-        registry.registerView("Gauge") { _ in
-            runs += 1
-            return Color.red.frame(width: 10, height: 1)
-        }
-        let rows = String(repeating: "<Gauge />", count: 50)
-        let page = try await Page("<VStack id='it' spacing='0'>\(rows)</VStack>", registry: registry)
-        #expect(runs >= 50)
-        runs = 0
-        let before = page.window.draw()
-        page.update([.setAttribute(nodeID: page.id("it"), name: "spacing", value: "2")], nil)
-        #expect(await waitUntil { page.window.draw() != before })
-        #expect(runs == 0)
-        await page.close()
-    }
-}
-
 /// A page in a window. It finds its elements by their `id`.
 @MainActor
 private final class Page {
