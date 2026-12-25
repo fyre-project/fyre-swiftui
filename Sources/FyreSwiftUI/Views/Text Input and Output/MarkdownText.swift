@@ -83,10 +83,7 @@ struct MarkdownText {
     private static func style(of run: AttributedString.Runs.Run, fontContext: Font.Context?) -> Style {
         var intent = run.inlinePresentationIntent ?? []
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *), let font = run.font, let fontContext {
-            let resolved = font.resolve(in: fontContext)
-            if resolved.isBold { intent.insert(.stronglyEmphasized) }
-            if resolved.isItalic { intent.insert(.emphasized) }
-            if resolved.isMonospaced { intent.insert(.code) }
+            intent.formUnion(InlinePresentationIntent(font, in: fontContext))
         }
         // The marks of code cannot go around a link.
         var style = Style(link: run.link, isCode: intent.contains(.code) && run.link == nil, isHTML: intent.contains(.inlineHTML))

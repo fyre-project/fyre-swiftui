@@ -14,6 +14,8 @@ import FyreBridge
 /// * `value` / `text` — plain text or Markdown string (single source of truth in `FyreControlState.text`)
 /// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing on iOS/macOS/visionOS 26+
 /// * `format` — set `format="markdown"` to opt in to rich Markdown editing on iOS/macOS/visionOS 26+
+///
+/// A rich text has the formats of Markdown: bold, italics, strikethrough, code and links. What the user types never turns into one.
 struct TextEditor: View {
     private let newNode: FyreNode
 
@@ -142,6 +144,7 @@ struct TextEditor: View {
             steady(richTextBinding.wrappedValue) {
                 SwiftUI.TextEditor(text: richTextBinding, selection: richSelectionBinding)
             }
+            .attributedTextFormattingDefinition(MarkdownFormats(fontContext: fontResolutionContext))
         } else {
             steady(textBinding.wrappedValue) {
                 SwiftUI.TextEditor(
