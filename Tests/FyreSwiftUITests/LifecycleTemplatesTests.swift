@@ -316,7 +316,10 @@ struct LifecycleTemplatesTests {
 
         engine.clearSavedScreens()
         await store.flushPersistence()
-        for store in [store, FyreLifecycleTemplateStore(bundledTemplates: own, cacheDirectory: folder)] {
+        let later = FyreLifecycleTemplateStore(bundledTemplates: own, cacheDirectory: folder)
+        later.preloadOrigin(site)
+        await later.flushPersistence()
+        for store in [store, later] {
             #expect(store.template(for: .error, origin: site)?.source == .bundled)
         }
     }
@@ -722,6 +725,8 @@ struct LifecycleTemplatesTests {
         let engine2 = FyreEngine(host: host2, lifecycleTemplateStore: store2)
 
         // BEFORE any network response, Tier 2 disk cache must override old Tier 3 bundled templates.
+        engine2.lifecycleTemplates.preloadOrigin(origin)
+        await engine2.lifecycleTemplates.flushPersistence()
         let cachedDisconnected = try #require(engine2.lifecycleTemplates.template(for: .disconnected, origin: origin))
         let cachedLaunch = try #require(engine2.lifecycleTemplates.template(for: .launch, origin: origin))
         let cachedError = try #require(engine2.lifecycleTemplates.template(for: .error, origin: origin))
@@ -768,6 +773,8 @@ struct LifecycleTemplatesTests {
             bundledTemplates: bundledSet,
             cacheDirectory: tempDir
         )
+        store3.preloadOrigin(origin)
+        await store3.flushPersistence()
         #expect(store3.template(for: .disconnected, origin: origin)?.source == .bundled)
 
         await engine2.shutdown()
