@@ -206,6 +206,17 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
             namespace: namespace,
             isFrozenSnapshot: isFrozenSnapshot || fyreContext.isFrozenSnapshot
         )
+        #if os(macOS)
+        // A Mac shows nothing for the element with the tag of its token (#338). So each token has the whole template here.
+        if let templateName = tokenTemplate.reference, node.hasTemplate(templateName) {
+            tokenTemplate
+                .environment(\.fyreContext, boundContext)
+                .environment(node)
+                .fyreSessionEnvironment(session, namespace: namespace)
+        } else {
+            SwiftUI.Text(token.label)
+        }
+        #else
         let element = tokenTemplate.reference.flatMap { name in
             node.childNodes(in: name).first { $0.attributeValue(for: "tag") == token.id }
         }
@@ -217,6 +228,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
         } else {
             SwiftUI.Text(token.label)
         }
+        #endif
     }
 
     var body: some View {

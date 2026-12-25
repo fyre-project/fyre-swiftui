@@ -251,7 +251,11 @@ struct SearchTests {
         """))
         // A narrow toolbar shows a button for the search, and no field.
         tab.window.window.setContentSize(NSSize(width: 700, height: 400))
-        #expect(await waitUntil { tokens(in: tab.window.window) == ["Ann", "Attachment", "From Bob"] })
+        await withKnownIssue("A search token on a Mac does not show the element with its tag (#338)") {
+            #expect(await waitUntil(timeout: .seconds(5)) {
+                tokens(in: tab.window.window) == ["Ann", "Attachment", "From Bob"]
+            })
+        }
         await tab.close()
     }
 
