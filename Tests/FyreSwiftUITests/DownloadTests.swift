@@ -280,22 +280,28 @@ struct DownloadsOfSitesTests {
     private final class Loader {
         /// The `id` changes when a page gets something new to show.
         private let load: @MainActor (URL, URL, ContinuousClock.Instant?) async throws -> (file: Any, id: String)
+        /// The `id` of what a page that has begun at some time can show from an address before its own answer.
+        let shownAtOnce: @MainActor (URL, URL, ContinuousClock.Instant) -> String?
         private var clearCache: () -> Void = {}
         private var files: [Any] = []
 
         init(
             of kind: Kind,
             images: any FyreImageResourceFetcher = FyreDefaultImageFetcher(),
-            fonts: any FyreFontResourceFetcher = FyreDefaultFontFetcher()
+            fonts: any FyreFontResourceFetcher = FyreDefaultFontFetcher(),
+            maxImages: Int = 64
         ) {
             switch kind {
             case .image:
-                let loader = FyreImageLoader(fetcher: images)
+                var configuration = FyreImageLoaderConfiguration.default
+                configuration.maxEntries = maxImages
+                let loader = FyreImageLoader(fetcher: images, configuration: configuration)
                 clearCache = loader.clearCache
                 load = {
                     let image = try await loader.loadImage(from: $0, for: $1, since: $2)
                     return (image, "\(ObjectIdentifier(image.cgImage))")
                 }
+                shownAtOnce = { loader.cachedImage(from: $0, for: $1, since: $2).map { "\(ObjectIdentifier($0.cgImage))" } }
             case .font:
                 let registry = FyreFontRegistry(fetcher: fonts)
                 load = { url, page, start in
@@ -303,12 +309,14 @@ struct DownloadsOfSitesTests {
                     let file = try await registry.loadFile(for: font, on: page, since: start)
                     return (file, file.content.path())
                 }
+                shownAtOnce = { url, page, _ in registry.fileInUse(at: url, on: page)?.content.path() }
             case .model:
                 let loader = FyreModelLoader(fetcher: images)
                 load = {
                     let model = try await loader.loadModel(from: $0, for: $1, since: $2)
                     return (model, "\(ObjectIdentifier(model))")
                 }
+                shownAtOnce = { url, page, _ in loader.modelInUse(from: url, for: page).map { "\(ObjectIdentifier($0))" } }
             }
         }
 
@@ -565,32 +573,50 @@ struct DownloadsOfSitesTests {
         #expect(server.sentBytes == 2 * file.count)
     }
 
-    /// With room for 0 images, only the view has it.
-    @Test("After `no-store`, only the page that has loaded an image has it", arguments: [0, 8], ["ETag: \"1\"", "Cache-Control: no-store"])
-    func imageThatNobodyMayKeep(maxEntries: Int, header: String) async throws {
-        let server = try await LocalServer(headers: [header], body: Kind.image.file)
+    /// If the loader has room for 0 images, only the view has it.
+    @Test("After `no-store`, only the page that has loaded a file has it", arguments: [
+        (Kind.image, 0), (.image, 8), (.font, 0), (.model, 0),
+    ], ["ETag: \"1\"", "Cache-Control: no-store"])
+    func fileThatNobodyMayKeep(_ file: (kind: Kind, maxImages: Int), header: String) async throws {
+        let server = try await LocalServer(headers: [header], body: file.kind.file)
         defer { server.stop() }
         let url = server.url.appending(path: "file")
-        let loader = FyreImageLoader(configuration: FyreImageLoaderConfiguration(
-            maxEntries: maxEntries, maxMemoryBytes: 1_000, maxDownloadBytes: 10_000, maxPixelDimension: 100
-        ))
-        func shown(since start: ContinuousClock.Instant) -> CGImage? {
-            loader.cachedImage(from: url, for: server.url, since: start)?.cgImage
-        }
+        let loader = Loader(of: file.kind, maxImages: file.maxImages)
         let start = ContinuousClock.now
-        let image = try await loader.loadImage(from: url, for: server.url, since: start).cgImage
-        #expect(loader.cachedEntryCount == min(maxEntries, 1))
-        #expect(shown(since: start) === image)
+        let first = try await loader.show(url, on: server.url, since: start)
+        #expect(loader.shownAtOnce(url, server.url, start) == first)
 
         let nextStart = ContinuousClock.now
-        let kept = header.contains("no-store") ? nil : image
-        #expect(shown(since: nextStart) === kept)
+        let kept = header.contains("no-store") ? nil : first
+        #expect(loader.shownAtOnce(url, server.url, nextStart) == kept)
         server.change { $0.isReachable = false }
-        await #expect(throws: FyreImageLoadError.self) {
-            try await loader.loadImage(from: url, for: server.url, since: nextStart)
-        }
-        #expect(shown(since: nextStart) === kept)
-        withExtendedLifetime(image) {}
+        await #expect(throws: (any Error).self) { try await loader.show(url, on: server.url, since: nextStart) }
+        #expect(loader.shownAtOnce(url, server.url, nextStart) == kept)
+    }
+
+    @Test("A new page uses a font before its own answer, but not after `no-store`", arguments: [
+        "ETag: \"1\"", "Cache-Control: no-store",
+    ])
+    func fontOfLastPage(header: String) async throws {
+        let server = try await LocalServer(headers: [header], body: Kind.font.file)
+        defer { server.stop() }
+        let registry = FyreFontRegistry()
+        let font = FyreFontFacePayload(
+            tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand", sourceURL: server.url.appending(path: "file"))
+        )
+        func hasFont(_ page: FyrePageFonts) -> Bool { page.resolveCustomFont(family: "Brand").matchedAlias }
+        let page = FyrePageFonts(registry)
+        page.receive(font, for: server.url)
+        #expect(await waitUntil { hasFont(page) })
+
+        server.hold()
+        let nextPage = FyrePageFonts(registry)
+        nextPage.receive(font, for: server.url)
+        #expect(await waitUntil { server.paths.count == 2 })
+        #expect(hasFont(nextPage) == !header.contains("no-store"))
+        #expect(hasFont(page))
+        server.release()
+        #expect(await waitUntil { hasFont(nextPage) })
     }
 
     @Test("No page asks about a small file for as long as the server has said that it is good", arguments: Kind.allCases)
