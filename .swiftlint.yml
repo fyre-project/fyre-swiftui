@@ -65,3 +65,12 @@ custom_rules:
     regex: '\bonChange\(of: |\.task\(id: '
     message: "Use onEveryChange(of:) or task(every:). When a value changes several times in one frame, SwiftUI's own do not hear of the last one."
     severity: error
+  client_text:
+    included: Sources/(FyreSwiftUI|FyreLocation|FyreMotion|FyreNotifications)/.*\.swift
+    # Words in a literal that SwiftUI would show or say. Interpolations do not count.
+    regex: '(?:\b(?:Text|Button|Label|TextField|SecureField|Toggle|Menu|Link|NavigationLink|Section|Picker|Stepper|DatePicker|ColorPicker|ShareLink|LabeledContent|DisclosureGroup|GroupBox|ControlGroup|Gauge|TableColumn|Tab|ProgressView|ContentUnavailableView)\((?:\s*verbatim:)?|\.(?:accessibilityLabel|accessibilityValue|accessibilityHint|accessibilityAction|accessibilityCustomContent|accessibilityRotor|navigationTitle|navigationSubtitle|help|alert|confirmationDialog|badge)\((?:\s*named:)?|\bprompt:|\bString\(\s*localized:|\bLocalizedStringResource\(|\bLocalizedStringKey\()\s*"(?:""\s*)?(?:\\\((?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*\)|[^"\\\n]|\\[^(\n])*?[A-Za-z]{2}'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+    message: "A text that the client shows is in Localizable.xcstrings, in all languages: use .ofClient(…)."
+    severity: error

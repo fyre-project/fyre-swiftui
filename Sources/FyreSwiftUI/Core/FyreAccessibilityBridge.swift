@@ -258,8 +258,9 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
         return fraction.isFinite ? fraction : nil
     }
 
-    /// What VoiceOver says for `aria-valuetext`, `aria-valuenow` and `aria-expanded`, in the language of the user.
-    var resolvedValue: LocalizedStringResource? {
+    /// What VoiceOver says for `aria-valuetext`, `aria-valuenow` and `aria-expanded`. The words of the client are in
+    /// `appLocale`.
+    func resolvedValue(in appLocale: Locale) -> LocalizedStringResource? {
         let range: LocalizedStringResource? = if let valueText {
             "\(valueText)"
         } else if let valueFraction {
@@ -268,8 +269,8 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
             valueNow.map { "\($0)" }
         }
         guard let expanded else { return range }
-        let state = expanded ? LocalizedStringResource.ofClient("Expanded") : .ofClient("Collapsed")
-        return range.map { "\($0), \(state)" } ?? state
+        let state = String(expanded ? .ofClient("Expanded") : .ofClient("Collapsed"), in: appLocale)
+        return range.map { "\($0), \(state)" } ?? "\(state)"
     }
 
     private static func normalizedNonEmpty(_ raw: String?) -> String? {
@@ -283,6 +284,15 @@ extension LocalizedStringResource {
     /// A text of the client itself, in the language of the user.
     static func ofClient(_ text: String.LocalizationValue) -> LocalizedStringResource {
         LocalizedStringResource(text, bundle: .atURL(Bundle.module.bundleURL))
+    }
+}
+
+extension String {
+    /// A text in another language than that of the environment, where `SwiftUI.Text` would take that of the page.
+    init(_ resource: LocalizedStringResource, in locale: Locale) {
+        var resource = resource
+        resource.locale = locale
+        self.init(localized: resource)
     }
 }
 
@@ -345,6 +355,11 @@ private struct FyreAccessibilityAttributes: ViewModifier {
     let node: FyreNode
     let spec: FyreAccessibilitySpec
 
+    @Environment(FyreTabSession.self) private var session: FyreTabSession?
+    @Environment(\.fyreContext) private var fyreContext
+
+    private var appLocale: Locale { (session ?? fyreContext.session)?.appLocale ?? .current }
+
     func body(content: Content) -> some View {
         applyChildBehavior(to: content).modifier(attributes)
     }
@@ -368,7 +383,7 @@ private struct FyreAccessibilityAttributes: ViewModifier {
         var view = SwiftUI.EmptyView().accessibilityAddTraits(spec.resolvedTraits)
         if let label = spec.label { view = view.accessibilityLabel(SwiftUI.Text(verbatim: label)) }
         if let hint = spec.hint { view = view.accessibilityHint(SwiftUI.Text(verbatim: hint)) }
-        if let value = spec.resolvedValue, spec.expanded == nil || !node.showsValueOfControl {
+        if let value = spec.resolvedValue(in: appLocale), spec.expanded == nil || !node.showsValueOfControl {
             view = view.accessibilityValue(SwiftUI.Text(value))
         }
         if let level = spec.resolvedHeadingLevel { view = view.accessibilityHeading(level) }
