@@ -226,7 +226,7 @@ public struct FyreCustomFontDescriptor: @unchecked Sendable {
         return (font, resolution?.shouldHideForBlockDisplay ?? false)
     }
 
-    private static func parseChainedStep(name: String, arguments: [ModifierArgument]) -> ChainedStep? {
+    fileprivate static func parseChainedStep(name: String, arguments: [ModifierArgument]) -> ChainedStep? {
         switch name {
         case "italic":
             if arguments.isEmpty { return .italic(nil) }
@@ -292,7 +292,7 @@ public struct FyreCustomFontDescriptor: @unchecked Sendable {
         }
     }
 
-    private static func mapFontWeight(_ weight: Font.Weight) -> FyreFontWeight {
+    fileprivate static func mapFontWeight(_ weight: Font.Weight) -> FyreFontWeight {
         switch weight {
         case .ultraLight: return .ultraLight
         case .thin: return .thin
@@ -305,6 +305,48 @@ public struct FyreCustomFontDescriptor: @unchecked Sendable {
         case .black: return .black
         default: return .regular
         }
+    }
+}
+
+/// What the modifiers of a text say about the font that it needs. With `font(.custom("Brand", size: 17)).bold()`, that is the
+/// bold one of the family.
+struct FyreTextFont {
+    private var family: String?
+    private var weight: FyreFontWeight?
+    private var isItalic: Bool?
+
+    init() {}
+
+    init(_ modifier: ModifierCall) {
+        if modifier.name == "font" {
+            guard let value = modifier.arguments.first?.expression,
+                  let font = FyreCustomFontDescriptor(syntax: value) else { return }
+            family = font.family
+            weight = font.requestedWeight == .regular ? nil : font.requestedWeight
+            isItalic = font.requestedItalic ? true : nil
+            return
+        }
+        let name = modifier.name == "fontWeight" ? "weight" : modifier.name
+        switch FyreCustomFontDescriptor.parseChainedStep(name: name, arguments: modifier.arguments) {
+        case .bold(let isActive): weight = isActive == false ? nil : .bold
+        case .weight(let value): weight = FyreCustomFontDescriptor.mapFontWeight(value)
+        case .italic(let isActive): isItalic = isActive ?? true
+        default: break
+        }
+    }
+
+    mutating func add(_ next: Self) {
+        family = next.family ?? family
+        weight = next.weight ?? weight
+        isItalic = next.isItalic ?? isItalic
+    }
+
+    /// Whether the text shows nothing, because this font is still on its way.
+    @MainActor
+    func isHidden(in fonts: FyrePageFonts?) -> Bool {
+        guard let family, let fonts else { return false }
+        return fonts.resolveCustomFont(family: family, weight: weight ?? .regular, isItalic: isItalic ?? false)
+            .shouldHideForBlockDisplay
     }
 }
 

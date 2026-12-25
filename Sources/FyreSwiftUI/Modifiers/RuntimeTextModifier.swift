@@ -24,10 +24,7 @@ public protocol RuntimeTextModifier: SendableMetatype {
 
     /// Context-aware variant receiving the `fonts` of the page so custom fonts can observe
     /// per-family remote font revisions and resolve CSS `@font-face` aliases.
-    func textBody(
-        content: SwiftUI.Text,
-        fonts: FyrePageFonts?
-    ) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool)
+    func textBody(content: SwiftUI.Text, fonts: FyrePageFonts?) -> SwiftUI.Text
 }
 
 public extension RuntimeTextModifier {
@@ -35,11 +32,8 @@ public extension RuntimeTextModifier {
 
     var usesSizeDependentVariant: Bool? { nil }
 
-    func textBody(
-        content: SwiftUI.Text,
-        fonts: FyrePageFonts?
-    ) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool) {
-        (textBody(content: content), false)
+    func textBody(content: SwiftUI.Text, fonts: FyrePageFonts?) -> SwiftUI.Text {
+        textBody(content: content)
     }
 }
 
@@ -48,7 +42,7 @@ public extension RuntimeTextModifier {
 public struct AnyRuntimeTextModifier: @unchecked Sendable {
     public let supportsDirectTextApplication: Bool
     public let usesSizeDependentVariant: Bool?
-    private let _textBody: @MainActor (SwiftUI.Text, FyrePageFonts?) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool)
+    private let _textBody: @MainActor (SwiftUI.Text, FyrePageFonts?) -> SwiftUI.Text
 
     public init<M: RuntimeTextModifier>(_ modifier: M) {
         self.supportsDirectTextApplication = modifier.supportsDirectTextApplication
@@ -59,13 +53,10 @@ public struct AnyRuntimeTextModifier: @unchecked Sendable {
     }
 
     public func textBody(content: SwiftUI.Text) -> SwiftUI.Text {
-        _textBody(content, nil).text
+        _textBody(content, nil)
     }
 
-    public func textBody(
-        content: SwiftUI.Text,
-        fonts: FyrePageFonts?
-    ) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool) {
+    public func textBody(content: SwiftUI.Text, fonts: FyrePageFonts?) -> SwiftUI.Text {
         _textBody(content, fonts)
     }
 }

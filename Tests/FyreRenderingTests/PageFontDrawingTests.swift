@@ -88,6 +88,44 @@ struct PageFontDrawingTests {
         await engine.shutdown()
     }
 
+    @Test("With `display: block`, a bold text shows nothing until the bold font of its page is there")
+    func boldTextWaitsForItsFont() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <VStack>
+            <FontFace family="Brand" src="regular.ttf" display="block"/>
+            <FontFace family="Brand" weight="bold" src="bold.ttf" display="block"/>
+            <Text style='font(.custom("Brand", size: 30))'>A</Text>
+            <Text style='font(.custom("Brand", size: 30)).bold()'>A</Text>
+        </VStack>
+        """)
+        let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])
+        let fonts = FyreFontRegistry(
+            fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600))
+        )
+        let engine = FyreEngine(host: host, fontRegistry: fonts)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let page = Self.window(FyreView(session: session))
+        defer { page.close() }
+
+        let ownFonts = FyreFontRegistry()
+        defer { ownFonts.unregisterAll() }
+        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", width: 1000))
+        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", isBold: true))
+        func shows(boldText opacity: Double) async throws -> Bool {
+            try await Self.does(page, lookLike: VStack {
+                Text("A").font(.custom("Boxwide", size: 30))
+                Text("A").font(.custom("Boxwide", size: 30)).bold().opacity(opacity)
+            })
+        }
+
+        #expect(try await shows(boldText: 0))
+        server.deliver(BoxFont.file(isBold: true), at: "https://app.example/bold.ttf")
+        #expect(try await shows(boldText: 1))
+        await engine.shutdown()
+    }
+
     /// Whether a page looks like this view now, or soon.
     private static func does(_ page: HostedWindow<some View>, lookLike view: some View) async throws -> Bool {
         let other = window(view)

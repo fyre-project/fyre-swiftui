@@ -165,6 +165,48 @@ struct PageFontsTests {
         await app.close()
     }
 
+    /// The time counts for each font by itself, as in a browser (CSS Fonts 4, section 3.2).
+    @Test("With `display: block`, a text only waits for the font that it needs", arguments: [FyreFontWeight.regular, .bold])
+    func blockDisplayOfOneFont(first: FyreFontWeight) async throws {
+        let app = FontApp(blockDisplayTimeout: .seconds(600))
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", Self.regular, for: 2, display: .block)
+        tab.name("Brand", Self.bold, for: 3, weight: .bold, display: .block)
+        func deliver(_ weight: FyreFontWeight) {
+            if weight == .bold {
+                app.server.deliver(BoxFont.file(width: 1000, isBold: true), at: Self.bold)
+            } else {
+                app.server.deliver(BoxFont.file(), at: Self.regular)
+            }
+        }
+        func isHidden(_ weight: FyreFontWeight) -> Bool { tab.font("Brand", weight: weight).shouldHideForBlockDisplay }
+        let second: FyreFontWeight = first == .bold ? .regular : .bold
+
+        deliver(first)
+        #expect(await waitUntil { !isHidden(first) })
+        #expect(isHidden(second))
+        deliver(second)
+        #expect(await waitUntil { !isHidden(second) })
+        #expect([.regular, .bold].map { tab.width(of: "Brand", weight: $0) } == [2000, 1000])
+        await app.close()
+    }
+
+    @Test("A bold text shows the regular font if the bold one swaps, takes too long, or is not there", arguments: [
+        (.swap, .seconds(600), nil), (.block, .milliseconds(1), nil), (.block, .seconds(600), Data("no font".utf8)),
+    ] as [(FyreFontDisplay, Duration, Data?)])
+    func noBlockDisplay(display: FyreFontDisplay, timeout: Duration, answer: Data?) async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file()], blockDisplayTimeout: timeout)
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", Self.regular, for: 2, display: .block)
+        tab.name("Brand", Self.bold, for: 3, weight: .bold, display: display)
+        if let answer { app.server.deliver(answer, at: Self.bold) }
+        #expect(await waitUntil { tab.width(of: "Brand", weight: .bold) == 2000 })
+        #expect(await waitUntil { !tab.font("Brand", weight: .bold).shouldHideForBlockDisplay })
+        await app.close()
+    }
+
     @Test("With thousands of fonts on a page, each one takes as long as on a small page", arguments: [true, false])
     func manyFonts(haveSameName: Bool) async throws {
         let app = FontApp(files: Self.files)
