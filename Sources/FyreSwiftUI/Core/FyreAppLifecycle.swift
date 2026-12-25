@@ -1082,39 +1082,20 @@ struct FyreOfflineBannerView: View {
     let session: FyreTabSession
     let reachability: FyreReachabilityMonitor
     let autoReloadOnReconnect: Bool
-    let showWhenConnected: Bool
-    let onRetry: (@MainActor () -> Void)?
 
-    init(
-        session: FyreTabSession,
-        reachability: FyreReachabilityMonitor,
-        autoReloadOnReconnect: Bool = false,
-        showWhenConnected: Bool = false,
-        onRetry: (@MainActor () -> Void)? = nil
-    ) {
+    init(session: FyreTabSession, reachability: FyreReachabilityMonitor, autoReloadOnReconnect: Bool = false) {
         self.session = session
         self.reachability = reachability
         self.autoReloadOnReconnect = autoReloadOnReconnect
-        self.showWhenConnected = showWhenConnected
-        self.onRetry = onRetry
     }
 
-    /// Does what the button "Retry" of the banner does: calls `onRetry`, or else ``FyreTabSession/retry(isFromUser:)``.
-    func triggerManualRetry() {
-        if let onRetry {
-            onRetry()
-        } else {
-            session.retry()
-        }
-    }
+    /// What the button "Retry" does.
+    func triggerManualRetry() { session.retry() }
 
     private var shouldShowBanner: Bool {
         let _ = session.engine.lifecycleTemplates.revision
         guard !reachability.isConnected else { return false }
-        let shouldSurfaceOffline = showWhenConnected
-            || session.connectionState != .connected
-            || !session.hasRenderedBody
-        guard shouldSurfaceOffline else { return false }
+        guard session.connectionState != .connected || !session.hasRenderedBody else { return false }
         let hasCustomDisconnectedTemplate = session.engine.lifecycleTemplates.template(
             for: .disconnected,
             origin: session.activeOrigin
