@@ -377,6 +377,31 @@ If the next page has a `<NavigationStack>` at the same place, it opens in that s
 
 An app can show a `FyreView` anywhere: in a window, on a sheet, in a tab, in a column of a split view, or in a `NavigationStack` of its own. There, all pages go into the stack of the app. SwiftUI shows each of them in front of the whole `FyreView`, so set what your own elements read from the environment around the `NavigationStack`, and not around the `FyreView`. On an Apple Watch, a `FyreView` in a column of a split view needs a `NavigationStack` around it.
 
+### Opening a Window
+
+A page can open another one in a window of its own, with `window.open` or with the `target` of a form. Say how such a window looks, and which `FyreView` may open it:
+
+```swift
+WindowGroup {
+    FyreView(session: session)
+        .fyreWindowOpenSupport(session: session, windowID: "page")
+}
+WindowGroup(id: "page", for: FyreWindowOpenRequest.self) { $request in
+    if let request { FyreView(window: request, engine: engine) }
+}
+```
+
+With `target="_blank"`, each answer gets a new window. A name means one window:
+
+```xml
+<WebForm action="/orders/print" target="print">
+    <TextField name="number">Order</TextField>
+    <Button type="submit">Show</Button>
+</WebForm>
+```
+
+The first order opens the window, and every other one comes into it and brings it to the front. There, "back" leads to the order before. A name only counts for the pages of one website. In an app with a single window, such as on an iPhone, and without `fyreWindowOpenSupport`, the page appears in the tab itself.
+
 ### Leaving a Page
 
 A page can ask before the user leaves it, for example while a form is filled in but not saved. As on the web, its script cancels the event `beforeunload`:

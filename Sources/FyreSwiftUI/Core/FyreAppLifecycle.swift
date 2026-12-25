@@ -235,16 +235,20 @@ public struct FyreDeepLinkRouter: Sendable, Equatable {
 
 // MARK: - Multi-Window `window.open` Scene Support
 
-/// Serializable scene payload representing a `window.open(...)` request, suitable for
-/// SwiftUI's `WindowGroup(id:for: FyreWindowOpenRequest.self)` and `@Environment(\.openWindow)`.
+/// An address that a page opens in another window, with `window.open` or with the `target` of a form. SwiftUI shows it with
+/// `WindowGroup(id:for: FyreWindowOpenRequest.self)`.
+///
+/// Two of these are equal if they are for the same window. So SwiftUI brings a window that is still there to the front, and opens no
+/// second one.
 public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
-    public let id: UUID
+    /// Which window it is. The pages of a website find it again by the name that one of them has given to it.
+    public let id: String
     public let url: URL
     public let targetName: String?
     public let features: String?
 
     public init(
-        id: UUID = UUID(),
+        id: String = UUID().uuidString,
         url: URL,
         targetName: String? = nil,
         features: String? = nil
@@ -254,6 +258,22 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
         self.targetName = targetName
         self.features = features
     }
+
+    /// `page` opens `url` in the window with this name, or in a new one if there is no name.
+    init(url: URL, targetName: String?, openedBy page: URL?) {
+        let site = page.flatMap { FyreNode.site(of: $0.absoluteString) } ?? "null"
+        self.init(id: targetName.map { "\(site) \($0)" } ?? UUID().uuidString, url: url, targetName: targetName)
+    }
+
+    public static func == (first: FyreWindowOpenRequest, second: FyreWindowOpenRequest) -> Bool { first.id == second.id }
+
+    public func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// What a `FyreView` shows first. The number grows whenever a page opens an address in its window, because it can be the same again.
+struct FyreWindowAddress: Hashable {
+    var url: URL?
+    var number = 0
 }
 
 /// Coordinates `window.open` requests emitted through ``NavigationCoordinator/onWindowOpen``
@@ -420,6 +440,8 @@ private struct FyreWindowOpenSupportModifier: ViewModifier {
     private func drainPendingRequests(from coordinator: FyreWindowCoordinator) {
         for request in coordinator.consumeAllPendingRequests() {
             if let showWindow {
+                // SwiftUI does not tell a window that is there already about the new address.
+                session.engine.show(request)
                 showWindow(request)
             } else if let fallback {
                 fallback(request)

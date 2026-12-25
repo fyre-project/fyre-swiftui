@@ -306,7 +306,8 @@ struct AppLifecycleAndOfflineTests {
         )
         let encoded = try JSONEncoder().encode(richRequest)
         let decoded = try JSONDecoder().decode(FyreWindowOpenRequest.self, from: encoded)
-        #expect(decoded == richRequest)
+        #expect(decoded == richRequest && decoded.url == popupURL)
+        #expect(decoded.targetName == "docs-window" && decoded.features == "width=900,height=640")
 
         // Unsafe URLs are rejected without incrementing dispatchRevision.
         let unsafeURL = try #require(URL(string: "javascript:window.close()"))

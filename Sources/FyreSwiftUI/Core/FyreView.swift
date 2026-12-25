@@ -67,12 +67,14 @@ private final class OwnedSessionBox {
 @MainActor
 public struct FyreView: View {
     private struct OpenTaskID: Hashable {
-        let url: URL?
+        let address: FyreWindowAddress
         let retryNonce: UInt64
     }
 
     private let engine: FyreEngine
-    private let initialURL: URL?
+    private let url: URL?
+    /// The window of this view, if a page has opened it.
+    private var window: FyreWindowOpenRequest?
     private let isScriptClosable: Bool
     private let externalSession: FyreTabSession?
     private let loadingIndicatorDelay: Duration
@@ -91,8 +93,7 @@ public struct FyreView: View {
     @State private var openGeneration: UInt64 = 0
     @State private var activeOpenGeneration: UInt64?
     @State private var retryNonce: UInt64 = 0
-    @State private var lastAppliedInitialURL: URL?
-    @State private var hasAppliedInitialURL: Bool = false
+    @State private var lastAppliedAddress: FyreWindowAddress?
     @State private var pendingDeepLinkURL: URL?
     @State private var lastViewportSize: CGSize = .zero
     @State private var lastSafeAreaInsets: EdgeInsets = EdgeInsets()
@@ -126,7 +127,7 @@ public struct FyreView: View {
         autoReloadOnReconnect: Bool = false
     ) {
         self.engine = engine
-        self.initialURL = url
+        self.url = url
         self.isScriptClosable = isScriptClosable
         self.externalSession = nil
         self.loadingIndicatorDelay = loadingIndicatorDelay
@@ -154,6 +155,7 @@ public struct FyreView: View {
             url: request.url, engine: engine, isScriptClosable: true, loadingIndicatorDelay: loadingIndicatorDelay,
             reachability: reachability, deepLinkConfiguration: deepLinkConfiguration, autoReloadOnReconnect: autoReloadOnReconnect
         )
+        window = request
     }
 
     /// Creates a `FyreView` bound to an existing, caller-managed ``FyreTabSession``.
@@ -164,7 +166,7 @@ public struct FyreView: View {
         autoReloadOnReconnect: Bool = false
     ) {
         self.engine = session.engine
-        self.initialURL = nil
+        self.url = nil
         self.isScriptClosable = false
         self.externalSession = session
         self.loadingIndicatorDelay = .milliseconds(150)
@@ -176,6 +178,9 @@ public struct FyreView: View {
     private var activeSession: FyreTabSession? {
         externalSession ?? ownedSessionBox.session
     }
+
+    /// What the app or a page wants to see here.
+    private var address: FyreWindowAddress { window.map(engine.address) ?? FyreWindowAddress(url: url) }
 
     private var activeReachability: FyreReachabilityMonitor? {
         explicitReachability ?? environmentReachability
@@ -204,7 +209,7 @@ public struct FyreView: View {
             } else {
                 FyreStartupLifecycleContentView(
                     engine: engine,
-                    initialURL: initialURL,
+                    initialURL: address.url,
                     startupError: startupError,
                     showLoadingIndicator: showLoadingIndicator,
                     isOpening: activeOpenGeneration != nil,
@@ -238,22 +243,22 @@ public struct FyreView: View {
                 }
             )
         )
-        .task(every: OpenTaskID(url: initialURL, retryNonce: retryNonce)) {
+        .task(every: OpenTaskID(address: address, retryNonce: retryNonce)) {
             guard externalSession == nil else { return }
-            if let startupOrigin = FyreLifecycleTemplateStore.originKey(for: initialURL) {
+            let address = address
+            if let startupOrigin = FyreLifecycleTemplateStore.originKey(for: address.url) {
                 engine.lifecycleTemplates.preloadOrigin(startupOrigin)
             }
             if let existing = ownedSessionBox.session {
-                if !hasAppliedInitialURL || initialURL != lastAppliedInitialURL {
-                    hasAppliedInitialURL = true
-                    lastAppliedInitialURL = initialURL
-                    if let initialURL {
-                        existing.navigate(to: initialURL)
+                if address != lastAppliedAddress {
+                    lastAppliedAddress = address
+                    if let url = address.url {
+                        existing.navigate(to: url)
                     }
                 }
                 return
             }
-            await openOwnedTab(for: initialURL)
+            await openOwnedTab(for: address)
         }
     }
 
@@ -345,7 +350,8 @@ public struct FyreView: View {
         #endif
     }
 
-    private func openOwnedTab(for url: URL?) async {
+    private func openOwnedTab(for address: FyreWindowAddress) async {
+        let url = address.url
         if let startupOrigin = FyreLifecycleTemplateStore.originKey(for: url) {
             engine.lifecycleTemplates.preloadOrigin(startupOrigin)
         }
@@ -396,8 +402,7 @@ public struct FyreView: View {
                     await engineToClose.closeTab(previous)
                 }
             }
-            hasAppliedInitialURL = true
-            lastAppliedInitialURL = url
+            lastAppliedAddress = address
             startupError = nil
             if let deferredURL = pendingDeepLinkURL, let deepLinkConfiguration {
                 pendingDeepLinkURL = nil

@@ -75,6 +75,9 @@ public final class FyreEngine {
     @ObservationIgnored
     private var sessions: [FyreTabID: WeakSessionBox] = [:]
 
+    /// What pages have opened last in the windows with a name. A window that is there already goes to it.
+    private var windowAddresses: [FyreWindowOpenRequest.ID: FyreWindowAddress] = [:]
+
     @ObservationIgnored
     private var inFlightOpenTabs: Int = 0
 
@@ -1010,6 +1013,19 @@ public final class FyreEngine {
     func canShow(_ url: URL, relativeTo page: URL? = nil) -> Bool {
         guard let address = FyreAddress(url.absoluteString, relativeTo: page) else { return true }
         return address.url.absoluteString == "about:blank" || isOwnSite(address.url.absoluteString)
+    }
+
+    // MARK: - Windows With a Name
+
+    /// A page opens an address in a window. Without a name, that is always a new one.
+    func show(_ request: FyreWindowOpenRequest) {
+        guard request.targetName != nil else { return }
+        let number = windowAddresses[request.id]?.number ?? 0
+        windowAddresses[request.id] = FyreWindowAddress(url: request.url, number: number + 1)
+    }
+
+    func address(for window: FyreWindowOpenRequest) -> FyreWindowAddress {
+        windowAddresses[window.id] ?? FyreWindowAddress(url: window.url)
     }
 
     // MARK: - Files From a Server

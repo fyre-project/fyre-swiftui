@@ -1145,7 +1145,7 @@ public final class FyreTabSession: Identifiable {
         }
         // An app with a single window shows the page in it.
         guard let openWindow = navigation.onWindowOpen else { return navigate(to: request.url) }
-        openWindow(FyreWindowOpenRequest(url: request.url, targetName: request.windowName))
+        openWindow(FyreWindowOpenRequest(url: request.url, targetName: request.windowName, openedBy: pageURL))
     }
 
     /// Opens an address of another website in the browser, or one like `mailto:` in the app that it belongs to.
