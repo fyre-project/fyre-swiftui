@@ -39,6 +39,7 @@ struct StackTests {
             "/": page("Orders", "<Text>List</Text>"),
             "/42": page("Order 42", "<NavigationStack><Text>Order</Text></NavigationStack>"),
             "/help": page("Help", "<VStack><Text style=\"navigationTitle('Assistance')\">Help</Text></VStack>"),
+            "/two": page("Two", "<Text>First</Text><Text style=\"navigationTitle('Second')\">Second</Text>"),
         ])
         #expect(await waitUntil { site.title == "Orders" })
         site.open("/42")
@@ -47,6 +48,8 @@ struct StackTests {
         #expect(await waitUntil { site.title == "Assistance" })
         site.session.goBack()
         #expect(await waitUntil { site.title == "Order 42" })
+        site.open("/two")
+        #expect(await waitUntil { site.title == "Second" })
         await site.close()
     }
 
