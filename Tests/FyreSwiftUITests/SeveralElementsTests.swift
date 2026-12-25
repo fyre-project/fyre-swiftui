@@ -1,0 +1,142 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import Testing
+import FyreBridge
+@testable import FyreSwiftUI
+import FyreTestSupport
+
+/// A page does not need a stack around its elements.
+@MainActor
+@Suite("Several elements at the top of a page", .oneAtATime)
+struct SeveralElementsTests {
+    /// Where a page can appear, or a view that it opens.
+    enum Place: CaseIterable {
+        case first, next, nextInTab, sheet, stackOfApp, nextInStackOfApp
+        case openedView, viewInNextColumn, sheetOfStyle, link, linkInColumn
+
+        static let ofPages = allCases.prefix { $0 != .openedView }
+    }
+
+    @Test("They stand one below the other, wherever they open", arguments: Place.allCases)
+    func order(place: Place) async throws {
+        func elements(_ attributes: String) -> String {
+            """
+            <TextField \(attributes) id="field" prompt="Name"/><Button \(attributes) id="button"><Text>Send</Text></Button>
+            <List \(attributes) id="list"><Text>Row</Text></List>
+            """
+        }
+        let expected = try await frames(at: place) { "<VStack \($0)>\(elements(""))</VStack>" }
+        #expect(try await frames(at: place, of: elements) == expected)
+        #expect(try await frames(at: place) { "<Group \($0)>\(elements(""))</Group>" } == expected)
+    }
+
+    @Test("When others come and go, an element keeps its view, with the text, the cursor and the scroll position", arguments: Place.ofPages)
+    func others(place: Place) async throws {
+        let rows = (0..<100).map { "<Text>Row \($0)</Text>" }.joined()
+        let tab = try await open(at: place) { _ in
+            "<ScrollView id='rows' style='frame(height: 200)'><VStack><TextField value='abc'/>\(rows)</VStack></ScrollView>"
+        }
+        let window = tab.window.window.sheets.first ?? tab.window.window
+        let content = try #require(window.contentView)
+        let scrollView = try #require(tab.window.all(NSScrollView.self, in: content).first)
+        let editableField = tab.window.all(NSTextField.self, in: content).first(where: \.isEditable)
+        let field = try #require(editableField)
+        window.makeFirstResponder(field)
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.setSelectedRange(NSRange(location: 1, length: 0))
+        editor.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let jumps = tab.scroll(scrollView, to: 300)
+
+        let element = try #require(tab.node { $0.explicitID == "rows" })
+        let parent = try #require(element.parent)
+        let others = try ["<Text>Above</Text>", "<Text>Below</Text>"].map(tab.parse)
+        tab.host.emitMeasurement(tabID: tab.session.id, mode: .untilStopped)
+        func expectNoLoss() async {
+            await tab.settle()
+            #expect(tab.window.all(NSScrollView.self, in: content).first === scrollView)
+            #expect(tab.window.all(NSTextField.self, in: content).contains(field))
+            #expect(field.stringValue == "axbc")
+            #expect(window.firstResponder === editor)
+            #expect(editor.selectedRange() == NSRange(location: 2, length: 0))
+            #expect(jumps.positions.isEmpty)
+        }
+        tab.send([
+            .insertSubtree(parentID: parent.id, previousSiblingID: nil, node: others[0]),
+            .insertSubtree(parentID: parent.id, previousSiblingID: element.id, node: others[1]),
+        ])
+        #expect(await waitUntil { others.allSatisfy { tab.session.geometry.isRendered($0.id) } })
+        await expectNoLoss()
+        tab.send(others.map { .removeNode(nodeID: $0.id) })
+        #expect(await waitUntil { others.allSatisfy { !tab.session.geometry.isRendered($0.id) } })
+        await expectNoLoss()
+        await tab.close()
+    }
+
+    /// Where the three elements of a page are. `page` gets the attributes of the elements at its top.
+    private func frames(at place: Place, of page: (_ attributes: String) -> String) async throws -> [FyreRect] {
+        let tab = try await open(at: place, page)
+        tab.host.emitMeasurement(tabID: tab.session.id, mode: .untilStopped)
+        let frames = await waitUntilStill { () -> [FyreRect]? in
+            tab.window.layout()
+            let nodes = ["field", "button", "list"].compactMap { id in tab.node { $0.explicitID == id } }
+            let frames = nodes.compactMap { tab.session.geometry.layoutBox(for: $0.id) }
+            return frames.count == 3 ? frames : nil
+        }
+        await tab.close()
+        return try #require(frames)
+    }
+
+    private func open(at place: Place, _ page: (_ attributes: String) -> String) async throws -> TestTab {
+        func tabs(_ content: String) -> TestTab.Markup {
+            .plain("<TabView><Tab title='One' value='1'><NavigationStack>\(content)</NavigationStack></Tab></TabView>")
+        }
+        let first = TestTab.Markup.plain("<Text>First</Text>")
+        let link = "<Text>Open</Text>\(page("template='destination'"))"
+        switch place {
+        case .first:
+            return try await TestTab(.plain(page("")))
+        case .next, .sheet:
+            return try await open(.plain(page("")), from: TestTab(first), as: place == .sheet ? .sheet : nil)
+        case .nextInTab:
+            return try await open(tabs(page("")), from: TestTab(tabs("<Text>First</Text>")))
+        case .stackOfApp:
+            return try await TestTab(.plain(page(""))) { view in AnyView(SwiftUI.NavigationStack { view }) }
+        case .nextInStackOfApp:
+            return try await open(.plain(page("")), from: TestTab(first) { view in AnyView(SwiftUI.NavigationStack { view }) })
+        case .openedView, .viewInNextColumn, .sheetOfStyle:
+            let style = place == .sheetOfStyle ? "sheet(isPresented: attr(open), content: :next)"
+                : "navigationDestination(isPresented: attr(open), destination: :next)"
+            let column = place == .viewInNextColumn ? "template='sidebar'" : ""
+            let opener = "<VStack \(column) open='true' style='\(style)'><Text>First</Text>\(page("template='next'"))</VStack>"
+            return try await TestTab(.plain(place != .viewInNextColumn ? opener : """
+            <NavigationSplitView>\(opener)<Text template="detail">Letter</Text></NavigationSplitView>
+            """))
+        case .link:
+            return try await follow(linkOn: .plain("<NavigationLink>\(link)</NavigationLink>"))
+        case .linkInColumn:
+            return try await follow(linkOn: .plain("""
+            <NavigationSplitView>
+                <NavigationLink template="sidebar">\(link)</NavigationLink><Text template="detail">Letter</Text>
+            </NavigationSplitView>
+            """))
+        }
+    }
+
+    private func open(_ page: TestTab.Markup, from tab: TestTab, as hint: FyrePresentationHint? = nil) async throws -> TestTab {
+        try tab.show(page, key: "next", index: 1, hint: hint)
+        #expect(await waitUntil { tab.session.navigation.activeCommittedEntryKey == "next" })
+        if hint == .sheet { #expect(await waitUntil { tab.window.window.sheets.count == 1 }) }
+        await tab.settle()
+        return tab
+    }
+
+    private func follow(linkOn page: TestTab.Markup) async throws -> TestTab {
+        let tab = try await TestTab(page)
+        let elements = tab.window.accessibilityElements.flatMap(\.all)
+        let link = try #require(elements.first { ["AXButton", "AXLink"].contains($0.role) && $0.label == "Open" })
+        #expect(link.press())
+        return tab
+    }
+}
+#endif

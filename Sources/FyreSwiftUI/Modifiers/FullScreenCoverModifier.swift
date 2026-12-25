@@ -64,7 +64,7 @@ private struct FullScreenCoverModifierBody: View {
                 let binding = effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
                 FyreStylePresentation(isPresented: binding) { binding, state in
                     content.fullScreenCover(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
-                        coverContent
+                        SwiftUI.VStack { coverContent }
                             .environment(activeNode)
                             .environment(\.fyreOpener, activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)

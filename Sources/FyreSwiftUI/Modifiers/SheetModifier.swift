@@ -74,7 +74,7 @@ private struct SheetModifierBody: View {
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
                 FyreStylePresentation(isPresented: binding) { binding, state in
                     content.sheet(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
-                        sheetContent
+                        SwiftUI.VStack { sheetContent }
                             .environment(\.fyreContext, boundContext)
                             .environment(activeNode)
                             .environment(\.fyreOpener, activeNode)

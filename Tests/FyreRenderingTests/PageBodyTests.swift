@@ -16,16 +16,50 @@ struct PageBodyTests {
         try await expectMatch("<vml><body><Text>Hello</Text></body></vml>") { Text("Hello") }
     }
 
-    @Test("Several elements in a <body> look like a <Group> of them")
+    /// SwiftUI also shows several views in a window like that, on every system.
+    @Test("Several elements in a <body> look like a <VStack> of them")
     func severalElements() async throws {
-        let elements = #"<Text>One</Text><Text style="bold()">Two</Text><Rectangle />"#
-        let host = LocalVMLMockHost()
-        host.registerRoute("/group", vml: "<vml><body><Group>\(elements)</Group></body></vml>")
-        let engine = FyreEngine(host: host)
-        let group = try await engine.openTab(url: URL(string: "https://app.example/group"))
-        #expect(await waitUntil { group.hasRenderedBody })
-        try await expectMatch("<vml><body>\(elements)</body></vml>") { FyreView(session: group) }
-        await engine.shutdown()
+        try await expectMatch("<vml><body><Text>Hello</Text><Text>World</Text></body></vml>") {
+            VStack {
+                Text("Hello")
+                Text("World")
+            }
+        }
+        try await expectMatch("<vml><body><Button>One</Button><Button>Two</Button><Button>Three</Button></body></vml>") {
+            VStack {
+                Button("One") {}
+                Button("Two") {}
+                Button("Three") {}
+            }
+        }
+        try await expectMatch("<vml><body><Text>Hello</Text><List><Text>Row</Text></List></body></vml>") {
+            VStack {
+                Text("Hello")
+                List { Text("Row") }
+            }
+        }
+        try await expectMatch("<vml><body><Text>Hello</Text><Spacer /></body></vml>") {
+            VStack {
+                Text("Hello")
+                Spacer()
+            }
+        }
+    }
+
+    @Test("What nobody sees does not count as an element of a <body>")
+    func hiddenElements() async throws {
+        try await expectMatch("""
+        <vml><body>
+            <!-- Nothing -->
+            <Text hidden="">Hidden</Text>
+            <style>Text { bold(); }</style>
+            <template><Text>Later</Text></template>
+            <List><Text>Row</Text></List>
+            <script>1</script>
+        </body></vml>
+        """) {
+            List { Text("Row").bold() }
+        }
     }
 
     @Test("The style of a <body> applies to the whole page")
@@ -37,6 +71,20 @@ struct PageBodyTests {
         </vml>
         """) {
             Text("Hello").foregroundStyle(.blue).padding(20).background(.yellow)
+        }
+    }
+
+    @Test("Several elements in a <body> share its style")
+    func styleOfSeveralElements() async throws {
+        try await expectMatch("""
+        <vml><body style="padding(20).background(.yellow)"><Text>Hello</Text><Text>World</Text></body></vml>
+        """) {
+            VStack {
+                Text("Hello")
+                Text("World")
+            }
+            .padding(20)
+            .background(.yellow)
         }
     }
 
