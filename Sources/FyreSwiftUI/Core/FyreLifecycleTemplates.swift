@@ -223,6 +223,11 @@ public final class FyreLifecycleTemplateStore {
         }
     }
 
+    /// What every version of the app can read in a saved file.
+    private struct SavedVersion: Decodable {
+        let schemaVersion: Int
+    }
+
     /// A template, and when its site has last sent it.
     private struct SentTemplate: Sendable {
         let template: FyreLifecycleTemplate
@@ -463,7 +468,15 @@ public final class FyreLifecycleTemplateStore {
             return [:]
         }
 
-        let loaded = Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory)
+        guard let loaded = Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory) else {
+            // Otherwise the next start would find it again. Until this runs, a page can have brought new templates.
+            enqueuePersistence {
+                if Self.readValidatedOriginTemplates(origin: origin, in: cacheDirectory) == nil {
+                    Self.deleteOriginCacheFile(origin: origin, in: cacheDirectory)
+                }
+            }
+            return [:]
+        }
         if !loaded.isEmpty {
             diskCachedByOrigin[origin] = loaded
             touchLRU(&diskOriginLRUOrder, origin: origin) { evictedOrigin in
@@ -525,10 +538,11 @@ public final class FyreLifecycleTemplateStore {
         }
     }
 
+    /// Returns `nil` if the file is damaged, so that no version of the app can read it.
     private nonisolated static func readValidatedOriginTemplates(
         origin: String,
         in directory: URL
-    ) -> SentTemplates {
+    ) -> SentTemplates? {
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
         let fm = FileManager.default
         guard fm.fileExists(atPath: fileURL.path) else {
@@ -546,11 +560,12 @@ public final class FyreLifecycleTemplateStore {
                 return [:]
             }
 
-            let decoded = try JSONDecoder().decode(PersistedOriginTemplates.self, from: Data(contentsOf: fileURL))
-            guard decoded.schemaVersion == cacheSchemaVersion else {
+            let data = try Data(contentsOf: fileURL)
+            guard try JSONDecoder().decode(SavedVersion.self, from: data).schemaVersion == cacheSchemaVersion else {
                 report("are not read, because another version of the app has saved them.", of: origin)
                 return [:]
             }
+            let decoded = try JSONDecoder().decode(PersistedOriginTemplates.self, from: data)
             guard decoded.origin == origin else {
                 report("are not read, because the saved file is the one of another site.", of: origin)
                 return [:]
@@ -574,8 +589,11 @@ public final class FyreLifecycleTemplateStore {
             }
 
             return parsedTemplates
-        } catch {
+        } catch is DecodingError {
             report("are not read, because the saved file is damaged.", of: origin)
+            return nil
+        } catch {
+            report("are not read, because the saved file cannot be opened.", of: origin)
             return [:]
         }
     }
@@ -594,7 +612,7 @@ public final class FyreLifecycleTemplateStore {
         let fileURL = cacheFileURL(forOrigin: origin, in: directory)
 
         // Preserve previously persisted kinds for this origin that were not overwritten by this page.
-        let merged = readValidatedOriginTemplates(origin: origin, in: directory)
+        let merged = (readValidatedOriginTemplates(origin: origin, in: directory) ?? [:])
             .filter { $0.value.counts(at: now) }
             .merging(incoming) { _, new in new }
 

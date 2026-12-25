@@ -1494,6 +1494,35 @@ struct LifecycleTemplatesTests {
         #expect(folder?.pathComponents.suffix(3) == ["Caches", app, "dev.fyre.crane.lifecycle"])
     }
 
+    @Test("A damaged file does not stay, unless another version of the app has saved it", arguments: [
+        (#"{"schemaVersion": 1, "templates": "an older form"}"#, false),
+        ("not even JSON", false),
+        (#"{"schemaVersion": 2, "screens": ["a newer form"]}"#, true),
+    ])
+    @MainActor
+    func damagedFile(content: String, stays: Bool) async throws {
+        let folder = try Self.makeIsolatedTempDirectory(label: "cache-damaged")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let origin = "https://app.example.com"
+        let file = FyreLifecycleTemplateStore.cacheFileURL(forOrigin: origin, in: folder)
+
+        try Data(content.utf8).write(to: file)
+        let first = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        first.preloadOrigin(origin)
+        await first.flushPersistence()
+        #expect(FileManager.default.fileExists(atPath: file.path) == stays)
+
+        // What a page brings takes its place, also if that is before the store looks for a file.
+        try Data(content.utf8).write(to: file)
+        let second = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        let screens = try Self.screens(in: #"<VStack template="disconnected"><Text>New</Text></VStack>"#)
+        second.updateRemoteTemplates(screens, forOrigin: origin)
+        second.preloadOrigin(origin)
+        await second.flushPersistence()
+        let third = FyreLifecycleTemplateStore(cacheDirectory: folder)
+        #expect(third.template(for: .disconnected, origin: origin)?.text == "New")
+    }
+
     @Test("10. Disk cache safely ignores corrupt JSON, wrong schemaVersion, mismatched origin, oversized files, and non-regular entries")
     @MainActor
     func diskCacheSecurityAndResilienceIgnoresCorruptInvalidAndOversizedFiles() async throws {
