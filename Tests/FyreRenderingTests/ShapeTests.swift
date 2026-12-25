@@ -255,7 +255,7 @@ struct ShapeTests {
     }
     #endif
 
-    /// Checks that `vml` looks like `expected` and reports an attribute.
+    /// Checks that `vml` looks like `expected` and reports an attribute. `FyreView` would draw the report over the page.
     private func expectReport(_ vml: String, @ViewBuilder expected: () -> some View) async throws {
         let host = LocalVMLMockHost()
         host.registerRoute("/", vml: vml)
@@ -263,7 +263,10 @@ struct ShapeTests {
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
         let hasLoaded = await waitUntil { session.hasRenderedBody }
         #expect(hasLoaded)
-        await expectMatch(FyreView(session: session), size: size, expected: expected)
+        let page = NodeView(node: try #require(session.store.root))
+            .environment(session)
+            .environment(\.fyreContext, FyreRenderContext(session: session))
+        await expectMatch(page, size: size, expected: expected)
         #expect(await waitUntil { session.debugDiagnostics.map(\.code) == ["FYRE-ATTR-001"] })
         await engine.shutdown()
     }
