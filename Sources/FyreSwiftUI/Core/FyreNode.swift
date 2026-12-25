@@ -280,6 +280,9 @@ public final class FyreNode: Identifiable {
     /// Whether the element has, or once had, the focus of the page. The ``FyreNodeStore`` sets it.
     var hasHadFocus = false
 
+    /// Whether a scroll command has gone to this element or to something inside it, see ``FyreRowID``.
+    var isScrollTarget = false
+
     public var controlState: FyreControlState
     public var interactionStates: FyreInteractionStates
 

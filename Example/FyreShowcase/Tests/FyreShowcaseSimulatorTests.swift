@@ -1084,6 +1084,62 @@ struct PageFocusTests {
     }
 }
 
+@MainActor
+@Suite("Scroll commands", .oneAtATime)
+struct ScrollCommandTests {
+    /// A bar covers the top of each view.
+    @Test("A command scrolls to an element in a row that is not there yet, and as far as it goes", arguments: [
+        ("<ScrollView style='safeAreaPadding(.top, 50)'><LazyVStack>", "</LazyVStack></ScrollView>"),
+        ("<List style='safeAreaPadding(.top, 50)'>", "</List>"), ("<Form style='safeAreaPadding(.top, 50)'>", "</Form>"),
+    ])
+    func newRow(start: String, end: String) async throws {
+        // They have different heights, so nobody knows beforehand where a row is.
+        let rows = (0..<200).map { row in
+            """
+            <VStack>
+                <Text style="frame(height: \([40, 90, 200][row % 3]))">Row \(row)</Text><Text id="end-\(row)">End of row \(row)</Text>
+            </VStack>
+            """
+        }
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        var nextID: FyreNodeID = 1
+        let page = "<vml><body>\(start)\(rows.joined())\(end)</body></vml>"
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: try LocalVMLParser.parse(page, manifest: .standard, startingNodeID: &nextID)),
+        ])
+        let size = SimulatorTestSupport.defaultHostSize
+        let window = HostedWindow(FyreView(session: session), size: size)
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        for row in [150, 20, 199, 0] {
+            let node = try #require(session.store.root?.descendant(withID: "end-\(row)"))
+            func isOnScreen() -> Bool {
+                guard session.geometry.isRendered(node.id), let box = session.geometry.layoutBox(for: node.id) else { return false }
+                return box.height > 0 && box.y >= 0 && box.y + box.height <= size.height
+            }
+            host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: node.id, anchor: .center)])
+            #expect(await waitUntil(condition: isOnScreen), "Row \(row)")
+            _ = await waitUntilStill { session.geometry.layoutBox(for: node.id) }
+            #expect(isOnScreen(), "Row \(row)")
+        }
+
+        // The last row cannot go to the top.
+        let last = try #require(session.store.root?.descendant(withID: "end-199"))
+        let scrollView = try #require(window.views(UIScrollView.self).first { $0.contentSize.height > $0.bounds.height })
+        func distanceToEnd() -> CGFloat {
+            scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.maxY
+        }
+        host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: last.id, anchor: .top)])
+        #expect(await waitUntil { distanceToEnd() < 1 }, "\(distanceToEnd())")
+        _ = await waitUntilStill(distanceToEnd)
+        #expect(distanceToEnd() < 1)
+        await engine.shutdown()
+    }
+}
+
 private extension HostedWindow {
     /// The text fields from top to bottom.
     var fields: [UITextField] {

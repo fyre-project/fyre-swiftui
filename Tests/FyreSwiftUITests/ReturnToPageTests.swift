@@ -337,9 +337,10 @@ struct ScrollReportTests {
     typealias Container = KeptPageTests.Container
 
     enum Mover: CaseIterable {
-        case wheel, trackpad, scrollBar, keyboard, page, pageWithAnimation, newRows, largerWindow
+        case wheel, trackpad, scrollBar, keyboard, assistiveTechnology, page, pageWithAnimation, newRows, largerWindow
 
-        var isUser: Bool { [.wheel, .trackpad, .scrollBar, .keyboard].contains(self) }
+        static let users: [Self] = [.wheel, .trackpad, .scrollBar, .keyboard, .assistiveTechnology]
+        var isUser: Bool { Self.users.contains(self) }
     }
 
     @Test("The engine hears whether the user scrolls", arguments: Container.allCases, Mover.allCases)
@@ -367,10 +368,7 @@ struct ScrollReportTests {
         if !mover.isUser { tab.session.sleep = time.wait }
 
         switch mover {
-        case .wheel: await tab.window.scroll(scrollView, by: 300)
-        case .trackpad: await tab.window.scroll(scrollView, by: 300, isTouching: true)
-        case .scrollBar: tab.dragScrollBar(of: scrollView)
-        case .keyboard: tab.pressEnd(in: scrollView)
+        case .wheel, .trackpad, .scrollBar, .keyboard, .assistiveTechnology: await tab.userScrolls(scrollView, with: mover)
         case .page: tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100)])
         case .pageWithAnimation: tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100, animated: true)])
         case .newRows: try await tab.add(container.page(rows: ["New"]), to: container)
@@ -386,6 +384,55 @@ struct ScrollReportTests {
         #expect((scrollView.contentView.bounds.minY == start) == (mover == .newRows))
         #expect(await waitUntil { tab.host.layoutUpdateCount > updates })
         time.goOn()
+        await tab.close()
+    }
+
+    @Test("When the user scrolls right after a command, the view does not jump back", arguments: Container.allCases, Mover.users)
+    func userScrollsAfterCommand(container: Container, mover: Mover) async throws {
+        let tab = try await EngineTab(container.page(rows: (0..<200).map { "Row \($0)" }))
+        // SwiftUI cannot scroll a list or a table to a position on a Mac.
+        let hasPositions = ![.list, .table].contains(container)
+        let node = try #require(tab.scrollNode)
+        let commands = [tab.command(toRow: 100)] + (hasPositions ? [.scrollTo(nodeID: node.id, x: 0, y: 1_500)] : [])
+        for command in commands {
+            let scrollView = try #require(tab.scrollView)
+            // The scroll bar of a trackpad is only there while somebody scrolls.
+            if mover == .scrollBar { scrollView.scrollerStyle = .legacy }
+            await tab.settle()
+            func position() -> CGFloat { scrollView.contentView.bounds.minY }
+            var start: CGFloat?
+            let user = NextMove(of: scrollView) {
+                start = position()
+                await tab.userScrolls(scrollView, with: mover)
+            }
+            tab.host.emitOps(tabID: tab.session.id, ops: [command])
+            #expect(await waitUntil { start.map { abs(position() - $0) > 100 } == true })
+            await tab.settle()
+            #expect(start.map { abs(position() - $0) > 100 } == true)
+            user.stop()
+        }
+        await tab.close()
+    }
+
+    /// The last command is also one for a row where the view already is.
+    @Test("When the user scrolls long after a command, the view does not jump back", arguments: Container.allCases, [
+        ([100], false), ([100, 100], false), ([100, 100], true), ([0], false), ([0], true),
+    ] as [(rows: [Int], animated: Bool)])
+    func userScrollsLater(container: Container, commands: (rows: [Int], animated: Bool)) async throws {
+        let tab = try await EngineTab(container.page(rows: (0..<200).map { "Row \($0)" }))
+        let scrollView = try #require(tab.scrollView)
+        for row in commands.rows {
+            let last = tab.session.lastScrollCommandID
+            tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: row, animated: commands.animated)])
+            #expect(await waitUntil { tab.session.lastScrollCommandID != last && tab.session.scrollCommands.isEmpty })
+            #expect(await waitUntil { row == 0 || scrollView.contentView.bounds.minY > 0 })
+            await tab.settle()
+        }
+        let start = scrollView.contentView.bounds.minY
+        await tab.scroll(by: 300)
+        #expect(await waitUntil { scrollView.contentView.bounds.minY == start + 300 })
+        await tab.settle()
+        #expect(scrollView.contentView.bounds.minY == start + 300)
         await tab.close()
     }
 
@@ -453,6 +500,33 @@ private final class ScrollReports {
     init(to geometry: GeometrySnapshot) {
         geometry.onScrollReport.withLock { [weak self] in
             $0 = { report in MainActor.assumeIsolated { self?.all.append(report) } }
+        }
+    }
+}
+
+/// Lets the user do something as soon as a scroll view has moved.
+@MainActor
+private final class NextMove: NSObject {
+    private var action: (@MainActor () async -> Void)?
+
+    init(of scrollView: NSScrollView, action: @escaping @MainActor () async -> Void) {
+        self.action = action
+        super.init()
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(move), name: NSView.boundsDidChangeNotification, object: scrollView.contentView
+        )
+    }
+
+    func stop() { action = nil }
+
+    @objc private func move() {
+        guard let action else { return }
+        stop()
+        Task {
+            // In the first turn after a scroll, SwiftUI can go back there once more by itself, also in an app without pages.
+            await Task.yield()
+            await action()
         }
     }
 }
@@ -618,7 +692,20 @@ private final class EngineTab {
         await settle()
     }
 
-    func dragScrollBar(of scrollView: NSScrollView) {
+    /// Scrolls as the user does.
+    func userScrolls(_ scrollView: NSScrollView, with mover: ScrollReportTests.Mover) async {
+        switch mover {
+        case .wheel: await window.scroll(scrollView, by: 300)
+        case .trackpad: await window.scroll(scrollView, by: 300, isTouching: true)
+        case .scrollBar: dragScrollBar(of: scrollView)
+        case .keyboard: pressEnd(in: scrollView)
+        case .assistiveTechnology:
+            scrollView.perform(NSSelectorFromString("accessibilityPerformAction:"), with: "AXScrollDownByPage")
+        case .page, .pageWithAnimation, .newRows, .largerWindow: break
+        }
+    }
+
+    private func dragScrollBar(of scrollView: NSScrollView) {
         guard let scroller = scrollView.verticalScroller else { return }
         let knob = scroller.rect(for: .knob)
         drag(in: scroller, from: NSPoint(x: knob.midX, y: knob.midY), by: 40)
@@ -645,7 +732,7 @@ private final class EngineTab {
     }
 
     /// Sends what the End key does to the view that would get it.
-    func pressEnd(in scrollView: NSScrollView) {
+    private func pressEnd(in scrollView: NSScrollView) {
         if let table = scrollView.documentView as? NSTableView {
             window.window.makeFirstResponder(table)
             table.scrollToEndOfDocument(nil)

@@ -172,6 +172,16 @@ public final class FyreTabSession: Identifiable {
     /// The window that shows the page.
     @ObservationIgnored
     weak var window: NSWindow?
+
+    /// Lays out the page and what it has opened above itself, without waiting for the system. Returns whether it is in a window.
+    func layOut() -> Bool {
+        var windows = [window].compactMap(\.self)
+        while let next = windows.popLast() {
+            next.layoutIfNeeded()
+            windows += next.sheets + (next.childWindows ?? [])
+        }
+        return window != nil
+    }
     #elseif os(iOS) || os(visionOS)
     /// The window that shows the page.
     @ObservationIgnored

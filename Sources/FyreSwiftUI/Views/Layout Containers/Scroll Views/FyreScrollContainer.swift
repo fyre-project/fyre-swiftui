@@ -285,7 +285,10 @@ struct FyreScrollContainer: ViewModifier {
             switch command.target {
             case let .offset(_, x, y):
                 withAnimation(animation) { position.scrollTo(x: x, y: y) }
-                if animation == nil { repeatScroll(toX: x, y: y) }
+                if animation == nil {
+                    // After a scroll to the place where it already is, SwiftUI can miss the next command.
+                    scrollAgainFromStart { if !$0.isScrolled(toX: x, y: y) { position.scrollTo(x: x, y: y) } }
+                }
             case let .node(nodeID, anchor):
                 guard let target = liveSession.store.node(for: nodeID) else { continue }
                 // The view of a container inside this one may only exist after this one has scrolled to it.
@@ -303,16 +306,14 @@ struct FyreScrollContainer: ViewModifier {
         return target.path(in: node).dropLast().first(where: \.isScrollContainer)
     }
 
-    /// On macOS 27.0, a new lazy stack goes back to its start when it has built its first rows.
-    ///
-    /// Only scrolls if the position is not reached: after a scroll to the place where it already is, SwiftUI can miss
-    /// the next command.
-    private func repeatScroll(toX x: Double, y: Double) {
+    /// On macOS 27.0, a new lazy stack goes back to its start when it has built its first rows. So this scrolls again, but
+    /// only from there, and not while the user scrolls.
+    private func scrollAgainFromStart(_ scroll: @escaping (FyreScrollMetrics) -> Void) {
         repetition = Task {
             for _ in 0..<2 {
                 await Task.yield()
-                guard !Task.isCancelled, let metrics = liveSession?.geometry.scrollPosition(for: node.id) else { return }
-                if !metrics.isScrolled(toX: x, y: y) { position.scrollTo(x: x, y: y) }
+                guard !Task.isCancelled else { return }
+                if movement.phase == .idle, let last = movement.position, last.isAtStart { scroll(last.metrics) }
             }
         }
     }
@@ -329,31 +330,61 @@ struct FyreScrollContainer: ViewModifier {
         // A list on a Mac guesses the height of rows that it has not built, and an animation then ends somewhere else.
         let animation = node.tagName == "List" && !target.lastReportedIsRendered ? nil : animation
         #endif
-        func scroll() {
-            withAnimation(animation) {
+        let commandID = lastCommandID
+        func scroll(completion: @escaping () -> Void = {}) {
+            withAnimation(animation, completionCriteria: .logicallyComplete) {
                 // First to the row, because SwiftUI ignores an element that it has not built yet.
                 for element in path {
                     proxy.scrollTo(element, anchor: anchor)
                 }
+            } completion: {
+                completion()
             }
         }
-        scroll()
-        if animation != nil { correction = scroll }
-        // Once the row has been built, its height and what is inside it are known.
-        repetition = Task {
-            for _ in 0..<2 {
-                await Task.yield()
-                guard !Task.isCancelled else { break }
-                scroll()
+        /// Once the row has been built, its height and what is inside it are known. All of this happens in one go. A scroll that
+        /// comes any later would undo what the user has scrolled in the meantime.
+        func scroll(times: Int) {
+            scroll { if times > 1, commandID == lastCommandID { scroll(times: times - 1) } else { completion() } }
+        }
+        #if os(macOS)
+        if ["List", "Table"].contains(node.tagName) {
+            // They only build the row with their next layout, and SwiftUI does not wait for that.
+            Task {
+                for _ in 0..<3 where commandID == lastCommandID {
+                    scroll()
+                    if liveSession?.layOut() != true { await Task.yield() }
+                }
+                completion()
             }
-            completion()
+            return
+        }
+        #endif
+        // The row of a lazy stack needs its id before the first scroll.
+        withAnimation(nil, completionCriteria: .logicallyComplete) {
+            for element in path { element.isScrollTarget = true }
+        } completion: {
+            guard commandID == lastCommandID else { return completion() }
+            if animation == nil {
+                scroll(times: 3)
+                scrollAgainFromStart { _ in scroll() }
+            } else {
+                scroll(completion: completion)
+                correction = { scroll() }
+            }
         }
     }
 }
 
-/// Finds a row of a `<Form>`. On a Mac, SwiftUI does not find it by its other ids.
-struct FyreFormRowID: Hashable {
+/// Belongs to an invisible view behind a row of a `<Form>`, or behind a row of a lazy stack that a command goes to.
+///
+/// On a Mac, SwiftUI finds the row of a form only by this. And if a lazy stack is already at a row, SwiftUI keeps another scroll
+/// to the row until the user scrolls, and undoes that. It does not do so for something inside the row. In a lazy stack, only
+/// the target has this view, because one behind each row makes scrolling up to 9 % slower.
+struct FyreRowID: Hashable {
     let viewID: FyreNodeID
+
+    @MainActor
+    static func place(of row: FyreNode) -> some View { Color.clear.id(FyreRowID(viewID: row.viewID)) }
 }
 
 @MainActor
@@ -370,7 +401,7 @@ extension ScrollViewProxy {
         if let id = node.explicitID, !id.isEmpty {
             scrollTo(id, anchor: anchor)
         }
-        scrollTo(FyreFormRowID(viewID: node.viewID), anchor: anchor)
+        scrollTo(FyreRowID(viewID: node.viewID), anchor: anchor)
     }
 }
 
