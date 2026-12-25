@@ -14,6 +14,8 @@ import FyreBridge
 /// * `value` / `text` — plain text or Markdown string (single source of truth in `FyreControlState.text`)
 /// * `rich` — opt-in boolean (`rich="true"`) enabling rich `AttributedString` editing on iOS/macOS/visionOS 26+
 /// * `format` — set `format="markdown"` to opt in to rich Markdown editing on iOS/macOS/visionOS 26+
+///
+/// A rich text has the formats of Markdown: bold, italics, strikethrough, code and links. What the user types never turns into one.
 struct TextEditor: View {
     private let newNode: FyreNode
 
@@ -99,17 +101,23 @@ struct TextEditor: View {
         )
     }
 
+    private var shownRichText: AttributedString {
+        let displayed = draftState.displayedText(authoritative: currentText)
+        return richDraft.markdown == displayed ? richDraft.text : Self.attributedString(fromMarkdown: displayed)
+    }
+
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private var richTextBinding: Binding<AttributedString> {
         Binding(
-            get: {
-                let displayed = draftState.displayedText(authoritative: currentText)
-                return richDraft.markdown == displayed ? richDraft.text : Self.attributedString(fromMarkdown: displayed)
-            },
+            get: { shownRichText },
             set: { newAttributed in
-                guard !isDisabled, activeSession?.drops("input", of: node, if: isFrozen) != true else { return }
-                let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
+                let isSame = newAttributed == shownRichText
+                guard !isDisabled, isSame ? !isFrozen : activeSession?.drops("input", of: node, if: isFrozen) != true else { return }
+                // SwiftUI often sets the same text again. If nobody takes it, a new color of the editor ends the word that the user composes.
                 richDraft.text = newAttributed
+                // The page keeps its own Markdown until there is an edit.
+                guard !isSame else { return }
+                let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
                 richDraft.markdown = markdown.text
                 applyLocalEdit(
                     markdown.text,
@@ -139,6 +147,7 @@ struct TextEditor: View {
             steady(richTextBinding.wrappedValue) {
                 SwiftUI.TextEditor(text: richTextBinding, selection: richSelectionBinding)
             }
+            .attributedTextFormattingDefinition(MarkdownFormats(fontContext: fontResolutionContext))
         } else {
             steady(textBinding.wrappedValue) {
                 SwiftUI.TextEditor(
