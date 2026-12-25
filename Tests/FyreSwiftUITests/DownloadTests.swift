@@ -1081,6 +1081,36 @@ struct FontsOfSitesTests {
         }
         #expect(faces[1].map { CTFontGetBoundingBox($0) } == faces[0].map { CTFontGetBoundingBox($0) })
     }
+
+    @Test("An invisible copy of a font takes the same space, and shows nothing", arguments: [
+        "Arial.ttf", "STIXGeneral.otf", "STIXTwoText.ttf", "Rockwell.ttc",
+    ])
+    func invisibleCopy(file: String) throws {
+        let data = try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)"))
+        let descriptors = CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor]
+        let font = CTFontCreateWithFontDescriptor(try #require(descriptors?.first), 20, nil)
+        let copiedFile = FyreInvisibleFont.file(like: font, name: "Copy-Bold", family: "Copy", weight: 700, isItalic: false)
+        let descriptor = CTFontManagerCreateFontDescriptorFromData(try #require(copiedFile) as CFData)
+        let copy = CTFontCreateWithFontDescriptor(try #require(descriptor), 20, nil)
+        #expect(CTFontCopyPostScriptName(copy) as String == "Copy-Bold")
+        #expect(CTFontCopyFamilyName(copy) as String == "Copy")
+        #expect(CTFontGetSymbolicTraits(copy).contains(.traitBold))
+
+        func line(_ text: String, _ font: CTFont) -> CTLine {
+            let attributes = [NSAttributedString.Key(kCTFontAttributeName as String): font]
+            return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+        }
+        for text in ["Orders", "Total: 12,345.67", "AV fi To", "é"] {
+            let sizes = [font, copy].map { font in
+                var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
+                let width = CTLineGetTypographicBounds(line(text, font), &ascent, &descent, &leading)
+                return [CGFloat(width), ascent, descent, leading]
+            }
+            #expect(zip(sizes[0], sizes[1]).allSatisfy { abs($0 - $1) < 0.01 }, "\(text): \(sizes)")
+            #expect(!CTLineGetBoundsWithOptions(line(text, font), .useGlyphPathBounds).isEmpty)
+            #expect(CTLineGetBoundsWithOptions(line(text, copy), .useGlyphPathBounds).isEmpty, "\(text)")
+        }
+    }
     #endif
 
     @Test("A font cannot fill the memory with its names")
@@ -1096,6 +1126,18 @@ struct FontsOfSitesTests {
         #expect(FyreFontNames.adding("Mark", to: font) == nil)
     }
 
+    @Test("An invisible copy of a font cannot fill the memory")
+    func largeTable() throws {
+        var file = BoxFont.file()
+        let table = try #require(file.firstRange(of: Data("hmtx".utf8)))
+        // This table has 5,000,000 bytes, and others could be at the same place.
+        file.replaceSubrange((table.upperBound + 8)..<(table.upperBound + 12), with: [0, 0x4C, 0x4B, 0x40])
+        file += Data(count: 5_000_000)
+        let descriptor = try #require(CTFontManagerCreateFontDescriptorFromData(file as CFData))
+        let font = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
+        #expect(FyreInvisibleFont.file(like: font, name: "Copy", family: "Copy", weight: 700, isItalic: false) == nil)
+    }
+
     @Test("A damaged font does no harm")
     func damagedFonts() {
         let font = BoxFont.file()
@@ -1106,6 +1148,10 @@ struct FontsOfSitesTests {
                 var damaged = font
                 damaged[index] = value
                 _ = FyreFontNames.adding("Mark", to: damaged)
+                if let descriptor = CTFontManagerCreateFontDescriptorFromData(damaged as CFData) {
+                    let font = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
+                    _ = FyreInvisibleFont.file(like: font, name: "Mark", family: "Mark", weight: 700, isItalic: true)
+                }
                 // The same as the first font of a collection.
                 _ = FyreFontNames.adding("Mark", to: Data("ttcf".utf8) + [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 16] + damaged)
             }
