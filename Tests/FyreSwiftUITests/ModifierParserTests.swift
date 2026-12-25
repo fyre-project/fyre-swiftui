@@ -404,7 +404,7 @@ struct ModifierParserTests {
 
         let searchParsed = parser.parse(#"searchable(text: attr(searchFilterText), prompt: "Filter items")"#)
         let searchModifier = try #require(searchParsed.modifiers.first?.viewModifier?.modifier as? SearchableModifier)
-        if case let .searchable(text, _, prompt) = searchModifier {
+        if case let .searchable(text, _, prompt, _) = searchModifier {
             #expect(text.attributeName == "searchFilterText")
             #expect(prompt == "Filter items")
         } else {
