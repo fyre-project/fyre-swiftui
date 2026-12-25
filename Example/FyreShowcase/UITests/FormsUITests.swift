@@ -161,9 +161,13 @@ final class FormsUITests: ShowcaseUITestCase {
     func testTheMessageAtAnEmptyField() {
         let app = open("/forms")
         let field = app.textFields["Name"].firstMatch
+        let news = app.switches["Newsletter"].firstMatch
         let send = app.buttons["Sign Up"].firstMatch
         let message = app.staticTexts["Fill out this field."]
         scroll(.down, to: send, in: app)
+        // Off, so that the end of the test can see that the page has set it back.
+        news.switches.firstMatch.tap()
+        expect(news, \.text, "0")
         send.tap()
         expectToExist(message)
         expect(field, \.hasKeyboardFocus, true)
@@ -179,10 +183,11 @@ final class FormsUITests: ShowcaseUITestCase {
         type(XCUIKeyboardKey.delete.rawValue, into: field)
         field.typeText("\n")
         expectToExist(message)
-        let news = app.switches["Newsletter"].firstMatch
-        news.switches.firstMatch.tap()
-        expect(news, \.text, "0")
+        // A button above the field is on the screen with the keyboard up. The switch below it is not.
+        app.buttons["Reset All Controls"].firstMatch.tap()
         expectToBeGone(message)
+        scroll(.down, to: news, in: app)
+        expect(news, \.text, "1")
     }
 
     private func expectAnswer(_ text: String, in app: XCUIApplication) {
