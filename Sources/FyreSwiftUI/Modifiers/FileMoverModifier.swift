@@ -5,16 +5,19 @@ import FyreBridge
 ///
 /// `file` is the `id` of the file: `fileMover(isPresented: attr(moving), file: attr(draft), onCompletion: moved)`.
 /// For several files, `files` is a list of IDs, or a JSON list in an attribute: `files: attr(drafts)`.
+/// `onCancellation:` names an event for a dialog that the user closes without moving.
 enum FileMoverModifier: @unchecked Sendable {
     case fileMover(
         isPresented: NodeAttributeReference<Bool>,
         file: String?,
-        onCompletion: String
+        onCompletion: String,
+        onCancellation: String?
     )
     case filesMover(
         isPresented: NodeAttributeReference<Bool>,
         files: [String],
-        onCompletion: String
+        onCompletion: String,
+        onCancellation: String?
     )
 }
 
@@ -26,7 +29,7 @@ extension FileMoverModifier: RuntimeViewModifier {
         #if os(iOS) || os(macOS) || os(visionOS)
         let modifier = "FileMoverModifier"
         try syntax.validateArguments(
-            allowedLabels: ["isPresented", "file", "files", "onCompletion"],
+            allowedLabels: ["isPresented", "file", "files", "onCompletion", "onCancellation"],
             maxUnlabeled: 0,
             modifier: modifier
         )
@@ -36,15 +39,18 @@ extension FileMoverModifier: RuntimeViewModifier {
         let onCompletion = try syntax.argument(named: "onCompletion").map {
             try FyreEventName($0, modifier: modifier).rawValue
         } ?? "fileMoveCompleted"
+        let onCancellation = try syntax.argument(named: "onCancellation").map {
+            try FyreEventName($0, modifier: modifier).rawValue
+        }
         guard let files = try syntax.texts(named: "files", modifier: modifier) else {
             let file: String? = try syntax.parseOptionalArgument(named: "file", modifier: modifier)
-            self = .fileMover(isPresented: isPresented, file: file, onCompletion: onCompletion)
+            self = .fileMover(isPresented: isPresented, file: file, onCompletion: onCompletion, onCancellation: onCancellation)
             return
         }
         guard syntax.argument(named: "file") == nil else {
             throw ModifierParseError.invalidArgumentValue(modifier: modifier, argument: "files", reason: "give `file` or `files`")
         }
-        self = .filesMover(isPresented: isPresented, files: files, onCompletion: onCompletion)
+        self = .filesMover(isPresented: isPresented, files: files, onCompletion: onCompletion, onCancellation: onCancellation)
         #else
         throw ModifierParseError.noMatchingVariant(modifier: "FileMoverModifier", errors: [])
         #endif
@@ -82,17 +88,21 @@ private struct FileMoverModifierBody<Content: View>: View {
     var body: some View {
         if let element = target.element, element.allowsFileDialog(of: "fileMover") {
             switch modifier {
-            case .fileMover(let isPresented, let id, let onCompletion):
+            case .fileMover(let isPresented, let id, let onCompletion, let onCancel):
                 FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
                     content.fileMover(isPresented: binding, file: id.flatMap { element.files[$0]?.url }) { result in
                         element.finishMove(of: id, to: try? result.get(), as: onCompletion)
+                    } onCancellation: {
+                        element.sendCancellation(as: onCancel)
                     }
                 }
-            case .filesMover(let isPresented, let ids, let onCompletion):
+            case .filesMover(let isPresented, let ids, let onCompletion, let onCancel):
                 FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
                     let found = ids.compactMap { id in element.files[id]?.url.map { (id: id, url: $0) } }
                     content.fileMover(isPresented: binding, files: found.map(\.url)) { result in
                         element.finishMoves(of: found.map(\.id), to: try? result.get(), as: onCompletion)
+                    } onCancellation: {
+                        element.sendCancellation(as: onCancel)
                     }
                 }
             }

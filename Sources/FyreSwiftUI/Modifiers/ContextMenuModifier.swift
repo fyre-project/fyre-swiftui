@@ -5,15 +5,33 @@ import SwiftUI
 /// Supports:
 /// - `.contextMenu(menuItems: myMenu)` - basic context menu
 /// - `.contextMenu(menuItems: myMenu, preview: myPreview)` - with custom preview
+/// - `.contextMenu(menu: myMenu, primaryAction: opened)` - SwiftUI's `contextMenu(forSelectionType:menu:primaryAction:)`
+///   of a list or a table. A page's selections are texts, so the client names the type. The event of `primaryAction:`
+///   has the `selection`, the ids of the rows.
 enum ContextMenuModifier: @unchecked Sendable {
     case menuItems(ViewReference)
     case menuItemsWithPreview(menuItems: ViewReference, preview: ViewReference)
+    case selectionMenu(ViewReference, primaryAction: String?)
 }
 
 extension ContextMenuModifier: RuntimeViewModifier {
     static var baseName: String { "contextMenu" }
 
     init(syntax: ModifierCall) throws {
+        #if !os(tvOS)
+        if syntax.argument(named: "menu") != nil || syntax.argument(named: "primaryAction") != nil {
+            try syntax.validateArguments(allowedLabels: ["menu", "primaryAction"], maxUnlabeled: 0, modifier: "ContextMenuModifier")
+            guard let menu = syntax.argument(named: "menu").flatMap({ ViewReference(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ContextMenuModifier", argument: "menu")
+            }
+            let primaryAction = try syntax.argument(named: "primaryAction").map {
+                try FyreEventName($0, modifier: "ContextMenuModifier").rawValue
+            }
+            self = .selectionMenu(menu, primaryAction: primaryAction)
+            return
+        }
+        #endif
+
         // Try .contextMenu(menuItems: myMenu, preview: myPreview)
         if syntax.argument(named: "preview") != nil {
             try syntax.validateArguments(allowedLabels: ["menuItems", "preview"], maxUnlabeled: 0, modifier: "ContextMenuModifier")
@@ -63,6 +81,9 @@ private struct ContextMenuModifierBody<Content: View>: View {
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    #if !os(tvOS)
+    private let events = FyreEventSender(isFromUser: true)
+    #endif
 
     private var activeNode: FyreNode? { node ?? fyreContext.node }
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
@@ -107,6 +128,18 @@ private struct ContextMenuModifierBody<Content: View>: View {
                 menuItems: { propagated(menuItems).fyreItemEnvironment() },
                 preview: { propagated(preview) }
             )
+        case .selectionMenu(let menu, let primaryAction):
+            #if !os(tvOS)
+            let send = events.send
+            let list = activeNode
+            content.contextMenu(forSelectionType: String.self) { _ in
+                propagated(menu).fyreItemEnvironment()
+            } primaryAction: { ids in
+                if let primaryAction { send(primaryAction, ["selection": list?.inOrder(ids) ?? ids.sorted()]) }
+            }
+            #else
+            content
+            #endif
         }
     }
 }

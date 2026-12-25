@@ -3,13 +3,15 @@ import UniformTypeIdentifiers
 
 /// Lets the user choose files, and gives them to the page. It needs `fyre.filePicker`.
 ///
-/// A page writes `fileImporter(isPresented: attr(choosing), allowedContentTypes: [.pdf], onCompletion: chosen)`.
+/// A page writes `fileImporter(isPresented: attr(choosing), allowedContentTypes: [.pdf], onCompletion: chosen)`, and can
+/// name another event with `onCancellation:`.
 enum FileImporterModifier: @unchecked Sendable {
     case fileImporter(
         isPresented: NodeAttributeReference<Bool>,
         allowedContentTypes: [UTType],
         allowsMultipleSelection: Bool,
-        onCompletion: String
+        onCompletion: String,
+        onCancellation: String?
     )
 }
 
@@ -21,7 +23,7 @@ extension FileImporterModifier: RuntimeViewModifier {
         #if os(iOS) || os(macOS) || os(visionOS)
         let modifier = "FileImporterModifier"
         try syntax.validateArguments(
-            allowedLabels: ["isPresented", "allowedContentTypes", "allowsMultipleSelection", "onCompletion"],
+            allowedLabels: ["isPresented", "allowedContentTypes", "allowsMultipleSelection", "onCompletion", "onCancellation"],
             maxUnlabeled: 0,
             modifier: modifier
         )
@@ -37,7 +39,8 @@ extension FileImporterModifier: RuntimeViewModifier {
             allowsMultipleSelection: try syntax.parseOptionalArgument(named: "allowsMultipleSelection", modifier: modifier) ?? false,
             onCompletion: try syntax.argument(named: "onCompletion").map {
                 try FyreEventName($0, modifier: modifier).rawValue
-            } ?? "fileImportCompleted"
+            } ?? "fileImportCompleted",
+            onCancellation: try syntax.argument(named: "onCancellation").map { try FyreEventName($0, modifier: modifier).rawValue }
         )
         #else
         throw ModifierParseError.noMatchingVariant(modifier: "FileImporterModifier", errors: [])
@@ -63,7 +66,7 @@ private struct FileImporterModifierBody<Content: View>: View {
     var body: some View {
         if let element = target.element, element.allowsFileDialog(of: "fileImporter") {
             switch modifier {
-            case .fileImporter(let isPresented, let allowedContentTypes, let allowsMultipleSelection, let onCompletion):
+            case .fileImporter(let isPresented, let allowedContentTypes, let allowsMultipleSelection, let onCompletion, let onCancel):
                 FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
                     content.fileImporter(
                         isPresented: binding,
@@ -71,6 +74,8 @@ private struct FileImporterModifierBody<Content: View>: View {
                         allowsMultipleSelection: allowsMultipleSelection
                     ) { result in
                         element.receive(result, as: onCompletion)
+                    } onCancellation: {
+                        element.sendCancellation(as: onCancel)
                     }
                 }
             }

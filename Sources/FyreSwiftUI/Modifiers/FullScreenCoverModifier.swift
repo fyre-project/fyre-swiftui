@@ -7,7 +7,7 @@ import FyreBridge
 ///
 /// ## Usage
 /// ```html
-/// <VStack style='fullScreenCover(isPresented: attr(showCover), content: :coverContent)'>
+/// <VStack style='fullScreenCover(isPresented: attr(showCover), content: :coverContent, onDismiss: closed)'>
 ///     <Text template="coverContent">Full Screen Content</Text>
 /// </VStack>
 /// ```
@@ -15,7 +15,7 @@ import FyreBridge
 /// - Note: Not on macOS, which has no full screen cover.
 @MainActor
 enum FullScreenCoverModifier: @unchecked Sendable {
-    case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
+    case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference, onDismiss: String?)
 }
 
 extension FullScreenCoverModifier: RuntimeViewModifier {
@@ -23,14 +23,19 @@ extension FullScreenCoverModifier: RuntimeViewModifier {
     static var attributeReferences: [String] { ["isPresented"] }
 
     init(syntax: ModifierCall) throws {
-        try syntax.validateArguments(allowedLabels: ["isPresented", "content"], maxUnlabeled: 0, modifier: "FullScreenCoverModifier")
+        try syntax.validateArguments(
+            allowedLabels: ["isPresented", "content", "onDismiss"], maxUnlabeled: 0, modifier: "FullScreenCoverModifier"
+        )
         guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FullScreenCoverModifier", argument: "isPresented")
         }
         guard let content = syntax.argument(named: "content").flatMap({ ViewReference(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FullScreenCoverModifier", argument: "content")
         }
-        self = .isPresented(isPresented: isPresented, content: content)
+        let onDismiss = try syntax.argument(named: "onDismiss").map {
+            try FyreEventName($0, modifier: "FullScreenCoverModifier").rawValue
+        }
+        self = .isPresented(isPresented: isPresented, content: content, onDismiss: onDismiss)
     }
 
     @ViewBuilder
@@ -60,11 +65,13 @@ private struct FullScreenCoverModifierBody: View {
                 ? fyreContext.withNode(activeNode).withFrozenSnapshot(false)
                 : FyreRenderContext(session: activeSession, node: activeNode, namespace: activeNamespace, isFrozenSnapshot: false)
             switch modifier {
-            case .isPresented(let isPresented, let coverContent):
+            case .isPresented(let isPresented, let coverContent, let onDismiss):
                 let binding = effectiveFrozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
                 let forms = FyreStyleContent(opener: activeNode, session: activeSession, isPresented: isPresented, slots: [coverContent], isSheet: true)
                 FyreStylePresentation(isPresented: binding, formsInside: forms) { binding, state in
-                    content.fullScreenCover(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
+                    content.fullScreenCover(isPresented: binding, onDismiss: {
+                        activeSession.sheetDidClose(of: activeNode, as: effectiveFrozen ? nil : onDismiss)
+                    }, content: {
                         SwiftUI.VStack { coverContent }
                             .environment(activeNode)
                             .environment(\.fyreOpener, activeNode)
@@ -72,7 +79,7 @@ private struct FullScreenCoverModifierBody: View {
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
                             .modifier(FyreDialogPresenter(session: activeSession, openedBy: activeNode, isOpen: { isPresented.value(on: activeNode) && !state.isClosedByUser }))
-                    }
+                    })
                 }
             }
         } else {

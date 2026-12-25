@@ -1838,6 +1838,13 @@ public final class FyreTabSession: Identifiable {
         dialogHosts.removeAll { !$0.isOpen() }
     }
 
+    /// The `onDismiss` of a sheet or a cover of `node`: the page hears `event`, if the element is still on it.
+    func sheetDidClose(of node: FyreNode, as event: String?) {
+        removeClosedDialogHosts()
+        guard let event, store.node(for: node.id) === node else { return }
+        dispatchCustomEvent(node.id, name: event, detailJSON: "{}")
+    }
+
     /// Does not use the queue. The call at its front may be the tap whose script waits for this answer.
     private func sendDialogAnswer(_ response: FyreDialogResponse, to requestID: UInt64) {
         // These two come from the client itself.

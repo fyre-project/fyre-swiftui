@@ -110,6 +110,7 @@ struct CoverageTests {
 
     /// The forms whose views a page writes with other labels than SwiftUI has.
     private static let writtenForms = [
+        "contextMenu(forSelectionType:menu:)": ["menu"],
         "searchScopes(_:activation:_:)": ["_", "activation", "scopes"], "touchBar(content:)": ["_"],
     ]
 
@@ -146,9 +147,9 @@ struct CoverageTests {
 
     /// The actions of views, each of which an event of the element tells.
     private static let heardFromElements: Set = [
-        "Button(action:)", "HelpLink(action:)", "PasteButton(onPaste:)", "PasteButton(payloadAction:)",
-        "SignInWithAppleButton(onCompletion:)", "Slider(onEditingChanged:)", "Stepper(onDecrement:)",
-        "Stepper(onIncrement:)", "TextFieldLink(onSubmit:)",
+        "Button(action:)", "HelpLink(action:)", "Menu(primaryAction:)", "PasteButton(onPaste:)",
+        "PasteButton(payloadAction:)", "SignInWithAppleButton(onCompletion:)", "Slider(onEditingChanged:)",
+        "Stepper(onDecrement:)", "Stepper(onEditingChanged:)", "Stepper(onIncrement:)", "TextFieldLink(onSubmit:)",
     ]
 
     /// Whether an event can tell a page of an action of `SwiftUIForms.txt`.

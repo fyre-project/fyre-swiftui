@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 ///
 /// A page writes `fileExporter(isPresented: attr(saving), item: attr(report), contentTypes: [.commaSeparatedText],
 /// defaultFilename: "report.csv", onCompletion: saved)`, or `items: attr(reports)` with a JSON list for several
-/// files. For anything but a text, it calls `fyre.files.save(…)`.
+/// files. `onCancellation:` names an event for a dialog that the user closes without saving. For anything but a text, it
+/// calls `fyre.files.save(…)`.
 #if os(iOS) || os(macOS) || os(visionOS)
 enum FileExporterModifier: @unchecked Sendable {
     case fileExporter(
@@ -13,13 +14,15 @@ enum FileExporterModifier: @unchecked Sendable {
         item: String?,
         contentTypes: [UTType],
         defaultFilename: String?,
-        onCompletion: String
+        onCompletion: String,
+        onCancellation: String?
     )
     case filesExporter(
         isPresented: NodeAttributeReference<Bool>,
         items: [String],
         contentTypes: [UTType],
-        onCompletion: String
+        onCompletion: String,
+        onCancellation: String?
     )
 }
 
@@ -33,7 +36,7 @@ extension FileExporterModifier: RuntimeViewModifier {
         let items = try syntax.texts(named: "items", modifier: modifier)
         let labels: Set<String> = items == nil ? ["item", "defaultFilename"] : ["items"]
         try syntax.validateArguments(
-            allowedLabels: labels.union(["isPresented", "contentTypes", "onCompletion"]),
+            allowedLabels: labels.union(["isPresented", "contentTypes", "onCompletion", "onCancellation"]),
             maxUnlabeled: 0,
             modifier: modifier
         )
@@ -44,8 +47,14 @@ extension FileExporterModifier: RuntimeViewModifier {
         let onCompletion = try syntax.argument(named: "onCompletion").map {
             try FyreEventName($0, modifier: modifier).rawValue
         } ?? "fileExportCompleted"
+        let onCancellation = try syntax.argument(named: "onCancellation").map {
+            try FyreEventName($0, modifier: modifier).rawValue
+        }
         if let items {
-            self = .filesExporter(isPresented: isPresented, items: items, contentTypes: contentTypes, onCompletion: onCompletion)
+            self = .filesExporter(
+                isPresented: isPresented, items: items, contentTypes: contentTypes, onCompletion: onCompletion,
+                onCancellation: onCancellation
+            )
             return
         }
         self = .fileExporter(
@@ -53,7 +62,8 @@ extension FileExporterModifier: RuntimeViewModifier {
             item: try syntax.parseOptionalArgument(named: "item", modifier: modifier),
             contentTypes: contentTypes,
             defaultFilename: try syntax.parseOptionalArgument(named: "defaultFilename", modifier: modifier),
-            onCompletion: onCompletion
+            onCompletion: onCompletion,
+            onCancellation: onCancellation
         )
     }
 
@@ -71,7 +81,7 @@ private struct FileExporterModifierBody<Content: View>: View {
     var body: some View {
         if let element = target.element, element.allowsFileDialog(of: "fileExporter") {
             switch modifier {
-            case .fileExporter(let isPresented, let item, let contentTypes, let defaultFilename, let onCompletion):
+            case .fileExporter(let isPresented, let item, let contentTypes, let defaultFilename, let onCompletion, let onCancel):
                 FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
                     content.fileExporter(
                         isPresented: binding,
@@ -80,9 +90,11 @@ private struct FileExporterModifierBody<Content: View>: View {
                         defaultFilename: defaultFilename.map(FyreUserFile.lastPart)
                     ) { result in
                         element.send(success: (try? result.get()) != nil, as: onCompletion)
+                    } onCancellation: {
+                        element.sendCancellation(as: onCancel)
                     }
                 }
-            case .filesExporter(let isPresented, let items, let contentTypes, let onCompletion):
+            case .filesExporter(let isPresented, let items, let contentTypes, let onCompletion, let onCancel):
                 FyreStylePresentation(isPresented: element.isPresented(isPresented)) { binding, _ in
                     content.fileExporter(
                         isPresented: binding,
@@ -90,6 +102,8 @@ private struct FileExporterModifierBody<Content: View>: View {
                         contentTypes: contentTypes
                     ) { result in
                         element.send(success: (try? result.get()) != nil, as: onCompletion)
+                    } onCancellation: {
+                        element.sendCancellation(as: onCancel)
                     }
                 }
             }
