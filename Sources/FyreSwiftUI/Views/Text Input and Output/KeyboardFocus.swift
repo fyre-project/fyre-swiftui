@@ -92,18 +92,23 @@ enum KeyboardFocus {
     /// Presses the button with `keyboardShortcut(.defaultAction)` in the window of the text that has the focus. Returns false
     /// if there is none, or if it is disabled.
     static func pressDefaultButton(in session: FyreTabSession) -> Bool {
-        guard let window = textInput(in: session)?.window, let key = NSEvent.keyEvent(
+        // The place of the Return key.
+        textInput(in: session)?.window.map { pressButton(for: "\r", keyCode: 36, in: $0) } ?? false
+    }
+
+    /// Presses the button of a window that listens to a key. Returns false if there is none, or if it is disabled.
+    static func pressButton(for character: String, keyCode: UInt16, in window: NSWindow) -> Bool {
+        guard let key = NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
             modifierFlags: [],
             timestamp: 0,
             windowNumber: window.windowNumber,
             context: nil,
-            characters: "\r",
-            charactersIgnoringModifiers: "\r",
+            characters: character,
+            charactersIgnoringModifiers: character,
             isARepeat: false,
-            // The place of the Return key.
-            keyCode: 36
+            keyCode: keyCode
         ) else { return false }
         return window.performKeyEquivalent(with: key)
     }
