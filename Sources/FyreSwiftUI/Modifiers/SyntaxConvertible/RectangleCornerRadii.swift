@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension RectangleCornerRadii: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .call(let functionCall) = syntax,
               functionCall.isInitializerCall(for: "RectangleCornerRadii") else {
             return nil

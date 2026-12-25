@@ -3,14 +3,14 @@ import FyreBridge
 
 /// Modifier for handling hover state changes on views.
 /// Reports hover transitions to `FyreTabSession.setHover` and optionally dispatches a named custom event.
-public enum OnHoverModifier: @unchecked Sendable {
+enum OnHoverModifier: @unchecked Sendable {
     case onHover(perform: String?)
 }
 
 extension OnHoverModifier: RuntimeViewModifier {
-    public static var baseName: String { "onHover" }
+    static var baseName: String { "onHover" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)
         try syntax.validateArguments(
             allowedLabels: ["perform"],
@@ -34,7 +34,7 @@ extension OnHoverModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
         switch self {
         case .onHover(let perform):

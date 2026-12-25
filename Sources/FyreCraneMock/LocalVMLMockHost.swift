@@ -4,13 +4,13 @@ import Synchronization
 import FyreBridge
 
 /// Error raised by ``LocalVMLParser`` when a VML document cannot be parsed as valid XML.
-public enum LocalVMLParseError: Error, Sendable, Equatable, CustomStringConvertible {
+enum LocalVMLParseError: Error, Sendable, Equatable, CustomStringConvertible {
     case emptyInput
     case invalidUTF8
     case xmlParseError(message: String, line: Int, column: Int)
     case missingRootElement
 
-    public var description: String {
+    var description: String {
         switch self {
         case .emptyInput:
             return "VML input is empty."
@@ -25,10 +25,10 @@ public enum LocalVMLParseError: Error, Sendable, Equatable, CustomStringConverti
 }
 
 /// Errors raised by ``LocalVMLMockHost`` lifecycle operations.
-public enum LocalVMLHostError: Error, Sendable, Equatable, CustomStringConvertible {
+enum LocalVMLHostError: Error, Sendable, Equatable, CustomStringConvertible {
     case hostShutDown
 
-    public var description: String {
+    var description: String {
         switch self {
         case .hostShutDown:
             return "LocalVMLMockHost has been shut down; call start() before creating new tabs."
@@ -37,12 +37,12 @@ public enum LocalVMLHostError: Error, Sendable, Equatable, CustomStringConvertib
 }
 
 /// Strict case-sensitive XML parser delegating VML parsing to `crane_vml_parse` in `CCraneMock`.
-public enum LocalVMLParser {
+enum LocalVMLParser {
     /// Parses a VML XML string into a `.document` root ``FyreSubtreeNode``.
     ///
     /// Preserves exact casing for all tag names and attribute keys. `manifest` says which elements have a value, and in
     /// which attribute. Without it, none has a ``FyreControlState``.
-    public static func parse(
+    static func parse(
         _ vml: String, manifest: FyreDialectManifest? = nil, startingNodeID: inout FyreNodeID
     ) throws -> FyreSubtreeNode {
         var cursor = startingNodeID
@@ -88,9 +88,9 @@ public enum LocalVMLParser {
 }
 
 /// Strictly iterative, deterministic XML/VML serializer delegating to `crane_vml_serialize` in `CCraneMock`.
-public enum LocalVMLSerializer {
+enum LocalVMLSerializer {
     /// Serializes `node` back into canonical, deterministic VML XML markup.
-    public static func serialize(_ node: FyreSubtreeNode) -> String {
+    static func serialize(_ node: FyreSubtreeNode) -> String {
         var encoder = CraneWireEncoder(capacity: 512)
         encoder.writeSubtreeNode(node)
         var outVML = crane_owned_bytes_t()

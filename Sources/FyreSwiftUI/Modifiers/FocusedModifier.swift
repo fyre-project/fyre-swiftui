@@ -4,16 +4,16 @@ import FyreBridge
 
 /// Modifier for synchronizing focus state with a view using unidirectional `attr(name)` reads
 /// and standard upward `FyreTabSession.setFocus` / `"change"` DOM events.
-public enum FocusedModifier: @unchecked Sendable {
+enum FocusedModifier: @unchecked Sendable {
     case focusedBool(NodeAttributeReference<Bool>)
     case focusedEquals(NodeAttributeReference<String>, equals: String)
 }
 
 extension FocusedModifier: RuntimeViewModifier {
-    public static var baseName: String { "focused" }
-    public static var attributeReferences: [String] { ["0"] }
+    static var baseName: String { "focused" }
+    static var attributeReferences: [String] { ["0"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
         // Try focused(attr(name), equals: .value) or focused(attr(name), equals: "value")
@@ -52,7 +52,7 @@ extension FocusedModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .focusedBool(let binding):
             FocusedBoolBody(binding: binding, content: _content)

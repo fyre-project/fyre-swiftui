@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension StrokeStyle: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .call(let functionCall) = syntax else {
             return nil
         }
@@ -76,7 +76,7 @@ extension StrokeStyle: SyntaxConvertible {
 }
 
 extension CGLineCap: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .member(let base, let name) = syntax,
            base == nil || base?.identifierName == "CGLineCap" {
             switch name {
@@ -96,7 +96,7 @@ extension CGLineCap: SyntaxConvertible {
 }
 
 extension CGLineJoin: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .member(let base, let name) = syntax,
            base == nil || base?.identifierName == "CGLineJoin" {
             switch name {

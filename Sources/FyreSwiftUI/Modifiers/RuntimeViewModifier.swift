@@ -1,6 +1,6 @@
 import SwiftUI
 
-public protocol RuntimeViewModifier: ViewModifier, SendableMetatype {
+protocol RuntimeViewModifier: ViewModifier, SendableMetatype {
     nonisolated static var baseName: String { get }
 
     /// The arguments that take the name of an attribute, not its value: the label, or the index if there is none.
@@ -10,6 +10,6 @@ public protocol RuntimeViewModifier: ViewModifier, SendableMetatype {
     nonisolated init(syntax: ModifierCall) throws
 }
 
-public extension RuntimeViewModifier {
+extension RuntimeViewModifier {
     nonisolated static var attributeReferences: [String] { [] }
 }

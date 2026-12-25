@@ -3,15 +3,15 @@ import FyreBridge
 
 /// Sheet presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 @MainActor
-public enum SheetModifier: @unchecked Sendable {
+enum SheetModifier: @unchecked Sendable {
     case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
 }
 
 extension SheetModifier: RuntimeViewModifier {
-    public static var baseName: String { "sheet" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "sheet" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["isPresented", "content"],
             maxUnlabeled: 0,
@@ -41,7 +41,7 @@ extension SheetModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         SheetModifierBody(modifier: self, content: _content)
     }
 }

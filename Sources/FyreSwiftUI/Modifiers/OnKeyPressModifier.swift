@@ -8,12 +8,12 @@ import FyreBridge
 /// `onKeyPress(keys:)`, `onKeyPress(characters:)` and `onKeyPress(phases:)`, also say what the key typed, the phase
 /// and the modifiers.
 @available(iOS 17.0, macOS 14.0, *)
-public enum OnKeyPressModifier: @unchecked Sendable {
+enum OnKeyPressModifier: @unchecked Sendable {
     case onKeyPress(key: KeyEquivalent, action: String)
     case report(Keys, phases: KeyPress.Phases, action: String)
 
     /// Which keys a `report` is about.
-    public enum Keys {
+    enum Keys {
         case key(KeyEquivalent)
         case keys(Set<KeyEquivalent>)
         case characters(CharacterSet)
@@ -23,9 +23,9 @@ public enum OnKeyPressModifier: @unchecked Sendable {
 
 @available(iOS 17.0, macOS 14.0, *)
 extension OnKeyPressModifier: RuntimeViewModifier {
-    public static var baseName: String { "onKeyPress" }
+    static var baseName: String { "onKeyPress" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnKeyPressModifier"
         try syntax.validateArguments(
             allowedLabels: ["keys", "characters", "phases", "action"], maxUnlabeled: 1, modifier: modifier
@@ -58,7 +58,7 @@ extension OnKeyPressModifier: RuntimeViewModifier {
         }
     }
 
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onKeyPress(let key, let action):
             OnKeyPressModifierBody(key: key, eventName: action, content: _content)
@@ -152,7 +152,7 @@ extension EventModifiers {
 
 @available(iOS 17.0, macOS 14.0, *)
 extension KeyPress.Phases: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
             var phases: KeyPress.Phases = []
             for element in elements {
@@ -174,7 +174,7 @@ extension KeyPress.Phases: SyntaxConvertible {
 
 /// `.decimalDigits` and the like, or `CharacterSet(charactersIn: "+-")`.
 extension CharacterSet: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .call(let call) = syntax {
             guard call.callee.identifierName == "CharacterSet", call.arguments.count == 1,
                   let characters = call.argument(named: "charactersIn").flatMap({ String(syntax: $0.expression) })

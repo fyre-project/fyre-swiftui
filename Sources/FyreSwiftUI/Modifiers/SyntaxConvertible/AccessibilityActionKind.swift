@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension SwiftUI.AccessibilityActionKind: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Try parsing as a member access (e.g., .default, .escape)
         if let name = syntax.memberName(allowingBase: "AccessibilityActionKind") {
             switch name {

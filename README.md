@@ -16,10 +16,10 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML (`text/swiftui
 - **6 Apple Device Families** — Tailored layouts, platform guards, and RFC 9110 `Accept: text/swiftui+vml` environment negotiation across iPhone, iPad, Mac, Apple TV, Apple Watch, and Apple Vision Pro.
 - **Full VSS Core Stylesheets** — Supports `<link rel="stylesheet">`, inline `<style>`, `@import`, `@layer`, `@media`, `@supports`, `&` nesting, inheritable `--custom-properties` (`var()`), `attr()`, `reset;`, and interned `RenderCommit.styleTable` diffs.
 - **Atomic Tree Diffing** — `FyreNodeStore` applies sequenced `RenderCommit` / `RenderOp` batches (`resetDocument`, `insertSubtree`, `removeSubtree`, `setAttribute`, `removeAttribute`, `setText`, `setControlState`, `setInteractionStates`, `setFocus`, `setInternedStyles`) with fine-grained `@Observable` SwiftUI invalidation.
-- **Zero-Dependency Modifier Parser** — `ModifierSyntaxParser` and LRU-cached `ModifierParser` parse native SwiftUI `style="..."` chains into **SwiftUI modifiers** for generic `View`, `Text`, `Image`, and `Shape` contexts, backed by `SyntaxConvertible` type converters.
-- **Remote Web Fonts, Animations & Media** — Runtime `@font-face` / `<FontFace>` loading via `CoreText` (`FyreFontRegistry`), `FyreImageLoader` + `AsyncImage`, and declarative SwiftUI animation primitives (`KeyframeAnimator`, `PhaseAnimator`, springs, transitions).
+- **Real SwiftUI Modifiers** — A style such as `font(.title).padding(8)` runs SwiftUI's own modifiers, for views, texts, images and shapes. An app adds views and modifiers of its own with a few lines.
+- **Remote Web Fonts, Animations & Media** — Runtime `@font-face` / `<FontFace>` loading via `CoreText`, `<AsyncImage>`, and declarative SwiftUI animation primitives (`KeyframeAnimator`, `PhaseAnimator`, springs, transitions).
 - **4-Tier Lifecycle Templates & Offline PWA UX** — Live `<head>` → Persisted `<head>` → App-Bundled → Built-in cascade for `connecting`, `disconnected`, `error`, and `not-found` states.
-- **Native Navigation, Sheets & Dialogs** — `NavigationCoordinator` bridges host history traversal with SwiftUI `NavigationStack`, pages that stay as they were until the user comes back, native `.sheet` / `.fullScreenCover` presentations, and `alert()` / `confirm()` / `prompt()` dialogs.
+- **Native Navigation, Sheets & Dialogs** — The history of a tab in SwiftUI's `NavigationStack`, pages that stay as they were until the user comes back, native `.sheet` / `.fullScreenCover` presentations, and `alert()` / `confirm()` / `prompt()` dialogs.
 - **Forms as on the Web** — `<WebForm>` sends the values of regular SwiftUI controls to a server, as a form in a browser does, with the Return key, `reset`, and a question before anything is sent a second time.
 - **Any Engine** — The client knows its engine only through the protocol `FyreEngineHost`. `crane-mock` is in a module of its own, which an app with another engine does not link.
 - **Opt-In Capability Modules** — Separate `FyreLocation`, `FyreMotion`, and `FyreNotifications` packages keep privacy-sensitive frameworks completely out of core app binaries unless explicitly linked.
@@ -31,7 +31,7 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML (`text/swiftui
 | --- | --- |
 | **`FyreBridge`** | The protocol between the client and an engine (`FyreEngineHost`), and the values that cross it, such as `RenderCommit`, `FyreControlState` and `FyreClientProfile`. It links no engine. |
 | **`FyreCraneMock`** | The `crane-mock` engine. `LocalVMLMockHost` serves the pages and forms of your app from memory, and `ProgrammaticMockHost` shows what a test sends. |
-| **`FyreSwiftUI`** | Reactive SwiftUI runtime (`FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `ModifierSyntaxParser`, `ModifierParser`, the modifiers, and built-in SwiftUI views). |
+| **`FyreSwiftUI`** | The client: `FyreEngine`, `FyreView`, `FyreTabSession`, the registry for the views, modifiers, functions and capabilities of an app (`FyreElementRegistry`), and `FyreDiagnostics`. |
 | **`FyreLocation`** | Opt-in CoreLocation capability bridge (`PrivacyInfo.xcprivacy`-clean separation from core). |
 | **`FyreMotion`** | Opt-in CoreMotion capability bridge. |
 | **`FyreNotifications`** | Opt-in UserNotifications capability bridge. |
@@ -76,8 +76,7 @@ struct DemoView: View {
         let host = LocalVMLMockHost()
         host.registerStylesheet(
             "/styles/app.vss",
-            contentType: "text/swiftui+vss",
-            body: """
+            vss: """
             @layer components {
                 .hero-title { font(.largeTitle); bold(); foregroundStyle(.blue); }
             }

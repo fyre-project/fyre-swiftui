@@ -3,7 +3,7 @@ import SwiftUI
 #if os(iOS) || os(watchOS) || os(visionOS)
 @available(iOS 17.0, watchOS 10.0, visionOS 1.0, *)
 extension ListSectionSpacing: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle function calls like .custom(10) or ListSectionSpacing.custom(10)
         if case .call(let call) = syntax,
            call.callee.memberName(allowingBase: "ListSectionSpacing") == "custom",

@@ -5,15 +5,15 @@ import SwiftUI
 /// ```xml
 /// <Text style='glassEffect().glassEffectID("play", in: glass).glassEffectTransition(.materialize)'>Play</Text>
 /// ```
-public enum GlassEffectTransitionModifier: @unchecked Sendable {
+enum GlassEffectTransitionModifier: @unchecked Sendable {
     /// A `SwiftUI.GlassEffectTransition`, which older systems do not have.
     case glassEffectTransition(Any)
 }
 
 extension GlassEffectTransitionModifier: RuntimeViewModifier {
-    public static var baseName: String { "glassEffectTransition" }
+    static var baseName: String { "glassEffectTransition" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "GlassEffectTransitionModifier")
         var reason = "glass transitions need iOS, macOS, tvOS or watchOS 26"
         #if !os(visionOS)
@@ -34,7 +34,7 @@ extension GlassEffectTransitionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(visionOS)
         _content
         #else

@@ -7,16 +7,16 @@ import SwiftUI
 /// <tabview modifiers="badgeProminence(.increased)">
 /// <tabview modifiers="badgeProminence(.decreased)">
 /// ```
-public enum BadgeProminenceModifier: @unchecked Sendable {
+enum BadgeProminenceModifier: @unchecked Sendable {
     #if os(iOS) || os(macOS) || os(visionOS)
     case badgeProminence(BadgeProminence)
     #endif
 }
 
 extension BadgeProminenceModifier: RuntimeViewModifier {
-    public static var baseName: String { "badgeProminence" }
+    static var baseName: String { "badgeProminence" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "BadgeProminenceModifier")
         guard let prominence = syntax.unlabeledArgument(at: 0).flatMap({ BadgeProminence(syntax: $0.expression) }) else {
@@ -29,7 +29,7 @@ extension BadgeProminenceModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
         switch self {
         case .badgeProminence(let prominence):

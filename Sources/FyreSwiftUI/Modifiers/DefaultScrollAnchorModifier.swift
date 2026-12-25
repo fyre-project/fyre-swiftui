@@ -10,16 +10,16 @@ import SwiftUI
 /// <scrollview modifiers="defaultScrollAnchor(.bottom, for: .sizeChanges)">...</scrollview>
 /// ```
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-public enum DefaultScrollAnchorModifier: @unchecked Sendable {
+enum DefaultScrollAnchorModifier: @unchecked Sendable {
     case defaultScrollAnchor(UnitPoint?)
     case anchorForRole(UnitPoint?, ScrollAnchorRole)
 }
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension DefaultScrollAnchorModifier: RuntimeViewModifier {
-    public static var baseName: String { "defaultScrollAnchor" }
+    static var baseName: String { "defaultScrollAnchor" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 1, modifier: "DefaultScrollAnchorModifier")
         let anchor: UnitPoint? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "anchor", modifier: "DefaultScrollAnchorModifier")
         if let anchor {
@@ -44,7 +44,7 @@ extension DefaultScrollAnchorModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .defaultScrollAnchor(let anchor):
             _content.defaultScrollAnchor(anchor)
@@ -55,7 +55,7 @@ extension DefaultScrollAnchorModifier: RuntimeViewModifier {
 }
 
 extension ScrollAnchorRole: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "ScrollAnchorRole") {
         case "initialOffset": self = .initialOffset
         case "sizeChanges": self = .sizeChanges

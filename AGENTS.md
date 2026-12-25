@@ -19,9 +19,10 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
 | `Tests/FyreOwnEngineTests` | An app with a small engine of its own. It must not depend on `FyreCraneMock` or `FyreTestSupport`. |
+| `Tests/PublicAPI` | Everything that an app can use, one declaration in each line. See "Public API". |
 | `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Imports the client as an app does. What a test needs from the inside is in `ClientInternals.swift`. |
 | `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one commit. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
-| `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets: a file that they share imports it in `#if SWIFT_PACKAGE`. |
+| `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). In no product. It is also compiled into the Xcode test targets: a file that they share imports it in `#if SWIFT_PACKAGE`. A release build of the package builds it, too, so it cannot use `@testable`. What it needs from the inside of the client is `package`. |
 
 ## Build, Test & Showcase Commands
 
@@ -97,6 +98,16 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 
 ### Imports
 Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchronization`, etc.) → Local modules (`FyreBridge`, `FyreCraneMock`, `FyreSwiftUI`, `FyreShowcaseKit`).
+
+### Public API
+
+An app needs a few dozen types, and everything else can change at any time. So a declaration is internal unless an app needs it.
+
+- **`Tests/PublicAPI` lists what is public.** `PublicAPITests` compares it with what the compiler exports. After a change on purpose, `FYRE_WRITE_PUBLIC_API=1 swift test --filter PublicAPITests` writes the lists again.
+- **What only another module of this package needs is `package`.**
+- **No public type has the name of one of SwiftUI.** `Example/FyreShowcase/Tests/NamesOfSwiftUI.swift` does not compile otherwise.
+- **A custom view only reads its element.** `FyreNode` and `FyreNodeStore` have no public setter. A change goes to the page as an event or an edit through the session.
+- **The Swift code of the README is also in `Example/FyreShowcase/Tests/ReadmeTests.swift`.** Change both together.
 
 ### Naming & Type Patterns
 - **Types / Protocols**: `PascalCase` (`FyreEngine`, `FyreTabSession`, `FyreNodeStore`, `RuntimeViewModifier`).
@@ -228,14 +239,14 @@ After a change to any of them, run `StackHistoryTests`: a hundred users who do w
 
 ```swift
 // Generic SwiftUI View modifier
-public protocol RuntimeViewModifier: ViewModifier {
+protocol RuntimeViewModifier: ViewModifier {
     static var baseName: String { get }
     init(syntax: ModifierCall) throws
 }
 
 // Text-specific modifier (bold, italic, font, foregroundStyle, etc.)
 @MainActor
-public protocol RuntimeTextModifier {
+protocol RuntimeTextModifier {
     static var baseName: String { get }
     init(syntax: ModifierCall) throws
     func textBody(content: SwiftUI.Text) -> SwiftUI.Text
@@ -243,7 +254,7 @@ public protocol RuntimeTextModifier {
 
 // Image-specific modifier (resizable)
 @MainActor
-public protocol RuntimeImageModifier {
+protocol RuntimeImageModifier {
     static var baseName: String { get }
     init(syntax: ModifierCall) throws
     func imageBody(content: SwiftUI.Image) -> SwiftUI.Image
@@ -251,7 +262,7 @@ public protocol RuntimeImageModifier {
 
 // Shape-specific modifier (fill, stroke, strokeBorder, trim, boolean ops, etc.)
 @MainActor
-public protocol RuntimeShapeModifier {
+protocol RuntimeShapeModifier {
     static var baseName: String { get }
     init(syntax: ModifierCall) throws
     func shapeBody<S: SwiftUI.Shape>(content: S) -> ShapeModifierResult

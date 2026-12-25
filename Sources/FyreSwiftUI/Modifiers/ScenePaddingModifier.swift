@@ -8,15 +8,15 @@ import SwiftUI
 /// <vstack modifiers="scenePadding(.all)">...</vstack>
 /// <vstack modifiers="scenePadding(.minimum, edges: .horizontal)">...</vstack>
 /// ```
-public enum ScenePaddingModifier: @unchecked Sendable {
+enum ScenePaddingModifier: @unchecked Sendable {
     case scenePadding(Edge.Set)
     case padding(ScenePadding, edges: Edge.Set)
 }
 
 extension ScenePaddingModifier: RuntimeViewModifier {
-    public static var baseName: String { "scenePadding" }
+    static var baseName: String { "scenePadding" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["edges"],
             maxUnlabeled: 1,
@@ -43,7 +43,7 @@ extension ScenePaddingModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .scenePadding(let edges):
             _content.scenePadding(edges)
@@ -54,7 +54,7 @@ extension ScenePaddingModifier: RuntimeViewModifier {
 }
 
 extension ScenePadding: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "ScenePadding") {
         case "minimum": self = .minimum
         #if os(watchOS)

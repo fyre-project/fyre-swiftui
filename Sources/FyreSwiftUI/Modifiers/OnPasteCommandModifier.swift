@@ -6,14 +6,14 @@ import UniformTypeIdentifiers
 ///
 /// A page writes `onPasteCommand(of: [.image, .url], perform: pasted)`. The element or something inside of it needs the
 /// keyboard focus.
-public enum OnPasteCommandModifier: Sendable {
+enum OnPasteCommandModifier: Sendable {
     case onPasteCommand(of: [UTType], perform: String)
 }
 
 extension OnPasteCommandModifier: RuntimeViewModifier {
-    public static var baseName: String { "onPasteCommand" }
+    static var baseName: String { "onPasteCommand" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnPasteCommandModifier"
         try syntax.validateArguments(allowedLabels: ["of", "perform"], modifier: modifier)
         self = .onPasteCommand(
@@ -24,7 +24,7 @@ extension OnPasteCommandModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onPasteCommand(let types, let perform):
             OnPasteCommandBody(types: types, event: perform, content: content)

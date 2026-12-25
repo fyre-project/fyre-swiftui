@@ -17,15 +17,15 @@ import SwiftUI
 /// we can only support String payloads.
 #if os(iOS) || os(macOS)
 @available(iOS 27.0, macOS 13.0, *)
-public enum CopyableModifier: @unchecked Sendable {
+enum CopyableModifier: @unchecked Sendable {
     case copyable(payload: [String])
 }
 
 @available(iOS 27.0, macOS 13.0, *)
 extension CopyableModifier: RuntimeViewModifier {
-    public static var baseName: String { "copyable" }
+    static var baseName: String { "copyable" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "CopyableModifier")
         guard let arg0 = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "CopyableModifier", argument: "payload")
@@ -70,7 +70,7 @@ extension CopyableModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .copyable(let payload):
             _content.copyable(payload)

@@ -7,7 +7,7 @@ extension ShowcaseFixtures {
     /// Showcases the built-in SwiftUI shapes and gradients, an interactive trim progress ring,
     /// a live visual effects playground (rotation, opacity, blur + reset), `Color` swatches
     /// across named/hex/RGB/HSB formats, and layered system materials.
-    public static let graphicsAndEffectsVML: String = """
+    static let graphicsAndEffectsVML: String = """
     <ScrollView id="graphics-scroll">
       <VStack alignment="leading" spacing="20" style="padding(16).frame(maxWidth: 680).frame(maxWidth: .infinity)">
         <VStack alignment="leading" spacing="6">
@@ -284,7 +284,7 @@ extension ShowcaseFixtures {
 
     /// Showcases SF Symbol rendering modes, variants, image scales, live variable-value
     /// symbol modulation, and `AsyncImage` phase templates (`phase.empty`, `phase.success`, `phase.failure`).
-    public static let imagesAndSymbolsVML: String = """
+    static let imagesAndSymbolsVML: String = """
     <ScrollView id="media-scroll">
       <VStack alignment="leading" spacing="20" style="padding(16).frame(maxWidth: 680).frame(maxWidth: .infinity)">
         <VStack alignment="leading" spacing="6">

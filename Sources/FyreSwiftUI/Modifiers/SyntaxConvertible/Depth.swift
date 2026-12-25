@@ -2,7 +2,7 @@
 import SwiftUI
 
 extension DepthAlignment: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "DepthAlignment") {
         case "front": self = .front
         case "center": self = .center
@@ -26,7 +26,7 @@ extension UnitPoint3D: SyntaxConvertible {
     ]
 
     /// A named point, or `UnitPoint3D(x:y:z:)`.
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "UnitPoint3D"), let point = Self.named[name] {
             self = point
             return

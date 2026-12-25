@@ -18,15 +18,15 @@ import SwiftUI
 /// - `id`: A unique identifier for the transition (string, int, or identifier)
 /// - `in`: The namespace identifier. All pages of a tab share it, so the destination can be on the next page.
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
-public enum MatchedTransitionSourceModifier: @unchecked Sendable {
+enum MatchedTransitionSourceModifier: @unchecked Sendable {
     case matchedTransitionSource(id: AnyHashable, in: String)
 }
 
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension MatchedTransitionSourceModifier: RuntimeViewModifier {
-    public static var baseName: String { "matchedTransitionSource" }
+    static var baseName: String { "matchedTransitionSource" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["id", "in"], maxUnlabeled: 0, modifier: "MatchedTransitionSourceModifier")
         guard let id = syntax.argument(named: "id").flatMap({ AnyHashable(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "MatchedTransitionSourceModifier", argument: "id")
@@ -46,7 +46,7 @@ extension MatchedTransitionSourceModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         MatchedTransitionSourceBody(modifier: self, content: _content)
     }
 }

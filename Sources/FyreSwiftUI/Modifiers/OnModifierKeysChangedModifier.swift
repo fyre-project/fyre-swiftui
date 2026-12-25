@@ -6,14 +6,14 @@ import SwiftUI
 ///
 /// The event has the names of the keys that were held, `old`, and of those that are held, `new`. With `initial`, the
 /// page also hears which keys are held when the element shows.
-public enum OnModifierKeysChangedModifier: Sendable {
+enum OnModifierKeysChangedModifier: Sendable {
     case onModifierKeysChanged(mask: EventModifiers, initial: Bool, perform: String)
 }
 
 extension OnModifierKeysChangedModifier: RuntimeViewModifier {
-    public static var baseName: String { "onModifierKeysChanged" }
+    static var baseName: String { "onModifierKeysChanged" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnModifierKeysChangedModifier"
         try syntax.validateArguments(allowedLabels: ["mask", "initial"], maxUnlabeled: 3, modifier: modifier)
         let mask = try syntax.parseDefaultArgument(named: "mask", default: EventModifiers.all, modifier: modifier)
@@ -27,7 +27,7 @@ extension OnModifierKeysChangedModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onModifierKeysChanged(let mask, let initial, let perform):
             OnModifierKeysChangedBody(mask: mask, initial: initial, eventName: perform, content: content)

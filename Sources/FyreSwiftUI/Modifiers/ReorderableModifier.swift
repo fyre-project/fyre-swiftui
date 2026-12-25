@@ -7,20 +7,20 @@ import SwiftUI
 /// A page writes `reorderable()` on the container of the items, such as a `<LazyVGrid>`. Where items can go from one
 /// container to another, each one gets a name: `reorderable(collectionID: "done")`. Only on OS 27.
 @available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *)
-public enum ReorderableModifier: Sendable {
+enum ReorderableModifier: Sendable {
     case reorderable(collectionID: String?)
 }
 
 @available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *)
 extension ReorderableModifier: RuntimeViewModifier {
-    public static var baseName: String { "reorderable" }
+    static var baseName: String { "reorderable" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["collectionID"], modifier: "ReorderableModifier")
         self = .reorderable(collectionID: try syntax.parseOptionalArgument(named: "collectionID", modifier: "ReorderableModifier"))
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .reorderable(let collectionID):
             ReorderableModifierBody(collectionID: collectionID, content: content)

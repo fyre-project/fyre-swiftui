@@ -4,7 +4,7 @@ import SwiftUI
 /// How much of a split arrangement a part takes: `style="splitArrangementLayoutRatio(0.3)"`, or for each direction,
 /// `splitArrangementLayoutRatio(idealHorizontal: 0.3, idealVertical: 0.5)`, with `min` and `max` in the same way.
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *)
-public enum SplitArrangementLayoutRatioModifier: Sendable {
+enum SplitArrangementLayoutRatioModifier: Sendable {
     case splitArrangementLayoutRatio(CGFloat?)
     case splitArrangementLayoutRatios(
         minHorizontal: CGFloat?, idealHorizontal: CGFloat?, maxHorizontal: CGFloat?,
@@ -14,9 +14,9 @@ public enum SplitArrangementLayoutRatioModifier: Sendable {
 
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *)
 extension SplitArrangementLayoutRatioModifier: RuntimeViewModifier {
-    public static var baseName: String { "splitArrangementLayoutRatio" }
+    static var baseName: String { "splitArrangementLayoutRatio" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "SplitArrangementLayoutRatioModifier"
         if syntax.unlabeledArgument(at: 0) != nil {
             try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: modifier)
@@ -46,7 +46,7 @@ extension SplitArrangementLayoutRatioModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .splitArrangementLayoutRatio(let ratio):
             content.splitArrangementLayoutRatio(ratio)

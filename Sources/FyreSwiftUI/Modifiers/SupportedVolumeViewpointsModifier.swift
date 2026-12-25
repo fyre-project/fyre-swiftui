@@ -15,15 +15,15 @@ import SwiftUI
 /// ```
 @available(visionOS 2.0, *)
 @MainActor
-public enum SupportedVolumeViewpointsModifier: @unchecked Sendable {
+enum SupportedVolumeViewpointsModifier: @unchecked Sendable {
     case supportedVolumeViewpoints(SquareAzimuth.Set)
 }
 
 @available(visionOS 2.0, *)
 extension SupportedVolumeViewpointsModifier: RuntimeViewModifier {
-    public static var baseName: String { "supportedVolumeViewpoints" }
+    static var baseName: String { "supportedVolumeViewpoints" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -43,7 +43,7 @@ extension SupportedVolumeViewpointsModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .supportedVolumeViewpoints(let viewpoints):
             _content.supportedVolumeViewpoints(viewpoints)

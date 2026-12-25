@@ -1,7 +1,7 @@
 import FyreBridge
 
 /// Errors raised by ``FyreEngineHost`` bridge invocations (manifest registration and DevTools lifecycle).
-public enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvertible {
+enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvertible {
     case unsupported
     case hostShutDown
     case invalidArgument(String)
@@ -10,7 +10,7 @@ public enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvert
     case outOfMemory
     case internalError(String)
 
-    public var description: String {
+    var description: String {
         switch self {
         case .unsupported:
             return "Operation is not supported by this FyreEngineHost."

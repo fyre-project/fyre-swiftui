@@ -13,13 +13,13 @@ import SwiftUI
 /// Only Apple Vision Pro has the form with a group, where `cards` is the id of a `<NamespaceContext>`.
 #if os(iOS) || os(tvOS) || os(visionOS)
 @available(iOS 13.4, tvOS 16.0, *)
-public enum HoverEffectModifier: @unchecked Sendable {
+enum HoverEffectModifier: @unchecked Sendable {
     case hoverEffect(HoverEffect, isEnabled: Bool)
     #if os(visionOS)
     case grouped(GroupedEffect, in: HoverEffectGroupReference?, isEnabled: Bool)
 
     /// The effects as the form with a group takes them.
-    public enum GroupedEffect: String, Sendable {
+    enum GroupedEffect: String, Sendable {
         case automatic, highlight, lift
     }
     #endif
@@ -27,9 +27,9 @@ public enum HoverEffectModifier: @unchecked Sendable {
 
 @available(iOS 13.4, tvOS 16.0, *)
 extension HoverEffectModifier: RuntimeViewModifier {
-    public static var baseName: String { "hoverEffect" }
+    static var baseName: String { "hoverEffect" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(visionOS)
         let labels: Set = ["in", "isEnabled"]
         #else
@@ -70,7 +70,7 @@ extension HoverEffectModifier: RuntimeViewModifier {
     #endif
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         #if os(visionOS)
         case .grouped(let effect, let group, let isEnabled):

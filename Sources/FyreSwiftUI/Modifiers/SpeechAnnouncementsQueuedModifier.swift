@@ -7,14 +7,14 @@ import SwiftUI
 /// <text modifiers="speechAnnouncementsQueued(true)">Queued</text>
 /// <text modifiers="speechAnnouncementsQueued(false)">Not Queued</text>
 /// ```
-public enum SpeechAnnouncementsQueuedModifier: @unchecked Sendable {
+enum SpeechAnnouncementsQueuedModifier: @unchecked Sendable {
     case speechAnnouncementsQueued(Bool)
 }
 
 extension SpeechAnnouncementsQueuedModifier: RuntimeViewModifier {
-    public static var baseName: String { "speechAnnouncementsQueued" }
+    static var baseName: String { "speechAnnouncementsQueued" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -30,7 +30,7 @@ extension SpeechAnnouncementsQueuedModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .speechAnnouncementsQueued(let value):
             _content.speechAnnouncementsQueued(value)

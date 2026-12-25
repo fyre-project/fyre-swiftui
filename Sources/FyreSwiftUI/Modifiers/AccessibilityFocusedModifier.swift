@@ -5,16 +5,16 @@ import FyreBridge
 /// `accessibilityFocused(attr(isFocused))`.
 ///
 /// The page moves the focus with the attribute. When the user moves it, the element gets a `change` event.
-public enum AccessibilityFocusedModifier: @unchecked Sendable {
+enum AccessibilityFocusedModifier: @unchecked Sendable {
     case focused(NodeAttributeReference<Bool>, technologies: AccessibilityTechnologies?)
     case focusedEquals(NodeAttributeReference<String?>, equals: String, technologies: AccessibilityTechnologies?)
 }
 
 extension AccessibilityFocusedModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityFocused" }
-    public static var attributeReferences: [String] { ["0"] }
+    static var baseName: String { "accessibilityFocused" }
+    static var attributeReferences: [String] { ["0"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "AccessibilityFocusedModifier"
         try syntax.validateArguments(allowedLabels: ["equals", "technologies"], maxUnlabeled: 1, modifier: modifier)
         guard let binding = syntax.unlabeledArgument(at: 0),
@@ -42,7 +42,7 @@ extension AccessibilityFocusedModifier: RuntimeViewModifier {
         self = .focusedEquals(focus, equals: value, technologies: technologies)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         AccessibilityFocusedBody(modifier: self, content: content)
     }
 }

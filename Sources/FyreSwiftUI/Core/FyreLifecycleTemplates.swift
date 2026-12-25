@@ -7,7 +7,7 @@ import FyreBridge
 // MARK: - Lifecycle Template Types
 
 /// Provenance of a resolved VML §3.3 `<head>` lifecycle template.
-public enum FyreLifecycleTemplateSource: String, Sendable, Equatable, Hashable, Codable {
+enum FyreLifecycleTemplateSource: String, Sendable, Equatable, Hashable, Codable {
     /// Extracted from the current session's live remote `<head>` document.
     case liveRemoteHead
     /// Restored from the per-origin on-disk `<head>` lifecycle cache.
@@ -20,7 +20,7 @@ public enum FyreLifecycleTemplateSource: String, Sendable, Equatable, Hashable, 
 
 /// Local native actions handled inside VML §3.3 `<head>` lifecycle templates
 /// via `<Button action="retry|reload|back">` without round-tripping through JS/engine DOM.
-public enum FyreLifecycleLocalAction: String, Sendable, Equatable, Hashable {
+enum FyreLifecycleLocalAction: String, Sendable, Equatable, Hashable {
     case retry
     case reload
     case back
@@ -28,13 +28,13 @@ public enum FyreLifecycleLocalAction: String, Sendable, Equatable, Hashable {
 
 /// A parsed VML §3.3 `<head>` lifecycle template ready for isolated SwiftUI rendering
 /// and canonical per-origin disk caching.
-public struct FyreLifecycleTemplate: Sendable, Equatable {
-    public let kind: FyreLifecycleTemplateKind
-    public let presentation: FyreLifecyclePresentation
-    public let subtree: FyreSubtreeNode
-    public let source: FyreLifecycleTemplateSource
+struct FyreLifecycleTemplate: Sendable, Equatable {
+    let kind: FyreLifecycleTemplateKind
+    let presentation: FyreLifecyclePresentation
+    let subtree: FyreSubtreeNode
+    let source: FyreLifecycleTemplateSource
 
-    public init(
+    init(
         kind: FyreLifecycleTemplateKind,
         presentation: FyreLifecyclePresentation,
         subtree: FyreSubtreeNode,
@@ -68,23 +68,23 @@ public struct FyreLifecycleTemplate: Sendable, Equatable {
 // MARK: - Lifecycle Template Set & VML §3.3.1 Head Extraction
 
 /// Collection of VML §3.3 lifecycle templates keyed by ``FyreLifecycleTemplateKind``.
-public struct FyreLifecycleTemplateSet: Sendable, Equatable {
-    public private(set) var templates: [FyreLifecycleTemplateKind: FyreLifecycleTemplate]
+struct FyreLifecycleTemplateSet: Sendable, Equatable {
+    private(set) var templates: [FyreLifecycleTemplateKind: FyreLifecycleTemplate]
 
-    public var isEmpty: Bool {
+    var isEmpty: Bool {
         templates.isEmpty
     }
 
-    public subscript(_ kind: FyreLifecycleTemplateKind) -> FyreLifecycleTemplate? {
+    subscript(_ kind: FyreLifecycleTemplateKind) -> FyreLifecycleTemplate? {
         templates[kind]
     }
 
-    public init(templates: [FyreLifecycleTemplateKind: FyreLifecycleTemplate] = [:]) {
+    init(templates: [FyreLifecycleTemplateKind: FyreLifecycleTemplate] = [:]) {
         self.templates = templates
     }
 
     /// The screens that a page brings along.
-    public init(_ templates: [FyreDocument.LifecycleTemplate], source: FyreLifecycleTemplateSource = .liveRemoteHead) {
+    init(_ templates: [FyreDocument.LifecycleTemplate], source: FyreLifecycleTemplateSource = .liveRemoteHead) {
         self.templates = Dictionary(
             templates.map { ($0.kind, FyreLifecycleTemplate($0, source: source)) },
             uniquingKeysWith: { _, last in last }
@@ -189,21 +189,21 @@ public struct FyreLifecycleTemplateSet: Sendable, Equatable {
 /// A remote template counts for ``maxAge`` after its site has last sent it.
 @Observable
 @MainActor
-public final class FyreLifecycleTemplateStore {
+final class FyreLifecycleTemplateStore {
     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
 
     /// Current on-disk cache JSON schema version.
-    public nonisolated static let cacheSchemaVersion: Int = 1
+    nonisolated static let cacheSchemaVersion: Int = 1
 
     /// Maximum allowed on-disk JSON file size per origin (128 KB).
-    public nonisolated static let maxOriginCacheBytes: Int = 128 * 1024
+    nonisolated static let maxOriginCacheBytes: Int = 128 * 1024
 
     /// Maximum number of per-origin cache files retained on disk.
-    public nonisolated static let maxCachedOrigins: Int = 32
+    nonisolated static let maxCachedOrigins: Int = 32
 
     /// How long a template counts after its site has last sent it: 30 days. So one that somebody has smuggled into a
     /// page does not stay.
-    public nonisolated static let maxAge: TimeInterval = 30 * 24 * 60 * 60
+    nonisolated static let maxAge: TimeInterval = 30 * 24 * 60 * 60
 
     private nonisolated static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
 
@@ -242,13 +242,13 @@ public final class FyreLifecycleTemplateStore {
     private typealias SentTemplates = [FyreLifecycleTemplateKind: SentTemplate]
 
     /// Monotonically incremented whenever live, preloaded, bundled, or cleared template state changes.
-    public private(set) var revision: UInt64 = 0
+    private(set) var revision: UInt64 = 0
 
     /// Bundled fallback templates provided by the host application.
-    public private(set) var bundledTemplates: FyreLifecycleTemplateSet
+    private(set) var bundledTemplates: FyreLifecycleTemplateSet
 
     /// Directory holding per-origin SHA-256 JSON cache files, or `nil` for memory-only storage.
-    public let cacheDirectory: URL?
+    let cacheDirectory: URL?
 
     /// The clock. Tests set it.
     @ObservationIgnored
@@ -285,7 +285,7 @@ public final class FyreLifecycleTemplateStore {
 
     /// Default cache directory (`Library/Caches/<app>/dev.fyre.crane.lifecycle/`). All Mac apps without a sandbox share
     /// `Library/Caches`.
-    public static func defaultCacheDirectory() -> URL? {
+    static func defaultCacheDirectory() -> URL? {
         let app = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appending(path: app, directoryHint: .isDirectory)
@@ -300,13 +300,13 @@ public final class FyreLifecycleTemplateStore {
     ///
     /// Returns `nil` without an address, and for one that has no host or cannot have pages (`file:`, `javascript:`,
     /// `data:`, etc.).
-    public nonisolated static func originKey(for url: URL?) -> String? {
+    nonisolated static func originKey(for url: URL?) -> String? {
         guard let address = url.flatMap({ FyreAddress($0.absoluteString) }),
               !forbiddenOriginSchemes.contains(address.scheme) else { return nil }
         return address.origin
     }
 
-    public init(
+    init(
         bundledTemplates: FyreLifecycleTemplateSet = FyreLifecycleTemplateSet(),
         cacheDirectory: URL? = FyreLifecycleTemplateStore.defaultCacheDirectory()
     ) {
@@ -315,7 +315,7 @@ public final class FyreLifecycleTemplateStore {
     }
 
     /// Replaces the bundled template fallback set and notifies SwiftUI observers.
-    public func setBundledTemplates(_ templates: FyreLifecycleTemplateSet) {
+    func setBundledTemplates(_ templates: FyreLifecycleTemplateSet) {
         bundledTemplates = templates
         revision &+= 1
     }
@@ -335,7 +335,7 @@ public final class FyreLifecycleTemplateStore {
     ///
     /// Empty template sets are ignored so pages without `<head>` lifecycle templates never
     /// wipe previously cached templates for that origin.
-    public func updateRemoteTemplates(_ templates: FyreLifecycleTemplateSet, forOrigin origin: String) {
+    func updateRemoteTemplates(_ templates: FyreLifecycleTemplateSet, forOrigin origin: String) {
         guard !templates.isEmpty else { return }
         let normalizedOrigin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedOrigin.isEmpty else { return }
@@ -367,7 +367,7 @@ public final class FyreLifecycleTemplateStore {
     ///
     /// Validates file size (`<= 128 KB`), `schemaVersion == 1`, origin match, and well-formed VML,
     /// cleanly logging and ignoring corrupt or oversized files without crashing.
-    public func preloadOrigin(_ origin: String) {
+    func preloadOrigin(_ origin: String) {
         let normalizedOrigin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedOrigin.isEmpty else { return }
         guard !diskLoadedOrigins.contains(normalizedOrigin) else { return }
@@ -378,7 +378,7 @@ public final class FyreLifecycleTemplateStore {
     }
 
     /// Awaits completion of all queued off-main-actor disk persistence operations.
-    public func flushPersistence() async {
+    func flushPersistence() async {
         while let pending = persistenceTask {
             await pending.value
             if persistenceTask == pending {
@@ -392,7 +392,7 @@ public final class FyreLifecycleTemplateStore {
     /// 2. Disk-cached remote `<head>` for `origin` (`.cachedRemoteHead`)
     /// 3. Bundled templates (`.bundled`)
     /// 4. `nil` (built-in minimal SwiftUI fallback)
-    public func template(
+    func template(
         for kind: FyreLifecycleTemplateKind,
         origin: String?
     ) -> FyreLifecycleTemplate? {
@@ -415,7 +415,7 @@ public final class FyreLifecycleTemplateStore {
     }
 
     /// Clears live and disk-cached templates for `origin` and removes its cache file from disk.
-    public func clearCachedTemplates(forOrigin origin: String) {
+    func clearCachedTemplates(forOrigin origin: String) {
         let normalizedOrigin = origin.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedOrigin.isEmpty else { return }
 
@@ -434,7 +434,7 @@ public final class FyreLifecycleTemplateStore {
     }
 
     /// Clears all live and disk-cached templates across all origins and removes all cache files.
-    public func clearAllCachedTemplates() {
+    func clearAllCachedTemplates() {
         liveByOrigin.removeAll()
         liveOriginLRUOrder.removeAll()
         diskCachedByOrigin.removeAll()
@@ -703,12 +703,12 @@ public final class FyreLifecycleTemplateStore {
 // MARK: - Render Context, Environment & Isolated Lifecycle Template View
 
 /// Live contextual metadata injected into a rendered VML §3.3 `<head>` lifecycle template.
-public struct FyreLifecycleRenderContext: Sendable, Equatable {
-    public let errorMessage: String?
-    public let statusCode: Int?
-    public let url: URL?
+struct FyreLifecycleRenderContext: Sendable, Equatable {
+    let errorMessage: String?
+    let statusCode: Int?
+    let url: URL?
 
-    public init(
+    init(
         errorMessage: String? = nil,
         statusCode: Int? = nil,
         url: URL? = nil
@@ -726,7 +726,7 @@ private struct FyreLifecycleActionHandlerKey: EnvironmentKey {
 extension EnvironmentValues {
     /// Local action handler invoked by `<Button action="retry|reload|back">` inside
     /// a rendered ``FyreLifecycleTemplateView``.
-    public var fyreLifecycleActionHandler: (@MainActor (FyreLifecycleLocalAction) -> Void)? {
+    var fyreLifecycleActionHandler: (@MainActor (FyreLifecycleLocalAction) -> Void)? {
         get { self[FyreLifecycleActionHandlerKey.self] }
         set { self[FyreLifecycleActionHandlerKey.self] = newValue }
     }
@@ -735,7 +735,7 @@ extension EnvironmentValues {
 /// Renders a VML §3.3 `<head>` lifecycle template in a session of its own, so nothing on it can reach
 /// the elements of the live page.
 @MainActor
-public struct FyreLifecycleTemplateView: View {
+struct FyreLifecycleTemplateView: View {
     /// Non-observable cache box that owns the isolated session and rebuilds it strictly when what it
     /// was made from changes, avoiding allocations on repeated `body` passes and guaranteeing an
     /// immediately materialized root on Frame 0.
@@ -779,16 +779,16 @@ public struct FyreLifecycleTemplateView: View {
         }
     }
 
-    public let template: FyreLifecycleTemplate
-    public let engine: FyreEngine
-    public let session: FyreTabSession?
-    public let hasRenderedBody: Bool
-    public let context: FyreLifecycleRenderContext
-    public let onAction: @MainActor (FyreLifecycleLocalAction) -> Void
+    let template: FyreLifecycleTemplate
+    let engine: FyreEngine
+    let session: FyreTabSession?
+    let hasRenderedBody: Bool
+    let context: FyreLifecycleRenderContext
+    let onAction: @MainActor (FyreLifecycleLocalAction) -> Void
 
     @State private var materializer = TemplateMaterializer()
 
-    public init(
+    init(
         template: FyreLifecycleTemplate,
         engine: FyreEngine,
         session: FyreTabSession? = nil,
@@ -804,7 +804,7 @@ public struct FyreLifecycleTemplateView: View {
         self.onAction = onAction
     }
 
-    public var body: some View {
+    var body: some View {
         let isFullScreen = !hasRenderedBody || template.presentation == .replace
         let screen = materializer.screen(for: template, context: context, engine: engine, tab: session)
         if let root = screen.store.root {

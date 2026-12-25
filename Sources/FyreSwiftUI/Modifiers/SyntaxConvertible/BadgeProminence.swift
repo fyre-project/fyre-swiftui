@@ -2,7 +2,7 @@ import SwiftUI
 
 #if !os(watchOS) && !os(tvOS)
 extension BadgeProminence: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "BadgeProminence") else {
             return nil
         }

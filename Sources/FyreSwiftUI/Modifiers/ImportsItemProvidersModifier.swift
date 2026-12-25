@@ -6,14 +6,14 @@ import UniformTypeIdentifiers
 ///
 /// A page writes `importsItemProviders([.png, .jpeg], onImport: imported)`. SwiftUI only finds a type by its own name:
 /// `.image` does not stand for `.png`.
-public enum ImportsItemProvidersModifier: Sendable {
+enum ImportsItemProvidersModifier: Sendable {
     case importsItemProviders([UTType], onImport: String)
 }
 
 extension ImportsItemProvidersModifier: RuntimeViewModifier {
-    public static var baseName: String { "importsItemProviders" }
+    static var baseName: String { "importsItemProviders" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "ImportsItemProvidersModifier"
         try syntax.validateArguments(allowedLabels: ["onImport"], maxUnlabeled: 1, modifier: modifier)
         self = .importsItemProviders(
@@ -24,7 +24,7 @@ extension ImportsItemProvidersModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .importsItemProviders(let types, let onImport):
             FyreImportTarget(types: types, event: onImport, content: content)

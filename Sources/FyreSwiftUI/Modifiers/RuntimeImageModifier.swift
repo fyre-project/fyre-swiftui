@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Protocol for modifiers that can be applied directly to `SwiftUI.Image` (not just `View`).
 @MainActor
-public protocol RuntimeImageModifier: SendableMetatype {
+protocol RuntimeImageModifier: SendableMetatype {
     /// The base name of the modifier function (e.g., `"resizable"`).
     nonisolated static var baseName: String { get }
 
@@ -15,10 +15,10 @@ public protocol RuntimeImageModifier: SendableMetatype {
 
 /// Type-erased wrapper for `RuntimeImageModifier`.
 @MainActor
-public struct AnyRuntimeImageModifier: @unchecked Sendable {
+struct AnyRuntimeImageModifier: @unchecked Sendable {
     private let _imageBody: @MainActor (SwiftUI.Image) -> SwiftUI.Image
 
-    public init<M: RuntimeImageModifier>(_ modifier: M) {
+    init<M: RuntimeImageModifier>(_ modifier: M) {
         self._imageBody = { @MainActor image in
             modifier.imageBody(content: image)
         }
@@ -29,7 +29,7 @@ public struct AnyRuntimeImageModifier: @unchecked Sendable {
         _imageBody = body
     }
 
-    public func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
+    func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
         _imageBody(content)
     }
 }

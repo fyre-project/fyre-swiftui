@@ -2,7 +2,7 @@ import SwiftUI
 
 @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 extension TextInputFormattingControlPlacement.Set: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
             let places = elements.compactMap(TextInputFormattingControlPlacement.Set.init(syntax:))
             guard places.count == elements.count else { return nil }

@@ -1,14 +1,14 @@
 import SwiftUI
 /// Modifier for `tabViewBottomAccessory` (iOS 26.0+, with `isEnabled` 26.1+).
 #if os(iOS)
-public enum TabViewBottomAccessoryModifier: @unchecked Sendable {
+enum TabViewBottomAccessoryModifier: @unchecked Sendable {
     case tabViewBottomAccessory(isEnabled: Bool?, content: ViewReference)
 }
 
 extension TabViewBottomAccessoryModifier: RuntimeViewModifier {
-    public static var baseName: String { "tabViewBottomAccessory" }
+    static var baseName: String { "tabViewBottomAccessory" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["isEnabled", "content"],
             maxUnlabeled: 0,
@@ -42,7 +42,7 @@ extension TabViewBottomAccessoryModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .tabViewBottomAccessory(let isEnabled, let content):
             if #available(iOS 26.0, *) {

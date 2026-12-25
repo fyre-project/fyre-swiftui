@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// Types that can be constructed from a parsed ``ModifierExpr`` argument value.
-public protocol SyntaxConvertible {
+protocol SyntaxConvertible {
     init?(syntax: ModifierExpr)
 }
 
 extension Optional: SyntaxConvertible where Wrapped: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .nil = syntax {
             self = .none
         } else if let wrapped = Wrapped(syntax: syntax) {
@@ -18,7 +18,7 @@ extension Optional: SyntaxConvertible where Wrapped: SyntaxConvertible {
 }
 
 extension Int: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax {
         case .integer(let value, _):
             guard let value else { return nil }
@@ -139,7 +139,7 @@ extension Int: SyntaxConvertible {
 }
 
 extension Double: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax {
         case .member(let base, let name):
             guard name == "infinity" else { return nil }
@@ -204,7 +204,7 @@ extension Double: SyntaxConvertible {
     }
 
     /// Parses a finite `Double` from `syntax`, rejecting `.infinity`, `-.infinity`, and `NaN`.
-    public init?(finiteSyntax syntax: ModifierExpr) {
+    init?(finiteSyntax syntax: ModifierExpr) {
         guard let value = Double(syntax: syntax), value.isFinite else {
             return nil
         }
@@ -212,7 +212,7 @@ extension Double: SyntaxConvertible {
     }
 
     /// Parses a finite, non-negative `Double` (`>= 0`) from `syntax`, normalizing `-0.0` to `0.0`.
-    public init?(nonNegativeFiniteSyntax syntax: ModifierExpr) {
+    init?(nonNegativeFiniteSyntax syntax: ModifierExpr) {
         guard let value = Double(finiteSyntax: syntax), value >= 0 else {
             return nil
         }
@@ -220,7 +220,7 @@ extension Double: SyntaxConvertible {
     }
 
     /// Parses a strictly positive finite `Double` (`> 0`) from `syntax`.
-    public init?(positiveFiniteSyntax syntax: ModifierExpr) {
+    init?(positiveFiniteSyntax syntax: ModifierExpr) {
         guard let value = Double(finiteSyntax: syntax), value > 0 else {
             return nil
         }
@@ -263,7 +263,7 @@ extension CGFloat: SyntaxConvertible {
         self = number.isFinite ? Swift.min(Swift.max(length, -Self.largestLength), Self.largestLength) : length
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let value = Double(syntax: syntax), !value.isNaN else {
             return nil
         }
@@ -271,7 +271,7 @@ extension CGFloat: SyntaxConvertible {
     }
 
     /// Parses a finite `CGFloat` from `syntax`, rejecting `.infinity`, `-.infinity`, and `NaN`.
-    public init?(finiteSyntax syntax: ModifierExpr) {
+    init?(finiteSyntax syntax: ModifierExpr) {
         guard let value = CGFloat(syntax: syntax), value.isFinite else {
             return nil
         }
@@ -279,7 +279,7 @@ extension CGFloat: SyntaxConvertible {
     }
 
     /// Parses a finite, non-negative `CGFloat` (`>= 0`) from `syntax`, normalizing `-0.0` to `0.0`.
-    public init?(nonNegativeFiniteSyntax syntax: ModifierExpr) {
+    init?(nonNegativeFiniteSyntax syntax: ModifierExpr) {
         guard let value = CGFloat(finiteSyntax: syntax), value >= 0 else {
             return nil
         }
@@ -287,7 +287,7 @@ extension CGFloat: SyntaxConvertible {
     }
 
     /// Parses a strictly positive finite `CGFloat` (`> 0`) from `syntax`.
-    public init?(positiveFiniteSyntax syntax: ModifierExpr) {
+    init?(positiveFiniteSyntax syntax: ModifierExpr) {
         guard let value = CGFloat(finiteSyntax: syntax), value > 0 else {
             return nil
         }
@@ -297,29 +297,29 @@ extension CGFloat: SyntaxConvertible {
 
 extension ModifierExpr {
     /// Parses a finite `Double` from `expr`, rejecting `.infinity`, `-.infinity`, and `NaN`.
-    public static func finiteDouble(_ expr: ModifierExpr) -> Double? {
+    static func finiteDouble(_ expr: ModifierExpr) -> Double? {
         Double(finiteSyntax: expr)
     }
 
     /// Parses a finite `CGFloat` from `expr`, rejecting `.infinity`, `-.infinity`, and `NaN`.
-    public static func finiteCGFloat(_ expr: ModifierExpr) -> CGFloat? {
+    static func finiteCGFloat(_ expr: ModifierExpr) -> CGFloat? {
         CGFloat(finiteSyntax: expr)
     }
 
     /// Parses a finite, non-negative `CGFloat` (`>= 0`) from `expr`, normalizing `-0.0` to `0.0`.
-    public static func nonNegativeFiniteCGFloat(_ expr: ModifierExpr) -> CGFloat? {
+    static func nonNegativeFiniteCGFloat(_ expr: ModifierExpr) -> CGFloat? {
         CGFloat(nonNegativeFiniteSyntax: expr)
     }
 
     /// Parses a strictly positive finite `CGFloat` (`> 0`) from `expr`.
-    public static func positiveFiniteCGFloat(_ expr: ModifierExpr) -> CGFloat? {
+    static func positiveFiniteCGFloat(_ expr: ModifierExpr) -> CGFloat? {
         CGFloat(positiveFiniteSyntax: expr)
     }
 }
 
 extension String: SyntaxConvertible {
     /// Reads a text in quotes, or a number, `true` or `false` as it is written (VSS 8.3).
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax {
         case .string(let value, _):
             self = value
@@ -338,7 +338,7 @@ extension String: SyntaxConvertible {
 
 extension Bool: SyntaxConvertible {
     /// Reads `true` and `false`, and `1` and `0` like them (VSS 8.3).
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax {
         case .bool(let value):
             self = value
@@ -353,7 +353,7 @@ extension Bool: SyntaxConvertible {
 }
 
 extension Set: SyntaxConvertible where Element: SyntaxConvertible & Hashable {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle array syntax like [.medium, .large] or ["event1", "event2"]
         if case .array(let arrayElements) = syntax {
             var elements = Set<Element>()

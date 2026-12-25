@@ -8,14 +8,14 @@ import SwiftUI
 /// <vstack modifiers="rotation3DEffect(.radians(0.5), axis: (x: 0, y: 1, z: 0), anchor: .center)">
 /// <vstack modifiers="rotation3DEffect(.degrees(30), axis: (x: 1, y: 1, z: 0), perspective: 0.5)">
 /// ```
-public enum Rotation3DEffectModifier: @unchecked Sendable {
+enum Rotation3DEffectModifier: @unchecked Sendable {
     case rotation3DEffect(SwiftUICore.Angle, axis: (x: CoreFoundation.CGFloat, y: CoreFoundation.CGFloat, z: CoreFoundation.CGFloat), anchor: SwiftUICore.UnitPoint, anchorZ: CoreFoundation.CGFloat, perspective: CoreFoundation.CGFloat)
 }
 
 extension Rotation3DEffectModifier: RuntimeViewModifier {
-    public static var baseName: String { "rotation3DEffect" }
+    static var baseName: String { "rotation3DEffect" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         do {
             try syntax.validateArguments(
@@ -94,7 +94,7 @@ extension Rotation3DEffectModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .rotation3DEffect(let value0, axis: let axis, anchor: let anchor, anchorZ: let anchorZ, perspective: let perspective):
             #if os(visionOS)

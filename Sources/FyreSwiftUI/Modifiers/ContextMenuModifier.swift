@@ -5,15 +5,15 @@ import SwiftUI
 /// Supports:
 /// - `.contextMenu(menuItems: myMenu)` - basic context menu
 /// - `.contextMenu(menuItems: myMenu, preview: myPreview)` - with custom preview
-public enum ContextMenuModifier: @unchecked Sendable {
+enum ContextMenuModifier: @unchecked Sendable {
     case menuItems(ViewReference)
     case menuItemsWithPreview(menuItems: ViewReference, preview: ViewReference)
 }
 
 extension ContextMenuModifier: RuntimeViewModifier {
-    public static var baseName: String { "contextMenu" }
+    static var baseName: String { "contextMenu" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         // Try .contextMenu(menuItems: myMenu, preview: myPreview)
         if syntax.argument(named: "preview") != nil {
             try syntax.validateArguments(allowedLabels: ["menuItems", "preview"], maxUnlabeled: 0, modifier: "ContextMenuModifier")
@@ -49,7 +49,7 @@ extension ContextMenuModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         ContextMenuModifierBody(modifier: self, content: _content)
     }
 }

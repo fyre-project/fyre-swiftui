@@ -18,16 +18,16 @@ import UniformTypeIdentifiers
 /// </Text>
 /// ```
 #if os(iOS) || os(macOS) || os(visionOS)
-public enum DraggableModifier: @unchecked Sendable {
+enum DraggableModifier: @unchecked Sendable {
     case draggable(payload: FyreTransferPayload, preview: ViewReference?)
     /// One item of a `dragContainer`, from OS 27.
     case containerItem(id: String, namespace: String?)
 }
 
 extension DraggableModifier: RuntimeViewModifier {
-    public static var baseName: String { "draggable" }
+    static var baseName: String { "draggable" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         if syntax.argument(named: "containerItemID") != nil {
             self = try Self.containerItem(syntax)
             return
@@ -53,7 +53,7 @@ extension DraggableModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         DraggableModifierBody(modifier: self, content: _content)
     }
 }

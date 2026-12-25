@@ -1,34 +1,34 @@
 import SwiftUI
 
 /// A type-erased InsettableShape that can be parsed from syntax.
-public struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
+struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
     /// The shape itself, because SwiftUI looks at its type in some places.
     let base: any InsettableShape
     private let _path: @Sendable (CGRect) -> Path
     private let _inset: @Sendable (CGFloat) -> AnyInsettableShape
 
-    public init<S: InsettableShape>(_ shape: S) {
+    init<S: InsettableShape>(_ shape: S) {
         self.base = shape
         self._path = { rect in shape.path(in: rect) }
         self._inset = { amount in AnyInsettableShape(shape.inset(by: amount)) }
     }
 
-    public func path(in rect: CGRect) -> Path {
+    func path(in rect: CGRect) -> Path {
         _path(rect)
     }
 
-    public func inset(by amount: CGFloat) -> AnyInsettableShape {
+    func inset(by amount: CGFloat) -> AnyInsettableShape {
         _inset(amount)
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let shape = ShapeSyntax.shape(from: syntax) else { return nil }
         self.init(shape)
     }
 }
 
 extension AnyShape: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let shape = ShapeSyntax.shape(from: syntax) else { return nil }
         self.init(shape)
     }

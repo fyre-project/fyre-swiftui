@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct AnyControlGroupStyle: SyntaxConvertible, Sendable {
+struct AnyControlGroupStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         case menu
@@ -13,7 +13,7 @@ public struct AnyControlGroupStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 

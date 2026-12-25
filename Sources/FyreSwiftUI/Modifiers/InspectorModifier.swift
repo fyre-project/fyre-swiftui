@@ -4,16 +4,16 @@ import FyreBridge
 /// Inspector presentation modifier using unidirectional `attr(name)` reads and upward `"dismiss"` events.
 @available(iOS 17.0, macOS 14.0, *)
 @MainActor
-public enum InspectorModifier: @unchecked Sendable {
+enum InspectorModifier: @unchecked Sendable {
     case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
 }
 
 @available(iOS 17.0, macOS 14.0, *)
 extension InspectorModifier: RuntimeViewModifier {
-    public static var baseName: String { "inspector" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "inspector" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS)
         try syntax.validateArguments(allowedLabels: ["isPresented", "content"], maxUnlabeled: 0, modifier: "InspectorModifier")
         guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
@@ -29,7 +29,7 @@ extension InspectorModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(iOS) || os(macOS)
         InspectorModifierBody(modifier: self, content: _content)
         #else

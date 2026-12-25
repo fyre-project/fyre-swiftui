@@ -8,15 +8,15 @@ import SwiftUI
 /// has the moved `ids` and the id `before` which they go, which is missing at the end. It also has the `collection`
 /// they go to, if it has a name. The client moves nothing: the page sends the new order. Only on OS 27.
 @available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *)
-public enum ReorderContainerModifier: Sendable {
+enum ReorderContainerModifier: Sendable {
     case reorderContainer(move: String, isEnabled: Bool)
 }
 
 @available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *)
 extension ReorderContainerModifier: RuntimeViewModifier {
-    public static var baseName: String { "reorderContainer" }
+    static var baseName: String { "reorderContainer" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["move", "isEnabled"], modifier: "ReorderContainerModifier")
         let move = try syntax.argument(named: "move").map {
             try FyreEventName($0, modifier: "ReorderContainerModifier").rawValue
@@ -27,7 +27,7 @@ extension ReorderContainerModifier: RuntimeViewModifier {
         self = .reorderContainer(move: move, isEnabled: isEnabled)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .reorderContainer(let move, let isEnabled):
             ReorderContainerBody(eventName: move, isEnabled: isEnabled, content: content)

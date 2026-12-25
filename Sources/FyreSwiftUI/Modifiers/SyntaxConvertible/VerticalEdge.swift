@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension VerticalEdge: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil
         else { return nil }

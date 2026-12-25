@@ -80,12 +80,12 @@ extension FyreNode {
     }
 
     /// Parses a finite `CGFloat` attribute.
-    public func finiteCGFloat(for name: String, session: FyreTabSession? = nil) -> CGFloat? {
+    func finiteCGFloat(for name: String, session: FyreTabSession? = nil) -> CGFloat? {
         finiteDouble(for: name, session: session).map(CGFloat.init(limiting:))
     }
 
     /// Parses a finite non-negative `CGFloat` attribute (`>= 0`).
-    public func nonNegativeCGFloat(for name: String, session: FyreTabSession? = nil) -> CGFloat? {
+    func nonNegativeCGFloat(for name: String, session: FyreTabSession? = nil) -> CGFloat? {
         guard let value = finiteDouble(for: name, session: session) else {
             return nil
         }
@@ -105,7 +105,7 @@ extension FyreNode {
     }
 
     /// Parses a finite positive `Double` attribute (`> 0`).
-    public func positiveDouble(for name: String, session: FyreTabSession? = nil) -> Double? {
+    func positiveDouble(for name: String, session: FyreTabSession? = nil) -> Double? {
         guard let value = finiteDouble(for: name, session: session) else {
             return nil
         }
@@ -126,7 +126,7 @@ extension FyreNode {
 
     /// Parses a finite positive `CGFloat` attribute (`> 0` after `CGFloat` conversion,
     /// protecting against 32-bit underflow to `0`).
-    public func positiveCGFloat(for name: String, session: FyreTabSession? = nil) -> CGFloat? {
+    func positiveCGFloat(for name: String, session: FyreTabSession? = nil) -> CGFloat? {
         guard let value = positiveDouble(for: name, session: session) else {
             return nil
         }
@@ -147,7 +147,7 @@ extension FyreNode {
     }
 
     /// Parses a finite `Double` attribute clamped into `range`.
-    public func clampedDouble(
+    func clampedDouble(
         for name: String,
         in range: ClosedRange<Double>,
         session: FyreTabSession? = nil
@@ -164,7 +164,7 @@ extension FyreNode {
     /// - Normalizes explicitly inverted `min > max` inputs with a `FYRE-ATTR-001` warning.
     /// - Avoids inverting omitted bounds against defaults (e.g. `min="10"` without `max` expands upper bound).
     /// - Expands degenerate zero-width `x...x` ranges (or falls back to defaults when expansion cannot advance).
-    public func safeClosedRange(
+    func safeClosedRange(
         minAttribute: String,
         maxAttribute: String,
         fallbackMinAttribute: String? = nil,
@@ -346,7 +346,7 @@ extension FyreNode {
 
     /// Returns `true` if `raw` contains ASCII control characters (`0x00...0x1F`, `0x7F`),
     /// percent-encoded control bytes (`%00`, `%0d`, `%0a`, etc.), or backslashes (`\`, `%5c`).
-    public nonisolated static func containsURLInjectionBytes(_ raw: String) -> Bool {
+    nonisolated static func containsURLInjectionBytes(_ raw: String) -> Bool {
         for scalar in raw.unicodeScalars {
             if scalar.value < 0x20 || scalar.value == 0x7F || scalar.value == 0x5C {
                 return true
@@ -394,7 +394,7 @@ extension FyreNumberParsing {
     ///   (`a > b`) or degenerate (`a == b`) ranges with their existing diagnostics.
     /// - For half-open ranges (`a..<b` with `b > a`), returns `(lower: a, upper: b.nextDown)`.
     @MainActor
-    public static func parseNumericRange(
+    static func parseNumericRange(
         node: FyreNode,
         attribute: String = "in",
         session: FyreTabSession? = nil

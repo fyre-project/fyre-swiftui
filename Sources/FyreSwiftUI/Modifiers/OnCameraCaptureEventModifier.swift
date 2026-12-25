@@ -8,14 +8,14 @@ import AVKit
 ///
 /// The event has the `phase`: `began`, `ended` or `cancelled`. With `defaultSoundDisabled: true`, the system does not
 /// play its sound, from iOS 26 on.
-public enum OnCameraCaptureEventModifier: Sendable {
+enum OnCameraCaptureEventModifier: Sendable {
     case onCameraCaptureEvent(isEnabled: Bool, defaultSoundDisabled: Bool, action: String, secondaryAction: String?)
 }
 
 extension OnCameraCaptureEventModifier: RuntimeViewModifier {
-    public static var baseName: String { "onCameraCaptureEvent" }
+    static var baseName: String { "onCameraCaptureEvent" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnCameraCaptureEventModifier"
         let hasTwoButtons = syntax.argument(named: "primaryAction") != nil
             || syntax.argument(named: "secondaryAction") != nil
@@ -39,7 +39,7 @@ extension OnCameraCaptureEventModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onCameraCaptureEvent(let isEnabled, let defaultSoundDisabled, let action, let secondaryAction):
             OnCameraCaptureEventBody(

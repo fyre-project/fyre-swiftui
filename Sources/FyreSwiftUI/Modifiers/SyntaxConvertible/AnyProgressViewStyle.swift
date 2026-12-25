@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct AnyProgressViewStyle: SyntaxConvertible, Sendable {
+struct AnyProgressViewStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         case circular
@@ -9,7 +9,7 @@ public struct AnyProgressViewStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 

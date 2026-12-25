@@ -29,14 +29,14 @@ private let hasClipboardAndShareSheet: Bool = {
 /// Scene-safe built-in clipboard provider backed by `NSPasteboard` (macOS) or `UIPasteboard` (iOS/visionOS).
 ///
 /// Links zero privacy-sensitive frameworks.
-public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
-    public let capabilityID: String
-    public let isAvailable: Bool
+final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
+    let capabilityID: String
+    let isAvailable: Bool
 
     private let readHandler: @Sendable () async throws -> String?
     private let writeHandler: @Sendable (String) async -> Bool
 
-    public init(capabilityID: String = FyreCapabilityID.clipboard) {
+    init(capabilityID: String = FyreCapabilityID.clipboard) {
         self.capabilityID = capabilityID
         self.isAvailable = hasClipboardAndShareSheet
         self.readHandler = {
@@ -49,7 +49,7 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
 
     /// Creates a clipboard provider backed by custom closures (useful for deterministic unit tests
     /// that must not overwrite the developer's system clipboard).
-    public init(
+    init(
         capabilityID: String = FyreCapabilityID.clipboard,
         read: @escaping @Sendable () async throws -> String?,
         write: @escaping @Sendable (String) async -> Bool
@@ -60,11 +60,11 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
         self.writeHandler = write
     }
 
-    public func readString() async throws -> String? {
+    func readString() async throws -> String? {
         try await readHandler()
     }
 
-    public func writeString(_ value: String) async -> Bool {
+    func writeString(_ value: String) async -> Bool {
         await writeHandler(value)
     }
 
@@ -112,7 +112,7 @@ public final class FyreClipboardProvider: FyreClipboardCapability, Sendable {
 // MARK: - Haptics Capability
 
 /// Normalized haptic feedback kinds accepted by ``FyreHapticsProvider``.
-public enum FyreHapticKind: String, Sendable, Equatable, CaseIterable {
+enum FyreHapticKind: String, Sendable, Equatable, CaseIterable {
     case light
     case medium
     case heavy
@@ -123,7 +123,7 @@ public enum FyreHapticKind: String, Sendable, Equatable, CaseIterable {
     case error
     case selection
 
-    public static func parse(_ raw: String) -> FyreHapticKind {
+    static func parse(_ raw: String) -> FyreHapticKind {
         switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "light", "impact.light":
             return .light
@@ -150,13 +150,13 @@ public enum FyreHapticKind: String, Sendable, Equatable, CaseIterable {
 /// Built-in tactile feedback provider mapping string haptic tokens to native Apple haptics
 /// (`UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` on iOS, `NSHapticFeedbackManager`
 /// on macOS, and `WKInterfaceDevice` on watchOS). An iPad, an Apple TV and an Apple Vision Pro have none.
-public final class FyreHapticsProvider: FyreHapticsCapability, Sendable {
-    public let capabilityID: String
-    public let isAvailable: Bool
+final class FyreHapticsProvider: FyreHapticsCapability, Sendable {
+    let capabilityID: String
+    let isAvailable: Bool
     private let performHandler: @Sendable (FyreHapticKind) async -> Void
 
     @MainActor
-    public init(capabilityID: String = FyreCapabilityID.haptics) {
+    init(capabilityID: String = FyreCapabilityID.haptics) {
         self.capabilityID = capabilityID
         #if os(iOS)
         self.isAvailable = UIDevice.current.userInterfaceIdiom == .phone
@@ -170,7 +170,7 @@ public final class FyreHapticsProvider: FyreHapticsCapability, Sendable {
         }
     }
 
-    public init(
+    init(
         capabilityID: String = FyreCapabilityID.haptics,
         perform: @escaping @Sendable (FyreHapticKind) async -> Void
     ) {
@@ -179,7 +179,7 @@ public final class FyreHapticsProvider: FyreHapticsCapability, Sendable {
         self.performHandler = perform
     }
 
-    public func trigger(kind: String) async {
+    func trigger(kind: String) async {
         await performHandler(FyreHapticKind.parse(kind))
     }
 
@@ -462,7 +462,7 @@ final class FyreFilePickerCoordinator {
 
 /// Built-in file and photo picker, which SwiftUI shows in the `FyreView` of the page that calls. An Apple Watch only has
 /// photos, and an Apple TV neither.
-public struct FyreFilePickerProvider: FyreCustomCapability {
+struct FyreFilePickerProvider: FyreCustomCapability {
     private enum Source: String, Decodable {
         case files, photos
     }
@@ -478,8 +478,8 @@ public struct FyreFilePickerProvider: FyreCustomCapability {
         var cancelled = false
     }
 
-    public let capabilityID = FyreCapabilityID.filePicker
-    public var isAvailable: Bool {
+    let capabilityID = FyreCapabilityID.filePicker
+    var isAvailable: Bool {
         #if os(tvOS)
         false
         #else
@@ -487,9 +487,9 @@ public struct FyreFilePickerProvider: FyreCustomCapability {
         #endif
     }
 
-    public init() {}
+    init() {}
 
-    public func respond(to call: FyrePageCall) async throws -> (any Encodable)? {
+    func respond(to call: FyrePageCall) async throws -> (any Encodable)? {
         guard call.method == "pick" else {
             throw FyreCallError(.notFound, "'\(capabilityID)' has no method '\(call.method)'.")
         }
@@ -678,12 +678,12 @@ struct FyreFilePickerPresenter: ViewModifier {
 
 /// Built-in system share sheet provider (`NSSharingServicePicker` on macOS, `UIActivityViewController`
 /// on iOS/visionOS).
-public final class FyreShareProvider: FyreShareCapability, Sendable {
-    public let capabilityID: String
-    public let isAvailable: Bool
+final class FyreShareProvider: FyreShareCapability, Sendable {
+    let capabilityID: String
+    let isAvailable: Bool
     private let shareHandler: @Sendable (String?, String?, URL?) async throws -> Bool
 
-    public init(capabilityID: String = FyreCapabilityID.share) {
+    init(capabilityID: String = FyreCapabilityID.share) {
         self.capabilityID = capabilityID
         self.isAvailable = hasClipboardAndShareSheet
         self.shareHandler = { title, text, url in
@@ -691,7 +691,7 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
         }
     }
 
-    public init(
+    init(
         capabilityID: String = FyreCapabilityID.share,
         share: @escaping @Sendable (String?, String?, URL?) async throws -> Bool
     ) {
@@ -700,13 +700,13 @@ public final class FyreShareProvider: FyreShareCapability, Sendable {
         self.shareHandler = share
     }
 
-    public func share(title: String?, text: String?, url: URL?) async throws -> Bool {
+    func share(title: String?, text: String?, url: URL?) async throws -> Bool {
         try await shareHandler(title, text, url)
     }
 
     /// Assembles normalized non-empty share items from `title`, `text`, and `url`.
     /// Rejects any non-`http`/`https` URL (such as `file://` or `javascript:`).
-    public static func buildShareItems(title: String?, text: String?, url: URL?) -> [Any] {
+    static func buildShareItems(title: String?, text: String?, url: URL?) -> [Any] {
         var items: [Any] = []
         let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedText = text?.trimmingCharacters(in: .whitespacesAndNewlines)

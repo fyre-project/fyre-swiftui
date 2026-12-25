@@ -1,7 +1,7 @@
 import SwiftUI
 
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
-public struct AnyPresentationSizing: PresentationSizing, SyntaxConvertible, Sendable {
+struct AnyPresentationSizing: PresentationSizing, SyntaxConvertible, Sendable {
     enum Sizing: Sendable {
         case automatic
         case fitted
@@ -15,7 +15,7 @@ public struct AnyPresentationSizing: PresentationSizing, SyntaxConvertible, Send
 
     let sizing: Sizing
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle simple member access (e.g., .automatic, .fitted, .form, .page)
         if case .member(let base, let name) = syntax, base == nil {
             switch name {
@@ -64,7 +64,7 @@ public struct AnyPresentationSizing: PresentationSizing, SyntaxConvertible, Send
         return nil
     }
 
-    public func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
         switch sizing {
         case .automatic:
             return AutomaticPresentationSizing.automatic.proposedSize(for: root, context: context)

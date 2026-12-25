@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Axis: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Axis")
         else { return nil }
 
@@ -17,7 +17,7 @@ extension Axis: SyntaxConvertible {
 }
 
 extension Axis.Set: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let single = Self.parseSingle(syntax) {
             self = single
             return

@@ -1,7 +1,7 @@
 import Foundation
 
 extension URL: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle URL(string: "...") and URL("https://...").
         // Explicitly reject URL(fileURLWithPath:) and dangerous schemes (file://, javascript:, data:, etc.).
         if case .call(let functionCall) = syntax {

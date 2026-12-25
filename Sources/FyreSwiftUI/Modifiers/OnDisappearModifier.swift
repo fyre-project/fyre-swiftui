@@ -2,14 +2,14 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling view disappearance.
-public enum OnDisappearModifier: @unchecked Sendable {
+enum OnDisappearModifier: @unchecked Sendable {
     case onDisappear(perform: String)
 }
 
 extension OnDisappearModifier: RuntimeViewModifier {
-    public static var baseName: String { "onDisappear" }
+    static var baseName: String { "onDisappear" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["perform"],
             maxUnlabeled: 0,
@@ -22,7 +22,7 @@ extension OnDisappearModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onDisappear(let perform):
             OnDisappearModifierBody(eventName: perform, content: _content)

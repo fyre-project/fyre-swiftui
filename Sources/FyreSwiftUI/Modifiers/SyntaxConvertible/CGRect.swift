@@ -2,7 +2,7 @@ import SwiftUI
 
 extension CGRect: SyntaxConvertible {
     /// `CGRect(x:y:width:height:)`, also written `.init(...)`.
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .call(let call) = syntax, call.arguments.count == 4,
               call.callee.memberName(allowingBase: "CGRect") == "init" || call.callee.identifierName == "CGRect" else {
             return nil

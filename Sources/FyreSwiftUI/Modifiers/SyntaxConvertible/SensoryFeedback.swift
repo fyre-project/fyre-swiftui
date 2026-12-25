@@ -2,7 +2,7 @@ import SwiftUI
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 26.0, *)
 extension SensoryFeedback: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle member access like .success, .warning, SensoryFeedback.impact, etc.
         if let name = syntax.memberName(allowingBase: "SensoryFeedback") {
             switch name {
@@ -81,7 +81,7 @@ extension SensoryFeedback: SyntaxConvertible {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 26.0, *)
 extension SensoryFeedback.Flexibility: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBases: ["SensoryFeedback.Flexibility", "Flexibility"]) else {
             return nil
         }
@@ -99,7 +99,7 @@ extension SensoryFeedback.Flexibility: SyntaxConvertible {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 26.0, *)
 extension SensoryFeedback.Weight: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBases: ["SensoryFeedback.Weight", "Weight"]) else {
             return nil
         }

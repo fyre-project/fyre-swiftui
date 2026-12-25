@@ -3,7 +3,7 @@ import SwiftUI
 // Apple Watch has no keys.
 #if !os(watchOS)
 extension KeyEquivalent: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle single-character string literal like "s" or "a", or a digit
         if let value = String(syntax: syntax),
            value.count == 1,

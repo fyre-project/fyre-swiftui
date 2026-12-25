@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Image.Scale: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Image.Scale") else {
             return nil
         }

@@ -5,7 +5,7 @@ import SwiftUI
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension ScrollInputBehavior: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else {
             return nil
@@ -25,7 +25,7 @@ extension ScrollInputBehavior: SyntaxConvertible {
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension ScrollInputKind: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         #if os(watchOS) || os(visionOS)
         // Handle member access (e.g., .look, .handGestureShortcut)
         if case .member(let base, let name) = syntax,

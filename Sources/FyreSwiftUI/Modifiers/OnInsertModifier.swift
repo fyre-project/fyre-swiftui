@@ -5,14 +5,14 @@ import UniformTypeIdentifiers
 /// Modifier for handling insert actions on dynamic view content (e.g., `ForEach`).
 /// Propagates the insert action through `EnvironmentValues.fyreDynamicListActions`
 /// without replacing `content`.
-public enum OnInsertModifier: Sendable {
+enum OnInsertModifier: Sendable {
     case onInsert(of: [UTType], perform: String)
 }
 
 extension OnInsertModifier: RuntimeViewModifier {
-    public static var baseName: String { "onInsert" }
+    static var baseName: String { "onInsert" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["of", "perform"],
             maxUnlabeled: 0,
@@ -29,7 +29,7 @@ extension OnInsertModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onInsert(let contentTypes, let perform):
             OnInsertModifierBody(

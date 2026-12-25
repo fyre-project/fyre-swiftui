@@ -2,7 +2,7 @@
 import SwiftUI
 
 extension WindowInteractionBehavior: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "WindowInteractionBehavior") else {
             return nil
         }

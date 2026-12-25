@@ -2,13 +2,13 @@ import CCraneMock
 import Foundation
 import FyreBridge
 
-public enum FyreMediaType {
-    public static let swiftUIVML = "text/swiftui+vml"
+enum FyreMediaType {
+    static let swiftUIVML = "text/swiftui+vml"
 }
 
 extension FyreClientProfile {
     /// The `Accept` header with which a window that looks like this asks one of the app's own sites.
-    public var acceptHeaderValue: String {
+    var acceptHeaderValue: String {
         var encoder = CraneWireEncoder(capacity: 256)
         encoder.writeClientProfile(self)
         var outHeader = crane_owned_bytes_t()

@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct AnyLabelStyle: SyntaxConvertible, Sendable {
+struct AnyLabelStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         case iconOnly
@@ -10,7 +10,7 @@ public struct AnyLabelStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 

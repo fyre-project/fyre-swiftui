@@ -6,15 +6,15 @@ import FyreBridge
 /// Reports hover state via `FyreTabSession.setHover` and dispatches a custom event with phase and location.
 #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, visionOS 1.0, *)
-public enum OnContinuousHoverModifier: @unchecked Sendable {
+enum OnContinuousHoverModifier: @unchecked Sendable {
     case onContinuousHover(coordinateSpace: ParsedCoordinateSpace, perform: String)
 }
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, visionOS 1.0, *)
 extension OnContinuousHoverModifier: RuntimeViewModifier {
-    public static var baseName: String { "onContinuousHover" }
+    static var baseName: String { "onContinuousHover" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["coordinateSpace", "perform"],
             maxUnlabeled: 0,
@@ -30,7 +30,7 @@ extension OnContinuousHoverModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onContinuousHover(let space, let perform):
             OnContinuousHoverModifierBody(coordinateSpace: space, eventName: perform, content: _content)

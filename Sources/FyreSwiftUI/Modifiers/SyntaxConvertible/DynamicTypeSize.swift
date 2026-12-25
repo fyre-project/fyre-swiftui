@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension DynamicTypeSize: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "DynamicTypeSize") else {
             return nil
         }

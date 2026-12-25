@@ -3,14 +3,14 @@ import SwiftUI
 #if os(macOS) || os(visionOS)
 
 /// The shape of the pointer over an element: `pointerStyle(.link)`. `pointerStyle(nil)` leaves it as it is.
-public enum PointerStyleModifier: Sendable {
+enum PointerStyleModifier: Sendable {
     case pointerStyle(PointerStyle?)
 }
 
 extension PointerStyleModifier: RuntimeViewModifier {
-    public static var baseName: String { "pointerStyle" }
+    static var baseName: String { "pointerStyle" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "PointerStyleModifier"
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: modifier)
         guard syntax.unlabeledArgument(at: 0) != nil else {
@@ -19,7 +19,7 @@ extension PointerStyleModifier: RuntimeViewModifier {
         self = .pointerStyle(try syntax.parseOptionalUnlabeledArgument(at: 0, name: "style", modifier: modifier))
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .pointerStyle(let style):
             content.pointerStyle(style)
@@ -28,7 +28,7 @@ extension PointerStyleModifier: RuntimeViewModifier {
 }
 
 extension PointerStyle: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if syntax.memberName(allowingBase: "PointerStyle") == "default" {
             self = .default
         } else if let style = Self.styleOfThisSystem(syntax) {

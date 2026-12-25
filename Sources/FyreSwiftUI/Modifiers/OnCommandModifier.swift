@@ -3,14 +3,14 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling Objective-C selector commands (macOS only).
-public enum OnCommandModifier: @unchecked Sendable {
+enum OnCommandModifier: @unchecked Sendable {
     case onCommand(selector: ObjectiveC.Selector, perform: String)
 }
 
 extension OnCommandModifier: RuntimeViewModifier {
-    public static var baseName: String { "onCommand" }
+    static var baseName: String { "onCommand" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["perform"],
             maxUnlabeled: 1,
@@ -29,7 +29,7 @@ extension OnCommandModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onCommand(let selector, let perform):
             OnCommandModifierBody(selector: selector, eventName: perform, content: _content)

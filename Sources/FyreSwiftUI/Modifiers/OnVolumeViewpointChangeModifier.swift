@@ -5,15 +5,15 @@ import FyreBridge
 /// Modifier for responding to changes in the viewpoint of a volume.
 @available(visionOS 2.0, *)
 @MainActor
-public enum OnVolumeViewpointChangeModifier: @unchecked Sendable {
+enum OnVolumeViewpointChangeModifier: @unchecked Sendable {
     case onVolumeViewpointChange(updateStrategy: VolumeViewpointUpdateStrategy, initial: Bool, action: String)
 }
 
 @available(visionOS 2.0, *)
 extension OnVolumeViewpointChangeModifier: RuntimeViewModifier {
-    public static var baseName: String { "onVolumeViewpointChange" }
+    static var baseName: String { "onVolumeViewpointChange" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["updateStrategy", "initial", "action"],
             maxUnlabeled: 1,
@@ -48,7 +48,7 @@ extension OnVolumeViewpointChangeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onVolumeViewpointChange(let updateStrategy, let initial, let action):
             OnVolumeViewpointChangeModifierBody(updateStrategy: updateStrategy, initial: initial, eventName: action, content: _content)

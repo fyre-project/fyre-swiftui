@@ -3,7 +3,7 @@ import Foundation
 extension ShowcaseFixtures {
     // MARK: - Screen 1: Counter & Live Diffs (/counter)
 
-    public static let counterVML: String = """
+    static let counterVML: String = """
     <ScrollView>
         <VStack spacing="20" style="padding(20).frame(maxWidth: 640).frame(maxWidth: .infinity)">
             <VStack alignment="leading" spacing="6" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -73,7 +73,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 2: Typography & Text (/typography)
 
-    public static let typographyVML: String = """
+    static let typographyVML: String = """
     <ScrollView>
         <VStack spacing="20" style="padding(20).frame(maxWidth: 640).frame(maxWidth: .infinity)">
             <VStack alignment="leading" spacing="6" style="frame(maxWidth: .infinity, alignment: .leading)">

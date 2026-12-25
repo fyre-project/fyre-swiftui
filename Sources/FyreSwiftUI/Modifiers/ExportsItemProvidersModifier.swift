@@ -6,14 +6,14 @@ import UniformTypeIdentifiers
 ///
 /// A page writes `exportsItemProviders([.utf8PlainText], onExport: "item-1", onEdit: edited)`. The `edited` event has what a
 /// service has made of it. SwiftUI only finds a type by its own name: `.plainText` does not stand for `.utf8PlainText`.
-public enum ExportsItemProvidersModifier: Sendable {
+enum ExportsItemProvidersModifier: Sendable {
     case exportsItemProviders([UTType], onExport: [FyreTransferPayload], onEdit: String?)
 }
 
 extension ExportsItemProvidersModifier: RuntimeViewModifier {
-    public static var baseName: String { "exportsItemProviders" }
+    static var baseName: String { "exportsItemProviders" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "ExportsItemProvidersModifier"
         try syntax.validateArguments(allowedLabels: ["onExport", "onEdit"], maxUnlabeled: 1, modifier: modifier)
         self = .exportsItemProviders(
@@ -23,7 +23,7 @@ extension ExportsItemProvidersModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .exportsItemProviders(let types, let payloads, let onEdit):
             FyreExportSource(types: types, payloads: payloads, editEvent: onEdit, content: content)

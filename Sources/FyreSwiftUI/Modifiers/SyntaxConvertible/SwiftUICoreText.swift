@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension SwiftUICore.Text: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // String literal: "Hello"
         if let literal = String(syntax: syntax) {
             self = SwiftUICore.Text(literal)

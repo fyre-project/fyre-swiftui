@@ -7,14 +7,14 @@ import SwiftUI
 /// <text modifiers="speechSpellsOutCharacters(true)">ABC</text>
 /// <text modifiers="speechSpellsOutCharacters(false)">ABC</text>
 /// ```
-public enum SpeechSpellsOutCharactersModifier: @unchecked Sendable {
+enum SpeechSpellsOutCharactersModifier: @unchecked Sendable {
     case speechSpellsOutCharacters(Bool)
 }
 
 extension SpeechSpellsOutCharactersModifier: RuntimeViewModifier {
-    public static var baseName: String { "speechSpellsOutCharacters" }
+    static var baseName: String { "speechSpellsOutCharacters" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -30,7 +30,7 @@ extension SpeechSpellsOutCharactersModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .speechSpellsOutCharacters(let value):
             _content.speechSpellsOutCharacters(value)

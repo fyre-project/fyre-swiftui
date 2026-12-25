@@ -12,14 +12,14 @@ import UIKit
 /// <textfield modifiers="keyboardType(.phonePad)">
 /// ```
 #if os(iOS) || os(tvOS) || os(visionOS)
-public enum KeyboardTypeModifier: @unchecked Sendable {
+enum KeyboardTypeModifier: @unchecked Sendable {
     case keyboardType(UIKeyboardType)
 }
 
 extension KeyboardTypeModifier: RuntimeViewModifier {
-    public static var baseName: String { "keyboardType" }
+    static var baseName: String { "keyboardType" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "KeyboardTypeModifier")
         guard let value = syntax.unlabeledArgument(at: 0)
             .flatMap({ UIKeyboardType(syntax: $0.expression) }) else {
@@ -29,7 +29,7 @@ extension KeyboardTypeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .keyboardType(let value):
             _content.keyboardType(value).fyreStyled(.keyboard)
@@ -38,7 +38,7 @@ extension KeyboardTypeModifier: RuntimeViewModifier {
 }
 
 extension UIKeyboardType: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "UIKeyboardType") else { return nil }
 
         switch name {

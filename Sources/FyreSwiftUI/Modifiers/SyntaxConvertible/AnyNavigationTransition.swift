@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// The transitions that a page can name in `navigationTransition`.
-public enum AnyNavigationTransition: SyntaxConvertible, Sendable {
+enum AnyNavigationTransition: SyntaxConvertible, Sendable {
     case automatic
     case zoom(sourceID: AnyHashableSendable, in: String)
     case crossFade
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax {
         case .member(base: nil, name: "automatic"):
             self = .automatic

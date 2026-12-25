@@ -14,14 +14,14 @@ import SwiftUI
 ///     </Button>
 /// </NamespaceContext>
 /// ```
-public enum GlassEffectUnionModifier: @unchecked Sendable {
+enum GlassEffectUnionModifier: @unchecked Sendable {
     case glassEffectUnion(id: AnyHashableSendable?, namespace: String)
 }
 
 extension GlassEffectUnionModifier: RuntimeViewModifier {
-    public static var baseName: String { "glassEffectUnion" }
+    static var baseName: String { "glassEffectUnion" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["id", "namespace"], maxUnlabeled: 0, modifier: "GlassEffectUnionModifier")
 
         // Parse id as optional (nil, string, int, double, bool, or identifier).
@@ -66,7 +66,7 @@ extension GlassEffectUnionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if !os(visionOS)
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
             switch self {

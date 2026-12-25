@@ -2,26 +2,26 @@ import SwiftUI
 #if os(macOS)
 import AppKit
 
-public typealias FyreTextContentType = NSTextContentType
+typealias FyreTextContentType = NSTextContentType
 #elseif os(watchOS)
 import WatchKit
 
-public typealias FyreTextContentType = WKTextContentType
+typealias FyreTextContentType = WKTextContentType
 #else
 import UIKit
 
-public typealias FyreTextContentType = UITextContentType
+typealias FyreTextContentType = UITextContentType
 #endif
 
 /// Says what a text field is for, so that the system can suggest what to type, such as a saved password.
-public enum TextContentTypeModifier: @unchecked Sendable {
+enum TextContentTypeModifier: @unchecked Sendable {
     case textContentType(FyreTextContentType?)
 }
 
 extension TextContentTypeModifier: RuntimeViewModifier {
-    public static var baseName: String { "textContentType" }
+    static var baseName: String { "textContentType" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -36,7 +36,7 @@ extension TextContentTypeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .textContentType(let value):
             _content.textContentType(value).fyreStyled(.contentType)
@@ -45,7 +45,7 @@ extension TextContentTypeModifier: RuntimeViewModifier {
 }
 
 extension FyreTextContentType: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         #if os(macOS)
         let typeName = "NSTextContentType"
         #elseif os(watchOS)

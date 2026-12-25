@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// <VStack style='fileImporter(isPresented: attr(showPicker), allowedContentTypes: [.pdf, .image])'>
 /// ```
 extension UTType: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let identifier = String(syntax: syntax) {
             self.init(identifier)
             return

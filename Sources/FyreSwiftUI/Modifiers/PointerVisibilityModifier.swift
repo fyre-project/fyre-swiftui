@@ -8,14 +8,14 @@ import SwiftUI
 /// <vstack modifiers="pointerVisibility(.visible)">...</vstack>
 /// <vstack modifiers="pointerVisibility(.automatic)">...</vstack>
 /// ```
-public enum PointerVisibilityModifier: @unchecked Sendable {
+enum PointerVisibilityModifier: @unchecked Sendable {
     case pointerVisibility(Visibility)
 }
 
 extension PointerVisibilityModifier: RuntimeViewModifier {
-    public static var baseName: String { "pointerVisibility" }
+    static var baseName: String { "pointerVisibility" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -35,7 +35,7 @@ extension PointerVisibilityModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .pointerVisibility(let visibility):
             #if os(macOS)

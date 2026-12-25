@@ -4,7 +4,7 @@ import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreCraneMock
-import FyreShowcaseKit
+@testable import FyreShowcaseKit
 @testable import FyreSwiftUI
 import FyreTestSupport
 

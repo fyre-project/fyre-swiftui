@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension ContentTransition: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "ContentTransition") {
             switch name {
             case "identity": self = .identity

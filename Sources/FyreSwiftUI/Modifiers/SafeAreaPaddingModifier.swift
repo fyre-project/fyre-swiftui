@@ -10,7 +10,7 @@ import SwiftUI
 /// <vstack modifiers="safeAreaPadding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))">...</vstack>
 /// ```
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-public enum SafeAreaPaddingModifier: @unchecked Sendable {
+enum SafeAreaPaddingModifier: @unchecked Sendable {
     case safeAreaPaddingInsets(EdgeInsets)
     case safeAreaPaddingLength(CGFloat)
     case safeAreaPaddingEdges(Edge.Set, CGFloat?)
@@ -18,9 +18,9 @@ public enum SafeAreaPaddingModifier: @unchecked Sendable {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension SafeAreaPaddingModifier: RuntimeViewModifier {
-    public static var baseName: String { "safeAreaPadding" }
+    static var baseName: String { "safeAreaPadding" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 2,
@@ -89,7 +89,7 @@ extension SafeAreaPaddingModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .safeAreaPaddingInsets(let insets):
             _content.safeAreaPadding(insets)

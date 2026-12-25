@@ -5,14 +5,14 @@ import SwiftUI
 /// Tells the page when the user presses an arrow key, or a direction of the remote: `onMoveCommand(perform: moved)`.
 ///
 /// The event has the `direction`: `up`, `down`, `left` or `right`.
-public enum OnMoveCommandModifier: Sendable {
+enum OnMoveCommandModifier: Sendable {
     case onMoveCommand(perform: String)
 }
 
 extension OnMoveCommandModifier: RuntimeViewModifier {
-    public static var baseName: String { "onMoveCommand" }
+    static var baseName: String { "onMoveCommand" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnMoveCommandModifier"
         try syntax.validateArguments(allowedLabels: ["perform"], modifier: modifier)
         let perform = try syntax.argument(named: "perform").map {
@@ -21,7 +21,7 @@ extension OnMoveCommandModifier: RuntimeViewModifier {
         self = .onMoveCommand(perform: perform)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onMoveCommand(let perform):
             OnMoveCommandBody(eventName: perform, content: content)

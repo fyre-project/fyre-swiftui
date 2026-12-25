@@ -10,15 +10,15 @@ import SwiftUI
 /// <!-- Where the view goes in the area that it gets, from OS 27 -->
 /// <vstack modifiers="ignoresSafeArea(alignment: .top)">
 /// ```
-public enum IgnoresSafeAreaModifier: @unchecked Sendable {
+enum IgnoresSafeAreaModifier: @unchecked Sendable {
     case ignoresSafeArea(SafeAreaRegions, edges: Edge.Set)
     case aligned(SafeAreaRegions, edges: Edge.Set, alignment: Alignment?)
 }
 
 extension IgnoresSafeAreaModifier: RuntimeViewModifier {
-    public static var baseName: String { "ignoresSafeArea" }
+    static var baseName: String { "ignoresSafeArea" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["edges", "alignment"], maxUnlabeled: 1, modifier: "IgnoresSafeAreaModifier")
         let regions: SafeAreaRegions = try syntax.parseDefaultUnlabeledArgument(at: 0, name: "regions", default: .all, modifier: "IgnoresSafeAreaModifier")
         let edges: Edge.Set = try syntax.parseDefaultArgument(named: "edges", default: .all, modifier: "IgnoresSafeAreaModifier")
@@ -36,7 +36,7 @@ extension IgnoresSafeAreaModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .ignoresSafeArea(let regions, let edges):
             _content.ignoresSafeArea(regions, edges: edges)

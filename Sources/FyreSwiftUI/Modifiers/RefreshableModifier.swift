@@ -4,14 +4,14 @@ import Synchronization
 import FyreBridge
 
 /// Modifier for adding pull-to-refresh functionality to scrollable views.
-public enum RefreshableModifier: @unchecked Sendable {
+enum RefreshableModifier: @unchecked Sendable {
     case refreshable(action: String)
 }
 
 extension RefreshableModifier: RuntimeViewModifier {
-    public static var baseName: String { "refreshable" }
+    static var baseName: String { "refreshable" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["action"],
             maxUnlabeled: 0,
@@ -24,7 +24,7 @@ extension RefreshableModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .refreshable(let action):
             RefreshableModifierBody(eventName: action, content: _content)

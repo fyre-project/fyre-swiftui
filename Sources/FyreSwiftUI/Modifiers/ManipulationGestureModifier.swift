@@ -6,7 +6,7 @@ import SwiftUI
 /// `manipulationGesture(updating: handle)`. It takes `coordinateSpace:`, `operations:`, `inertia:`,
 /// `isEnabled:` and `onChanged:` as `manipulable` does.
 @available(visionOS 26.0, *)
-public enum ManipulationGestureModifier: Sendable {
+enum ManipulationGestureModifier: Sendable {
     case manipulationGesture(
         updating: String, coordinateSpace: ParsedCoordinateSpace, operations: Manipulable.Operation.Set,
         inertia: Manipulable.Inertia, isEnabled: Bool, onChanged: String?
@@ -15,9 +15,9 @@ public enum ManipulationGestureModifier: Sendable {
 
 @available(visionOS 26.0, *)
 extension ManipulationGestureModifier: RuntimeViewModifier {
-    public static var baseName: String { "manipulationGesture" }
+    static var baseName: String { "manipulationGesture" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "ManipulationGestureModifier"
         try syntax.validateArguments(
             allowedLabels: ManipulationOptions.labels.union(["updating"]), maxUnlabeled: 0, modifier: modifier
@@ -30,7 +30,7 @@ extension ManipulationGestureModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .manipulationGesture(let name, let coordinateSpace, let operations, let inertia, let isEnabled, let onChanged):
             ManipulationGestureBody(

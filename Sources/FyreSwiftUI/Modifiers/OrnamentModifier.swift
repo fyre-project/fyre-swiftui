@@ -15,7 +15,7 @@ import FyreBridge
 /// </vstack>
 /// ```
 @MainActor
-public enum OrnamentModifier: @unchecked Sendable {
+enum OrnamentModifier: @unchecked Sendable {
     case ornament(
         visibility: Visibility,
         attachmentAnchor: OrnamentAttachmentAnchor,
@@ -25,9 +25,9 @@ public enum OrnamentModifier: @unchecked Sendable {
 }
 
 extension OrnamentModifier: RuntimeViewModifier {
-    public static var baseName: String { "ornament" }
+    static var baseName: String { "ornament" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["visibility", "attachmentAnchor", "contentAlignment", "ornament"],
             maxUnlabeled: 0,
@@ -71,7 +71,7 @@ extension OrnamentModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         OrnamentModifierBody(modifier: self, content: _content)
     }
 }

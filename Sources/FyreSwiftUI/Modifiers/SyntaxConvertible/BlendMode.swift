@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension BlendMode: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "BlendMode") else {
             return nil
         }

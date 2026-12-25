@@ -6,17 +6,17 @@ import FyreBridge
 /// reads and standard upward `FyreTabSession.setFocus` / `"change"` DOM events.
 #if os(iOS) || os(macOS) || os(visionOS)
 @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
-public enum SearchFocusedModifier: @unchecked Sendable {
+enum SearchFocusedModifier: @unchecked Sendable {
     case searchFocusedBool(NodeAttributeReference<Bool>)
     case searchFocusedEquals(NodeAttributeReference<String>, equals: String)
 }
 
 @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
 extension SearchFocusedModifier: RuntimeViewModifier {
-    public static var baseName: String { "searchFocused" }
-    public static var attributeReferences: [String] { ["0"] }
+    static var baseName: String { "searchFocused" }
+    static var attributeReferences: [String] { ["0"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         if let equalsArg = syntax.argument(named: "equals") {
             try syntax.validateArguments(
                 allowedLabels: ["equals"],
@@ -54,7 +54,7 @@ extension SearchFocusedModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .searchFocusedBool(let binding):
             SearchFocusedBoolBody(binding: binding, content: _content)
