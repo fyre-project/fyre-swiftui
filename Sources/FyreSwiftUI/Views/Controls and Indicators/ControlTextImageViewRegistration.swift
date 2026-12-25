@@ -5,23 +5,20 @@ import FyreBridge
 
 extension FyreElementRegistry {
     func registerBuiltInControlTextImageViews() {
-        let validity = FyreStateAttribute.validity
-        let fieldStates = validity + [FyreStateAttribute(.placeholder, "prompt")]
+        let prompt = FyreStateAttribute(.placeholder, "prompt")
         registerView(
             "Button",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["role", "action", "disabled"],
+                formRole: .button,
                 defaultAriaRole: "button",
-                dispatchedEvents: ["click", "press"]
+                dispatchedEvents: ["click"]
             )
         ) { Button(node: $0) }
         #if os(iOS) || os(visionOS)
         registerView(
             "EditButton",
-            descriptor: FyreElementDescriptor(
-                defaultAriaRole: "button",
-                dispatchedEvents: ["click"]
-            )
+            descriptor: FyreElementDescriptor(defaultAriaRole: "button")
         ) { node in SystemControl(node: node) { EditButton(node: node) } }
         #endif
         #if os(iOS) || os(macOS) || os(visionOS)
@@ -78,8 +75,7 @@ extension FyreElementRegistry {
             "Link",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["destination", "href", "disabled"],
-                defaultAriaRole: "link",
-                dispatchedEvents: ["click"]
+                defaultAriaRole: "link"
             )
         ) { Link(node: $0) }
         #if !os(tvOS)
@@ -88,8 +84,7 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["item", "items", "subject", "message"],
                 defaultAriaRole: "button",
-                templateSlots: ["label"],
-                dispatchedEvents: ["click"]
+                templateSlots: ["label"]
             )
         ) { node in SystemControl(node: node) { ShareLink(node: node) } }
         registerView(
@@ -105,10 +100,10 @@ extension FyreElementRegistry {
             "TextFieldLink",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["prompt", "value", "text", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .text,
                 valueAttributes: ["value", "text"],
-                stateAttributes: fieldStates,
+                stateAttributes: [prompt],
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"],
                 dispatchedEvents: ["input", "change"]
@@ -130,11 +125,11 @@ extension FyreElementRegistry {
             "ColorPicker",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "value", "color", "supportsOpacity", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .color,
                 valueAttributes: ["selection", "value", "color"],
                 defaultValue: "#000000",
-                stateAttributes: validity,
+                stateAttributes: ["false", "0"].map { FyreStateAttribute(.opaque, "supportsOpacity", value: $0) },
                 defaultAriaRole: "button",
                 jsProperties: ["selection"],
                 dispatchedEvents: ["input", "change"]
@@ -146,10 +141,14 @@ extension FyreElementRegistry {
             "DatePicker",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "value", "date", "displayedComponents", "start", "min", "end", "max", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .date,
                 valueAttributes: ["selection", "value", "date"],
-                stateAttributes: validity,
+                defaultValue: "now",
+                minAttributes: ["start", "min"],
+                maxAttributes: ["end", "max"],
+                stateAttributes: DatePicker.dayOnly.map { FyreStateAttribute(.dayOnly, "displayedComponents", value: $0) }
+                    + DatePicker.timeOnly.map { FyreStateAttribute(.timeOnly, "displayedComponents", value: $0) },
                 defaultAriaRole: "textbox",
                 jsProperties: ["selection"],
                 dispatchedEvents: ["input", "change"]
@@ -161,10 +160,11 @@ extension FyreElementRegistry {
             "MultiDatePicker",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "values", "value", "dates", "start", "min", "end", "max", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .multiDate,
                 valueAttributes: ["selection", "values", "value", "dates"],
-                stateAttributes: validity,
+                minAttributes: ["start", "min"],
+                maxAttributes: ["end", "max"],
                 defaultAriaRole: "grid",
                 jsProperties: ["selection"],
                 dispatchedEvents: ["input", "change"]
@@ -175,14 +175,13 @@ extension FyreElementRegistry {
             "Picker",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "value", "label", "title", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection", "value"],
-                stateAttributes: validity,
                 defaultAriaRole: "listbox",
                 templateSlots: ["content", "label"],
                 jsProperties: ["selection", "selectedOptions"],
-                dispatchedEvents: ["change"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { Picker(node: $0) }
         #if !os(tvOS)
@@ -190,17 +189,18 @@ extension FyreElementRegistry {
             "Slider",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .numeric,
                 valueAttributes: ["value"],
-                minAttributes: ["min", "lowerBound"],
-                maxAttributes: ["max", "upperBound"],
+                minAttributes: ["min", "lowerBound", "in"],
+                maxAttributes: ["max", "upperBound", "in"],
                 stepAttributes: ["step"],
-                stateAttributes: validity,
+                defaultMin: "0",
+                defaultMax: "1",
                 defaultAriaRole: "slider",
                 templateSlots: ["label", "minimumValueLabel", "maximumValueLabel"],
                 jsProperties: ["value"],
-                dispatchedEvents: ["input", "change", "editingChanged"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { Slider(node: $0) }
         #endif
@@ -208,17 +208,16 @@ extension FyreElementRegistry {
         registerView(
             "Stepper",
             descriptor: FyreElementDescriptor(
-                observedAttributes: ["value", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
-                formAssociated: true,
+                observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound", "step", "disabled"],
+                formRole: .control,
                 controlStateSchema: .numeric,
                 valueAttributes: ["value"],
-                minAttributes: ["min", "lowerBound"],
-                maxAttributes: ["max", "upperBound"],
+                minAttributes: ["min", "lowerBound", "in"],
+                maxAttributes: ["max", "upperBound", "in"],
                 stepAttributes: ["step"],
-                stateAttributes: validity,
                 defaultAriaRole: "spinbutton",
                 jsProperties: ["value"],
-                dispatchedEvents: ["input", "change", "increment", "decrement", "editingChanged"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { Stepper(node: $0) }
         #endif
@@ -226,11 +225,10 @@ extension FyreElementRegistry {
             "Toggle",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["isOn", "checked", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .checked,
                 valueAttributes: ["isOn", "checked"],
                 presenceAttributes: ["checked"],
-                stateAttributes: validity,
                 defaultAriaRole: "switch",
                 jsProperties: ["isOn"],
                 dispatchedEvents: ["input", "change"]
@@ -247,11 +245,11 @@ extension FyreElementRegistry {
             "SecureField",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "text", "prompt", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .text,
                 valueAttributes: ["value", "text"],
                 valueIsSecret: true,
-                stateAttributes: fieldStates,
+                stateAttributes: [prompt],
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"],
                 jsMethods: ["focus", "blur"],
@@ -263,41 +261,40 @@ extension FyreElementRegistry {
             "TextEditor",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "text", "rich", "format", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .text,
                 valueAttributes: ["value", "text"],
-                stateAttributes: validity,
+                stateAttributes: [FyreStateAttribute(.multiline, "")],
                 selectionStartAttribute: "selectionStart",
                 selectionEndAttribute: "selectionEnd",
                 defaultAriaRole: "textbox",
                 jsProperties: ["value", "selectionStart", "selectionEnd"],
                 jsMethods: ["focus", "blur"],
-                dispatchedEvents: ["input", "change", "selectionchange", "focus", "blur"]
+                dispatchedEvents: ["input", "change", "focus", "blur"] + Self.eventsOfSystemText
             )
         ) { TextEditor(node: $0).modifier(FyreToolbarFocus()) }
         #endif
         // SwiftUI has no selection of a text field on Apple TV and Apple Watch, and none of a `<SecureField>` anywhere.
         #if os(tvOS) || os(watchOS)
         let selectionProperties: [String] = []
-        let selectionEvents: [String] = []
         #else
         let selectionProperties = ["selectionStart", "selectionEnd"]
-        let selectionEvents = ["selectionchange"]
         #endif
         registerView(
             "TextField",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "text", "prompt", "axis", "format", "currencyCode", "nameStyle", "disabled"],
-                formAssociated: true,
+                formRole: .control,
                 controlStateSchema: .text,
                 valueAttributes: ["value", "text"],
-                stateAttributes: fieldStates,
+                stateAttributes: [prompt]
+                    + ["vertical", ".vertical"].map { FyreStateAttribute(.multiline, "axis", value: $0) },
                 selectionStartAttribute: selectionProperties.first ?? "",
                 selectionEndAttribute: selectionProperties.last ?? "",
                 defaultAriaRole: "textbox",
                 jsProperties: ["value"] + selectionProperties,
                 jsMethods: ["focus", "blur"],
-                dispatchedEvents: ["input", "change", "submit", "focus", "blur"] + selectionEvents
+                dispatchedEvents: ["input", "change", "submit", "focus", "blur"] + Self.eventsOfSystemText
             )
         ) { TextField(node: $0).modifier(FyreToolbarFocus()) }
         registerView(
@@ -333,14 +330,16 @@ extension FyreElementRegistry {
             )
         ) { AsyncImage(node: $0) }
     }
+
+    /// Only some systems say what the user selects in a text, and which word an input method composes.
+    #if os(tvOS) || os(watchOS)
+    private static let eventsOfSystemText: [String] = []
+    #else
+    private static let eventsOfSystemText = ["selectionchange", "compositionstart", "compositionupdate", "compositionend"]
+    #endif
 }
 
 // MARK: - Shared Control Helpers
-
-extension FyreStateAttribute {
-    /// What a page says about a value that the user enters, for `:invalid`.
-    static let validity = [FyreStateAttribute(.required, "required"), FyreStateAttribute(.invalid, "invalid")]
-}
 
 struct FyreControlParseError: Error {}
 
@@ -385,11 +384,12 @@ enum FyreControlHelpers {
         }
     }
 
-    /// Keeps and sends the text that a text control has written to its binding.
+    /// Keeps and sends the text that a text control has written to its binding. The page gets `value`, if there is one.
     @MainActor
     static func editText(
         _ node: FyreNode,
         text: String,
+        value: String? = nil,
         selection: Range<Int>? = nil,
         authoritative: String,
         draftState: FyreTextDraftState,
@@ -397,18 +397,28 @@ enum FyreControlHelpers {
         fyreContext: FyreRenderContext,
         isFrozenSnapshot: Bool
     ) {
+        let limit = FyreTextLimit(of: node)
+        // A word that the user composes with an input method is only cut when it is finished.
+        let isComposing = !limit.isNone && KeyboardFocus.isComposing(in: session ?? fyreContext.session)
+        let old = draftState.textBeforeWord ?? draftState.displayedText(authoritative: authoritative)
+        let cut = isComposing && !limit.isReadOnly ? nil : limit.cut(text, from: old)
+        let kept = cut?.text ?? text
+        if let cut { draftState.replace(text, with: cut) }
         // On a Mac, the page knows a word before SwiftUI hands it over. So a covered control may take it, too.
-        guard text != authoritative else { return draftState.syncFromAuthoritative(text) }
+        guard kept != authoritative else {
+            if cut == nil { draftState.syncFromAuthoritative(text, isComposing: isComposing) }
+            return
+        }
         guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
-        let isEdit = draftState.applyLocalEdit(
-            text,
-            authoritative: authoritative,
-            isDisabled: isDisabled(node)
-        )
+        let isDisabled = isDisabled(node)
+        let isEdit = cut == nil
+            ? draftState.applyLocalEdit(text, authoritative: authoritative, isDisabled: isDisabled, isComposing: isComposing)
+            : !isDisabled
         guard isEdit else { return }
+        let selection = selection.map { selection in cut.map { $0.cursor..<$0.cursor } ?? selection }
         editControl(
             node,
-            state: .text(value: text, selectionStart: selection?.lowerBound, selectionEnd: selection?.upperBound),
+            state: .text(value: value ?? kept, selectionStart: selection?.lowerBound, selectionEnd: selection?.upperBound),
             isFinal: false,
             session: session,
             fyreContext: fyreContext,
@@ -547,6 +557,10 @@ final class FyreTextDraftState {
     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
 
     private(set) var draftText: String?
+    /// What the control shows instead of what the user has just written.
+    private(set) var replacement: FyreTextLimit.Cut?
+    /// The text before the word that the user composes with an input method.
+    @ObservationIgnored private(set) var textBeforeWord: String?
 
     func displayedText(authoritative: String) -> String {
         draftText ?? authoritative
@@ -558,16 +572,39 @@ final class FyreTextDraftState {
         if _draftText == nil { _draftText = text }
     }
 
-    func syncFromAuthoritative(_ text: String) {
+    /// Takes over the text of the page. On a Mac, that already has the word that the user composes.
+    func syncFromAuthoritative(_ text: String, isComposing: Bool = false) {
+        textBeforeWord = isComposing ? textBeforeWord ?? draftText : nil
         draftText = text
+        if text != replacement?.text { replacement = nil }
+    }
+
+    /// Keeps `text` for one update, and then only shows what is left of it. If SwiftUI on a Mac never got to know what the
+    /// user has written, it would leave it in the field.
+    func replace(_ text: String, with cut: FyreTextLimit.Cut) {
+        textBeforeWord = nil
+        draftText = text
+        replacement = cut
+    }
+
+    /// Returns where the cursor goes, if the control now shows something else.
+    func showReplacement() -> Int? {
+        guard let cut = replacement else { return nil }
+        draftText = cut.text
+        replacement = nil
+        return cut.cursor
     }
 
     /// Records a local edit from SwiftUI `Binding.set`.
     /// Returns `true` when the edit should be dispatched to `session.editControl`.
-    func applyLocalEdit(_ newValue: String, authoritative: String, isDisabled: Bool) -> Bool {
+    func applyLocalEdit(
+        _ newValue: String, authoritative: String, isDisabled: Bool, isComposing: Bool = false
+    ) -> Bool {
         guard !isDisabled else { return false }
+        let shown = displayedText(authoritative: authoritative)
+        textBeforeWord = isComposing ? textBeforeWord ?? shown : nil
         // When the text of the page changes, SwiftUI can write back the text that was there before.
-        guard newValue != displayedText(authoritative: authoritative) else { return false }
+        guard newValue != shown else { return false }
         draftText = newValue
         return true
     }
@@ -665,6 +702,12 @@ enum FyreNumberParsing {
         return value
     }
 
+    /// Writes a number as a page does: `1234.5`, and `3` instead of `3.0`.
+    static func text(_ value: Double) -> String {
+        let text = "\(value)"
+        return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+    }
+
     static func parseFiniteCGFloat(_ raw: String?) -> CGFloat? {
         parseDouble(raw).map(CGFloat.init(limiting:))
     }
@@ -733,161 +776,6 @@ enum FyreNumberParsing {
     }
 }
 
-// MARK: - Date Parsing Utilities
-
-enum FyreDateParsing {
-    private static let fractionalISO8601Style = Date.ISO8601FormatStyle(
-        includingFractionalSeconds: true,
-        timeZone: .gmt
-    )
-    private static let standardISO8601Style = Date.ISO8601FormatStyle(
-        includingFractionalSeconds: false,
-        timeZone: .gmt
-    )
-
-    /// Gregorian calendar pinned to the current local time zone and POSIX locale so
-    /// ISO-8601 `yyyy-MM-dd` dates never drift under non-Gregorian user calendars
-    /// (e.g. Buddhist, Japanese, or Islamic).
-    static var gregorianLocalCalendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = Calendar.current.timeZone
-        calendar.locale = Locale(identifier: "en_US_POSIX")
-        return calendar
-    }
-
-    /// Reads a day (`2026-12-24`), or a day and a time (`2026-12-24T18:30:00Z`). The seconds, their
-    /// fraction and the time zone can be missing. A time without a zone is in UTC, and a day starts at
-    /// midnight where the user is. A space in place of the `T` is fine, and so are a small `t` and `z`.
-    static func parseISO8601DateTime(_ raw: String) -> Date? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-
-        var normalized = trimmed
-        if normalized.count >= 11 {
-            let idx = normalized.index(normalized.startIndex, offsetBy: 10)
-            let sep = normalized[idx]
-            if sep == " " || sep == "t" {
-                normalized.replaceSubrange(idx...idx, with: "T")
-            }
-        }
-        if normalized.contains("T"), normalized.hasSuffix("z") {
-            let lastIdx = normalized.index(before: normalized.endIndex)
-            normalized.replaceSubrange(lastIdx...lastIdx, with: "Z")
-        }
-        // The format styles need seconds, so `T18:30` becomes `T18:30:00`.
-        if normalized.count >= 16, normalized.dropFirst(16).first != ":" {
-            normalized.insert(contentsOf: ":00", at: normalized.index(normalized.startIndex, offsetBy: 16))
-        }
-
-        if let date = try? fractionalISO8601Style.parse(normalized) {
-            return date
-        }
-
-        if let date = try? standardISO8601Style.parse(normalized) {
-            return date
-        }
-
-        if normalized.contains("T"), !hasTimezoneSuffix(normalized) {
-            let utcString = normalized + "Z"
-            if let date = try? fractionalISO8601Style.parse(utcString) {
-                return date
-            }
-            if let date = try? standardISO8601Style.parse(utcString) {
-                return date
-            }
-        }
-
-        // Only fall back to local calendar date when the string is an exact 10-char `yyyy-MM-dd`.
-        if normalized.count == 10,
-           let components = parseCalendarDateComponents(normalized),
-           let date = gregorianLocalCalendar.date(from: components) {
-            return date
-        }
-
-        return nil
-    }
-
-    /// Formats a `Date` as an ISO-8601 UTC string (e.g. `2023-03-14T15:19:26Z`).
-    static func formatISO8601DateTime(_ date: Date) -> String {
-        standardISO8601Style.format(date)
-    }
-
-    /// Parses an exact 10-character `yyyy-MM-dd` date string into Gregorian `DateComponents`
-    /// compatible with `SwiftUI.MultiDatePicker`, rejecting impossible dates such as `2024-02-31`
-    /// or `2023-02-29`.
-    static func parseCalendarDateComponents(_ raw: String) -> DateComponents? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count == 10 else { return nil }
-
-        let parts = trimmed.split(separator: "-", omittingEmptySubsequences: false)
-        guard parts.count == 3,
-              parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
-              parts[0].allSatisfy({ $0.isASCII && $0.isNumber }),
-              parts[1].allSatisfy({ $0.isASCII && $0.isNumber }),
-              parts[2].allSatisfy({ $0.isASCII && $0.isNumber }),
-              let year = Int(parts[0]),
-              let month = Int(parts[1]), (1...12).contains(month),
-              let day = Int(parts[2]), (1...31).contains(day) else {
-            return nil
-        }
-
-        let calendar = gregorianLocalCalendar
-        guard let date = calendar.date(from: DateComponents(calendar: calendar, year: year, month: month, day: day)) else {
-            return nil
-        }
-        let resolved = calendar.dateComponents([.calendar, .era, .year, .month, .day], from: date)
-        guard resolved.year == year, resolved.month == month, resolved.day == day else {
-            return nil
-        }
-        return resolved
-    }
-
-    /// Parses a date bound for `MultiDatePicker` (exact `yyyy-MM-dd` in local Gregorian calendar,
-    /// or full ISO-8601 timestamp preserving time and timezone).
-    static func parseCalendarDate(_ raw: String) -> Date? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if trimmed.count == 10 {
-            guard let components = parseCalendarDateComponents(trimmed) else {
-                return nil
-            }
-            return gregorianLocalCalendar.date(from: components)
-        }
-        return parseISO8601DateTime(trimmed)
-    }
-
-    /// Formats `DateComponents` into Gregorian ISO-8601 `yyyy-MM-dd`.
-    static func formatCalendarDate(_ components: DateComponents) -> String? {
-        let gregorian = gregorianLocalCalendar
-        if let sourceCalendar = components.calendar, sourceCalendar.identifier != .gregorian {
-            if let date = sourceCalendar.date(from: components) {
-                let resolved = gregorian.dateComponents([.year, .month, .day], from: date)
-                if let year = resolved.year, let month = resolved.month, let day = resolved.day {
-                    return String(format: "%04d-%02d-%02d", year, month, day)
-                }
-            }
-            return nil
-        }
-        if let year = components.year, let month = components.month, let day = components.day {
-            return String(format: "%04d-%02d-%02d", year, month, day)
-        }
-        if let date = (components.calendar ?? gregorian).date(from: components) {
-            let resolved = gregorian.dateComponents([.year, .month, .day], from: date)
-            if let year = resolved.year, let month = resolved.month, let day = resolved.day {
-                return String(format: "%04d-%02d-%02d", year, month, day)
-            }
-        }
-        return nil
-    }
-
-    private static func hasTimezoneSuffix(_ isoString: String) -> Bool {
-        guard let tIndex = isoString.firstIndex(of: "T") else { return false }
-        let timePart = isoString[isoString.index(after: tIndex)...]
-        return timePart.hasSuffix("Z") || timePart.hasSuffix("z")
-            || timePart.contains("+") || timePart.contains("-")
-    }
-}
-
 // MARK: - CSS Color Parsing Utilities
 
 enum FyreCSSColor {
@@ -905,6 +793,8 @@ enum FyreCSSColor {
             return parseRGBFunction(lower)
         } else if lower.hasPrefix("hsl(") || lower.hasPrefix("hsla(") {
             return parseHSLFunction(lower)
+        } else if lower.hasPrefix("color(srgb ") {
+            return parseSRGBFunction(lower)
         } else if let named = namedColorRGBA(for: lower) {
             return named
         } else {
@@ -920,55 +810,25 @@ enum FyreCSSColor {
         return namedColors[key]
     }
 
-    /// Parses CSS hex (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`), `rgb()`, `rgba()`,
-    /// or basic named CSS colors into an sRGB `CGColor` (falling back to opaque black on invalid input).
-    static func cgColor(from cssValue: String, supportsOpacity: Bool = true) -> CGColor {
-        let rgba = parseRGBA(from: cssValue) ?? (0, 0, 0, 1)
-        let alpha = supportsOpacity ? clamp(rgba.3) : 1.0
-        return CGColor(
-            srgbRed: clamp(rgba.0),
-            green: clamp(rgba.1),
-            blue: clamp(rgba.2),
-            alpha: alpha
-        )
+    /// Writes a color as `#1a2b3c`, or as `color(srgb 1 0.501961 0 / 0.4)` if it is translucent (client-spec 3.4).
+    static func cssValue(from color: CGColor) -> String {
+        let sRGB = CGColorSpace(name: CGColorSpace.sRGB).flatMap { color.converted(to: $0, intent: .defaultIntent, options: nil) }
+        guard let components = sRGB?.components, components.count == 4 else { return "#000000" }
+        let channels = components.map { Int((clamp($0) * 255).rounded()) }
+        if channels[3] == 255 {
+            return String(format: "#%02x%02x%02x", channels[0], channels[1], channels[2])
+        }
+        let style = FloatingPointFormatStyle<Double>(locale: Locale(identifier: "en_US_POSIX")).precision(.fractionLength(0...6))
+        let numbers = channels.map { (Double($0) / 255).formatted(style) }
+        return "color(srgb \(numbers[0]) \(numbers[1]) \(numbers[2]) / \(numbers[3]))"
     }
 
-    /// Serializes a `CGColor` into CSS `#RRGGBB` or `#RRGGBBAA`.
-    static func cssValue(from color: CGColor, supportsOpacity: Bool) -> String {
-        let targetSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-        let converted = color.converted(to: targetSpace, intent: .defaultIntent, options: nil) ?? color
-        guard let components = converted.components, !components.isEmpty else {
-            return "#000000"
-        }
-
-        let r: CGFloat
-        let g: CGFloat
-        let b: CGFloat
-        let a: CGFloat
-
-        if components.count >= 3 {
-            r = clamp(components[0])
-            g = clamp(components[1])
-            b = clamp(components[2])
-            a = components.count >= 4 ? clamp(components[3]) : clamp(converted.alpha)
-        } else {
-            let gray = clamp(components[0])
-            r = gray
-            g = gray
-            b = gray
-            a = components.count >= 2 ? clamp(components[1]) : clamp(converted.alpha)
-        }
-
-        let ri = Int((r * 255.0).rounded())
-        let gi = Int((g * 255.0).rounded())
-        let bi = Int((b * 255.0).rounded())
-        let ai = Int((a * 255.0).rounded())
-
-        if supportsOpacity && ai < 255 {
-            return String(format: "#%02X%02X%02X%02X", ri, gi, bi, ai)
-        } else {
-            return String(format: "#%02X%02X%02X", ri, gi, bi)
-        }
+    private static func parseSRGBFunction(_ value: String) -> (CGFloat, CGFloat, CGFloat, CGFloat)? {
+        guard let (tokens, alpha) = splitColorFunctionArguments(value.replacing("(srgb ", with: "("), prefixes: ["color("]),
+              tokens.count == 3, let red = parseAlpha(tokens[0]), let green = parseAlpha(tokens[1]), let blue = parseAlpha(tokens[2])
+        else { return nil }
+        guard let alpha else { return (red, green, blue, 1) }
+        return parseAlpha(alpha).map { (red, green, blue, $0) }
     }
 
     static func parseHex(_ hex: String) -> (CGFloat, CGFloat, CGFloat, CGFloat)? {

@@ -575,6 +575,7 @@ struct ProgrammaticMockHostTests {
             func closeTab(_ tabID: FyreTabID) async { await inner.closeTab(tabID) }
             func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
             func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
+            func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
             func goBack(tabID: FyreTabID) async {
                 // On a busy machine the test hands over the task late.
                 while state.withLock({ $0.taskToCancel == nil }) { await Task.yield() }

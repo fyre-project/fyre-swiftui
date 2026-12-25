@@ -172,7 +172,7 @@ struct TextEditor: View {
 
     private func showPageText() {
         let oldText = draftState.displayedText(authoritative: currentText)
-        draftState.syncFromAuthoritative(currentText)
+        draftState.syncFromAuthoritative(currentText, isComposing: isFocused && KeyboardFocus.isComposing(in: activeSession))
         if isRichTextMode, richDraft.markdown != currentText { richDraft.show(currentText) }
         selection.pageChanged(node, from: oldText, isFocused: isFocused) { positions in
             guard isRichEditor else { return TextSelection(positions, in: currentText) }
@@ -183,6 +183,12 @@ struct TextEditor: View {
                 ? AttributedTextSelection(insertionPoint: range.lowerBound)
                 : AttributedTextSelection(range: range)
         }
+    }
+
+    private func showReplacement() {
+        guard let cursor = draftState.showReplacement() else { return }
+        let text = draftState.displayedText(authoritative: currentText)
+        if isRichEditor { richDraft.show(text) } else { selection.show(TextSelection(cursor..<cursor, in: text)) }
     }
 
     private func reportSelection() {
@@ -230,6 +236,9 @@ struct TextEditor: View {
             }
             .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
                 showPageText()
+            }
+            .onChange(of: draftState.replacement) { _, _ in
+                showReplacement()
             }
             .onChange(of: isDisabled) { _, disabled in
                 if disabled && isFocused {

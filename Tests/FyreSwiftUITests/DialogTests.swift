@@ -529,6 +529,7 @@ private final class WaitingHost: FyreEngineHost {
     func createTab(initialURL: URL?, profile: FyreClientProfile?, geometry: GeometrySnapshot) async throws -> FyreTabID { 1 }
     func navigate(tabID: FyreTabID, url: URL) async {}
     func reload(tabID: FyreTabID) async {}
+    func retry(tabID: FyreTabID, isFromUser: Bool) async {}
     func goBack(tabID: FyreTabID) async {}
     func goForward(tabID: FyreTabID) async {}
     func requestResync(tabID: FyreTabID) async {}

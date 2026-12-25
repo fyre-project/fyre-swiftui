@@ -366,19 +366,10 @@ struct TabView: View {
         explicitValue(ofTab: tabNode) ?? String(tabNode.viewID)
     }
 
-    /// The value that the page gives to a tab.
+    /// The value that the page gives to a tab: its `tag`, its `value`, as in SwiftUI, or its `id`.
     @MainActor
     static func explicitValue(ofTab tabNode: FyreNode) -> String? {
-        if let styleTag = tabNode.explicitStyleStringTag(), !styleTag.isEmpty {
-            return styleTag
-        }
-        if let explicitValue = tabNode.attributeValue(for: "value") {
-            return explicitValue
-        }
-        if let explicitID = tabNode.explicitID, !explicitID.isEmpty {
-            return explicitID
-        }
-        return nil
+        tabNode.attributeValue(for: "tag") ?? tabNode.attributeValue(for: "value") ?? tabNode.rowValue
     }
 
     /// The value of the tab that `node` shows.

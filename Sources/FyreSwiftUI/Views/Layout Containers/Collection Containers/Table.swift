@@ -12,7 +12,7 @@ import SwiftUI
 /// A container organized by rows (`<TableRow>`) and columns (`<TableColumn>`).
 ///
 /// Row and column definitions are derived purely from `node.children` with no state mutation
-/// during view evaluation. Row selection synchronizes via `session.editControl(node.id, state: .selection(values:))`.
+/// during view evaluation.
 struct Table: View {
     let node: FyreNode
 
@@ -56,23 +56,13 @@ private struct SelectableTable: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
 
-    @State private var localSingleSelection: String?
-    @State private var localMultiSelection: Set<String>
-    @State private var hasLocalOverride: Bool = false
     @State private var latchedMultiSelect: Bool
 
     init(node: FyreNode, rows: [FyreTableRowItem], columns: [FyreTableColumn]) {
         self.node = node
         self.rows = rows
         self.columns = columns
-        let initialValues = List.authoritativeValues(for: node)
-        self._localSingleSelection = State(initialValue: initialValues?.first)
-        self._localMultiSelection = State(initialValue: Set(initialValues ?? []))
         self._latchedMultiSelect = State(initialValue: List.initialMultiSelectLatch(for: node))
-    }
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
     }
 
     private var usesSelection: Bool { List.usesSelection(node) }
@@ -81,69 +71,21 @@ private struct SelectableTable: View {
         List.resolvedAllowsMultipleSelection(for: node, latchedMultiSelect: latchedMultiSelect)
     }
 
-    private var authoritativeValues: [String]? {
-        List.authoritativeValues(for: node)
+    private var singleSelection: Binding<String?> {
+        Binding(get: { node.selectedValues.first }, set: { select($0.map { [$0] } ?? []) })
     }
 
-    private var currentSingleSelection: String? {
-        List.resolveSingleSelection(
-            authoritativeValues: authoritativeValues,
-            localSelection: localSingleSelection,
-            hasLocalOverride: hasLocalOverride,
-            isAttached: activeSession != nil
-        )
+    private var multiSelection: Binding<Set<String>> {
+        Binding(get: { Set(node.selectedValues) }, set: { select($0) })
     }
 
-    private var currentMultiSelection: Set<String> {
-        List.resolveMultiSelection(
-            authoritativeValues: authoritativeValues,
-            localSelection: localMultiSelection,
-            hasLocalOverride: hasLocalOverride,
-            isAttached: activeSession != nil
-        )
-    }
-
-    private var singleSelectionBinding: Binding<String?> {
-        Binding(
-            get: { currentSingleSelection },
-            set: { newValue in
-                guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-                let current = currentSingleSelection
-                guard newValue != current else { return }
-                localSingleSelection = newValue
-                if activeSession == nil {
-                    hasLocalOverride = true
-                }
-                FyreControlHelpers.editControl(
-                    node,
-                    state: .selection(values: newValue.map { [$0] } ?? []),
-                    session: session,
-                    fyreContext: fyreContext,
-                    isFrozenSnapshot: isFrozenSnapshot
-                )
-            }
-        )
-    }
-
-    private var multiSelectionBinding: Binding<Set<String>> {
-        Binding(
-            get: { currentMultiSelection },
-            set: { newValue in
-                guard !node.isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-                let current = currentMultiSelection
-                guard newValue != current else { return }
-                localMultiSelection = newValue
-                if activeSession == nil {
-                    hasLocalOverride = true
-                }
-                FyreControlHelpers.editControl(
-                    node,
-                    state: .selection(values: newValue.sorted()),
-                    session: session,
-                    fyreContext: fyreContext,
-                    isFrozenSnapshot: isFrozenSnapshot
-                )
-            }
+    private func select(_ ids: Set<String>) {
+        FyreControlHelpers.select(
+            rows.filter { ids.contains($0.id) }.compactMap(\.node.rowValue),
+            in: node,
+            session: session,
+            fyreContext: fyreContext,
+            isFrozenSnapshot: isFrozenSnapshot
         )
     }
 
@@ -160,29 +102,16 @@ private struct SelectableTable: View {
             }
         }
         .onChange(of: node.id) { _, _ in
-            hasLocalOverride = false
-            let values = List.authoritativeValues(for: node)
-            localSingleSelection = values?.first
-            localMultiSelection = Set(values ?? [])
             latchedMultiSelect = List.initialMultiSelectLatch(for: node)
         }
-        .onChange(of: authoritativeValues) { _, newValue in
-            hasLocalOverride = false
-            localSingleSelection = newValue?.first
-            localMultiSelection = Set(newValue ?? [])
-            if List.explicitMultipleSelectionPreference(for: node) == nil,
-               let newValue,
-               newValue.count > 1,
-               !latchedMultiSelect
-            {
-                latchedMultiSelect = true
-            }
+        .onChange(of: node.selectedValues.count > 1) { _, isSeveral in
+            if isSeveral { latchedMultiSelect = true }
         }
     }
 
     private var tableRows: some TableRowContent<FyreTableRowItem> {
         ForEach(rows) { row in
-            SwiftUI.TableRow(row).selectionDisabled(row.node.isDisabled)
+            SwiftUI.TableRow(row).selectionDisabled(row.node.isDisabled || row.node.rowValue == nil)
         }
     }
 
@@ -196,11 +125,11 @@ private struct SelectableTable: View {
     }
 
     private var singleSelectTable: some View {
-        SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelectionBinding) { tableColumns } rows: { tableRows }
+        SwiftUI.Table(of: FyreTableRowItem.self, selection: singleSelection) { tableColumns } rows: { tableRows }
     }
 
     private var multiSelectTable: some View {
-        SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelectionBinding) { tableColumns } rows: { tableRows }
+        SwiftUI.Table(of: FyreTableRowItem.self, selection: multiSelection) { tableColumns } rows: { tableRows }
     }
 }
 
@@ -272,10 +201,10 @@ extension Table {
         elements(named: "TableColumn", template: "columns", in: tableNode, children: \.children)
     }
 
+    /// The selection of a `Table` has the ids of its rows. A row without a name gets one that no page can write.
     @MainActor
     static func rowID(for rowNode: FyreNode) -> String {
-        let explicitID = rowNode.explicitID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return explicitID.isEmpty ? String(rowNode.viewID) : explicitID
+        rowNode.rowValue ?? "\0\(rowNode.viewID)"
     }
 
     @MainActor
@@ -300,8 +229,8 @@ extension Table {
                 uniqueID = candidate
                 FyreDiagnostics.emit(
                     code: .attr001,
-                    message: "Duplicate <TableRow> id=\"\(baseID)\" detected — disambiguated as \"\(uniqueID)\".",
-                    hint: "Ensure every <TableRow> in a <Table> has a unique non-empty 'id' attribute.",
+                    message: "Two <TableRow> elements have the same name \"\(baseID)\". Selecting one selects the first of them.",
+                    hint: "Give every <TableRow> in a <Table> another 'tag' or 'id'.",
                     node: child,
                     session: session,
                     dedupeKey: "table-dup-row:\(tableNode.id):\(child.id):\(baseID)",
@@ -342,7 +271,7 @@ extension Table {
             guard child.kind == .element else { continue }
             if child.tagName == tagName {
                 result.append(child)
-            } else if child.tagName == "Group" {
+            } else if child.isGroup {
                 stack.append(contentsOf: children(child).filter { $0.templateName == nil }.reversed())
             }
         }

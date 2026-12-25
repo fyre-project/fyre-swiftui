@@ -146,7 +146,7 @@ struct FyreRows: View {
 
     @ViewBuilder
     private func openRow(_ child: FyreNode) -> some View {
-        let holdsRows = child.kind == .element && (child.tagName == "Section" || child.tagName == "Group")
+        let holdsRows = child.kind == .element && (child.tagName == "Section" || child.isGroup)
         var childContainer = holdsRows ? container : nil
         let _ = childContainer?.groups.append(child)
         let row = NodeView(node: child)
@@ -164,8 +164,8 @@ struct FyreRows: View {
     /// A row with the tag that the selection of a `<List>` finds it by.
     @ViewBuilder
     private func tagged(_ child: FyreNode, _ row: some View) -> some View {
-        if container?.isSelectable == true {
-            row.tag(List.rowTag(for: child))
+        if container?.isSelectable == true, let value = child.rowValue {
+            row.tag(value)
         } else {
             row
         }
@@ -363,7 +363,7 @@ private struct FyreTypedRow: View {
                 }
             }
             .modifier(style.passingOn(children.first))
-            .tag(children.first?.stringTag ?? List.rowTag(for: row.node))
+            .tag(children.first?.stringTag ?? row.node.rowValue ?? "")
         }
 
         /// Before version 26, SwiftUI does not get this from the type of the body, and would build every row of a list.

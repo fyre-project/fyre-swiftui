@@ -17,6 +17,7 @@ struct SecureField: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.fyreIsInAlert) private var isInAlert
     @FocusState private var isFocused: Bool
     @State private var draftState = FyreTextDraftState()
 
@@ -30,7 +31,7 @@ struct SecureField: View {
 
     private func submit() {
         guard !isDisabled, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-        activeSession?.submit(node.id)
+        activeSession?.submit(node.id, isInAlert: isInAlert)
     }
 
     private var prompt: String? {
@@ -85,6 +86,9 @@ struct SecureField: View {
         }
         .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
             draftState.syncFromAuthoritative(currentText)
+        }
+        .onChange(of: draftState.replacement) { _, _ in
+            _ = draftState.showReplacement()
         }
         .onChange(of: isDisabled) { _, disabled in
             if disabled && isFocused {

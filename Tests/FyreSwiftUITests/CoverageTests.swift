@@ -105,7 +105,7 @@ struct CoverageTests {
 
     @Test("Each note gives a reason")
     func reasons() throws {
-        let reason = /([a-z ]+: )?(takes code.*|old name|own name of the client|not done yet \(#[0-9]+\))/
+        let reason = /([a-z ]+: )?(takes code.*|old name|an attribute|own name of the client|not done yet \(#[0-9]+\))/
         let unclear = try (Self.list("modifiers") + Self.list("elements"))
             .filter { !$0.note.isEmpty && $0.note.wholeMatch(of: reason) == nil }
             .map { "\($0.name): \($0.note)" }

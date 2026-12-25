@@ -12,80 +12,6 @@ struct ControlsTextMediaViewsTests {
 
     // MARK: - Helpers
 
-    // MARK: - 1. FyreDateParsing
-
-    @Test("FyreDateParsing parses valid ISO-8601 timestamps including lowercase t/z and fractional seconds")
-    func dateParsingValidISOAndLowercaseT() throws {
-        let standard = try #require(FyreDateParsing.parseISO8601DateTime("2024-03-14T15:19:26Z"))
-        let lowercaseT = try #require(FyreDateParsing.parseISO8601DateTime("2024-03-14t15:19:26Z"))
-        let lowercaseBoth = try #require(FyreDateParsing.parseISO8601DateTime("2024-03-14t15:19:26z"))
-        let spaceSeparated = try #require(FyreDateParsing.parseISO8601DateTime("2024-03-14 15:19:26"))
-        let fractional = try #require(FyreDateParsing.parseISO8601DateTime("2024-03-14t15:19:26.500z"))
-
-        #expect(standard == lowercaseT)
-        #expect(standard == lowercaseBoth)
-        #expect(standard == spaceSeparated)
-        #expect(abs(fractional.timeIntervalSince(standard) - 0.5) < 0.001)
-        #expect(FyreDateParsing.formatISO8601DateTime(standard) == "2024-03-14T15:19:26Z")
-    }
-
-    @Test("A time can be without seconds, a fraction and a time zone (#202)", arguments: [
-        ("2026-12-24T18:30", "2026-12-24T18:30:00Z"),
-        ("2026-12-24 18:30", "2026-12-24T18:30:00Z"),
-        ("2026-12-24T18:30Z", "2026-12-24T18:30:00Z"),
-        ("2026-12-24t18:30z", "2026-12-24T18:30:00Z"),
-        ("2026-12-24T18:30+01:00", "2026-12-24T17:30:00Z"),
-        ("2026-12-24T18:30-0330", "2026-12-24T22:00:00Z"),
-        ("2026-12-24T18:30:15", "2026-12-24T18:30:15Z"),
-        ("2026-12-24T18:30:15+01:00", "2026-12-24T17:30:15Z"),
-        ("2026-12-24T18:30:15.123456Z", "2026-12-24T18:30:15Z"),
-        ("2026-12-24T23:59:59.9", "2026-12-24T23:59:59Z")
-    ])
-    func timesWithoutSeconds(raw: String, inUTC: String) throws {
-        let date = try #require(FyreDateParsing.parseISO8601DateTime(raw))
-        #expect(FyreDateParsing.formatISO8601DateTime(date) == inUTC)
-    }
-
-    @Test("FyreDateParsing rejects impossible calendar dates (Feb 31, non-leap Feb 29) and trailing garbage")
-    func dateParsingRejectsRolloverAndGarbage() {
-        #expect(FyreDateParsing.parseCalendarDateComponents("2024-02-31") == nil)
-        #expect(FyreDateParsing.parseCalendarDateComponents("2023-02-29") == nil)
-        #expect(FyreDateParsing.parseCalendarDateComponents("2024-04-31") == nil)
-        #expect(FyreDateParsing.parseCalendarDateComponents("2024-03-14garbage") == nil)
-        #expect(FyreDateParsing.parseCalendarDateComponents("2024-03-14T15:19:26Z") == nil)
-
-        #expect(FyreDateParsing.parseISO8601DateTime("2024-02-31") == nil)
-        #expect(FyreDateParsing.parseISO8601DateTime("2023-02-29") == nil)
-        #expect(FyreDateParsing.parseISO8601DateTime("2024-03-14garbage") == nil)
-        #expect(FyreDateParsing.parseISO8601DateTime("2024-03-14T18") == nil)
-        #expect(FyreDateParsing.parseISO8601DateTime("2024-03-14T18:3") == nil)
-        #expect(FyreDateParsing.parseCalendarDate("2024-02-31") == nil)
-        #expect(FyreDateParsing.parseCalendarDate("2024-03-14garbage") == nil)
-
-        // Valid leap day succeeds.
-        let leapDay = FyreDateParsing.parseCalendarDateComponents("2024-02-29")
-        #expect(leapDay?.year == 2024)
-        #expect(leapDay?.month == 2)
-        #expect(leapDay?.day == 29)
-    }
-
-    @Test("FyreDateParsing.parseCalendarDate preserves full ISO-8601 timestamps instead of truncating to date prefix")
-    func parseCalendarDatePreservesISOTimestamps() throws {
-        let iso = try #require(FyreDateParsing.parseISO8601DateTime("2024-03-14T15:19:26Z"))
-        let parsed = try #require(FyreDateParsing.parseCalendarDate("2024-03-14T15:19:26Z"))
-        #expect(parsed == iso)
-
-        // Exact 10-char calendar date still resolves to local midnight.
-        let dateOnly = try #require(FyreDateParsing.parseCalendarDate("2024-03-14"))
-        let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: dateOnly)
-        #expect(comps.year == 2024)
-        #expect(comps.month == 3)
-        #expect(comps.day == 14)
-        #expect(comps.hour == 0)
-        #expect(comps.minute == 0)
-        #expect(comps.second == 0)
-    }
-
     // MARK: - 2. FyreNumberParsing
 
     @Test("FyreNumberParsing rejects hex floats, NaN, Infinity, and emits FYRE-ATTR-001 via diagnostic overloads")
@@ -318,29 +244,19 @@ struct ControlsTextMediaViewsTests {
     // MARK: - 7. Slider, Stepper, Toggle, DatePicker, MultiDatePicker, Picker, ShareLink, AsyncImage, ImageView
 
     #if !os(tvOS)
-    @Test("Slider and Stepper normalize ranges, validate step, emit FYRE-ATTR-001, and keep them in an edit")
+    @Test("A slider makes room for an empty range, drops a step that does not fit, and keeps both in an edit")
     func sliderAndStepperEdgeCases() async {
-        // Slider with only min="50" defaults upperBound to 51 (not flipping into 1...50).
-        let minOnlySlider = FyreNode(
-            id: 90_401,
-            kind: .element,
-            tagName: "Slider",
-            controlState: .numeric(value: 0, min: 50, max: nil, step: nil)
-        )
-        #expect(Slider.resolveBounds(for: minOnlySlider, session: nil) == 50.0...51.0)
-
-        // Inverted bounds + oversized step emits FYRE-ATTR-001 and degrades safely.
         let badSlider = FyreNode(
             id: 90_402,
             kind: .element,
             tagName: "Slider",
-            controlState: .numeric(value: 0, min: 100, max: 0, step: 200)
+            controlState: .numeric(value: 50, min: 50, max: 50, step: 200)
         )
         let sliderEvents = await captureDiagnostics {
             let bounds = Slider.resolveBounds(for: badSlider, session: nil)
-            #expect(bounds == 0.0...100.0)
+            #expect(bounds == 50.0...51.0)
             #expect(Slider.resolveStep(for: badSlider, in: bounds, session: nil) == nil)
-            #expect(Slider.resolveCurrentValue(for: badSlider, in: bounds) == 0.0)
+            #expect(Slider.resolveCurrentValue(for: badSlider, in: bounds) == 50.0)
         }
         #expect(sliderEvents.map(\.code) == ["FYRE-ATTR-001", "FYRE-ATTR-001"])
 
@@ -353,23 +269,6 @@ struct ControlsTextMediaViewsTests {
         )
         #expect(Slider.updatedControlState(for: stateSlider, value: 12) == .numeric(value: 12, min: 0, max: 50, step: 2))
         #expect(Stepper.updatedControlState(for: stateSlider, value: 12) == .numeric(value: 12, min: 0, max: 50, step: 2))
-    }
-
-    @Test("DatePicker clamping and MultiDatePicker equal start/end single-day range")
-    func datePickerClampingAndMultiDatePickerSingleDay() throws {
-        let d1 = try #require(FyreDateParsing.parseISO8601DateTime("2026-06-01T00:00:00Z"))
-        let d2 = try #require(FyreDateParsing.parseISO8601DateTime("2026-06-10T00:00:00Z"))
-        let before = try #require(FyreDateParsing.parseISO8601DateTime("2026-05-01T00:00:00Z"))
-        let after = try #require(FyreDateParsing.parseISO8601DateTime("2026-07-01T00:00:00Z"))
-
-        #expect(DatePicker.clampDate(before, lower: d1, upper: d2) == d1)
-        #expect(DatePicker.clampDate(after, lower: d1, upper: d2) == d2)
-
-        // MultiDatePicker: start == end restricts to that single day [start, start + 1 day) instead of unbounded.
-        let singleDayStart = try #require(FyreDateParsing.parseCalendarDate("2026-06-15"))
-        let expectedEnd = try #require(Calendar.current.date(byAdding: .day, value: 1, to: singleDayStart))
-        let constraint = MultiDatePicker.resolveDateRange(start: singleDayStart, end: singleDayStart)
-        #expect(constraint == .range(singleDayStart..<expectedEnd))
     }
     #endif
 

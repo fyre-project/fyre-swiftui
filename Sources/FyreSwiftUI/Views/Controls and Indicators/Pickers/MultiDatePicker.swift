@@ -6,89 +6,44 @@
 import SwiftUI
 import FyreBridge
 
+#if os(iOS) || os(visionOS)
+
 /// A control that allows the user to pick multiple calendar dates.
 ///
 /// ## Attributes
-/// * `selection` / `value` - JSON array or comma-separated list of `yyyy-MM-dd` strings.
-/// * `start` / `min` - Inclusive start date (`yyyy-MM-dd` or ISO-8601).
-/// * `end` / `max` - Exclusive end date (`yyyy-MM-dd` or ISO-8601).
-@MainActor
-struct MultiDatePicker {
-    enum DateRangeConstraint: Equatable {
-        case range(Range<Date>)
-        case from(Date)
-        case upTo(Date)
-        case unbounded
-    }
-
+/// * `selection` / `value` - JSON array or comma-separated list of days, such as `2026-12-24`.
+/// * `start` / `min` - The first day that the user can choose.
+/// * `end` / `max` - The last day that the user can choose.
+struct MultiDatePicker: View {
     let node: FyreNode
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.calendar) private var calendar
+    @Environment(\.timeZone) private var timeZone
 
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
+    private var dates: FyreDates {
+        FyreDates(in: timeZone)
     }
 
-    private var isDisabled: Bool {
-        FyreControlHelpers.isDisabled(node)
-    }
-
-    private var selectedDateStrings: [String] {
-        if case let .multiDate(iso8601Values) = node.controlState { iso8601Values } else { [] }
-    }
-
-    private static func parseSelectionComponents(_ raw: String) -> DateComponents? {
-        if let components = FyreDateParsing.parseCalendarDateComponents(raw) {
-            return components
-        }
-        if let date = FyreDateParsing.parseISO8601DateTime(raw) {
-            return FyreDateParsing.gregorianLocalCalendar.dateComponents([.calendar, .era, .year, .month, .day], from: date)
-        }
-        return nil
-    }
-
-    static func isDateComponents(_ components: DateComponents, within constraint: DateRangeConstraint) -> Bool {
-        guard constraint != .unbounded else { return true }
-        let calendar = components.calendar ?? FyreDateParsing.gregorianLocalCalendar
-        guard let date = calendar.date(from: components) else { return false }
-        switch constraint {
-        case let .range(range):
-            return range.contains(date)
-        case let .from(start):
-            return date >= start
-        case let .upTo(end):
-            return date < end
-        case .unbounded:
-            return true
-        }
-    }
-
-    private func selectionBinding(constraint: DateRangeConstraint) -> Binding<Set<DateComponents>> {
-        Binding(
+    /// The days are in the calendar of the user here, and in the Gregorian one in the page.
+    private var selection: Binding<Set<DateComponents>> {
+        var calendar = calendar
+        calendar.timeZone = timeZone
+        return Binding(
             get: {
-                Set(
-                    selectedDateStrings
-                        .compactMap(Self.parseSelectionComponents)
-                        .filter { Self.isDateComponents($0, within: constraint) }
-                )
+                guard case let .multiDate(days) = node.controlState else { return [] }
+                return Set(days.compactMap { dates.read($0, .day) }.map {
+                    calendar.dateComponents([.calendar, .era, .year, .month, .day], from: $0)
+                })
             },
-            set: { newValue in
-                guard !isDisabled else { return }
-                let filteredNew = newValue.filter { Self.isDateComponents($0, within: constraint) }
-                let formatted = filteredNew
-                    .compactMap(FyreDateParsing.formatCalendarDate)
-                    .sorted()
-                let currentFormatted = selectedDateStrings
-                    .compactMap(Self.parseSelectionComponents)
-                    .filter { Self.isDateComponents($0, within: constraint) }
-                    .compactMap(FyreDateParsing.formatCalendarDate)
-                    .sorted()
-                guard formatted != currentFormatted else { return }
+            set: { days in
+                let days = days.compactMap(calendar.date).map { dates.write($0, .day) }.sorted()
+                guard !node.isDisabled, node.controlState != .multiDate(iso8601Values: days) else { return }
                 FyreControlHelpers.editControl(
                     node,
-                    state: .multiDate(iso8601Values: formatted),
+                    state: .multiDate(iso8601Values: days),
                     session: session,
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot
@@ -97,83 +52,29 @@ struct MultiDatePicker {
         )
     }
 
-    private func parseBoundDate(primary: String, fallback: String) -> Date? {
-        if let parsed = node.attributeValue(for: primary).flatMap(FyreDateParsing.parseCalendarDate),
-           parsed.timeIntervalSinceReferenceDate.isFinite {
-            return parsed
-        }
-        if let parsed = node.attributeValue(for: fallback).flatMap(FyreDateParsing.parseCalendarDate),
-           parsed.timeIntervalSinceReferenceDate.isFinite {
-            return parsed
-        }
-        return nil
-    }
-
-    @MainActor
-    static func resolveDateRange(
-        start: Date?,
-        end: Date?,
-        node: FyreNode? = nil,
-        session: FyreTabSession? = nil
-    ) -> DateRangeConstraint {
-        if let start, let end {
-            if start < end {
-                return .range(start..<end)
-            } else if end < start {
-                if let node {
-                    FyreDiagnostics.emit(
-                        code: .attr001,
-                        message: "Normalized inverted MultiDatePicker range (start > end).",
-                        hint: "Ensure 'start'/'min' is earlier than or equal to 'end'/'max' on <MultiDatePicker>.",
-                        node: node,
-                        session: session,
-                        dedupeKey: "multidatepicker-inv:\(node.id):\(start.timeIntervalSinceReferenceDate):\(end.timeIntervalSinceReferenceDate)",
-                        deferSessionRecord: true
-                    )
-                }
-                return .range(end..<start)
-            } else if let nextDay = FyreDateParsing.gregorianLocalCalendar.date(byAdding: .day, value: 1, to: start),
-                      nextDay > start {
-                return .range(start..<nextDay)
-            } else {
-                return .unbounded
-            }
-        } else if let start {
-            return .from(start)
-        } else if let end {
-            return .upTo(end)
-        } else {
-            return .unbounded
-        }
-    }
-}
-
-#if os(iOS) || os(visionOS)
-extension MultiDatePicker: View {
     var body: some View {
-        let start = parseBoundDate(primary: "start", fallback: "min")
-        let end = parseBoundDate(primary: "end", fallback: "max")
-        let constraint = Self.resolveDateRange(start: start, end: end, node: node, session: activeSession)
-        let selection = selectionBinding(constraint: constraint)
-
-        SwiftUI.Group {
-            switch constraint {
-            case let .range(range):
-                SwiftUI.MultiDatePicker(selection: selection, in: range) {
-                    node.childrenViews()
-                }
-            case let .from(start):
-                SwiftUI.MultiDatePicker(selection: selection, in: start...) {
-                    node.childrenViews()
-                }
-            case let .upTo(end):
-                SwiftUI.MultiDatePicker(selection: selection, in: ..<end) {
-                    node.childrenViews()
-                }
-            case .unbounded:
-                SwiftUI.MultiDatePicker(selection: selection) {
-                    node.childrenViews()
-                }
+        let (first, last) = dates.range(
+            from: node.attributeValue(for: "start") ?? node.attributeValue(for: "min"),
+            to: node.attributeValue(for: "end") ?? node.attributeValue(for: "max"),
+            .day
+        )
+        // The end of the range is the first day that the user cannot choose.
+        switch (first, last.map(dates.endOfDay)) {
+        case let (first?, end?):
+            SwiftUI.MultiDatePicker(selection: selection, in: first..<end) {
+                node.childrenViews()
+            }
+        case let (first?, nil):
+            SwiftUI.MultiDatePicker(selection: selection, in: first...) {
+                node.childrenViews()
+            }
+        case let (nil, end?):
+            SwiftUI.MultiDatePicker(selection: selection, in: ..<end) {
+                node.childrenViews()
+            }
+        case (nil, nil):
+            SwiftUI.MultiDatePicker(selection: selection) {
+                node.childrenViews()
             }
         }
     }

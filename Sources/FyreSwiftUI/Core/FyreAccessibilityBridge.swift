@@ -268,10 +268,7 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
             valueNow.map { "\($0)" }
         }
         guard let expanded else { return range }
-        let bundle = LocalizedStringResource.BundleDescription.atURL(Bundle.module.bundleURL)
-        let state = expanded
-            ? LocalizedStringResource("Expanded", bundle: bundle)
-            : LocalizedStringResource("Collapsed", bundle: bundle)
+        let state = expanded ? LocalizedStringResource.ofClient("Expanded") : .ofClient("Collapsed")
         return range.map { "\($0), \(state)" } ?? state
     }
 
@@ -279,6 +276,13 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+extension LocalizedStringResource {
+    /// A text of the client itself, in the language of the user.
+    static func ofClient(_ text: String.LocalizationValue) -> LocalizedStringResource {
+        LocalizedStringResource(text, bundle: .atURL(Bundle.module.bundleURL))
     }
 }
 

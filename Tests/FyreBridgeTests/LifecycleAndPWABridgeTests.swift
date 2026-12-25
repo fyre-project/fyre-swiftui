@@ -362,12 +362,11 @@ struct LifecycleAndPWABridgeTests {
 
         host.registerRoute("/dashboard", vml: "<VStack><Text>Live Dashboard</Text></VStack>")
         host.registerOfflineCachedRoute("/dashboard", vml: "<VStack><Text>Cached Dashboard</Text></VStack>")
-        host.registerDynamicOfflineCachedRoute("/sw-item") { url, acceptHeader, parsed in
-            #expect(acceptHeader.contains(FyreMediaType.swiftUIVML))
-            #expect(parsed.mediaType == FyreMediaType.swiftUIVML)
-            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "id" })?.value ?? "0"
-            return "<VStack><Text>SW Cached Item \(id)</Text></VStack>"
+        host.registerDynamicOfflineCachedRoute("/sw-item") { request in
+            #expect(request.accept.rawHeader.contains(FyreMediaType.swiftUIVML))
+            #expect(request.accept.mediaType == FyreMediaType.swiftUIVML)
+            let id = request.formData.first(where: { $0.name == "id" })?.value ?? "0"
+            return .vml("<VStack><Text>SW Cached Item \(id)</Text></VStack>")
         }
         host.registerRoute("/live-only", vml: "<VStack><Text>Online Only</Text></VStack>")
         host.registerFailingRoute("/server-500", statusCode: 500, message: "Internal Server Error", isOffline: false)

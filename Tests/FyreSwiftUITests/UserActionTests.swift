@@ -92,6 +92,40 @@ struct UserActionTests {
         await page.close()
     }
 
+    @Test("Return presses the default button, unless an `onSubmit` is around the field", arguments: [
+        "TextField", "SecureField",
+    ], [true, false])
+    func pressesDefaultButton(control: String, hasModifier: Bool) async throws {
+        let button = element("Button", id: 20, style: "keyboardShortcut(.defaultAction)", text: "Send")
+        let page = try await Page(element(control), button, rootStyle: hasModifier ? "onSubmit(action: saved)" : "")
+        await page.focus()
+        await page.type("a")
+        page.window.send(.keyDown, typing: "\r", keyCode: 36)
+        // Never both, or a form would be sent twice.
+        let expected = ["focus 10", "a", "a final"] + (hasModifier ? ["submit 10 user", "saved 2 user"] : ["activate"])
+        #expect(await page.messages(until: expected) == expected)
+        await page.close()
+
+        let log = Log()
+        let field = SwiftUI.TextField("Name", text: .constant("a"))
+        let app = HostedWindow(
+            SwiftUI.VStack {
+                if hasModifier { field.onSubmit { log.entries.append("submit") } } else { field }
+                SwiftUI.Button("Send") { log.entries.append("click") }.keyboardShortcut(.defaultAction)
+            },
+            size: CGSize(width: 200, height: 100)
+        )
+        #expect(app.window.makeFirstResponder(app.view(NSTextField.self)))
+        app.send(.keyDown, typing: "\r", keyCode: 36)
+        #expect(await waitUntilStill { log.entries.isEmpty ? nil : log.entries } == [hasModifier ? "submit" : "click"])
+        app.close()
+    }
+
+    @MainActor
+    private final class Log {
+        var entries: [String] = []
+    }
+
     @Test("A field with a format ends its edit on Return")
     func submitsNumber() async throws {
         let page = try await Page(element("TextField", attributes: ["format": "number"]))
@@ -137,7 +171,6 @@ struct UserActionTests {
         let page = try await Page(slider(at: 0))
         try await page.drag(from: 0.02, to: [0.5, 1])
         let messages = await page.messages { $0.contains { $0.hasSuffix("final") } }
-            .filter { !$0.hasPrefix("editingChanged") }
         #expect(messages.count >= 2, "\(messages)")
         #expect(messages.filter { $0.hasSuffix("final") } == ["100.0 final"], "\(messages)")
         #expect(messages.last == "100.0 final", "\(messages)")
@@ -148,7 +181,7 @@ struct UserActionTests {
     func holdsSlider() async throws {
         let page = try await Page(slider(at: 50))
         try await page.drag(from: 0.5, to: [0.5])
-        let messages = await page.messages { $0.contains("editingChanged 10 user") }
+        let messages = await page.messages { _ in true }
         #expect(!messages.contains { $0.hasSuffix("final") }, "\(messages)")
         await page.close()
     }
@@ -168,8 +201,7 @@ struct UserActionTests {
         let stepper = try #require(page.view(NSStepper.self))
         stepper.doubleValue += stepper.increment
         stepper.sendAction(stepper.action, to: stepper.target)
-        let messages = await page.messages { $0.contains("increment 10 user") }
-        #expect(messages.filter { !$0.hasPrefix("editingChanged") } == ["2.0 final", "increment 10 user"])
+        #expect(await page.messages(until: ["2.0 final"]) == ["2.0 final"])
         await page.close()
     }
 
@@ -241,6 +273,14 @@ struct UserActionTests {
         let triangle = page.window.accessibilityElements.flatMap(\.all).first { $0.role == "AXDisclosureTriangle" }
         #expect(try #require(triangle).press())
         #expect(await page.messages(until: ["true final"]) == ["true final"])
+        await page.close()
+    }
+
+    @Test("A link without an address is only a click")
+    func followsValue() async throws {
+        let page = try await Page(element("NavigationLink", attributes: ["value": "orders"], text: "Orders"))
+        try await page.click()
+        #expect(await page.messages(until: ["activate"]) == ["activate"])
         await page.close()
     }
 
@@ -430,7 +470,7 @@ struct UserActionTests {
     }
 
     private func slider(at value: Double) -> FyreSubtreeNode {
-        element("Slider", attributes: ["in": "0...100"], state: number(value), style: "frame(width: 200)")
+        element("Slider", state: .numeric(value: value, min: 0, max: 100, step: nil), style: "frame(width: 200)")
     }
 
     private func picker() -> FyreSubtreeNode {

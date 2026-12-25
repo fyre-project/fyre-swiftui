@@ -109,7 +109,7 @@ struct FyreDepth: Equatable {
                 keptState = 3_000
             case "ProgressView":
                 view = 20_000
-            case "Group", "Section", "NamespaceContext", "body":
+            case "Group", "WebForm", "Section", "NamespaceContext", "body":
                 keptState = 32_000
                 modifier = 1_800
             case "TextField", "SecureField":

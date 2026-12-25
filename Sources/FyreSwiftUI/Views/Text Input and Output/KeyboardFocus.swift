@@ -89,6 +89,25 @@ enum KeyboardFocus {
         return editors.first { $0.window?.isKeyWindow == true } ?? editors.first
     }
 
+    /// Presses the button with `keyboardShortcut(.defaultAction)` in the window of the text that has the focus. Returns false
+    /// if there is none, or if it is disabled.
+    static func pressDefaultButton(in session: FyreTabSession) -> Bool {
+        guard let window = textInput(in: session)?.window, let key = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "\r",
+            charactersIgnoringModifiers: "\r",
+            isARepeat: false,
+            // The place of the Return key.
+            keyCode: 36
+        ) else { return false }
+        return window.performKeyEquivalent(with: key)
+    }
+
     /// The window that a text belongs to. In full screen, the toolbar of a window has another one.
     static func window(of editor: NSTextView, in session: FyreTabSession?) -> NSWindow? {
         guard let window = session?.window, isInToolbar(editor, of: window) else { return editor.window }

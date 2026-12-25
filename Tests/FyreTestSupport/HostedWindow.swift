@@ -95,6 +95,9 @@ public final class HostedWindow<Content: View> {
             type, typing: characters, keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat, in: window
         )
         guard let event else { return }
+        // A field also looks at the current event of the app, for example to press the default button with Return.
+        NSApplication.shared.postEvent(event, atStart: true)
+        _ = NSApplication.shared.nextEvent(matching: .init(type: type), until: nil, inMode: .default, dequeue: true)
         NSApplication.shared.sendEvent(event)
         // The app passes a letter on only to a window that really has the keyboard focus.
         window.sendEvent(event)

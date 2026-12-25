@@ -82,7 +82,8 @@ private struct PopoverModifierBody: View {
             switch modifier {
             case .isPresented(let isPresented, let popoverContent):
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
-                FyreStylePresentation(isPresented: binding) { binding, state in
+                let forms = FyreStyleContent(opener: activeNode, session: activeSession, isPresented: isPresented, slots: [popoverContent])
+                FyreStylePresentation(isPresented: binding, formsInside: forms) { binding, state in
                     content.popover(isPresented: binding) {
                         popoverContent
                             .environment(\.fyreContext, boundContext)

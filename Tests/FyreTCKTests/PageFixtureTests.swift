@@ -63,10 +63,7 @@ extension FyreTCKTests {
         cases += try fixture.objects("cases").map {
             ("onTapGesture(perform: \"\(try $0.string("name"))\")", try $0.bool("refused"))
         }
-        // Newer versions of the kit also have whole styles.
-        if fixture.has("modifier_cases") {
-            cases += try fixture.objects("modifier_cases").map { (try $0.string("style"), try $0.bool("refused")) }
-        }
+        cases += try fixture.objects("modifier_cases").map { (try $0.string("style"), try $0.bool("refused")) }
         for (style, isRefused) in cases {
             #expect(parser.parse(style).issues.contains { $0.code == "FYRE-MOD-002" } == isRefused, "\(style)")
         }
@@ -189,7 +186,7 @@ extension FyreTCKTests {
     @MainActor
     func styles() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("vss/vss_conformance.json")).objects("cases")
-        #expect(cases.count == 32)
+        #expect(cases.count == 34)
         for testCase in cases {
             for part in testCase.has("subcases") ? try testCase.objects("subcases") : [testCase] {
                 try await checkStyles(part, id: "\(testCase.string("id")) \(part.fields["name"] ?? "")")

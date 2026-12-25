@@ -39,8 +39,8 @@ public final class FyrePageFonts {
 
         var isRule: Bool { nodeID == 0 }
 
-        /// Whether a text that uses it shows nothing yet.
-        var isHidden: Bool { loading != nil && hiddenUntil.map { ContinuousClock.now < $0 } == true }
+        /// Whether a text that has no font yet shows nothing because of this one.
+        var isHidden: Bool { hiddenUntil.map { ContinuousClock.now < $0 } == true }
 
         /// Everything that a text can call it: what the page says, and the names in the file.
         var names: Set<String> { (file?.names ?? []).union([family]) }
@@ -74,12 +74,13 @@ public final class FyrePageFonts {
 
     /// What a name stands for that a text has asked for.
     private struct Known {
-        var faces: [FyreFontRegistry.AliasEntry]
+        /// None while the text waits for its first font.
+        var faces: [FyreFontRegistry.AliasEntry] = []
         /// Everything that these fonts can be called.
         let names: Set<String>
         /// Core Text has these files for as long as this is here.
-        var family: [FyreFontFile]
-        /// Whether another font has come since then.
+        var family: [FyreFontFile] = []
+        /// Whether the page has other fonts by now.
         var isOutdated = false
     }
 
@@ -92,6 +93,9 @@ public final class FyrePageFonts {
     private var knownNames: [String: Known] = [:]
     /// The names whose files get a common mark at the moment.
     private var unfinishedNames: Set<String> = []
+    /// The files that could not get one, for example on a full disk, by the name of their family. With another file, the page
+    /// tries again.
+    private var failedFiles: [String: [URL]] = [:]
 
     /// Without a `session`, there are only the fonts of the app.
     init(_ registry: FyreFontRegistry, in session: FyreTabSession? = nil) {
@@ -128,10 +132,12 @@ public final class FyrePageFonts {
     private func faces(named name: String) -> [FyreFontRegistry.AliasEntry] {
         let known = knownNames[name]
         if let known, !known.isOutdated { return known.faces }
-        let given = fonts.values.filter { $0.family == name && $0.file != nil }
-        let matches = given.isEmpty ? fonts.values.filter { $0.file?.names.contains(name) == true } : given
+        let given = fonts.values.filter { $0.family == name }
+        let loaded = given.filter { $0.file != nil }
+        let matches = loaded.isEmpty ? fonts.values.filter { $0.file?.names.contains(name) == true } : loaded
         guard !matches.isEmpty else {
-            knownNames[name] = nil
+            // A script can ask for any name, so the page only remembers those of its fonts.
+            knownNames[name] = given.isEmpty ? nil : Known(names: [name])
             return []
         }
 
@@ -143,7 +149,8 @@ public final class FyrePageFonts {
         }
 
         let files = files(of: winners, named: name)
-        let family = files.count > 1 ? registry.family(files) : []
+        let areAlone = files.count == 1 || failedFiles[name] == files.map(\.content)
+        let family = areAlone ? [] : registry.family(files)
         var new = Known(
             faces: winners.reversed().compactMap { $0.entry(for: name, among: family ?? []) },
             names: Set(matches.flatMap(\.names)),
@@ -151,9 +158,9 @@ public final class FyrePageFonts {
         )
         if family == nil {
             registerFamily(files, named: name)
-            // Until that is done, the texts keep the fonts that they have.
-            for face in known?.faces ?? [] { face.add(to: &new.faces) }
-            new.family = known?.family ?? []
+            // Until that is done, the texts keep what they have, also if they still wait. With only some of the files, one in
+            // a bold stack would lose its bold font for a moment.
+            if let known { (new.faces, new.family) = (known.faces, known.family) }
         }
         knownNames[name] = new
         return new.faces
@@ -176,8 +183,11 @@ public final class FyrePageFonts {
     private func registerFamily(_ files: [FyreFontFile], named name: String) {
         guard unfinishedNames.insert(name).inserted else { return }
         Task { [weak self, registry] in
-            guard let family = try? await registry.registerFamily(files), let self else { return }
+            let family = try? await registry.registerFamily(files)
+            guard let self else { return }
             unfinishedNames.remove(name)
+            // Then a text still gets each file alone.
+            failedFiles[name] = family == nil ? files.map(\.content) : nil
             // On a closed page, nothing changes any more.
             guard !fonts.isEmpty else { return }
             knownNames[name]?.isOutdated = true
@@ -188,12 +198,19 @@ public final class FyrePageFonts {
     }
 
     /// The texts with these names look again, and those that can have one of these fonts as their bold one.
-    private func change(_ names: Set<String>, areGone: Bool = false) {
+    private func change(_ names: Set<String>) {
         let names = names.union(knownNames.filter { !$0.value.names.isDisjoint(with: names) }.keys)
-        for name in names {
-            if areGone { knownNames[name] = nil } else { knownNames[name]?.isOutdated = true }
-        }
+        for name in names { knownNames[name]?.isOutdated = true }
         registry.notifyFamiliesChanged(names)
+    }
+
+    /// The same after a font has gone. Perhaps no text asks for its names again, and then Core Text would keep the files.
+    private func forget(_ names: Set<String>) {
+        change(names)
+        for name in names where knownNames[name] != nil {
+            let isGone = !fonts.values.contains { $0.family == name || $0.file?.names.contains(name) == true }
+            if isGone { (knownNames[name], failedFiles[name]) = (nil, nil) }
+        }
     }
 
     // MARK: - What the Engine Says
@@ -221,7 +238,7 @@ public final class FyrePageFonts {
             // The text keeps the old font until the new one is there.
             font.file = old.file
         } else if let old {
-            change(old.names, areGone: true)
+            forget(old.names)
         }
         if !font.isInBody { dropOldestFont() }
         load(font, payload, on: page)
@@ -242,7 +259,7 @@ public final class FyrePageFonts {
         guard outsideBody.count > Self.maxFontsOutsideBody,
               let oldest = outsideBody.min(by: { $0.value.number < $1.value.number }) else { return }
         fonts[oldest.key] = nil
-        change(oldest.value.names, areGone: true)
+        forget(oldest.value.names)
     }
 
     /// Drops the fonts of elements that are gone for good. One that a commit has only moved is still in the page.
@@ -253,7 +270,7 @@ public final class FyrePageFonts {
                 font.isInBody = true
             } else if font.isInBody {
                 fonts[owner] = nil
-                change(font.names, areGone: true)
+                forget(font.names)
             }
         }
     }
@@ -330,9 +347,10 @@ public final class FyrePageFonts {
             if font.isLoaded, !error.isAnswer { return }
             font.file = nil
             font.isLoaded = false
+            font.hiddenUntil = nil
             report(font, error: error)
         }
-        change(oldNames.union(font.names), areGone: font.file == nil)
+        change(oldNames.union(font.names))
     }
 
     /// Tells the element that its font is there, or why it is not. A covered page is silent (client-spec 5.4). When it comes

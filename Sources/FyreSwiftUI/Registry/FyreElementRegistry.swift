@@ -4,11 +4,12 @@ import SwiftUI
 import FyreBridge
 
 /// Declarative metadata describing a registered element's observed attributes,
-/// form association, control-state schema, default ARIA role, template slots,
+/// role in a form, control-state schema, default ARIA role, template slots,
 /// and JS DOM surface for inclusion in ``FyreDialectManifest``.
 public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     public let observedAttributes: [String]
-    public let formAssociated: Bool
+    /// What the element is in a `<WebForm>`. A form checks the value of a `.control`, and sends it under its `name`.
+    public let formRole: FyreFormRole
     public let controlStateSchema: FyreControlStateSchema
     /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
     /// below.
@@ -21,14 +22,19 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     public let defaultValue: String?
     /// Whether the value is a password. No style, log or saved file sees it then.
     public let valueIsSecret: Bool
-    /// The attributes that hold the lowest value of a number, such as `min`.
+    /// The attributes that hold the lowest value of a number or a date, such as `min`. One that is in ``maxAttributes``,
+    /// too, holds the whole range, such as `in="0...100"`.
     public let minAttributes: [String]
-    /// The attributes that hold the highest value of a number, such as `max`.
+    /// The attributes that hold the highest value of a number or a date, such as `max`.
     public let maxAttributes: [String]
     /// The attributes that hold the distance between two values of a number, such as `step`.
     public let stepAttributes: [String]
-    /// The attributes that say something about the element, such as `required`. Selectors like `:invalid` and `:checked`
-    /// follow from these. `disabled`, `aria-disabled` and `aria-invalid` mean the same for every element without this.
+    /// The lowest value without any of ``minAttributes``, as they would write it.
+    public let defaultMin: String?
+    /// The highest value without any of ``maxAttributes``.
+    public let defaultMax: String?
+    /// The attributes that say something about the element, such as `axis="vertical"`. `disabled` and `aria-disabled` mean
+    /// the same for every element without this, and so do `required`, `readonly` and `multiple` for every control.
     public let stateAttributes: [FyreStateAttribute]
     /// The attribute that holds where the selection of a text starts, or an empty string.
     public let selectionStartAttribute: String
@@ -42,7 +48,7 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
 
     public init(
         observedAttributes: [String] = [],
-        formAssociated: Bool = false,
+        formRole: FyreFormRole = .none,
         controlStateSchema: FyreControlStateSchema = .none,
         valueAttributes: [String] = [],
         presenceAttributes: [String] = [],
@@ -51,6 +57,8 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         minAttributes: [String] = [],
         maxAttributes: [String] = [],
         stepAttributes: [String] = [],
+        defaultMin: String? = nil,
+        defaultMax: String? = nil,
         stateAttributes: [FyreStateAttribute] = [],
         selectionStartAttribute: String = "",
         selectionEndAttribute: String = "",
@@ -61,7 +69,7 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         dispatchedEvents: [String] = []
     ) {
         self.observedAttributes = observedAttributes
-        self.formAssociated = formAssociated
+        self.formRole = formRole
         self.controlStateSchema = controlStateSchema
         self.valueAttributes = valueAttributes
         self.presenceAttributes = presenceAttributes
@@ -70,6 +78,8 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
         self.minAttributes = minAttributes
         self.maxAttributes = maxAttributes
         self.stepAttributes = stepAttributes
+        self.defaultMin = defaultMin
+        self.defaultMax = defaultMax
         self.stateAttributes = stateAttributes
         self.selectionStartAttribute = selectionStartAttribute
         self.selectionEndAttribute = selectionEndAttribute
@@ -268,19 +278,19 @@ public final class FyreElementRegistry {
     /// registry.registerView(
     ///     "StarRating",
     ///     descriptor: FyreElementDescriptor(
+    ///         formRole: .control,
     ///         controlStateSchema: .numeric,
     ///         valueAttributes: ["stars", "value"], // The first one that the element has counts.
     ///         maxAttributes: ["max"],
-    ///         stateAttributes: [FyreStateAttribute(.invalid, "error")],
     ///         jsProperties: ["stars"] // Under the first one, a script finds the value.
     ///     )
     /// ) { node in StarRating(node: node) }
     /// ```
     ///
     /// The page writes `<StarRating stars="4" max="5"/>`, and the view reads `.numeric(value: 4, max: 5)`. It reports a
-    /// change with ``FyreTabSession/editControl(_:state:isFinal:)``. With `error`, the page can say that the value is wrong,
-    /// and `StarRating:invalid` matches in a stylesheet. A field for a password also needs `valueIsSecret: true`, so that
-    /// no style, log or saved file sees what is typed there.
+    /// change with ``FyreTabSession/editControl(_:state:isFinal:)``. With `formRole`, a `<WebForm>` around it sends the value
+    /// under its `name`. A field for a password also needs `valueIsSecret: true`, so that no style, log or saved file sees
+    /// what is typed there.
     ///
     /// Without `stars` and `value`, the value is 0, or what `defaultValue` says. The engine warns the author of the page
     /// about a value that it cannot read, such as `stars="many"`. For the schema `.checked`, an attribute has to say `true`
@@ -807,7 +817,8 @@ public final class FyreElementRegistry {
             attributeReferences: attributeReferences.sorted(),
             preparedModifiers: StyleEffect.modifierNames,
             nativeFunctions: nativeFunctions.keys.sorted(),
-            capabilityIDs: capabilities.keys.sorted()
+            capabilityIDs: capabilities.keys.sorted(),
+            validationMessages: FyreValidationMessage.texts
         )
     }
 
@@ -817,7 +828,7 @@ public final class FyreElementRegistry {
             return FyreElementDefinitionSpec(
                 tagName: tagName,
                 observedAttributes: descriptor?.observedAttributes ?? [],
-                formAssociated: descriptor?.formAssociated ?? false,
+                formRole: descriptor?.formRole ?? .none,
                 controlStateSchema: descriptor?.controlStateSchema ?? .none,
                 valueAttributes: descriptor?.valueAttributes ?? [],
                 presenceAttributes: descriptor?.presenceAttributes ?? [],
@@ -826,6 +837,8 @@ public final class FyreElementRegistry {
                 minAttributes: descriptor?.minAttributes ?? [],
                 maxAttributes: descriptor?.maxAttributes ?? [],
                 stepAttributes: descriptor?.stepAttributes ?? [],
+                defaultMin: descriptor?.defaultMin,
+                defaultMax: descriptor?.defaultMax,
                 stateAttributes: descriptor?.stateAttributes ?? [],
                 selectionStartAttribute: descriptor?.selectionStartAttribute ?? "",
                 selectionEndAttribute: descriptor?.selectionEndAttribute ?? "",

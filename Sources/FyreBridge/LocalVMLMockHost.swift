@@ -112,8 +112,8 @@ public enum LocalVMLSerializer {
 /// session history, and PWA offline caches in `crane-mock`, and bridges delegate callbacks,
 /// dynamic/negotiated routes, hooks, and native capability providers over the C ABI.
 public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
-    public typealias DynamicRouteHandler = @Sendable (URL) -> String
-    public typealias NegotiatedRouteHandler = @Sendable (URL, String, FyreAcceptHeader) -> String
+    /// Stands in for a server. Without a page and with a status such as 404, the navigation fails. With 204, nothing changes.
+    public typealias RouteHandler = @Sendable (FyreRouteRequest) -> FyreRouteResponse
     public typealias InputHandler = @Sendable (LocalVMLMockHost, FyreTabID, FyreInputEvent) -> Void
     public typealias DialogResponseHandler = @Sendable (LocalVMLMockHost, UInt64, FyreDialogResponse) -> Void
     public typealias CallResponseHandler = @Sendable (LocalVMLMockHost, UInt64, FyreCallResponse) -> Void
@@ -161,10 +161,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     }
 
     private final class DynamicRouteBox: @unchecked Sendable {
-        let handler: NegotiatedRouteHandler
+        let handler: RouteHandler
         weak var host: LocalVMLMockHost?
 
-        init(handler: @escaping NegotiatedRouteHandler, host: LocalVMLMockHost) {
+        init(handler: @escaping RouteHandler, host: LocalVMLMockHost) {
             self.handler = handler
             self.host = host
         }
@@ -236,40 +236,31 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             if let request = try? decoder.readHoverRequest() {
                 delegate.hostDidRequestHover(tabID: request.tabID, isWanted: request.isWanted)
             }
+        case UInt32(CRANE_EVENT_INVALID_CONTROLS.rawValue):
+            if let invalid = try? decoder.readInvalidControls() {
+                delegate.hostDidFindInvalidControls(invalid)
+            }
+        case UInt32(CRANE_EVENT_DISMISS.rawValue):
+            if let dismissal = try? decoder.readDismissal() {
+                delegate.hostDidRequestDismissal(dismissal)
+            }
         default:
             break
         }
     }
 
-    private static let cDynamicRouteCallback: crane_dynamic_route_fn = { ctx, urlBytes, acceptBytes, profileWire in
+    private static let cDynamicRouteCallback: crane_dynamic_route_fn = { ctx, requestWire in
         guard let ctx else { return crane_owned_bytes_t(ptr: nil, len: 0) }
         let box = Unmanaged<DynamicRouteBox>.fromOpaque(ctx).takeUnretainedValue()
-        let urlStr = craneBytesToString(urlBytes)
-        let url = URL(string: urlStr) ?? LocalVMLMockHost.fallbackURL
-        let acceptHeader = craneBytesToString(acceptBytes)
-
-        let fallbackProfile = box.host?.swiftState.withLock({ $0.clientProfile })
-            ?? FyreClientProfile.currentSystemDefault()
-
-        var params: [String: String] = [:]
-        var mediaType = FyreMediaType.swiftUIVML
-        var decoder = CraneWireDecoder(bytes: profileWire)
-        if let wireProfile = try? decoder.readWireClientProfile() {
-            mediaType = wireProfile.mediaType.isEmpty ? FyreMediaType.swiftUIVML : wireProfile.mediaType
-            params.reserveCapacity(wireProfile.params.count)
-            for (k, v) in wireProfile.params {
-                params[k] = v
-            }
+        let fallbackProfile = box.host?.swiftState.withLock({ $0.clientProfile }) ?? .currentSystemDefault()
+        var decoder = CraneWireDecoder(bytes: requestWire)
+        // Without an answer, the engine reports that the server does not answer.
+        guard let request = try? decoder.readRouteRequest(fallbackProfile: fallbackProfile) else {
+            return crane_owned_bytes_t(ptr: nil, len: 0)
         }
-        let hydratedProfile = FyreAcceptHeader.hydrateProfile(from: params, fallback: fallbackProfile)
-        let parsed = FyreAcceptHeader(
-            rawHeader: acceptHeader,
-            mediaType: mediaType,
-            quality: 1.0,
-            parameters: params,
-            profile: hydratedProfile
-        )
-        return makeCraneOwnedBytes(from: box.handler(url, acceptHeader, parsed))
+        var encoder = CraneWireEncoder()
+        encoder.writeRouteResponse(box.handler(request))
+        return makeCraneOwnedBytes(from: encoder.bytes)
     }
 
     private static let cDestroyDynamicRouteBox: crane_destroy_ctx_fn = { ctx in
@@ -422,15 +413,22 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    /// Registers a dynamic VML route generator for `path`.
-    public func registerDynamicRoute(_ path: String, handler: @escaping @Sendable (URL) -> String) {
-        registerDynamicRoute(path) { url, _, _ in
-            handler(url)
-        }
+    /// Registers what a server answers for `path`. A page of the app itself can come from here, too:
+    ///
+    /// ```swift
+    /// host.registerDynamicRoute("/today") { _ in .vml("<Text>\(Date.now.formatted())</Text>") }
+    ///
+    /// host.registerDynamicRoute("/account") { request in
+    ///     let mail = request.formData.first { $0.name == "mail" }?.value ?? ""
+    ///     guard mail.contains("@") else { return .vml(accountPage(problem: "Mail"), status: 422) }
+    ///     return .redirect(to: "/welcome")
+    /// }
+    /// ```
+    public func registerDynamicRoute(_ path: String, handler: @escaping RouteHandler) {
+        registerDynamicRoute(path, isOfflineCached: false, handler: handler)
     }
 
-    /// Registers an RFC 9110 `Accept`-negotiated dynamic VML route generator for `path`.
-    public func registerDynamicRoute(_ path: String, handler: @escaping NegotiatedRouteHandler) {
+    private func registerDynamicRoute(_ path: String, isOfflineCached: Bool, handler: @escaping RouteHandler) {
         let box = DynamicRouteBox(handler: handler, host: self)
         let rawCtx = Unmanaged.passRetained(box).toOpaque()
         _ = withCraneBytes(path) { pathBytes in
@@ -440,7 +438,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
                 Self.cDynamicRouteCallback,
                 rawCtx,
                 Self.cDestroyDynamicRouteBox,
-                false
+                isOfflineCached
             )
         }
     }
@@ -454,33 +452,9 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    /// Registers a dynamic VML route served even while ``isSimulatedOffline`` is `true`.
-    public func registerDynamicOfflineCachedRoute(
-        _ pathOrURL: String,
-        handler: @escaping @Sendable (URL) -> String
-    ) {
-        registerDynamicOfflineCachedRoute(pathOrURL) { url, _, _ in
-            handler(url)
-        }
-    }
-
-    /// Registers an RFC 9110 `Accept`-negotiated dynamic VML route served even while ``isSimulatedOffline`` is `true`.
-    public func registerDynamicOfflineCachedRoute(
-        _ pathOrURL: String,
-        handler: @escaping NegotiatedRouteHandler
-    ) {
-        let box = DynamicRouteBox(handler: handler, host: self)
-        let rawCtx = Unmanaged.passRetained(box).toOpaque()
-        _ = withCraneBytes(pathOrURL) { pathBytes in
-            crane_mock_host_register_dynamic_route(
-                handle,
-                pathBytes,
-                Self.cDynamicRouteCallback,
-                rawCtx,
-                Self.cDestroyDynamicRouteBox,
-                true
-            )
-        }
+    /// Registers a page that is there without a network, too. The data of a form never gets its answer from a cache.
+    public func registerDynamicOfflineCachedRoute(_ pathOrURL: String, handler: @escaping RouteHandler) {
+        registerDynamicRoute(pathOrURL, isOfflineCached: true, handler: handler)
     }
 
     /// Registers a deterministic failing route for `pathOrURL`.
@@ -569,6 +543,12 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     /// Moves the clock of the engine forward. It counts a tap for five seconds when a page wants to open the browser.
     public func advanceClock(by duration: Duration) {
         crane_mock_host_advance_clock(handle, UInt64(max(0, duration / .milliseconds(1))))
+    }
+
+    /// Says what time it is for the engine, which is what `now` means as the date of a control. From then on, the time only
+    /// passes with ``advanceClock(by:)``.
+    public func setTime(_ time: Date) {
+        crane_mock_host_set_time(handle, Int64(time.timeIntervalSince1970))
     }
 
     /// Whether simulated network offline mode is currently active.
@@ -967,6 +947,10 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
     public func reload(tabID: FyreTabID) async {
         crane_mock_host_reload(handle, tabID)
+    }
+
+    public func retry(tabID: FyreTabID, isFromUser: Bool) async {
+        crane_mock_host_retry(handle, tabID, isFromUser)
     }
 
     public func goBack(tabID: FyreTabID) async {

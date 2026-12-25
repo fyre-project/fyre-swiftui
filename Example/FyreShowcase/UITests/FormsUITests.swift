@@ -48,7 +48,7 @@ final class FormsUITests: ShowcaseUITestCase {
         app.typeKey("a", modifierFlags: [])
         expectLastKey("a", in: app)
 
-        let field = app.textFields.firstMatch
+        let field = app.textFields["Enter display name"]
         scroll(.up, to: field, in: app)
         focusAtEnd(field)
         field.typeKey("b", modifierFlags: .shift)
@@ -118,6 +118,46 @@ final class FormsUITests: ShowcaseUITestCase {
             scroll(.down, to: value(nextTo: "Batch Size", in: app), in: app)
             expect(value(nextTo: "Batch Size", in: app), \.label, batchSize)
         }
+    }
+
+    /// The server counts who signs up. If the Return key sent the form twice, it would jump over a number.
+    func testReturnSendsTheFormOnce() {
+        let app = open("/forms")
+        let field = app.textFields["Name"]
+        scroll(.down, to: field, in: app)
+        focusAtEnd(field)
+        type("fyre", into: field)
+        field.typeText("\n")
+        // The answer has the form at its top.
+        expectAnswer("Please choose another name.", in: app)
+
+        focusAtEnd(field)
+        type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "Ada", into: field)
+        // This is the key of a hardware keyboard. It also stands for the button "Sign Up".
+        field.typeKey("\n", modifierFlags: [])
+        expectAnswer("Welcome, Ada! You are member number 1.", in: app)
+
+        focusAtEnd(field)
+        type("Grace", into: field)
+        field.typeText("\n")
+        expectAnswer("Welcome, Grace! You are member number 2.", in: app)
+    }
+
+    func testStartAgainBringsBackWhatThePageHasWritten() {
+        let app = open("/forms")
+        let field = app.textFields["Name"]
+        scroll(.down, to: field, in: app)
+        focusAtEnd(field)
+        type("Ada", into: field)
+        let button = app.buttons["Start Again"]
+        scroll(.down, to: button, in: app)
+        button.tap()
+        // An empty field gives its prompt as its value.
+        expect(field, \.text, "Name")
+    }
+
+    private func expectAnswer(_ text: String, in app: XCUIApplication) {
+        expectToExist(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch)
     }
 
     /// Types one key and waits for the field to change before the next. Of keys that follow each

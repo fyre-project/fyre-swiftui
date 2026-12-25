@@ -149,6 +149,19 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
         session.dispatchCustomEvent(node.id, name: event, detailJSON: detailJSON, isFromUser: isFromUser)
     }
 
+    /// Tells the page that a form in what `node` has opened wants to close it, and which button has sent the form.
+    @MainActor
+    func reportDismissal(
+        returning returnValue: String?, by node: FyreNode, in session: FyreTabSession
+    ) where Value == Bool {
+        guard isNews(json: "false", isInAttribute: !value(on: node), for: node) else { return }
+        var detailJSON = UnidirectionalEventJSON.encode(attribute: attributeName, rawJSON: "false")
+        if let returnValue {
+            detailJSON = String(detailJSON.dropLast()) + #","returnValue":\#(UnidirectionalEventJSON.escapeJSONString(returnValue))}"#
+        }
+        session.dispatchCustomEvent(node.id, name: "dismiss", detailJSON: detailJSON, isFromUser: false)
+    }
+
     @MainActor
     func report(
         _ value: Bool, insteadOf known: Bool, to node: FyreNode, in session: FyreTabSession,
