@@ -1,17 +1,17 @@
 #if os(macOS)
 import Foundation
 import Testing
-import FyreBridge
+@testable import FyreBridge
 @testable import FyreSwiftUI
 import FyreTestSupport
 
 /// The engine has one history, and the client shows it in several stacks. Here, users do whatever comes to their mind, and a
-/// simple model says what they have to see. There is no window, so this is fast.
+/// simple model says what they have to see, and which pages a script sees. There is no window, so this is fast.
 @MainActor
 @Suite("Stacks and history", .oneAtATime)
 struct StackHistoryTests {
     /// The last ones do something rare that once went wrong.
-    private nonisolated static let seeds: [UInt64] = Array(1...100) + [121, 239, 350, 407, 1195, 1513, 1585, 1604]
+    private nonisolated static let seeds: [UInt64] = Array(1...100) + [2822, 3684]
 
     @Test("Every stack shows the right page, whatever the user and the page do", arguments: seeds)
     func randomSteps(seed: UInt64) async throws {
@@ -24,6 +24,25 @@ struct StackHistoryTests {
         await user.engine.shutdown()
     }
 
+    @Test("It is also right when the user is faster than the engine", arguments: seeds.prefix(100))
+    func fastUser(seed: UInt64) async throws {
+        var random = SplitMix64(state: seed)
+        let user = try await User()
+        for _ in 0..<12 {
+            user.take(user.model.possibleSteps.randomElement(using: &random)!)
+            try await check(user)
+            for _ in 0..<Int.random(in: 1...3, using: &random) {
+                let steps = user.model.possibleSteps.filter { $0.isAtOnce && user.canTake($0) }
+                guard let step = steps.randomElement(using: &random) else { break }
+                user.take(step)
+                // The engine hears of this before it hears of the step.
+                if .random(using: &random) { user.pageChangesAddress() }
+            }
+            try await check(user)
+        }
+        await user.engine.shutdown()
+    }
+
     @Test("It is also right when a script does several things before the client hears of the first one", arguments: seeds.prefix(100))
     func severalAtOnce(seed: UInt64) async throws {
         var random = SplitMix64(state: seed)
@@ -31,7 +50,7 @@ struct StackHistoryTests {
         for _ in 0..<12 {
             user.take(user.model.possibleSteps.randomElement(using: &random)!)
             try await check(user)
-            await user.takeAtOnce(user.model.movesOfScript(using: &random))
+            user.takeAtOnce(user.model.movesOfScript(using: &random))
             try await check(user)
         }
         await user.engine.shutdown()
@@ -42,6 +61,7 @@ struct StackHistoryTests {
         let isRight = await waitUntil(timeout: .seconds(2)) { user.isAtRest && user.screen == expected }
         try #require(isRight, "\(user.steps)\nshows \(user.screen)\ninstead of \(expected)")
         try #require(user.hasOwnFiles(), "\(user.steps)\nhas the files of another page")
+        try #require(user.history == user.model.history, "\(user.steps)\nleads through \(user.history)\ninstead of \(user.model.history)")
     }
 
     @Test("A user who stays on a page that asks finds every stack as it was", arguments: 1...60 as ClosedRange<UInt64>)
@@ -82,6 +102,58 @@ struct StackHistoryTests {
         await user.engine.shutdown()
     }
 
+    /// A page with an inbox and with settings, each with a stack.
+    private static func tabs(_ path: String) -> String {
+        """
+        <TabView>
+            <Tab value="inbox"><NavigationStack><Text>\(path)</Text></NavigationStack></Tab>
+            <Tab value="settings"><NavigationStack><TextField id="name" /></NavigationStack></Tab>
+        </TabView>
+        """
+    }
+
+    @Test("A script that goes back in one tab takes nothing from another one")
+    func scriptGoesBack() async throws {
+        let host = LocalVMLMockHost()
+        for path in ["/", "/mail", "/profile"] { host.registerRoute(path, vml: Self.tabs(path)) }
+        let engine = FyreEngine(host: host)
+        func url(_ path: String) -> URL { URL(string: "https://fyre.local\(path)")! }
+        let session = try await engine.openTab(url: url("/"))
+        func isAt(_ path: String) async -> Bool {
+            await waitUntil { session.pageURL == url(path) && session.navigation.activeURL == session.pageURL }
+        }
+        func choose(_ tab: String) throws {
+            let page = session.shownPage(at: session.navigation.topPlace)
+            let tabView = try #require(page.containers.first { $0.tagName == "TabView" })
+            session.editControl(tabView.id, state: .selection(values: [tab]))
+            session.userHasChosen(tab: tab, of: tabView)
+        }
+        func name() -> FyreNode? {
+            var elements = [session.store.root].compactMap(\.self)
+            while let element = elements.popLast() {
+                if element.explicitID == "name" { return element }
+                elements += element.children
+            }
+            return nil
+        }
+        #expect(await isAt("/"))
+        session.navigate(to: url("/mail"))
+        #expect(await isAt("/mail"))
+        try choose("settings")
+        session.navigate(to: url("/profile"))
+        #expect(await isAt("/profile"))
+        session.editControl(try #require(name()).id, state: .text(value: "Ad"))
+        try choose("inbox")
+        #expect(await isAt("/mail"))
+
+        host.runScript("history.back", in: session.id)
+        #expect(await isAt("/"))
+        try choose("settings")
+        #expect(await isAt("/profile"))
+        #expect(name()?.controlState == .text(value: "Ad"))
+        await engine.shutdown()
+    }
+
     private struct SplitMix64: RandomNumberGenerator {
         var state: UInt64
 
@@ -113,8 +185,16 @@ private enum Step: CustomStringConvertible {
     /// Whether the engine can do it without the client.
     var isOfScript: Bool {
         switch self {
-        case .open, .replace, .popToRoot, .go(steps: -1): true
-        case .back, .choose, .go, .change, .answer: false
+        case .open, .replace, .popToRoot, .go: true
+        case .back, .choose, .change, .answer: false
+        }
+    }
+
+    /// Whether the user sees the result before the engine hears of it.
+    var isAtOnce: Bool {
+        switch self {
+        case .back, .choose: true
+        case .open, .go, .replace, .popToRoot, .change, .answer: false
         }
     }
 
@@ -168,9 +248,18 @@ private struct Model {
 
     private var pages = [0: Page(hasTabs: true)]
     private var places = [Place(number: 0, front: 0, tab: 0)]
-    private(set) var history = [0]
-    private var index = 0
+    /// What a script sees: the pages one after the other, and the place of the one in front.
+    private(set) var history = History()
+    /// The pages from which the user has gone back, as long as the history still has them.
+    private var left: Set<Int> = []
     private var nextNumber = 1
+
+    struct History: Equatable, CustomStringConvertible {
+        var pages = [0]
+        var index = 0
+
+        var description: String { pages.enumerated().map { $0 == index ? "[\($1)]" : "\($1)" }.joined(separator: " ") }
+    }
 
     private var top: Place {
         get { places[places.count - 1] }
@@ -178,6 +267,9 @@ private struct Model {
     }
     var front: Int { top.front }
     private var hasTabs: Bool { pages[front]!.hasTabs }
+
+    /// Every page that a stack shows, or to which it goes back.
+    private var shown: Set<Int> { Set(places.flatMap { [$0.number, $0.front] + $0.stacks.joined() }) }
 
     static func text(of number: Int, tab: Int?) -> String { tab.map { "tab \($0) of \(number)" } ?? "plain \(number)" }
 
@@ -207,7 +299,9 @@ private struct Model {
             steps += [.open(hasTabs: true), .open(hasTabs: true), .choose(tab: 1 - top.tab), .choose(tab: 1 - top.tab)]
         }
         if hasTabs ? !top.stacks[top.tab].isEmpty : places.count > 1 { steps += [.back, .back, .back] }
-        for distance in [-2, -1, 1, 2] where history.indices.contains(index + distance) { steps.append(.go(steps: distance)) }
+        for distance in [-2, -1, 1, 2] where history.pages.indices.contains(history.index + distance) {
+            steps.append(.go(steps: distance))
+        }
         return steps
     }
 
@@ -231,35 +325,39 @@ private struct Model {
             push(number)
             return number
         case .back:
+            let before = shown
             if hasTabs {
                 top.stacks[top.tab].removeLast()
-                let shown = top.stacks[top.tab].last!
+                top.front = top.stacks[top.tab].last!
                 forgetStacksWithOnePage()
-                visit(shown)
             } else {
                 places.removeLast()
-                visit(front)
             }
+            visitFront(goingBackFrom: before.subtracting(shown))
             return nil
         case .choose(let tab):
             pages[front]!.tab = tab
             top.tab = tab
-            if let last = top.stacks[tab].last { visit(last) }
+            if let last = top.stacks[tab].last {
+                top.front = last
+                visitFront()
+            }
             return nil
         case .go(let steps):
-            index += steps
-            goThroughHistory(to: history[index])
+            let target = history.index + steps
+            let pagesInBetween = steps < 0 ? Set(history.pages[(target + 1)...history.index]) : []
+            history.index = target
+            goThroughHistory(over: pagesInBetween)
             return nil
         case .replace(let hasTabs):
             let number = newPage(hasTabs: hasTabs)
             replace(front, with: number)
-            history[index] = number
+            history.pages[history.index] = number
             return number
         case .popToRoot:
             let number = newPage(hasTabs: true)
             places = [Place(number: number, front: number, tab: hasTabs ? top.tab : 0)]
-            history = [number]
-            index = 0
+            history = History(pages: [number], index: 0)
             return number
         case .change, .answer:
             return nil
@@ -272,25 +370,35 @@ private struct Model {
         return nextNumber
     }
 
-    /// The history forgets what came after this place.
+    /// As in a browser, the history forgets what came after this place. Another stack can still show it.
     private mutating func push(_ number: Int) {
-        history.removeSubrange((index + 1)...)
-        history.append(number)
-        index += 1
+        history.pages.removeSubrange((history.index + 1)...)
+        history.pages.append(number)
+        history.index += 1
     }
 
-    /// The user goes on with a page that is still there. If the history has lost it, the client opens it again.
-    private mutating func visit(_ number: Int) {
-        guard number != front || history[index] != number else { return }
-        top.front = number
-        guard let known = history.firstIndex(of: number) else { return push(number) }
-        index = known
+    /// The user goes to the page that is in front now, which a stack has shown all the time. `gone` are the pages that no stack
+    /// shows any more, if that is a way back.
+    private mutating func visitFront(goingBackFrom gone: Set<Int>? = nil) {
+        left.formUnion(gone ?? [])
+        if let known = history.pages.firstIndex(of: front) {
+            // The way back can also lead over a page that no stack has shown.
+            if gone != nil, known < history.index { left.formUnion(Set(history.pages[(known + 1)...history.index]).subtracting(shown)) }
+            history.index = known
+        } else {
+            // It comes after the last page that the user has not left.
+            history.index = history.pages[...history.index].lastIndex { !left.contains($0) } ?? -1
+            push(front)
+        }
+        left.subtract(history.pages[...history.index])
         // It is again in the stack in which it was, if the user has left that.
-        if let stack = pages[number]!.stack, stack.place == top.number, top.stacks[stack.tab].isEmpty { restore(number, in: stack) }
+        if let stack = pages[front]!.stack, stack.place == top.number, top.stacks[stack.tab].isEmpty { restore(front, in: stack) }
     }
 
+    /// The stack as it was, but without the pages that are gone for good.
     private mutating func restore(_ number: Int, in stack: (place: Int, tab: Int, below: [Int])) {
-        top.stacks[stack.tab] = Array(stack.below.prefix(1)) + stack.below.dropFirst().filter(history.contains) + [number]
+        let below = stack.below.filter { history.pages.contains($0) || shown.contains($0) }
+        top.stacks[stack.tab] = below.isEmpty ? [] : below + [number]
     }
 
     /// A page with the same tabs appears in the stack of the chosen tab. Every other page covers everything.
@@ -315,39 +423,58 @@ private struct Model {
         for tab in [0, 1] where top.stacks[tab].count == 1 { top.stacks[tab] = [] }
     }
 
-    /// A page that comes back appears where it was. Everything that comes later in the history goes away.
-    private mutating func goThroughHistory(to number: Int) {
-        let later = Set(history[(index + 1)...])
-        while places.count > 1, later.contains(top.number) { places.removeLast() }
+    /// A script or the app goes to another page, which appears where it was. The pages that this goes back over go off all stacks. The
+    /// others stay, wherever they are in the history.
+    private mutating func goThroughHistory(over gone: Set<Int>) {
+        let number = history.pages[history.index]
+        left.formUnion(gone)
+        left.subtract(history.pages[...history.index])
+        while places.count > 1, gone.contains(top.number) { places.removeLast() }
         let tab = top.tab
-        for index in places.indices { leave(later, in: &places[index]) }
+        leave(gone)
+        defer { replaceFirstPages(in: gone) }
         let stack = pages[number]!.stack
-        if number != top.number, stack?.place != top.number { return cover(with: number, tab: pages[number]!.tab) }
+        guard number == top.number || stack?.place == top.number else { return cover(with: number, tab: pages[number]!.tab) }
         // The user stays in the same tab.
         top.tab = tab
-        if let tab = [0, 1].first(where: { top.stacks[$0].dropFirst().contains(number) }) {
-            top.stacks[tab].removeSubrange((top.stacks[tab].lastIndex(of: number)! + 1)...)
-        } else if let stack, number != top.number {
-            restore(number, in: stack)
-        }
+        if let stack, number != top.number, !top.stacks.contains(where: { $0.dropFirst().contains(number) }) { restore(number, in: stack) }
         top.front = number
     }
 
-    /// Without them, each stack shows the page before.
-    private func leave(_ later: Set<Int>, in place: inout Place) {
-        place.stacks = place.stacks.map { Array($0.prefix(1)) + $0.dropFirst().filter { !later.contains($0) } }
-        while later.contains(place.front), let stack = pages[place.front]!.stack {
-            place.front = place.stacks[stack.tab].last ?? stack.below[0]
-            place.tab = pages[place.front]!.tab
+    /// Without these pages, each stack shows the one before, unless that is gone for good.
+    private mutating func leave(_ gone: Set<Int>) {
+        let known = shown.union(history.pages)
+        for index in places.indices {
+            var place = places[index]
+            place.stacks = place.stacks.map { Array($0.prefix(1)) + $0.dropFirst().filter { !gone.contains($0) } }
+            var seen: Set<Int> = []
+            while gone.contains(place.front) {
+                let stack = seen.insert(place.front).inserted ? pages[place.front]!.stack : nil
+                let next = stack.map { place.stacks[$0.tab].last ?? $0.below[0] }
+                place.front = next.flatMap { known.contains($0) ? $0 : nil } ?? place.number
+                place.tab = pages[place.front]!.tab
+            }
+            place.stacks = place.stacks.map { $0.count < 2 ? [] : $0 }
+            places[index] = place
         }
-        place.stacks = place.stacks.map { $0.count == 1 ? [] : $0 }
+    }
+
+    /// The page in front of the tabs takes the place of the first one of a stack, if that is gone.
+    private mutating func replaceFirstPages(in gone: Set<Int>) {
+        for index in places.indices {
+            let front = places[index].front
+            places[index].stacks = places[index].stacks.map { stack in
+                stack.first.map(gone.contains) == true ? [front] + stack.dropFirst() : stack
+            }
+        }
     }
 
     private mutating func replace(_ old: Int, with new: Int) {
         let keepsTabs = hasTabs && pages[new]!.hasTabs
         if hasTabs, !keepsTabs, old != top.number {
             // It cannot be in the stack of a tab, so it covers the tabs.
-            leave([old], in: &top)
+            leave([old])
+            replaceFirstPages(in: [old])
             return cover(with: new, tab: 0)
         }
         func renamed(_ number: Int) -> Int { number == old ? new : number }
@@ -357,10 +484,16 @@ private struct Model {
             // Without tabs, there is nothing left to come back to.
             pages[number]!.stack = (stack.place == old && !keepsTabs ? -1 : renamed(stack.place), stack.tab, stack.below.map(renamed))
         }
-        top.number = renamed(top.number)
-        top.front = new
-        top.stacks = keepsTabs ? top.stacks.map { $0.map(renamed) } : [[], []]
-        if !keepsTabs { top.tab = 0 }
+        guard keepsTabs else {
+            top = Place(number: new, front: new, tab: 0)
+            return
+        }
+        // A page that covers everything can also still be in a stack below.
+        for index in places.indices {
+            places[index].number = renamed(places[index].number)
+            places[index].front = renamed(places[index].front)
+            places[index].stacks = places[index].stacks.map { $0.map(renamed) }
+        }
     }
 }
 
@@ -374,16 +507,35 @@ private final class User {
     private(set) var steps: [String] = []
     /// The files and fonts of each page, by its number.
     private var files: [Int: FyrePageFiles] = [:]
+    /// The addresses of the pages that have changed them.
+    private var newAddresses: [Int: URL] = [:]
+    /// The page that the engine had in front before the user went on.
+    private var frontOfEngine = 0
 
     init() async throws {
         engine = FyreEngine(host: host)
-        host.registerRoute(Self.url(of: 0).path(), vml: Self.markup(of: 0, hasTabs: true))
-        session = try await engine.openTab(url: Self.url(of: 0))
+        host.registerRoute(url(of: 0).path(), vml: Self.markup(of: 0, hasTabs: true))
+        session = try await engine.openTab(url: url(of: 0))
         session.navigation.maxCoveredPages = 100
         #expect(await waitUntil { self.isAtRest })
     }
 
-    private static func url(of number: Int) -> URL { URL(string: "https://fyre.local/\(number)")! }
+    private func url(of number: Int) -> URL { newAddresses[number] ?? URL(string: "https://fyre.local/\(number)")! }
+
+    /// What a script sees.
+    var history: Model.History {
+        let history = host.queryTabHistory(tabID: session.id)
+        let pages = (history?.urls ?? []).compactMap { URL(string: $0).flatMap { Int($0.lastPathComponent) } }
+        return Model.History(pages: pages, index: Int(history?.currentIndex ?? -1))
+    }
+
+    /// The page that is still in front for the engine writes something into its address, as many scripts do all the time.
+    func pageChangesAddress() {
+        steps.append("changes address")
+        let address = url(of: frontOfEngine).appending(queryItems: [URLQueryItem(name: "seen", value: "\(steps.count)")])
+        newAddresses[frontOfEngine] = address
+        host.runScript("history.replaceState", [address.absoluteString], in: session.id)
+    }
 
     private static func markup(of number: Int, hasTabs: Bool) -> String {
         func screen(_ tab: Int?) -> String { "<VStack><Text>\(Model.text(of: number, tab: tab))</Text></VStack>" }
@@ -404,7 +556,7 @@ private final class User {
 
     /// Whether the engine and the client have the page that the user should see.
     var isAtRest: Bool {
-        session.pageURL == Self.url(of: model.front) && session.navigation.activeURL == session.pageURL
+        session.pageURL == url(of: model.front) && session.navigation.activeURL == session.pageURL
             && session.store.root.map(session.isFrozen(pageWith:)) == false
     }
 
@@ -451,13 +603,13 @@ private final class User {
             case .open(let hasTabs), .replace(let hasTabs): hasTabs
             default: true
             }
-            host.registerRoute(Self.url(of: number).path(), vml: Self.markup(of: number, hasTabs: hasTabs))
+            host.registerRoute(url(of: number).path(), vml: Self.markup(of: number, hasTabs: hasTabs))
         }
         return number
     }
 
     /// The engine does all this and does not wait for the client.
-    func takeAtOnce(_ moves: [Step]) async {
+    func takeAtOnce(_ moves: [Step]) {
         steps.append("at once \(moves)")
         useStack()
         for move in moves {
@@ -466,27 +618,36 @@ private final class User {
             case .open(let hasTabs): load(number!, hasTabs: hasTabs, as: nil)
             case .replace(let hasTabs): load(number!, hasTabs: hasTabs, as: .replace)
             case .popToRoot: load(number!, hasTabs: true, as: .popToRoot)
-            case .go: await host.goBack(tabID: session.id)
+            case .go(let steps): host.runScript("history.go", ["\(steps)"], in: session.id)
             // No script does these.
             case .back, .choose, .change, .answer: break
             }
         }
     }
 
+    /// Whether the client offers this step right now. Until the engine has followed the user, the back button is all that works, and a
+    /// stack that the user has left is not there again yet.
+    func canTake(_ step: Step) -> Bool {
+        guard case .back = step else { return !page.isFrozen }
+        return stack.map { !session.stackItems(in: .element($0.viewID)).isEmpty } != false
+    }
+
     func take(_ step: Step) {
         steps.append("\(step)")
-        let navigation = session.navigation
+        // Until it has heard of the first of several steps, the engine has the same page as before.
+        if isAtRest { frontOfEngine = model.front }
         let stack = stack
         useStack()
         let number = takeInModel(step)
         switch step {
         case .open:
-            session.navigate(to: Self.url(of: number!))
+            session.navigate(to: url(of: number!))
         case .back:
-            if let stack, let count = navigation.innerStack(stack.viewID)?.path.count {
-                session.perform(navigation.goBack(inInnerStack: stack.viewID, to: count - 1))
+            if let stack {
+                let id = FyreStackID.element(stack.viewID)
+                session.setStackItems(session.stackItems(in: id).dropLast(), in: id)
             } else {
-                session.goBack(from: navigation.path.last!)
+                session.goBack(from: session.navigation.path.last!)
             }
         case .choose(let tab):
             session.editControl(tabView!.id, state: .selection(values: ["\(tab)"]))
@@ -518,7 +679,7 @@ private final class User {
     }
 
     private func load(_ number: Int, hasTabs: Bool, as hint: FyrePresentationHint?) {
-        _ = host.loadVML(Self.markup(of: number, hasTabs: hasTabs), into: session.id, url: Self.url(of: number), presentationHint: hint)
+        _ = host.loadVML(Self.markup(of: number, hasTabs: hasTabs), into: session.id, url: url(of: number), presentationHint: hint)
     }
 }
 #endif
