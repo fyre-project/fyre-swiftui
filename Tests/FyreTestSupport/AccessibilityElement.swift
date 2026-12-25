@@ -35,13 +35,15 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
     /// This element, and all those inside it.
     public var all: [AccessibilityElement] { [self] + children.flatMap(\.all) }
 
-    /// Does what VoiceOver does when the user activates the element, and says whether the element handles that.
+    /// Does what VoiceOver does when the user activates the element, and says whether the element handles that. Before macOS
+    /// 26, the back button of a stack says no, but goes back.
     @MainActor
     public func press() -> Bool { (object as AnyObject).accessibilityPerformPress?() ?? false }
 
-    /// Does what VoiceOver does when the user raises the value of the element, and says whether the element handles that.
+    /// Does what VoiceOver does when the user raises the value of the element. Before macOS 26, a slider moves then, but says
+    /// that it does not.
     @MainActor
-    public func increment() -> Bool { (object as AnyObject).accessibilityPerformIncrement?() ?? false }
+    public func increment() { _ = (object as AnyObject).accessibilityPerformIncrement?() }
 
     /// Whether both say the same, wherever they are.
     public static func == (left: Self, right: Self) -> Bool {
@@ -93,11 +95,6 @@ extension HostedWindow {
             let place = window.convertPoint(toScreen: NSPoint(x: point.x, y: window.frame.height - point.y))
             return (hosting.accessibilityHitTest(place) as? NSObject).map(AccessibilityElement.init)
         }
-    }
-
-    /// Clicks the middle of an element, as VoiceOver does if the element says no when it is pressed.
-    public func click(_ element: AccessibilityElement) {
-        drag(from: window.convertPoint(fromScreen: NSPoint(x: element.frame.midX, y: element.frame.midY)), along: [])
     }
 
     /// SwiftUI only makes the elements while VoiceOver or a similar app runs. This tells this process that one does.

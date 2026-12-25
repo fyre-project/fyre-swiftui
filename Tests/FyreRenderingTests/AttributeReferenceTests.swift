@@ -332,6 +332,7 @@ private final class Page {
             let frame = view.convert(view.bounds, to: nil)
             return frame.maxX > self.window.hosting.bounds.width ? nil : frame
         }
+        await settle()
     }
 
     /// Closes the layer as the user does.
@@ -340,9 +341,7 @@ private final class Page {
         case .sheet, .popover: layerWindow?.cancelOperation(nil)
         case .alert, .confirmationDialog: try #require(button(in: layerWindow)).performClick(nil)
         case .inspector: inspector?.isCollapsed = true
-        case .navigationDestination:
-            let button = try #require(backButton)
-            if !button.press() { window.click(button) }
+        case .navigationDestination: _ = try #require(backButton).press()
         case .findNavigator:
             let item = NSMenuItem()
             item.tag = NSTextFinder.Action.hideFindInterface.rawValue

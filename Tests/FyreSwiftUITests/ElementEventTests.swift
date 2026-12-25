@@ -70,7 +70,8 @@ struct ElementEventTests {
             let tabs = window.toolbarAccessibilityElements.flatMap(\.all)
             _ = try #require(tabs.first { $0.label == "B" }, "\(tabs)").press()
         case "Slider":
-            #expect(window.accessibilityElements.flatMap(\.all).first { $0.role == "AXSlider" }?.increment() == true)
+            let slider = window.accessibilityElements.flatMap(\.all).first { $0.role == "AXSlider" }
+            try #require(slider).increment()
         case "Stepper": try page.use(NSStepper.self) { $0.doubleValue += 1 }
         case "Picker": try page.use(NSSegmentedControl.self) { $0.selectedSegment = 1 }
         case "DatePicker": try page.use(NSDatePicker.self) { $0.dateValue += 86_400 }

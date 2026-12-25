@@ -445,7 +445,7 @@ struct StackTests {
         let site = try await Site(["/": Self.screen("Behind")])
         site.show(Self.screen("Sheet"), at: "/sheet", as: .sheet)
         #expect(await waitUntil { site.sheetFields == ["Sheet"] })
-        site.session.navigation.activeSheet = nil
+        await site.host.goBack(tabID: site.session.id)
         site.host.emitDialog(FyreDialogRequest(
             id: 1, tabID: site.session.id, origin: "https://fyre.local", kind: .alert(message: "Saved")
         ))
@@ -670,7 +670,8 @@ private final class Site {
     private var tabBar: NSSegmentedControl? {
         var views = (window.window.toolbar?.items ?? []).compactMap(\.view)
         while let view = views.popLast() {
-            if let tabBar = view as? NSSegmentedControl { return tabBar }
+            // Before macOS 26, the back button is one, too, but it has no text.
+            if let tabBar = view as? NSSegmentedControl, tabBar.segmentCount > 1 { return tabBar }
             views += view.subviews
         }
         return nil
@@ -720,9 +721,9 @@ private final class Site {
 
     func goBack() async throws {
         #expect(await waitUntil { hasBackButton })
-        let item = window.window.toolbar?.items.first { $0.itemIdentifier.rawValue.hasSuffix("navigationStack.back") }
-        let button = (item?.view?.accessibilityElements ?? []).flatMap(\.all).first { $0.role.hasPrefix("AXButton") }
-        #expect(try #require(button).press())
+        let items = (window.window.toolbar?.items ?? []).filter { $0.itemIdentifier.rawValue.hasSuffix("navigationStack.back") }
+        let button = items.compactMap(\.view).flatMap(\.accessibilityElements).flatMap(\.all).first { $0.role.hasPrefix("AXButton") }
+        _ = try #require(button).press()
     }
 
     var hasBackButton: Bool {
