@@ -98,7 +98,8 @@ extension FyreElementRegistry {
             "HelpLink",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["destination", "anchor", "book", "disabled"],
-                defaultAriaRole: "button"
+                defaultAriaRole: "button",
+                dispatchedEvents: ["click"]
             )
         ) { node in SystemControl(node: node) { HelpLink(node: node) } }
         registerView(
