@@ -767,6 +767,18 @@ extension ShowcaseFixtures {
                 </VStack>
                 <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                     <ZStack style="frame(height: 36)">
+                        <Path string="18 0 m 23 12 l 36 13 l 26 22 l 29 35 l 18 28 l 7 35 l 10 22 l 0 13 l 13 12 l h" style="fill(.yellow).frame(width: 36, height: 35)" />
+                    </ZStack>
+                    <Text style="font(.caption2).bold().lineLimit(1)">Path</Text>
+                </VStack>
+                <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
+                    <ZStack style="frame(height: 36)">
+                        <ButtonBorderShape style="buttonBorderShape(.capsule).fill(.cyan).frame(width: 44, height: 22)" />
+                    </ZStack>
+                    <Text style="font(.caption2).bold().lineLimit(1)">Button</Text>
+                </VStack>
+                <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
+                    <ZStack style="frame(height: 36)">
                         <LinearGradient colors="[.pink, .orange]" startPoint=".topLeading" endPoint=".bottomTrailing" style="frame(width: 38, height: 32).clipShape(.rect(cornerRadius: 10))" />
                     </ZStack>
                     <Text style="font(.caption2).bold().lineLimit(1)">Linear</Text>

@@ -1089,6 +1089,20 @@ extension ShowcaseFixtures {
 
                     <VStack spacing="16" style="padding(28).frame(maxWidth: .infinity, minHeight: 168).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
                         <ZStack style="frame(height: 80)">
+                            <Path string="40 0 m 51 27 l 80 29 l 58 48 l 65 76 l 40 61 l 15 76 l 22 48 l 0 29 l 29 27 l h" style="fill(.yellow).frame(width: 80, height: 76)" />
+                        </ZStack>
+                        <Text style="font(.callout).bold().lineLimit(1).minimumScaleFactor(0.85)">Path</Text>
+                    </VStack>
+
+                    <VStack spacing="16" style="padding(28).frame(maxWidth: .infinity, minHeight: 168).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
+                        <ZStack style="frame(height: 80)">
+                            <ButtonBorderShape style="buttonBorderShape(.capsule).fill(.cyan).frame(width: 96, height: 48)" />
+                        </ZStack>
+                        <Text style="font(.callout).bold().lineLimit(1).minimumScaleFactor(0.85)">ButtonBorder</Text>
+                    </VStack>
+
+                    <VStack spacing="16" style="padding(28).frame(maxWidth: .infinity, minHeight: 168).background(.ultraThinMaterial, in: .rect(cornerRadius: 24, style: .continuous)).focusable(true)">
+                        <ZStack style="frame(height: 80)">
                             <LinearGradient colors="[.pink, .orange]" startPoint=".topLeading" endPoint=".bottomTrailing" style="frame(width: 84, height: 72).clipShape(.rect(cornerRadius: 18))" />
                         </ZStack>
                         <Text style="font(.callout).bold().lineLimit(1).minimumScaleFactor(0.85)">Linear</Text>

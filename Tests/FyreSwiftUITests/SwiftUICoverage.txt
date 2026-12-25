@@ -590,13 +590,13 @@ ArrangementView                               ios:27.1 macos:27.1 tvos:27.1 watc
 AsyncImage                                    ios macos tvos watchos visionos
 Box                                           ios macos tvos:26 visionos                      | own name of the client
 Button                                        ios macos tvos watchos visionos
-ButtonBorderShape                             ios macos tvos watchos visionos                 | not done yet (#283)
+ButtonBorderShape                             ios macos tvos watchos visionos
 Canvas                                        ios macos tvos watchos visionos                 | takes code
 Capsule                                       ios macos tvos watchos visionos
 Circle                                        ios macos tvos watchos visionos
 Color                                         ios macos tvos watchos visionos
 ColorPicker                                   ios macos visionos
-ConcentricRectangle                           ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#283)
+ConcentricRectangle                           ios:26 macos:26 tvos:26 watchos:26 visionos:26
 Cone                                          ios macos tvos:26 visionos                      | own name of the client
 ContainerRelativeShape                        ios macos tvos watchos visionos
 ContentUnavailableView                        ios macos tvos watchos visionos
@@ -620,7 +620,7 @@ EditableCollectionContent                     ios macos tvos watchos visionos   
 EditButton                                    ios visionos
 Ellipse                                       ios macos tvos watchos visionos
 EllipticalGradient                            ios macos tvos watchos visionos
-EmptyView                                     ios macos tvos watchos visionos                 | not done yet (#283)
+EmptyView                                     ios macos tvos watchos visionos
 EquatableView                                 ios macos tvos watchos visionos                 | takes code
 FillShapeView                                 ios macos tvos watchos visionos                 | SwiftUI makes it
 FontFace                                      ios macos tvos watchos visionos                 | own name of the client
@@ -671,7 +671,7 @@ OffsetShape                                   ios macos tvos watchos visionos   
 OutlineGroup                                  ios macos visionos                              | takes code
 OutlineSubgroupChildren                       ios macos visionos                              | SwiftUI makes it
 PasteButton                                   ios macos visionos
-Path                                          ios macos tvos watchos visionos                 | not done yet (#283)
+Path                                          ios macos tvos watchos visionos
 PhaseAnimator                                 ios macos tvos watchos visionos                 | takes code
 PhotosPicker                                  ios macos watchos visionos                      | not done yet (#283)
 Picker                                        ios macos tvos watchos visionos
@@ -718,7 +718,7 @@ Text3D                                        ios macos tvos:26 visionos        
 TextEditor                                    ios macos visionos
 TextField                                     ios macos tvos watchos visionos
 TextFieldLink                                 watchos
-TextInputBorderShape                          ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#283)
+TextInputBorderShape                          ios:27 macos:27 tvos:27 watchos:27 visionos:27
 TimelineView                                  ios macos tvos watchos visionos                 | takes code
 Toggle                                        ios macos tvos watchos visionos
 ToolbarItem                                   ios macos tvos watchos visionos

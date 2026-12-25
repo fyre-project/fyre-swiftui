@@ -138,7 +138,7 @@ struct Section: View {
     }
 
     private var sectionContent: some View {
-        let children = node.childNodes(in: "content", default: true).filter(\.isRenderableInContainer)
+        let children = node.childNodes(in: "content", default: true).filter { $0.isRenderableInContainer && !$0.isEmptyView }
         return FyreRows(parent: node, items: FyreNode.disambiguatedChildren(children), container: rowContainer)
     }
 

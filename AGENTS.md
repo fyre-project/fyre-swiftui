@@ -276,7 +276,7 @@ SwiftUI builds a view again when the modifiers around it are of other types than
 
 ### Context-Specific Modifiers
 
-Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `AsyncImage`, and the 7 `Shape` primitives `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Ellipse`, `UnevenRoundedRectangle`, `ContainerRelativeShape`) handle their own `style`: the modifiers of their type run first, wherever they are written, and then all others. Each group keeps its order (VSS 11):
+Elements registered with `contextSpecificModifiers: true` (`Text`, `Image`, `AsyncImage`, and the `Shape` elements `Rectangle`, `RoundedRectangle`, `Circle`, `Capsule`, `Ellipse`, `UnevenRoundedRectangle`, `ContainerRelativeShape`, `Path`, `ConcentricRectangle`, `ButtonBorderShape` and `TextInputBorderShape`) handle their own `style`: the modifiers of their type run first, wherever they are written, and then all others. Each group keeps its order (VSS 11):
 
 ```xml
 <!-- The same as font(.title).bold().padding(10).background(.blue) -->

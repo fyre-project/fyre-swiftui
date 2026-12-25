@@ -221,6 +221,7 @@ extension FyreElementRegistry {
                 defaultAriaRole: "separator"
             )
         ) { _ in SwiftUI.Divider() }
+        registerView("EmptyView") { _ in SwiftUI.EmptyView() }
         registerView(
             "ViewThatFits",
             descriptor: FyreElementDescriptor(
@@ -394,6 +395,40 @@ extension FyreElementRegistry {
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(defaultAriaRole: "img")
         ) { ShapeView(node: $0) }
+        registerView(
+            "Path",
+            contextSpecificModifiers: true,
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["string"],
+                defaultAriaRole: "img"
+            )
+        ) { ShapeView(node: $0) }
+        registerView(
+            "ButtonBorderShape",
+            contextSpecificModifiers: true,
+            descriptor: FyreElementDescriptor(defaultAriaRole: "img")
+        ) { ShapeView(node: $0) }
+        if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
+            registerView(
+                "TextInputBorderShape",
+                contextSpecificModifiers: true,
+                descriptor: FyreElementDescriptor(defaultAriaRole: "img")
+            ) { ShapeView(node: $0) }
+        }
+        if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
+            registerView(
+                "ConcentricRectangle",
+                contextSpecificModifiers: true,
+                descriptor: FyreElementDescriptor(
+                    observedAttributes: [
+                        "corners", "isUniform", "topLeadingCorner", "topTrailingCorner", "bottomLeadingCorner",
+                        "bottomTrailingCorner", "uniformTopCorners", "uniformBottomCorners", "uniformLeadingCorners",
+                        "uniformTrailingCorners",
+                    ],
+                    defaultAriaRole: "img"
+                )
+            ) { ShapeView(node: $0) }
+        }
         registerView(
             "LinearGradient",
             descriptor: FyreElementDescriptor(
