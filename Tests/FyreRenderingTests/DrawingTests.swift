@@ -96,6 +96,20 @@ struct DrawingTests {
         #expect(await settledDrawing { start.duration(to: .now) < .seconds(1) ? empty : finished } == finished)
     }
 
+    /// To compare two drawings of this size takes more than a second if everything is different. Nothing moves meanwhile.
+    @Test func doesNotCountTheTimeOfAComparison() async throws {
+        let spot = CGRect(x: 5, y: 3, width: 4, height: 4)
+        let first = try drawing(black: spot, width: 8_000)
+        let finished = try drawing(black: spot, white: 0.5, width: 8_000)
+        var count = 0
+        let settled = await settledDrawing(expected: finished) {
+            count += 1
+            // It needs to see a drawing six times.
+            return count <= 6 ? first : finished
+        }
+        #expect(settled == finished)
+    }
+
     @Test func aDifferenceFailsTheTest() async {
         let issues = Mutex<[String]>([])
         await withKnownIssue {

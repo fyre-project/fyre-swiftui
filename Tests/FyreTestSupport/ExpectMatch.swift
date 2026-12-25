@@ -92,7 +92,6 @@ public func settledDrawing(
         }
         last = drawing
         unchanged = 0
-        stillSince = .now
         patience = if drawing.isBlank {
             .seconds(15)
         } else {
@@ -102,6 +101,8 @@ public func settledDrawing(
             case false?: .seconds(1)
             }
         }
+        // Not before the comparison. It can take many seconds, and nothing moves meanwhile.
+        stillSince = .now
         return false
     }
     return last
