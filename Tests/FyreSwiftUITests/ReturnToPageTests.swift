@@ -460,13 +460,33 @@ struct ScrollReportTests {
         let scrollView = try #require(tab.scrollView)
         tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100)])
         #expect(await waitUntil { scrollView.contentView.bounds.minY > 0 })
-        _ = await tab.firstRow()
-        await tab.settle()
+        await tab.rest()
+        try await expectOnlyMovement(in: tab) {
+            // The header hides a part of row 99.
+            let text = try #require(tab.rows[98].children.first)
+            let style = "frame(height: 300)"
+            tab.host.emitOps(tabID: tab.session.id, ops: [.setAttribute(nodeID: text.id, name: "style", value: style)])
+        }
+    }
+
+    /// SwiftUI does the same in a lazy stack, unless many rows come at once.
+    @Test("When rows come above the screen, nobody has scrolled", arguments: [Container.lazyVStack, .list, .table])
+    func rowsAbove(container: Container) async throws {
+        let tab = try await EngineTab(container.unevenPage(0..<200))
+        await tab.scroll(by: 2_000)
+        await tab.rest()
+        try await expectOnlyMovement(in: tab) {
+            try await tab.add(container.unevenPage(200..<203), to: container, isAbove: true)
+        }
+    }
+
+    /// The view moves after `change`, and nothing says that it was the user.
+    private func expectOnlyMovement(in tab: EngineTab, after change: () async throws -> Void) async throws {
+        let scrollView = try #require(tab.scrollView)
+        let start = scrollView.contentView.bounds.minY
         let reports = ScrollReports(to: tab.session.geometry)
-        let row = tab.rows[99]
-        let text = try #require(container == .table ? row.children.first : row)
-        tab.host.emitOps(tabID: tab.session.id, ops: [.setAttribute(nodeID: text.id, name: "style", value: "frame(height: 300)")])
-        #expect(await waitUntil { !reports.all.isEmpty })
+        try await change()
+        #expect(await waitUntil { scrollView.contentView.bounds.minY != start && !reports.all.isEmpty })
         await tab.settle()
         #expect(reports.all.allSatisfy { if case .position(_, _, true) = $0 { false } else { true } }, "\(reports.all)")
         await tab.close()
@@ -660,6 +680,8 @@ private final class EngineTab {
     let engine: FyreEngine
     let session: FyreTabSession
     let window: HostedWindow<FyreView>
+    /// How many times the client waits for something now.
+    private var waits = 0
 
     static func stack(_ children: String) -> String { "<NavigationStack>\(children)</NavigationStack>" }
 
@@ -671,6 +693,12 @@ private final class EngineTab {
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
         // Before macOS 26, the window grows when the second page brings a toolbar, and stays like that.
         if #unavailable(macOS 26) { window.hosting.sceneBridgingOptions = [] }
+        let wait = session.sleep
+        session.sleep = { [weak self] in
+            self?.waits += 1
+            await wait($0)
+            self?.waits -= 1
+        }
         #expect(await waitUntil { self.session.hasRenderedBody && self.window.hasAppeared })
         await settle()
     }
@@ -713,12 +741,12 @@ private final class EngineTab {
     }
 
     /// Adds the rows of another page to the container of this one, as a script would.
-    func add(_ page: String, to container: KeptPageTests.Container) async throws {
+    func add(_ page: String, to container: KeptPageTests.Container, isAbove: Bool = false) async throws {
         var nextID = try #require(host.allocateNodeIDs(count: 2_000, in: session.id))
         let copy = FyreNode(subtree: try LocalVMLParser.parse(page, manifest: .standard, startingNodeID: &nextID))
         let parent = try #require(rowParent)
         let new = Self.rowParent(in: copy)?.children.filter { $0.tagName != "TableColumn" } ?? []
-        var previous = parent.children.last?.id
+        var previous = parent.children.last { !isAbove || $0.tagName == "TableColumn" }?.id
         var ops: [RenderOp] = []
         for row in new {
             ops.append(.insertSubtree(parentID: parent.id, previousSiblingID: previous, node: Self.subtree(row)))
@@ -881,6 +909,12 @@ private final class EngineTab {
             window.layout()
             return [all(NSScrollView.self).map(\.contentView.bounds)]
         }
+    }
+
+    /// Waits until the client also takes the scroll views for at rest.
+    func rest() async {
+        await settle()
+        #expect(await waitUntil { self.waits == 0 })
     }
 }
 
