@@ -514,8 +514,9 @@ private final class User {
 
     init() async throws {
         engine = FyreEngine(host: host)
-        host.registerRoute(url(of: 0).path(), vml: Self.markup(of: 0, hasTabs: true))
-        session = try await engine.openTab(url: url(of: 0))
+        let start = URL(string: "https://fyre.local/0")!
+        host.registerRoute(start.path(), vml: Self.markup(of: 0, hasTabs: true))
+        session = try await engine.openTab(url: start)
         session.navigation.maxCoveredPages = 100
         #expect(await waitUntil { self.isAtRest })
     }
