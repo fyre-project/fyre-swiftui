@@ -1558,6 +1558,7 @@ public final class FyreTabSession: Identifiable {
             wrongValues.focusMoved(from: pendingFocusNodeID, to: nodeID)
             // The edit of the control that loses the focus ends before the focus moves.
             if let previous = pendingFocusNodeID { finishTextEdit(previous) }
+            leaving.focusHasMoved(from: pendingFocusNodeID, to: nodeID)
             pendingFocusNodeID = nodeID
         }
         store.noteFocus(nodeID)

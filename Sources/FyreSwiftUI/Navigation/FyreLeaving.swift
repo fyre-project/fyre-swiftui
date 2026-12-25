@@ -14,6 +14,8 @@ final class FyreLeaving {
     /// Where the user was on the page that they want to leave. If it stays, its views can be new.
     private var place: Place?
     private var endOfPlace: Task<Void, Never>?
+    /// The control that had the focus until a finger moved the page.
+    private var focusBeforeSwipe: FyreNodeID?
     weak var wayOut: FyreWayOut?
 
     private struct Place {
@@ -45,7 +47,7 @@ final class FyreLeaving {
         if place == nil || navigation.isHoldingStep {
             place = navigation.activeCommittedEntryKey.map {
                 Place(
-                    entryID: $0, focusedNodeID: session.pendingFocusNodeID,
+                    entryID: $0, focusedNodeID: session.pendingFocusNodeID ?? focusBeforeSwipe,
                     scrolled: FyreRestorableSessionState.scrolledContainers(in: session)
                 )
             }
@@ -99,6 +101,12 @@ final class FyreLeaving {
     }
 
     // MARK: - A Page That Stays
+
+    /// iOS takes the focus away as soon as a finger moves a page that zooms, on iOS 18 any page. If the user lets go early, it gives
+    /// the focus back. So a page that stays gets it back, too.
+    func focusHasMoved(from old: FyreNodeID?, to new: FyreNodeID?) {
+        focusBeforeSwipe = new == nil && session.isPageAtFinger ? old : nil
+    }
 
     /// SwiftUI builds the views of the page again right away, or never.
     private func pageStays() {

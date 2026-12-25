@@ -15,6 +15,19 @@ extension FyreTabSession {
         return navigation.canAsk(onTheWayFrom: entry.entryIndex, to: below.entryIndex)
     }
 
+    /// Whether a finger moves a page in a native stack, or has just let go of it.
+    var isPageAtFinger: Bool {
+        #if os(iOS) || os(visionOS)
+        var controllers = [window?.rootViewController].compactMap(\.self)
+        while let controller = controllers.popLast() {
+            if controller is UINavigationController, let step = controller.transitionCoordinator,
+               step.isInteractive || step.initiallyInteractive { return true }
+            controllers += controller.children + [controller.presentedViewController].compactMap(\.self)
+        }
+        #endif
+        return false
+    }
+
     /// Whether "back" leads out of the tab.
     var isOnFirstPage: Bool {
         navigation.places.count < 2 && navigation.innerStacks.allSatisfy(\.path.isEmpty) && navigation.openedViews.isEmpty
