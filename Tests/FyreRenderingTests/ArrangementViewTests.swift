@@ -20,6 +20,18 @@ struct ArrangementViewTests {
     <Color name="red" style="frame(maxWidth: 100, maxHeight: 80)" /><Color name="blue" template="secondary" />
     """
 
+    /// A drawing in one color has nothing to compare, and SwiftUI makes such ones here: an iPhone shows only the first part of
+    /// an arrangement, and a real Apple TV draws one color for a first part with only an ideal size. So a mark goes into a
+    /// corner, as ``marked()`` does for a view.
+    private static func markedPage(_ parts: String) -> String {
+        """
+        <ArrangementView style="overlay(alignment: .topLeading, content: :mark)">
+            \(parts)
+            <Color name="green" template="mark" style="frame(width: 10, height: 10)" />
+        </ArrangementView>
+        """
+    }
+
     @available(iOS 27.1, macOS 27.1, tvOS 27.1, visionOS 27.1, *)
     private var arrangement: some View {
         ArrangementView { Color.red.frame(maxWidth: 100, maxHeight: 80) } secondary: { Color.blue }
@@ -72,12 +84,10 @@ struct ArrangementViewTests {
     ], sizes)
     func sizeOfTheFirstPart(style: String, size: CGSize) async throws {
         guard #available(iOS 27.1, macOS 27.1, tvOS 27.1, visionOS 27.1, *) else { return }
-        try await expectMatch("""
-        <ArrangementView>
-            <Color name="red" style="frame(idealWidth: 100, idealHeight: 80).\(style)" />
-            <Color name="blue" template="secondary" />
-        </ArrangementView>
-        """, size: size) {
+        try await expectMatch(Self.markedPage("""
+        <Color name="red" style="frame(idealWidth: 100, idealHeight: 80).\(style)" />
+        <Color name="blue" template="secondary" />
+        """), size: size) {
             ArrangementView {
                 let part = Color.red.frame(idealWidth: 100, idealHeight: 80)
                 switch style {
@@ -91,6 +101,7 @@ struct ArrangementViewTests {
             } secondary: {
                 Color.blue
             }
+            .marked()
         }
     }
 
@@ -137,22 +148,18 @@ struct ArrangementViewTests {
         }
     }
 
-    /// The color is small, because a drawing of a single color has nothing to compare.
     @Test("A part without a view", arguments: sizes)
     func emptyPart(size: CGSize) async throws {
         guard #available(iOS 27.1, macOS 27.1, tvOS 27.1, visionOS 27.1, *) else { return }
         try await expectMatch(
-            "<ArrangementView><Color name='red' style='frame(maxWidth: 100, maxHeight: 80)' /></ArrangementView>",
-            size: size
+            Self.markedPage("<Color name='red' style='frame(maxWidth: 100, maxHeight: 80)' />"), size: size
         ) {
-            ArrangementView { Color.red.frame(maxWidth: 100, maxHeight: 80) } secondary: { }
+            ArrangementView { Color.red.frame(maxWidth: 100, maxHeight: 80) } secondary: { }.marked()
         }
-        try await expectMatch("""
-        <ArrangementView>
-            <Color name='blue' template='secondary' style='frame(maxWidth: 100, maxHeight: 80)' />
-        </ArrangementView>
-        """, size: size) {
-            ArrangementView { } secondary: { Color.blue.frame(maxWidth: 100, maxHeight: 80) }
+        try await expectMatch(
+            Self.markedPage("<Color name='blue' template='secondary' style='frame(maxWidth: 100, maxHeight: 80)' />"), size: size
+        ) {
+            ArrangementView { } secondary: { Color.blue.frame(maxWidth: 100, maxHeight: 80) }.marked()
         }
     }
 
@@ -220,6 +227,13 @@ struct ArrangementViewTests {
         guard let hinge = context.hinge else { return "none" }
         let status = hinge.status == .closed ? "closed" : hinge.status == .fullyOpen ? "fullyOpen" : "partiallyOpen"
         return "\(status) \(Int(hinge.angle.degrees.rounded()))"
+    }
+}
+
+extension View {
+    /// A green mark in the top leading corner.
+    fileprivate func marked() -> some View {
+        overlay(alignment: .topLeading) { Color.green.frame(width: 10, height: 10) }
     }
 }
 
