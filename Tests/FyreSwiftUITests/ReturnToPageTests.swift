@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import Synchronization
 import Testing
@@ -295,20 +296,40 @@ struct ReturnToPageTests {
 
     @Test("Once the user scrolls, the engine leaves the page alone", arguments: [Container.list, .form, .table, .lazyVStack])
     func userScrollsFirst(container: Container) async throws {
-        let rows = (0..<200).map { "Row \($0)" }
-        let tab = try await EngineTab(container.page(rows: rows))
-        await tab.scroll(by: 1500)
+        try await expectNoJump(in: container, from: 1500, page: { container.page(rows: $0.map { "Row \($0)" }) }, after: { tab in
+            await tab.scroll(by: -100)
+            await tab.scroll(by: 60)
+        })
+    }
+
+    @Test("The same with the End key, in a list whose rows have different heights", arguments: [Container.list, .table])
+    func userPressesEndFirst(container: Container) async throws {
+        try await expectNoJump(in: container, from: 4000, page: container.unevenPage, after: { tab in
+            let scrollView = try #require(tab.scrollView)
+            await tab.focus(scrollView)
+            tab.press(.end, kVK_End)
+            let hasMoved = await waitUntil { scrollView.contentView.bounds.minY > 0 }
+            #expect(hasMoved)
+            await tab.settle()
+        })
+    }
+
+    /// The user loads the page again, and does something before the row comes where they were.
+    private func expectNoJump(
+        in container: Container, from distance: Int32, page: (Range<Int>) -> String, after action: (EngineTab) async throws -> Void
+    ) async throws {
+        let tab = try await EngineTab(page(0..<200))
+        await tab.scroll(by: distance)
         _ = await tab.firstRow()
-        tab.host.registerRoute("/home", vml: EngineTab.stack(container.page(rows: Array(rows[..<30]))))
+        tab.host.registerRoute("/home", vml: EngineTab.stack(page(0..<30)))
         tab.session.navigation.maxCoveredPages = 0
         let root = tab.session.store.root
         tab.session.reload()
         #expect(await waitUntil { tab.session.store.root !== root && !tab.isFrozen })
         await tab.settle()
-        await tab.scroll(by: -100)
-        await tab.scroll(by: 60)
+        try await action(tab)
         let position = try #require(tab.scrollView?.contentView.bounds.minY)
-        try await tab.add(container.page(rows: Array(rows[30...])), to: container)
+        try await tab.add(page(30..<200), to: container)
         await tab.settle()
         // A command would have come with the new rows, or right after the client has told their height.
         let updates = tab.host.layoutUpdateCount
@@ -391,8 +412,71 @@ struct ScrollReportTests {
 
     @Test("The engine hears whether the user scrolls", arguments: Container.allCases, Mover.allCases)
     func mover(container: Container, mover: Mover) async throws {
-        let rows = (0..<200).map { "Row \($0)" }
-        let tab = try await EngineTab(container.page(rows: rows))
+        try await expectReports(of: mover, in: container, page: container.page(rows: (0..<200).map { "Row \($0)" }))
+    }
+
+    @Test("The same where the rows have different heights, if it is not the user", arguments: [
+        Container.lazyVStack, .list, .table,
+    ], Mover.allCases.filter { !$0.isUser })
+    func pageInUnevenRows(container: Container, mover: Mover) async throws {
+        try await expectReports(of: mover, in: container, page: container.unevenPage(0..<200))
+    }
+
+    /// On a Mac, a list learns these heights on the way, so it gets longer or shorter in the same step.
+    @Test("The same where the rows have different heights, if it is the user", arguments: [Container.lazyVStack, .list, .table])
+    func userInUnevenRows(container: Container) async throws {
+        let tab = try await EngineTab(container.unevenPage(0..<200))
+        let scrollView = try #require(tab.scrollView)
+        let node = try #require(tab.scrollNode)
+        func position() -> CGFloat { scrollView.contentView.bounds.minY }
+        let reports = ScrollReports(to: tab.session.geometry)
+        for _ in 0..<12 {
+            await tab.scroll(by: 300)
+            // The next step is the first one after a rest.
+            _ = await tab.firstRow()
+        }
+        if container != .lazyVStack {
+            await tab.focus(scrollView)
+            // On macOS 27, a list of SwiftUI does nothing with Page Up and Page Down.
+            for (key, code) in [(KeyEquivalent.end, kVK_End), (.pageUp, kVK_PageUp), (.home, kVK_Home), (.pageDown, kVK_PageDown)] {
+                let start = position()
+                tab.press(key, code)
+                if [.end, .home].contains(key) { #expect(await waitUntil { position() != start }) }
+                await tab.settle()
+            }
+        }
+        var steps: [Bool] = []
+        var last = 0.0
+        // A report can also only say that the content has got longer.
+        for case .position(node.id, let y, let isFromUser) in reports.all where y != last {
+            steps.append(isFromUser)
+            last = y
+        }
+        #expect(steps.count >= 12 && !steps.contains(false), "\(reports.all)")
+        await tab.close()
+    }
+
+    /// AppKit keeps the rows on the screen where they are, so it moves the list.
+    @Test("When a row above the screen gets higher, nobody has scrolled", arguments: [Container.list, .table])
+    func higherRow(container: Container) async throws {
+        let tab = try await EngineTab(container.unevenPage(0..<200))
+        let scrollView = try #require(tab.scrollView)
+        tab.host.emitOps(tabID: tab.session.id, ops: [tab.command(toRow: 100)])
+        #expect(await waitUntil { scrollView.contentView.bounds.minY > 0 })
+        _ = await tab.firstRow()
+        await tab.settle()
+        let reports = ScrollReports(to: tab.session.geometry)
+        let row = tab.rows[99]
+        let text = try #require(container == .table ? row.children.first : row)
+        tab.host.emitOps(tabID: tab.session.id, ops: [.setAttribute(nodeID: text.id, name: "style", value: "frame(height: 300)")])
+        #expect(await waitUntil { !reports.all.isEmpty })
+        await tab.settle()
+        #expect(reports.all.allSatisfy { if case .position(_, _, true) = $0 { false } else { true } }, "\(reports.all)")
+        await tab.close()
+    }
+
+    private func expectReports(of mover: Mover, in container: Container, page: String) async throws {
+        let tab = try await EngineTab(page)
         let scrollView = try #require(tab.scrollView)
         // The scroll bar of a trackpad is only there while somebody scrolls.
         if mover == .scrollBar { scrollView.scrollerStyle = .legacy }
@@ -670,9 +754,10 @@ private final class EngineTab {
         return container.tagName == "ScrollView" ? container.children.first : container
     }
 
+    var rows: [FyreNode] { rowParent?.children.filter { $0.tagName != "TableColumn" } ?? [] }
+
     func command(toRow index: Int, animated: Bool = false) -> RenderOp {
-        let rows = rowParent?.children.filter { $0.tagName != "TableColumn" } ?? []
-        return .scrollIntoView(nodeID: rows[index].id, anchor: .top, animated: animated)
+        .scrollIntoView(nodeID: rows[index].id, anchor: .top, animated: animated)
     }
 
     /// The text of the first row on the screen, once the view has come to rest.
@@ -731,6 +816,19 @@ private final class EngineTab {
         await settle()
     }
 
+    /// Gives a list the keyboard, as a click into it does.
+    func focus(_ scrollView: NSScrollView) async {
+        window.window.makeFirstResponder(scrollView.documentView)
+        await settle()
+    }
+
+    /// Presses a key as the user does. The page hears it before the list uses it.
+    func press(_ key: KeyEquivalent, _ keyCode: Int) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            window.send(type, typing: String(key.character), keyCode: keyCode, modifiers: .function)
+        }
+    }
+
     /// Scrolls as the user does.
     func userScrolls(_ scrollView: NSScrollView, with mover: ScrollReportTests.Mover) async {
         switch mover {
@@ -785,6 +883,15 @@ private final class EngineTab {
         _ = await waitUntilStill {
             window.layout()
             return [all(NSScrollView.self).map(\.contentView.bounds)]
+        }
+    }
+}
+
+private extension KeptPageTests.Container {
+    /// A page whose rows have different heights.
+    func unevenPage(_ rows: Range<Int>) -> String {
+        page(rows: rows.map { "Row \($0)" }).replacing(/<Text>Row (\d+)/) { row in
+            "<Text style='frame(height: \([20, 90, 35, 140, 60][(Int(row.1) ?? 0) % 5]))'>Row \(row.1)"
         }
     }
 }

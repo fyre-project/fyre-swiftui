@@ -490,7 +490,7 @@ extension FyreNode {
         case .comment, .template:
             return false
         case .text:
-            return !textValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return !textValue.allSatisfy(\.isXMLWhitespace)
         case .element:
             return !NodeContent.nonVisualDocumentTags.contains(tagName)
         case .document, .documentFragment, .documentType:

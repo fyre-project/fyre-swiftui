@@ -387,7 +387,10 @@ private final class User {
 
     private static func markup(of number: Int, hasTabs: Bool) -> String {
         func screen(_ tab: Int?) -> String { "<VStack><Text>\(Model.text(of: number, tab: tab))</Text></VStack>" }
-        guard hasTabs else { return number.isMultiple(of: 2) ? screen(nil) : "<NavigationStack>\(screen(nil))</NavigationStack>" }
+        guard hasTabs else {
+            let stack = "<NavigationStack>\(screen(nil))</NavigationStack>"
+            return number.isMultiple(of: 2) ? screen(nil) : number % 4 == 1 ? stack : "<WebForm>\(stack)</WebForm>"
+        }
         let tabs = [0, 1].map { "<Tab value='\($0)'><NavigationStack>\(screen($0))</NavigationStack></Tab>" }
         return "<TabView>\(tabs.joined())</TabView>"
     }

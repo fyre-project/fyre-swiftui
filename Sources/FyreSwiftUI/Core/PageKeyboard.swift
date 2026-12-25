@@ -87,6 +87,8 @@ final class PageKeyboard {
     private var observers: [any NSObjectProtocol] = []
     #if os(macOS)
     private var monitor: Any?
+    /// When the user has last scrolled, or used a key that does. SwiftUI does not say it of a list.
+    var lastScroll: ContinuousClock.Instant?
     /// Where the cursor was before the user began a word.
     private var cursor: (control: ObjectIdentifier, surroundings: Surroundings)?
     #endif
@@ -115,6 +117,12 @@ final class PageKeyboard {
             self?.report(event)
             return event
         }
+        // After each step with a wheel, a trackpad or a scroll bar.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSScrollView.didLiveScrollNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lastScroll = .now }
+        })
         observe([NSText.didBeginEditingNotification]) { keyboard, control in
             // The text is still as it was before the first word.
             if keyboard.composition == nil { keyboard.rememberCursor(in: control) }
@@ -374,6 +382,8 @@ extension PageKeyboard {
         var modifiers = FyreKeyModifiers(event.modifierFlags)
         if event.type == .keyDown, event.isARepeat { modifiers.insert(.repeat) }
         let isHeard = hasKeyboard(in: event.window, focused: event.window?.firstResponder)
+        let scrollKeys = ["Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown"]
+        if isHeard, scrollKeys.contains(KeyNames.code(of: keyCode)) { lastScroll = .now }
         report(keyCode, typing: typed, isDown: isDown, modifiers: modifiers, isHeard: isHeard)
     }
 

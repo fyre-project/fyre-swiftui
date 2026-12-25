@@ -103,21 +103,19 @@ extension FyreTabSession {
 }
 
 extension FyreNode {
-    /// Whether this element shows nothing itself, and can be around the outermost one of a page.
-    private var isEnvelope: Bool { kind != .element || ["vml", "body", "NamespaceContext"].contains(tagName) }
-
     /// The outermost element of this page, if that is a `<NavigationStack>`.
-    var outermostStack: FyreNode? {
+    ///
+    /// What shows nothing itself does not count: `<body>`, a group, and an element without a view, whose children are drawn in its
+    /// place. That does not depend on its style, which can change at any time, and applies to this page as that of the stack does.
+    func outermostStack(hasView: (String) -> Bool) -> FyreNode? {
         var node = self
-        while node.isEnvelope {
-            let children = node.renderableChildren
+        while node.isGroup || node.tagName == "NamespaceContext" || !hasView(node.tagName) {
+            let children = node.renderableNonTemplateChildren()
             guard children.count == 1 else { return nil }
             node = children[0]
         }
         return node.tagName == "NavigationStack" ? node : nil
     }
-
-    fileprivate var isInEnvelope: Bool { ancestors.dropFirst().allSatisfy(\.isEnvelope) }
 }
 
 extension FyreShownPage {
@@ -126,7 +124,7 @@ extension FyreShownPage {
     ///
     /// Another stack, tabs or columns that a script puts next to it need a page that stands alone.
     var clientStack: FyreNode? {
-        guard let stack = navigationStacks.first(where: { $0.isClientStack == true && $0.isInEnvelope }) else { return nil }
+        guard let stack = navigationStacks.first(where: { $0.isClientStack == true }) else { return nil }
         let isAlone = containers.allSatisfy { $0.ancestors.contains { $0 === stack } || !$0.isInPlace }
         return isAlone ? stack : nil
     }
@@ -208,7 +206,7 @@ extension FyreNode {
     var place: [String] {
         ancestors.map { node in
             guard node.tagName == "Tab" else { return node.tagName }
-            let position = node.parent?.children.firstIndex { $0 === node } ?? 0
+            let position = node.parent?.children.filter(\.isRenderableInContainer).firstIndex { $0 === node } ?? 0
             return "Tab \(TabView.explicitValue(ofTab: node) ?? "#\(position)")"
         }
     }

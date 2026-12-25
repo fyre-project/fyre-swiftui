@@ -311,7 +311,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["family", "src", "weight", "fontStyle", "font-style", "display"],
                 dispatchedEvents: ["load", "error"]
             )
-        ) { _ in FontFaceView() }
+        ) { _ in EmptyView() }
         registerView(
             "Image",
             contextSpecificModifiers: true,
