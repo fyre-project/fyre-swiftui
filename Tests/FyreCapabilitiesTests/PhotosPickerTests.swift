@@ -129,10 +129,13 @@ struct PhotosPickerTests {
         }
 
         guard #available(macOS 27.0, *) else { return }
-        let options: [(String, PHPickerMetadataOptions)] = [
-            (".removeLocation", .removeLocation), (".removeCaptions", .removeCaptions), (".removeKeywords", .removeKeywords),
-            ("[.removeLocation, .removeKeywords]", [.removeLocation, .removeKeywords]),
+        var options: [(String, PHPickerMetadataOptions)] = [
+            (".removeLocation", .removeLocation), (".removeCaptions", .removeCaptions),
+            ("[.removeLocation, .removeCaptions]", [.removeLocation, .removeCaptions]),
         ]
+        #if compiler(>=6.4.4)
+        options += [(".removeKeywords", .removeKeywords)]
+        #endif
         for (text, value) in options {
             #expect(try parse(PhotosPickerMetadataOptionsModifier.self, text).options == value, "\(text)")
         }
