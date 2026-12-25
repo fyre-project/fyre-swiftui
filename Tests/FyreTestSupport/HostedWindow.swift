@@ -15,12 +15,7 @@ public final class HostedWindow<Content: View> {
     public let hosting: NSHostingView<HostedRoot<Content>>
 
     /// Whether SwiftUI has shown the view.
-    public var hasAppeared: Bool {
-        // Before macOS 26, SwiftUI moves the focus only in a window that AppKit has laid out, and that leaves out one that
-        // nobody can see.
-        if #unavailable(macOS 26) { layout() }
-        return hosting.rootView.hasAppeared
-    }
+    public var hasAppeared: Bool { hosting.rootView.hasAppeared }
 
     private let size: CGSize
     private var areasBelowPointer: [NSTrackingArea] = []
