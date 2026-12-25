@@ -176,6 +176,16 @@ public final class FyreTabSession: Identifiable {
     /// The window that shows the page.
     @ObservationIgnored
     weak var window: NSWindow?
+
+    /// Lays out the page and what it has opened above itself, without waiting for the system. Returns whether it is in a window.
+    func layOut() -> Bool {
+        var windows = [window].compactMap(\.self)
+        while let next = windows.popLast() {
+            next.layoutIfNeeded()
+            windows += next.sheets + (next.childWindows ?? [])
+        }
+        return window != nil
+    }
     #elseif os(iOS) || os(visionOS)
     /// The window that shows the page.
     @ObservationIgnored
@@ -412,6 +422,7 @@ public final class FyreTabSession: Identifiable {
             return KeyboardFocus.isComposing(in: self)
         }
         self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
+        self.measurement.onLeave = { [weak self] in self?.hide($0) }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
             self.go(steps: -popCount)
@@ -647,15 +658,9 @@ public final class FyreTabSession: Identifiable {
             }
             pageFiles.fonts?.dropFontsOfMissingElements()
 
-            // Keep `pendingFocusNodeID` synced when server updates focus, or removes the node
-            // that had pending focus.
-            let touchedFocus = commit.ops.contains { op in
-                if case .setFocus = op { true } else { false }
-            }
-            if isNewPage || touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
-                if pendingFocusNodeID != store.focusedNodeID {
-                    pendingFocusNodeID = store.focusedNodeID
-                }
+            // The page has moved the focus, or has removed the element that had it.
+            if pendingFocusNodeID != store.focusedNodeID {
+                pendingFocusNodeID = store.focusedNodeID
             }
 
             // Dispatch any programmatic scroll commands after structural mutations complete.
@@ -1504,6 +1509,7 @@ public final class FyreTabSession: Identifiable {
             if let previous = pendingFocusNodeID { finishTextEdit(previous) }
             pendingFocusNodeID = nodeID
         }
+        store.noteFocus(nodeID)
         dispatchInput(.focus(nodeID: nodeID))
     }
 
@@ -1863,17 +1869,18 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
-    /// AppKit keeps the views of some rows of a table that have left the screen, and SwiftUI says nothing about that. The
-    /// elements cannot see it when they report, because a new row is not in the table yet.
-    private func hideRowsOffScreen() {
-        for update in pendingGeometryUpdates.values where update.isRendered {
-            guard let node = store.node(for: update.nodeID), node.isInRowOffScreen else { continue }
+    /// What is in a row that has left the screen counts as gone. SwiftUI says nothing about that. The elements cannot see it
+    /// when they report, because a new row is not in the table yet.
+    private func hide(_ row: MeasuredRow) {
+        var nodes = row.node?.rawChildren ?? []
+        while let node = nodes.popLast() {
+            nodes += node.rawChildren
+            guard node.lastReportedIsRendered else { continue }
+            node.lastReportedIsRendered = false
+            // An element that has never been measured is not in the snapshot.
+            guard let frame = node.lastReportedFrame else { continue }
             enqueueGeometryUpdate(
-                node: node,
-                frame: update.frame,
-                isRendered: false,
-                zOrderBase: update.zOrderBase,
-                renderedText: nil
+                node: node, frame: frame, isRendered: false, zOrderBase: node.lastReportedZOrderBase, renderedText: nil
             )
         }
     }
@@ -1904,7 +1911,7 @@ public final class FyreTabSession: Identifiable {
 
     private func flushPendingGeometryUpdates() {
         if !isInvalidated {
-            hideRowsOffScreen()
+            measurement.updateRows()
             measureElementsWithoutView()
         }
         geometryFlushPending = false

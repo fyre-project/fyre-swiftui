@@ -145,6 +145,51 @@ struct KeyboardTests {
         await page.close()
     }
 
+    @Test("The page can bring the user back to a text control, each time that the user has left it", arguments: [
+        Page.secureField, nil,
+    ], [false, true])
+    func focusesAgain(next: FyreNodeID?, isInToolbar: Bool) async throws {
+        let page = try await Page(isInToolbar: isInToolbar)
+        for _ in 0..<3 {
+            page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: Page.textField)])
+            #expect(await waitUntil { page.focusedControl == Page.textField })
+            await page.focus(next)
+        }
+        #expect(await page.focusMoves() == [next, next, next])
+        await page.close()
+    }
+
+    @Test("The page can take the focus away from a text control that the user has gone to")
+    func takesFocusAway() async throws {
+        let page = try await Page()
+        await page.focus(Page.textField)
+        page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: nil)])
+        #expect(await waitUntil { page.focusedControl == nil })
+        #expect(await page.focusMoves() == [Page.textField])
+        await page.close()
+    }
+
+    @Test("The user stays in a text control, whatever happens to the one that the page has focused before")
+    func userMovesOn() async throws {
+        let page = try await Page()
+        page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: Page.textField)])
+        #expect(await waitUntil { page.focusedControl == Page.textField })
+        await page.focus(Page.secureField)
+        let changes: [(RenderOp, fields: Int)] = [
+            (.setAttribute(nodeID: Page.textField, name: "hidden", value: ""), 3),
+            (.removeAttribute(nodeID: Page.textField, name: "hidden"), 4),
+            (.removeNode(nodeID: Page.textField), 3),
+        ]
+        for (change, count) in changes {
+            page.host.emitOps(tabID: page.session.id, ops: [change])
+            await page.waitForFields(count)
+            await page.settle()
+            #expect(page.isInSecureField)
+        }
+        #expect(await page.focusMoves() == [Page.secureField])
+        await page.close()
+    }
+
     @Test("In full screen, the toolbar has a window of its own, and the page still hears the keys and words in it")
     func toolbarInFullScreen() async throws {
         let page = try await Page(isInToolbar: true)
@@ -464,8 +509,11 @@ private final class Page {
         return index.map { Self.textField + FyreNodeID($0) }
     }
 
-    func focus(_ nodeID: FyreNodeID) async {
-        window.window.makeFirstResponder(fields[Int(nodeID - Self.textField)])
+    var isInSecureField: Bool { (window.window.firstResponder as? NSTextView)?.delegate is NSSecureTextField }
+
+    /// The user goes to a text control, or leaves all of them.
+    func focus(_ nodeID: FyreNodeID?) async {
+        window.window.makeFirstResponder(nodeID.map { fields[Int($0 - Self.textField)] })
         #expect(await waitUntil { self.session.pendingFocusNodeID == nodeID })
     }
 
@@ -559,6 +607,11 @@ private final class Page {
 
     func keys() async -> [FyreInputEvent] {
         await inputs().filter { if case .key = $0 { true } else { false } }
+    }
+
+    /// Which elements have got the focus, or `nil` for none.
+    func focusMoves() async -> [FyreNodeID?] {
+        await inputs().compactMap { if case .focus(let nodeID) = $0 { .some(nodeID) } else { nil } }
     }
 
     /// Everything until now.

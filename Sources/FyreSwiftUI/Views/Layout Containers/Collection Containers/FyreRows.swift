@@ -97,7 +97,7 @@ struct FyreRows: View {
     @ViewBuilder
     private func row(_ child: FyreNode.DisambiguatedChildNode, in container: FyreRowContainer) -> some View {
         let style = FyreRowStyle(row: child.node, groups: container.groups)
-        let row = tagged(child.node, FyreRow(node: child.node, axis: container.axis).modifier(style))
+        let row = tagged(child.node, FyreRow(node: child.node, container: container).modifier(style))
         // `NodeView` sets the id too, but there a `ScrollViewReader` only finds it once the row has been built.
         if case .element(_, let explicitID, _) = child.id {
             row.id(explicitID)
@@ -113,7 +113,7 @@ struct FyreRows: View {
     /// for it.
     private func typedRow(_ child: FyreNode, in container: FyreRowContainer) -> some View {
         FyreTypedRow(
-            row: FyreRow(node: child, axis: container.axis),
+            row: FyreRow(node: child, container: container),
             style: FyreRowStyle(row: child, groups: container.groups),
             hasStyleInSwift: hasStyleInSwift(child, in: container)
         )
@@ -154,8 +154,8 @@ struct FyreRows: View {
             .environment(\.fyreDynamicListActions, FyreDynamicListActions())
         if holdsRows {
             row
-        } else if container?.isForm == true, NodeView.isMeasured(child) {
-            row.background { Color.clear.id(FyreFormRowID(viewID: child.viewID)) }
+        } else if let container, !container.isList, NodeView.isMeasured(child) {
+            row.background { if container.isForm || child.isScrollTarget { FyreRowID.place(of: child) } }
         } else {
             tagged(child, row)
         }
@@ -312,15 +312,16 @@ struct FyreRows: View {
 /// A row whose type says that it is one view.
 private struct FyreRow: View {
     let node: FyreNode
-    let axis: Axis
+    let container: FyreRowContainer
 
     var body: some View {
         // The stack is the one view. SwiftUI looks inside when the row is near the screen.
         stack { content }
+            .background { if !container.isList, node.isScrollTarget { FyreRowID.place(of: node) } }
     }
 
     private var stack: AnyLayout {
-        guard axis == .horizontal else { return AnyLayout(VStackLayout()) }
+        guard container.axis == .horizontal else { return AnyLayout(VStackLayout()) }
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) { return AnyLayout(HStackLayout()) }
         // Before version 26, a `LazyHStack` does not tell a `Divider` that it stands between things side by side.
         return AnyLayout(ZStackLayout())

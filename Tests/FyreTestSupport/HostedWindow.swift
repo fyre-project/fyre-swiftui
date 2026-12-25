@@ -326,7 +326,11 @@ public final class HostedWindow<Content: View> {
         UIApplication.shared.isIdleTimerDisabled = true
         hosting = UIHostingController(rootView: HostedRoot(content: rootView))
         let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
+        #if os(tvOS)
+        window = scene.map(RemoteWindow.init(windowScene:)) ?? RemoteWindow()
+        #else
         window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
+        #endif
         window.frame = CGRect(origin: .zero, size: size)
         window.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
         #if os(tvOS)
@@ -354,6 +358,13 @@ public final class HostedWindow<Content: View> {
         }
         return isDrawn ? image.cgImage.flatMap { Drawing($0, scale: image.scale) } : nil
     }
+
+    #if os(tvOS)
+    /// Moves the focus to something else, as the remote does.
+    public func moveFocus(to item: any UIFocusItem) {
+        (window as? RemoteWindow)?.moveFocus(to: item)
+    }
+    #endif
 
     #if os(iOS)
     private let pointer = PointerTouch()
@@ -388,6 +399,24 @@ public final class HostedWindow<Content: View> {
         window.rootViewController = nil
     }
 }
+
+#if os(tvOS)
+/// A window in which a test can move the focus. UIKit only does that for something around the view that has the focus now.
+private final class RemoteWindow: UIWindow {
+    private var goal: (any UIFocusItem)?
+
+    override var preferredFocusEnvironments: [any UIFocusEnvironment] {
+        goal.map { [$0] } ?? super.preferredFocusEnvironments
+    }
+
+    func moveFocus(to item: any UIFocusItem) {
+        goal = item
+        setNeedsFocusUpdate()
+        updateFocusIfNeeded()
+        goal = nil
+    }
+}
+#endif
 
 #if os(iOS)
 /// What UIKit makes for a pointer. The recognizer of SwiftUI only asks it where it is, and when.
