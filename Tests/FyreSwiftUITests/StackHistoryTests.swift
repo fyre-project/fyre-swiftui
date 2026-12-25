@@ -18,14 +18,30 @@ struct StackHistoryTests {
         var random = SplitMix64(state: seed)
         let user = try await User()
         for _ in 0..<25 {
-            let step = user.model.possibleSteps.randomElement(using: &random)!
-            user.take(step)
-            let expected = user.model.screen
-            let isRight = await waitUntil(timeout: .seconds(2)) { user.isAtRest && user.screen == expected }
-            try #require(isRight, "\(user.steps)\nshows \(user.screen)\ninstead of \(expected)")
-            try #require(user.hasOwnFiles(), "\(user.steps)\nhas the files of another page")
+            user.take(user.model.possibleSteps.randomElement(using: &random)!)
+            try await check(user)
         }
         await user.engine.shutdown()
+    }
+
+    @Test("It is also right when a script does several things before the client hears of the first one", arguments: seeds.prefix(100))
+    func severalAtOnce(seed: UInt64) async throws {
+        var random = SplitMix64(state: seed)
+        let user = try await User()
+        for _ in 0..<12 {
+            user.take(user.model.possibleSteps.randomElement(using: &random)!)
+            try await check(user)
+            await user.takeAtOnce(user.model.movesOfScript(using: &random))
+            try await check(user)
+        }
+        await user.engine.shutdown()
+    }
+
+    private func check(_ user: User) async throws {
+        let expected = user.model.screen
+        let isRight = await waitUntil(timeout: .seconds(2)) { user.isAtRest && user.screen == expected }
+        try #require(isRight, "\(user.steps)\nshows \(user.screen)\ninstead of \(expected)")
+        try #require(user.hasOwnFiles(), "\(user.steps)\nhas the files of another page")
     }
 
     @Test("The tabs stay when the user goes back to a page that the client no longer keeps")
@@ -66,6 +82,14 @@ private enum Step: CustomStringConvertible {
     /// The server answers with another page in place of this one.
     case replace(hasTabs: Bool)
     case popToRoot
+
+    /// Whether the engine can do it without the client.
+    var isOfScript: Bool {
+        switch self {
+        case .open, .replace, .popToRoot, .go(steps: -1): true
+        case .back, .choose, .go: false
+        }
+    }
 
     var description: String {
         switch self {
@@ -156,6 +180,16 @@ private struct Model {
         if hasTabs ? !top.stacks[top.tab].isEmpty : places.count > 1 { steps += [.back, .back, .back] }
         for distance in [-2, -1, 1, 2] where history.indices.contains(index + distance) { steps.append(.go(steps: distance)) }
         return steps
+    }
+
+    /// What a script can do next, one after the other.
+    func movesOfScript(using random: inout some RandomNumberGenerator) -> [Step] {
+        var model = self
+        return (0..<Int.random(in: 2...4, using: &random)).map { _ in
+            let move = model.possibleSteps.filter(\.isOfScript).randomElement(using: &random)!
+            _ = model.take(move)
+            return move
+        }
     }
 
     /// Returns the number of the new page, if there is one.
@@ -306,7 +340,7 @@ private final class User {
     let engine: FyreEngine
     let session: FyreTabSession
     private(set) var model = Model()
-    private(set) var steps: [Step] = []
+    private(set) var steps: [String] = []
     /// The files and fonts of each page, by its number.
     private var files: [Int: FyrePageFiles] = [:]
 
@@ -371,11 +405,15 @@ private final class User {
         return session.page(for: entry).innerStack(stack.viewID)
     }
 
-    func take(_ step: Step) {
-        steps.append(step)
-        let navigation = session.navigation
-        let stack = chosenTab.map { page.innerStacks()[$0] }
+    /// The stack in the chosen tab.
+    private var stack: FyreNode? { chosenTab.map { page.innerStacks()[$0] } }
+
+    private func useStack() {
         session.lastUsedNode = stack.flatMap(shown)?.children.first ?? page.root?.children.first
+    }
+
+    /// Takes the step in the model. Returns the number of the new page, if there is one, which the server then has, too.
+    private func takeInModel(_ step: Step) -> Int? {
         let number = model.take(step)
         if let number {
             let hasTabs = switch step {
@@ -384,6 +422,30 @@ private final class User {
             }
             host.registerRoute(Self.url(of: number).path(), vml: Self.markup(of: number, hasTabs: hasTabs))
         }
+        return number
+    }
+
+    /// The engine does all this and does not wait for the client.
+    func takeAtOnce(_ moves: [Step]) async {
+        steps.append("at once \(moves)")
+        useStack()
+        for move in moves {
+            let number = takeInModel(move)
+            switch move {
+            case .open(let hasTabs): load(number!, hasTabs: hasTabs, as: nil)
+            case .replace(let hasTabs): load(number!, hasTabs: hasTabs, as: .replace)
+            case .popToRoot: load(number!, hasTabs: true, as: .popToRoot)
+            case .back, .choose, .go: await host.goBack(tabID: session.id)
+            }
+        }
+    }
+
+    func take(_ step: Step) {
+        steps.append("\(step)")
+        let navigation = session.navigation
+        let stack = stack
+        useStack()
+        let number = takeInModel(step)
         switch step {
         case .open:
             session.navigate(to: Self.url(of: number!))
@@ -405,7 +467,7 @@ private final class User {
         }
     }
 
-    private func load(_ number: Int, hasTabs: Bool, as hint: FyrePresentationHint) {
+    private func load(_ number: Int, hasTabs: Bool, as hint: FyrePresentationHint?) {
         _ = host.loadVML(Self.markup(of: number, hasTabs: hasTabs), into: session.id, url: Self.url(of: number), presentationHint: hint)
     }
 }
