@@ -199,7 +199,7 @@ struct InputFormTests {
         let event = try #require(try await page.events().first)
         #expect(event.name == "placed")
         #expect(event.detail["count"] as? Int == 1)
-        #expect(event.detail["location"] as? [String: Double] == ["x": expected.x, "y": expected.y])
+        #expect(event.detail["location"] as? [String: Double] == ["x": Double(expected.x), "y": Double(expected.y)])
         await page.close()
     }
 
@@ -216,7 +216,8 @@ struct InputFormTests {
         page.window.movePointer(to: Self.point.origin)
         #expect(await waitUntil { !page.recorded.isEmpty })
         let event = try #require(try await page.events().first)
-        #expect(event.detail["location"] as? [String: Double] == ["x": expected.x.rounded(), "y": expected.y.rounded()])
+        let rounded = ["x": Double(expected.x.rounded()), "y": Double(expected.y.rounded())]
+        #expect(event.detail["location"] as? [String: Double] == rounded)
         await page.close()
     }
 
