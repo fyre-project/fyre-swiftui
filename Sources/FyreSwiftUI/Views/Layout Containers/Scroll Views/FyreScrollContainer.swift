@@ -446,14 +446,14 @@ extension FyreNode {
         let top = lastReportedFrame.map { $0.y + topInset }
         func isOnScreen(_ node: FyreNode) -> Bool {
             // The row of a table has no view of its own.
-            guard NodeView.isMeasured(node) else { return node.children.contains(where: isOnScreen) }
+            guard NodeContent.isMeasured(node) else { return node.children.contains(where: isOnScreen) }
             guard node.lastReportedIsRendered else { return false }
             guard let top, let frame = node.lastReportedFrame else { return true }
             return frame.y + frame.height > top + 1
         }
         var stack = Array(children.reversed())
         while let node = stack.popLast() {
-            let isRow = node.tagName == "TableRow" || NodeView.isMeasured(node)
+            let isRow = node.tagName == "TableRow" || NodeContent.isMeasured(node)
             // Most rows of a long list end here.
             if isRow, !isOnScreen(node) { continue }
             if node.templateName == "header" || node.templateName == "footer" { continue }

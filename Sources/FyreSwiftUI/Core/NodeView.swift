@@ -36,11 +36,29 @@ extension View {
     }
 }
 
-/// Renders a single ``FyreNode`` using the runtime ``FyreElementRegistry``,
+/// Renders a single ``FyreNode``, and holds nothing else.
+///
+/// When a container changes, SwiftUI gets a new `NodeView` for each element in it, and runs those that are not the same as before.
+/// At the start of an app, it compares their bytes for that, and those of an `@Environment` can differ each time. It compares the
+/// values only after a job in the background has looked at the type, which can take long on a busy device.
+@MainActor
+public struct NodeView: View {
+    public let node: FyreNode
+
+    public init(node: FyreNode) {
+        self.node = node
+    }
+
+    public var body: some View {
+        NodeContent(node: node)
+    }
+}
+
+/// Renders a ``FyreNode`` using the runtime ``FyreElementRegistry``,
 /// applies `style="..."` SwiftUI modifiers, and says where it is in
 /// ``FyreTabSession/geometry`` when somebody asks.
 @MainActor
-public struct NodeView: View {
+struct NodeContent: View {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "NodeView")
 
     /// Structural SwiftUI container tags whose layout traits (such as `Section` inside
@@ -73,7 +91,7 @@ public struct NodeView: View {
         }
     }
 
-    public let node: FyreNode
+    let node: FyreNode
 
     @Environment(FyreEngine.self) private var engine: FyreEngine?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
@@ -83,10 +101,6 @@ public struct NodeView: View {
     @Environment(\.fyreZOrder) private var parentZOrder
     @Environment(\.fyreGroupZIndex) private var groupZIndex
     @Environment(\.fyreOpener) private var opener
-
-    public init(node: FyreNode) {
-        self.node = node
-    }
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
@@ -114,7 +128,7 @@ public struct NodeView: View {
         )
     }
 
-    public var body: some View {
+    var body: some View {
         switch node.kind {
         case .element where node.isHidden:
             // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
