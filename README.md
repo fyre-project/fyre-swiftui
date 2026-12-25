@@ -112,7 +112,7 @@ Version numbers follow [semantic versioning](https://semver.org), without patch 
 - **Until 1.0, every version may break your code or change how a page looks.**
 - **You need Swift 6.4 (Xcode 27) or later** and iOS 18, macOS 15, tvOS 18, watchOS 11 or visionOS 2 as the oldest system.
 - **It is tested** every day on macOS 15 and 27 and in simulators with version 27 of the other systems, and before a release also in simulators with the oldest ones. [CONTRIBUTING.md](CONTRIBUTING.md#what-is-tested-where) says which tests run where.
-- **On macOS 15**, nearly all of it works as on newer systems. Long pages open slowly there ([#275](https://github.com/fyre-project/fyre-swiftui/issues/275)), so put many rows into a `<List>` or a `<LazyVStack>`. Also known: a page often cannot put the cursor into a field ([#274](https://github.com/fyre-project/fyre-swiftui/issues/274)).
+- **On macOS 15**, nearly all of it works as on newer systems. Long pages open slowly there ([#275](https://github.com/fyre-project/fyre-swiftui/issues/275)), so put many rows into a `<List>` or a `<LazyVStack>`.
 - **It follows the specs as they are on their `main`:** [VML](https://github.com/fyre-project/vml-spec), the markup, [VSS](https://github.com/fyre-project/vss-spec), the stylesheets, and [the one for clients](https://github.com/fyre-project/client-spec).
 
 ## Links

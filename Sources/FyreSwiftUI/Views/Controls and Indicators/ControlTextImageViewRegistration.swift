@@ -526,13 +526,13 @@ struct FyrePageFocus: ViewModifier {
                 guard let request else { return }
                 let shouldFocus = !node.isDisabled && request.nodeID == node.id
                 // When the user is just leaving the control, `isFocused` does not say so yet.
-                if shouldFocus || isFocused.wrappedValue { isFocused.wrappedValue = shouldFocus }
+                if shouldFocus || isFocused.wrappedValue { KeyboardFocus.move(isFocused, to: shouldFocus, in: session) }
             }
             // The engine has found its value wrong.
             .onEveryChange(of: isFrozen ? nil : node.wrongValue.map(ObjectIdentifier.init), initial: true) {
                 guard !isFrozen, node.wrongValue?.takeFocus() == true else { return }
                 // Not right away: a list of a Mac may still be building the row.
-                Task { isFocused.wrappedValue = true }
+                Task { KeyboardFocus.move(isFocused, to: true, in: session) }
             }
             // Also while the page is frozen: a control that is covered has lost the keyboard.
             .onEveryChange(of: isFocused.wrappedValue ? node.id : nil) { oldID, newID in

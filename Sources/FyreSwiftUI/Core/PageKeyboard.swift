@@ -358,6 +358,13 @@ extension PageKeyboard {
 }
 
 extension PageKeyboard {
+    /// Asks the windows of the page to look which controls they have, unless the app has put them into an order of its own.
+    func findControls() {
+        for window in anchors.allObjects.compactMap(\.window) where window.autorecalculatesKeyViewLoop {
+            window.recalculateKeyViewLoop()
+        }
+    }
+
     private static let flags: [(name: String, flag: NSEvent.ModifierFlags)] = [
         ("Shift", .shift), ("Control", .control), ("Alt", .option), ("Meta", .command), ("CapsLock", .capsLock),
         ("Fn", .function),

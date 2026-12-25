@@ -375,14 +375,15 @@ private final class Page {
 
     var scrollOffset: CGFloat { views(NSScrollView.self).first?.contentView.bounds.minY ?? 0 }
 
-    /// Whether the page can move the focus into its field. On macOS 15, it often cannot (#274).
+    /// Whether the page can move the focus into its field. On macOS 15, a search field does not get it back right after the user has
+    /// left it (#279).
     func getsFocus(search: Bool = false) async -> Bool {
         var hasFocus = false
-        await withKnownIssue("#274", isIntermittent: true) {
+        await withKnownIssue("#279", isIntermittent: true) {
             hasFocus = await waitUntil(timeout: .seconds(isMacOS15 ? 5 : 30)) { self.isInField(search: search) }
             #expect(hasFocus)
         } when: {
-            isMacOS15
+            isMacOS15 && search
         }
         return hasFocus
     }
