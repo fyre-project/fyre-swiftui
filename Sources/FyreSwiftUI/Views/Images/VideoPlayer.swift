@@ -6,7 +6,8 @@ import SwiftUI
 ///
 /// ## Attributes
 /// * `url` - The address of the video, absolute or relative to the address of the page. It is one file, such as MP4 or
-///   MOV, on a server that sends byte ranges. The Apple Watch loads the whole file first, and takes at most 50 MB.
+///   MOV, on a server that sends byte ranges. The Apple Watch loads the whole file first, once the element is on the
+///   screen, and takes at most 50 MB.
 struct VideoPlayer: View {
     let node: FyreNode
 
@@ -16,7 +17,16 @@ struct VideoPlayer: View {
 
     #if os(watchOS)
     private static let detachedLoader = FyreModelLoader()
+    /// The watch loads a whole video, so only once somebody can see the element.
+    @State private var isOnScreen = false
+    #else
+    private let isOnScreen = true
     #endif
+
+    private struct Wanted: Equatable {
+        let download: FyreDownload?
+        let isOnScreen: Bool
+    }
 
     private var activeSession: FyreTabSession? { session ?? fyreContext.session }
 
@@ -29,11 +39,14 @@ struct VideoPlayer: View {
         AVKit.VideoPlayer(player: video?.player) {
             node.childrenViews()
         }
-        .task(every: download) {
+        .task(every: Wanted(download: download, isOnScreen: isOnScreen)) {
             // The view can only have been away, for example under another page.
             guard download != video?.download else { return }
-            video = url.map { makeVideo(at: $0, for: page) }
+            video = isOnScreen ? url.map { makeVideo(at: $0, for: page) } : nil
         }
+        #if os(watchOS)
+        .onScrollVisibilityChange(threshold: 0.01) { isOnScreen = $0 }
+        #endif
     }
 
     private var source: FyreVideo.Source {
