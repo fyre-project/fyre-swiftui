@@ -4,7 +4,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 1: Counter & Live Diffs (/counter)
 
-    public static let watchCounterVML: String = """
+    static let watchCounterVML: String = """
     <ScrollView>
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.blue.opacity(0.18), in: .rect(cornerRadius: 14, style: .continuous))">
@@ -53,7 +53,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 2: Typography & Text (/typography)
 
-    public static let watchTypographyVML: String = """
+    static let watchTypographyVML: String = """
     <ScrollView>
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <Text style="font(.title3).bold()">Typography</Text>
@@ -181,7 +181,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 3: Buttons & Controls (/buttons)
 
-    public static let watchButtonsAndMenusVML: String = """
+    static let watchButtonsAndMenusVML: String = """
     <ScrollView>
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <Text style="font(.title3).bold()">Buttons</Text>
@@ -258,7 +258,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 4: Form Controls (/forms)
 
-    public static let watchFormsVML: String = watchFormsVML(SignUp())
+    static let watchFormsVML: String = watchFormsVML(SignUp())
 
     static func watchFormsVML(_ signUp: SignUp) -> String {
         let form = """
@@ -351,7 +351,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 5: Indicators & States (/indicators)
 
-    public static let watchIndicatorsVML: String = """
+    static let watchIndicatorsVML: String = """
     <ScrollView>
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="8" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.green.opacity(0.18), in: .rect(cornerRadius: 14, style: .continuous))">
@@ -431,7 +431,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 6: Layout & Grids (/layout)
 
-    public static let watchLayoutAndGridsVML: String = """
+    static let watchLayoutAndGridsVML: String = """
     <ScrollView id="layout-scroll">
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <Text style="font(.title3).bold()">Layout &amp; Grids</Text>
@@ -615,9 +615,9 @@ extension ShowcaseFixtures {
         ),
     ]
 
-    public static let watchCollectionsVML: String = watchCollectionsVML(filter: "all", selectedRow: nil)
+    static let watchCollectionsVML: String = watchCollectionsVML(filter: "all", selectedRow: nil)
 
-    public static func watchCollectionsVML(filter: String, selectedRow: String?) -> String {
+    static func watchCollectionsVML(filter: String, selectedRow: String?) -> String {
         let normalizedFilter: String
         switch filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "shipped":
@@ -717,7 +717,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 8: Shapes, Colors & Effects (/graphics)
 
-    public static let watchGraphicsAndEffectsVML: String = """
+    static let watchGraphicsAndEffectsVML: String = """
     <ScrollView id="graphics-scroll">
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <Text style="font(.title3).bold()">Shapes &amp; FX</Text>
@@ -898,7 +898,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 9: Images & SF Symbols (/images)
 
-    public static let watchImagesAndSymbolsVML: String = """
+    static let watchImagesAndSymbolsVML: String = """
     <ScrollView id="media-scroll">
         <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
             <Text style="font(.title3).bold()">SF Symbols</Text>
@@ -994,7 +994,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screens 10-13: Navigation & Sheets (/navigation, /detail/1, /detail/2, /navigation/sheet)
 
-    public static let watchNavigationRootVML: String = """
+    static let watchNavigationRootVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Navigation">
         <ScrollView style='navigationTitle("Navigation")'>
             <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
@@ -1060,7 +1060,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    public static let watchDetail1VML: String = """
+    static let watchDetail1VML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Detail #1">
         <ScrollView style='navigationTitle("Detail #1")'>
             <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
@@ -1090,7 +1090,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    public static let watchDetail2VML: String = """
+    static let watchDetail2VML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Detail #2">
         <ScrollView style='navigationTitle("Detail #2")'>
             <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
@@ -1114,7 +1114,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    public static let watchNavigationSheetVML: String = """
+    static let watchNavigationSheetVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Modal Sheet">
         <ScrollView style='navigationTitle("Modal Sheet")'>
             <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
@@ -1134,9 +1134,9 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 14: Resiliency & Diagnostics Lab (/resiliency)
 
-    public static let watchResiliencyLabCleanVML: String = watchResiliencyLabVML(scenario: "clean")
+    static let watchResiliencyLabCleanVML: String = watchResiliencyLabVML(scenario: "clean")
 
-    public static func watchResiliencyLabVML(scenario: String) -> String {
+    static func watchResiliencyLabVML(scenario: String) -> String {
         let normalizedScenario: String
         let badgeLabel: String
         let badgeColor: String
@@ -1299,7 +1299,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Watch Screen 15: Live Burst Benchmark (/benchmark)
 
-    public static let watchBenchmarkVML: String = {
+    static let watchBenchmarkVML: String = {
         var rows = ""
         rows.reserveCapacity(benchmarkRowCount * 220)
         for index in 0..<benchmarkRowCount {
@@ -1366,7 +1366,7 @@ extension ShowcaseFixtures {
     // MARK: - Clean Watch Document Catalog
 
     /// All 15 clean (non-adversarial) Apple Watch VML documents for automated validation tests.
-    public static var allCleanWatchDocuments: [(name: String, vml: String)] {
+    static var allCleanWatchDocuments: [(name: String, vml: String)] {
         [
             ("watch-counter", watchCounterVML),
             ("watch-typography", watchTypographyVML),

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension RedactionReasons: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let single = Self.parseSingle(syntax) {
             self = single
             return

@@ -8,16 +8,16 @@ import SwiftUI
 /// <text modifiers="listRowHoverEffect(.highlight)">
 /// <text modifiers="listRowHoverEffect(.lift)">
 /// ```
-public enum ListRowHoverEffectModifier: @unchecked Sendable {
+enum ListRowHoverEffectModifier: @unchecked Sendable {
     #if os(visionOS)
     case listRowHoverEffect(SwiftUI.HoverEffect?)
     #endif
 }
 
 extension ListRowHoverEffectModifier: RuntimeViewModifier {
-    public static var baseName: String { "listRowHoverEffect" }
+    static var baseName: String { "listRowHoverEffect" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(visionOS)
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ListRowHoverEffectModifier")
         let value0: SwiftUI.HoverEffect? = try syntax.parseOptionalUnlabeledArgument(at: 0, name: "effect", modifier: "ListRowHoverEffectModifier")
@@ -28,7 +28,7 @@ extension ListRowHoverEffectModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(visionOS)
         switch self {
         case .listRowHoverEffect(let value0):

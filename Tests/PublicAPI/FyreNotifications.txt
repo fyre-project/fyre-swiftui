@@ -1,0 +1,6 @@
+FyreNotificationProvider: convenience init()
+FyreNotificationProvider: final class FyreNotificationProvider : FyreNotificationCapability, Sendable
+FyreNotificationProvider: func post(id: String, title: String, body: String) async throws -> Bool
+FyreNotificationProvider: func requestPermission() async throws -> FyreNotificationPermission
+FyreNotificationProvider: let capabilityID: String
+FyreNotificationProvider: var isAvailable: Bool { get }

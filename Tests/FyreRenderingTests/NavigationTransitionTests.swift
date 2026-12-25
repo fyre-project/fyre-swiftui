@@ -1,5 +1,6 @@
 #if os(iOS)
 import FyreBridge
+@testable import FyreCraneMock
 import FyreSwiftUI
 import SwiftUI
 import Testing

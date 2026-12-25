@@ -12,7 +12,7 @@ import SwiftUI
 /// ```
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
-public enum ContentMarginsModifier: @unchecked Sendable {
+enum ContentMarginsModifier: @unchecked Sendable {
     case contentMarginsLength(CGFloat, for: ContentMarginPlacement)
     case contentMarginsEdges(Edge.Set, CGFloat?, for: ContentMarginPlacement)
     case contentMarginsInsets(Edge.Set, EdgeInsets, for: ContentMarginPlacement)
@@ -22,9 +22,9 @@ public enum ContentMarginsModifier: @unchecked Sendable {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
 extension ContentMarginsModifier: RuntimeViewModifier {
-    public static var baseName: String { "contentMargins" }
+    static var baseName: String { "contentMargins" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         // Without a length, `for:` names a guide.
         if syntax.unlabeledArgument(at: 0) == nil, syntax.argument(named: "for") != nil {
             self = try Self.containerGuide(syntax)
@@ -107,7 +107,7 @@ extension ContentMarginsModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .contentMarginsLength(let length, for: let placement):
             if length.isFinite {

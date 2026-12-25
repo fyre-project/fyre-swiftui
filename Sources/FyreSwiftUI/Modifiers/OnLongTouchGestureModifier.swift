@@ -6,14 +6,14 @@ import SwiftUI
 /// `onLongTouchGesture(minimumDuration: 1, perform: held, onTouchingChanged: holding)`.
 ///
 /// The second event says whether the user `isTouching` the remote.
-public enum OnLongTouchGestureModifier: Sendable {
+enum OnLongTouchGestureModifier: Sendable {
     case onLongTouchGesture(minimumDuration: Double, perform: String, onTouchingChanged: String?)
 }
 
 extension OnLongTouchGestureModifier: RuntimeViewModifier {
-    public static var baseName: String { "onLongTouchGesture" }
+    static var baseName: String { "onLongTouchGesture" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnLongTouchGestureModifier"
         try syntax.validateArguments(
             allowedLabels: ["minimumDuration", "perform", "onTouchingChanged"], modifier: modifier
@@ -37,7 +37,7 @@ extension OnLongTouchGestureModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onLongTouchGesture(let minimumDuration, let perform, let onTouchingChanged):
             OnLongTouchGestureBody(

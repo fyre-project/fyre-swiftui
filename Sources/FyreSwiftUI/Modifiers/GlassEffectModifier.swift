@@ -3,28 +3,28 @@ import SwiftUI
 #if !os(visionOS)
 
 /// Applies a Liquid Glass effect. Only on iOS/macOS/tvOS/watchOS 26+.
-public enum GlassEffectModifier: @unchecked Sendable {
-    public enum BaseStyle: String, Sendable, Equatable {
+enum GlassEffectModifier: @unchecked Sendable {
+    enum BaseStyle: String, Sendable, Equatable {
         case regular
         case clear
         case identity
     }
 
-    public enum Transform: Sendable, Equatable {
+    enum Transform: Sendable, Equatable {
         case tint(Color?)
         case interactive(Bool)
     }
 
-    public struct Spec: Sendable, Equatable, SyntaxConvertible {
-        public let base: BaseStyle
-        public let transforms: [Transform]
+    struct Spec: Sendable, Equatable, SyntaxConvertible {
+        let base: BaseStyle
+        let transforms: [Transform]
 
-        public init(base: BaseStyle = .regular, transforms: [Transform] = []) {
+        init(base: BaseStyle = .regular, transforms: [Transform] = []) {
             self.base = base
             self.transforms = transforms
         }
 
-        public init?(syntax: ModifierExpr) {
+        init?(syntax: ModifierExpr) {
             // Iteratively peel chained calls like .regular.tint(.blue).interactive()
             var reversedTransforms: [Transform] = []
             var current: ModifierExpr = syntax
@@ -83,7 +83,7 @@ public enum GlassEffectModifier: @unchecked Sendable {
             self.transforms = reversedTransforms.reversed()
         }
 
-        public var tintColor: Color? {
+        var tintColor: Color? {
             var resolved: Color?
             for transform in transforms {
                 if case .tint(let color) = transform {
@@ -93,7 +93,7 @@ public enum GlassEffectModifier: @unchecked Sendable {
             return resolved
         }
 
-        public var isInteractive: Bool {
+        var isInteractive: Bool {
             var resolved = false
             for transform in transforms {
                 if case .interactive(let isEnabled) = transform {
@@ -104,7 +104,7 @@ public enum GlassEffectModifier: @unchecked Sendable {
         }
 
         @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
-        public func makeSwiftUIGlass() -> SwiftUI.Glass {
+        func makeSwiftUIGlass() -> SwiftUI.Glass {
             var glass: SwiftUI.Glass
             switch base {
             case .regular:
@@ -131,9 +131,9 @@ public enum GlassEffectModifier: @unchecked Sendable {
 }
 
 extension GlassEffectModifier: RuntimeViewModifier {
-    public static var baseName: String { "glassEffect" }
+    static var baseName: String { "glassEffect" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["in"], maxUnlabeled: 1, modifier: "GlassEffectModifier")
 
         let spec: Spec = try syntax.parseDefaultUnlabeledArgument(
@@ -161,7 +161,7 @@ extension GlassEffectModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .glassEffect(let spec, in: let shape):
             if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {

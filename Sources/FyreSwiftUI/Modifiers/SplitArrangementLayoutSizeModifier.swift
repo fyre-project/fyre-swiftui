@@ -4,7 +4,7 @@ import SwiftUI
 /// The size of a part of a split arrangement: `style="splitArrangementLayoutSize(idealWidth: 300)"`, with `minWidth`,
 /// `maxWidth`, `minHeight`, `idealHeight` and `maxHeight` in the same way.
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *)
-public enum SplitArrangementLayoutSizeModifier: Sendable {
+enum SplitArrangementLayoutSizeModifier: Sendable {
     case splitArrangementLayoutSize(
         minWidth: CGFloat?, idealWidth: CGFloat?, maxWidth: CGFloat?,
         minHeight: CGFloat?, idealHeight: CGFloat?, maxHeight: CGFloat?
@@ -13,9 +13,9 @@ public enum SplitArrangementLayoutSizeModifier: Sendable {
 
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *)
 extension SplitArrangementLayoutSizeModifier: RuntimeViewModifier {
-    public static var baseName: String { "splitArrangementLayoutSize" }
+    static var baseName: String { "splitArrangementLayoutSize" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "SplitArrangementLayoutSizeModifier"
         try syntax.validateArguments(
             allowedLabels: ["minWidth", "idealWidth", "maxWidth", "minHeight", "idealHeight", "maxHeight"],
@@ -36,7 +36,7 @@ extension SplitArrangementLayoutSizeModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case let .splitArrangementLayoutSize(minWidth, idealWidth, maxWidth, minHeight, idealHeight, maxHeight):
             content.splitArrangementLayoutSize(

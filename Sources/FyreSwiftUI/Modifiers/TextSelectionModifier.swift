@@ -6,15 +6,15 @@ import SwiftUI
 /// <text modifiers="textSelection(.enabled)">Selectable text</text>
 /// <text modifiers="textSelection(.disabled)">Non-selectable text</text>
 /// ```
-public enum TextSelectionModifier: @unchecked Sendable {
+enum TextSelectionModifier: @unchecked Sendable {
     case textSelectionEnabled
     case textSelectionDisabled
 }
 
 extension TextSelectionModifier: RuntimeViewModifier {
-    public static var baseName: String { "textSelection" }
+    static var baseName: String { "textSelection" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -37,7 +37,7 @@ extension TextSelectionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
         switch self {
         case .textSelectionEnabled:

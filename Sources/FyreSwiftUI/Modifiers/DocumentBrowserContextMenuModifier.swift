@@ -5,7 +5,7 @@ import SwiftUI
 /// - `.documentBrowserContextMenu(menu: myMenu)` - adds a context menu to document browser items
 ///
 /// Available on iOS 18.1+
-public enum DocumentBrowserContextMenuModifier: @unchecked Sendable {
+enum DocumentBrowserContextMenuModifier: @unchecked Sendable {
     #if os(iOS) || os(visionOS)
     case documentBrowserContextMenu(menu: ViewReference)
     #else
@@ -14,9 +14,9 @@ public enum DocumentBrowserContextMenuModifier: @unchecked Sendable {
 }
 
 extension DocumentBrowserContextMenuModifier: RuntimeViewModifier {
-    public static var baseName: String { "documentBrowserContextMenu" }
+    static var baseName: String { "documentBrowserContextMenu" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(iOS) || os(visionOS)
         // Try .documentBrowserContextMenu(menu: myMenu)
         if syntax.argument(named: "menu") != nil {
@@ -45,7 +45,7 @@ extension DocumentBrowserContextMenuModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(iOS) || os(visionOS)
         DocumentBrowserContextMenuModifierBody(modifier: self, content: _content)
         #else

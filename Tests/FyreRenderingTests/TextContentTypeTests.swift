@@ -5,7 +5,7 @@ import Testing
 import FyreTestSupport
 #endif
 #if os(macOS)
-import FyreBridge
+import FyreCraneMock
 #endif
 
 @MainActor

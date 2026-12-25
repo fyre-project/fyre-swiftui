@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct AnyTextFieldStyle: SyntaxConvertible, Sendable {
+struct AnyTextFieldStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         case plain
@@ -15,7 +15,7 @@ public struct AnyTextFieldStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else {
             return nil

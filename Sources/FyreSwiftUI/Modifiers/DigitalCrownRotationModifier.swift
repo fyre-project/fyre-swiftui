@@ -16,13 +16,13 @@ import FyreBridge
 /// `isHapticFeedbackEnabled:`. `digitalCrownRotation(detent: attr(crownValue), from: 0, through: 100, by: 10)`
 /// gives the value of the last detent.
 @MainActor
-public enum DigitalCrownRotationModifier: @unchecked Sendable {
+enum DigitalCrownRotationModifier: @unchecked Sendable {
     /// digitalCrownRotation(attr(crownValue))
     case attributeReference(NodeAttributeReference<Double>)
     case ranged(NodeAttributeReference<Double>, Limits)
     case detent(NodeAttributeReference<Double>, by: Double, Limits)
 
-    public struct Limits: Sendable {
+    struct Limits: Sendable {
         let from: Double
         let through: Double
         let stride: Double?
@@ -33,10 +33,10 @@ public enum DigitalCrownRotationModifier: @unchecked Sendable {
 }
 
 extension DigitalCrownRotationModifier: RuntimeViewModifier {
-    public static var baseName: String { "digitalCrownRotation" }
-    public static var attributeReferences: [String] { ["0", "detent"] }
+    static var baseName: String { "digitalCrownRotation" }
+    static var attributeReferences: [String] { ["0", "detent"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "DigitalCrownRotationModifier"
         let isDetent = syntax.argument(named: "detent") != nil
         let labels: Set<String> = ["from", "through", "by", "sensitivity", "isContinuous", "isHapticFeedbackEnabled"]
@@ -106,7 +106,7 @@ extension DigitalCrownRotationModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         DigitalCrownRotationModifierBody(modifier: self, content: _content)
     }
 }

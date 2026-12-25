@@ -26,7 +26,7 @@ import FyreBridge
 ///     </Group>
 /// </VStack>
 /// ```
-public enum NavigationDestinationModifier: @unchecked Sendable {
+enum NavigationDestinationModifier: @unchecked Sendable {
     /// Value-based navigation destination (for use with NavigationLink value="...")
     case forValue(identifier: String, destination: ViewReference)
     /// Boolean attribute-driven navigation destination
@@ -34,10 +34,10 @@ public enum NavigationDestinationModifier: @unchecked Sendable {
 }
 
 extension NavigationDestinationModifier: RuntimeViewModifier {
-    public static var baseName: String { "navigationDestination" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "navigationDestination" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
         // Try parsing .navigationDestination(isPresented: attr(showDetail), destination: :detailView)
@@ -94,7 +94,7 @@ extension NavigationDestinationModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .forValue(let identifier, let destination):
             NavigationDestinationForValueBody<Content>(

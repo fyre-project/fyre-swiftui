@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Prominence: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Prominence") else {
             return nil
         }

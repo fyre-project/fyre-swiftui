@@ -1,7 +1,8 @@
 import Foundation
 import SwiftUI
 import Testing
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 @testable import FyreLocation
 @testable import FyreMotion

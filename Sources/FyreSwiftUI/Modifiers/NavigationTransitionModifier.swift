@@ -10,14 +10,14 @@ import SwiftUI
 /// - `.crossFade` needs version 27 of the system. SwiftUI only uses it for sheets and covers.
 ///
 /// macOS has only `.automatic`.
-public enum NavigationTransitionModifier: Sendable {
+enum NavigationTransitionModifier: Sendable {
     case navigationTransition(AnyNavigationTransition)
 }
 
 extension NavigationTransitionModifier: RuntimeViewModifier {
-    public static var baseName: String { "navigationTransition" }
+    static var baseName: String { "navigationTransition" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "NavigationTransitionModifier")
         let transition = syntax.unlabeledArgument(at: 0).flatMap { AnyNavigationTransition(syntax: $0.expression) }
         guard let transition, transition.unavailableReason == nil else {
@@ -30,7 +30,7 @@ extension NavigationTransitionModifier: RuntimeViewModifier {
         self = .navigationTransition(transition)
     }
 
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .navigationTransition(let transition):
             NavigationTransitionBody(transition: transition, content: _content)

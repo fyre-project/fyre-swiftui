@@ -2,11 +2,11 @@ import SwiftUI
 
 /// A type-erased wrapper for Equatable values.
 /// Used for modifiers that need to track value changes without knowing the concrete type.
-public struct AnyEquatable: Equatable, SyntaxConvertible {
+struct AnyEquatable: Equatable, SyntaxConvertible {
     private let value: any Equatable
     private let equals: (any Equatable) -> Bool
 
-    public init<T: Equatable>(_ value: T) {
+    init<T: Equatable>(_ value: T) {
         self.value = value
         self.equals = { other in
             guard let otherValue = other as? T else { return false }
@@ -14,11 +14,11 @@ public struct AnyEquatable: Equatable, SyntaxConvertible {
         }
     }
 
-    public static func == (lhs: AnyEquatable, rhs: AnyEquatable) -> Bool {
+    static func == (lhs: AnyEquatable, rhs: AnyEquatable) -> Bool {
         lhs.equals(rhs.value)
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Try to parse as common equatable types
 
         // Try Int

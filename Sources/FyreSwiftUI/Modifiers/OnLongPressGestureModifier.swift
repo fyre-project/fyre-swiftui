@@ -2,15 +2,15 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling long press gestures on views.
-public enum OnLongPressGestureModifier: @unchecked Sendable {
+enum OnLongPressGestureModifier: @unchecked Sendable {
     /// `inputKinds` is the raw value of `GestureInputKinds`, which OS 27 has.
     case onLongPressGesture(minimumDuration: Double, maximumDistance: CGFloat, inputKinds: Int8?, perform: String)
 }
 
 extension OnLongPressGestureModifier: RuntimeViewModifier {
-    public static var baseName: String { "onLongPressGesture" }
+    static var baseName: String { "onLongPressGesture" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(tvOS)
         let allowedLabels: Set = ["minimumDuration", "perform"]
         #else
@@ -61,7 +61,7 @@ extension OnLongPressGestureModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onLongPressGesture(let minimumDuration, let maximumDistance, let inputKinds, let perform):
             OnLongPressGestureModifierBody(

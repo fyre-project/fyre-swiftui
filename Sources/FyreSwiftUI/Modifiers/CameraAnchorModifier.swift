@@ -4,14 +4,14 @@ import SwiftUI
 import AVKit
 
 /// Marks the view that a capture of the camera belongs to: `cameraAnchor()` or `cameraAnchor(isActive: false)`.
-public enum CameraAnchorModifier: Sendable {
+enum CameraAnchorModifier: Sendable {
     case cameraAnchor(isActive: Bool)
 }
 
 extension CameraAnchorModifier: RuntimeViewModifier {
-    public static var baseName: String { "cameraAnchor" }
+    static var baseName: String { "cameraAnchor" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "CameraAnchorModifier"
         try syntax.validateArguments(allowedLabels: ["isActive"], maxUnlabeled: 0, modifier: modifier)
         self = .cameraAnchor(
@@ -19,7 +19,7 @@ extension CameraAnchorModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .cameraAnchor(let isActive):
             content.cameraAnchor(isActive: isActive)

@@ -1,15 +1,15 @@
 import SwiftUI
 /// Shape-specific modifier for strokeBorder().
 /// Uses true `.strokeBorder(...)` when applied to an `InsettableShape`, falling back to `.stroke(...)` otherwise.
-public enum StrokeBorderModifier: @unchecked Sendable {
+enum StrokeBorderModifier: @unchecked Sendable {
     case strokeBorderWithStyle(AnyShapeStyle, style: SwiftUICore.StrokeStyle, antialiased: Swift.Bool)
     case strokeBorderWithLineWidth(AnyShapeStyle, lineWidth: CoreFoundation.CGFloat, antialiased: Swift.Bool)
 }
 
 extension StrokeBorderModifier: RuntimeShapeModifier {
-    public static var baseName: String { "strokeBorder" }
+    static var baseName: String { "strokeBorder" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
         // Try style variant first
@@ -44,7 +44,7 @@ extension StrokeBorderModifier: RuntimeShapeModifier {
         throw ModifierParseError.noMatchingVariant(modifier: "StrokeBorderModifier", errors: errors)
     }
 
-    public func shapeBody<S: SwiftUI.Shape>(content: S) -> ShapeModifierResult {
+    func shapeBody<S: SwiftUI.Shape>(content: S) -> ShapeModifierResult {
         if let insettable = content as? any SwiftUI.InsettableShape {
             return .view(Self.applyStrokeBorder(to: insettable, modifier: self))
         }

@@ -1,4 +1,5 @@
 import CCraneMock
+import FyreBridge
 
 /// The copy of a ``GeometrySnapshot`` that the mock engine keeps.
 final class CraneGeometry: @unchecked Sendable {

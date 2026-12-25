@@ -1,10 +1,10 @@
 /// What only a page and its own fields may know: passwords, and whatever else the page does not show (client-spec 5.5).
-public struct FyreSecrets: Sendable {
+package struct FyreSecrets: Sendable {
     /// What the manifest says about each element with a value.
     private let controls: [String: FyreElementDefinitionSpec]
 
     /// `elements` are those of the ``FyreDialectManifest``. Without them, no element has a value.
-    public init(elements: [FyreElementDefinitionSpec] = []) {
+    package init(elements: [FyreElementDefinitionSpec] = []) {
         controls = Dictionary(
             elements.filter { !$0.valueAttributes.isEmpty }.map { ($0.tagName, $0) },
             uniquingKeysWith: { _, last in last }
@@ -13,7 +13,7 @@ public struct FyreSecrets: Sendable {
 
     /// Whether an attribute is a secret: the value of a password field or of a hidden element, a `nonce`, or what a
     /// `<meta>` says.
-    public func contains(_ name: String, of tagName: String, attributes: [String: String]) -> Bool {
+    package func contains(_ name: String, of tagName: String, attributes: [String: String]) -> Bool {
         switch name {
         case "nonce": true
         case "content" where tagName == "meta": true
@@ -22,7 +22,7 @@ public struct FyreSecrets: Sendable {
     }
 
     /// The attributes with `•••` in place of each secret, whatever its length.
-    public func hide(in attributes: [String: String], of tagName: String) -> [String: String] {
+    package func hide(in attributes: [String: String], of tagName: String) -> [String: String] {
         guard !attributes.isEmpty else { return attributes }
         var hidden = attributes
         let names = (secretValue(of: tagName, attributes: attributes)?.valueAttributes ?? [])
@@ -32,7 +32,7 @@ public struct FyreSecrets: Sendable {
     }
 
     /// The state of a control without its value, if that is a secret. A field shows as many dots as before.
-    public func hide(
+    package func hide(
         in state: FyreControlState, of tagName: String, attributes: [String: String]
     ) -> FyreControlState {
         guard secretValue(of: tagName, attributes: attributes) != nil else { return state }

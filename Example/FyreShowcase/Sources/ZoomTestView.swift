@@ -1,6 +1,6 @@
 #if os(iOS)
 import SwiftUI
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// A red photo that zooms into a blue page, for `ZoomUITests`.

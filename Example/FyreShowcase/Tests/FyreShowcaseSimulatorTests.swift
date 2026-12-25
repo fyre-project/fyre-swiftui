@@ -6,6 +6,7 @@ import Synchronization
 import Testing
 import UniformTypeIdentifiers
 @testable import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 @testable import FyreShowcaseKit
 #if os(iOS) || os(tvOS) || os(visionOS)

@@ -1,6 +1,6 @@
 import SwiftUI
 import Testing
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport
@@ -84,9 +84,9 @@ struct InputTests {
         let page = try await EditorPage(EditorPage.longText, isRich: isRich, in: "Form")
         let before = try #require(await waitUntilStill(page.heights))
         page.session.navigate(to: try #require(URL(string: "https://fyre.local/next")))
-        #expect(await waitUntil { page.session.hasMountedDestination && page.heights() == nil })
+        #expect(await waitUntil { page.session.showsNextPage && page.heights() == nil })
         page.session.goBack()
-        #expect(await waitUntil { !page.session.hasMountedDestination && page.heights() != nil })
+        #expect(await waitUntil { !page.session.showsNextPage && page.heights() != nil })
         let after = try #require(await waitUntilStill(page.heights))
         #expect(after[0] == before[0] || after[0] <= after[1], "\(before), \(after)")
         await page.close()
@@ -175,7 +175,7 @@ private final class EditorPage {
         var nodes = [session.store.root].compactMap(\.self)
         var heights: [String: Double] = [:]
         while let node = nodes.popLast() {
-            heights[node.tagName] = session.geometry.clientRects(for: node.id).first?.height
+            heights[node.tagName] = session.places.clientRects(for: node.id).first?.height
             nodes += node.children
         }
         guard let own = heights["TextEditor"], let stock = heights["StockEditor"] else { return nil }

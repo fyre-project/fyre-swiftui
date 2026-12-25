@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
-@testable import FyreBridge
+import FyreBridge
 
 @Suite("GeometrySnapshot Tests")
 struct GeometrySnapshotTests {

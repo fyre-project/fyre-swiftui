@@ -5,7 +5,7 @@ import FyreBridge
 /// reads and upward `"change"` DOM events.
 #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
 @MainActor
-public enum SearchScopesModifier: @unchecked Sendable {
+enum SearchScopesModifier: @unchecked Sendable {
     /// searchScopes(attr(selection), scopes: :scopes)
     case searchScopes(selection: NodeAttributeReference<String>, scopes: ViewReference)
 
@@ -15,10 +15,10 @@ public enum SearchScopesModifier: @unchecked Sendable {
 }
 
 extension SearchScopesModifier: RuntimeViewModifier {
-    public static var baseName: String { "searchScopes" }
-    public static var attributeReferences: [String] { ["0"] }
+    static var baseName: String { "searchScopes" }
+    static var attributeReferences: [String] { ["0"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["activation", "scopes"],
             maxUnlabeled: 1,
@@ -68,7 +68,7 @@ extension SearchScopesModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         SearchScopesModifierBody(modifier: self, content: _content)
     }
 }
@@ -137,7 +137,7 @@ private struct SearchScopesModifierBody: View {
 
 @available(iOS 16.4, macOS 13.3, tvOS 16.4, *)
 extension SearchScopeActivation: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "SearchScopeActivation") else {
             return nil
         }

@@ -109,18 +109,18 @@ public final class FyreElementRegistry {
     /// `title`, `meta`, `link`, `script`, `style`, `template`) that dialect registries MUST NOT
     /// shadow (`client-spec`). PascalCase component tags such as `<Link>` and `<Title>`
     /// remain completely valid and distinct.
-    public static let reservedEnvelopeTags: Set<String> = [
+    static let reservedEnvelopeTags: Set<String> = [
         "vml", "head", "body", "title", "meta", "link", "script", "style", "template",
     ]
 
-    public typealias ViewModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeViewModifier
-    public typealias TextModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeTextModifier
-    public typealias ImageModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeImageModifier
-    public typealias ShapeModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeShapeModifier
+    typealias ViewModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeViewModifier
+    typealias TextModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeTextModifier
+    typealias ImageModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeImageModifier
+    typealias ShapeModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeShapeModifier
     private typealias OffMainSyntaxValidator = @Sendable (ModifierCall) -> Bool
 
     /// Result of attempting to render a registered view for a ``FyreNode``.
-    public enum ViewRenderResult {
+    enum ViewRenderResult {
         /// A registered view builder succeeded and produced a view.
         case rendered(AnyView)
         /// A registered view builder threw an error and degraded to a children fallback.
@@ -160,7 +160,7 @@ public final class FyreElementRegistry {
     private var startCount = 0
 
     /// Monotonically incremented whenever any modifier is registered on this registry.
-    public private(set) var modifierGeneration: UInt64 = 0
+    private(set) var modifierGeneration: UInt64 = 0
 
     public init() {}
 
@@ -289,14 +289,14 @@ public final class FyreElementRegistry {
     }
 
     /// Returns the ``FyreElementDescriptor`` metadata registered for `tagName`, if any.
-    public func elementDescriptor(for tagName: String) -> FyreElementDescriptor? {
+    func elementDescriptor(for tagName: String) -> FyreElementDescriptor? {
         elementDescriptors[tagName]
     }
 
     /// Renders a registered view for `node` using exact case-sensitive tag lookup
     /// inside a central error boundary, distinguishing successful renders from
     /// thrown-builder fallbacks and unregistered tags.
-    public func renderViewResult(
+    func renderViewResult(
         for node: FyreNode,
         onError: (@MainActor (any Error) -> Void)? = nil
     ) -> ViewRenderResult {
@@ -325,7 +325,7 @@ public final class FyreElementRegistry {
     ///   builder throws, logs the failure, invokes `onError`, and falls back to
     ///   rendering `node.childrenViews()` with `.disabled(node.isDisabled)` and
     ///   `.environment(node)` so sibling views remain interactive.
-    public func renderView(
+    func renderView(
         for node: FyreNode,
         onError: (@MainActor (any Error) -> Void)? = nil
     ) -> AnyView? {
@@ -344,13 +344,13 @@ public final class FyreElementRegistry {
     }
 
     /// Returns `true` if a view is registered for the exact case-sensitive `tagName`.
-    public func hasView(for tagName: String) -> Bool {
+    func hasView(for tagName: String) -> Bool {
         viewBuilders[tagName] != nil
     }
 
     /// Returns a registered tag name matching `tagName` case-insensitively in O(1), if one exists
     /// with different casing (never suggests an exact-case already-registered tag).
-    public func suggestedViewTag(for tagName: String) -> String? {
+    func suggestedViewTag(for tagName: String) -> String? {
         guard viewBuilders[tagName] == nil,
               let candidate = lowercasedViewTags[tagName.lowercased()],
               candidate != tagName
@@ -361,7 +361,7 @@ public final class FyreElementRegistry {
     }
 
     /// Returns `true` if any modifier (view, text, image, or shape) is registered under `name`.
-    public func hasAnyModifier(named name: String) -> Bool {
+    func hasAnyModifier(named name: String) -> Bool {
         viewModifiers[name] != nil
             || textModifiers[name] != nil
             || imageModifiers[name] != nil
@@ -370,7 +370,7 @@ public final class FyreElementRegistry {
 
     /// Returns `true` if the view for `tagName` applies its own context-specific
     /// modifiers (such as `Text`, `Image`, or `Shape` views).
-    public func isContextSpecificModifierView(_ tagName: String) -> Bool {
+    func isContextSpecificModifierView(_ tagName: String) -> Bool {
         contextSpecificModifierTags.contains(tagName)
     }
 
@@ -446,7 +446,7 @@ public final class FyreElementRegistry {
     // MARK: - Built-In Modifiers
 
     /// Registers a generic ``RuntimeViewModifier`` indexed by its `baseName`.
-    public func registerViewModifier<M: RuntimeViewModifier>(_ type: M.Type) {
+    func registerViewModifier<M: RuntimeViewModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
         add(
             M.baseName, of: ObjectIdentifier(type), to: &viewModifiers,
@@ -461,7 +461,7 @@ public final class FyreElementRegistry {
     }
 
     /// Registers a ``RuntimeTextModifier`` indexed by its `baseName`.
-    public func registerTextModifier<M: RuntimeTextModifier>(_ type: M.Type) {
+    func registerTextModifier<M: RuntimeTextModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
         add(
             M.baseName, of: ObjectIdentifier(type), to: &textModifiers,
@@ -470,7 +470,7 @@ public final class FyreElementRegistry {
     }
 
     /// Registers a ``RuntimeImageModifier`` indexed by its `baseName`.
-    public func registerImageModifier<M: RuntimeImageModifier>(_ type: M.Type) {
+    func registerImageModifier<M: RuntimeImageModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
         add(
             M.baseName, of: ObjectIdentifier(type), to: &imageModifiers,
@@ -479,7 +479,7 @@ public final class FyreElementRegistry {
     }
 
     /// Registers a ``RuntimeShapeModifier`` indexed by its `baseName`.
-    public func registerShapeModifier<M: RuntimeShapeModifier>(_ type: M.Type) {
+    func registerShapeModifier<M: RuntimeShapeModifier>(_ type: M.Type) {
         guard canRegister("modifier '\(M.baseName)'") else { return }
         add(
             M.baseName, of: ObjectIdentifier(type), to: &shapeModifiers,
@@ -510,7 +510,7 @@ public final class FyreElementRegistry {
 
     /// Resolves a view modifier in O(1) by its `baseName`, preferring later registrations
     /// so custom overrides take precedence over built-ins.
-    public func resolveViewModifier(
+    func resolveViewModifier(
         named name: String,
         syntax: ModifierCall
     ) -> AnyRuntimeViewModifier? {
@@ -518,7 +518,7 @@ public final class FyreElementRegistry {
     }
 
     /// Resolves a view modifier in O(1) and returns the highest-precedence parse error when registered factories reject `syntax`.
-    public func resolveViewModifierWithDiagnostic(
+    func resolveViewModifierWithDiagnostic(
         named name: String,
         syntax: ModifierCall
     ) -> (modifier: AnyRuntimeViewModifier?, lastError: (any Error)?) {
@@ -537,7 +537,7 @@ public final class FyreElementRegistry {
     }
 
     /// Resolves a text modifier in O(1) by its `baseName`.
-    public func resolveTextModifier(
+    func resolveTextModifier(
         named name: String,
         syntax: ModifierCall
     ) -> AnyRuntimeTextModifier? {
@@ -545,7 +545,7 @@ public final class FyreElementRegistry {
     }
 
     /// Resolves a text modifier in O(1) and returns the highest-precedence parse error when registered factories reject `syntax`.
-    public func resolveTextModifierWithDiagnostic(
+    func resolveTextModifierWithDiagnostic(
         named name: String,
         syntax: ModifierCall
     ) -> (modifier: AnyRuntimeTextModifier?, lastError: (any Error)?) {
@@ -564,7 +564,7 @@ public final class FyreElementRegistry {
     }
 
     /// Resolves an image modifier in O(1) by its `baseName`.
-    public func resolveImageModifier(
+    func resolveImageModifier(
         named name: String,
         syntax: ModifierCall
     ) -> AnyRuntimeImageModifier? {
@@ -572,7 +572,7 @@ public final class FyreElementRegistry {
     }
 
     /// Resolves an image modifier in O(1) and returns the highest-precedence parse error when registered factories reject `syntax`.
-    public func resolveImageModifierWithDiagnostic(
+    func resolveImageModifierWithDiagnostic(
         named name: String,
         syntax: ModifierCall
     ) -> (modifier: AnyRuntimeImageModifier?, lastError: (any Error)?) {
@@ -591,7 +591,7 @@ public final class FyreElementRegistry {
     }
 
     /// Resolves a shape modifier in O(1) by its `baseName`.
-    public func resolveShapeModifier(
+    func resolveShapeModifier(
         named name: String,
         syntax: ModifierCall
     ) -> AnyRuntimeShapeModifier? {
@@ -599,7 +599,7 @@ public final class FyreElementRegistry {
     }
 
     /// Resolves a shape modifier in O(1) and returns the highest-precedence parse error when registered factories reject `syntax`.
-    public func resolveShapeModifierWithDiagnostic(
+    func resolveShapeModifierWithDiagnostic(
         named name: String,
         syntax: ModifierCall
     ) -> (modifier: AnyRuntimeShapeModifier?, lastError: (any Error)?) {
@@ -686,12 +686,12 @@ public final class FyreElementRegistry {
     }
 
     /// Returns the capability provider registered for `id`, if any.
-    public func capability(for id: String) -> (any FyreCapabilityProvider)? {
+    func capability(for id: String) -> (any FyreCapabilityProvider)? {
         capabilities[id]
     }
 
     /// All registered capability providers.
-    public var allCapabilities: [any FyreCapabilityProvider] {
+    var allCapabilities: [any FyreCapabilityProvider] {
         Array(capabilities.values)
     }
 
@@ -719,7 +719,7 @@ public final class FyreElementRegistry {
     /// Evaluates whether a single modifier call signature (e.g., `"glassEffect()"` or
     /// `"tabViewStyle(.sidebarAdaptable)"`) is supported by this registry and natively available
     /// on the current OS/platform.
-    public func supportsModifierSignature(_ query: String) -> Bool {
+    func supportsModifierSignature(_ query: String) -> Bool {
         Self.supportsModifierSignature(
             query,
             validatorsByName: syntaxValidators.mapValues { $0.map(\.factory) },
@@ -730,7 +730,7 @@ public final class FyreElementRegistry {
     /// Builds a sendable ``FyreDialectCapabilities`` manifest reflecting this registry's
     /// registered elements, modifiers, and a deadlock-free signature probe closure for
     /// VSS `@supports (...)` evaluation (§9.3).
-    public func makeDialectCapabilities() -> FyreDialectCapabilities {
+    func makeDialectCapabilities() -> FyreDialectCapabilities {
         makeDialectCapabilities(nativeLiquidGlassAvailable: Self.isNativeLiquidGlassAvailable)
     }
 
@@ -777,7 +777,7 @@ public final class FyreElementRegistry {
     /// Builds a complete, deterministic ``FyreDialectManifest`` capturing every registered
     /// element (with its ``FyreElementDescriptor`` metadata), modifier, native function,
     /// and capability identifier for publication to a ``FyreEngineHost``.
-    public func makeDialectManifest(
+    package func makeDialectManifest(
         dialect: String = "swiftui",
         contentType: String? = nil,
         vssMediaType: String? = nil
@@ -842,7 +842,7 @@ public final class FyreElementRegistry {
     /// Whether native SwiftUI Liquid Glass (`glassEffect`, `glassEffectID`, `glassEffectUnion`,
     /// `glassEffectTransition`) is available on the running OS/platform (excluding pre-26 fallbacks
     /// and visionOS).
-    public nonisolated static var isNativeLiquidGlassAvailable: Bool {
+    nonisolated static var isNativeLiquidGlassAvailable: Bool {
         #if !os(visionOS)
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
             return true
@@ -889,12 +889,12 @@ public final class FyreElementRegistry {
     }
 
     /// Total number of registered view tags.
-    public var registeredViewCount: Int {
+    var registeredViewCount: Int {
         viewBuilders.count
     }
 
     /// Total number of distinct registered view modifier base names.
-    public var registeredViewModifierNamesCount: Int {
+    var registeredViewModifierNamesCount: Int {
         viewModifiers.count
     }
 

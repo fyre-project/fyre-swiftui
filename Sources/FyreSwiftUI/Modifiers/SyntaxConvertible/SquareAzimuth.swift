@@ -3,7 +3,7 @@ import SwiftUI
 
 @available(visionOS 2.0, *)
 extension SquareAzimuth.Set: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let single = Self.parseSingle(syntax) {
             self = single
             return

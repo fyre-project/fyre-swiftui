@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 import FyreBridge
+import FyreCraneMock
 
 /// What a page gets from its stylesheets: the modifiers, fonts and warnings that `LocalVMLMockHost` sends.
 ///

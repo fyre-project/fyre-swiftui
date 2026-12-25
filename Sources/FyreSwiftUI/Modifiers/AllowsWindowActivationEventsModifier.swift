@@ -2,15 +2,15 @@ import SwiftUI
 
 #if os(iOS) || os(macOS) || os(visionOS)
 /// Modifier for `allowsWindowActivationEvents` (macOS only).
-public enum AllowsWindowActivationEventsModifier: @unchecked Sendable {
+enum AllowsWindowActivationEventsModifier: @unchecked Sendable {
     case allowsWindowActivationEventsWithSwiftBoolOptional(Swift.Bool?)
     case allowsWindowActivationEvents
 }
 
 extension AllowsWindowActivationEventsModifier: RuntimeViewModifier {
-    public static var baseName: String { "allowsWindowActivationEvents" }
+    static var baseName: String { "allowsWindowActivationEvents" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         do {
             guard syntax.arguments.isEmpty else {
@@ -44,7 +44,7 @@ extension AllowsWindowActivationEventsModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .allowsWindowActivationEventsWithSwiftBoolOptional(let value0):
             _content.allowsWindowActivationEvents(value0)

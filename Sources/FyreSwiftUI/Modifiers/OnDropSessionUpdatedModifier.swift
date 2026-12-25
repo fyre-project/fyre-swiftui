@@ -7,15 +7,15 @@ import SwiftUI
 /// The event has the `phase`, the `count` of items, their `ids` if they come from a `dragContainer`, and the
 /// `location`, and at the end the `operation`. The page gets one for each new phase, not for each movement.
 @available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
-public enum OnDropSessionUpdatedModifier: Sendable {
+enum OnDropSessionUpdatedModifier: Sendable {
     case onDropSessionUpdated(perform: String)
 }
 
 @available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
 extension OnDropSessionUpdatedModifier: RuntimeViewModifier {
-    public static var baseName: String { "onDropSessionUpdated" }
+    static var baseName: String { "onDropSessionUpdated" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnDropSessionUpdatedModifier"
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: modifier)
         guard let name = syntax.unlabeledArgument(at: 0) else {
@@ -24,7 +24,7 @@ extension OnDropSessionUpdatedModifier: RuntimeViewModifier {
         self = .onDropSessionUpdated(perform: try FyreEventName(name, modifier: modifier).rawValue)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onDropSessionUpdated(let perform):
             OnDropSessionUpdatedBody(eventName: perform, content: content)

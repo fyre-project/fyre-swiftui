@@ -1,5 +1,6 @@
 import Foundation
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 
 /// A JSON object of the conformance kit. A field that is missing or has another type fails the test.
 struct Fixture {

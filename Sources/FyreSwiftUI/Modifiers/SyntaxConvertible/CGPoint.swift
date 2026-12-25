@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension CGPoint: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle .zero / CGPoint.zero
         if syntax.memberName(allowingBase: "CGPoint") == "zero" {
             self = .zero

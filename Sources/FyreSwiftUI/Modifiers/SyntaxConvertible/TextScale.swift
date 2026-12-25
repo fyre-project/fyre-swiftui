@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Text.Scale: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Text.Scale") else {
             return nil
         }

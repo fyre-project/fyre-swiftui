@@ -8,7 +8,7 @@ extension ShowcaseFixtures {
     ///
     /// Uses exclusively modifiers available on all five Apple platforms so bundled
     /// lifecycle rendering and automated fixture validation remain clean everywhere.
-    public static let bundledLifecycleVML: String = """
+    static let bundledLifecycleVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head>
@@ -53,7 +53,7 @@ extension ShowcaseFixtures {
 
     // MARK: - iOS / iPadOS / macOS / visionOS (/lifecycle, /lifecycle/cached, /lifecycle/uncached)
 
-    public static let lifecycleAndPWAVML: String = """
+    static let lifecycleAndPWAVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head>
@@ -212,7 +212,7 @@ extension ShowcaseFixtures {
     </vml>
     """
 
-    public static let lifecycleCachedVML: String = """
+    static let lifecycleCachedVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head />
@@ -251,7 +251,7 @@ extension ShowcaseFixtures {
     </vml>
     """
 
-    public static let lifecycleUncachedVML: String = """
+    static let lifecycleUncachedVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head />
@@ -287,7 +287,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Apple Watch (watchOS) Compact OLED Fixtures
 
-    public static let watchLifecycleAndPWAVML: String = """
+    static let watchLifecycleAndPWAVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head>
@@ -376,7 +376,7 @@ extension ShowcaseFixtures {
     </vml>
     """
 
-    public static let watchLifecycleCachedVML: String = """
+    static let watchLifecycleCachedVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head />
@@ -401,7 +401,7 @@ extension ShowcaseFixtures {
     </vml>
     """
 
-    public static let watchLifecycleUncachedVML: String = """
+    static let watchLifecycleUncachedVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head />
@@ -427,7 +427,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Apple TV (tvOS) 10-Foot Widescreen Fixtures
 
-    public static let tvLifecycleAndPWAVML: String = """
+    static let tvLifecycleAndPWAVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head>
@@ -562,7 +562,7 @@ extension ShowcaseFixtures {
     </vml>
     """
 
-    public static let tvLifecycleCachedVML: String = """
+    static let tvLifecycleCachedVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head />
@@ -583,7 +583,7 @@ extension ShowcaseFixtures {
     </vml>
     """
 
-    public static let tvLifecycleUncachedVML: String = """
+    static let tvLifecycleUncachedVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head />

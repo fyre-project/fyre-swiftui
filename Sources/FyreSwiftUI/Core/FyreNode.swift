@@ -4,7 +4,7 @@ import SwiftUI
 import FyreBridge
 
 /// Lightweight, allocation-free SwiftUI `ForEach` identity for a ``FyreNode``.
-public enum FyreRenderID: Hashable, Sendable {
+enum FyreRenderID: Hashable, Sendable {
     /// The number is the ``FyreNode/viewID``.
     case node(FyreNodeID, duplicateOrdinal: Int = 0)
     case element(tagName: String, explicitID: String, duplicateOrdinal: Int = 0)
@@ -22,7 +22,7 @@ public enum FyreRenderID: Hashable, Sendable {
     }
 
     /// Canonical string representation of this render identifier (used for diagnostics and legacy callers).
-    public var stringRepresentation: String {
+    var stringRepresentation: String {
         switch self {
         case .node(let nodeID, let ordinal):
             return ordinal == 0 ? "node:\(nodeID)" : "node:\(nodeID)#dup:\(ordinal)"
@@ -147,12 +147,12 @@ public final class FyreNode: Identifiable {
 
     /// Monotonic per-instance identity assigned at initialization, so views can tell
     /// when another node takes the place of this one.
-    public let instanceID: UInt64
+    let instanceID: UInt64
 
     /// The number by which SwiftUI knows the views of this element: the `id` of the first node that they have shown.
     /// When the user comes back to a page, the engine can send it with new nodes, but the views stay.
     @ObservationIgnored
-    public private(set) var viewID: FyreNodeID
+    private(set) var viewID: FyreNodeID
 
     /// The value of the tab that a `<TabView>` shows.
     @ObservationIgnored
@@ -220,7 +220,7 @@ public final class FyreNode: Identifiable {
 
     /// Separately tracked `template` attribute so parent containers reading child
     /// template membership do not invalidate when unrelated child attributes change.
-    public private(set) var templateName: String?
+    private(set) var templateName: String?
 
     /// Separately tracked explicit `id` attribute so `stableRenderID` and scroll
     /// anchoring do not subscribe to unrelated attribute mutations.
@@ -228,14 +228,14 @@ public final class FyreNode: Identifiable {
 
     /// Separately tracked `style` attribute containing SwiftUI modifier syntax, if present,
     /// so style observers do not invalidate when unrelated attributes change.
-    public private(set) var style: String?
+    private(set) var style: String?
 
     /// Pre-split, `var()`/`attr()`-resolved VSS modifier statements emitted by the engine
     /// (VSS §12.1), or `nil` when styles were not pre-resolved by the engine.
-    public internal(set) var resolvedStyleStatements: [String]?
+    var resolvedStyleStatements: [String]?
 
     /// The modifiers that a rule can give this element without a change of the page, for example under the pointer.
-    public internal(set) var preparedModifiers: FyrePreparedModifiers
+    var preparedModifiers: FyrePreparedModifiers
 
     /// Whether the view of this element has room for a scale and a rotation.
     var canGetEffect: Bool { preparedModifiers.hasEffect || keepsRoomForEffect }
@@ -256,7 +256,7 @@ public final class FyreNode: Identifiable {
     var numberOfEffects: Int { _preparedModifiers.hasEffect || _keepsRoomForEffect ? numberOfModifiers + 1 : 0 }
 
     /// Whether this node has any effective style statements or inline `style="..."` syntax.
-    public var hasEffectiveStyle: Bool {
+    var hasEffectiveStyle: Bool {
         if let statements = resolvedStyleStatements {
             return !statements.isEmpty
         }
@@ -265,7 +265,7 @@ public final class FyreNode: Identifiable {
 
     /// Human-readable representation of this node's effective style (pre-resolved VSS
     /// statements joined by `"; "`, or the raw `style` attribute when pre-resolved statements are `nil`).
-    public var effectiveStyleDescription: String {
+    var effectiveStyleDescription: String {
         if let statements = resolvedStyleStatements {
             return statements.joined(separator: "; ")
         }
@@ -273,14 +273,14 @@ public final class FyreNode: Identifiable {
     }
 
     /// Separately tracked boolean evaluation of the `disabled` attribute.
-    public private(set) var isDisabledAttribute: Bool
+    private(set) var isDisabledAttribute: Bool
 
     /// Whether the element has the `hidden` attribute. Then it is not on the screen and takes no space (VML 3.4).
-    public private(set) var isHidden: Bool
+    private(set) var isHidden: Bool
 
     /// Separately tracked DOM/ARIA accessibility semantics so nodes without ARIA changes
     /// do not re-invalidate on unrelated attribute mutations.
-    public private(set) var accessibilitySpec: FyreAccessibilitySpec
+    private(set) var accessibilitySpec: FyreAccessibilitySpec
 
     /// Whether an ARIA attribute describes the element, or has done so before. A wrong value describes it, too.
     var hasBeenDescribed: Bool
@@ -354,7 +354,7 @@ public final class FyreNode: Identifiable {
     /// Monotonically incremented ONLY when a direct child's `templateName`, `explicitID`, `isHidden`, or
     /// renderable whitespace status changes, giving parent containers O(1) `@Observable`
     /// invalidation instead of O(2N) per-child subscriptions.
-    public private(set) var childStructureVersion: UInt64 = 0
+    private(set) var childStructureVersion: UInt64 = 0
 
     /// Raw child storage owned directly so iterative eviction and `deinit` can dismantle
     /// deep subtrees without firing `@Observable` storms or overflowing the call stack.
@@ -887,7 +887,7 @@ public final class FyreNode: Identifiable {
 
     /// Returns non-template child nodes that produce visible render output, excluding `.comment`, `.template`,
     /// whitespace-only `.text` and hidden nodes, and elements such as `<style>`.
-    public func renderableNonTemplateChildren() -> [FyreNode] {
+    func renderableNonTemplateChildren() -> [FyreNode] {
         renderableChildren.filter { $0.templateName == nil }
     }
 
@@ -909,7 +909,7 @@ public final class FyreNode: Identifiable {
 
     /// Lightweight, allocation-free render identity preserving structural SwiftUI view
     /// identity (such as `<NavigationStack>` or elements with an explicit `id="..."`).
-    public var baseRenderID: FyreRenderID {
+    var baseRenderID: FyreRenderID {
         if kind == .element, let explicitID, !explicitID.isEmpty {
             return .element(tagName: tagName, explicitID: explicitID, duplicateOrdinal: 0)
         }
@@ -923,24 +923,24 @@ public final class FyreNode: Identifiable {
     /// (such as `<NavigationStack>` or elements with an explicit `id="..."` attribute)
     /// across `resetDocument` navigations so SwiftUI animates stack pushes instead of
     /// tearing down and recreating the `NavigationStack`.
-    public var stableRenderID: String {
+    var stableRenderID: String {
         baseRenderID.stringRepresentation
     }
 
     /// A sibling node paired with a guaranteed-unique ``FyreRenderID`` for `ForEach`.
-    public struct DisambiguatedChildNode: Identifiable {
-        public let node: FyreNode
-        public let id: FyreRenderID
+    struct DisambiguatedChildNode: Identifiable {
+        let node: FyreNode
+        let id: FyreRenderID
 
         /// Canonical string rendering of ``id`` (preserved for diagnostics and legacy callers).
-        public var renderID: String {
+        var renderID: String {
             id.stringRepresentation
         }
     }
 
     /// Disambiguates sibling nodes using per-key duplicate occurrence counts rather than
     /// sibling indices so inserting or removing unrelated siblings preserves identity.
-    public static func disambiguatedChildren(_ nodes: [FyreNode]) -> [DisambiguatedChildNode] {
+    static func disambiguatedChildren(_ nodes: [FyreNode]) -> [DisambiguatedChildNode] {
         guard !nodes.isEmpty else { return [] }
         if nodes.count == 1 {
             let only = nodes[0]
@@ -965,7 +965,7 @@ public final class FyreNode: Identifiable {
     /// Returns disambiguated non-template children with O(1) `@Observable` tracking
     /// (subscribing only to `children` and `childStructureVersion` on this parent node),
     /// eliminating O(2N) per-child observation fan-out on large virtualized lists.
-    public func disambiguatedNonTemplateChildren() -> [DisambiguatedChildNode] {
+    func disambiguatedNonTemplateChildren() -> [DisambiguatedChildNode] {
         let currentChildren = self.children
         let structureVersion = self.childStructureVersion
 
@@ -992,7 +992,7 @@ public final class FyreNode: Identifiable {
 
     /// Returns disambiguated renderable non-template children (excluding `.comment`, `.template`,
     /// `<EmptyView>` and whitespace-only `.text` nodes) with O(1) cached lookup and O(1) `@Observable` tracking.
-    public func disambiguatedRenderableNonTemplateChildren() -> [DisambiguatedChildNode] {
+    func disambiguatedRenderableNonTemplateChildren() -> [DisambiguatedChildNode] {
         let currentChildren = self.children
         let structureVersion = self.childStructureVersion
 

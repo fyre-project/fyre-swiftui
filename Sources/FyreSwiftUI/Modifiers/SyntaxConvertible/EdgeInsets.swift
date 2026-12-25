@@ -6,7 +6,7 @@
 import SwiftUI
 
 extension EdgeInsets: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .call(let call) = syntax else { return nil }
 
         let isValidCall: Bool

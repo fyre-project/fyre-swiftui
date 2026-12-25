@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension AnyHashable: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // A text also reads the others, and a Bool reads 1 and 0. So they come last.
         if let int = Int(syntax: syntax) {
             self = AnyHashable(int)

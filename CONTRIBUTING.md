@@ -13,6 +13,8 @@ The Fyre team opens the issue and links it to your discussion. We don't accept p
 
 Write a failing test first, then the code that makes it pass. [AGENTS.md](AGENTS.md) explains how the code is organised and what a test has to look like.
 
+`Tests/PublicAPI` lists everything that an app can use, one declaration in each line, and a test fails when that is no longer true. If you have changed it on purpose, `FYRE_WRITE_PUBLIC_API=1 swift test --filter PublicAPITests` writes the lists again. Commit them with your change, and read them: whatever is in there can only change with a new version.
+
 ## Checks
 
 GitHub runs all of these once a day on the newest commit of `main`, and before a release. After a push it only runs the last two, which need no Mac. So run the others yourself before you push.

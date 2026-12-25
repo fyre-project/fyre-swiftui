@@ -7,14 +7,14 @@ import SwiftUI
 /// <text modifiers="speechAlwaysIncludesPunctuation(true)">Hello, World!</text>
 /// <text modifiers="speechAlwaysIncludesPunctuation(false)">Hello, World!</text>
 /// ```
-public enum SpeechAlwaysIncludesPunctuationModifier: @unchecked Sendable {
+enum SpeechAlwaysIncludesPunctuationModifier: @unchecked Sendable {
     case speechAlwaysIncludesPunctuation(Bool)
 }
 
 extension SpeechAlwaysIncludesPunctuationModifier: RuntimeViewModifier {
-    public static var baseName: String { "speechAlwaysIncludesPunctuation" }
+    static var baseName: String { "speechAlwaysIncludesPunctuation" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -30,7 +30,7 @@ extension SpeechAlwaysIncludesPunctuationModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .speechAlwaysIncludesPunctuation(let value):
             _content.speechAlwaysIncludesPunctuation(value)

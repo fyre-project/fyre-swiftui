@@ -4,14 +4,14 @@ import FyreBridge
 
 /// Modifier for Apple Pencil double-tap gesture events.
 #if os(iOS) || os(macOS) || os(visionOS)
-public enum OnPencilDoubleTapModifier: @unchecked Sendable {
+enum OnPencilDoubleTapModifier: @unchecked Sendable {
     case onPencilDoubleTap(perform: String)
 }
 
 extension OnPencilDoubleTapModifier: RuntimeViewModifier {
-    public static var baseName: String { "onPencilDoubleTap" }
+    static var baseName: String { "onPencilDoubleTap" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["perform"], maxUnlabeled: 0, modifier: "OnPencilDoubleTapModifier")
         let perform = try syntax.argument(named: "perform").map {
             try FyreEventName($0, modifier: "OnPencilDoubleTapModifier").rawValue
@@ -20,7 +20,7 @@ extension OnPencilDoubleTapModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onPencilDoubleTap(perform: let perform):
             if #available(iOS 17.5, macOS 14.0, visionOS 26.2, *) {

@@ -6,17 +6,17 @@ import SwiftUI
 /// O(1) lookups against a ``FyreElementRegistry``, backed by a bounded LRU cache.
 @Observable
 @MainActor
-public final class ModifierParser {
+final class ModifierParser {
     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
 
     /// Default maximum number of cached modifier strings.
-    public nonisolated static let maxCacheEntries = 512
+    nonisolated static let maxCacheEntries = 512
 
     /// Maximum allowed UTF-8 byte length for a single `style="..."` string.
-    public nonisolated static let maxInputBytes = 32_768
+    nonisolated static let maxInputBytes = 32_768
 
     /// Maximum number of modifiers extracted from a single `style="..."` string.
-    public nonisolated static let maxModifiersPerStyle = 128
+    nonisolated static let maxModifiersPerStyle = 128
 
     private let registry: FyreElementRegistry
 
@@ -29,25 +29,25 @@ public final class ModifierParser {
     private static var defaultStaticRegistry: FyreElementRegistry?
     private static var defaultStaticParser: ModifierParser?
 
-    public init(registry: FyreElementRegistry, maxCacheEntries: Int = ModifierParser.maxCacheEntries) {
+    init(registry: FyreElementRegistry, maxCacheEntries: Int = ModifierParser.maxCacheEntries) {
         self.registry = registry
         self.cache = LRUCache(capacity: max(1, maxCacheEntries))
         self.cachedRegistryGeneration = registry.modifierGeneration
     }
 
     /// Number of entries currently stored in the parser cache.
-    public var cacheCount: Int {
+    var cacheCount: Int {
         cache.count
     }
 
     /// Removes all cached modifier parse results.
-    public func clearCache() {
+    func clearCache() {
         cache.removeAll()
     }
 
     /// Static parsing method for contexts where `@Environment(ModifierParser.self)` is unavailable.
     /// Uses a bounded static `ModifierParser` cache when `registry` is `nil` (or matches the default static registry).
-    public static func parseStatic(
+    static func parseStatic(
         _ input: String,
         registry: FyreElementRegistry? = nil
     ) -> ParsedModifierCollection {
@@ -71,7 +71,7 @@ public final class ModifierParser {
 
     /// Static parsing method that resolves `attr(...)` expressions against `node` when present.
     /// Fast-paths directly through the static LRU cache when `node == nil` or `!input.contains("attr(")`.
-    public static func parseStatic(
+    static func parseStatic(
         _ input: String,
         resolvingAttributesOf node: FyreNode?,
         registry: FyreElementRegistry? = nil
@@ -91,7 +91,7 @@ public final class ModifierParser {
     }
 
     /// Static parsing method for pre-split VSS modifier statement arrays.
-    public static func parseStatic(
+    static func parseStatic(
         statements: [String],
         resolvingAttributesOf node: FyreNode? = nil,
         registry: FyreElementRegistry? = nil
@@ -119,7 +119,7 @@ public final class ModifierParser {
 
     /// Static convenience helper that parses `node`'s effective style, preferring
     /// `node.resolvedStyleStatements` when non-nil and falling back to `node.style`.
-    public static func parseStatic(
+    static func parseStatic(
         for node: FyreNode,
         registry: FyreElementRegistry? = nil
     ) -> ParsedModifierCollection {
@@ -134,7 +134,7 @@ public final class ModifierParser {
 
     /// Parses an input modifier syntax string into a collection of modifiers,
     /// returning a cached result when available.
-    public func parse(_ input: String) -> ParsedModifierCollection {
+    func parse(_ input: String) -> ParsedModifierCollection {
         // Reject oversized inputs BEFORE touching the LRU cache so multi-megabyte
         // adversarial style strings are never retained as cache keys.
         let byteCount = input.utf8.count
@@ -158,7 +158,7 @@ public final class ModifierParser {
     /// dynamic `attr(...)` expressions against `node` when present.
     ///
     /// Fast-paths directly through the LRU cache when `node == nil` or `!input.contains("attr(")`.
-    public func parse(
+    func parse(
         _ input: String,
         resolvingAttributesOf node: FyreNode?
     ) -> ParsedModifierCollection {
@@ -170,7 +170,7 @@ public final class ModifierParser {
 
     /// Parses pre-split VSS modifier statements independently so each statement hits the
     /// O(1) LRU cache.
-    public func parse(
+    func parse(
         statements: [String],
         resolvingAttributesOf node: FyreNode? = nil
     ) -> ParsedModifierCollection {
@@ -237,7 +237,7 @@ public final class ModifierParser {
 
     /// Parses the effective style of `node`, preferring engine-pre-resolved VSS statements
     /// (`node.resolvedStyleStatements`) when non-nil and falling back to raw `node.style`.
-    public func parse(for node: FyreNode) -> ParsedModifierCollection {
+    func parse(for node: FyreNode) -> ParsedModifierCollection {
         if let statements = node.resolvedStyleStatements {
             return parse(statements: statements, resolvingAttributesOf: node)
         }
@@ -733,17 +733,17 @@ private struct FyreFastStyleLayer<Effect: ViewModifier>: ViewModifier {
     }
 }
 
-public struct ModifierCollection: ViewModifier, Sendable {
+struct ModifierCollection: ViewModifier, Sendable {
     /// Shared empty collection so views can apply `.modifier(parsed?.allAsViewModifiers ?? .empty)`
     /// unconditionally without introducing extra conditional structural branches.
-    public nonisolated static let empty = ModifierCollection()
+    nonisolated static let empty = ModifierCollection()
 
     /// Maximum number of concrete modifiers opened inside a single CPS existential chain
     /// before folding into one `AnyView` boundary (bounding stack depth while eliminating
     /// per-modifier `AnyView` wrapping).
     private nonisolated static let cpsChunkSize = 8
 
-    public var modifiers: [AnyRuntimeViewModifier]
+    var modifiers: [AnyRuntimeViewModifier]
 
     /// What the view would lose if a change of its modifiers made SwiftUI build it again.
     private var viewState: FyreViewState = []
@@ -751,7 +751,7 @@ public struct ModifierCollection: ViewModifier, Sendable {
     /// Whether the view has room for a scale and a rotation, also while it has none.
     var hasEffect: Bool { !viewState.isEmpty }
 
-    public nonisolated init(modifiers: [AnyRuntimeViewModifier] = []) {
+    nonisolated init(modifiers: [AnyRuntimeViewModifier] = []) {
         self.modifiers = modifiers
         // So that ``FyreFastStyleLayer`` can take both. This draws the same, unless the blur is opaque.
         for index in modifiers.indices.dropLast() where Self.fastRank(for: modifiers[index].modifier) == Self.offsetRank {
@@ -777,7 +777,7 @@ public struct ModifierCollection: ViewModifier, Sendable {
     }
 
     @ViewBuilder
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         let (dynamic, fast) = Self.decompose(modifiers, hasEffect: hasEffect)
         // Almost every element takes the last branch, for which SwiftUI needs the least time.
         if !viewState.isEmpty {
@@ -912,15 +912,15 @@ public struct ModifierCollection: ViewModifier, Sendable {
 
 // MARK: - AnyRuntimeViewModifier
 
-public struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
+struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
     // The struct is `Sendable` as a whole, so any thread may read it.
     nonisolated(unsafe) let modifier: any ViewModifier
 
-    public init(_ modifier: any ViewModifier) {
+    init(_ modifier: any ViewModifier) {
         self.modifier = modifier
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         apply(to: content)
     }
 
@@ -953,17 +953,17 @@ public struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
 // MARK: - Parsed Modifier
 
 /// Describes why a modifier call in `style="..."` could not be resolved.
-public struct ModifierResolutionIssue: Sendable, Equatable {
+struct ModifierResolutionIssue: Sendable, Equatable {
     /// Maximum length preserved for `rawSyntax` snippets in diagnostics and cached entries.
-    public static let maxRawSyntaxLength = 160
+    static let maxRawSyntaxLength = 160
 
-    public let code: String
-    public let name: String
-    public let rawSyntax: String
-    public let message: String
-    public let hint: String
+    let code: String
+    let name: String
+    let rawSyntax: String
+    let message: String
+    let hint: String
 
-    public init(
+    init(
         code: String,
         name: String,
         rawSyntax: String,
@@ -990,14 +990,14 @@ public struct ModifierResolutionIssue: Sendable, Equatable {
 /// A single parsed modifier with all possible context-specific representations.
 /// Each view type tries its context-specific version first, then falls back
 /// to the generic view modifier.
-public struct ParsedModifier: @unchecked Sendable {
-    public let name: String
-    public let rawSyntax: String
-    public let textModifier: AnyRuntimeTextModifier?
-    public let imageModifier: AnyRuntimeImageModifier?
-    public let shapeModifier: AnyRuntimeShapeModifier?
-    public let viewModifier: AnyRuntimeViewModifier?
-    public let issue: ModifierResolutionIssue?
+struct ParsedModifier: @unchecked Sendable {
+    let name: String
+    let rawSyntax: String
+    let textModifier: AnyRuntimeTextModifier?
+    let imageModifier: AnyRuntimeImageModifier?
+    let shapeModifier: AnyRuntimeShapeModifier?
+    let viewModifier: AnyRuntimeViewModifier?
+    let issue: ModifierResolutionIssue?
     let textFont: FyreTextFont
 
     /// SwiftUI modifiers that receive an address the system gives the app, or choose the window that gets it.
@@ -1010,7 +1010,7 @@ public struct ParsedModifier: @unchecked Sendable {
     }
 
     @MainActor
-    public init(_ node: ModifierCall, registry: FyreElementRegistry) {
+    init(_ node: ModifierCall, registry: FyreElementRegistry) {
         let modifierName = node.name
         self.name = modifierName
         let rawCallText: String
@@ -1083,20 +1083,20 @@ public struct ParsedModifier: @unchecked Sendable {
 ///
 /// A text, an image or a shape first applies the modifiers that belong to its type, wherever
 /// they are written, and then all others (VSS 11). Each group keeps its order.
-public struct ParsedModifierCollection: @unchecked Sendable {
-    public let modifiers: [ParsedModifier]
+struct ParsedModifierCollection: @unchecked Sendable {
+    let modifiers: [ParsedModifier]
     internal let parseIssues: [ModifierResolutionIssue]
     /// Like ``allAsViewModifiers``, but without a warning about the modifiers that are not for every view.
     let viewModifiers: ModifierCollection
 
     /// Stored O(1) indicator for whether any modifier or chain-level parse issue was recorded.
-    public let hasIssues: Bool
+    let hasIssues: Bool
 
     /// `FYRE-MOD-003` issues for modifiers that only support context-specific elements
     /// (`Text`, `Image`, or `Shape`) and are skipped when applied to a generic `View`.
-    public let viewContextDropIssues: [ModifierResolutionIssue]
+    let viewContextDropIssues: [ModifierResolutionIssue]
 
-    public init(
+    init(
         modifiers: [ParsedModifier],
         parseIssues: [ModifierResolutionIssue] = []
     ) {
@@ -1135,7 +1135,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     }
 
     /// Structured resolution issues for modifiers that were unknown, invalid, or rejected at parse time.
-    public var issues: [ModifierResolutionIssue] {
+    var issues: [ModifierResolutionIssue] {
         guard hasIssues else { return [] }
         if parseIssues.isEmpty {
             return modifiers.compactMap(\.issue)
@@ -1144,7 +1144,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     }
 
     /// Names of parsed modifiers that failed to resolve in any modifier domain.
-    public var unresolvedModifierNames: [String] {
+    var unresolvedModifierNames: [String] {
         issues.map(\.name)
     }
 
@@ -1154,7 +1154,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     /// Emits deduplicated `FYRE-MOD-003` diagnostics if any context-only (`Text`/`Image`/`Shape`)
     /// modifier was dropped in generic `View` context.
     @MainActor
-    public var allAsViewModifiers: ModifierCollection {
+    var allAsViewModifiers: ModifierCollection {
         if !viewContextDropIssues.isEmpty {
             for issue in viewContextDropIssues {
                 FyreDiagnostics.emit(
@@ -1173,7 +1173,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
 
     /// Applies the modifiers that belong to a text, and returns all others as `ViewModifier`s.
     @MainActor
-    public func applyToText(
+    func applyToText(
         _ text: SwiftUI.Text,
         fonts: FyrePageFonts? = nil
     ) -> (text: SwiftUI.Text, viewModifiers: ModifierCollection) {
@@ -1259,7 +1259,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
 
     /// Applies the modifiers that belong to an image, and returns all others as `ViewModifier`s.
     @MainActor
-    public func applyToImage(_ image: SwiftUI.Image) -> (image: SwiftUI.Image, viewModifiers: ModifierCollection) {
+    func applyToImage(_ image: SwiftUI.Image) -> (image: SwiftUI.Image, viewModifiers: ModifierCollection) {
         let split = splitImageAndViewModifiers()
         let result = split.imageModifiers.reduce(image) { current, imageMod in
             imageMod.imageBody(content: current)
@@ -1273,7 +1273,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     ///
     /// The first `fill` or `stroke` turns the shape into a view, which has no `trim` any more.
     @MainActor
-    public func applyToShape<S: SwiftUI.Shape>(_ shape: S, of node: FyreNode? = nil) -> AnyView {
+    func applyToShape<S: SwiftUI.Shape>(_ shape: S, of node: FyreNode? = nil) -> AnyView {
         var currentShape: any SwiftUI.Shape = shape
         var resultView: AnyView?
         var viewModifiers: [AnyRuntimeViewModifier] = []

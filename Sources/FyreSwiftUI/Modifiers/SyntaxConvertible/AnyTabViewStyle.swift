@@ -1,7 +1,7 @@
 import SwiftUI
 
-public struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
-    public enum PageIndexDisplayMode: String, Sendable, Equatable {
+struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
+    enum PageIndexDisplayMode: String, Sendable, Equatable {
         case automatic
         case always
         case never
@@ -26,7 +26,7 @@ public struct AnyTabViewStyle: SyntaxConvertible, Sendable, Equatable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax {
         case .member:
             guard let parsed = Self.parseMember(syntax) else {

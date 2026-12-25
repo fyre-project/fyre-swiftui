@@ -26,19 +26,19 @@ public final class FyreEngine {
     public let registry: FyreElementRegistry
 
     /// Shared parser for `style="..."` SwiftUI modifier chains backed by ``registry``.
-    public let modifierParser: ModifierParser
+    let modifierParser: ModifierParser
 
     /// Bounded, off-main-actor image loader shared across all tabs of this engine.
-    public let imageLoader: FyreImageLoader
+    let imageLoader: FyreImageLoader
 
     /// Process-scoped custom font registry for bundled and downloaded `@font-face` fonts.
-    public let fontRegistry: FyreFontRegistry
+    let fontRegistry: FyreFontRegistry
 
     /// Shows the dialogs for files in the `FyreView` of the page that asks for them.
     let filePickerCoordinator = FyreFilePickerCoordinator()
 
     /// Per-origin live, disk-cached, and bundled VML §3.3 `<head>` lifecycle template store.
-    public let lifecycleTemplates: FyreLifecycleTemplateStore
+    let lifecycleTemplates: FyreLifecycleTemplateStore
 
     /// Whether ``start()`` has successfully started the engine host.
     public private(set) var isStarted: Bool = false
@@ -63,10 +63,10 @@ public final class FyreEngine {
     public private(set) var activeDevToolsInfo: FyreDevToolsInfo?
 
     /// Recent warnings and errors of the engine that belong to no tab, surfaced in the debug HUD of every tab.
-    public private(set) var consoleDiagnostics: [FyreDebugDiagnostic] = []
+    private(set) var consoleDiagnostics: [FyreDebugDiagnostic] = []
 
     /// Monotonically incremented whenever ``consoleDiagnostics`` receives a new entry.
-    public private(set) var consoleDiagnosticsRevision: UInt64 = 0
+    private(set) var consoleDiagnosticsRevision: UInt64 = 0
 
     @ObservationIgnored
     private var devToolsActiveOnHost: Bool = false
@@ -606,7 +606,7 @@ public final class FyreEngine {
     }
 
     /// Clears engine-level console error diagnostics surfaced in the debug HUD.
-    public func clearConsoleDiagnostics() {
+    func clearConsoleDiagnostics() {
         consoleDiagnostics.removeAll()
     }
 
@@ -675,7 +675,7 @@ public final class FyreEngine {
 
     /// Reports a live ``FyreReachabilitySnapshot`` to the host so Crane can update
     /// `navigator.onLine` and dispatch `window` `online`/`offline` events for PWAs.
-    public func setNetworkReachability(_ snapshot: FyreReachabilitySnapshot) {
+    func setNetworkReachability(_ snapshot: FyreReachabilitySnapshot) {
         let state = FyreReachabilityState(
             isConnected: snapshot.isConnected,
             isExpensive: snapshot.isExpensive,
@@ -687,7 +687,7 @@ public final class FyreEngine {
 
     /// Reports a ``FyreReachabilityState`` to the host in strict FIFO order,
     /// coalescing consecutive duplicate values.
-    public func setNetworkReachability(_ state: FyreReachabilityState) {
+    func setNetworkReachability(_ state: FyreReachabilityState) {
         if lastSentReachability == state {
             return
         }
@@ -699,7 +699,7 @@ public final class FyreEngine {
     }
 
     /// Flushes persistent storage and cookies to disk in strict FIFO order (e.g. on backgrounding).
-    public func flushStorage() {
+    func flushStorage() {
         let host = self.host
         enqueueHostMaintenance {
             await host.flushStorage()

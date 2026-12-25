@@ -1,5 +1,5 @@
 #if !os(watchOS)
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 import SwiftUI
 import Testing

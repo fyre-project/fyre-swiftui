@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension CGSize: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle .zero / CGSize.zero
         if case .member(let base, "zero") = syntax {
             if base == nil || base?.identifierName == "CGSize" {

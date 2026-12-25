@@ -5,6 +5,7 @@ import SwiftUI
 import AppKit
 #endif
 import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 #if os(macOS)

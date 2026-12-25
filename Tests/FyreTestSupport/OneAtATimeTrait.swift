@@ -1,7 +1,7 @@
 #if os(macOS)
 import AppKit
 #endif
-import FyreBridge
+import FyreCraneMock
 #if SWIFT_PACKAGE
 import FyreSwiftUI
 #else

@@ -5,15 +5,15 @@ import SwiftUI
 /// Lets several views light up together when the person looks at one of them:
 /// `hoverEffectGroup()`, or `hoverEffectGroup(id: "card", in: cards, behavior: .followsGroup)`,
 /// where `cards` is the id of a `<NamespaceContext>`.
-public enum HoverEffectGroupModifier: @unchecked Sendable {
+enum HoverEffectGroupModifier: @unchecked Sendable {
     case implicit
     case named(id: String?, namespace: String, behavior: HoverEffectGroup.Behavior)
 }
 
 extension HoverEffectGroupModifier: RuntimeViewModifier {
-    public static var baseName: String { "hoverEffectGroup" }
+    static var baseName: String { "hoverEffectGroup" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "HoverEffectGroupModifier"
         try syntax.validateArguments(allowedLabels: ["id", "in", "behavior"], maxUnlabeled: 0, modifier: modifier)
         guard !syntax.arguments.isEmpty else {
@@ -28,7 +28,7 @@ extension HoverEffectGroupModifier: RuntimeViewModifier {
         self = .named(id: id, namespace: namespace, behavior: behavior)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .implicit:
             content.hoverEffectGroup()
@@ -56,7 +56,7 @@ private struct NamedHoverEffectGroupBody<Content: View>: View {
 }
 
 /// A group that a page writes, such as `HoverEffectGroup(id: "card", in: cards)` or `HoverEffectGroup(cards)`.
-public struct HoverEffectGroupReference: Sendable {
+struct HoverEffectGroupReference: Sendable {
     let id: String?
     let namespace: String
     let behavior: HoverEffectGroup.Behavior
@@ -86,7 +86,7 @@ extension HoverEffectGroup.Behavior: SyntaxConvertible {
         try syntax.parseDefaultArgument(named: "behavior", default: .activatesGroup, modifier: modifier)
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "HoverEffectGroup.Behavior") {
         case "activatesGroup": self = .activatesGroup
         case "followsGroup": self = .followsGroup

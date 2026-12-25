@@ -3,15 +3,15 @@ import FyreBridge
 
 /// Modifier for adding rename action functionality.
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
-public enum RenameActionModifier: @unchecked Sendable {
+enum RenameActionModifier: @unchecked Sendable {
     case renameAction(action: String)
 }
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension RenameActionModifier: RuntimeViewModifier {
-    public static var baseName: String { "renameAction" }
+    static var baseName: String { "renameAction" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["action"],
             maxUnlabeled: 0,
@@ -24,7 +24,7 @@ extension RenameActionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .renameAction(let action):
             RenameActionModifierBody(eventName: action, content: _content)

@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// defaultFilename: "report.csv", onCompletion: saved)`, or `items: attr(reports)` with a JSON list for several
 /// files. For anything but a text, it calls `fyre.files.save(…)`.
 #if os(iOS) || os(macOS) || os(visionOS)
-public enum FileExporterModifier: @unchecked Sendable {
+enum FileExporterModifier: @unchecked Sendable {
     case fileExporter(
         isPresented: NodeAttributeReference<Bool>,
         item: String?,
@@ -24,10 +24,10 @@ public enum FileExporterModifier: @unchecked Sendable {
 }
 
 extension FileExporterModifier: RuntimeViewModifier {
-    public static var baseName: String { "fileExporter" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "fileExporter" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "FileExporterModifier"
         // SwiftUI names several files only by their contents.
         let items = try syntax.texts(named: "items", modifier: modifier)
@@ -57,7 +57,7 @@ extension FileExporterModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         FileExporterModifierBody(modifier: self, content: content)
     }
 }

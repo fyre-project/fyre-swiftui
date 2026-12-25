@@ -1,15 +1,15 @@
 import SwiftUI
 
 /// Applies standard SwiftUI system fonts or reactive CSS `@font-face`-backed custom fonts.
-public enum FontModifier: @unchecked Sendable {
+enum FontModifier: @unchecked Sendable {
     case font(SwiftUICore.Font?)
     case custom(FyreCustomFontDescriptor)
 }
 
 extension FontModifier: RuntimeViewModifier {
-    public static var baseName: String { "font" }
+    static var baseName: String { "font" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
         do {
             try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "FontModifier")
@@ -32,7 +32,7 @@ extension FontModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .font(let value0):
             _content.font(value0)
@@ -62,11 +62,11 @@ private struct CustomFontModifierBody<Content: View>: View {
 }
 
 extension FontModifier: RuntimeTextModifier {
-    public func textBody(content: SwiftUI.Text) -> SwiftUI.Text {
+    func textBody(content: SwiftUI.Text) -> SwiftUI.Text {
         textBody(content: content, fonts: nil)
     }
 
-    public func textBody(content: SwiftUI.Text, fonts: FyrePageFonts?) -> SwiftUI.Text {
+    func textBody(content: SwiftUI.Text, fonts: FyrePageFonts?) -> SwiftUI.Text {
         switch self {
         case .font(let value0):
             content.font(value0)

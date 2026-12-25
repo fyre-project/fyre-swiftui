@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension WindowToolbarFullScreenVisibility: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "WindowToolbarFullScreenVisibility") else {
             return nil
         }

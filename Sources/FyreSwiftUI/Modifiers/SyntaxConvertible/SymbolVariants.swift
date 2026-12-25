@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension SymbolVariants: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Iteratively peel chained variants such as `.circle.fill` or `SymbolVariants.square.slash`.
         var chainedNames: [String] = []
         var current: ModifierExpr = syntax

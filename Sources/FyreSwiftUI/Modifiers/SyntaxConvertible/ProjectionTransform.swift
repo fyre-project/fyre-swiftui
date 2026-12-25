@@ -6,7 +6,7 @@
 import SwiftUI
 
 extension ProjectionTransform: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle ProjectionTransform(...) / .init(...) constructor calls
         if case .call(let functionCall) = syntax,
            functionCall.isInitializerCall(for: "ProjectionTransform") {

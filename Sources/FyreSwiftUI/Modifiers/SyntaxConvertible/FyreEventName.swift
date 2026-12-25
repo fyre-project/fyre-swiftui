@@ -6,7 +6,7 @@ public struct FyreEventName: Sendable, Equatable {
     public let rawValue: String
 
     /// Reads the name from an argument of `modifier`, written as `rowShown` or `"rowShown"`.
-    public init(_ argument: ModifierArgument, modifier: String) throws {
+    init(_ argument: ModifierArgument, modifier: String) throws {
         let name = argument.expression.identifierName ?? String(syntax: argument.expression)
         let reason: String
         if let name, !name.isEmpty, !name.hasPrefix("$") {
@@ -50,7 +50,7 @@ public struct FyreEventName: Sendable, Equatable {
 }
 
 extension FyreEventName: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         try? self.init(ModifierArgument(expression: syntax), modifier: "FyreEventName")
     }
 }

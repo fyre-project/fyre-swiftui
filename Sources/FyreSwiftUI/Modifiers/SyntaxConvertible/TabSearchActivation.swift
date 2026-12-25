@@ -3,7 +3,7 @@ import SwiftUI
 
 @available(iOS 26.0, macOS 26.0, *)
 extension TabSearchActivation: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "TabSearchActivation") else {
             return nil
         }

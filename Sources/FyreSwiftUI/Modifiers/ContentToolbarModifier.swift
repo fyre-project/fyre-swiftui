@@ -13,15 +13,15 @@ import SwiftUI
 /// ```
 @available(iOS 18.4, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *)
 @MainActor
-public enum ContentToolbarModifier: @unchecked Sendable {
+enum ContentToolbarModifier: @unchecked Sendable {
     case contentToolbar(for: ContentToolbarPlacement, content: ViewReference)
 }
 
 @available(iOS 18.4, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *)
 extension ContentToolbarModifier: RuntimeViewModifier {
-    public static var baseName: String { "contentToolbar" }
+    static var baseName: String { "contentToolbar" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["for", "content"], maxUnlabeled: 0, modifier: "ContentToolbarModifier")
         guard let placement = syntax.argument(named: "for").flatMap({ ContentToolbarPlacement(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "ContentToolbarModifier", argument: "for")
@@ -33,7 +33,7 @@ extension ContentToolbarModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .contentToolbar(for: let placement, content: let toolbarContent):
             FyreContentToolbarModifierHost(

@@ -2,7 +2,7 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for adding accessibility actions to views.
-public enum AccessibilityActionModifier: @unchecked Sendable {
+enum AccessibilityActionModifier: @unchecked Sendable {
     case accessibilityActionKind(SwiftUI.AccessibilityActionKind, String)
     case accessibilityActionNamed(String, String)
     /// `accessibilityAction(action: marked, label: name)`, whose name is the view in the template `name`.
@@ -10,9 +10,9 @@ public enum AccessibilityActionModifier: @unchecked Sendable {
 }
 
 extension AccessibilityActionModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityAction" }
+    static var baseName: String { "accessibilityAction" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         if let labelArg = syntax.argument(named: "label") {
             let modifier = "AccessibilityActionModifier"
             try syntax.validateArguments(allowedLabels: ["action", "label"], modifier: modifier)
@@ -60,7 +60,7 @@ extension AccessibilityActionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .accessibilityActionKind(let kind, let eventName):
             AccessibilityActionKindBody(kind: kind, eventName: eventName, content: _content)

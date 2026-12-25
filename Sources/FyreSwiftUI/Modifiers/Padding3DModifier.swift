@@ -4,15 +4,15 @@ import SwiftUI
 
 /// Padding in three dimensions: `padding3D()`, `padding3D(20)`, `padding3D(.front, 20)` or
 /// `padding3D(EdgeInsets3D(front: 20, back: 10))`.
-public enum Padding3DModifier: Sendable {
+enum Padding3DModifier: Sendable {
     case edges(Edge3D.Set, CGFloat?)
     case insets(EdgeInsets3D)
 }
 
 extension Padding3DModifier: RuntimeViewModifier {
-    public static var baseName: String { "padding3D" }
+    static var baseName: String { "padding3D" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "Padding3DModifier"
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 2, modifier: modifier)
         guard let first = syntax.unlabeledArgument(at: 0) else {
@@ -43,7 +43,7 @@ extension Padding3DModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .edges(let edges, let length):
             content.padding3D(edges, length)

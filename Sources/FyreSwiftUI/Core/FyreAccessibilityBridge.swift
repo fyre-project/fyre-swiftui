@@ -11,14 +11,14 @@ extension EnvironmentValues {
 // MARK: - ARIA Live Politeness & Spec
 
 /// Politeness level for WAI-ARIA live regions (`aria-live` and implicit `role="alert"` / `"status"`).
-public enum FyreAriaLivePoliteness: String, Sendable, Equatable, Hashable {
+enum FyreAriaLivePoliteness: String, Sendable, Equatable, Hashable {
     case off
     case polite
     case assertive
 }
 
 /// Child accessibility grouping strategy derived from WAI-ARIA `role`.
-public enum FyreAccessibilityChildBehavior: Sendable, Equatable {
+enum FyreAccessibilityChildBehavior: Sendable, Equatable {
     case inherit
     case contain
     case combine
@@ -28,28 +28,28 @@ public enum FyreAccessibilityChildBehavior: Sendable, Equatable {
 ///
 /// Computed only when attributes change on `FyreNode` so views without ARIA mutations
 /// pay zero extra SwiftUI observation invalidations.
-public struct FyreAccessibilitySpec: Sendable, Equatable {
-    public static let empty = FyreAccessibilitySpec()
+struct FyreAccessibilitySpec: Sendable, Equatable {
+    static let empty = FyreAccessibilitySpec()
 
     /// `role` is no ARIA attribute on a button or a tab, and tells nothing new about the others.
     private static let elementsWithOwnRole: Set<String> = ["Button", "Tab", "Toggle", "Slider"]
 
-    public let role: String?
-    public let label: String?
-    public let hint: String?
-    public let hidden: Bool?
-    public let headingLevel: Int?
-    public let checked: String?
-    public let selected: Bool?
-    public let expanded: Bool?
-    public let disabled: Bool?
-    public let valueNow: String?
-    public let valueMin: String?
-    public let valueMax: String?
-    public let valueText: String?
-    public let livePoliteness: FyreAriaLivePoliteness
+    let role: String?
+    let label: String?
+    let hint: String?
+    let hidden: Bool?
+    let headingLevel: Int?
+    let checked: String?
+    let selected: Bool?
+    let expanded: Bool?
+    let disabled: Bool?
+    let valueNow: String?
+    let valueMin: String?
+    let valueMax: String?
+    let valueText: String?
+    let livePoliteness: FyreAriaLivePoliteness
 
-    public init(
+    init(
         role: String? = nil,
         label: String? = nil,
         hint: String? = nil,
@@ -82,7 +82,7 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
     }
 
     /// Parses WAI-ARIA and semantic accessibility attributes from a node's attribute map.
-    public static func parse(from attributes: [String: String], tagName: String = "") -> FyreAccessibilitySpec {
+    static func parse(from attributes: [String: String], tagName: String = "") -> FyreAccessibilitySpec {
         guard !attributes.isEmpty else { return .empty }
 
         func bool(_ name: String) -> Bool? {
@@ -175,7 +175,7 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
     }
 
     /// Whether any ARIA or semantic accessibility attribute is specified.
-    public var hasExplicitSemantics: Bool {
+    var hasExplicitSemantics: Bool {
         self != .empty
     }
 
@@ -185,7 +185,7 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
     }
 
     /// SwiftUI accessibility traits derived from `role` and `aria-selected`.
-    public var resolvedTraits: AccessibilityTraits {
+    var resolvedTraits: AccessibilityTraits {
         var traits: AccessibilityTraits = []
         switch role {
         case "button", "menuitem", "tab":
@@ -215,7 +215,7 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
     }
 
     /// SwiftUI heading level derived from `role="heading"` and `aria-level="1"..."6"`.
-    public var resolvedHeadingLevel: AccessibilityHeadingLevel? {
+    var resolvedHeadingLevel: AccessibilityHeadingLevel? {
         guard role == "heading" || headingLevel != nil else { return nil }
         switch headingLevel {
         case 1: return .h1
@@ -229,7 +229,7 @@ public struct FyreAccessibilitySpec: Sendable, Equatable {
     }
 
     /// Container child grouping strategy derived from `role`.
-    public var childBehavior: FyreAccessibilityChildBehavior {
+    var childBehavior: FyreAccessibilityChildBehavior {
         switch role {
         case "group", "region", "form", "navigation", "main", "banner",
              "contentinfo", "complementary", "list", "listitem", "toolbar",
@@ -301,12 +301,12 @@ extension String {
 /// Dispatches WAI-ARIA `aria-live` polite and assertive announcements through
 /// `AccessibilityNotification.Announcement`.
 @MainActor
-public enum FyreAccessibilityAnnouncementDispatcher {
+enum FyreAccessibilityAnnouncementDispatcher {
     /// Overridable sink used by automated tests to observe announcements deterministically.
-    public static var onAnnounce: (@MainActor (_ text: String, _ politeness: FyreAriaLivePoliteness) -> Void)?
+    static var onAnnounce: (@MainActor (_ text: String, _ politeness: FyreAriaLivePoliteness) -> Void)?
 
     /// Posts an accessibility announcement when `text` is non-empty and `politeness != .off`.
-    public static func announce(_ text: String, politeness: FyreAriaLivePoliteness) {
+    static func announce(_ text: String, politeness: FyreAriaLivePoliteness) {
         guard politeness != .off else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -325,8 +325,8 @@ public enum FyreAccessibilityAnnouncementDispatcher {
 
 /// Maps SwiftUI `DynamicTypeSize` settings to continuous CSS `env(preferred-text-scale)` ratios
 /// relative to Apple's default `.large` (17 pt body) baseline.
-public enum FyreDynamicTypeScale {
-    public static func scaleFactor(for dynamicTypeSize: DynamicTypeSize) -> Double {
+enum FyreDynamicTypeScale {
+    static func scaleFactor(for dynamicTypeSize: DynamicTypeSize) -> Double {
         switch dynamicTypeSize {
         case .xSmall: return 14.0 / 17.0
         case .small: return 15.0 / 17.0

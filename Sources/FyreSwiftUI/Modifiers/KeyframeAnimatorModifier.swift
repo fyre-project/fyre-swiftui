@@ -16,14 +16,14 @@ import FyreBridge
 /// * `keyframeAnimator(.jellyBounce, repeating: true)`
 /// * `keyframeAnimator(keyframes: [keyframe(offsetY: -24, scaleX: 1.12, scaleY: 0.9, duration: 0.18, curve: .spring(duration: 0.2, bounce: 0.4)), keyframe(offsetY: 0, scale: 1.0, duration: 0.25, curve: .cubic)], trigger: tick)`
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-public enum KeyframeAnimatorModifier: @unchecked Sendable {
+enum KeyframeAnimatorModifier: @unchecked Sendable {
     /// Maximum number of custom keyframe steps permitted in a single animation.
-    public static let maxCustomKeyframes = 32
+    static let maxCustomKeyframes = 32
 
     /// Default duration used for non-`.move` keyframe steps when `duration:` is omitted.
-    public static let defaultStepDuration: Double = 0.3
+    static let defaultStepDuration: Double = 0.3
 
-    public enum Preset: String, Sendable, Equatable, CaseIterable {
+    enum Preset: String, Sendable, Equatable, CaseIterable {
         case jellyBounce
         case shakeError
         case cardFlip3D
@@ -32,7 +32,7 @@ public enum KeyframeAnimatorModifier: @unchecked Sendable {
     }
 
     /// Interpolation curve for a single custom keyframe step.
-    public enum KeyframeCurve: Sendable, Equatable {
+    enum KeyframeCurve: Sendable, Equatable {
         case linear
         case cubic
         case move
@@ -40,18 +40,18 @@ public enum KeyframeAnimatorModifier: @unchecked Sendable {
     }
 
     /// A single declarative keyframe step across the 7 supported animation tracks.
-    public struct KeyframeStep: Sendable, Equatable {
-        public let offsetX: CGFloat?
-        public let offsetY: CGFloat?
-        public let scaleX: CGFloat?
-        public let scaleY: CGFloat?
-        public let rotation: Double?
-        public let rotation3DY: Double?
-        public let opacity: Double?
-        public let duration: Double?
-        public let curve: KeyframeCurve
+    struct KeyframeStep: Sendable, Equatable {
+        let offsetX: CGFloat?
+        let offsetY: CGFloat?
+        let scaleX: CGFloat?
+        let scaleY: CGFloat?
+        let rotation: Double?
+        let rotation3DY: Double?
+        let opacity: Double?
+        let duration: Double?
+        let curve: KeyframeCurve
 
-        public init(
+        init(
             offsetX: CGFloat? = nil,
             offsetY: CGFloat? = nil,
             scaleX: CGFloat? = nil,
@@ -82,10 +82,10 @@ public enum KeyframeAnimatorModifier: @unchecked Sendable {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension KeyframeAnimatorModifier: RuntimeViewModifier {
-    public static var baseName: String { "keyframeAnimator" }
-    public static var attributeReferences: [String] { ["trigger"] }
+    static var baseName: String { "keyframeAnimator" }
+    static var attributeReferences: [String] { ["trigger"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         if let keyframesArg = syntax.argument(named: "keyframes") {
             try syntax.validateArguments(
                 allowedLabels: ["keyframes", "trigger", "repeating"],
@@ -130,7 +130,7 @@ extension KeyframeAnimatorModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .triggered(let preset, let trigger):
             KeyframeTriggeredBody(preset: preset, trigger: trigger, content: _content)

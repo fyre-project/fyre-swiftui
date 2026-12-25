@@ -22,14 +22,14 @@ import SwiftUI
 /// - `role`: Either `.label` for the label element or `.content` for the control element
 /// - `id`: A unique identifier that pairs the label and content together (string, int, or identifier)
 /// - `in`: The namespace identifier (references a parent `<namespacecontext id="...">`)
-public enum AccessibilityLabeledPairModifier: @unchecked Sendable {
+enum AccessibilityLabeledPairModifier: @unchecked Sendable {
     case accessibilityLabeledPair(role: SwiftUI.AccessibilityLabeledPairRole, id: AnyHashable, in: String)
 }
 
 extension AccessibilityLabeledPairModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityLabeledPair" }
+    static var baseName: String { "accessibilityLabeledPair" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["role", "id", "in"], maxUnlabeled: 0, modifier: "AccessibilityLabeledPairModifier")
         guard let role = syntax.argument(named: "role").flatMap({ SwiftUI.AccessibilityLabeledPairRole(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "AccessibilityLabeledPairModifier", argument: "role")
@@ -52,7 +52,7 @@ extension AccessibilityLabeledPairModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         AccessibilityLabeledPairBody(modifier: self, content: _content)
     }
 }

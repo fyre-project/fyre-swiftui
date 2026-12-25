@@ -3,15 +3,15 @@ import SwiftUI
 /// Gives the page the files and texts that people paste into an element.
 #if os(iOS) || os(macOS)
 @available(iOS 27.0, macOS 13.0, *)
-public enum PasteDestinationModifier: @unchecked Sendable {
+enum PasteDestinationModifier: @unchecked Sendable {
     case pasteDestination(action: String)
 }
 
 @available(iOS 27.0, macOS 13.0, *)
 extension PasteDestinationModifier: RuntimeViewModifier {
-    public static var baseName: String { "pasteDestination" }
+    static var baseName: String { "pasteDestination" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["action"],
             maxUnlabeled: 0,
@@ -24,7 +24,7 @@ extension PasteDestinationModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .pasteDestination(let action):
             PasteDestinationModifierBody(

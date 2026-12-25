@@ -2,7 +2,7 @@ import SwiftUI
 
 #if os(macOS)
 extension TouchBarItemPresence: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // TouchBarItemPresence is created via static factory methods that take an ID:
         // .default(id), .optional(id), .required(id)
         guard case .call(let functionCall) = syntax,

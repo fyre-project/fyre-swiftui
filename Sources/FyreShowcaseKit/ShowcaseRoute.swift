@@ -2,22 +2,22 @@ import Foundation
 import SwiftUI
 
 /// Logical sidebar / catalog groupings for the Fyre SwiftUI Showcase.
-public enum ShowcaseSection: String, CaseIterable, Identifiable, Hashable, Sendable {
+enum ShowcaseSection: String, CaseIterable, Identifiable, Hashable, Sendable {
     case gettingStarted = "Getting Started"
     case controlsAndInput = "Controls & Input"
     case layoutAndCollections = "Layout & Collections"
     case drawingAndMedia = "Drawing & Media"
     case navigationAndRuntime = "Navigation & Runtime"
 
-    public var id: String { rawValue }
+    var id: String { rawValue }
 
-    public var routes: [ShowcaseRoute] {
+    var routes: [ShowcaseRoute] {
         ShowcaseRoute.allCases.filter { $0.section == self }
     }
 }
 
 /// All interactive VML showcase screens demonstrating Fyre-SwiftUI capabilities.
-public enum ShowcaseRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
+enum ShowcaseRoute: String, CaseIterable, Identifiable, Hashable, Sendable {
     case counter = "/counter"
     case deviceNative = "/device-native"
     case typography = "/typography"
@@ -35,9 +35,9 @@ public enum ShowcaseRoute: String, CaseIterable, Identifiable, Hashable, Sendabl
     case resiliencyLab = "/resiliency"
     case benchmark = "/benchmark"
 
-    public var id: String { rawValue }
+    var id: String { rawValue }
 
-    public var section: ShowcaseSection {
+    var section: ShowcaseSection {
         switch self {
         case .counter, .deviceNative, .typography, .vssStylesheets:
             return .gettingStarted
@@ -52,7 +52,7 @@ public enum ShowcaseRoute: String, CaseIterable, Identifiable, Hashable, Sendabl
         }
     }
 
-    public var title: String {
+    var title: String {
         switch self {
         case .counter:
             return "Counter & Live Diffs"
@@ -89,7 +89,7 @@ public enum ShowcaseRoute: String, CaseIterable, Identifiable, Hashable, Sendabl
         }
     }
 
-    public var subtitle: String {
+    var subtitle: String {
         switch self {
         case .counter:
             return "Atomic RenderOp diffs without tree re-parsing"
@@ -126,7 +126,7 @@ public enum ShowcaseRoute: String, CaseIterable, Identifiable, Hashable, Sendabl
         }
     }
 
-    public var systemImage: String {
+    var systemImage: String {
         switch self {
         case .counter:
             return "plus.forwardslash.minus"
@@ -173,7 +173,7 @@ public enum ShowcaseRoute: String, CaseIterable, Identifiable, Hashable, Sendabl
         }
     }
 
-    public var tintColor: Color {
+    var tintColor: Color {
         switch self {
         case .counter: return .blue
         case .deviceNative: return .mint
@@ -195,7 +195,7 @@ public enum ShowcaseRoute: String, CaseIterable, Identifiable, Hashable, Sendabl
     }
 
     /// Concise 1–2 word label sized for Apple Watch navigation headers and platter rows.
-    public var watchTitle: String {
+    var watchTitle: String {
         switch self {
         case .counter: return "Counter"
         case .deviceNative: return "Device Native"
@@ -216,7 +216,7 @@ public enum ShowcaseRoute: String, CaseIterable, Identifiable, Hashable, Sendabl
         }
     }
 
-    public var url: URL {
+    var url: URL {
         ShowcaseFixtures.previewURL(path: rawValue)
     }
 }

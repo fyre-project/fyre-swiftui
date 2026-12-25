@@ -3,15 +3,15 @@ import FyreBridge
 
 /// Modifier for handling interactive window resize events.
 @available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *)
-public enum OnInteractiveResizeChangeModifier: @unchecked Sendable {
+enum OnInteractiveResizeChangeModifier: @unchecked Sendable {
     case onInteractiveResizeChange(action: String)
 }
 
 @available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *)
 extension OnInteractiveResizeChangeModifier: RuntimeViewModifier {
-    public static var baseName: String { "onInteractiveResizeChange" }
+    static var baseName: String { "onInteractiveResizeChange" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["action"],
             maxUnlabeled: 0,
@@ -24,7 +24,7 @@ extension OnInteractiveResizeChangeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onInteractiveResizeChange(let action):
             OnInteractiveResizeChangeModifierBody(eventName: action, content: _content)

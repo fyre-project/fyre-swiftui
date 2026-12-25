@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension LayoutDirectionBehavior: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "LayoutDirectionBehavior") else {
             return nil
         }

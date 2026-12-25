@@ -10,16 +10,16 @@ import UIKit
 #endif
 
 /// A non-blocking diagnostic message surfaced for debugging in development builds.
-public struct FyreDebugDiagnostic: Identifiable, Sendable, Equatable {
-    public let id: UUID
-    public let timestamp: Date
-    public let severity: FyreDiagnosticSeverity
-    public let code: String?
-    public let category: String
-    public let message: String
-    public let hint: String?
+struct FyreDebugDiagnostic: Identifiable, Sendable, Equatable {
+    let id: UUID
+    let timestamp: Date
+    let severity: FyreDiagnosticSeverity
+    let code: String?
+    let category: String
+    let message: String
+    let hint: String?
 
-    public init(
+    init(
         id: UUID = UUID(),
         timestamp: Date = Date(),
         severity: FyreDiagnosticSeverity = .warning,
@@ -42,22 +42,22 @@ public struct FyreDebugDiagnostic: Identifiable, Sendable, Equatable {
 ///
 /// One `<ScrollView>`, `<List>`, `<Table>` or `<Form>` carries out `scrollTo`. For `scrollIntoView`, all of them
 /// around the element have their turn, from the outside to the inside.
-public struct FyreScrollCommand: Identifiable, Sendable, Equatable {
-    public enum Target: Sendable, Equatable {
+struct FyreScrollCommand: Identifiable, Sendable, Equatable {
+    enum Target: Sendable, Equatable {
         case offset(containerNodeID: FyreNodeID, x: Double, y: Double)
         case node(nodeID: FyreNodeID, anchor: FyreScrollAnchor)
     }
 
-    public let id: UInt64
-    public let target: Target
+    let id: UInt64
+    let target: Target
     /// Whether to scroll smoothly. Never with Reduce Motion, even if the page asks for it.
-    public let animated: Bool
+    let animated: Bool
     /// The container inside the first one that has its turn now.
     var innerContainerID: FyreNodeID?
     /// Whether this says where the user has left the page. A view that is still there has never left that place.
     var isForNewViews = false
 
-    public init(id: UInt64, target: Target, animated: Bool) {
+    init(id: UInt64, target: Target, animated: Bool) {
         self.id = id
         self.target = target
         self.animated = animated
@@ -104,9 +104,9 @@ public final class FyreTabSession: Identifiable {
 
     public let store: FyreNodeStore
     /// Where the elements were when the engine last asked. Scroll positions and the viewport are always up to date.
-    public let geometry: GeometrySnapshot
+    let geometry: GeometrySnapshot
     let measurement = FyreMeasurement()
-    public let navigation: NavigationCoordinator
+    let navigation: NavigationCoordinator
 
     #if os(visionOS)
     /// The states of the manipulation gestures of the page.
@@ -114,7 +114,7 @@ public final class FyreTabSession: Identifiable {
 
     #endif
     /// Currently active modal dialog requested by the engine, if any.
-    public var activeDialog: FyreDialogRequest?
+    var activeDialog: FyreDialogRequest?
 
     /// Where a dialog of a script can appear, in the order in which it opened. The last one shows ``activeDialog``.
     var dialogHosts: [FyreDialogHost] = []
@@ -144,34 +144,34 @@ public final class FyreTabSession: Identifiable {
     let contentsOfStyles = NSHashTable<FyreStyleContentState>.weakObjects()
 
     /// Observable count of dialogs currently queued behind ``activeDialog``.
-    public private(set) var pendingDialogCount: Int = 0
+    private(set) var pendingDialogCount: Int = 0
 
     /// Bounded ring of recent diagnostic messages (capped at 20 entries).
-    public var debugDiagnostics: [FyreDebugDiagnostic] = []
+    var debugDiagnostics: [FyreDebugDiagnostic] = []
 
     /// Monotonically incremented whenever a new diagnostic is recorded, enabling
     /// dismissible overlays to resurface reliably even after the 20-entry ring wraps.
-    public private(set) var diagnosticsRevision: UInt64 = 0
+    private(set) var diagnosticsRevision: UInt64 = 0
 
     #if DEBUG
     /// Node currently highlighted by DevTools `Overlay.highlightNode` inspection, if any.
-    public private(set) var highlightedNodeID: FyreNodeID? {
+    private(set) var highlightedNodeID: FyreNodeID? {
         didSet { updateWhoAsks() }
     }
 
     /// Optional custom label displayed in the DevTools highlight callout pill.
-    public private(set) var highlightLabel: String?
+    private(set) var highlightLabel: String?
 
     /// Incremented on geometry flushes ONLY while ``highlightedNodeID`` is active
     /// so the DevTools highlight overlay tracks layout updates with zero overhead when off.
-    public private(set) var geometryRevision: UInt64 = 0
+    private(set) var geometryRevision: UInt64 = 0
     #endif
 
     /// Description of the most recent navigation failure, cleared on successful navigation.
-    public var lastNavigationError: String?
+    var lastNavigationError: String?
 
     /// URL of the most recent failed navigation, used by Retry actions and cleared on success.
-    public private(set) var lastFailedNavigationURL: URL?
+    private(set) var lastFailedNavigationURL: URL?
 
     /// Live connection and loading lifecycle state for this tab session.
     public private(set) var connectionState: FyreConnectionState = .launch
@@ -181,18 +181,18 @@ public final class FyreTabSession: Identifiable {
 
     /// Canonical origin key (e.g. `https://example.com`) associated with this tab session,
     /// used to scope persisted VML §3.3 `<head>` lifecycle templates.
-    public private(set) var activeOrigin: String?
+    private(set) var activeOrigin: String?
 
     /// Whether the current document root contains a committed renderable `<body>` (or bare VML view tree).
     public private(set) var hasRenderedBody: Bool = false
 
     /// Whether at least one `NavigationStack` destination view is currently mounted for this session.
-    public private(set) var hasMountedDestination: Bool = false
+    private(set) var hasMountedDestination: Bool = false
 
     /// Synchronously tracks the node ID most recently targeted by ``setFocus(_:)``
     /// (and synced with server `.setFocus` commits) so blur handlers firing during
     /// focus transfer can tell whether another field already claimed focus.
-    public private(set) var pendingFocusNodeID: FyreNodeID?
+    private(set) var pendingFocusNodeID: FyreNodeID?
 
     #if os(macOS)
     /// The window that shows the page.
@@ -257,10 +257,10 @@ public final class FyreTabSession: Identifiable {
     private var hasJustActivated = false
 
     /// Monotonically incremented on each local ``editControl(_:state:)`` call.
-    public private(set) var outboundEditRevision: UInt64 = 0
+    private(set) var outboundEditRevision: UInt64 = 0
 
     /// Most recent programmatic scroll command (`scrollTo` / `scrollIntoView`).
-    public private(set) var latestScrollCommand: FyreScrollCommand?
+    private(set) var latestScrollCommand: FyreScrollCommand?
 
     /// An address that a page wants to open outside of the app. The same one can come twice.
     struct OutsideAddress: Equatable {
@@ -279,7 +279,7 @@ public final class FyreTabSession: Identifiable {
     private var requestedURL: URL?
 
     /// Bounded FIFO queue of the scroll commands that no view has carried out yet. The view may still have to appear.
-    public private(set) var scrollCommands: [FyreScrollCommand] = []
+    private(set) var scrollCommands: [FyreScrollCommand] = []
 
     /// When the user comes back to a page, there can be one for each of 100 scroll views.
     private static let maxRetainedScrollCommands = 128
@@ -398,12 +398,12 @@ public final class FyreTabSession: Identifiable {
     /// Watchdog delay before flagging a SwiftUI sheet or pop transition that never materialized. A page that zooms
     /// back takes almost a second.
     @ObservationIgnored
-    public var presentationWatchdogDelay: Duration = .seconds(5)
+    var presentationWatchdogDelay: Duration = .seconds(5)
 
     /// Brief delay after dismissing an alert before promoting the next queued dialog
     /// so SwiftUI alert dismissal callbacks settle cleanly.
     @ObservationIgnored
-    public var dialogPromotionDelay: Duration = .milliseconds(50)
+    var dialogPromotionDelay: Duration = .milliseconds(50)
 
     @ObservationIgnored
     private var fyreViewMountCount: Int = 0
@@ -431,7 +431,7 @@ public final class FyreTabSession: Identifiable {
         fyreViewMountCount > 0
     }
 
-    public init(
+    init(
         id: FyreTabID,
         engine: FyreEngine,
         geometry: GeometrySnapshot = GeometrySnapshot(),
@@ -1325,7 +1325,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Registers a mounted `NavigationStack` destination entry using reference counting
     /// so overlapping push/pop transitions never misreport modal ownership.
-    public func registerMountedDestination(_ id: String) {
+    func registerMountedDestination(_ id: String) {
         mountedDestinationCounts[id, default: 0] += 1
         if !hasMountedDestination {
             hasMountedDestination = true
@@ -1333,7 +1333,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// Unregisters a mounted `NavigationStack` destination entry using reference counting.
-    public func unregisterMountedDestination(_ id: String) {
+    func unregisterMountedDestination(_ id: String) {
         guard let count = mountedDestinationCounts[id] else {
             cancelWatchdog(forKey: "pop:\(id)")
             return
@@ -1351,7 +1351,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// Returns whether the `NavigationStack` destination with identifier `id` is currently mounted.
-    public func isDestinationMounted(_ id: String) -> Bool {
+    func isDestinationMounted(_ id: String) -> Bool {
         (mountedDestinationCounts[id] ?? 0) > 0
     }
 
@@ -1600,7 +1600,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// Dispatches a keyboard event targeted at `nodeID` (or the focused element if `nil`).
-    public func dispatchKey(
+    func dispatchKey(
         _ nodeID: FyreNodeID?,
         key: String,
         code: String = "",
@@ -1619,7 +1619,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// Dispatches an IME text composition event.
-    public func dispatchIME(_ nodeID: FyreNodeID, phase: FyreIMEPhase, text: String) {
+    func dispatchIME(_ nodeID: FyreNodeID, phase: FyreIMEPhase, text: String) {
         dispatchInput(.ime(nodeID: nodeID, phase: phase, text: text))
     }
 
@@ -1658,7 +1658,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// Says for an element that the pointer is over it, or no longer. The engine hears each change once.
-    public func setHover(_ nodeID: FyreNodeID, isHovering: Bool) {
+    func setHover(_ nodeID: FyreNodeID, isHovering: Bool) {
         hoveredElements.set(nodeID, isHovering: isHovering).forEach(dispatchInput)
     }
 
@@ -1760,7 +1760,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Traverses this tab's session history atomically by `delta` steps
     /// (negative for back, positive for forward), clamped to a safe step ceiling.
-    public func goHistory(delta: Int) {
+    func goHistory(delta: Int) {
         guard delta != 0 else { return }
         let clampedDelta = min(max(delta, -Self.maxHistoryTraversalSteps), Self.maxHistoryTraversalSteps)
         let host = engine.host
@@ -1837,7 +1837,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Delivers the user's response to ``activeDialog`` only if its identifier matches
     /// `requestID`, preventing stale dismissal callbacks from dismissing a newly promoted dialog.
-    public func respondToDialog(requestID: UInt64, response: FyreDialogResponse) {
+    func respondToDialog(requestID: UInt64, response: FyreDialogResponse) {
         guard let request = activeDialog, request.id == requestID else { return }
         activeDialog = nil
         sendDialogAnswer(response, to: requestID)
@@ -1864,7 +1864,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Delivers the user's response to ``activeDialog``, clears the active prompt,
     /// and promotes the next queued dialog (if any) after a brief settle delay.
-    public func respondToDialog(_ response: FyreDialogResponse) {
+    func respondToDialog(_ response: FyreDialogResponse) {
         guard let request = activeDialog else { return }
         respondToDialog(requestID: request.id, response: response)
     }
@@ -1903,7 +1903,7 @@ public final class FyreTabSession: Identifiable {
     // MARK: - Viewport, Visibility, CSS Env & Batched Layout Coalescing
 
     /// Reports tab visibility changes to the engine host.
-    public func setVisibility(_ visible: Bool) {
+    func setVisibility(_ visible: Bool) {
         let host = engine.host
         let tabID = id
         enqueueOutbound {
@@ -1928,7 +1928,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// Updates ``geometry`` immediately and coalesces rapid viewport updates to the engine host.
-    public func setViewport(_ metrics: FyreViewportMetrics) {
+    func setViewport(_ metrics: FyreViewportMetrics) {
         geometry.updateViewport(metrics)
         guard !isInvalidated else { return }
         latestPendingViewport = metrics
@@ -1955,7 +1955,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Reports CSS environment variables (safe areas, keyboard inset, dynamic type scale),
     /// coalescing and deduplicating rapid changes on the next main-actor turn.
-    public func setCSSEnv(_ env: FyreCSSEnv) {
+    func setCSSEnv(_ env: FyreCSSEnv) {
         guard !isInvalidated else { return }
         latestPendingCSSEnv = env
         guard !cssEnvUpdatePending else { return }
@@ -2022,7 +2022,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Records the resolved rendered text for `node` (e.g. from `<Text>` views) and
     /// schedules a batched geometry snapshot update if the node is currently rendered.
-    public func updateRenderedText(_ text: String?, for node: FyreNode) {
+    func updateRenderedText(_ text: String?, for node: FyreNode) {
         guard !isInvalidated, store.node(for: node.id) === node else { return }
         guard node.lastReportedRenderedText != text else { return }
         node.lastReportedRenderedText = text
@@ -2167,7 +2167,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Coalesces bursts of layout geometry updates into a single `notifyLayoutUpdated`
     /// notification per main-actor turn.
-    public func notifyLayoutUpdated() {
+    func notifyLayoutUpdated() {
         guard !isInvalidated, !layoutUpdatePending else { return }
         layoutUpdatePending = true
 
@@ -2186,7 +2186,7 @@ public final class FyreTabSession: Identifiable {
     /// Dispatches a programmatic scroll offset command to a scroll container, or to the one of the whole page.
     ///
     /// Non-finite coordinates are ignored; negative offsets are clamped to `0`.
-    public func scrollTo(
+    func scrollTo(
         containerNodeID: FyreNodeID,
         x: Double,
         y: Double,
@@ -2199,7 +2199,7 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// Dispatches a programmatic `scrollIntoView` command to every scroll container around `nodeID`.
-    public func scrollIntoView(
+    func scrollIntoView(
         nodeID: FyreNodeID,
         anchor: FyreScrollAnchor = .center,
         animated: Bool = false
@@ -2294,7 +2294,7 @@ public final class FyreTabSession: Identifiable {
     #if DEBUG
     /// Highlights (or clears when `nil`) a node in the live `FyreView` overlay using
     /// its current `GeometrySnapshot` bounding box (mirrors CDP `Overlay.highlightNode`).
-    public func setHighlightedNode(_ nodeID: FyreNodeID?, label: String? = nil) {
+    func setHighlightedNode(_ nodeID: FyreNodeID?, label: String? = nil) {
         highlightedNodeID = nodeID
         highlightLabel = nodeID == nil ? nil : label
         if nodeID != nil {
@@ -2307,7 +2307,7 @@ public final class FyreTabSession: Identifiable {
     // MARK: - Diagnostics
 
     /// Records a diagnostic entry (capped at 20 entries) and optionally logs it via `os.Logger`.
-    public func recordDiagnostic(
+    func recordDiagnostic(
         _ message: String,
         category: String = "general",
         severity: FyreDiagnosticSeverity = .warning,
@@ -2363,7 +2363,7 @@ public final class FyreTabSession: Identifiable {
     /// Schedules ``recordDiagnostic(_:category:severity:code:hint:logToOSLog:)`` asynchronously
     /// on the main actor so callers inside a SwiftUI `View.body` never mutate `@Observable` state
     /// during a view update.
-    public func scheduleDiagnostic(
+    func scheduleDiagnostic(
         _ message: String,
         category: String = "resiliency",
         severity: FyreDiagnosticSeverity = .warning,

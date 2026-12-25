@@ -7,14 +7,14 @@ import SwiftUI
 /// <vstack modifiers="containerShape(.rect(cornerRadius: 10))">...</vstack>
 /// <vstack modifiers="containerShape(.capsule)">...</vstack>
 /// ```
-public enum ContainerShapeModifier: @unchecked Sendable {
+enum ContainerShapeModifier: @unchecked Sendable {
     case containerShape(AnyInsettableShape)
 }
 
 extension ContainerShapeModifier: RuntimeViewModifier {
-    public static var baseName: String { "containerShape" }
+    static var baseName: String { "containerShape" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ContainerShapeModifier")
         guard let shape = syntax.unlabeledArgument(at: 0).flatMap({ AnyInsettableShape(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "ContainerShapeModifier", argument: "shape")
@@ -23,7 +23,7 @@ extension ContainerShapeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .containerShape(let shape):
             // SwiftUI has a `containerShape` of its own for rounded rectangles. Without it, a `<ConcentricRectangle>`

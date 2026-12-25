@@ -6,20 +6,20 @@ import SwiftUI
 ///
 /// With `.inline` or `.compact`, a `<PhotosPicker>` shows the photos inside of the page. `.inline` changes nothing for
 /// the modifier `photosPicker`.
-public struct PhotosPickerStyleModifier: Sendable {
+struct PhotosPickerStyleModifier: Sendable {
     let style: PhotosPickerStyle
 }
 
 extension PhotosPickerStyleModifier: RuntimeViewModifier {
-    public static var baseName: String { "photosPickerStyle" }
+    static var baseName: String { "photosPickerStyle" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "PhotosPickerStyleModifier"
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: modifier)
         style = try syntax.parseUnlabeledArgument(at: 0, name: "style", modifier: modifier)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         content.photosPickerStyle(style).environment(\.fyrePhotosPickerStyle, style)
     }
 }

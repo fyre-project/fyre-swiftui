@@ -3,15 +3,15 @@ import SwiftUI
 /// Modifier for SwiftUI's alignmentGuide(_:computeValue:).
 /// Since closures cannot be parsed from syntax, this accepts a fixed CGFloat value
 /// that will be returned by the closure.
-public enum AlignmentGuideModifier: @unchecked Sendable {
+enum AlignmentGuideModifier: @unchecked Sendable {
     case horizontal(HorizontalAlignment, computeValue: CGFloat)
     case vertical(VerticalAlignment, computeValue: CGFloat)
 }
 
 extension AlignmentGuideModifier: RuntimeViewModifier {
-    public static var baseName: String { "alignmentGuide" }
+    static var baseName: String { "alignmentGuide" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
         try syntax.validateArguments(allowedLabels: ["computeValue"], maxUnlabeled: 1, modifier: "AlignmentGuideModifier")
@@ -62,7 +62,7 @@ extension AlignmentGuideModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .horizontal(let alignment, computeValue: let value):
             if value.isFinite {

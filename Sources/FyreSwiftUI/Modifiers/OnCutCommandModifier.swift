@@ -6,14 +6,14 @@ import SwiftUI
 ///
 /// A page writes `onCutCommand("item-1", perform: rowCut)`, or a list such as `["item-1", URL(string: "https://fyre.dev")]`.
 /// With `nil`, the menu item stays grey. The element or something inside of it needs the keyboard focus.
-public enum OnCutCommandModifier: Sendable {
+enum OnCutCommandModifier: Sendable {
     case onCutCommand(payloads: [FyreTransferPayload], perform: String)
 }
 
 extension OnCutCommandModifier: RuntimeViewModifier {
-    public static var baseName: String { "onCutCommand" }
+    static var baseName: String { "onCutCommand" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnCutCommandModifier"
         try syntax.validateArguments(allowedLabels: ["perform"], maxUnlabeled: 1, modifier: modifier)
         self = .onCutCommand(
@@ -24,7 +24,7 @@ extension OnCutCommandModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onCutCommand(let payloads, let perform):
             OnCutCommandBody(payloads: payloads, event: perform, content: content)

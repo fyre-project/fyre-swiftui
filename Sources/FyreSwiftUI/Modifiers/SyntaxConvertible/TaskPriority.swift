@@ -1,5 +1,5 @@
 extension TaskPriority: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBases: ["TaskPriority", "Swift.TaskPriority"]) else {
             return nil
         }

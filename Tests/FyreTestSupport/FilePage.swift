@@ -6,6 +6,7 @@ import Foundation
 import SwiftUI
 import Synchronization
 import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// A page that hears of files, and reads them as its script would.
