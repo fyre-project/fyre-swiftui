@@ -93,7 +93,8 @@ struct FyreTableScrollFinder: NSViewRepresentable {
     func updateNSView(_ view: FinderView, context: Context) {
         view.tableScroll = tableScroll
         view.row = row
-        row.isNeeded = { [weak view] in view?.isRowNeeded ?? true }
+        // AppKit keeps this view for a while after the row has left the screen, or throws it away. A row that comes back then gets a new one.
+        row.isNeeded = { [weak view] in view?.isRowNeeded == true }
     }
 }
 

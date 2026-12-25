@@ -20,9 +20,7 @@ final class FyreMeasurement {
 
     /// The views in a table on a Mac get it from their ``MeasuredRow`` instead.
     private(set) var question = Question() {
-        didSet {
-            for view in views.allObjects where view.row == nil { view.hear(question) }
-        }
+        didSet { views.allObjects.forEach { $0.hear(question) } }
     }
 
     /// Whether the page follows the pointer, and has to know how to find the elements.
@@ -43,6 +41,7 @@ final class FyreMeasurement {
     var patience = Duration.seconds(1)
 
     private var lastRequest = 0
+    /// Without the views in a table on a Mac. After a long scroll, there can be thousands of them, and only a few are on the screen.
     private let views = NSHashTable<TrackedView>.weakObjects()
     /// The rows of tables on a Mac that count as being on the screen.
     private let rows = NSHashTable<MeasuredRow>.weakObjects()
@@ -79,7 +78,8 @@ final class FyreMeasurement {
 
     /// The views on the screen, while somebody asks. In a table on a Mac, a row that has left it is not asked any more.
     var shownViews: [TrackedView] {
-        views.allObjects.filter { $0.row.map { $0.question == question } ?? true }
+        let shownRows = rows.allObjects.filter { $0.question == question }
+        return ([views] + shownRows.map(\.views)).flatMap(\.allObjects)
     }
 
     /// Finds out which rows of tables are on the screen now. While views still have to answer, nothing changes.
@@ -118,15 +118,27 @@ final class FyreMeasurement {
     #endif
 
     func add(_ view: TrackedView) {
-        views.add(view)
+        list(of: view).add(view)
         // There can be a new question since SwiftUI has built the view.
         view.hear(view.row?.question ?? question)
     }
 
     func remove(_ view: TrackedView) {
-        views.remove(view)
+        list(of: view).remove(view)
         missing.remove(ObjectIdentifier(view))
         finishIfComplete()
+    }
+
+    /// The list that `view` is in while SwiftUI shows it.
+    private func list(of view: TrackedView) -> NSHashTable<TrackedView> { view.row?.views ?? views }
+
+    /// SwiftUI can also show another row with the same view.
+    fileprivate func move(_ view: TrackedView, to row: MeasuredRow?) {
+        guard view.row !== row else { return }
+        let isListed = list(of: view).contains(view)
+        list(of: view).remove(view)
+        view.row = row
+        if isListed { list(of: view).add(view) }
     }
 
     func receiveAnswer(to request: Int, from view: TrackedView) {
@@ -167,7 +179,7 @@ final class MeasuredRow {
     fileprivate(set) var question: FyreMeasurement.Question {
         didSet { views.allObjects.forEach { $0.hear(question) } }
     }
-    /// The views in it.
+    /// The views in it that SwiftUI shows, or that AppKit keeps.
     fileprivate let views = NSHashTable<TrackedView>.weakObjects()
     private(set) weak var node: FyreNode?
     /// Whether the table still needs the row, or does not have it yet.
@@ -199,7 +211,7 @@ final class TrackedView {
     var isShown = true {
         didSet { if !isShown { element?.pointer.lookAgain() } }
     }
-    fileprivate private(set) weak var row: MeasuredRow?
+    fileprivate(set) var row: MeasuredRow?
     /// The question that SwiftUI has built the view with, or is about to.
     private var question = FyreMeasurement.Question()
     /// SwiftUI builds the view again when this changes.
@@ -207,13 +219,9 @@ final class TrackedView {
 
     nonisolated init() {}
 
-    fileprivate func note(_ question: FyreMeasurement.Question, in row: MeasuredRow?, builds: Binding<Int>) {
+    fileprivate func note(_ question: FyreMeasurement.Question, builds: Binding<Int>) {
         self.question = question
         self.builds = builds
-        guard self.row !== row else { return }
-        self.row?.views.remove(self)
-        self.row = row
-        row?.views.add(self)
     }
 
     fileprivate func hear(_ question: FyreMeasurement.Question) {
@@ -258,7 +266,8 @@ struct ViewTracker: View {
     var body: some View {
         let _ = builds
         let question = row?.question ?? measurement.question
-        let _ = view.note(question, in: row, builds: $builds)
+        let _ = measurement.move(view, to: row)
+        let _ = view.note(question, builds: $builds)
         Nothing {}
             .onGeometryChange(for: Answer?.self) { proxy in
                 guard question != FyreMeasurement.Question() else { return nil }
