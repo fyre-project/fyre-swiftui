@@ -15,13 +15,20 @@ public final class HostedWindow<Content: View> {
     public let hosting: NSHostingView<HostedRoot<Content>>
 
     /// Whether SwiftUI has shown the view.
-    public var hasAppeared: Bool { hosting.rootView.hasAppeared }
+    public var hasAppeared: Bool {
+        // Before macOS 26, SwiftUI moves the focus only in a window that AppKit has laid out, and that leaves out one that
+        // nobody can see.
+        if #unavailable(macOS 26) { layout() }
+        return hosting.rootView.hasAppeared
+    }
 
+    private let size: CGSize
     private var areasBelowPointer: [NSTrackingArea] = []
 
     public init(_ rootView: Content, size: CGSize, colorScheme: ColorScheme = .light) {
         OneAtATimeTrait.requireTurn()
         _ = isSilent
+        self.size = size
         hosting = NSHostingView(rootView: HostedRoot(content: rootView))
         hosting.frame = NSRect(origin: .zero, size: size)
         // The content does not change the size of the window. Before macOS 26, a `NavigationStack` makes it as small as itself.
@@ -41,8 +48,12 @@ public final class HostedWindow<Content: View> {
 
     /// Lays out and draws whatever has changed.
     public func layout() {
-        // Before macOS 26, SwiftUI draws simple animations in a thread of its own, which no picture shows. This stops that.
-        if #unavailable(macOS 26) { hosting.needsLayout = true }
+        if #unavailable(macOS 26) {
+            // The window grows for its toolbar there, and stays that high without it.
+            if hosting.frame.size != size { window.setContentSize(size) }
+            // SwiftUI draws simple animations in a thread of its own, which no picture shows. This stops that.
+            hosting.needsLayout = true
+        }
         hosting.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
     }

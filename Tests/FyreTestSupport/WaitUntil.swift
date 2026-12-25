@@ -28,7 +28,7 @@ public func waitUntil(
         }
     }
     #if os(macOS)
-    // Before macOS 26, `onChange` hears of only three changes of a value in the same frame. So the next change comes in another.
+    // Before macOS 26, some things only follow with the next frame, for example the focus. So what a test does next comes then.
     if #unavailable(macOS 26) { await endOfFrame() }
     #endif
     return true

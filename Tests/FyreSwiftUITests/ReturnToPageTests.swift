@@ -168,7 +168,8 @@ struct ReturnToPageTests {
     func position(container: Container, loss: Loss) async throws {
         let tab = try await EngineTab(container.page(rows: (0..<200).map { "Row \($0)" }))
         let scrollView = try #require(tab.scrollView)
-        await tab.scroll(by: 1500)
+        // A row begins here. After a jump, a lazy stack on macOS 15 lacks a row that is only partly on the screen.
+        await tab.scroll(by: 1504)
         let row = await tab.firstRow()
         let position = scrollView.contentView.bounds.minY
         #expect(position > 1400)

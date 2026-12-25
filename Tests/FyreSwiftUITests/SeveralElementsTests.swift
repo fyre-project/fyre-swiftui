@@ -29,7 +29,8 @@ struct SeveralElementsTests {
         let expected = try await frames(at: place) { "<VStack \($0)>\(elements(""))</VStack>" }
         #expect(try await frames(at: place, of: elements) == expected)
         for group in ["Group", "WebForm"] {
-            #expect(try await frames(at: place) { "<\(group) \($0)>\(elements(""))</\(group)>" } == expected, "\(group)")
+            let inGroup = try await frames(at: place) { "<\(group) \($0)>\(elements(""))</\(group)>" }
+            #expect(inGroup == expected, "\(group)")
         }
     }
 

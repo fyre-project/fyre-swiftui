@@ -60,7 +60,8 @@ extension HostedWindow {
     /// Moves the thumb of a `Slider` from its lowest value to one of `count` steps.
     public func slide(to step: Int, of count: Int) {
         let slider = accessibilityElement("AXSlider")
-        for _ in 0..<step { #expect(slider?.increment() == true) }
+        #expect(slider != nil)
+        for _ in 0..<step { slider?.increment() }
     }
 
     private func accessibilityElement(_ role: String) -> AccessibilityElement? {

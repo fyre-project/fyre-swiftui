@@ -887,8 +887,8 @@ struct CoreAndBridgeTests {
 
         state2.isMounted = false
         let isClosed = await waitUntil {
-            // Before macOS 26, SwiftUI keeps a view with the button that was clicked last until the next click.
-            if #unavailable(macOS 26) { window2.click(content: CGRect(x: 0, y: 0, width: 1, height: 1)) }
+            // Before macOS 26, SwiftUI keeps a view with the button that was clicked last until the next click in the window.
+            if #unavailable(macOS 26) { window2.click(content: CGRect(x: 10, y: 10, width: 1, height: 1)) }
             return wrapper2.openTabs.isEmpty
         }
         #expect(isClosed)
