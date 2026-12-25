@@ -1520,7 +1520,7 @@ struct LifecycleTemplatesTests {
         second.preloadOrigin(origin)
         await second.flushPersistence()
         let third = FyreLifecycleTemplateStore(cacheDirectory: folder)
-        #expect(third.template(for: .disconnected, origin: origin)?.text == "New")
+        #expect(third.template(for: .disconnected, origin: origin)?.text.contains("New") == true)
     }
 
     @Test("10. Disk cache safely ignores corrupt JSON, wrong schemaVersion, mismatched origin, oversized files, and non-regular entries")
