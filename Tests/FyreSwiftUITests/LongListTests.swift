@@ -30,8 +30,10 @@ struct LongListTests {
         #expect(appeared.drawn >= 10)
         // SwiftUI asks the first 300 rows for their styles, also in a list written in Swift.
         expectFew(appeared, "appearing", limit: collection == .styledRows ? 400 : Self.limit)
+        // On macOS 27.0, SwiftUI asks all rows that are `reorderable()`, also in a list written in Swift.
+        let asksAllRows = if #available(macOS 27.3, *) { false } else if #available(macOS 27, *) { collection == .reorderable } else { false }
         // Each row has a style of its own, so the parser knows how many rows have been asked.
-        #expect(page.engine.modifierParser.cacheCount <= 400)
+        #expect(asksAllRows || page.engine.modifierParser.cacheCount <= 400)
 
         let changed = try await page.changeFirstRow()
         expectFew(changed, "changing a row")
