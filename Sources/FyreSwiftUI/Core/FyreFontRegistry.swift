@@ -138,8 +138,13 @@ struct FyreResolvedCustomFont: Sendable, Equatable {
     let matchedWeight: Bool
     /// Whether the matched alias already encodes the requested slanted style.
     let matchedItalic: Bool
-    /// Whether `font-display: block` is currently hiding fallback text during the block period.
-    var shouldHideForBlockDisplay: Bool
+}
+
+extension FyreResolvedCustomFont {
+    /// A font that no rule has named, such as one of the system.
+    init(name: String) {
+        self.init(coreTextName: name, matchedAlias: false, matchedWeight: false, matchedItalic: false)
+    }
 }
 
 /// Limits for remote web fonts.
@@ -238,9 +243,6 @@ final class FyreFontRegistry: Sendable {
         let face: FyreFontFace
         /// The name in Core Text.
         let postScriptName: String
-
-        var weight: FyreFontWeight { face.weight }
-        var style: FyreFontStyle { face.style }
     }
 
     /// A font file that Core Text has.
@@ -551,7 +553,7 @@ final class FyreFontRegistry: Sendable {
     }
 
     /// Letters that nobody can guess. All marks are 14 letters long.
-    private static func newMark() -> String {
+    static func newMark() -> String {
         "F" + String(UInt64.random(in: .max / 2 ... .max), radix: 36)
     }
 
@@ -608,9 +610,9 @@ final class FyreFontRegistry: Sendable {
         var faces = fonts.map(\.entry.face)
         for face in waiting where !fonts.isEmpty && !faces.contains(face) {
             faces.append(face)
-            let other = matchCSSAlias(in: fonts.map(\.entry), targetWeight: face.weight, targetItalic: face.style.isSlanted)
-            if let file = fonts.first(where: { $0.entry == other })?.file {
-                relatives.append(Relative(file: file, face: face, model: other.postScriptName))
+            let other = matchCSSFace(in: fonts.map(\.entry.face), weight: face.weight, isItalic: face.style.isSlanted)
+            if let font = fonts.first(where: { $0.entry.face == other }), let file = font.file {
+                relatives.append(Relative(file: file, face: face, model: font.entry.postScriptName))
             }
         }
         return relatives
@@ -964,30 +966,26 @@ final class FyreFontRegistry: Sendable {
         isItalic: Bool = false
     ) -> FyreResolvedCustomFont {
         let name = Self.normalizeFamily(family)
-        return state.withLock { state in
-            if let faces = state.aliases[name]?.faces, !faces.isEmpty {
-                state.aliases[name]?.isInUse = true
-                return Self.resolvedFont(in: faces, weight: weight, isItalic: isItalic)
-            }
-            return FyreResolvedCustomFont(
-                coreTextName: family,
-                matchedAlias: false,
-                matchedWeight: false,
-                matchedItalic: false,
-                shouldHideForBlockDisplay: state.activeBlockLoads[name].map { ContinuousClock.now < $0.deadline } ?? false
-            )
+        let (faces, isWaiting) = state.withLock { state in
+            let faces = state.aliases[name]?.faces ?? []
+            if !faces.isEmpty { state.aliases[name]?.isInUse = true }
+            return (faces, state.activeBlockLoads[name].map { ContinuousClock.now < $0.deadline } == true)
         }
+        if let font = Self.resolvedFont(in: faces, weight: weight, isItalic: isItalic) { return font }
+        let invisible = isWaiting ? FyreInvisibleFont.name(hidesRegularTexts: true, hidesBoldTexts: true) : nil
+        return FyreResolvedCustomFont(name: invisible ?? family)
     }
 
-    static func resolvedFont(in faces: [AliasEntry], weight: FyreFontWeight, isItalic: Bool) -> FyreResolvedCustomFont {
-        let best = matchCSSAlias(in: faces, targetWeight: weight, targetItalic: isItalic)
-        return FyreResolvedCustomFont(
-            coreTextName: best.postScriptName,
-            matchedAlias: true,
-            matchedWeight: best.weight == weight,
-            matchedItalic: best.style.isSlanted == isItalic,
-            shouldHideForBlockDisplay: false
-        )
+    static func resolvedFont(in faces: [AliasEntry], weight: FyreFontWeight, isItalic: Bool) -> FyreResolvedCustomFont? {
+        let face = matchCSSFace(in: faces.map(\.face), weight: weight, isItalic: isItalic)
+        return faces.first { $0.face == face }.map { font in
+            FyreResolvedCustomFont(
+                coreTextName: font.postScriptName,
+                matchedAlias: true,
+                matchedWeight: font.face.weight == weight,
+                matchedItalic: font.face.style.isSlanted == isItalic
+            )
+        }
     }
 
     /// Returns the family names (including CSS aliases) of the fonts that the app itself has registered.
@@ -1364,15 +1362,11 @@ final class FyreFontRegistry: Sendable {
         }
     }
 
-    /// CSS Fonts Level 4 font-matching algorithm across registered aliases for a family.
-    static func matchCSSAlias(
-        in aliases: [AliasEntry],
-        targetWeight: FyreFontWeight,
-        targetItalic: Bool
-    ) -> AliasEntry {
-        // 1. Style preference: exact slant match first, otherwise fall back to all aliases.
-        let styleMatches = aliases.filter { $0.style.isSlanted == targetItalic }
-        let pool = styleMatches.isEmpty ? aliases : styleMatches
+    /// CSS Fonts Level 4 font-matching algorithm across the faces of a family.
+    static func matchCSSFace(in faces: [FyreFontFace], weight targetWeight: FyreFontWeight, isItalic: Bool) -> FyreFontFace? {
+        // 1. Style preference: exact slant match first, otherwise fall back to all faces.
+        let styleMatches = faces.filter { $0.style.isSlanted == isItalic }
+        let pool = styleMatches.isEmpty ? faces : styleMatches
 
         // 2. Exact weight match.
         if let exact = pool.first(where: { $0.weight == targetWeight }) {
@@ -1418,7 +1412,7 @@ final class FyreFontRegistry: Sendable {
             }
         }
 
-        return pool[0]
+        return pool.first
     }
 
     /// All names that Core Text finds a font by.

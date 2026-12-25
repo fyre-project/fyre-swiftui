@@ -102,22 +102,20 @@ struct TextView: View {
         let parser = context.modifierParser
         let fonts = FyreControlHelpers.fonts(of: node, in: context.session, engine: context.engine)
         let resolved = buildText(using: parser, session: context.session, fonts: fonts)
-        let (styledText, viewModifiers, shouldHideForBlockDisplay, usesSizeDependentVariant):
-            (SwiftUI.Text, ModifierCollection, Bool, Bool) = {
+        let (styledText, viewModifiers, usesSizeDependentVariant): (SwiftUI.Text, ModifierCollection, Bool) = {
             if node.hasEffectiveStyle {
                 let parsed = parser?.parse(for: node)
                     ?? ModifierParser.parseStatic(for: node)
                 if parsed.hasIssues {
                     FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: context.session)
                 }
-                return parsed.applyToTextWithFontDisplay(resolved.text, fonts: fonts)
+                return parsed.applyToTextWithVariant(resolved.text, fonts: fonts)
             } else {
-                return (resolved.text, .empty, false, false)
+                return (resolved.text, .empty, false)
             }
         }()
 
         Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
-            .opacity(shouldHideForBlockDisplay ? 0 : 1)
             .modifier(viewModifiers.on(node))
             .modifier(PageLinks(node: node, session: context.session))
             .onAppear {

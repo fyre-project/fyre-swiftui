@@ -54,10 +54,7 @@ private struct CustomFontModifierBody<Content: View>: View {
         let fonts = FyreControlHelpers.fonts(
             of: node ?? fyreContext.node, in: fyreContext.session, engine: engine ?? fyreContext.engine
         )
-        let resolved = descriptor.resolvedFont(using: fonts)
-        content
-            .font(resolved.font)
-            .opacity(resolved.shouldHideForBlockDisplay ? 0 : 1)
+        content.font(descriptor.resolvedFont(using: fonts))
     }
 }
 
@@ -71,7 +68,7 @@ extension FontModifier: RuntimeTextModifier {
         case .font(let value0):
             content.font(value0)
         case .custom(let descriptor):
-            content.font(descriptor.resolvedFont(using: fonts).font)
+            content.font(descriptor.resolvedFont(using: fonts))
         }
     }
 }

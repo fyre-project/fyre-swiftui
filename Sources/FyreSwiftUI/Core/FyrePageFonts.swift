@@ -66,26 +66,13 @@ final class FyrePageFonts {
     private struct Known {
         /// None while the text waits for its first font.
         var faces: [FyreFontRegistry.AliasEntry] = []
-        /// The other ones that the page has named. They are on their way, and have no name in Core Text yet.
-        var missing: [(face: FyreFontFace, hiddenUntil: ContinuousClock.Instant?)] = []
+        /// What a text gets that waits, and shows nothing.
+        var invisibleFont: String?
         /// Everything that these fonts can be called.
         let names: Set<String>
         var family = Family()
-        /// Whether no text shows anything until the files are together.
-        var waitsForFamily = false
         /// Whether the page has other fonts by now.
         var isOutdated = false
-
-        /// Whether a text shows nothing, because the one font that it would get is still on its way.
-        func hidesText(weight: FyreFontWeight, isItalic: Bool) -> Bool {
-            if waitsForFamily { return true }
-            guard !missing.isEmpty else { return false }
-            let best = FyreFontRegistry.matchCSSAlias(
-                in: faces + missing.map { FyreFontRegistry.AliasEntry(face: $0.face, postScriptName: "") },
-                targetWeight: weight, targetItalic: isItalic
-            )
-            return missing.contains { $0.face == best.face && $0.hiddenUntil.map { ContinuousClock.now < $0 } == true }
-        }
     }
 
     /// Files that the registry has put together, so that Core Text finds the bold one of them when a stack is bold.
@@ -124,16 +111,11 @@ final class FyrePageFonts {
     ) -> FyreResolvedCustomFont {
         _ = registry.revision(for: family)
         let known = known(FyreFontRegistry.normalizeFamily(family))
-        var font: FyreResolvedCustomFont
-        if known.faces.isEmpty {
-            font = registry.resolveCustomFont(family: family, weight: weight, isItalic: isItalic)
-            // The app itself has a font with this name.
-            if font.matchedAlias { return font }
-        } else {
-            font = FyreFontRegistry.resolvedFont(in: known.faces, weight: weight, isItalic: isItalic)
-        }
-        if known.hidesText(weight: weight, isItalic: isItalic) { font.shouldHideForBlockDisplay = true }
-        return font
+        if let font = FyreFontRegistry.resolvedFont(in: known.faces, weight: weight, isItalic: isItalic) { return font }
+        let font = registry.resolveCustomFont(family: family, weight: weight, isItalic: isItalic)
+        // The app itself can have a font with this name.
+        guard !font.matchedAlias, let name = known.invisibleFont else { return font }
+        return FyreResolvedCustomFont(name: name)
     }
 
     /// The fonts that the page has given this name, or else those with this name in their files. `made` is what the registry has
@@ -177,17 +159,25 @@ final class FyrePageFonts {
             // Until that is done, the texts keep what they have, also if they still wait. With only some of the files, one in
             // a bold stack would lose its bold font for a moment.
             if let known {
-                (new.faces, new.family, new.waitsForFamily) = (known.faces, known.family, known.waitsForFamily)
-            } else {
-                new.waitsForFamily = given.contains { $0.descriptor.display == .block }
+                (new.faces, new.family, new.invisibleFont) = (known.faces, known.family, known.invisibleFont)
+            } else if given.contains(where: { $0.descriptor.display == .block }) {
+                (new.faces, new.invisibleFont) = ([], FyreInvisibleFont.name(hidesRegularTexts: true, hidesBoldTexts: true))
             }
-        }
-        new.missing = given.filter { $0.file != nil || $0.loading != nil }.compactMap { font in
-            let isThere = new.faces.contains { $0.face == font.descriptor.face }
-            return isThere ? nil : (face: font.descriptor.face, hiddenUntil: font.hiddenUntil)
+        } else if winners.isEmpty {
+            new.invisibleFont = Self.invisibleFont(for: given)
         }
         knownNames[name] = new
         return new
+    }
+
+    /// The font for a text that has none of these yet. It shows nothing where the text has to wait for one of them.
+    private static func invisibleFont(for fonts: [Font]) -> String? {
+        let fonts = fonts.filter { $0.loading != nil }
+        func hides(_ weight: FyreFontWeight) -> Bool {
+            let face = FyreFontRegistry.matchCSSFace(in: fonts.map(\.descriptor.face), weight: weight, isItalic: false)
+            return fonts.contains { $0.isInBlockPeriod && $0.descriptor.face == face }
+        }
+        return FyreInvisibleFont.name(hidesRegularTexts: hides(.regular), hidesBoldTexts: hides(.bold))
     }
 
     /// The other files in which Core Text looks for the bold and the italic one of these fonts. A page can give each file of a
