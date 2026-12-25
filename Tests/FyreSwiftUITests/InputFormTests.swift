@@ -301,7 +301,12 @@ struct InputFormTests {
             size: Self.size
         )
         #expect(await waitUntil { stock.hasAppeared })
-        await hold(in: stock.window) { names.contains("late") }
+        // Once the tests of accessibility have run in this process, SwiftUI can lose the next long press. So one comes before
+        // the one that counts.
+        _ = await hold(in: stock.window, for: .seconds(3)) { names.contains("late") }
+        names = []
+        let isHeld = await hold(in: stock.window) { names.contains("late") }
+        #expect(isHeld)
         #expect(await waitUntilStill { names } != nil)
         stock.close()
         #expect(names.contains("held") == (kind == .pointer))
@@ -311,7 +316,8 @@ struct InputFormTests {
         .simultaneousGesture(LongPressGesture(minimumDuration: 1.5).onEnded(late))
         """
         let page = try await Page("Color", style: style, name: "blue")
-        await hold(in: page.window.window) { page.recorded.contains("late") }
+        let isHeldOnPage = await hold(in: page.window.window) { page.recorded.contains("late") }
+        #expect(isHeldOnPage)
         #expect(try await page.events().map(\.name) == names)
         await page.close()
     }
@@ -323,8 +329,10 @@ struct InputFormTests {
         var kinds: GestureInputKinds { self == .pointer ? .pointer : .pencil }
     }
 
-    /// Holds the mouse button down in the middle of the window until `isDone`.
-    private func hold(in window: NSWindow, until isDone: @MainActor () -> Bool) async {
+    /// Holds the mouse button down in the middle of the window until `isDone`, and says whether it came to that.
+    private func hold(
+        in window: NSWindow, for timeout: Duration = .seconds(30), until isDone: @MainActor () -> Bool
+    ) async -> Bool {
         func send(_ type: NSEvent.EventType) {
             let event = NSEvent.mouseEvent(
                 with: type, location: NSPoint(x: 100, y: 100), modifierFlags: [],
@@ -334,8 +342,9 @@ struct InputFormTests {
             if let event { window.sendEvent(event) }
         }
         send(.leftMouseDown)
-        #expect(await waitUntil { isDone() })
+        let isThere = await waitUntil(timeout: timeout) { isDone() }
         send(.leftMouseUp)
+        return isThere
     }
 
     // MARK: - Shortcuts
