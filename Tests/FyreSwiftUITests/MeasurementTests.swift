@@ -184,22 +184,29 @@ struct MeasurementTests {
 
     @Test("The page knows whether an element is there that comes or goes with a new style around it", arguments: [nil, ".default"])
     func changesWithStyle(animation: String?) async throws {
-        let page = try await Page(#"<ZStack id="page"><VStack id="stack"><Text>Old</Text></VStack></ZStack>"#)
+        let page = try await Page(#"<ZStack id="page"><VStack id="stack"><Text id="old">Old</Text></VStack></ZStack>"#)
         #expect(await page.ask(.untilStopped))
-        let stack = page.node("stack").id
-        // SwiftUI builds the stack again, because its style has other modifiers.
+        let (stack, old) = (page.node("stack").id, page.node("old").id)
+        // SwiftUI builds the stack again, because its style has other modifiers. The one before stays on the screen until the
+        // animation is over, with the element that goes. No drawing shows when that is, because the end of a fade is invisible.
         page.change(animation: animation, [
             .setResolvedStyles(nodeID: stack, statements: ["padding(8)"]),
             .insertSubtree(parentID: stack, previousSiblingID: nil, node: Page.text(1_000, "new")),
+            .setAttribute(nodeID: old, name: "hidden", value: ""),
         ])
-        await page.settle(after: 2_000)
+        #expect(await waitUntil { !page.isRendered("old") })
+        await page.addText(2_000)
         #expect(page.isRendered("new"))
+        #expect(!page.isRendered("old"))
 
         page.change(animation: animation, [
             .setResolvedStyles(nodeID: stack, statements: ["padding(8)", "border(.red)"]),
+            .removeAttribute(nodeID: old, name: "hidden"),
             .setAttribute(nodeID: 1_000, name: "hidden", value: ""),
         ])
-        await page.settle(after: 3_000)
+        #expect(await waitUntil { !page.isRendered("new") })
+        await page.addText(3_000)
+        #expect(page.isRendered("old"))
         #expect(!page.isRendered("new"))
         await page.close()
     }
@@ -359,10 +366,9 @@ private final class Page {
         ])
     }
 
-    /// Waits until animations are over, and until the page knows of a new text, which comes after everything else. The
-    /// text must not move anything, because an element that moves reports again where it is.
-    func settle(after id: FyreNodeID) async {
-        _ = await settledDrawing { self.window.draw() }
+    /// Adds a text to the page, and waits until the page knows that it is there. So all that came before has been reported.
+    /// The text must not move anything, because an element that moves reports again where it is.
+    func addText(_ id: FyreNodeID) async {
         change([.insertSubtree(parentID: node("page").id, previousSiblingID: nil, node: Self.text(id, "\(id)"))])
         let isThere = await waitUntil { self.session.geometry.isRendered(id) }
         #expect(isThere)
