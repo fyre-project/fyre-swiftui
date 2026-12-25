@@ -169,8 +169,9 @@ struct FyreScrollContainer: ViewModifier {
             // SwiftUI names no phase for a list and for a tap on the status bar. There, the first step says who it is.
             if hasUserJustScrolled {
                 movement.mover = .user
-            } else if movement.mover == nil, old.isScrolled(toX: old.offsetX, y: old.offsetY) {
-                // Nothing else moves a view of the same size, unless a new layout has left it behind the end of its content.
+            } else if movement.mover == nil, old.isScrolled(toX: old.offsetX, y: old.offsetY), !position.metrics.isBehindEnd {
+                // Nothing else moves a view of the same size, unless a new layout has left it behind the end of its content. In a window
+                // that grows, SwiftUI on macOS 15 also takes it back there once more.
                 old.offsetX = position.metrics.offsetX
                 old.offsetY = position.metrics.offsetY
                 if old == position.metrics { movement.mover = .user }
@@ -514,6 +515,11 @@ extension FyreNode {
 }
 
 private extension FyreScrollMetrics {
+    /// Whether there is nothing of the content any more at the lower or the right edge.
+    var isBehindEnd: Bool {
+        offsetX > max(contentWidth - viewportWidth, 0) + 1 || offsetY > max(contentHeight - viewportHeight, 0) + 1
+    }
+
     /// Whether this is the place where a scroll to this position ends. Nothing scrolls beyond the end.
     func isScrolled(toX x: Double, y: Double) -> Bool {
         abs(offsetX - max(min(x, contentWidth - viewportWidth), 0)) < 1
