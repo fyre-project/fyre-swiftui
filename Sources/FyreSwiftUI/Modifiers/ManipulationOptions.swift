@@ -3,18 +3,20 @@ import Spatial
 
 #if os(visionOS)
 
-/// What `manipulable` and `manipulationGesture` both take: `operations:`, `inertia:`, `isEnabled:` and
-/// `onChanged:`, the name of an event.
+/// What `manipulable` and `manipulationGesture` both take: `coordinateSpace:`, `operations:`, `inertia:`,
+/// `isEnabled:` and `onChanged:`, the name of an event.
 @available(visionOS 26.0, *)
 struct ManipulationOptions: Sendable {
-    static let labels: Set<String> = ["operations", "inertia", "isEnabled", "onChanged"]
+    static let labels: Set<String> = ["coordinateSpace", "operations", "inertia", "isEnabled", "onChanged"]
 
+    var coordinateSpace: ParsedCoordinateSpace
     var operations: Manipulable.Operation.Set
     var inertia: Manipulable.Inertia
     var isEnabled: Bool
     var onChanged: String?
 
     init(syntax: ModifierCall, modifier: String) throws {
+        coordinateSpace = try syntax.parseDefaultArgument(named: "coordinateSpace", default: .local, modifier: modifier)
         operations = try syntax.parseDefaultArgument(named: "operations", default: .all, modifier: modifier)
         inertia = try syntax.parseDefaultArgument(named: "inertia", default: .medium, modifier: modifier)
         isEnabled = try syntax.parseDefaultArgument(named: "isEnabled", default: true, modifier: modifier)

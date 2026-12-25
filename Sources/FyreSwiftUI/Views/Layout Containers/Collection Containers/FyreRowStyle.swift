@@ -115,8 +115,16 @@ private struct Values {
             background = modifier.background.map {
                 AnyView($0.environment(node).environment(\.fyreContext, context.withNode(node)))
             }
+        // As in SwiftUI, the innermost of all the insets counts for each edge.
         case .listRowInsets(let insets) as ListRowInsetsModifier:
             self.insets = insets
+            if insets != nil { edgeInsets = [:] }
+        case .edges(let edges, let length) as ListRowInsetsModifier:
+            if let insets {
+                edgeInsets = [.top: insets.top, .leading: insets.leading, .bottom: insets.bottom, .trailing: insets.trailing]
+                self.insets = nil
+            }
+            for edge in Edge.allCases where edges.contains(Edge.Set(edge)) { edgeInsets[edge] = length }
         case .listItemTintColor(let color) as ListItemTintModifier:
             itemTint = color.map { .fixed($0) }
         case .listItemTintStyle(let tint) as ListItemTintModifier:

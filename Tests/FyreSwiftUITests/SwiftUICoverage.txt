@@ -754,9 +754,6 @@ confirmationDialog(_:isPresented:titleVisibility:presenting:)  ios macos tvos wa
 confirmationDialog(_:item:titleVisibility:)   ios macos tvos watchos visionos                 | takes code: an item of the app
 contextMenu(forSelectionType:)                ios macos visionos                              | takes code: a type
 cuttable(for:)                                ios:27 macos                                    | takes code: a type
-digitalCrownRotation(_:from:through:by:sensitivity:isContinuous:isHapticFeedbackEnabled:)  watchos                                         | not done yet (#284)
-digitalCrownRotation(_:from:through:sensitivity:isContinuous:isHapticFeedbackEnabled:)  watchos                                         | not done yet (#284)
-digitalCrownRotation(detent:from:through:by:sensitivity:isContinuous:isHapticFeedbackEnabled:)  watchos                                         | not done yet (#284)
 dragConfiguration(_:)                         ios:27 macos:26 visionos:27                     | takes code: a value whose parts the client takes, such as allowMove
 dragContainer(for:in:)                        ios:27 macos:26 visionos:27                     | takes code: a type
 dragContainer(for:itemID:in:)                 ios:27 macos:26 visionos:27                     | takes code: a type and a key path
@@ -768,24 +765,16 @@ dropDestination(for:)                         ios macos tvos watchos visionos   
 dropDestination(for:isEnabled:)               ios:26 macos:26 visionos:26                     | takes code: a type
 fileExporter(isPresented:document:contentType:defaultFilename:)  ios macos visionos                              | takes code: a document of the app
 fileExporter(isPresented:documents:contentTypes:)  ios macos visionos                              | takes code: documents of the app
-fileExporter(isPresented:items:contentTypes:)  ios macos visionos                              | not done yet (#284)
-fileMover(isPresented:files:)                 ios macos visionos                              | not done yet (#284)
 fullScreenCover(item:)                        ios tvos watchos visionos                       | takes code: an item of the app
 gesture(_:name:isEnabled:)                    ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
-glassBackgroundEffect(_:displayMode:)         visionos:2.4                                    | not done yet (#284)
-glassBackgroundEffect(_:in:displayMode:)      visionos:2.4                                    | not done yet (#284)
 highPriorityGesture(_:name:isEnabled:)        ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
 hoverEffect(in:isEnabled:)                    visionos                                        | takes code: the effect is the closure
 hoverEffectGroup(_:)                          visionos                                        | takes code: a group that the app makes
 importableFromServices(for:)                  macos                                           | takes code: a type
 keyframeAnimator(initialValue:repeating:)     ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 keyframeAnimator(initialValue:trigger:)       ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
-listRowInsets(_:_:)                           ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#284)
-manipulable(coordinateSpace:operations:inertia:isEnabled:)  visionos:26                                     | not done yet (#284)
 manipulable(transform:coordinateSpace:operations:inertia:isEnabled:)  visionos:26                                     | takes code: a transform of the app
-manipulationGesture(updating:coordinateSpace:operations:inertia:isEnabled:)  visionos:26                                     | takes code: a GestureState
 navigationDestination(item:)                  ios macos tvos watchos visionos                 | takes code: an item of the app
-navigationDocument(_:preview:)                ios macos watchos visionos                      | not done yet (#284)
 onDrop(of:delegate:)                          ios macos visionos                              | takes code: a delegate
 onGeometryChange3D(for:)                      visionos                                        | takes code: a type
 onScrollGeometryChange(for:)                  ios macos tvos watchos visionos                 | takes code: a type
