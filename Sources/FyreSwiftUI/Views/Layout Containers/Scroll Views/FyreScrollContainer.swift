@@ -117,7 +117,7 @@ struct FyreScrollContainer: ViewModifier {
                 .onAppear {
                     if movement.viewID != node.viewID { scrollToAttributeTarget(with: proxy) }
                     scrollToRequestedRow()
-                    carryOutCommands(with: proxy)
+                    carryOutCommands(with: proxy, hasJustAppeared: true)
                 }
                 .onEveryChange(of: AttributeTarget(of: node)) { scrollToAttributeTarget(with: proxy) }
                 .onEveryChange(of: rowRequest) { scrollToRequestedRow() }
@@ -169,8 +169,9 @@ struct FyreScrollContainer: ViewModifier {
             // SwiftUI names no phase for a list and for a tap on the status bar. There, the first step says who it is.
             if hasUserJustScrolled {
                 movement.mover = .user
-            } else if movement.mover == nil, old.isScrolled(toX: old.offsetX, y: old.offsetY) {
-                // Nothing else moves a view of the same size, unless a new layout has left it behind the end of its content.
+            } else if movement.mover == nil, old.isScrolled(toX: old.offsetX, y: old.offsetY), !position.metrics.isBehindEnd {
+                // Nothing else moves a view of the same size, unless a new layout has left it behind the end of its content. In a window
+                // that grows, SwiftUI on macOS 15 also takes it back there once more.
                 old.offsetX = position.metrics.offsetX
                 old.offsetY = position.metrics.offsetY
                 if old == position.metrics { movement.mover = .user }
@@ -285,7 +286,7 @@ struct FyreScrollContainer: ViewModifier {
 
     // MARK: - Commands
 
-    private func carryOutCommands(with proxy: ScrollViewProxy) {
+    private func carryOutCommands(with proxy: ScrollViewProxy, hasJustAppeared: Bool = false) {
         guard let liveSession else { return }
         if movement.viewID != node.viewID {
             movement.viewID = node.viewID
@@ -310,8 +311,12 @@ struct FyreScrollContainer: ViewModifier {
             case let .offset(_, x, y):
                 withAnimation(animation) { position.scrollTo(x: x, y: y) }
                 if animation == nil {
-                    // After a scroll to the place where it already is, SwiftUI can miss the next command.
-                    scrollAgainFromStart { if !$0.isScrolled(toX: x, y: y) { position.scrollTo(x: x, y: y) } }
+                    // After a scroll to the place where it already is, SwiftUI can miss the next command. And on macOS 15, a view that
+                    // has just appeared does not know yet what covers its top. The user cannot have moved that one.
+                    let canBeAnywhere = if #available(macOS 26, *) { false } else { hasJustAppeared }
+                    scrollAgain(fromAnywhere: canBeAnywhere) {
+                        if !$0.isScrolled(toX: x, y: y) { position.scrollTo(x: x, y: y) }
+                    }
                 }
             case let .node(nodeID, anchor):
                 guard let target = liveSession.store.node(for: nodeID) else { continue }
@@ -331,13 +336,13 @@ struct FyreScrollContainer: ViewModifier {
     }
 
     /// On macOS 27.0, a new lazy stack goes back to its start when it has built its first rows. So this scrolls again, but
-    /// only from there, and not while the user scrolls.
-    private func scrollAgainFromStart(_ scroll: @escaping (FyreScrollMetrics) -> Void) {
+    /// normally only from there, and not while the user scrolls.
+    private func scrollAgain(fromAnywhere: Bool = false, _ scroll: @escaping (FyreScrollMetrics) -> Void) {
         repetition = Task {
             for _ in 0..<2 {
                 await Task.yield()
                 guard !Task.isCancelled else { return }
-                if movement.phase == .idle, let last = movement.position, last.isAtStart { scroll(last.metrics) }
+                if movement.phase == .idle, let last = movement.position, fromAnywhere || last.isAtStart { scroll(last.metrics) }
             }
         }
     }
@@ -390,7 +395,7 @@ struct FyreScrollContainer: ViewModifier {
             guard commandID == lastCommandID else { return completion() }
             if animation == nil {
                 scroll(times: 3)
-                scrollAgainFromStart { _ in scroll() }
+                scrollAgain { _ in scroll() }
             } else {
                 scroll(completion: completion)
                 correction = { scroll() }
@@ -510,6 +515,11 @@ extension FyreNode {
 }
 
 private extension FyreScrollMetrics {
+    /// Whether there is nothing of the content any more at the lower or the right edge.
+    var isBehindEnd: Bool {
+        offsetX > max(contentWidth - viewportWidth, 0) + 1 || offsetY > max(contentHeight - viewportHeight, 0) + 1
+    }
+
     /// Whether this is the place where a scroll to this position ends. Nothing scrolls beyond the end.
     func isScrolled(toX x: Double, y: Double) -> Bool {
         abs(offsetX - max(min(x, contentWidth - viewportWidth), 0)) < 1

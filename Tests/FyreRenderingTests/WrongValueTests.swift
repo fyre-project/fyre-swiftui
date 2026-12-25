@@ -545,6 +545,9 @@ struct WrongValueTests {
         func isShowingMessage(_ wrongValue: FyreWrongValue?) -> Bool {
             #if os(tvOS)
             wrongValue.map { session.activeDialog?.kind == .alert(message: $0.message) } ?? false
+            #elseif os(macOS)
+            // SwiftUI on macOS 15 does not always say that the content of a popover has gone. So this also looks at the screen.
+            wrongValue?.messageFrame != nil && NSApp.windows.contains { $0.isVisible && $0.className.contains("Popover") }
             #else
             wrongValue?.messageFrame != nil
             #endif

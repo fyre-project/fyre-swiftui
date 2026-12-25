@@ -230,14 +230,10 @@ struct ReturnToPageTests {
         try await tab.lose(.views)
         tab.session.goBack()
         #expect(await tab.isBack())
-        await withKnownIssue("#277", isIntermittent: true) {
-            #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 30 })
-            await tab.settle()
-            #expect(await tab.firstRow() == row)
-            if container == .vStack { #expect(tab.scrollView?.contentView.bounds.minY == position) }
-        } when: {
-            isMacOS15 && container == .vStack
-        }
+        #expect(await waitUntil { abs((tab.scrollView?.contentView.bounds.minY ?? 0) - position) < 30 })
+        await tab.settle()
+        #expect(await tab.firstRow() == row)
+        if container == .vStack { #expect(tab.scrollView?.contentView.bounds.minY == position) }
         await tab.close()
     }
 

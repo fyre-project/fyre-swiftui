@@ -74,7 +74,7 @@ struct FyreWrongValueFocus: ViewModifier {
                 #endif
                 // Not right away: a list of a Mac may still be building the row.
                 Task {
-                    isFocused = true
+                    KeyboardFocus.move($isFocused, to: true, in: session)
                     isTold = true
                 }
             }

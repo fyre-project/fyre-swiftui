@@ -3,6 +3,7 @@
 //  FyreSwiftUI
 //
 
+import SwiftUI
 #if os(macOS)
 import AppKit
 #elseif os(iOS) || os(visionOS)
@@ -51,6 +52,40 @@ enum KeyboardFocus {
         #else
         return false
         #endif
+    }
+
+    /// Moves the focus because the page wants it.
+    ///
+    /// On macOS 15, SwiftUI only finds a control that the window knows. In a popover, the window has looked for them before a
+    /// `FyreView` shows its page. So the client asks it to look again.
+    static func move<Value: Hashable>(_ focus: FocusState<Value>.Binding, to value: Value, in session: FyreTabSession?) {
+        #if os(macOS)
+        if #unavailable(macOS 26) { session?.keyboard.findControls() }
+        #endif
+        focus.wrappedValue = value
+    }
+
+    /// Moves the focus to where the page wants it when a control has just appeared. `willMove` comes right before.
+    static func moveToNewControl<Value: Hashable & Sendable>(
+        _ focus: FocusState<Value>.Binding,
+        to goal: @escaping @autoclosure () -> Value,
+        in session: FyreTabSession?,
+        willMove: @escaping (Value) -> Void = { _ in }
+    ) {
+        @MainActor func move() {
+            let value = goal()
+            guard focus.wrappedValue != value else { return }
+            willMove(value)
+            Self.move(focus, to: value, in: session)
+        }
+        #if os(macOS)
+        // On macOS 15, the control is not in its window yet, and a popover only takes the focus one turn of the main thread later.
+        if #unavailable(macOS 26), focus.wrappedValue != goal() {
+            Task { move() }
+            return
+        }
+        #endif
+        move()
     }
 
     #if !os(tvOS) && !os(watchOS)
