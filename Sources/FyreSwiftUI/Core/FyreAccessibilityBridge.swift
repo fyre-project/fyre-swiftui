@@ -443,7 +443,7 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     @ViewBuilder
     private func applySemantics(to content: Content, spec: FyreAccessibilitySpec) -> some View {
-        if node.hasBeenDescribed || node.hasBeenWrong, !FyreControlAttributes.areOnControl(node) {
+        if node.hasBeenDescribed, !FyreControlAttributes.areOnControl(node) {
             content.modifier(FyreAccessibilityAttributes(node: node, spec: spec))
         } else {
             content

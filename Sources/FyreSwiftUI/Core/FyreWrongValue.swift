@@ -95,23 +95,26 @@ final class FyreWrongValues {
     private func showFirst(of controls: [FyreInvalidControls.Control]) async {
         // The page may just have opened what a control is in.
         await session.measure()
-        var isShown = false
+        var shown: FyreNode?
         for wrong in controls {
             guard !Task.isCancelled else { return }
             guard let node = session.store.node(for: wrong.nodeID) else { continue }
             if !isInReach(node) {
                 report(node, wrong.message)
-            } else if isShown {
+            } else if shown != nil {
                 // Nothing scrolls any more. What is only scrolled away, or in a row that a list has not built, can be seen.
                 if !node.isOnScreen, node.outermostScrollContainer?.isOnScreen != true { report(node, wrong.message) }
             } else if await bringOnScreen(node) {
                 guard !Task.isCancelled else { return }
-                isShown = true
+                shown = node
                 await present(node, wrong.message)
             } else if !Task.isCancelled {
                 report(node, wrong.message)
             }
         }
+        #if os(iOS)
+        if let shown { await scrollAboveKeyboard(shown) }
+        #endif
     }
 
     /// Whether the user could see the control, if it were not scrolled away.
@@ -137,26 +140,15 @@ final class FyreWrongValues {
             await session.measure()
             if node.isOnScreen { break }
         }
-        // A list on a Mac guesses the height of rows that it has not built, and can stop short of one of them.
-        if node.isOnScreen, isCutOff(node), !Task.isCancelled {
-            session.scrollIntoView(nodeID: node.id, anchor: .center)
-            for _ in 0..<20 where isCutOff(node) && !Task.isCancelled {
-                await session.sleep(.milliseconds(50))
-                await session.measure()
-            }
-        }
         return node.isOnScreen
     }
 
-    /// Whether the view that scrolls the control does not show all of it that it could.
-    private func isCutOff(_ node: FyreNode) -> Bool {
-        guard let frame = node.lastReportedFrame, let area = node.outermostScrollContainer?.lastReportedFrame else { return false }
-        return frame.y < area.y - 1 || frame.y + min(frame.height, area.height) > area.y + area.height + 1
-    }
-
     private func present(_ node: FyreNode, _ message: String) async {
-        // With this, its view can get the focus of VoiceOver.
+        // The view gets what a screen reader needs for this. SwiftUI builds it anew then, so that comes first.
+        node.hasBeenDescribed = true
         node.hasHadFocus = true
+        await session.sleep(.milliseconds(50))
+        guard !Task.isCancelled else { return }
         node.wrongValue = FyreWrongValue(message: message)
         control = node
         #if os(tvOS) || os(watchOS)
@@ -166,6 +158,22 @@ final class FyreWrongValues {
         session.receiveDialog(FyreDialogRequest(id: Self.dialogID, tabID: session.id, kind: .alert(message: message)))
         #endif
     }
+
+    #if os(iOS)
+    /// The keyboard of a field covers a part of the page, and not every list scrolls to the field then.
+    private func scrollAboveKeyboard(_ node: FyreNode) async {
+        guard node.isTextField, let container = node.outermostScrollContainer else { return }
+        for _ in 0..<20 where !Task.isCancelled {
+            await session.sleep(.milliseconds(50))
+            await session.measure()
+            guard let frame = node.lastReportedFrame, let area = container.lastReportedFrame else { return }
+            if frame.y + frame.height > area.y + area.height + 1 {
+                session.scrollIntoView(nodeID: node.id, anchor: .nearest)
+                return
+            }
+        }
+    }
+    #endif
 
     private func report(_ node: FyreNode, _ message: String) {
         FyreDiagnostics.emit(
@@ -179,6 +187,9 @@ final class FyreWrongValues {
 }
 
 extension FyreNode {
+    /// Whether the element is a field that the user types in.
+    var isTextField: Bool { ["TextField", "SecureField", "TextEditor"].contains(tagName) }
+
     /// Whether a view of the element is on the screen.
     var isOnScreen: Bool { renderStates.contains(where: \.isShown) }
 

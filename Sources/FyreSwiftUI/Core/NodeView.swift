@@ -298,7 +298,7 @@ public struct NodeView: View {
     @ViewBuilder
     private func focusingWrongControl(_ content: some View, registry: FyreElementRegistry) -> some View {
         if registry.elementDescriptor(for: node.tagName)?.formRole == .control,
-           !["TextField", "SecureField", "TextEditor"].contains(node.tagName), node.isInWebForm
+           !node.isTextField, node.isInWebForm
         {
             content.modifier(FyreWrongValueFocus(node: node))
         } else {

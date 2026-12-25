@@ -173,12 +173,21 @@ struct WrongValueTests {
         """)
         // Looking for an element among so many takes a while, so the test keeps this one.
         let wrong = try #require(page.node("wrong"))
+        let list = try #require(wrong.outermostScrollContainer)
         page.send()
         #expect(await waitUntil { page.isShowingMessage(wrong.wrongValue) })
         #expect(await waitUntil { page.inputs.contains(.focus(nodeID: wrong.id)) })
+        #if os(iOS)
+        // The keyboard, if the device shows one, covers a part of the list. Then the client scrolls to the field once more.
+        _ = await waitUntil(timeout: .seconds(3), minimumChecks: 0) {
+            (list.lastReportedFrame.map { $0.y + $0.height } ?? 0) < page.height - 100
+        }
+        #endif
         await page.session.measure()
-        let frame = try #require(wrong.lastReportedFrame)
-        #expect(frame.y > 0 && frame.y + frame.height <= page.height + 1, "\(frame)")
+        #expect(await waitUntil {
+            guard let frame = wrong.lastReportedFrame, let area = list.lastReportedFrame else { return false }
+            return frame.y >= area.y && frame.y + frame.height <= area.y + area.height
+        }, "\(String(describing: wrong.lastReportedFrame)) \(String(describing: list.lastReportedFrame))")
         await page.close()
     }
 
@@ -194,10 +203,11 @@ struct WrongValueTests {
         """)
         page.send()
         #expect(await page.shows("mail", Page.text("valueMissing")))
-        await page.session.measure()
         let wrongValue = try #require(page.node("mail")?.wrongValue)
+        // The keyboard comes and moves the page. Then both are measured at the same moment.
+        _ = await waitUntilStill { wrongValue.messageFrame }
+        let message = try #require(wrongValue.messageFrame)
         let field = try #require(page.window.frame(of: UITextField.self))
-        let message = await waitUntilStill { wrongValue.messageFrame } ?? .zero
         // Right below or above the field, and not under its text.
         let gap = max(message.minY - field.maxY, field.minY - message.maxY)
         #expect(gap > -2 && gap < 30, "\(field) \(message)")
