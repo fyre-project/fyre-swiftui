@@ -19,69 +19,69 @@ extension FyreElementRegistry {
             FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "true"),
             FyreStateAttribute(.multiple, "allowsMultipleSelection", value: "1"),
         ]
-        registerView(
+        registerPlainView(
             "VStack",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment", "spacing"],
                 defaultAriaRole: "group"
             )
-        ) { VStack(node: $0) }
-        registerView(
+        ) { node, _ in VStack(node: node) }
+        registerPlainView(
             "HStack",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment", "spacing"],
                 defaultAriaRole: "group"
             )
-        ) { HStack(node: $0) }
-        registerView(
+        ) { node, _ in HStack(node: node) }
+        registerPlainView(
             "ZStack",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment"],
                 defaultAriaRole: "group"
             )
-        ) { ZStack(node: $0) }
-        registerView(
+        ) { node, _ in ZStack(node: node) }
+        registerPlainView(
             "LazyVStack",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment", "spacing", "pinnedViews"],
                 defaultAriaRole: "group"
             )
-        ) { LazyVStack(node: $0) }
-        registerView(
+        ) { node, _ in LazyVStack(node: node) }
+        registerPlainView(
             "LazyHStack",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment", "spacing", "pinnedViews"],
                 defaultAriaRole: "group"
             )
-        ) { LazyHStack(node: $0) }
-        registerView(
+        ) { node, _ in LazyHStack(node: node) }
+        registerPlainView(
             "LazyVGrid",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["columns", "alignment", "spacing", "pinnedViews"],
                 defaultAriaRole: "grid"
             )
-        ) { LazyVGrid(node: $0) }
-        registerView(
+        ) { LazyVGrid(node: $0, session: $1.context.session) }
+        registerPlainView(
             "LazyHGrid",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["rows", "alignment", "spacing", "pinnedViews"],
                 defaultAriaRole: "grid"
             )
-        ) { LazyHGrid(node: $0) }
-        registerView(
+        ) { LazyHGrid(node: $0, session: $1.context.session) }
+        registerPlainView(
             "Grid",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment", "horizontalSpacing", "verticalSpacing"],
                 defaultAriaRole: "grid"
             )
-        ) { Grid(node: $0) }
-        registerView(
+        ) { node, _ in Grid(node: node) }
+        registerPlainView(
             "GridRow",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["alignment"],
                 defaultAriaRole: "row"
             )
-        ) { GridRow(node: $0) }
+        ) { node, _ in GridRow(node: node) }
         registerView(
             "List",
             descriptor: FyreElementDescriptor(
@@ -150,13 +150,13 @@ extension FyreElementRegistry {
                 jsMethods: scrollMethods
             )
         ) { Form(node: $0) }
-        registerView(
+        registerPlainView(
             "LabeledContent",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "format", "currencyCode", "nameStyle"],
                 templateSlots: ["content", "label"]
             )
-        ) { LabeledContent(node: $0) }
+        ) { LabeledContent(node: $0, timeZone: $1.timeZone) }
         #if !os(watchOS)
         registerView(
             "ControlGroup",
@@ -195,14 +195,14 @@ extension FyreElementRegistry {
             )
         ) { Group(node: $0) }
         #if !os(tvOS) && !os(watchOS)
-        registerView(
+        registerPlainView(
             "GroupBox",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["title"],
                 defaultAriaRole: "group",
                 templateSlots: ["content", "label"]
             )
-        ) { GroupBox(node: $0) }
+        ) { node, _ in GroupBox(node: node) }
         #endif
         registerView(
             "ScrollView",
@@ -213,12 +213,12 @@ extension FyreElementRegistry {
                 jsMethods: scrollMethods
             )
         ) { ScrollView(node: $0) }
-        registerView(
+        registerPlainView(
             "Spacer",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["minLength"]
             )
-        ) { Spacer(node: $0) }
+        ) { node, _ in Spacer(node: node) }
         registerView(
             "Divider",
             descriptor: FyreElementDescriptor(
@@ -226,12 +226,12 @@ extension FyreElementRegistry {
             )
         ) { _ in SwiftUI.Divider() }
         registerView("EmptyView") { _ in SwiftUI.EmptyView() }
-        registerView(
+        registerPlainView(
             "ViewThatFits",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["axes"]
             )
-        ) { ViewThatFits(node: $0) }
+        ) { node, _ in ViewThatFits(node: node) }
         registerView(
             "TabView",
             descriptor: FyreElementDescriptor(
@@ -260,12 +260,12 @@ extension FyreElementRegistry {
         ) { _ in EmptyView() }
         #if !os(visionOS)
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-            registerView(
+            registerPlainView(
                 "GlassEffectContainer",
                 descriptor: FyreElementDescriptor(
                     observedAttributes: ["spacing"]
                 )
-            ) { GlassEffectContainer(node: $0) }
+            ) { node, _ in GlassEffectContainer(node: node) }
         }
         #endif
         registerView(
@@ -343,84 +343,84 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(defaultAriaRole: "group")
         ) { VSplitView(node: $0) }
         #endif
-        registerView(
+        registerPlainView(
             "Color",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["name", "red", "green", "blue", "white", "hue", "saturation", "brightness", "opacity", "colorSpace"]
             )
-        ) { ColorView(node: $0) }
+        ) { node, _ in ColorView(node: node) }
         registerView(
             "NamespaceContext",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["id"]
             )
         ) { NamespaceContext(node: $0) }
-        registerView(
+        registerPlainView(
             "Rectangle",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(defaultAriaRole: "img")
-        ) { ShapeView(node: $0) }
-        registerView(
+        ) { ShapeView(node: $0, context: $1.context) }
+        registerPlainView(
             "RoundedRectangle",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["cornerRadius", "cornerSize", "cornerWidth", "cornerHeight", "cornerStyle"],
                 defaultAriaRole: "img"
             )
-        ) { ShapeView(node: $0) }
-        registerView(
+        ) { ShapeView(node: $0, context: $1.context) }
+        registerPlainView(
             "Circle",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(defaultAriaRole: "img")
-        ) { ShapeView(node: $0) }
-        registerView(
+        ) { ShapeView(node: $0, context: $1.context) }
+        registerPlainView(
             "Capsule",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["cornerStyle"],
                 defaultAriaRole: "img"
             )
-        ) { ShapeView(node: $0) }
-        registerView(
+        ) { ShapeView(node: $0, context: $1.context) }
+        registerPlainView(
             "Ellipse",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(defaultAriaRole: "img")
-        ) { ShapeView(node: $0) }
-        registerView(
+        ) { ShapeView(node: $0, context: $1.context) }
+        registerPlainView(
             "UnevenRoundedRectangle",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["cornerRadius", "topLeadingRadius", "topLeading", "bottomLeadingRadius", "bottomLeading", "bottomTrailingRadius", "bottomTrailing", "topTrailingRadius", "topTrailing", "cornerStyle"],
                 defaultAriaRole: "img"
             )
-        ) { ShapeView(node: $0) }
-        registerView(
+        ) { ShapeView(node: $0, context: $1.context) }
+        registerPlainView(
             "ContainerRelativeShape",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(defaultAriaRole: "img")
-        ) { ShapeView(node: $0) }
-        registerView(
+        ) { ShapeView(node: $0, context: $1.context) }
+        registerPlainView(
             "Path",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["string"],
                 defaultAriaRole: "img"
             )
-        ) { ShapeView(node: $0) }
-        registerView(
+        ) { ShapeView(node: $0, context: $1.context) }
+        registerPlainView(
             "ButtonBorderShape",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(defaultAriaRole: "img")
-        ) { ShapeView(node: $0) }
+        ) { ShapeView(node: $0, context: $1.context) }
         if #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) {
-            registerView(
+            registerPlainView(
                 "TextInputBorderShape",
                 contextSpecificModifiers: true,
                 descriptor: FyreElementDescriptor(defaultAriaRole: "img")
-            ) { ShapeView(node: $0) }
+            ) { ShapeView(node: $0, context: $1.context) }
         }
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *) {
-            registerView(
+            registerPlainView(
                 "ConcentricRectangle",
                 contextSpecificModifiers: true,
                 descriptor: FyreElementDescriptor(
@@ -431,38 +431,38 @@ extension FyreElementRegistry {
                     ],
                     defaultAriaRole: "img"
                 )
-            ) { ShapeView(node: $0) }
+            ) { ShapeView(node: $0, context: $1.context) }
         }
-        registerView(
+        registerPlainView(
             "LinearGradient",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["gradient", "colors", "stops", "startPoint", "endPoint"]
             )
-        ) { GradientView(node: $0) }
-        registerView(
+        ) { GradientView(node: $0, session: $1.context.session) }
+        registerPlainView(
             "RadialGradient",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["gradient", "colors", "stops", "center", "startRadius", "endRadius"]
             )
-        ) { GradientView(node: $0) }
-        registerView(
+        ) { GradientView(node: $0, session: $1.context.session) }
+        registerPlainView(
             "AngularGradient",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["gradient", "colors", "stops", "center", "angle", "startAngle", "endAngle"]
             )
-        ) { GradientView(node: $0) }
-        registerView(
+        ) { GradientView(node: $0, session: $1.context.session) }
+        registerPlainView(
             "EllipticalGradient",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["gradient", "colors", "stops", "center", "startRadiusFraction", "endRadiusFraction"]
             )
-        ) { GradientView(node: $0) }
-        registerView(
+        ) { GradientView(node: $0, session: $1.context.session) }
+        registerPlainView(
             "MeshGradient",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["width", "height", "points", "bezierPoints", "colors", "background", "smoothsColors", "colorSpace"]
             )
-        ) { MeshGradientView(node: $0) }
+        ) { MeshGradientView(node: $0, session: $1.context.session) }
         #if !os(watchOS)
         if #available(tvOS 26.0, *) {
             registerView(

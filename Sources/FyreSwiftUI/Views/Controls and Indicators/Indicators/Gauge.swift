@@ -23,13 +23,7 @@ import FyreBridge
 /// * `maximumValueLabel`
 struct Gauge: View {
     let node: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
+    let session: FyreTabSession?
 
     @MainActor
     static func resolveBounds(for node: FyreNode, session: FyreTabSession?) -> ClosedRange<Double> {
@@ -96,11 +90,11 @@ struct Gauge: View {
     }
 
     private func computeSafeBounds() -> ClosedRange<Double> {
-        Self.resolveBounds(for: node, session: activeSession)
+        Self.resolveBounds(for: node, session: session)
     }
 
     private func resolveValue(in bounds: ClosedRange<Double>) -> Double {
-        FyreNumberParsing.parseFiniteDouble(node: node, attribute: "value", session: activeSession)
+        FyreNumberParsing.parseFiniteDouble(node: node, attribute: "value", session: session)
             ?? bounds.lowerBound
     }
 

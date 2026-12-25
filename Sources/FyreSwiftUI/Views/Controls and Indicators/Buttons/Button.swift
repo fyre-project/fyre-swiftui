@@ -11,19 +11,29 @@ import FyreBridge
 /// ## Attributes
 /// * `role` - Optional semantic role (`destructive`, `cancel`, `close`, `confirm`).
 struct Button: View {
-    let node: FyreNode
+    private let node: FyreNode
+    private let role: ButtonRole?
+    private let children: [FyreNode.DisambiguatedChildNode]
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreLifecycleActionHandler) private var lifecycleActionHandler
 
+    /// Reads the element here, for ``NodeContent``. If `body` did, SwiftUI would follow the element once more.
+    init(node: FyreNode) {
+        self.node = node
+        role = node.attributeValue(for: "role", strategy: .buttonRole)
+        children = node.disambiguatedRenderableNonTemplateChildren()
+    }
+
     var body: some View {
         StableButton(
             node: node,
             session: session ?? fyreContext.session,
+            children: children,
             lifecycleActionHandler: lifecycleActionHandler,
-            role: node.attributeValue(for: "role", strategy: .buttonRole),
+            role: role,
             isFrozenSnapshot: isFrozenSnapshot || fyreContext.isFrozenSnapshot
         )
     }
@@ -37,6 +47,7 @@ struct Button: View {
 private struct StableButton: View {
     let node: FyreNode
     let session: FyreTabSession?
+    let children: [FyreNode.DisambiguatedChildNode]
     let lifecycleActionHandler: (@MainActor (FyreLifecycleLocalAction) -> Void)?
     let role: ButtonRole?
     let isFrozenSnapshot: Bool
@@ -57,7 +68,7 @@ private struct StableButton: View {
             }
             FyreControlHelpers.activate(node, session: session, isFrozenSnapshot: isFrozenSnapshot)
         } label: {
-            ControlLabel(children: node.disambiguatedRenderableNonTemplateChildren())
+            ControlLabel(children: children)
         }
     }
 }

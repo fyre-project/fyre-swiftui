@@ -68,7 +68,7 @@ extension FyreElementRegistry {
             )
         ) { ContentUnavailableView(node: $0) }
         #if !os(tvOS)
-        registerView(
+        registerPlainView(
             "Gauge",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "in", "min", "max", "lowerBound", "upperBound"],
@@ -76,23 +76,23 @@ extension FyreElementRegistry {
                 templateSlots: ["label", "currentValueLabel", "minimumValueLabel", "maximumValueLabel"],
                 jsProperties: ["value"]
             )
-        ) { Gauge(node: $0) }
+        ) { Gauge(node: $0, session: $1.context.session) }
         #endif
-        registerView(
+        registerPlainView(
             "ProgressView",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["value", "total", "max", "timerInterval:start", "timerIntervalStart", "timerInterval:end", "timerIntervalEnd", "countsDown"],
                 defaultAriaRole: "progressbar",
                 templateSlots: ["label", "currentValueLabel"]
             )
-        ) { ProgressView(node: $0) }
-        registerView(
+        ) { ProgressView(node: $0, session: $1.context.session, timeZone: $1.timeZone) }
+        registerPlainView(
             "Link",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["destination", "href", "disabled"],
                 defaultAriaRole: "link"
             )
-        ) { Link(node: $0) }
+        ) { Link(node: $0, session: $1.context.session) }
         #if os(macOS)
         registerView(
             "HelpLink",
@@ -263,13 +263,13 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change"]
             )
         ) { Toggle(node: $0) }
-        registerView(
+        registerPlainView(
             "Label",
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["systemImage", "image"],
                 templateSlots: ["title", "icon"]
             )
-        ) { Label(node: $0) }
+        ) { node, _ in Label(node: node) }
         registerView(
             "SecureField",
             descriptor: FyreElementDescriptor(
@@ -326,14 +326,14 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["input", "change", "submit", "focus", "blur"] + Self.eventsOfSystemText
             )
         ) { TextField(node: $0).modifier(FyreToolbarFocus()) }
-        registerView(
+        registerPlainView(
             "Text",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["content", "verbatim", "markdown", "date", "date:start", "dateStart", "date:end", "dateEnd", "dateStyle", "value", "format", "currencyCode", "nameStyle"],
                 defaultAriaRole: "text"
             )
-        ) { TextView(node: $0) }
+        ) { TextView(node: $0, in: $1) }
         registerView(
             "FontFace",
             descriptor: FyreElementDescriptor(
@@ -341,14 +341,14 @@ extension FyreElementRegistry {
                 dispatchedEvents: ["load", "error"]
             )
         ) { _ in EmptyView() }
-        registerView(
+        registerPlainView(
             "Image",
             contextSpecificModifiers: true,
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["systemName", "name", "variableValue", "decorative"],
                 defaultAriaRole: "img"
             )
-        ) { ImageView(node: $0) }
+        ) { ImageView(node: $0, in: $1.context) }
         registerView(
             "AsyncImage",
             contextSpecificModifiers: true,

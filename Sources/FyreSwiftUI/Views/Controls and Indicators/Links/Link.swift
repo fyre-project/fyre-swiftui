@@ -13,19 +13,15 @@ import SwiftUI
 /// * `destination` / `href` - Where the link leads. The address can be relative to the page.
 struct Link: View {
     let node: FyreNode
-
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.openURL) private var openURL
+    let session: FyreTabSession?
 
     var body: some View {
-        let session = session ?? fyreContext.session
         if let url = node.linkURL(relativeTo: FyreControlHelpers.pageURL(of: node, in: session), session: session) {
             SwiftUI.Link(destination: url) {
                 node.childrenViews()
             }
             .disabled(FyreControlHelpers.isDisabled(node))
-            .environment(\.openURL, TextView.linkAction(for: node, session: session, openURL: openURL))
+            .modifier(PageLinks(node: node, session: session))
         } else {
             node.childrenViews()
         }

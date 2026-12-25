@@ -54,9 +54,22 @@ struct NodeView: View {
     }
 }
 
+/// The views of all children of an element. SwiftUI leaves them alone when something else changes in the element.
+struct ChildViews: View {
+    let nodes: [FyreNode.DisambiguatedChildNode]
+
+    var body: some View {
+        ForEach(nodes) { NodeView(node: $0.node) }
+    }
+}
+
 /// Renders a ``FyreNode`` using the runtime ``FyreElementRegistry``,
 /// applies `style="..."` SwiftUI modifiers, and says where it is in
 /// ``FyreTabSession/geometry`` when somebody asks.
+///
+/// SwiftUI follows whatever a `body` reads. On macOS 15 and iOS 18, it goes through all of these bodies whenever one of them comes, runs again
+/// or goes. So a page with twice as many of them takes four times as long. Therefore only this view reads the element, and hands on what
+/// the views and modifiers inside of it need. An element with a state of its own, such as a text field, reads it once more.
 @MainActor
 struct NodeContent: View {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "NodeView")
@@ -100,6 +113,7 @@ struct NodeContent: View {
     @Environment(\.fyreZOrder) private var parentZOrder
     @Environment(\.fyreGroupZIndex) private var groupZIndex
     @Environment(\.fyreOpener) private var opener
+    @Environment(\.timeZone) private var timeZone
 
     private var activeSession: FyreTabSession? { fyreContext.session }
 
@@ -304,7 +318,8 @@ struct NodeContent: View {
         zOrderBase: Int
     ) -> some View {
         let boundContext = nodeContext
-        let renderResult = registry.renderViewResult(for: node, onError: { error in
+        let surroundings = FyreElementSurroundings(context: boundContext, timeZone: timeZone)
+        let renderResult = registry.renderViewResult(for: node, in: surroundings, onError: { error in
             FyreDiagnostics.emit(
                 code: .view001,
                 message: "View builder for '<\(node.tagName)>' threw an error: \(error.localizedDescription) — falling back to rendering children.",
@@ -440,13 +455,23 @@ struct NodeContent: View {
 /// it shows. The stack or list around it would then no longer see its `zIndex`, its `tag` or that it shows nothing.
 @MainActor
 struct NodeGeometryTrackingModifier: ViewModifier {
-    let node: FyreNode
-    let session: FyreTabSession?
-    /// Only a text node has one.
-    let renderedText: String?
-    let zOrderBase: Int
+    private let node: FyreNode
+    private let session: FyreTabSession?
+    private let wrongValue: FyreWrongValue?
+    private let renderedText: String?
+    private let zOrderBase: Int
 
     @Environment(\.fyrePointer) private var pointer
+
+    /// Reads what is wrong with the element here. If `body` did, SwiftUI would follow the element once more. Only a text node has a
+    /// `renderedText`.
+    init(node: FyreNode, session: FyreTabSession?, renderedText: String?, zOrderBase: Int) {
+        self.node = node
+        self.session = session
+        self.renderedText = renderedText
+        self.zOrderBase = zOrderBase
+        wrongValue = node.wrongValue
+    }
 
     /// Non-observable box holding the views of the element and the last reported node, so that changing it never sets
     /// off a SwiftUI update.
@@ -492,7 +517,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
-            if let wrongValue = node.wrongValue {
+            if let wrongValue {
                 FyreWrongValueMarker(node: node, wrongValue: wrongValue).id(ObjectIdentifier(wrongValue))
             }
             if let session {

@@ -5,12 +5,12 @@ import SwiftUI
 ///
 /// SwiftUI computes the position of a view again at every step of a scroll, for each view that has read its position.
 /// So no element reads it while nobody asks.
+///
+/// SwiftUI does not follow this object. With one view more to follow for each element, a long page would take much longer on macOS 15 and
+/// iOS 18. So the views hear of a new question from here.
 @MainActor
-@Observable
 final class FyreMeasurement {
-    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
-
-    /// What each view on the screen has to say. This is one property, because every one of them reads it.
+    /// What each view on the screen has to say.
     struct Question: Equatable {
         /// A view says where it is once for every new number, and after each change until this is `nil`.
         fileprivate(set) var request: Int?
@@ -19,10 +19,13 @@ final class FyreMeasurement {
     }
 
     /// The views in a table on a Mac get it from their ``MeasuredRow`` instead.
-    private(set) var question = Question()
+    private(set) var question = Question() {
+        didSet {
+            for view in views.allObjects where view.row == nil { view.hear(question) }
+        }
+    }
 
     /// Whether the page follows the pointer, and has to know how to find the elements.
-    @ObservationIgnored
     var wantsProxies = false {
         didSet {
             guard wantsProxies != oldValue else { return }
@@ -32,35 +35,25 @@ final class FyreMeasurement {
     }
 
     /// Whether somebody wants to know about every change. Otherwise each view only answers ``measure()``.
-    @ObservationIgnored
     var isContinuous = false {
         didSet { stopIfNobodyAsks() }
     }
 
     /// The engine waits for one second. A view that SwiftUI does not update, such as one in the background, never answers.
-    @ObservationIgnored
     var patience = Duration.seconds(1)
 
-    @ObservationIgnored
     private var lastRequest = 0
-    @ObservationIgnored
     private let views = NSHashTable<TrackedView>.weakObjects()
     /// The rows of tables on a Mac that count as being on the screen.
-    @ObservationIgnored
     private let rows = NSHashTable<MeasuredRow>.weakObjects()
     /// Hears of each of these rows when it has left the screen.
-    @ObservationIgnored
     var onLeave: (MeasuredRow) -> Void = { _ in }
     #if os(macOS)
-    @ObservationIgnored
     private let tables = NSHashTable<FyreTableScroll>.weakObjects()
     #endif
     /// The views that have not answered yet.
-    @ObservationIgnored
     private var missing: Set<ObjectIdentifier> = []
-    @ObservationIgnored
     private var waiting: [CheckedContinuation<Void, Never>] = []
-    @ObservationIgnored
     private var timeout: Task<Void, Never>?
 
     /// Whether all views have answered, and now only report what changes.
@@ -118,8 +111,7 @@ final class FyreMeasurement {
     func row(for node: FyreNode, in table: FyreTableScroll) -> MeasuredRow {
         tables.add(table)
         if let row = node.measuredRow { return row }
-        // Not `question`, or the view that calls this would be updated with every new one.
-        let row = MeasuredRow(node: node, question: _question)
+        let row = MeasuredRow(node: node, question: question)
         node.measuredRow = row
         return row
     }
@@ -127,6 +119,8 @@ final class FyreMeasurement {
 
     func add(_ view: TrackedView) {
         views.add(view)
+        // There can be a new question since SwiftUI has built the view.
+        view.hear(view.row?.question ?? question)
     }
 
     func remove(_ view: TrackedView) {
@@ -165,19 +159,18 @@ final class FyreMeasurement {
 /// A row of a table on a Mac. SwiftUI keeps the views of rows that have left the screen, and it would take long to ask
 /// them all.
 @MainActor
-@Observable
 final class MeasuredRow {
-    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
-
     /// Whether the app has shown a table. Without one, nobody has to look for rows.
     private(set) static var isInUse = false
 
     /// As ``FyreMeasurement/question`` while the row is on the screen, and otherwise nothing.
-    fileprivate(set) var question: FyreMeasurement.Question
-    @ObservationIgnored
+    fileprivate(set) var question: FyreMeasurement.Question {
+        didSet { views.allObjects.forEach { $0.hear(question) } }
+    }
+    /// The views in it.
+    fileprivate let views = NSHashTable<TrackedView>.weakObjects()
     private(set) weak var node: FyreNode?
     /// Whether the table still needs the row, or does not have it yet.
-    @ObservationIgnored
     var isNeeded: () -> Bool = { true }
 
     fileprivate init(node: FyreNode, question: FyreMeasurement.Question) {
@@ -206,11 +199,28 @@ final class TrackedView {
     var isShown = true {
         didSet { if !isShown { element?.pointer.lookAgain() } }
     }
-    fileprivate weak var row: MeasuredRow?
+    fileprivate private(set) weak var row: MeasuredRow?
+    /// The question that SwiftUI has built the view with, or is about to.
+    private var question = FyreMeasurement.Question()
+    /// SwiftUI builds the view again when this changes.
+    private var builds: Binding<Int>?
 
     nonisolated init() {}
 
-    fileprivate func note(_ row: MeasuredRow?) { self.row = row }
+    fileprivate func note(_ question: FyreMeasurement.Question, in row: MeasuredRow?, builds: Binding<Int>) {
+        self.question = question
+        self.builds = builds
+        guard self.row !== row else { return }
+        self.row?.views.remove(self)
+        self.row = row
+        row?.views.add(self)
+    }
+
+    fileprivate func hear(_ question: FyreMeasurement.Question) {
+        guard question != self.question else { return }
+        self.question = question
+        builds?.wrappedValue += 1
+    }
 }
 
 /// Sits behind a view, and says where that is when the client asks.
@@ -224,6 +234,7 @@ struct ViewTracker: View {
     var onDisappear: (TrackedView) -> Void = { _ in }
 
     @State private var view = TrackedView()
+    @State private var builds = 0
 
     /// SwiftUI makes it anywhere, but only the main actor gets it.
     private struct Answer: Equatable, @unchecked Sendable {
@@ -245,8 +256,9 @@ struct ViewTracker: View {
     }
 
     var body: some View {
+        let _ = builds
         let question = row?.question ?? measurement.question
-        let _ = view.note(row)
+        let _ = view.note(question, in: row, builds: $builds)
         Nothing {}
             .onGeometryChange(for: Answer?.self) { proxy in
                 guard question != FyreMeasurement.Question() else { return nil }

@@ -1,0 +1,186 @@
+#if os(macOS)
+import Darwin
+import SwiftUI
+import Testing
+import FyreBridge
+@testable import FyreCraneMock
+@testable import FyreSwiftUI
+import FyreTestSupport
+
+/// SwiftUI follows every object that the `body` of a view or a modifier has read. On macOS 15 and iOS 18, it goes through all of these
+/// bodies whenever one of them comes, runs again or goes. So on a long page, each element may only have one that reads something (#275).
+@MainActor
+@Suite("Followers", .oneAtATime)
+struct FollowerTests {
+    @Test("SwiftUI follows an element for only one body", arguments: [
+        "<Text>Text</Text>",
+        "<Text style='font(.title).padding(4)'>Text</Text>",
+        "<Text aria-label='Label'>Text</Text>",
+        "<Image systemName='star' />",
+        "<Button>Text</Button>",
+        "<Button role='destructive' style='padding(4)'><Text>Text</Text></Button>",
+        "<HStack><VStack alignment='leading'><Text>One</Text><Text>Two</Text></VStack><Spacer /></HStack>",
+        "<Group><ZStack><Rectangle style='fill(.red)' /><Color name='red' /><LinearGradient colors='[.red, .blue]' /></ZStack></Group>",
+        "<Grid><GridRow><Text>One</Text><Text>Two</Text></GridRow></Grid>",
+        "<GroupBox title='Title'><LabeledContent value='1'>Label</LabeledContent></GroupBox>",
+        "<Link href='https://fyre.example/'><Label systemImage='star'>Text</Label></Link>",
+        "<ProgressView value='0.5' />",
+        "<Gauge value='0.5'>Text</Gauge>",
+    ])
+    func followsOnce(element: String) async throws {
+        let few = try await Page("<VStack>\(String(repeating: element, count: 2))</VStack>")
+        let many = try await Page("<VStack>\(String(repeating: element, count: 22))</VStack>")
+        let bodies = Set(many.reads.ofElements.values.joined())
+        #expect(bodies.count == 1, "\(bodies.sorted())")
+        // The bodies of the page itself also read the tab, for example, but not more often because of the elements.
+        for (body, count) in many.reads.ofOthers where !bodies.contains(body) {
+            #expect(count - (few.reads.ofOthers[body] ?? 0) < 20, "\(body)")
+        }
+        await few.close()
+        await many.close()
+    }
+
+    enum Change: CaseIterable {
+        case label, attribute, style, pointer, newChild, removedChild, textInside
+    }
+
+    @Test("When an element changes, SwiftUI builds nothing around it and nothing in it again", arguments: Change.allCases)
+    func buildsOnlyWhatChanges(change: Change) async throws {
+        let page = try await Page("""
+        <Counted id="around"><VStack id="stack" aria-label="Label" style="padding(4)">
+            <Text id="text">Text</Text><HStack><Counted id="inside" /></HStack>
+        </VStack></Counted>
+        """)
+        let stack = page.id("stack"), text = page.id("text")
+        let builds = page.builds
+        #expect(Set(builds.keys) == [page.id("around"), page.id("inside")])
+        let op: RenderOp = switch change {
+        case .label: .setAttribute(nodeID: stack, name: "aria-label", value: "Other")
+        case .attribute: .setAttribute(nodeID: stack, name: "spacing", value: "20")
+        case .style: .setAttribute(nodeID: stack, name: "style", value: "padding(8).background(.red)")
+        case .pointer: .setInteractionStates(nodeID: stack, states: .hover)
+        case .newChild: .insertSubtree(parentID: stack, previousSiblingID: text, node: Page.text(100))
+        case .removedChild: .removeNode(nodeID: text)
+        case .textInside: .setText(nodeID: text + 1, text: "Other")
+        }
+        await page.change(op)
+        #expect(page.builds == builds)
+        await page.close()
+    }
+}
+
+@MainActor
+private final class Counter {
+    var builds: [FyreNodeID: Int] = [:]
+}
+
+@MainActor
+private final class Page {
+    /// What bodies have read until the page was there.
+    let reads = BodyReads()
+    /// How often SwiftUI has built each `<Counted>`.
+    var builds: [FyreNodeID: Int] { counter.builds }
+    private let counter = Counter()
+    private let host = ProgrammaticMockHost()
+    private let engine: FyreEngine
+    private let session: FyreTabSession
+    private var window: HostedWindow<FyreView>?
+
+    init(_ vml: String) async throws {
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Counted") { [counter] node in
+            counter.builds[node.id, default: 0] += 1
+            return node.childrenViews()
+        }
+        engine = FyreEngine(host: host, registry: registry)
+        session = try await engine.openTab()
+        reads.start()
+        var nextID: FyreNodeID = 1
+        await change(.resetDocument(root: try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 300, height: 600))
+        self.window = window
+        #expect(await waitUntil { session.hasRenderedBody && window.hasAppeared })
+        await session.measurement.measure()
+        BodyReads.stop()
+    }
+
+    func close() async {
+        window?.close()
+        await engine.shutdown()
+    }
+
+    static func text(_ id: FyreNodeID) -> FyreSubtreeNode {
+        FyreSubtreeNode(id: id, kind: .element, tagName: "Text", children: [
+            FyreSubtreeNode(id: id + 1, kind: .text, textValue: "New"),
+        ])
+    }
+
+    func id(_ name: String) -> FyreNodeID {
+        session.store.root!.nodesOfPage.values.first { $0.explicitID == name }!.id
+    }
+
+    /// Changes the page, and waits until SwiftUI has shown that. Only then, the elements say where they are.
+    func change(_ op: RenderOp) async {
+        let commit = host.emitOps(tabID: session.id, ops: [op])
+        let hasChanged = await waitUntil { self.session.store.lastSequence >= commit.sequence }
+        #expect(hasChanged)
+        await session.measurement.measure()
+    }
+}
+
+/// Notes what a `body` reads while SwiftUI runs it. An action or a test can read as much as it wants.
+private final class BodyReads {
+    /// The bodies that have read something of an element.
+    private(set) var ofElements: [FyreNodeID: Set<String>] = [:]
+    /// How often each body has read something else, such as the tab.
+    private(set) var ofOthers: [String: Int] = [:]
+    /// The functions that have been on the stack, by their address there. To look one up takes long.
+    private var functions: [UInt: Function] = [:]
+
+    private enum Function {
+        /// The way in which SwiftUI runs the `body` of a view or a modifier.
+        case body(String)
+        case swiftUI, other
+    }
+
+    func start() {
+        FyreObservationRegistrar.onRead = { self.note($0) }
+    }
+
+    static func stop() {
+        FyreObservationRegistrar.onRead = nil
+    }
+
+    private func note(_ object: AnyObject) {
+        let calls = Thread.callStackReturnAddresses.map { function(at: $0.uintValue) }
+        for (call, caller) in zip(calls, calls.dropFirst()) {
+            // A body can also use another one like any function.
+            guard case .body(let name) = call, case .swiftUI = caller else { continue }
+            if let node = object as? FyreNode {
+                // The page itself also reads its outermost node.
+                let id = MainActor.assumeIsolated { node.kind == .document ? nil : node.id }
+                if let id { ofElements[id, default: []].insert(name) }
+            } else {
+                ofOthers[name, default: 0] += 1
+            }
+            return
+        }
+    }
+
+    private func function(at address: UInt) -> Function {
+        if let function = functions[address] { return function }
+        var info = Dl_info()
+        dladdr(UnsafeRawPointer(bitPattern: address), &info)
+        let library = info.dli_fname.map { String(cString: $0) } ?? "", name = info.dli_sname.map { String(cString: $0) } ?? ""
+        let function: Function = if library.contains("/SwiftUI") {
+            .swiftUI
+        } else if name.contains("P4body"), name.hasSuffix("TW") {
+            .body(name)
+        } else {
+            .other
+        }
+        functions[address] = function
+        return function
+    }
+}
+#endif

@@ -24,45 +24,25 @@ struct TextView: View {
     static let maxNestingDepth = 64
 
     let node: FyreNode
+    private let surroundings: FyreElementSurroundings
 
     private struct ResolvedTextResult {
         let text: SwiftUI.Text
         let plainText: String
     }
 
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
-    @Environment(FyreEngine.self) private var engine: FyreEngine?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(\.fyreContext) private var fyreContext
-    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
-    @Environment(\.openURL) private var openURL
-    @Environment(\.timeZone) private var timeZone
-
     private let isNested: Bool
     private let depth: Int
 
-    init(node: FyreNode) {
-        self.node = node
-        self.isNested = false
-        self.depth = 0
+    init(node: FyreNode, in surroundings: FyreElementSurroundings = FyreElementSurroundings()) {
+        self.init(node: node, surroundings: surroundings, isNested: false, depth: 0)
     }
 
-    private init(node: FyreNode, isNested: Bool, depth: Int) {
+    private init(node: FyreNode, surroundings: FyreElementSurroundings, isNested: Bool, depth: Int) {
         self.node = node
+        self.surroundings = surroundings
         self.isNested = isNested
         self.depth = depth
-    }
-
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? activeSession?.engine.modifierParser
-    }
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    private var activeFonts: FyrePageFonts? {
-        FyreControlHelpers.fonts(of: node, in: activeSession, engine: engine ?? fyreContext.engine)
     }
 
     private var content: String? {
@@ -90,7 +70,7 @@ struct TextView: View {
     }
 
     private func readDate(_ name: String) -> Date? {
-        node.attributeValue(for: name).flatMap { FyreDates(in: timeZone).read($0) }
+        node.attributeValue(for: name).flatMap { FyreDates(in: surroundings.timeZone).read($0) }
     }
 
     private var value: String? {
@@ -118,17 +98,17 @@ struct TextView: View {
     }
 
     var body: some View {
-        let parser = activeModifierParser
-        let resolvedSession = activeSession
-        let fonts = activeFonts
-        let resolved = buildText(using: parser, session: resolvedSession, fonts: fonts)
+        let context = surroundings.context
+        let parser = context.modifierParser
+        let fonts = FyreControlHelpers.fonts(of: node, in: context.session, engine: context.engine)
+        let resolved = buildText(using: parser, session: context.session, fonts: fonts)
         let (styledText, viewModifiers, shouldHideForBlockDisplay, usesSizeDependentVariant):
             (SwiftUI.Text, ModifierCollection, Bool, Bool) = {
             if node.hasEffectiveStyle {
                 let parsed = parser?.parse(for: node)
                     ?? ModifierParser.parseStatic(for: node)
                 if parsed.hasIssues {
-                    FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: resolvedSession)
+                    FyreDiagnostics.reportModifierIssues(parsed, style: node.effectiveStyleDescription, on: node, session: context.session)
                 }
                 return parsed.applyToTextWithFontDisplay(resolved.text, fonts: fonts)
             } else {
@@ -139,20 +119,20 @@ struct TextView: View {
         Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
             .opacity(shouldHideForBlockDisplay ? 0 : 1)
             .modifier(viewModifiers.on(node))
-            .environment(\.openURL, Self.linkAction(for: node, session: resolvedSession, openURL: openURL))
+            .modifier(PageLinks(node: node, session: context.session))
             .onAppear {
-                reportRenderedText(resolved.plainText, session: resolvedSession)
+                reportRenderedText(resolved.plainText)
             }
             // A page has many texts. This costs less than `onEveryChange`, but can tell of the same text again.
             .onReceive(Just((resolved.plainText, node.instanceID))) { text, _ in
-                reportRenderedText(text, session: resolvedSession)
+                reportRenderedText(text)
             }
     }
 
     /// What a tap on a link in the text does. Markdown can hold any address, also a relative one.
     static func linkAction(for node: FyreNode, session: FyreTabSession?, openURL: OpenURLAction) -> OpenURLAction {
-        let page = FyreControlHelpers.pageURL(of: node, in: session)
-        return OpenURLAction { url in
+        OpenURLAction { url in
+            let page = FyreControlHelpers.pageURL(of: node, in: session)
             if let url = FyreNode.sanitizedURL(from: url.absoluteString, relativeTo: page, context: .link) {
                 session?.finishTyping(before: node.id)
                 openURL(url)
@@ -178,9 +158,9 @@ struct TextView: View {
         }
     }
 
-    private func reportRenderedText(_ text: String, session: FyreTabSession?) {
-        guard !isNested, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot else { return }
-        session?.updateRenderedText(text, for: node)
+    private func reportRenderedText(_ text: String) {
+        guard !isNested, !surroundings.context.isFrozenSnapshot else { return }
+        surroundings.context.session?.updateRenderedText(text, for: node)
     }
 
     /// Returns the text content with text-specific modifiers applied, preserving `SwiftUI.Text`
@@ -292,7 +272,7 @@ struct TextView: View {
             let innerText = value ?? node.textContent.trimmingCharacters(in: .whitespacesAndNewlines)
             switch format {
             case "dateTime":
-                if let parsedDate = FyreDates(in: timeZone).read(innerText)
+                if let parsedDate = FyreDates(in: surroundings.timeZone).read(innerText)
                     ?? (try? Date(innerText, strategy: .dateTime)) {
                     return ResolvedTextResult(
                         text: SwiftUI.Text(parsedDate, format: .dateTime),
@@ -309,7 +289,7 @@ struct TextView: View {
                 }
                 return ResolvedTextResult(text: SwiftUI.Text(innerText), plainText: innerText)
             case "iso8601":
-                if let parsedDate = FyreDates(in: timeZone).read(innerText) {
+                if let parsedDate = FyreDates(in: surroundings.timeZone).read(innerText) {
                     return ResolvedTextResult(
                         text: SwiftUI.Text(parsedDate, format: .iso8601),
                         plainText: parsedDate.formatted(.iso8601)
@@ -384,7 +364,6 @@ struct TextView: View {
             var parts: [SwiftUI.Text] = []
             parts.reserveCapacity(pieces.count)
             var plainText = ""
-            let baseURL = FyreControlHelpers.pageURL(of: node, in: session)
 
             for (index, piece) in pieces.enumerated() {
                 let isFirst = (index == 0)
@@ -395,7 +374,7 @@ struct TextView: View {
                     switch child.tagName {
                     case "Text":
                         if depth < Self.maxNestingDepth {
-                            let nested = TextView(node: child, isNested: true, depth: depth + 1)
+                            let nested = TextView(node: child, surroundings: surroundings, isNested: true, depth: depth + 1)
                                 .textResult(using: parser, session: session, fonts: fonts)
                             parts.append(nested.text)
                             plainText.append(nested.plainText)
@@ -414,6 +393,7 @@ struct TextView: View {
                             plainText.append(flattened)
                         }
                     case "Link":
+                        let baseURL = FyreControlHelpers.pageURL(of: node, in: session)
                         let attributed = Self.inlineLinkAttributedString(for: child, baseURL: baseURL, session: session)
                         var linkText = SwiftUI.Text(attributed)
                         if child.hasEffectiveStyle {
@@ -510,6 +490,18 @@ struct TextView: View {
         }
 
         return collapsed
+    }
+}
+
+/// Lets the links in a text, and a `<Link>`, open as those of a page do.
+struct PageLinks: ViewModifier {
+    let node: FyreNode
+    let session: FyreTabSession?
+
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content.environment(\.openURL, TextView.linkAction(for: node, session: session, openURL: openURL))
     }
 }
 
