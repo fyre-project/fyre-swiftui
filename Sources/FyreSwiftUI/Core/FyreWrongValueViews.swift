@@ -25,7 +25,7 @@ struct FyreWrongValueMarker: View {
     var body: some View {
         SwiftUI.Color.clear
             .accessibilityHidden(true)
-            .onAppear { accessibilityFocus?.wrappedValue = node.id }
+            .onAppear { if !node.choosesWithFocus { accessibilityFocus?.wrappedValue = node.id } }
             #if os(macOS)
             .popover(isPresented: $isShown, arrowEdge: .bottom) {
                 FyreWrongValueText(message: wrongValue.message)
@@ -67,7 +67,7 @@ struct FyreWrongValueFocus: ViewModifier {
         content
             .focused($isFocused)
             .onEveryChange(of: node.wrongValue.map(ObjectIdentifier.init), initial: true) {
-                guard node.wrongValue?.takeFocus() == true else { return }
+                guard !node.choosesWithFocus, node.wrongValue?.takeFocus() == true else { return }
                 #if os(iOS) || os(visionOS)
                 // The keyboard of a field that the user leaves goes, also if this control cannot have the focus.
                 session?.window?.endEditing(true)
