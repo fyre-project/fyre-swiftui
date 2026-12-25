@@ -18,7 +18,9 @@ struct FyreSurroundings: ViewModifier {
     @State private var wayOut = FyreWayOut()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
-    #if os(iOS) || os(visionOS)
+    #if os(macOS)
+    @State private var isOnSheet = false
+    #elseif os(iOS) || os(visionOS)
     @Environment(\.dismissWindow) private var dismissWindow
     #endif
 
@@ -31,7 +33,9 @@ struct FyreSurroundings: ViewModifier {
             .holdsSheet(canAsk, close: askAndClose)
             .modifier(AsksBeforeWindowCloses(session: session, canAsk: canAsk && session.itemInFront == item))
             #elseif os(macOS)
-            .background { WindowHolder(session: session, canAsk: canAsk, closeSheet: askAndClose) }
+            .background { WindowHolder(session: session, canAsk: canAsk, isOnSheet: $isOnSheet, closeSheet: askAndClose) }
+            // Without this, some key could still close the sheet, and nobody would be asked.
+            .background { if isOnSheet { SwiftUI.Color.clear.interactiveDismissDisabled() } }
             #endif
             .onEveryChange(of: session.isOver, initial: true) {
                 if item == nil, session.isOver { close() }

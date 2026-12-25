@@ -7,18 +7,22 @@ import FyreBridge
 struct WindowHolder: NSViewRepresentable {
     let session: FyreTabSession
     let canAsk: Bool
+    /// Whether it is on a sheet and holds that.
+    @Binding var isOnSheet: Bool
     let closeSheet: () -> Void
 
     func makeNSView(context: Context) -> HolderView { HolderView() }
 
     func updateNSView(_ view: HolderView, context: Context) {
         view.session = session
+        view.report = { if isOnSheet != $0 { isOnSheet = $0 } }
         view.closeSheet = closeSheet
         view.canAsk = canAsk
     }
 
     final class HolderView: NSView {
         weak var session: FyreTabSession?
+        var report: (_ isOnSheet: Bool) -> Void = { _ in }
         var closeSheet: () -> Void = {}
         var canAsk = false {
             didSet { if canAsk != oldValue { update(in: window) } }
@@ -32,21 +36,26 @@ struct WindowHolder: NSViewRepresentable {
 
         private func update(in window: NSWindow?) {
             holdSheet(canAsk ? window : nil)
+            // A window only becomes a sheet when its content is there.
+            Task { [weak self, weak window] in
+                if let self { report(canAsk && window?.isSheet == true) }
+            }
             // Behind another tab of the app, the view is in no window. The page still goes with the last one.
             guard window != nil else { return }
             FyreWindowGuard.guards(self, in: canAsk ? window : nil)
         }
 
-        /// Escape closes a sheet. SwiftUI can only turn that off, so the page is asked before the key gets there.
+        /// Escape and Command-Period close a sheet. SwiftUI can only turn that off, so this asks the page instead.
         private func holdSheet(_ window: NSWindow?) {
             escape.map(NSEvent.removeMonitor)
             escape = nil
             guard window != nil else { return }
             escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak window] event in
-                guard let self, let window, window.isSheet, event.window === window, event.keyCode == 53,
+                let isPeriod = event.charactersIgnoringModifiers == "." && event.modifierFlags.contains(.command)
+                guard let self, let window, window.isSheet, event.window === window, event.keyCode == 53 || isPeriod,
                       !KeyboardFocus.isComposing(in: session) else { return event }
-                // A button of the app can have this key.
-                if !window.performKeyEquivalent(with: event) { closeSheet() }
+                // Also if the app has a button with this key: on a sheet that can close, SwiftUI does not press that either.
+                closeSheet()
                 return nil
             }
         }
