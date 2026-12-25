@@ -212,7 +212,8 @@ private struct StockSheet: View {
     var body: some View {
         Color.clear.sheet(isPresented: .constant(true)) {
             Color.blue
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.height = $0 }
+                // As a page measures it: iOS 26 draws a low sheet a little smaller than it lays it out.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).height } action: { model.height = $0 }
                 .presentationDetents([.medium, .large], selection: model.binding)
         }
     }
