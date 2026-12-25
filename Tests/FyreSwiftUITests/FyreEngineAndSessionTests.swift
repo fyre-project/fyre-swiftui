@@ -602,17 +602,21 @@ struct FyreEngineAndSessionTests {
         #expect(session.store.node(for: 16)?.controlState == multiDateState)
         #expect(session.store.node(for: 17)?.controlState == colorState)
 
-        #expect(await waitUntil { host.recordedInputs.count == 8 } == true)
-        let recordedEvents = Set(host.recordedInputs.map { String(describing: $0) })
-        #expect(recordedEvents.count == 8)
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .activate(nodeID: 10))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 11, state: textState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 12, state: checkedState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 13, state: numericState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 14, state: selectionState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 15, state: dateState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 16, state: multiDateState, editRevision: 1))))
-        #expect(host.recordedInputs.contains(.init(tabID: session.id, event: .editControl(nodeID: 17, state: colorState, editRevision: 1))))
+        let expected: [FyreInputEvent] = [
+            .activate(nodeID: 10),
+            .editControl(nodeID: 11, state: textState, editRevision: 1),
+            // As in a browser, the edit of a text ends when the user goes to another control.
+            .editControl(nodeID: 11, state: textState, editRevision: 2, isFinal: true),
+            .editControl(nodeID: 12, state: checkedState, editRevision: 1),
+            .editControl(nodeID: 13, state: numericState, editRevision: 1),
+            .editControl(nodeID: 14, state: selectionState, editRevision: 1),
+            .editControl(nodeID: 15, state: dateState, editRevision: 1),
+            .editControl(nodeID: 16, state: multiDateState, editRevision: 1),
+            .editControl(nodeID: 17, state: colorState, editRevision: 1),
+        ]
+        #expect(await waitUntil { host.recordedInputs.count >= expected.count })
+        #expect(host.recordedInputs.map(\.event) == expected)
+        #expect(host.recordedInputs.allSatisfy { $0.tabID == session.id })
 
         await engine.shutdown()
     }
