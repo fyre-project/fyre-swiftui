@@ -79,7 +79,7 @@ struct SecureField: View {
         .equatable()
         .modifier(FyreTextTraits(node: node))
         .focused($isFocused)
-        .onSubmit(submit)
+        .onSteadySubmit(submit)
         .onAppear {
             draftState.syncFromAuthoritative(currentText)
             KeyboardFocus.moveToNewControl(

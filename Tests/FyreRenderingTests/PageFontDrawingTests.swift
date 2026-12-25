@@ -362,15 +362,48 @@ struct PageFontDrawingTests {
         page.beginTyping()
         #expect(await waitUntil { page.isTyping && session.focusedTextControlID == field.id })
         page.moveCursor(to: 1)
-        #expect(await waitUntil { field.selectedPositions == 1..<1 })
+        page.type("x")
+        #expect(await waitUntil { field.typedText == "Axda" })
         server.deliver(FontRows.file("bold", named: "Apptype"), at: "https://app.example/bold.ttf")
         if isFontOfApp { try await fonts.loadFont(FontRows.descriptor("bold")) }
         #expect(await waitUntil { page.fontOfControl?.isBold == true })
         #expect(page.isTyping)
-        #expect(page.cursor == 1)
-        page.type("x")
-        #expect(await waitUntil { page.typedText == "Axda" })
         #expect(page.cursor == 2)
+        page.type("y")
+        #expect(await waitUntil { page.typedText == "Axyda" })
+        #expect(page.cursor == 3)
+        await engine.shutdown()
+    }
+
+    @Test("A field in which the user types shows a new font and color of the elements around it at once", arguments: [
+        "TextField", "SecureField",
+    ], ["", "onSubmit(action: sent)"])
+    func changedSurroundings(control: String, style: String) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <VStack id="stack" style="font(.system(size: 20)).foregroundStyle(.blue)">
+            <\(control) id="field" value="Ada" style="\(style)"/>
+        </VStack>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let stack = try #require(session.store.root?.descendant("stack")), field = try #require(stack.descendant("field"))
+        let page = Self.window(FyreView(session: session))
+        defer { page.close() }
+
+        page.beginTyping()
+        #expect(await waitUntil { page.isTyping })
+        page.type("x")
+        // In some fields, the first letter replaces the old text.
+        #expect(await waitUntil { field.typedText.contains("x") })
+        host.emitOps(tabID: session.id, ops: [
+            .setAttribute(nodeID: stack.id, name: "style", value: "font(.system(size: 40)).foregroundStyle(.red)"),
+        ])
+        #expect(await waitUntil { page.fontOfControl?.pointSize == 40 })
+        let color = try #require(page.colorOfControl?.resolve(in: EnvironmentValues()))
+        #expect(color.red > color.blue)
+        #expect(page.isTyping)
         await engine.shutdown()
     }
     #endif
@@ -515,6 +548,7 @@ private extension HostedWindow {
     private var editor: NSTextView? { control as? NSTextView ?? (control as? NSTextField)?.currentEditor() as? NSTextView }
 
     var fontOfControl: NSFont? { (control as? NSTextField)?.font ?? (control as? NSTextView)?.font }
+    var colorOfControl: Color? { (control as? NSTextField)?.textColor.map(Color.init(nsColor:)) }
     var isTyping: Bool { editor.map { $0 === window.firstResponder } == true }
     var typedText: String? { editor?.string }
     var cursor: Int? { editor.map { $0.selectedRange() }.flatMap { $0.length == 0 ? $0.location : nil } }
@@ -542,6 +576,7 @@ private extension HostedWindow {
     }
 
     var fontOfControl: UIFont? { (control as? UITextField)?.font ?? (control as? UITextView)?.font }
+    var colorOfControl: Color? { (control as? UITextField)?.textColor.map(Color.init(uiColor:)) }
     var isTyping: Bool { control?.isFirstResponder == true }
     var typedText: String? {
         control.flatMap { control in

@@ -27,3 +27,28 @@ struct SteadyTextControl<Control: View, Value: Equatable>: View, @MainActor Equa
         control()
     }
 }
+
+extension View {
+    /// Does the same as `onSubmit`, but SwiftUI always gets the same action.
+    ///
+    /// With another action for each letter, a field on iOS 26 shows no new font or color until the user leaves it.
+    func onSteadySubmit(_ action: @escaping () -> Void) -> some View {
+        modifier(SteadySubmit(action: action))
+    }
+}
+
+private struct SteadySubmit: ViewModifier {
+    @MainActor
+    private final class Submission {
+        var action: () -> Void = {}
+        private(set) lazy var submit: () -> Void = { [weak self] in self?.action() }
+    }
+
+    let action: () -> Void
+    @State private var submission = Submission()
+
+    func body(content: Content) -> some View {
+        submission.action = action
+        return content.onSubmit(submission.submit)
+    }
+}
