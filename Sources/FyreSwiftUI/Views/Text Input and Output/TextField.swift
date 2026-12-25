@@ -118,15 +118,10 @@ struct TextField: View {
                         activeSession.setFocus(node.id)
                     }
                 } else {
-                    let targetNodeID = node.id
-                    activeSession.finishTextEdit(targetNodeID)
+                    activeSession.finishTextEdit(node.id)
                     // SwiftUI does not hand over the word in a field that gets disabled.
                     showPageText()
-                    Task { @MainActor in
-                        if !isFocused && activeSession.pendingFocusNodeID == targetNodeID {
-                            activeSession.setFocus(nil)
-                        }
-                    }
+                    activeSession.loseFocus(node.id) { isFocused }
                 }
             }
             .modifier(FyrePageFocus(

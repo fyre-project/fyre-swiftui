@@ -186,6 +186,59 @@ struct KeyboardTests {
         await page.close()
     }
 
+    /// As in SwiftUI, whoever moves the focus last decides where it is.
+    @Test("A script can focus a text control again in the moment in which the user leaves it", arguments: [
+        Page.textField, Page.secureField, Page.textEditor,
+    ], [false, true])
+    func focusesWhileUserLeaves(control: FyreNodeID, isBeforeUpdate: Bool) async throws {
+        let page = try await Page()
+        await page.focus(control)
+        for next in [control == Page.textField ? Page.secureField : Page.textField, nil] {
+            var hasLeft = false
+            func userLeaves() {
+                page.go(to: next)
+                hasLeft = true
+            }
+            // What the script wants comes in the next turn of the main thread. If the user leaves in this one, SwiftUI has updated
+            // the views by then. If the user also leaves in the next one, they hear of both at once.
+            if isBeforeUpdate { Task { userLeaves() } }
+            page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: control)])
+            if !isBeforeUpdate { userLeaves() }
+            let isBack = await waitUntil { hasLeft && page.focusedControl == control }
+            #expect(isBack, "From \(control) to \(String(describing: next)): now it is in \(String(describing: page.focusedControl))")
+            guard isBack else { break }
+            await page.settle()
+            #expect(page.focusedControl == control)
+            #expect(page.session.pendingFocusNodeID == control)
+        }
+        // The page can hear where the user was in between, but not that no control has the focus.
+        #expect(!(await page.focusMoves()).contains(nil))
+        await page.close()
+    }
+
+    @Test("A script that focuses a text control again does not disturb a user who is selecting or composing there", arguments: [
+        Page.textField, Page.textEditor,
+    ])
+    func focusesWhileUserTypes(control: FyreNodeID) async throws {
+        let page = try await Page()
+        await page.focus(control)
+        let editor = try #require(page.window.window.firstResponder as? NSTextView)
+        editor.insertText("hello", replacementRange: NSRange(location: NSNotFound, length: 0))
+        for isComposing in [false, true] {
+            editor.setSelectedRange(NSRange(location: 1, length: isComposing ? 0 : 3))
+            if isComposing { page.compose("か") }
+            let text = editor.string, selection = editor.selectedRange()
+            page.host.emitOps(tabID: page.session.id, ops: [.setFocus(nodeID: control)])
+            await page.settle()
+            #expect(page.window.window.firstResponder === editor)
+            #expect(editor.string == text)
+            #expect(editor.selectedRange() == selection)
+            #expect(editor.hasMarkedText() == isComposing)
+        }
+        #expect(await page.focusMoves() == [control])
+        await page.close()
+    }
+
     @Test("The page can take the focus away from a text control that the user has gone to")
     func takesFocusAway() async throws {
         let page = try await Page()

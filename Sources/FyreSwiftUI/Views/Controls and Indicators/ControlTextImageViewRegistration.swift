@@ -495,9 +495,8 @@ struct FyrePageFocus: ViewModifier {
             .onEveryChange(of: isFrozen ? nil : session?.store.focusRequest) { _, request in
                 guard let request else { return }
                 let shouldFocus = !node.isDisabled && request.nodeID == node.id
-                if isFocused.wrappedValue != shouldFocus {
-                    isFocused.wrappedValue = shouldFocus
-                }
+                // When the user is just leaving the control, `isFocused` does not say so yet.
+                if shouldFocus || isFocused.wrappedValue { isFocused.wrappedValue = shouldFocus }
             }
             // The engine has found its value wrong.
             .onEveryChange(of: isFrozen ? nil : node.wrongValue.map(ObjectIdentifier.init), initial: true) {
