@@ -19,7 +19,7 @@ struct FileNameTests {
         ("table.xyz", "text/csv", "table.xyz"),
     ])
     func endings(name: String, type: String, expected: String) {
-        #expect(FyreFileName(name, mimeType: type).text == expected)
+        #expect(FyreFileName(name, mimeType: type, in: .current).text == expected)
     }
 
     @Test("Nothing in a name leads elsewhere, or is invisible", arguments: [
@@ -45,11 +45,11 @@ struct FileNameTests {
         #expect(FyreFileName.clean("a." + String(repeating: "b", count: 300)) == "a." + String(repeating: "b", count: 198))
     }
 
-    @Test("Without a name, the client has a word of its own")
+    @Test("Without a name, the client has a word of its own, in the language of the app")
     func noName() {
-        let word = String(localized: .ofClient("File"))
-        #expect(!word.isEmpty && FyreFileName("", mimeType: "application/pdf").text == "\(word).pdf")
-        #expect(FyreFileName("..", mimeType: nil).text == word)
+        let german = Locale(identifier: "de")
+        #expect(FyreFileName("", mimeType: "application/pdf", in: german).text == "Datei.pdf")
+        #expect(FyreFileName("..", mimeType: nil, in: german).text == "Datei")
     }
 
     @Test("Programs, scripts and HTML never open", arguments: [
@@ -57,20 +57,20 @@ struct FileNameTests {
         ("a.html", nil), ("a.xhtml", nil), ("a.webarchive", nil), ("a.svg", nil), ("a.txt", "text/html"), ("a", "text/html"),
     ] as [(String, String?)])
     func neverOpen(name: String, type: String?) {
-        #expect(!FyreFileName(name, mimeType: type).canOpen)
+        #expect(!FyreFileName(name, mimeType: type, in: .current).canOpen)
     }
 
     #if os(macOS)
     /// Other systems do not know these types, because they run none of them.
     @Test("What opens the Terminal of a Mac never opens there", arguments: ["a.command", "a.terminal", "a.tool"])
     func terminal(name: String) {
-        #expect(!FyreFileName(name, mimeType: nil).canOpen)
-        #expect(FyreFileName(name, mimeType: "text/csv").text == "\(name).csv")
+        #expect(!FyreFileName(name, mimeType: nil, in: .current).canOpen)
+        #expect(FyreFileName(name, mimeType: "text/csv", in: .current).text == "\(name).csv")
     }
     #endif
 
     @Test("Everything else can open", arguments: ["a.pdf", "a.png", "a.csv", "a.json", "a.zip", "a.docx", "a.txt", "a.mp4", "a"])
     func canOpen(name: String) {
-        #expect(FyreFileName(name, mimeType: nil).canOpen)
+        #expect(FyreFileName(name, mimeType: nil, in: .current).canOpen)
     }
 }

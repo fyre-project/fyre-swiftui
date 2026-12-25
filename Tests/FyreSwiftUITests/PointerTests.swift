@@ -363,7 +363,8 @@ struct PointerTests {
 
     @Test("The pointer is already there when a page needs it")
     func alreadyThere() async throws {
-        // This page follows the pointer at first. So SwiftUI listens for sure when the test moves it, which it does only once.
+        // Before the first layout, the elements are not at their places. So this page follows the pointer at first, which only works
+        // once they are.
         let page = try await PointerPage("<Text id='it' style='frame(width: 100, height: 100)'>A</Text>")
         page.host.emitHover(tabID: page.session.id, isWanted: false)
         #expect(await waitUntil { !page.session.isPointerWanted })

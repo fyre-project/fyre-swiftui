@@ -85,6 +85,7 @@ struct TextField: View {
 
     var body: some View {
         steadyField
+            .modifier(FyreTextTraits(node: node))
             .focused($isFocused)
             .onSubmit(submit)
             .onAppear {
@@ -286,6 +287,7 @@ struct TextField: View {
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot
         )
+        if !isFocused { activeSession?.finishFilledText(node.id) }
     }
 
     private func showReplacement() {

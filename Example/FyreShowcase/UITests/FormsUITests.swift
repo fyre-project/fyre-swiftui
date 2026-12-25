@@ -156,6 +156,40 @@ final class FormsUITests: ShowcaseUITestCase {
         expect(field, \.text, "Name")
     }
 
+    /// The message at a wrong field must not stand in the way: the user types at once, and a tap elsewhere works at
+    /// the first try.
+    func testTheMessageAtAnEmptyField() {
+        let app = open("/forms")
+        let field = app.textFields["Name"].firstMatch
+        let news = app.switches["Newsletter"].firstMatch
+        let send = app.buttons["Sign Up"].firstMatch
+        let message = app.staticTexts["Fill out this field."]
+        scroll(.down, to: send, in: app)
+        // Off, so that the end of the test can see that the page has set it back.
+        news.switches.firstMatch.tap()
+        expect(news, \.text, "0")
+        send.tap()
+        expectToExist(message)
+        expect(field, \.hasKeyboardFocus, true)
+        // Right below or above its field, and not under the keyboard.
+        let gap = max(message.frame.minY - field.frame.maxY, field.frame.minY - message.frame.maxY)
+        // The frames add up with a tiny rounding error.
+        XCTAssertTrue(gap > -1 && gap < 50, "\(field.frame) \(message.frame)")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(!keyboard.exists || message.frame.maxY <= keyboard.frame.minY, "\(keyboard.frame) \(message.frame)")
+        type("A", into: field)
+        expectToBeGone(message)
+
+        type(XCUIKeyboardKey.delete.rawValue, into: field)
+        field.typeText("\n")
+        expectToExist(message)
+        // A button above the field is on the screen with the keyboard up. The switch below it is not.
+        app.buttons["Reset All Controls"].firstMatch.tap()
+        expectToBeGone(message)
+        scroll(.down, to: news, in: app)
+        expect(news, \.text, "1")
+    }
+
     private func expectAnswer(_ text: String, in app: XCUIApplication) {
         expectToExist(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch)
     }

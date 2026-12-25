@@ -780,6 +780,9 @@ public final class FyreEngine {
 
         case .fileProgress(let progress):
             routeTabEvent(event, tabID: progress.tabID)
+
+        case .invalidControls(let invalid):
+            routeTabEvent(event, tabID: invalid.tabID)
         }
     }
 
@@ -837,6 +840,8 @@ public final class FyreEngine {
             session.receiveFile(offer)
         case .fileProgress(let progress):
             session.receiveProgress(progress)
+        case .invalidControls(let invalid):
+            session.receiveInvalidControls(invalid)
         case .console(_, let level, let message):
             logConsoleMessage(level: level, message: message, session: session)
         case .fontFace(let payload):
@@ -1180,6 +1185,7 @@ private enum FyreHostQueuedEvent: Sendable {
     case dismissal(FyreDismissal)
     case file(FyreFileOffer)
     case fileProgress(FyreFileProgress)
+    case invalidControls(FyreInvalidControls)
 }
 
 private struct WeakFyreEngineBox: @unchecked Sendable {
@@ -1267,6 +1273,10 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidReportFile(_ progress: FyreFileProgress) {
         enqueue(.fileProgress(progress))
+    }
+
+    func hostDidFindInvalidControls(_ invalid: FyreInvalidControls) {
+        enqueue(.invalidControls(invalid))
     }
 
     func takePendingBatch() -> [FyreHostQueuedEvent] {

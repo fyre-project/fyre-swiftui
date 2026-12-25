@@ -60,8 +60,8 @@ struct FyreRows: View {
     }
 
     private func isOneView(_ child: FyreNode) -> Bool {
-        guard child.kind == .element else { return NodeView.isMeasured(child) }
-        return NodeView.isMeasured(child) && registry?.isOneView(child.tagName) == true
+        guard child.kind == .element else { return NodeContent.isMeasured(child) }
+        return NodeContent.isMeasured(child) && registry?.isOneView(child.tagName) == true
     }
 
     /// Whether the Swift code of an element of the app can have a style for the list.
@@ -154,7 +154,7 @@ struct FyreRows: View {
             .environment(\.fyreDynamicListActions, FyreDynamicListActions())
         if holdsRows {
             row
-        } else if let container, !container.isList, NodeView.isMeasured(child) {
+        } else if let container, !container.isList, NodeContent.isMeasured(child) {
             row.background { if container.isForm || child.isScrollTarget { FyreRowID.place(of: child) } }
         } else {
             tagged(child, row)

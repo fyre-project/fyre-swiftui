@@ -596,11 +596,11 @@ private struct FyreStartupLifecycleContentView: View {
     private var startupFallbackView: some View {
         if let startupError {
             SwiftUI.ContentUnavailableView {
-                SwiftUI.Label("Unable to Load Page", systemImage: "exclamationmark.triangle")
+                SwiftUI.Label(.ofClient("Unable to Load Page"), systemImage: "exclamationmark.triangle")
             } description: {
                 SwiftUI.Text(startupError)
             } actions: {
-                SwiftUI.Button("Retry") {
+                SwiftUI.Button(.ofClient("Retry")) {
                     onRetry()
                 }
                 .accessibilityIdentifier("fyre.startup.retry")
@@ -761,15 +761,15 @@ private struct FyreRootDocumentView: View {
             )
         } else if let error = session.lastNavigationError {
             SwiftUI.ContentUnavailableView {
-                SwiftUI.Label("Unable to Load Page", systemImage: "wifi.exclamationmark")
+                SwiftUI.Label(.ofClient("Unable to Load Page"), systemImage: "wifi.exclamationmark")
             } description: {
                 SwiftUI.Text(error)
             } actions: {
-                SwiftUI.Button("Retry") {
+                SwiftUI.Button(.ofClient("Retry")) {
                     session.retry()
                 }
                 if !session.navigation.path.isEmpty {
-                    SwiftUI.Button("Go Back") {
+                    SwiftUI.Button(.ofClient("Go Back")) {
                         session.goBack()
                     }
                 }
@@ -851,7 +851,7 @@ private struct FyreNavigationErrorOverlay: View {
                     .lineLimit(2)
                     .foregroundStyle(.primary)
                 SwiftUI.Spacer(minLength: 8)
-                SwiftUI.Button("Retry") {
+                SwiftUI.Button(.ofClient("Retry")) {
                     session.retry()
                 }
                 .buttonStyle(.bordered)
@@ -863,7 +863,7 @@ private struct FyreNavigationErrorOverlay: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss navigation error")
+                .accessibilityLabel(SwiftUI.Text(.ofClient("Dismiss navigation error")))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -957,6 +957,9 @@ struct FyreDialogPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         withInput(content)
+            #if os(iOS) || os(visionOS)
+            .modifier(FyreWrongValueLayer(session: session))
+            #endif
             .environment(\.fyreDialogHost, host)
             .onAppear {
                 host.isOpen = { [session, openedBy, isOpen] in
@@ -1020,29 +1023,38 @@ struct FyreDialogPresenter: ViewModifier {
 
     private func dialogTitle(for request: FyreDialogRequest?) -> SwiftUI.Text {
         guard let request else { return SwiftUI.Text(verbatim: "") }
+        // What is wrong with a control is all that there is to say.
+        if request.id == FyreWrongValues.dialogID, case .alert(let message) = request.kind {
+            return SwiftUI.Text(verbatim: message)
+        }
         if let site = site(of: request) { return SwiftUI.Text(verbatim: site) }
         return switch request.kind {
-        case .alert: SwiftUI.Text(verbatim: "Alert")
-        case .confirm: SwiftUI.Text(verbatim: "Confirm")
-        case .prompt: SwiftUI.Text(verbatim: "Prompt")
+        case .alert: SwiftUI.Text(verbatim: word(.ofClient("Alert")))
+        case .confirm: SwiftUI.Text(verbatim: word(.ofClient("Confirm")))
+        case .prompt: SwiftUI.Text(verbatim: word(.ofClient("Prompt")))
         case .leavePage: SwiftUI.Text(verbatim: "")
-        case .sendAgain: SwiftUI.Text(.ofClient("Send the form again?"))
+        case .sendAgain: SwiftUI.Text(verbatim: word(.ofClient("Send the form again?")))
         }
     }
 
+    /// A sheet of the page has the language of the page, and the client speaks that of the app.
+    private func word(_ resource: LocalizedStringResource) -> String { String(resource, in: session.appLocale) }
+
     private func dialogMessage(for request: FyreDialogRequest) -> SwiftUI.Text {
+        guard request.id != FyreWrongValues.dialogID else { return SwiftUI.Text(verbatim: "") }
         switch request.kind {
         case .alert(let message), .confirm(let message), .prompt(let message, _):
             return SwiftUI.Text(verbatim: message)
         case .leavePage:
             return SwiftUI.Text(verbatim: "")
         case .sendAgain:
-            let reason = SwiftUI.Text(.ofClient("""
+            let reason = word(.ofClient("""
             To show this page again, the form has to be sent a second time. \
             This could repeat a purchase, a comment or another action.
             """))
             // The question is the title if no site has to stand there.
-            return site(of: request) == nil ? reason : SwiftUI.Text("\(SwiftUI.Text(.ofClient("Send the form again?")))\n\n\(reason)")
+            let question = word(.ofClient("Send the form again?"))
+            return SwiftUI.Text(verbatim: site(of: request) == nil ? reason : "\(question)\n\n\(reason)")
         }
     }
 
@@ -1050,24 +1062,24 @@ struct FyreDialogPresenter: ViewModifier {
     private func dialogActions(for request: FyreDialogRequest) -> some View {
         switch request.kind {
         case .alert:
-            SwiftUI.Button("OK", role: .cancel) {
+            SwiftUI.Button(word(.ofClient("OK")), role: .cancel) {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
             }
 
         case .confirm:
-            SwiftUI.Button("Cancel", role: .cancel) {
+            SwiftUI.Button(word(.ofClient("Cancel")), role: .cancel) {
                 session.respondToDialog(requestID: request.id, response: .dismissed)
             }
-            SwiftUI.Button("OK") {
+            SwiftUI.Button(word(.ofClient("OK"))) {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
             }
 
         case .prompt:
             SwiftUI.TextField("", text: $promptInputText)
-            SwiftUI.Button("Cancel", role: .cancel) {
+            SwiftUI.Button(word(.ofClient("Cancel")), role: .cancel) {
                 session.respondToDialog(requestID: request.id, response: .dismissed)
             }
-            SwiftUI.Button("OK") {
+            SwiftUI.Button(word(.ofClient("OK"))) {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: promptInputText))
             }
 
@@ -1075,15 +1087,11 @@ struct FyreDialogPresenter: ViewModifier {
             SwiftUI.EmptyView()
 
         case .sendAgain:
-            SwiftUI.Button(role: .cancel) {
+            SwiftUI.Button(word(.ofClient("Cancel")), role: .cancel) {
                 session.respondToDialog(requestID: request.id, response: .dismissed)
-            } label: {
-                SwiftUI.Text(.ofClient("Cancel"))
             }
-            SwiftUI.Button {
+            SwiftUI.Button(word(.ofClient("Send"))) {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
-            } label: {
-                SwiftUI.Text(.ofClient("Send"))
             }
         }
     }
@@ -1095,6 +1103,8 @@ struct FyreStyleContent {
     let session: FyreTabSession
     let isPresented: NodeAttributeReference<Bool>
     let slots: [ViewReference]
+    /// Whether it is a sheet or a cover, which hides all that it does not contain.
+    var isSheet = false
 }
 
 /// What the user has done with the content that a style has opened. Being an object, it also tells views inside the content
@@ -1106,6 +1116,19 @@ final class FyreStyleContentState {
 
     fileprivate(set) var isClosedByUser = false
     @ObservationIgnored fileprivate var content: FyreStyleContent?
+
+    var isSheet: Bool { content?.isSheet == true }
+
+    /// Whether the page wants it open and the user has not closed it.
+    var isOpen: Bool {
+        guard let content, content.session.store.node(for: content.opener.id) === content.opener else { return false }
+        return content.isPresented.value(on: content.opener) && !isClosedByUser
+    }
+
+    /// Whether `node` is in what the style shows.
+    func contains(_ node: FyreNode) -> Bool {
+        sequence(first: node, next: \.parent).contains(where: shows)
+    }
 
     /// Whether `node` is what the style shows.
     func shows(_ node: FyreNode) -> Bool {
@@ -1248,6 +1271,9 @@ private struct FyreNodeHighlightOverlay: View {
         return min(max(60, mid), CGFloat(viewportWidth) - 60)
     }
 }
+
+// Developers read the diagnostics, so they are in English.
+// swiftlint:disable client_text
 
 /// Isolated debug diagnostics pill and filterable detail drawer so diagnostic emissions
 /// never re-evaluate `FyreView.body`. Compiled out completely in Release builds.
@@ -1505,6 +1531,7 @@ private struct FyreDiagnosticsOverlay: View {
         .background(.quinary, in: SwiftUI.RoundedRectangle(cornerRadius: 6))
     }
 }
+// swiftlint:enable client_text
 #endif
 
 #if os(iOS) || os(visionOS)

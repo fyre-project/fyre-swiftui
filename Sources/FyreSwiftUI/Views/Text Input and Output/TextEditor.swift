@@ -222,6 +222,7 @@ struct TextEditor: View {
     var body: some View {
         let _ = prepare()
         editorView
+            .modifier(FyreTextTraits(node: node))
             .focused($isFocused)
             .onAppear {
                 showPageText()

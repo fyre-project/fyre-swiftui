@@ -278,12 +278,14 @@ public final class FyreNode: Identifiable {
     /// do not re-invalidate on unrelated attribute mutations.
     public private(set) var accessibilitySpec: FyreAccessibilitySpec
 
-    /// Whether an ARIA attribute describes the element, or has done so before.
-    @ObservationIgnored
-    private(set) var hasBeenDescribed: Bool
+    /// Whether an ARIA attribute describes the element, or has done so before. A wrong value describes it, too.
+    var hasBeenDescribed: Bool
 
     /// Whether the element has, or once had, the focus of the page. The ``FyreNodeStore`` sets it.
     var hasHadFocus = false
+
+    /// What the engine has found wrong with the control, while the client shows it.
+    var wrongValue: FyreWrongValue?
 
     /// Whether a scroll command has gone to this element or to something inside it, see ``FyreRowID``.
     var isScrollTarget = false
@@ -715,6 +717,11 @@ public final class FyreNode: Identifiable {
 
     /// Whether this element only holds others: a `<Group>`, or a `<WebForm>`, which is a group with values to send.
     var isGroup: Bool { tagName == "Group" || tagName == "WebForm" }
+
+    /// Whether a `<WebForm>` sends the value of this element, and so the engine checks it.
+    var isInWebForm: Bool {
+        attributes["form"] != nil || sequence(first: self, next: \.parent).contains { $0.tagName == "WebForm" }
+    }
 
     /// The nearest element around this one that has no view of its own. It is as large as what it shows.
     var enclosingElementWithoutView: FyreNode? {

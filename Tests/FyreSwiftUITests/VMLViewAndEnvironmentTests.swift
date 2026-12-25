@@ -192,6 +192,7 @@ struct VMLViewAndEnvironmentTests {
         let page = NodeView(node: root)
             .environment(engine)
             .environment(engine.modifierParser)
+            .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine))
         await expectMatch(page, size: CGSize(width: 320, height: 240)) {
             SwiftUI.VStack(spacing: 12) {
                 SwiftUI.Slider(value: .constant(40), in: 0...100) { SwiftUI.Text("Progress") }
@@ -232,6 +233,7 @@ struct VMLViewAndEnvironmentTests {
         let page = NodeView(node: axisHorizontal)
             .environment(engine)
             .environment(engine.modifierParser)
+            .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine))
         await expectMatch(page, size: CGSize(width: 240, height: 120)) {
             SwiftUI.ScrollView(.horizontal) {
                 SwiftUI.HStack {
@@ -337,7 +339,8 @@ struct VMLViewAndEnvironmentTests {
         let window = HostedWindow(
             NodeView(node: root)
                 .environment(engine)
-                .environment(engine.modifierParser),
+                .environment(engine.modifierParser)
+                .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine)),
             size: CGSize(width: 200, height: 200)
         )
         defer { window.close() }

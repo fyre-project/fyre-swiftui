@@ -338,6 +338,7 @@ struct LayoutNavToolbarsViewsTests {
         let page = NodeView(node: numberNode)
             .environment(engine)
             .environment(engine.modifierParser)
+            .environment(\.fyreContext, FyreRenderContext(session: nil, engine: engine))
         await expectMatch(page, size: CGSize(width: 240, height: 60)) {
             SwiftUI.LabeledContent {
                 SwiftUI.Text(42.5, format: .number)
