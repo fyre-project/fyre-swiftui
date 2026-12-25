@@ -187,6 +187,14 @@ struct ClientPageView: View {
         }
         .environment(\.fyreClientStack, page.clientStack?.viewID)
         .modifier(FrozenPage(isFrozen: page.isFrozen, isAroundStack: !page.innerStacks().isEmpty))
+        #if os(macOS)
+        // The window shows the title of the page, unless something on it has a `navigationTitle`.
+        .background {
+            if let title = (entry ?? session.navigation.rootEntry)?.title, !title.isEmpty {
+                SwiftUI.Color.clear.navigationTitle(title)
+            }
+        }
+        #endif
     }
 }
 
