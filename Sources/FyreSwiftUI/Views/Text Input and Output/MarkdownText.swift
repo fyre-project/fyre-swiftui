@@ -18,8 +18,9 @@ struct MarkdownText {
 
     private struct Style: Equatable {
         var formats: Formats = []
-        /// Foundation finds no marks in a link, so they go around it.
+        /// Foundation finds no marks in a link or a picture, so they go around it.
         var link: URL?
+        var picture: MarkdownPicture?
         var isCode = false
         /// HTML that the page has written into its Markdown.
         var isHTML = false
@@ -37,23 +38,12 @@ struct MarkdownText {
     private var places: [Range<Int>] = []
 
     init(_ attributed: AttributedString, fontContext: Font.Context? = nil) {
-        var characters: [Unicode.Scalar] = [], runs: [Piece] = []
-        for run in attributed.runs {
-            let start = characters.count, style = Self.style(of: run, fontContext: fontContext)
-            characters += attributed[run.range].unicodeScalars
-            if let last = runs.last, last.style == style {
-                runs[runs.count - 1].range = last.range.lowerBound..<characters.count
-            } else {
-                runs.append(Piece(range: start..<characters.count, style: style))
-            }
-        }
-
+        let characters = Array(attributed.unicodeScalars), pieces = Self.pieces(of: Self.runs(of: attributed, fontContext: fontContext), in: characters)
         var signs = MarkdownSigns(), open: [(format: Formats, mark: String)] = [], link: URL?
         func closeLink() {
             if let address = link { signs.closeLink(to: address) }
             link = nil
         }
-        let pieces = Self.pieces(of: runs, in: characters)
         for (index, piece) in pieces.enumerated() {
             let (formats, known) = (piece.style.formats, open.reduce(into: Formats()) { $0.formUnion($1.format) })
             if link != piece.style.link || !known.isSubset(of: formats) || piece.isWord && known != formats { closeLink() }
@@ -69,7 +59,11 @@ struct MarkdownText {
                 signs.openLink()
                 link = address
             }
-            if piece.style.isCode {
+            if let picture = piece.style.picture {
+                signs.openLink(isPicture: true)
+                signs.append(wordsOfPicture: characters[piece.range])
+                signs.closeLink(to: picture.url)
+            } else if piece.style.isCode {
                 signs.append(code: characters[piece.range])
             } else {
                 signs.append(characters[piece.range], isHTML: piece.style.isHTML)
@@ -80,6 +74,40 @@ struct MarkdownText {
         (text, places) = signs.written()
     }
 
+    private static func runs(of attributed: AttributedString, fontContext: Font.Context?) -> [Piece] {
+        var runs: [Piece] = [], start = 0
+        var pictures: Set<MarkdownPicture> = []
+        // The last picture, and how many letters of its words have not come yet.
+        var last: (picture: MarkdownPicture, run: Int, missing: Int)?
+        for run in attributed.runs {
+            let text = attributed[run.range], end = start + text.unicodeScalars.count
+            defer { start = end }
+            var style = style(of: run, fontContext: fontContext)
+            if let picture = style.picture {
+                let count = text.characters.count
+                if let known = last, known.picture == picture, count <= known.missing {
+                    // The user has typed something between two parts of the words.
+                    runs[known.run].range = runs[known.run].range.lowerBound..<end
+                    runs.removeSubrange((known.run + 1)...)
+                    last?.missing -= count
+                    continue
+                }
+                if pictures.insert(picture).inserted || count == picture.length {
+                    last = (picture, runs.count, picture.length - count)
+                } else {
+                    // The user has copied some letters of the words.
+                    style.picture = nil
+                }
+            }
+            if style.picture == nil, let before = runs.last, before.style == style {
+                runs[runs.count - 1].range = before.range.lowerBound..<end
+            } else {
+                runs.append(Piece(range: start..<end, style: style))
+            }
+        }
+        return runs
+    }
+
     private static func style(of run: AttributedString.Runs.Run, fontContext: Font.Context?) -> Style {
         var intent = run.inlinePresentationIntent ?? []
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *), let font = run.font, let fontContext {
@@ -87,6 +115,7 @@ struct MarkdownText {
         }
         // The marks of code cannot go around a link.
         var style = Style(link: run.link, isCode: intent.contains(.code) && run.link == nil, isHTML: intent.contains(.inlineHTML))
+        style.picture = run[MarkdownPicture.Attribute.self]
         if intent.contains(.strikethrough) || run.strikethroughStyle != nil { style.formats.insert(.strikethrough) }
         if intent.contains(.stronglyEmphasized) { style.formats.insert(.bold) }
         if intent.contains(.emphasized) { style.formats.insert(.italic) }
@@ -99,6 +128,7 @@ struct MarkdownText {
             if !range.isEmpty { pieces.append(Piece(range: range, style: style, isWord: isWord)) }
         }
         for run in runs {
+            guard run.style.picture == nil else { append(run.range, run.style, isWord: true); continue }
             var index = run.range.lowerBound
             while index < run.range.upperBound {
                 let line = characters[index..<run.range.upperBound].prefix { !$0.isLineBreak }

@@ -16,6 +16,7 @@ import FyreBridge
 /// * `format` — set `format="markdown"` to opt in to rich Markdown editing on iOS/macOS/visionOS 26+
 ///
 /// A rich text has the formats of Markdown: bold, italics, strikethrough, code and links. What the user types never turns into one.
+/// Of a picture, the editor only shows the words that describe it. The picture stays in the text for as long as they do.
 struct TextEditor: View {
     private let newNode: FyreNode
 
@@ -309,10 +310,12 @@ struct TextEditor: View {
         let options = AttributedString.MarkdownParsingOptions(
             interpretedSyntax: .inlineOnlyPreservingWhitespace
         )
-        if let parsed = try? AttributedString(markdown: markdown, options: options) {
-            return parsed
+        guard var text = try? AttributedString(markdown: markdown, options: options) else { return AttributedString(markdown) }
+        for (number, (url, range)) in text.runs[\.imageURL].enumerated() {
+            let length = text[range].characters.count
+            text[range][MarkdownPicture.Attribute.self] = url.map { MarkdownPicture(url: $0, length: length, number: number) }
         }
-        return AttributedString(markdown)
+        return text
     }
 
     static func markdown(from attributed: AttributedString, fontContext: Font.Context? = nil) -> String {
