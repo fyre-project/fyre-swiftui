@@ -9,6 +9,12 @@ import Observation
 /// Every `@Observable` class of this module has it in place of the one that the macro would add:
 ///
 ///     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+/// Only for the probe of #275, never merged: how often SwiftUI has run a body.
+enum ProbeRuns {
+    nonisolated(unsafe) static var counts: [String: Int] = [:]
+    static func note(_ name: String) { counts[name, default: 0] += 1 }
+}
+
 struct FyreObservationRegistrar {
     /// How often a property of any of these classes has been read. All of them belong to the main actor.
     private nonisolated(unsafe) static var reads = 0

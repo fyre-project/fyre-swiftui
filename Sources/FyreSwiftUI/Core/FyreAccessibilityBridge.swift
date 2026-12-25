@@ -472,6 +472,7 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let _ = ProbeRuns.note("accessibility")
         // An element that joins its children does not know that they are disabled.
         applyLiveRegion(to: applyVoiceOverFocus(to: applySemantics(to: content))).disabled(isDisabled)
     }

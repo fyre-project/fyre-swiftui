@@ -97,6 +97,7 @@ struct TextView: View {
     }
 
     var body: some View {
+        let _ = ProbeRuns.note("text")
         let context = surroundings.context
         let parser = context.modifierParser
         let fonts = FyreControlHelpers.fonts(of: node, in: context.session, engine: context.engine)

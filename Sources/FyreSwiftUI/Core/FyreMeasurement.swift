@@ -257,6 +257,7 @@ struct ViewTracker: View {
 
     var body: some View {
         let _ = builds
+        let _ = ProbeRuns.note("tracker")
         let question = row?.question ?? measurement.question
         let _ = view.note(question, in: row, builds: $builds)
         Nothing {}

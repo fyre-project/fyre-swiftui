@@ -122,6 +122,7 @@ struct NodeContent: View {
     }
 
     var body: some View {
+        let _ = ProbeRuns.note("content")
         switch node.kind {
         case .element where node.isHidden:
             // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
@@ -516,6 +517,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let _ = ProbeRuns.note("geometry")
         content.background {
             if let wrongValue {
                 FyreWrongValueMarker(node: node, wrongValue: wrongValue).id(ObjectIdentifier(wrongValue))
