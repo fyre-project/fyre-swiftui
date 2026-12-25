@@ -250,10 +250,11 @@ private final class GatedTestHost: HostInFront, Sendable {
     }
 }
 
-/// Wrapper around `LocalVMLMockHost` that records `goHistory` deltas and optionally holds or fails `createTab` for specific URLs.
+/// Wrapper around `LocalVMLMockHost` that records the steps through the history and optionally holds or fails `createTab` for specific URLs.
 private final class RecordingLocalVMLHostWrapper: HostInFront, Sendable {
     private struct GateState: Sendable {
         var recordedHistoryDeltas: [Int] = []
+        var recordedReturns: [ProgrammaticMockHost.NavigationAction] = []
         var holdURLPath: String?
         var holdGate: CheckedContinuation<Void, Never>?
         var holdEntered: CheckedContinuation<Void, Never>?
@@ -270,6 +271,7 @@ private final class RecordingLocalVMLHostWrapper: HostInFront, Sendable {
     private let gate = Mutex(GateState())
 
     var recordedHistoryDeltas: [Int] { gate.withLock { $0.recordedHistoryDeltas } }
+    var recordedReturns: [ProgrammaticMockHost.NavigationAction] { gate.withLock { $0.recordedReturns } }
     var createTabAttempts: Int { gate.withLock { $0.createTabAttempts } }
     var openTabs: [FyreTabID] { gate.withLock { $0.openTabIDs } }
     var closedTabIDs: [FyreTabID] { gate.withLock { $0.closedTabIDs } }
@@ -369,6 +371,11 @@ private final class RecordingLocalVMLHostWrapper: HostInFront, Sendable {
     func goHistory(tabID: FyreTabID, delta: Int) async {
         gate.withLock { $0.recordedHistoryDeltas.append(delta) }
         await inner.goHistory(tabID: tabID, delta: delta)
+    }
+
+    func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {
+        gate.withLock { $0.recordedReturns.append(.returnToEntry(key: entryKey, url: url, left: left)) }
+        await inner.returnToEntry(tabID: tabID, entryKey: entryKey, url: url, left: left)
     }
 
     func setVisibility(tabID: FyreTabID, visible: Bool) async {
@@ -480,51 +487,11 @@ struct CoreAndBridgeTests {
 
     // MARK: - Pop Across Skipped History Index
 
-    @Test("Popping NavigationStack across skipped history index (Root(0) -> Sheet(1) -> Push Detail(2) -> Pop) sends delta -2 and restores live root")
-    func popAcrossSkippedHistoryIndexSendsExactDeltaAndRestoresLiveRoot() async throws {
-        // 1. Direct NavigationCoordinator verification.
-        let coordinator = NavigationCoordinator()
+    @Test("A step back over a sheet that a new page has closed leads to the right page, which is still there")
+    func popAcrossSkippedHistoryIndexRestoresLiveRoot() async throws {
         let url0 = try #require(URL(string: "https://fyre.local/root"))
         let url1 = try #require(URL(string: "https://fyre.local/sheet"))
         let url2 = try #require(URL(string: "https://fyre.local/detail"))
-
-        coordinator.handleNavigationEvent(
-            FyreNavigationEvent(tabID: 1, kind: .committed, url: url0, entryIndex: 0, entryKey: "k0"),
-            currentRoot: nil
-        )
-        coordinator.handleNavigationEvent(
-            FyreNavigationEvent(tabID: 1, kind: .committed, url: url1, entryIndex: 1, entryKey: "k1", presentationHint: .sheet),
-            currentRoot: FyreNode(id: 1, kind: .document)
-        )
-        coordinator.handleNavigationEvent(
-            FyreNavigationEvent(tabID: 1, kind: .committed, url: url2, entryIndex: 2, entryKey: "k2", presentationHint: .push),
-            currentRoot: FyreNode(id: 2, kind: .document)
-        )
-        #expect(coordinator.activeSheet == nil)
-        #expect(coordinator.path.map(\.id) == ["k2"])
-        #expect(coordinator.currentEntryIndex == 2)
-
-        var recordedPopSteps: [Int] = []
-        coordinator.onUserPop = { recordedPopSteps.append($0) }
-        coordinator.path = []
-        #expect(recordedPopSteps == [2])
-        #expect(coordinator.currentEntryIndex == 0)
-
-        // Also verify handleUserPop(newPathCount: 0) dispatches historySteps == 2.
-        coordinator.handleNavigationEvent(
-            FyreNavigationEvent(tabID: 1, kind: .committed, url: url1, entryIndex: 1, entryKey: "k1b", presentationHint: .sheet),
-            currentRoot: nil
-        )
-        coordinator.handleNavigationEvent(
-            FyreNavigationEvent(tabID: 1, kind: .committed, url: url2, entryIndex: 2, entryKey: "k2b", presentationHint: .push),
-            currentRoot: nil
-        )
-        var handleUserPopSteps = 0
-        coordinator.handleUserPop(newPathCount: 0) { handleUserPopSteps = $0 }
-        #expect(handleUserPopSteps == 2)
-        #expect(coordinator.currentEntryIndex == 0)
-
-        // 2. End-to-end FyreEngine + RecordingLocalVMLHostWrapper verification.
         let wrapper = RecordingLocalVMLHostWrapper()
         wrapper.inner.registerRoute("/root", vml: "<NavigationStack><VStack><Text>Live Root Screen</Text></VStack></NavigationStack>")
         let engine = FyreEngine(host: wrapper, registry: .standard())
@@ -539,6 +506,7 @@ struct CoreAndBridgeTests {
             presentationHint: .sheet
         )
         #expect(await waitUntil { session.navigation.activeSheet != nil } == true)
+        let sheetKey = try #require(session.navigation.activeSheet?.id)
 
         _ = wrapper.inner.loadVML(
             "<VStack><Text>Detail Screen</Text></VStack>",
@@ -547,18 +515,19 @@ struct CoreAndBridgeTests {
             presentationHint: .push
         )
         #expect(await waitUntil { session.navigation.path.count == 1 && session.navigation.activeSheet == nil } == true)
+        let detailKey = try #require(session.navigation.path.last?.id)
 
-        // User pops Detail back to Root via SwiftUI path binding -> must send delta -2, NOT -1!
+        // User pops Detail back to Root via SwiftUI path binding, and leaves the page on the sheet, too.
         session.navigation.path = []
         let returnedToLiveRoot = await waitUntil {
-            wrapper.recordedHistoryDeltas == [-2]
-                && session.navigation.activeCommittedEntryKey == rootKey
+            session.navigation.activeCommittedEntryKey == rootKey
                 && session.navigation.path.isEmpty
                 && session.navigation.activeSheet == nil
                 && session.store.root?.textContent.contains("Live Root Screen") == true
         }
         #expect(returnedToLiveRoot == true)
-        #expect(wrapper.recordedHistoryDeltas == [-2])
+        #expect(wrapper.recordedReturns == [.returnToEntry(key: rootKey, url: url0, left: [detailKey, sheetKey])])
+        #expect(wrapper.recordedHistoryDeltas.isEmpty)
 
         await engine.shutdown()
     }

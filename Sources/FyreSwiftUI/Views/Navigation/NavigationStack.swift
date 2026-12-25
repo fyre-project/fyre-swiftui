@@ -164,7 +164,7 @@ private struct ComesBackWhenTapped: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay {
             if isLeft {
-                SwiftUI.Color.clear.contentShape(.rect).onTapGesture { session.useInnerStack(stackID) }
+                SwiftUI.Color.clear.contentShape(.rect).onTapGesture { session.navigation.use(innerStack: stackID) }
             }
         }
     }

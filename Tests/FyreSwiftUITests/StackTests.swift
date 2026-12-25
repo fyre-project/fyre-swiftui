@@ -263,7 +263,7 @@ struct StackTests {
         let left = try #require(site.stack("l"))
         try site.tap("/r1")
         #expect(await waitUntil { site.path == "/r1" && site.texts(in: "l") == ["L1"] && site.texts(in: "r") == ["R1"] })
-        site.session.useInnerStack(left)
+        site.session.navigation.use(innerStack: left)
         #expect(await waitUntil { site.path == "/l1" && site.texts(in: "l") == ["L1"] && site.texts(in: "r") == ["R1"] })
         #expect(!site.isFrozen("/l2"))
         await site.close()
@@ -293,14 +293,14 @@ struct StackTests {
         #expect(await waitUntil { Set(site.fields) == ["Next List", "Next Letter"] && site.path == "/letter" })
         try await site.goBack()
         #expect(await waitUntil { Set(site.fields) == ["Next List", "Letter"] })
-        site.session.useInnerStack(try #require(site.session.navigation.innerStacks.first?.id))
+        site.session.navigation.use(innerStack: try #require(site.session.navigation.innerStacks.first?.id))
         #expect(await waitUntil { site.path == "/list" && site.hasBackButton && !site.isFrozen })
         try await site.goBack()
         #expect(await waitUntil { Set(site.fields) == ["List", "Letter"] && !site.hasBackButton })
         await site.close()
     }
 
-    @Test("A page that the history has lost is loaded again when the user goes on with it")
+    @Test("A page that the history has lost is still there when the user goes on with it")
     func lostPage() async throws {
         let site = try await Site(Self.mail)
         try site.tap("/42")
@@ -313,7 +313,8 @@ struct StackTests {
         #expect(await waitUntil { site.fields == ["Mail 42"] && site.path == "/42" })
         try await site.goBack()
         #expect(await waitUntil { site.fields == ["Messages"] && site.path == "/" && !site.isFrozen })
-        // With a new page, everything after this place in the history is gone.
+        // With a new page, everything after this place in the history is gone. The server could not send the account again.
+        site.host.registerFailingRoute("/account", statusCode: 500, message: "Broken")
         try site.tap("/42")
         #expect(await waitUntil { site.fields == ["Mail 42"] && site.path == "/42" && !site.isFrozen })
         try await site.choose(tab: "Settings")

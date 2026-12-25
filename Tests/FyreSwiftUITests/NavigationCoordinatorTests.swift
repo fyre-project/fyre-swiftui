@@ -9,20 +9,14 @@ import FyreTestSupport
 private final class NavigationObservationSpy: Sendable {
     private struct State: Sendable {
         var fired: Bool = false
-        var popCounts: [Int] = []
     }
 
     private let state = Mutex(State())
 
     var fired: Bool { state.withLock { $0.fired } }
-    var popCounts: [Int] { state.withLock { $0.popCounts } }
 
     func markFired() {
         state.withLock { $0.fired = true }
-    }
-
-    func recordPop(_ count: Int) {
-        state.withLock { $0.popCounts.append(count) }
     }
 }
 
@@ -69,6 +63,30 @@ struct NavigationCoordinatorTests {
             entryKey: entryKey,
             presentationHint: hint
         )
+    }
+
+    /// A coordinator with these pages one after the other, `k0` at the bottom, and what it lets the engine do from then on.
+    private func makeCoordinator(hints: [FyrePresentationHint?]) throws -> (NavigationCoordinator, Moves) {
+        let coordinator = NavigationCoordinator()
+        for (index, hint) in hints.enumerated() {
+            let event = try makeEvent(kind: .committed, path: "/\(index)", entryIndex: index, entryKey: "k\(index)", hint: hint)
+            coordinator.handleNavigationEvent(event, currentRoot: index > 0 ? makeRootNode(id: FyreNodeID(index * 10), label: "P\(index - 1)") : nil)
+        }
+        let moves = Moves()
+        coordinator.onMove = { moves.all.append("to \($0.entry.id), left \($0.left.joined(separator: " "))") }
+        coordinator.onForget = { moves.all.append("forget \($0)") }
+        return (coordinator, moves)
+    }
+
+    /// The engine shows a page, in one of the stacks if it is new.
+    private func arrive(at index: Int, _ key: String, in stack: FyreNodeID? = nil, _ coordinator: NavigationCoordinator) throws {
+        let event = try makeEvent(kind: .committed, path: "/\(key)", entryIndex: index, entryKey: key)
+        coordinator.handleNavigationEvent(event, sharedStack: { stack }, leavePage: { nil })
+    }
+
+    @MainActor
+    private final class Moves {
+        var all: [String] = []
     }
 
     // MARK: - Initial Load & Push
@@ -163,7 +181,7 @@ struct NavigationCoordinatorTests {
             coordinator.handleNavigationEvent(event, currentRoot: page)
         }
         #expect(coordinator.coveredRoot(1) === pages[2])
-        coordinator.handleUserPop(newPathCount: 1) { _ in }
+        coordinator.path.removeLast(2)
         #expect(coordinator.coveredRoot(1) === pages[1])
     }
 
@@ -429,149 +447,191 @@ struct NavigationCoordinatorTests {
 
     // MARK: - User Swipe-Back & Modal Dismissal
 
-    @Test("handleUserPop invokes goBackHandler with exact popCount and ignores non-shrinking updates")
-    func handleUserPopInvokesGoBackHandlerWithExactPopCount() throws {
-        let coordinator = NavigationCoordinator()
+    @Test("A step back says where it leads, and which pages the user leaves")
+    func stepsBack() throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [nil, nil, nil, nil])
+        // Nobody has gone back.
+        coordinator.path = coordinator.path
+        #expect(moves.all.isEmpty)
 
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"),
-            currentRoot: nil
-        )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .sameDocumentPush, path: "/1", entryIndex: 1, entryKey: "k1"),
-            currentRoot: nil
-        )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .sameDocumentPush, path: "/2", entryIndex: 2, entryKey: "k2"),
-            currentRoot: nil
-        )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .sameDocumentPush, path: "/3", entryIndex: 3, entryKey: "k3"),
-            currentRoot: nil
-        )
-
-        var recordedPopCounts: [Int] = []
-
-        // Non-shrinking count is ignored.
-        coordinator.handleUserPop(newPathCount: 3) { recordedPopCounts.append($0) }
-        coordinator.handleUserPop(newPathCount: 5) { recordedPopCounts.append($0) }
-        #expect(recordedPopCounts.isEmpty)
-
-        // Single swipe-back: 3 -> 2
-        coordinator.handleUserPop(newPathCount: 2) { recordedPopCounts.append($0) }
-        #expect(recordedPopCounts == [1])
+        coordinator.path.removeLast()
+        #expect(moves.all == ["to k2, left k3"])
         #expect(coordinator.path.map(\.id) == ["k1", "k2"])
         #expect(coordinator.currentEntryIndex == 2)
 
-        // Multi-level pop directly to root: 2 -> 0
-        coordinator.handleUserPop(newPathCount: 0) { recordedPopCounts.append($0) }
-        #expect(recordedPopCounts == [1, 2])
-        #expect(coordinator.path.isEmpty)
+        coordinator.path = []
+        #expect(moves.all.last == "to k0, left k2 k1")
         #expect(coordinator.currentEntryIndex == 0)
     }
 
-    @Test("handleUserPop suppresses duplicate goBack callbacks during engine-driven navigation")
-    func handleUserPopSuppressedDuringEngineDrivenNavigation() throws {
-        let coordinator = NavigationCoordinator()
+    @Test("What the engine takes away is no step of the user")
+    func engineGoesBack() throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [nil, nil, .sheet])
+        coordinator.handleNavigationEvent(
+            try makeEvent(kind: .sameDocumentTraverse, path: "/0", entryIndex: 0, entryKey: "k0"), currentRoot: nil
+        )
+        #expect(coordinator.path.isEmpty && coordinator.activeSheet == nil)
+        #expect(moves.all.isEmpty)
+        // As in a browser, a new page drops the ones after it.
+        coordinator.handleNavigationEvent(
+            try makeEvent(kind: .committed, path: "/new", entryIndex: 1, entryKey: "new"), currentRoot: nil
+        )
+        #expect(moves.all == ["forget k1", "forget k2"])
+    }
+
+    @Test("Closing a sheet leads to the page behind it")
+    func sheetCloses() throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [nil, nil, .sheet])
+        #expect(coordinator.activeSheet?.id == "k2" && coordinator.currentEntryIndex == 2)
+        coordinator.activeSheet = nil
+        #expect(moves.all == ["to k1, left k2"])
+        #expect(coordinator.currentEntryIndex == 1)
+    }
+
+    @Test("Closing a cover leads to the sheet behind it, and closing the sheet also closes its cover")
+    func coverOnSheet() throws {
+        var (coordinator, moves) = try makeCoordinator(hints: [nil, .sheet, .fullScreenCover])
+        coordinator.activeFullScreenCover = nil
+        #expect(moves.all == ["to k1, left k2"])
+        #expect(coordinator.activeSheet?.id == "k1" && coordinator.currentEntryIndex == 1)
+
+        (coordinator, moves) = try makeCoordinator(hints: [nil, .sheet, .fullScreenCover])
+        coordinator.activeSheet = nil
+        #expect(coordinator.activeSheet == nil && coordinator.activeFullScreenCover == nil)
+        #expect(moves.all == ["to k0, left k2 k1"])
+        #expect(coordinator.currentEntryIndex == 0)
+    }
+
+    @Test("A step back also leaves a page on a sheet that a new page has closed")
+    func closedSheet() throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [nil, .sheet, .push])
+        #expect(coordinator.path.map(\.id) == ["k2"] && coordinator.activeSheet == nil)
+        // That one can ask, so the user has to wait.
+        coordinator.entryThatCanAsk = 1
+        coordinator.path = []
+        #expect(moves.all == ["to k0, left k2 k1"])
+        #expect(coordinator.isHoldingStep && coordinator.path.map(\.id) == ["k2"])
+        coordinator.path = []
+        #expect(moves.all.count == 1)
+        coordinator.handleNavigationEvent(
+            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"), currentRoot: nil
+        )
+        #expect(!coordinator.isHoldingStep && coordinator.path.isEmpty)
+    }
+
+    @Test("If a page outside of the history can ask, only a step that leaves such a page waits")
+    func pageOutsideCanAsk() throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [nil, nil, nil])
+        coordinator.entryThatCanAsk = Int(Int32.max)
+        coordinator.path.removeLast()
+        #expect(!coordinator.isHoldingStep && coordinator.path.count == 1)
+        #expect(moves.all == ["to k1, left k2"])
+    }
+
+    @Test("The user can go on before the engine has followed, and no page in between comes back for a moment")
+    func fasterThanEngine() throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [nil, nil, nil, nil])
+        coordinator.path.removeLast()
+        coordinator.path = []
+        #expect(moves.all == ["to k2, left k3", "to k0, left k2 k1"])
 
         coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"),
-            currentRoot: nil
+            try makeEvent(kind: .committed, path: "/2", entryIndex: 2, entryKey: "k2"), currentRoot: makeRootNode(id: 50, label: "P3")
         )
+        #expect(coordinator.path.isEmpty && coordinator.activeEntryKey == "k0")
+        #expect(coordinator.coveredPage(for: "k3")?.root.textContent == "P3")
         coordinator.handleNavigationEvent(
-            try makeEvent(kind: .sameDocumentPush, path: "/1", entryIndex: 1, entryKey: "k1"),
-            currentRoot: nil
+            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"), currentRoot: makeRootNode(id: 60, label: "P2")
         )
-        #expect(coordinator.path.count == 1)
+        #expect(coordinator.path.isEmpty && coordinator.activeCommittedEntryKey == "k0")
+        #expect(coordinator.currentEntryIndex == 0)
+    }
 
-        let spy = NavigationObservationSpy()
-
-        // Observe coordinator.path; onChange fires synchronously inside handleNavigationEvent
-        // while isApplyingEngineNavigation == true.
-        withObservationTracking {
-            _ = coordinator.path
-        } onChange: {
-            spy.markFired()
-            MainActor.assumeIsolated {
-                coordinator.handleUserPop(newPathCount: 0) { popCount in
-                    spy.recordPop(popCount)
-                }
+    @Test("If only the first of two steps works, the user is where that one leads")
+    func secondStepFails() throws {
+        for fails in [false, true] {
+            let (coordinator, _) = try makeCoordinator(hints: [nil, nil, nil, nil])
+            coordinator.path.removeLast()
+            coordinator.path = []
+            coordinator.handleNavigationEvent(
+                try makeEvent(kind: .committed, path: "/2", entryIndex: 2, entryKey: "k2"), currentRoot: nil
+            )
+            if fails {
+                coordinator.undoSteps()
+            } else {
+                coordinator.handleNavigationEvent(
+                    try makeEvent(kind: .sameDocumentTraverse, path: "/2", entryIndex: 2, entryKey: "k2"), currentRoot: nil
+                )
             }
+            #expect(coordinator.path.map(\.id) == ["k1", "k2"])
+            #expect(coordinator.activeEntryKey == "k2" && coordinator.currentEntryIndex == 2)
         }
-
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .sameDocumentPush, path: "/2", entryIndex: 2, entryKey: "k2"),
-            currentRoot: nil
-        )
-
-        #expect(spy.fired == true)
-        #expect(spy.popCounts.isEmpty)
-        #expect(coordinator.path.map(\.id) == ["k1", "k2"])
-
-        // Once engine-driven navigation completes, interactive user pops work again.
-        var userPopCount = 0
-        coordinator.handleUserPop(newPathCount: 1) { userPopCount = $0 }
-        #expect(userPopCount == 1)
-        #expect(coordinator.path.map(\.id) == ["k1"])
     }
 
-    @Test("handleSheetDismissed clears activeSheet, restores entryIndex, and dispatches goBack")
-    func handleSheetDismissedClearsSheetAndDispatchesGoBack() throws {
-        let coordinator = NavigationCoordinator()
-
-        var goBackCount = 0
-        // No-op when no sheet is active.
-        coordinator.handleSheetDismissed { goBackCount += 1 }
-        #expect(goBackCount == 0)
-
+    @Test("If the engine is somewhere else than the user wants to go, the client shows that page and does not wait")
+    func engineIsElsewhere() throws {
+        let (coordinator, _) = try makeCoordinator(hints: [nil, nil, nil, nil])
+        coordinator.path = []
         coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"),
-            currentRoot: nil
+            try makeEvent(kind: .committed, path: "/1", entryIndex: 1, entryKey: "k1"), currentRoot: nil
         )
+        #expect(coordinator.path.map(\.id) == ["k1"] && coordinator.activeEntryKey == "k1")
+        // The answer can still come.
         coordinator.handleNavigationEvent(
-            try makeEvent(kind: .sameDocumentPush, path: "/1", entryIndex: 1, entryKey: "k1"),
-            currentRoot: nil
+            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"), currentRoot: nil
         )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .sameDocumentPush, path: "/sheet", entryIndex: 2, entryKey: "k2", hint: .sheet),
-            currentRoot: nil
-        )
-        #expect(coordinator.activeSheet?.id == "k2")
-        #expect(coordinator.currentEntryIndex == 2)
-
-        coordinator.handleSheetDismissed { goBackCount += 1 }
-        #expect(goBackCount == 1)
-        #expect(coordinator.activeSheet == nil)
-        #expect(coordinator.currentEntryIndex == 1)
+        #expect(coordinator.path.isEmpty && coordinator.activeEntryKey == "k0")
     }
 
-    @Test("handleFullScreenCoverDismissed clears cover, restores underlying index, and dispatches goBack")
-    func handleFullScreenCoverDismissedClearsCoverAndDispatchesGoBack() throws {
-        let coordinator = NavigationCoordinator()
-
-        var goBackCount = 0
-        // No-op when no cover is active.
-        coordinator.handleFullScreenCoverDismissed { goBackCount += 1 }
-        #expect(goBackCount == 0)
-
+    @Test("A page that changes its address while the user leaves it does not come back, unless the engine stays there", arguments: [false, true])
+    func addressOfPageThatIsLeft(engineStays: Bool) throws {
+        let (coordinator, _) = try makeCoordinator(hints: [nil, nil])
+        coordinator.path = []
         coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"),
-            currentRoot: nil
+            try makeEvent(kind: .sameDocumentReplace, path: "/1?seen", entryIndex: 1, entryKey: "k1"), currentRoot: nil
         )
+        #expect(coordinator.path.isEmpty && coordinator.activeEntryKey == "k0")
+        let (path, index) = engineStays ? ("/1?seen", 1) : ("/0", 0)
         coordinator.handleNavigationEvent(
-            try makeEvent(kind: .sameDocumentPush, path: "/sheet", entryIndex: 1, entryKey: "k1", hint: .sheet),
-            currentRoot: nil
+            try makeEvent(kind: .sameDocumentTraverse, path: path, entryIndex: index, entryKey: "k\(index)"), currentRoot: nil
         )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .sameDocumentPush, path: "/cover", entryIndex: 2, entryKey: "k2", hint: .fullScreenCover),
-            currentRoot: nil
-        )
+        #expect(coordinator.path.map(\.id) == (engineStays ? ["k1"] : []))
+        #expect(coordinator.activeURL == (try makeURL(path)))
+    }
 
-        coordinator.handleFullScreenCoverDismissed { goBackCount += 1 }
-        #expect(goBackCount == 1)
-        #expect(coordinator.activeFullScreenCover == nil)
-        #expect(coordinator.activeSheet?.id == "k1")
-        #expect(coordinator.currentEntryIndex == 1)
+    @Test("Whoever is back on a page before the engine has followed sees nothing else, also if the engine skips steps", arguments: [false, true])
+    func backBeforeEngine(engineSkips: Bool) throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [nil])
+        try arrive(at: 1, "k1", in: 10, coordinator)
+        try arrive(at: 2, "k2", in: 20, coordinator)
+        // The user goes to the stack with `k1`, to the one with `k2`, and goes back there.
+        coordinator.use(innerStack: 10)
+        coordinator.use(innerStack: 20)
+        coordinator.goBack(inInnerStack: 20, to: 0)
+        #expect(moves.all == ["to k1, left ", "to k2, left ", "to k1, left k2"])
+        for index in engineSkips ? [1] : [1, 2, 1] {
+            try arrive(at: index, "k\(index)", coordinator)
+            #expect(coordinator.activeEntryKey == "k1" && coordinator.innerStack(10)?.path.map(\.id) == ["k1"])
+            #expect(coordinator.innerStack(20)?.path.isEmpty != false)
+        }
+    }
+
+    @Test("What is around the stacks of a page never comes from one that is gone for good")
+    func frontThatIsGone() throws {
+        let (coordinator, moves) = try makeCoordinator(hints: [nil])
+        try arrive(at: 1, "k1", in: 10, coordinator)
+        try arrive(at: 2, "k2", in: 20, coordinator)
+        coordinator.goBack(inInnerStack: 20, to: 0)
+        try arrive(at: 1, "k1", coordinator)
+        // A page without these stacks takes the place of `k1` and covers everything.
+        try arrive(at: 1, "plain", coordinator)
+        #expect(moves.all.last == "forget k1")
+        coordinator.path = []
+        try arrive(at: 0, "k0", coordinator)
+        // A script goes forward and back.
+        try arrive(at: 2, "k2", coordinator)
+        try arrive(at: 1, "plain", coordinator)
+        #expect(coordinator.rootEntry.map { coordinator.frontEntry(of: $0).id } == "k0")
     }
 
     // MARK: - Covered Pages & Reset
@@ -642,59 +702,6 @@ struct NavigationCoordinatorTests {
 
     // MARK: - Multi-Step User Pop, Swipe-Back, Modals & Covered Page Regressions
 
-    @Test("Multi-step interactive user pop suppresses intermediate goBack bounce-backs without flickering path")
-    func multiStepUserPopSuppressesIntermediateBounceBacks() throws {
-        let coordinator = NavigationCoordinator()
-
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"),
-            currentRoot: nil
-        )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/1", entryIndex: 1, entryKey: "k1"),
-            currentRoot: makeRootNode(id: 1, label: "P0")
-        )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/2", entryIndex: 2, entryKey: "k2"),
-            currentRoot: makeRootNode(id: 10, label: "P1")
-        )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/3", entryIndex: 3, entryKey: "k3"),
-            currentRoot: makeRootNode(id: 20, label: "P2")
-        )
-        #expect(coordinator.path.map(\.id) == ["k1", "k2", "k3"])
-
-        // User pops 3 levels directly back to root via SwiftUI path binding.
-        var popCountReported = 0
-        coordinator.onUserPop = { popCountReported = $0 }
-        coordinator.path = []
-        #expect(popCountReported == 3)
-        #expect(coordinator.currentEntryIndex == 0)
-
-        // Engine responds to 3 sequential goBack() calls: index 2, index 1, index 0.
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/2", entryIndex: 2, entryKey: "k2"),
-            currentRoot: makeRootNode(id: 30, label: "P3")
-        )
-        #expect(coordinator.path.isEmpty)
-        #expect(coordinator.coveredPage(for: "k3")?.root.textContent == "P3")
-
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/1", entryIndex: 1, entryKey: "k1"),
-            currentRoot: makeRootNode(id: 40, label: "P2-back")
-        )
-        #expect(coordinator.path.isEmpty)
-
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"),
-            currentRoot: makeRootNode(id: 50, label: "P1-back")
-        )
-        #expect(coordinator.path.isEmpty)
-        #expect(coordinator.rootEntry?.id == "k0")
-        #expect(coordinator.activeCommittedEntryKey == "k0")
-        #expect(coordinator.currentEntryIndex == 0)
-    }
-
     @Test("Interactive swipe-back keeps the outgoing page under the popped entry key rather than the target root key")
     func interactiveSwipeBackKeepsPageUnderPoppedKey() throws {
         let coordinator = NavigationCoordinator()
@@ -759,49 +766,6 @@ struct NavigationCoordinatorTests {
         #expect(coordinator.activeSheet == nil)
         #expect(coordinator.activeFullScreenCover == nil)
         #expect(coordinator.path.map(\.id) == ["k4"])
-    }
-
-    @Test("Sheet dismissal while nested fullScreenCover is active dismisses nested cover and restores root index")
-    func sheetDismissalRestoresCoverIndexFirst() throws {
-        let coordinator = NavigationCoordinator()
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/0", entryIndex: 0, entryKey: "k0"),
-            currentRoot: nil
-        )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/sheet", entryIndex: 1, entryKey: "k1", hint: .sheet),
-            currentRoot: nil
-        )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/cover", entryIndex: 2, entryKey: "k2", hint: .fullScreenCover),
-            currentRoot: nil
-        )
-
-        var dismissed = false
-        coordinator.handleSheetDismissed { dismissed = true }
-        #expect(dismissed == true)
-        #expect(coordinator.activeSheet == nil)
-        #expect(coordinator.activeFullScreenCover == nil)
-        #expect(coordinator.currentEntryIndex == 0)
-
-        // Also verify SwiftUI binding dismissal (`activeSheet = nil`) dismisses nested cover
-        // and reports both history steps (cover index 2 -> root index 0) via `onUserPop`.
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/sheet-2", entryIndex: 1, entryKey: "k1b", hint: .sheet),
-            currentRoot: nil
-        )
-        coordinator.handleNavigationEvent(
-            try makeEvent(kind: .committed, path: "/cover-2", entryIndex: 2, entryKey: "k2b", hint: .fullScreenCover),
-            currentRoot: nil
-        )
-
-        var poppedSteps = 0
-        coordinator.onUserPop = { poppedSteps = $0 }
-        coordinator.activeSheet = nil
-        #expect(coordinator.activeSheet == nil)
-        #expect(coordinator.activeFullScreenCover == nil)
-        #expect(coordinator.currentEntryIndex == 0)
-        #expect(poppedSteps == 2)
     }
 
     @Test("Empty entryKey synthesizes unique fallback IDs and path deduplicates entries with monotonic entryIndex")
