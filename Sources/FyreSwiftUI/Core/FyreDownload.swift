@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Synchronization
 import FyreBridge
@@ -14,6 +15,39 @@ struct FyreDownload: Hashable, Sendable {
     init(_ url: URL, for page: URL?) {
         self.url = url
         origin = page?.origin
+    }
+}
+
+/// Says which file a loader has. So a page that asks again does not have to load the same file once more.
+struct FyreFileVersion: Sendable {
+    let digest: SHA256Digest
+    /// `nil` if nobody can ask a server whether it still has this file.
+    let source: FyreFileSource?
+
+    /// `task` is the download, if the client has loaded the file itself.
+    init(of file: Data, from task: URLSessionTask? = nil) {
+        digest = SHA256.hash(data: file)
+        source = FyreFileSource(of: task?.response, from: task?.currentRequest?.url)
+    }
+}
+
+/// Where a file has come from, and how the server there knows it again.
+struct FyreFileSource: Equatable, Sendable {
+    /// The last address, after all redirects. Another one can have the same tag for another file.
+    let url: URL
+    let tag: String?
+    let date: String?
+
+    init?(of answer: URLResponse?, from url: URL?) {
+        guard let url, let answer = answer as? HTTPURLResponse else { return nil }
+        func header(_ name: String) -> String? { answer.value(forHTTPHeaderField: name) }
+        // Then nobody may keep anything of the answer.
+        if header("Cache-Control")?.lowercased().contains("no-store") == true { return nil }
+        self.url = url
+        tag = header("ETag")
+        // `Vary: *` means that more than the request decides which file comes. Then a date could belong to any of them.
+        date = header("Vary")?.contains("*") == true ? nil : header("Last-Modified")
+        if tag == nil, date == nil { return nil }
     }
 }
 
@@ -48,6 +82,23 @@ final class FyreSiteSessions: Sendable {
             sessions[origin] = session
             return session
         }
+    }
+
+    /// The same request, but the server only has to send another file than the one of `version`.
+    ///
+    /// The system asks by itself about a file in its cache, and only when that is no longer good. So the client only asks about
+    /// one that is not there, mostly because it is too large.
+    func request(_ request: URLRequest, for page: URL?, unlessSameAs version: FyreFileVersion?) -> URLRequest {
+        guard let source = version?.source else { return request }
+        let cached = self[page].configuration.urlCache?.cachedResponse(for: request)?.response
+        let asks = source.url == request.url && source != FyreFileSource(of: cached, from: request.url)
+        var request = request
+        // Behind a redirect, they are still there from the last address. Another one does not hear of the file.
+        request.setValue(asks ? source.tag : nil, forHTTPHeaderField: "If-None-Match")
+        request.setValue(asks ? source.date : nil, forHTTPHeaderField: "If-Modified-Since")
+        // If the server still has the same file, the system would take the one in its cache for it, which can be an older one.
+        request.cachePolicy = asks ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
+        return request
     }
 
     func clearCaches() {

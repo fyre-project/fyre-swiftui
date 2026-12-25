@@ -14,10 +14,17 @@ final class FyreModelLoader {
     private struct Entry {
         /// The last model from an address, for as long as somebody shows it.
         weak var model: FyreModel?
+        /// Which file it is from.
+        var version: FyreFileVersion?
         /// When the server was asked last, and has answered or not.
         var time = ContinuousClock.now
         /// The download that elements wait for at the moment.
         weak var download: Download?
+
+        /// The model that somebody still shows, and which file it is from.
+        var known: (model: FyreModel, version: FyreFileVersion)? {
+            if let model, let version { (model, version) } else { nil }
+        }
     }
 
     /// Ends when nobody waits for it any more.
@@ -56,18 +63,25 @@ final class FyreModelLoader {
     }
 
     private func startDownload(from address: FyreDownload, on page: URL?) -> Download {
-        let old = entries[address]?.model
+        // The download keeps the old model, so that it is still there if the server has no other one.
+        let old = entries[address]?.known
         let download = Download(Task.detached(priority: .userInitiated) { [weak self, fetcher] in
             do {
                 let maxBytes = Self.maxBytes
-                let data = try await fetcher.fetchImageData(from: address.url, for: page, maxBytes: maxBytes).data
+                let (data, version) = try await fetcher.fetchFile(
+                    from: address.url, for: page, maxBytes: maxBytes, unlessSameAs: old?.version
+                )
                 guard data.count <= maxBytes else { throw FyreImageLoadError.responseTooLarge(limitBytes: maxBytes) }
-                let model = if let old, old.holds(data) { old } else { try FyreModel(data, from: address.url) }
-                await self?.finish(address, with: Entry(model: model))
+                let model = if let old, old.version.digest == version.digest {
+                    old.model
+                } else {
+                    try FyreModel(data, from: address.url)
+                }
+                await self?.finish(address, with: Entry(model: model, version: version))
                 return model
             } catch {
                 // Without an answer, the old model stays.
-                await self?.finish(address, with: error.isAnswer ? nil : Entry(model: old))
+                await self?.finish(address, with: error.isAnswer ? nil : Entry(model: old?.model, version: old?.version))
                 throw error
             }
         })
@@ -97,9 +111,6 @@ final class FyreModel: Sendable {
     }
 
     deinit { try? FileManager.default.removeItem(at: file) }
-
-    /// Whether the server has sent the same file again.
-    fileprivate func holds(_ data: Data) -> Bool { (try? Data(contentsOf: file, options: .alwaysMapped)) == data }
 }
 
 extension URLSessionConfiguration {
