@@ -27,15 +27,18 @@ extension PasteDestinationModifier: RuntimeViewModifier {
     func body(content _content: Content) -> some View {
         switch self {
         case .pasteDestination(let action):
-            PasteDestinationModifierBody(
-                actionEvent: action,
-                content: _content
-            )
+            #if os(macOS)
+            // It is the same command, but SwiftUI does not say here if something has not come.
+            OnPasteCommandBody(types: nil, event: action, content: _content)
+            #else
+            PasteDestinationModifierBody(actionEvent: action, content: _content)
+            #endif
         }
     }
 }
 
-@available(iOS 27.0, macOS 13.0, *)
+#if os(iOS)
+@available(iOS 27.0, *)
 private struct PasteDestinationModifierBody<Content: View>: View {
     let actionEvent: String
     let content: Content
@@ -49,4 +52,5 @@ private struct PasteDestinationModifierBody<Content: View>: View {
         }
     }
 }
+#endif
 #endif

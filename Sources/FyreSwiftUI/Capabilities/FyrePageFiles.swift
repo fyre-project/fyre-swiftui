@@ -33,6 +33,8 @@ final class FyrePageFiles {
     /// Until the first page is there, a tab has none.
     var fonts: FyrePageFonts?
     private var files: [String: FyreUserFile] = [:]
+    /// Each ends when the page has heard of what the user has last dropped or pasted on this element.
+    var transfers: [FyreNodeID: Task<Void, Never>] = [:]
 
     init(fonts: FyrePageFonts? = nil) {
         self.fonts = fonts
