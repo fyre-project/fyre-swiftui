@@ -45,14 +45,17 @@ public struct Drawing: Equatable, Sendable {
     public func looksLike(_ other: Drawing) -> Bool {
         // A control that sits a fraction of a pixel to the side reaches 700 with three pixels per point, as on an iPhone,
         // and 200 with two. "1 of 8" in place of "1 of 3", in small grey text, reaches 800 with two.
-        difference(from: other) <= (scale > 2 ? 1_000 : 400)
+        let limit = scale > 2 ? 1_000 : 400
+        return difference(from: other, upTo: limit) <= limit
     }
 
     /// How far the colors of both drawings are apart, summed up over all pixels.
     ///
     /// The same view can sit a fraction of a pixel to the side, which changes the edges of its text. So a color only
     /// counts as far as it lies outside the colors of the nine pixels around the same place in the other drawing.
-    public func difference(from other: Drawing) -> Int {
+    ///
+    /// It stops as soon as the sum is above `limit`. For a whole window, it can take many seconds to count to the end.
+    public func difference(from other: Drawing, upTo limit: Int = .max) -> Int {
         guard self != other else { return 0 }
         guard width == other.width, height == other.height else { return .max }
         // Nobody sees less than this. A test draws the shadow of a picker on tvOS slightly too light, and the edge of a glass
@@ -62,18 +65,21 @@ public struct Drawing: Equatable, Sendable {
             other.pixels.withUnsafeBytes { otherPixels in
                 let colors = pixels.assumingMemoryBound(to: SIMD4<UInt8>.self)
                 let otherColors = otherPixels.assumingMemoryBound(to: SIMD4<UInt8>.self)
-                return (0..<width * height).reduce(0) { sum, pixel in
+                var sum = 0
+                for pixel in 0..<width * height {
                     let (color, otherColor) = (colors[pixel], otherColors[pixel])
-                    guard color != otherColor else { return sum }
+                    guard color != otherColor else { continue }
                     // The pixels around it can only make the difference smaller, and to compare all of them takes long.
                     let distance = pointwiseMax(color, otherColor) &- pointwiseMin(color, otherColor)
-                    guard distance.max() > invisible else { return sum }
+                    guard distance.max() > invisible else { continue }
                     let difference = max(
                         excess(of: pixel, in: pixels, over: otherPixels),
                         excess(of: pixel, in: otherPixels, over: pixels)
                     )
-                    return difference > invisible ? sum + difference : sum
+                    if difference > invisible { sum += difference }
+                    if sum > limit { break }
                 }
+                return sum
             }
         }
     }
