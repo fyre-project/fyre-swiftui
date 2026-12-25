@@ -89,7 +89,7 @@ struct ImageSizeTests {
         weak let large = app.image("photo.jpg")?.cgImage
         #expect(large != nil)
         app.replacePage(with: "<VStack><AsyncImage url='photo.jpg' style='\(Self.small)'/></VStack>")
-        #expect(await waitUntil { app.image("photo.jpg").map { $0.pixelWidth < 512 } == true })
+        #expect(await app.waitWhileDrawing { app.image("photo.jpg").map { $0.pixelWidth < 512 } == true })
         #expect(large == nil)
         #expect(app.server.requests.count == 2)
         await app.close()
@@ -108,7 +108,10 @@ struct ImageSizeTests {
         #expect(await waitUntil { app.session.navigation.coveredPageCount == 1 && app.session.pageURL == app.nextPage })
         #expect(photo != nil)
         app.engine.handleMemoryPressure(.critical)
+        #if !os(tvOS)
+        // SwiftUI does not touch a covered page on an Apple TV until the user comes back.
         #expect(await waitUntil { photo == nil })
+        #endif
 
         app.session.goBack()
         #expect(await waitUntil { app.image("photo.jpg")?.pixelWidth ?? 0 >= Int(288 * app.pixelsPerPoint) })
@@ -214,6 +217,14 @@ private final class PhotoApp {
 
     func replacePage(with page: String) {
         host.loadVML(page, into: session.id, url: nextPage, presentationHint: .replace)
+    }
+
+    /// On an Apple TV, SwiftUI keeps a view that is gone until the next frame, and nothing else asks for one here.
+    func waitWhileDrawing(until condition: @MainActor () -> Bool) async -> Bool {
+        await waitUntil {
+            _ = window.draw()
+            return condition()
+        }
     }
 
     func close() async {
