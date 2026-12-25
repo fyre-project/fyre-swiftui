@@ -12,18 +12,23 @@ import FyreTestSupport
 struct DrawingTests {
     /// 20 by 10 white pixels, with a black rectangle somewhere.
     private func drawing(black: CGRect, white: CGFloat = 1, width: Int = 20, scale: CGFloat = 1) throws -> Drawing {
+        try drawing(black: [black], white: white, width: width, scale: scale)
+    }
+
+    private func drawing(black: [CGRect], white: CGFloat = 1, width: Int = 20, scale: CGFloat = 1) throws -> Drawing {
         let context = try #require(CGContext(
             data: nil,
             width: width,
             height: 10,
             bitsPerComponent: 8,
             bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
-        context.setFillColor(CGColor(red: white, green: white, blue: white, alpha: 1))
+        // In the colors of a `Drawing`, so that nothing converts them.
+        context.setFillColor(CGColor(srgbRed: white, green: white, blue: white, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: 10))
-        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
         context.fill(black)
         let image = try #require(context.makeImage())
         return try #require(Drawing(image, scale: scale))
@@ -73,6 +78,25 @@ struct DrawingTests {
         #expect(try !drawing(black: spot, scale: 2).looksLike(drawing(black: .zero, scale: 2)))
     }
 
+    /// The last two pixels are missing. Together they make 400, which is the limit, or 402.
+    @Test(arguments: [(shade: 200.0, isAlike: true), (201, false)])
+    func aSmallDifferenceAtTheEnd(shade: Double, isAlike: Bool) throws {
+        let complete = try drawing(black: CGRect(x: 18, y: 0, width: 2, height: 1), white: shade / 255)
+        let incomplete = try drawing(black: .zero, white: shade / 255)
+        #expect(complete.difference(from: incomplete) == 2 * Int(shade))
+        #expect(complete.looksLike(incomplete) == isAlike)
+        #expect(complete.looksLike(complete))
+    }
+
+    /// Two pixels are enough to say that both look different. In a whole window, the rest would take many seconds.
+    @Test func aDifferenceEverywhere() throws {
+        let white = try drawing(black: .zero)
+        let black = try drawing(black: CGRect(x: 0, y: 0, width: 20, height: 10))
+        #expect(!white.looksLike(black))
+        #expect(white.difference(from: black, upTo: 400) == 2 * 255)
+        #expect(white.difference(from: black) == 200 * 255)
+    }
+
     #if os(tvOS)
     /// As the first test after the start of the app, it fails if `settledDrawing` does not wait for the usual brightness.
     @Test func brightnessAfterTheStart() async {
@@ -96,11 +120,14 @@ struct DrawingTests {
         #expect(await settledDrawing { start.duration(to: .now) < .seconds(1) ? empty : finished } == finished)
     }
 
-    /// To compare two drawings of this size takes more than a second if everything is different. Nothing moves meanwhile.
+    /// Stripes that sit one pixel to the side take the longest to compare, and nothing moves meanwhile.
     @Test func doesNotCountTheTimeOfAComparison() async throws {
-        let spot = CGRect(x: 5, y: 3, width: 4, height: 4)
-        let first = try drawing(black: spot, width: 8_000)
-        let finished = try drawing(black: spot, white: 0.5, width: 8_000)
+        func stripes(from x: Int) throws -> Drawing {
+            let black = stride(from: x, to: 4_000, by: 2).map { CGRect(x: $0, y: 0, width: 1, height: 10) }
+            return try drawing(black: black, width: 4_000)
+        }
+        let first = try stripes(from: 0)
+        let finished = try stripes(from: 1)
         var count = 0
         let settled = await settledDrawing(expected: finished) {
             count += 1
