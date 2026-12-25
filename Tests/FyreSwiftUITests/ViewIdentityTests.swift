@@ -29,6 +29,8 @@ struct ViewIdentityTests {
         ("opacity(0.5)", "opacity(0.8).border(.red)"),
         ("blur(radius: 1)", "blur(radius: 2)"),
         ("offset(x: 2)", "offset(x: 4)"),
+        ("offset(x: 2)", "blur(radius: 1).offset(x: 2)"),
+        ("blur(radius: 1)", "offset(x: 2).blur(radius: 1)"),
         ("scaleEffect(1.1)", "scaleEffect(1.2)"),
         ("rotationEffect(.degrees(1))", "rotationEffect(.degrees(2))"),
     ])
