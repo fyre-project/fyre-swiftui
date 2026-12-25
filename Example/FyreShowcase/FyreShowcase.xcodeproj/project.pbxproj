@@ -104,6 +104,7 @@
 		AA80F9E83070C86C783446C4 /* FormPart.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE0C09A70090661653C87F5 /* FormPart.swift */; };
 		AC27336C26AF9ED647A4D28D /* UpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 899F7954B510F96739E2C272 /* UpdateTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		AEA4CBA4F6A6AE33B2FA348E /* AccessibilityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DC8549EDFE75CEAAA4AEB06 /* AccessibilityUITests.swift */; };
+		B254F9D7F453ED1066C74733 /* LayoutFormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 055530F0E0193B76721016B9 /* LayoutFormTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		B4C5E510CD1962CD3ED6B7AF /* AnswerPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7441BB5B479CA82EE480FE9C /* AnswerPanels.swift */; };
 		B5EF3F71E29A3ACFF79441AC /* FormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBBFC2E057FF06DF29D6DFFE /* FormTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		B66AD124D87FE2A59B42E98A /* IndicatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19055462DCB67CAA53596732 /* IndicatorTests.swift */; platformFilters = (ios, tvos, xros, ); };
@@ -172,6 +173,7 @@
 /* Begin PBXFileReference section */
 		01F0FC3CF0EC9FBFD9E4BEC1 /* WholePageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WholePageTests.swift; sourceTree = "<group>"; };
 		046A859B11B2F227B0596B1A /* Drawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drawing.swift; sourceTree = "<group>"; };
+		055530F0E0193B76721016B9 /* LayoutFormTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutFormTests.swift; sourceTree = "<group>"; };
 		064186184A01A66208E245BB /* AccessibilityElement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityElement.swift; sourceTree = "<group>"; };
 		0DF1D7308FD23EB6D74C9CEE /* FyreShowcaseWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FyreShowcaseWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0E61753959883089B3A1EEB8 /* BackgroundApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundApp.swift; sourceTree = "<group>"; };
@@ -372,6 +374,7 @@
 				97A896CB80895ABE2ABB3A4F /* InputTests.swift */,
 				EEC8F57155BB468840D23B39 /* ItemTests.swift */,
 				E4725F693477A8A29AA585B0 /* LaterModifierTests.swift */,
+				055530F0E0193B76721016B9 /* LayoutFormTests.swift */,
 				13310581A4DAF9143E5C74B2 /* LayoutTests.swift */,
 				A34AACCD24025109B09764F8 /* LineAndSymbolTests.swift */,
 				CCFFD2D45E8B5BFE267380F1 /* ManyChangesTests.swift */,
@@ -758,6 +761,7 @@
 				81E952495927A1E6E2B6D84D /* InputTests.swift in Sources */,
 				149B4F47BE12588796FD947E /* ItemTests.swift in Sources */,
 				5B6B0413CA484F8E550AAB24 /* LaterModifierTests.swift in Sources */,
+				B254F9D7F453ED1066C74733 /* LayoutFormTests.swift in Sources */,
 				DE31B167217ADCAC35707EAC /* LayoutTests.swift in Sources */,
 				3EABA28F72E52A1958AA183F /* LineAndSymbolTests.swift in Sources */,
 				8838D89216D51D8FA4ADD860 /* ManyChangesTests.swift in Sources */,

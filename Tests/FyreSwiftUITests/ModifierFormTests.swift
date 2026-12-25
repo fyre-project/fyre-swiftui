@@ -595,6 +595,29 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Layout: margins, anchors, the safe area and padding")
+    func layout() {
+        expectParses("defaultScrollAnchor(.bottom, for: .initialOffset)")
+        expectParses("defaultScrollAnchor(nil, for: .sizeChanges)")
+        expectParses("defaultScrollAnchor(.center, for: .alignment)")
+        expectIssue("defaultScrollAnchor(.top, for: .top)", naming: "for")
+        expectParses("scenePadding(.minimum)")
+        expectParses("scenePadding(.minimum, edges: .horizontal)")
+        expectIssue("scenePadding(.minimum, edges: .middle)", naming: "edges")
+        if #available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *) {
+            expectParses("ignoresSafeArea(alignment: .top)")
+            expectParses("ignoresSafeArea(.container, edges: .bottom, alignment: nil)")
+            expectIssue("ignoresSafeArea(alignment: .middle)", naming: "alignment")
+        }
+        #if canImport(SwiftUI, _version: 8.1)
+        if #available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *) {
+            expectParses("contentMargins(for: .container)")
+            expectParses("contentMargins(for: .container, edges: .horizontal, alignment: .leading)")
+            expectIssue("contentMargins(for: .container, alignment: .middle)", naming: "alignment")
+        }
+        #endif
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)
