@@ -93,39 +93,17 @@ struct NodeContent: View {
 
     let node: FyreNode
 
-    @Environment(FyreEngine.self) private var engine: FyreEngine?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
+    // The context also has the engine and the session. To read one of them by its type takes SwiftUI as long as all of these.
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreZOrder) private var parentZOrder
     @Environment(\.fyreGroupZIndex) private var groupZIndex
     @Environment(\.fyreOpener) private var opener
 
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    private var activeEngine: FyreEngine? {
-        engine ?? fyreContext.engine ?? activeSession?.engine
-    }
-
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? activeEngine?.modifierParser
-    }
+    private var activeSession: FyreTabSession? { fyreContext.session }
 
     private var nodeContext: FyreRenderContext {
-        if fyreContext.isAttached {
-            return fyreContext.withNode(node).withFrozenSnapshot(isFrozenSnapshot)
-        }
-        return FyreRenderContext(
-            session: activeSession,
-            engine: activeEngine,
-            modifierParser: activeModifierParser,
-            node: node,
-            namespace: fyreContext.namespace,
-            isFrozenSnapshot: isFrozenSnapshot
-        )
+        fyreContext.withNode(node).withFrozenSnapshot(isFrozenSnapshot)
     }
 
     var body: some View {
@@ -194,7 +172,7 @@ struct NodeContent: View {
         registry: FyreElementRegistry
     ) -> (modifierCollection: ModifierCollection, zOrderBase: Int) {
         let isContextSpecific = registry.isContextSpecificModifierView(node.tagName)
-        guard node.hasEffectiveStyle, let parser = activeModifierParser else {
+        guard node.hasEffectiveStyle, let parser = fyreContext.modifierParser else {
             return (.empty, parentZOrder)
         }
 
@@ -254,7 +232,7 @@ struct NodeContent: View {
     @ViewBuilder
     private var trackedElementView: some View {
         let isStructural = Self.structuralContainerTags.contains(node.tagName)
-        if let registry = activeEngine?.registry {
+        if let registry = fyreContext.engine?.registry {
             let styleAndZOrder = resolveElementStyleAndZOrder(registry: registry)
             let content = resolvedElementView(
                 registry: registry,
@@ -387,7 +365,7 @@ struct NodeContent: View {
     private func emitUnknownTagDiagnostic() {
         guard FyreDiagnostics.minimumSeverity <= .warning else { return }
 
-        guard let registry = activeEngine?.registry else {
+        guard let registry = fyreContext.engine?.registry else {
             FyreDiagnostics.emit(
                 code: .env001,
                 message: "Cannot resolve '<\(node.tagName)>' because FyreEngine is missing from SwiftUI environment — rendering children fallback.",
