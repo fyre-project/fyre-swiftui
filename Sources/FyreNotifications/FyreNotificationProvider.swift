@@ -13,7 +13,7 @@ import UIKit
 
 /// Injectable transport adapter for ``FyreNotificationProvider`` so unit tests can verify
 /// authorization and scheduling without requiring a signed `.app` bundle.
-public protocol FyreNotificationCenterClient: Sendable {
+protocol FyreNotificationCenterClient: Sendable {
     /// What the user has decided so far.
     func permission() async -> FyreNotificationPermission
     /// Asks the user, unless they have decided already.
@@ -33,21 +33,21 @@ public protocol FyreNotificationCenterClient: Sendable {
 /// app has none. A `UNUserNotificationCenterDelegate` of your own has to return `[.banner, .list, .sound]` from
 /// `userNotificationCenter(_:willPresent:)`, for each identifier that starts with `dev.fyre.notification.`.
 public final class FyreNotificationProvider: FyreNotificationCapability, Sendable {
-    public let capabilityID: String
+    public let capabilityID = FyreCapabilityID.notifications
     public var isAvailable: Bool { client != nil }
     private let client: (any FyreNotificationCenterClient)?
     static let identifierPrefix = "dev.fyre.notification."
 
-    public init(
-        capabilityID: String = FyreCapabilityID.notifications,
-        client: (any FyreNotificationCenterClient)? = nil
-    ) {
-        self.capabilityID = capabilityID
+    public convenience init() {
         #if canImport(UserNotifications) && !os(tvOS)
-        self.client = client ?? SystemNotificationCenterClient()
+        self.init(client: SystemNotificationCenterClient())
         #else
-        self.client = client
+        self.init(client: nil)
         #endif
+    }
+
+    init(client: (any FyreNotificationCenterClient)?) {
+        self.client = client
     }
 
     public func requestPermission() async throws -> FyreNotificationPermission {

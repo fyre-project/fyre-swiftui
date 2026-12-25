@@ -219,19 +219,20 @@ public final class FyreReachabilityMonitor {
     @ObservationIgnored
     private var reconnectObservers: [UUID: @MainActor () -> Void] = [:]
 
-    /// Creates a lazy reachability monitor using `provider` (defaults to `NWPathMonitor`).
-    ///
-    /// Pass `startImmediately: true` to begin monitoring immediately; otherwise call ``start()``
-    /// (or attach the monitor to ``FyreView`` / ``FyreOfflineBannerView``, which starts it lazily).
-    public init(
-        provider: any FyreReachabilityProviding = FyreNWPathReachabilityProvider(),
+    /// It begins with ``start()``, or as soon as a ``FyreView`` that has it is on the screen. Until then, the device counts as connected.
+    public convenience init() {
+        self.init(provider: FyreNWPathReachabilityProvider())
+    }
+
+    /// The tests bring a `provider` of their own.
+    init(
+        provider: any FyreReachabilityProviding,
         initialSnapshot: FyreReachabilitySnapshot = FyreReachabilitySnapshot(
             isConnected: true,
             isExpensive: false,
             isConstrained: false,
             interfaceKind: .other
-        ),
-        startImmediately: Bool = false
+        )
     ) {
         self.isConnected = initialSnapshot.isConnected
         self.isExpensive = initialSnapshot.isExpensive
@@ -239,10 +240,6 @@ public final class FyreReachabilityMonitor {
         self.interfaceKind = initialSnapshot.interfaceKind
         self.latestProviderSnapshot = initialSnapshot
         self.providerState = Mutex(ProviderState(provider: provider))
-
-        if startImmediately {
-            start()
-        }
     }
 
     deinit {

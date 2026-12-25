@@ -337,7 +337,7 @@ public final class ShowcaseController {
         }
 
         let registry = FyreElementRegistry.standard()
-        registry.registerThrowingView("SimulatedCrashView") { _ -> AnyView in
+        registry.registerView("SimulatedCrashView") { _ -> AnyView in
             throw SimulatedShowcaseViewError()
         }
 
@@ -548,17 +548,10 @@ public final class ShowcaseController {
         }
         if route == .deviceNative {
             let profile = session?.clientProfile ?? host.currentClientProfile
-            let header = profile.acceptHeaderValue
-            let parsed = FyreAcceptHeader.parse(header, fallbackProfile: profile)
-                ?? FyreAcceptHeader(
-                    rawHeader: header,
-                    mediaType: FyreMediaType.swiftUIVML,
-                    quality: 1.0,
-                    parameters: Dictionary(uniqueKeysWithValues: profile.orderedParameters),
-                    profile: profile
-                )
-            let state = deviceNativeStateBox.read()
-            return ShowcaseFixtures.deviceNativeVML(acceptHeader: header, parsed: parsed, state: state)
+            let accept = FyreAcceptHeader(profile)
+            return ShowcaseFixtures.deviceNativeVML(
+                acceptHeader: accept.rawHeader, parsed: accept, state: deviceNativeStateBox.read()
+            )
         }
         return ShowcaseFixtures.vmlSource(for: session?.url, fallback: route)
     }
@@ -1785,18 +1778,12 @@ public final class ShowcaseController {
             ) {
                 ops.append(pickerOp)
             }
-            let cardStyle = ShowcaseFixtures.iosEditableCardStyle(accentHex: accentHex)
-            if let cardNode = elementNode(withElementID: "dn-ios-card", tabID: tabID, session: session) {
-                ops.append(.setAttribute(nodeID: cardNode.id, name: "style", value: cardStyle))
-                if cardNode.resolvedStyleStatements != nil {
-                    ops.append(.setResolvedStyles(nodeID: cardNode.id, statements: [cardStyle]))
-                }
-            }
-            let headerStyle = ShowcaseFixtures.iosEditableCardHeaderStyle(accentHex: accentHex)
-            if let headerNode = elementNode(withElementID: "dn-ios-card-header", tabID: tabID, session: session) {
-                ops.append(.setAttribute(nodeID: headerNode.id, name: "style", value: headerStyle))
-                if headerNode.resolvedStyleStatements != nil {
-                    ops.append(.setResolvedStyles(nodeID: headerNode.id, statements: [headerStyle]))
+            for (elementID, style) in [
+                ("dn-ios-card", ShowcaseFixtures.iosEditableCardStyle(accentHex: accentHex)),
+                ("dn-ios-card-header", ShowcaseFixtures.iosEditableCardHeaderStyle(accentHex: accentHex)),
+            ] {
+                if let op = attributeUpdateOp(elementID: elementID, name: "style", value: style, tabID: tabID, session: session) {
+                    ops.append(op)
                 }
             }
 
@@ -1837,24 +1824,16 @@ public final class ShowcaseController {
     private func handleClientProfileUpdated(tabID: FyreTabID) async {
         guard let session = sessionsByRoute[.deviceNative], session.id == tabID else { return }
         let header = deviceNativeAcceptHeader ?? host.lastRequestAcceptHeader(for: tabID)
-        guard header != session.clientProfile.acceptHeaderValue else { return }
+        guard header != FyreAcceptHeader(session.clientProfile).rawHeader else { return }
         await reloadDeviceNativeTab(tabID: tabID, session: session)
     }
 
     private func reloadDeviceNativeTab(tabID: FyreTabID, session: FyreTabSession) async {
-        let profile = session.clientProfile
-        let header = profile.acceptHeaderValue
-        deviceNativeAcceptHeader = header
-        let parsed = FyreAcceptHeader.parse(header, fallbackProfile: profile)
-            ?? FyreAcceptHeader(
-                rawHeader: header,
-                mediaType: FyreMediaType.swiftUIVML,
-                quality: 1.0,
-                parameters: Dictionary(uniqueKeysWithValues: profile.orderedParameters),
-                profile: profile
-            )
-        let state = deviceNativeStateBox.read()
-        let vml = ShowcaseFixtures.deviceNativeVML(acceptHeader: header, parsed: parsed, state: state)
+        let accept = FyreAcceptHeader(session.clientProfile)
+        deviceNativeAcceptHeader = accept.rawHeader
+        let vml = ShowcaseFixtures.deviceNativeVML(
+            acceptHeader: accept.rawHeader, parsed: accept, state: deviceNativeStateBox.read()
+        )
         let rootID = await loadAndMeasureVML(
             vml,
             into: tabID,

@@ -39,6 +39,16 @@ public struct FyreAcceptHeader: Sendable, Equatable {
         self.profile = profile
     }
 
+    /// The header with which a window asks that looks like this.
+    public init(_ profile: FyreClientProfile) {
+        self.init(
+            rawHeader: profile.acceptHeaderValue,
+            mediaType: FyreMediaType.swiftUIVML,
+            parameters: Dictionary(uniqueKeysWithValues: profile.orderedParameters),
+            profile: profile
+        )
+    }
+
     /// Reads a header. If it names `text/swiftui+vml` several times, the one with the highest priority counts. What it does not say comes
     /// from `fallbackProfile`.
     public static func parse(

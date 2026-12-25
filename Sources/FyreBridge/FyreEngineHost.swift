@@ -160,6 +160,9 @@ public protocol FyreImageResourceFetcher: Sendable {
     ///
     /// Each page asks for its images and 3D models, also for those that the client still has from the page before. So the
     /// fetcher should have an HTTP cache. Like the client, it has to keep the files of each origin apart.
+    ///
+    /// An error means that no answer came, so the page keeps an image that it still has. If the server has no image, for example with
+    /// the status 404, return its answer, whatever is in it.
     func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse
 }
 
@@ -182,7 +185,7 @@ public struct FyreFontFetchResponse: Sendable, Equatable {
 public protocol FyreFontResourceFetcher: Sendable {
     /// `page` is the address of the page that uses the font. As for an image, each page asks, and the fetcher refuses a
     /// server whose name leads into the network of the user, unless it is the one of the page, and keeps the files of each
-    /// origin apart.
+    /// origin apart. An error means that no answer came, and the answer of a server without the font is no error.
     func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse
 }
 

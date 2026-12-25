@@ -108,8 +108,6 @@ public final class FyreElementRegistry {
         "vml", "head", "body", "title", "meta", "link", "script", "style", "template",
     ]
 
-    public typealias ViewBuilderClosure = @MainActor (FyreNode) -> AnyView
-    public typealias ThrowingViewBuilderClosure = @MainActor (FyreNode) throws -> AnyView
     public typealias ViewModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeViewModifier
     public typealias TextModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeTextModifier
     public typealias ImageModifierFactory = @MainActor (ModifierCall) throws -> AnyRuntimeImageModifier
@@ -132,7 +130,7 @@ public final class FyreElementRegistry {
         let factory: Factory
     }
 
-    private var viewBuilders: [String: ThrowingViewBuilderClosure] = [:]
+    private var viewBuilders: [String: @MainActor (FyreNode) throws -> AnyView] = [:]
     private var lowercasedViewTags: [String: String] = [:]
     private var contextSpecificModifierTags: Set<String> = []
     /// The elements that are always exactly one view.
@@ -187,18 +185,56 @@ public final class FyreElementRegistry {
 
     // MARK: - View Registration & Lookup
 
-    /// Registers a throwing view builder closure for an exact case-sensitive tag name.
+    /// Registers a view of the app for an exact case-sensitive tag name.
     ///
-    /// Rejects names that no page can write, and the 9 exact lowercase reserved VML envelope tags
-    /// (`reservedEnvelopeTags`), with diagnostic `FYRE-TAG-004`. PascalCase tags such as `<Link>` and `<Title>`
-    /// are fine.
-    /// Any error thrown during view construction is caught centrally by ``renderView(for:onError:)``
-    /// so malformed markup or add-on errors degrade gracefully without crashing the app.
-    public func registerThrowingView(
+    /// ```swift
+    /// registry.registerView("StarRating") { node in StarRating(node: node) }
+    /// ```
+    ///
+    /// The view reads its element, and tells the page what the user wants through ``FyreRenderContext``. If `make` throws an error, the
+    /// children of the element take its place, and the rest of the page stays as it is. Return a view of one type, and not an `AnyView`:
+    /// that can hold any number of views, so a `<List>` has to build every row with such an element at once to count its rows.
+    ///
+    /// If people can change a value in the element, `descriptor` has to say what kind of value it is, and which attributes
+    /// hold it. The engine then reads these attributes, and the view gets the value from ``FyreNode/controlState``:
+    ///
+    /// ```swift
+    /// registry.registerView(
+    ///     "StarRating",
+    ///     descriptor: FyreElementDescriptor(
+    ///         formRole: .control,
+    ///         controlStateSchema: .numeric,
+    ///         valueAttributes: ["stars", "value"], // The first one that the element has counts.
+    ///         maxAttributes: ["max"],
+    ///         jsProperties: ["stars"] // Under the first one, a script finds the value.
+    ///     )
+    /// ) { node in StarRating(node: node) }
+    /// ```
+    ///
+    /// The page writes `<StarRating stars="4" max="5"/>`, and the view reads `.numeric(value: 4, max: 5)`. It reports a
+    /// change with ``FyreRenderContext/editControl(_:state:isFinal:)``. With `formRole`, a `<WebForm>` around it sends the value
+    /// under its `name`. A field for a password also needs `valueIsSecret: true`, so that no style, log or saved file sees
+    /// what is typed there.
+    ///
+    /// Without `stars` and `value`, the value is 0, or what `defaultValue` says. The engine warns the author of the page
+    /// about a value that it cannot read, such as `stars="many"`. For the schema `.checked`, an attribute has to say `true`
+    /// or `false`. If it only has to be there, such as `checked`, name it in `presenceAttributes`, too.
+    ///
+    /// The names of the document itself, such as `body` and `link`, and those that no page can write are refused with `FYRE-TAG-004`.
+    public func registerView<V: View>(
         _ tagName: String,
-        contextSpecificModifiers: Bool = false,
         descriptor: FyreElementDescriptor? = nil,
-        builder: @escaping ThrowingViewBuilderClosure
+        _ make: @escaping @MainActor (FyreNode) throws -> V
+    ) {
+        registerView(tagName, contextSpecificModifiers: false, descriptor: descriptor, make)
+    }
+
+    /// `contextSpecificModifiers` says that the view applies the modifiers for a text, an image or a shape itself.
+    func registerView<V: View>(
+        _ tagName: String,
+        contextSpecificModifiers: Bool,
+        descriptor: FyreElementDescriptor? = nil,
+        _ make: @escaping @MainActor (FyreNode) throws -> V
     ) {
         if Self.reservedEnvelopeTags.contains(tagName) {
             FyreDiagnostics.emit(
@@ -218,7 +254,7 @@ public final class FyreElementRegistry {
             return
         }
         guard canRegister("element '<\(tagName)>'") else { return }
-        viewBuilders[tagName] = builder
+        viewBuilders[tagName] = { AnyView(try make($0)) }
         oneViewTags.remove(tagName)
         rowStyleTags.remove(tagName)
         lowercasedViewTags[tagName.lowercased()] = tagName
@@ -232,91 +268,9 @@ public final class FyreElementRegistry {
         } else {
             elementDescriptors.removeValue(forKey: tagName)
         }
-    }
-
-    /// Registers a typed throwing SwiftUI view factory for an exact case-sensitive tag name.
-    public func registerThrowingView<V: View>(
-        _ tagName: String,
-        contextSpecificModifiers: Bool = false,
-        descriptor: FyreElementDescriptor? = nil,
-        _ make: @escaping @MainActor (FyreNode) throws -> V
-    ) {
-        registerThrowingView(
-            tagName,
-            contextSpecificModifiers: contextSpecificModifiers,
-            descriptor: descriptor
-        ) { node in
-            AnyView(try make(node))
-        }
-        noteOneView(V.self, for: tagName)
-    }
-
-    /// Registers a view builder closure for an exact case-sensitive tag name.
-    ///
-    /// Prefer ``registerView(_:contextSpecificModifiers:descriptor:_:)``. An `AnyView` can hold any number of views, so
-    /// a `<List>` has to build every row with such an element at once to count its rows.
-    public func registerView(
-        _ tagName: String,
-        contextSpecificModifiers: Bool = false,
-        descriptor: FyreElementDescriptor? = nil,
-        builder: @escaping ViewBuilderClosure
-    ) {
-        registerThrowingView(
-            tagName,
-            contextSpecificModifiers: contextSpecificModifiers,
-            descriptor: descriptor
-        ) { node in
-            builder(node)
-        }
-    }
-
-    /// Registers a typed SwiftUI view factory for an exact case-sensitive tag name.
-    ///
-    /// If people can change a value in the element, `descriptor` has to say what kind of value it is, and which attributes
-    /// hold it. The engine then reads these attributes, and the view gets the value from ``FyreNode/controlState``:
-    ///
-    /// ```swift
-    /// registry.registerView(
-    ///     "StarRating",
-    ///     descriptor: FyreElementDescriptor(
-    ///         formRole: .control,
-    ///         controlStateSchema: .numeric,
-    ///         valueAttributes: ["stars", "value"], // The first one that the element has counts.
-    ///         maxAttributes: ["max"],
-    ///         jsProperties: ["stars"] // Under the first one, a script finds the value.
-    ///     )
-    /// ) { node in StarRating(node: node) }
-    /// ```
-    ///
-    /// The page writes `<StarRating stars="4" max="5"/>`, and the view reads `.numeric(value: 4, max: 5)`. It reports a
-    /// change with ``FyreTabSession/editControl(_:state:isFinal:)``. With `formRole`, a `<WebForm>` around it sends the value
-    /// under its `name`. A field for a password also needs `valueIsSecret: true`, so that no style, log or saved file sees
-    /// what is typed there.
-    ///
-    /// Without `stars` and `value`, the value is 0, or what `defaultValue` says. The engine warns the author of the page
-    /// about a value that it cannot read, such as `stars="many"`. For the schema `.checked`, an attribute has to say `true`
-    /// or `false`. If it only has to be there, such as `checked`, name it in `presenceAttributes`, too.
-    public func registerView<V: View>(
-        _ tagName: String,
-        contextSpecificModifiers: Bool = false,
-        descriptor: FyreElementDescriptor? = nil,
-        _ make: @escaping @MainActor (FyreNode) -> V
-    ) {
-        registerView(
-            tagName,
-            contextSpecificModifiers: contextSpecificModifiers,
-            descriptor: descriptor
-        ) { node in
-            AnyView(make(node))
-        }
-        noteOneView(V.self, for: tagName)
-    }
-
-    private func noteOneView<V: View>(_ type: V.Type, for tagName: String) {
-        // A reserved tag, or one that came too late, has no builder.
-        guard viewBuilders[tagName] != nil, type.isOneView else { return }
+        guard V.isOneView else { return }
         oneViewTags.insert(tagName)
-        if type.hasRowStyle { rowStyleTags.insert(tagName) }
+        if V.hasRowStyle { rowStyleTags.insert(tagName) }
     }
 
     /// Whether the element `tagName` is always exactly one view. A list builds its rows only near the screen if so.

@@ -320,7 +320,7 @@ struct ResiliencyTests {
     func throwingViewFallsBackGracefullyAndRecordsDiagnostic() async throws {
         let host = LocalVMLMockHost()
         let registry = FyreElementRegistry.standard()
-        registry.registerThrowingView("ExplodingWidget") { _ in
+        registry.registerView("ExplodingWidget") { _ -> SwiftUI.EmptyView in
             throw MockViewBuildError.boom
         }
 

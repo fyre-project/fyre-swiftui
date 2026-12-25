@@ -480,7 +480,15 @@ extension View {
     public func fyreWindowOpenSupport(
         session: FyreTabSession,
         windowID: String,
-        coordinator: FyreWindowCoordinator? = nil,
+        fallback: (@MainActor (FyreWindowOpenRequest) -> Void)? = nil
+    ) -> some View {
+        fyreWindowOpenSupport(session: session, windowID: windowID, coordinator: nil, fallback: fallback)
+    }
+
+    func fyreWindowOpenSupport(
+        session: FyreTabSession,
+        windowID: String,
+        coordinator: FyreWindowCoordinator?,
         fallback: (@MainActor (FyreWindowOpenRequest) -> Void)? = nil
     ) -> some View {
         modifier(
