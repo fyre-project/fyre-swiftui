@@ -188,6 +188,9 @@ public final class FyreTabSession: Identifiable {
     weak var window: UIWindow?
     #endif
 
+    /// The files that servers have sent, until the user is done with them.
+    var serverFiles: [FyreServerFile] = []
+
     /// Where the app shows the tab.
     var placeInApp = PlaceInApp.outside
 
@@ -238,7 +241,7 @@ public final class FyreTabSession: Identifiable {
     private(set) var outsideAddress: OutsideAddress?
 
     /// The dialog of the client itself. The engine counts its own from 1.
-    private static let addressDialogID = UInt64.max
+    private static let messageID = UInt64.max
 
     /// The address that the app or a link has opened last.
     @ObservationIgnored
@@ -421,7 +424,7 @@ public final class FyreTabSession: Identifiable {
         self.measurement.onLeave = { [weak self] in self?.hide($0) }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
-            self.go(steps: -popCount)
+            self.goHistory(delta: -popCount)
         }
         self.navigation.onUserDismissSheet = { [weak self] in
             self?.goBack()
@@ -500,6 +503,7 @@ public final class FyreTabSession: Identifiable {
         hoveredElements = HoveredElements()
         pageFiles.close()
         navigation.closeFiles()
+        closeFiles()
         if pendingFocusNodeID != nil {
             pendingFocusNodeID = nil
         }
@@ -555,7 +559,7 @@ public final class FyreTabSession: Identifiable {
         store.shrinkIfNeeded()
     }
 
-    private var isInvalidated: Bool {
+    var isInvalidated: Bool {
         lifecycleLock.withLock { $0.isInvalidated }
     }
 
@@ -920,19 +924,16 @@ public final class FyreTabSession: Identifiable {
 
     /// Lets the user go on with the page in front of an inner stack.
     func useInnerStack(_ id: FyreNodeID) {
-        perform(navigation.use(innerStack: id))
+        // The page that the user goes away from stays in its own stack.
+        perform(navigation.use(innerStack: id), isLeaving: false)
     }
 
-    func perform(_ move: NavigationCoordinator.Move) {
+    func perform(_ move: NavigationCoordinator.Move, isLeaving: Bool = true) {
         switch move {
         case .none: break
-        case .go(let steps): go(steps: steps)
+        case .go(let steps): goHistory(delta: steps, isLeaving: isLeaving)
         case .open(let url): navigate(to: url)
         }
-    }
-
-    private func go(steps: Int) {
-        if steps == -1 { goBack() } else { goHistory(delta: steps) }
     }
 
     /// Shows a new page without its navigation event.
@@ -963,6 +964,8 @@ public final class FyreTabSession: Identifiable {
             }
             return
         }
+        // The client does not ask yet whether to leave a page (#224).
+        guard request.kind != .leavePage else { return sendDialogAnswer(.accepted(text: nil), to: request.id) }
 
         if activeDialog == nil && pendingDialogs.isEmpty {
             activeDialog = request
@@ -1064,10 +1067,13 @@ public final class FyreTabSession: Identifiable {
         outsideAddress = OutsideAddress(url: allowed)
     }
 
-    /// Without a page, the tab shows an error screen instead of nothing.
     private func reportOtherSite(_ url: URL) {
+        reportMissingPage("This page leads to another website: \(url.host() ?? url.absoluteString)", at: url)
+    }
+
+    /// Without a page, the tab shows an error screen instead of nothing.
+    func reportMissingPage(_ message: String, at url: URL) {
         guard !hasRenderedBody else { return }
-        let message = "This page leads to another website: \(url.host() ?? url.absoluteString)"
         receiveConnectionState(.error(FyreNavigationFailure(url: requestedURL ?? url, message: message)))
     }
 
@@ -1079,12 +1085,13 @@ public final class FyreTabSession: Identifiable {
 
     /// Shows the user an address that the system cannot open.
     func showAddress(_ url: URL) {
-        guard activeDialog?.id != Self.addressDialogID, !pendingDialogs.contains(where: { $0.id == Self.addressDialogID })
-        else {
-            return
-        }
-        let message = "You can open this address on another device:\n\(url.absoluteString)"
-        receiveDialog(FyreDialogRequest(id: Self.addressDialogID, tabID: id, kind: .alert(message: message)))
+        showMessage("You can open this address on another device:\n\(url.absoluteString)")
+    }
+
+    /// Tells the user something in the name of the client, one message at a time.
+    func showMessage(_ message: String) {
+        guard activeDialog?.id != Self.messageID, !pendingDialogs.contains(where: { $0.id == Self.messageID }) else { return }
+        receiveDialog(FyreDialogRequest(id: Self.messageID, tabID: id, kind: .alert(message: message)))
     }
 
     /// The engine wants to know where the elements are, or no longer does.
@@ -1580,32 +1587,22 @@ public final class FyreTabSession: Identifiable {
     }
 
     /// Navigates one step back in this tab's session history.
-    public func goBack() {
-        let host = engine.host
-        let tabID = id
-        enqueueOutbound {
-            await host.goBack(tabID: tabID)
-        }
-    }
+    public func goBack() { goHistory(delta: -1) }
 
     /// Navigates one step forward in this tab's session history.
-    public func goForward() {
-        let host = engine.host
-        let tabID = id
-        enqueueOutbound {
-            await host.goForward(tabID: tabID)
-        }
-    }
+    public func goForward() { goHistory(delta: 1) }
 
     /// Traverses this tab's session history atomically by `delta` steps
     /// (negative for back, positive for forward), clamped to a safe step ceiling.
-    public func goHistory(delta: Int) {
+    ///
+    /// `isLeaving` is false if the user can still see the pages in between, for example in another tab of the page.
+    public func goHistory(delta: Int, isLeaving: Bool = true) {
         guard delta != 0 else { return }
         let clampedDelta = min(max(delta, -Self.maxHistoryTraversalSteps), Self.maxHistoryTraversalSteps)
         let host = engine.host
         let tabID = id
         enqueueOutbound {
-            await host.goHistory(tabID: tabID, delta: clampedDelta)
+            await host.goHistory(tabID: tabID, delta: clampedDelta, isLeaving: isLeaving)
         }
     }
 
@@ -1661,7 +1658,8 @@ public final class FyreTabSession: Identifiable {
 
     /// Does not use the queue. The call at its front may be the tap whose script waits for this answer.
     private func sendDialogAnswer(_ response: FyreDialogResponse, to requestID: UInt64) {
-        guard requestID != Self.addressDialogID else { return }
+        // This one comes from the client itself.
+        guard requestID != Self.messageID else { return }
         let host = engine.host
         dialogAnswers[requestID] = Task { [weak self] in
             await host.respondToDialog(requestID: requestID, response: response)

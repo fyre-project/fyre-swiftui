@@ -379,8 +379,10 @@ public enum FyreDialogKind: Sendable, Equatable {
     case alert(message: String)
     case confirm(message: String)
     case prompt(message: String, defaultText: String)
-    /// Whether to send the data of a form a second time. An order, for example, could then happen twice. This does not come
-    /// from the page, so the client asks in its own words.
+    /// Whether to leave the page, although changes can be lost. As the next one, this does not come from the page, so the client
+    /// asks in its own words.
+    case leavePage
+    /// Whether to send the data of a form a second time. An order, for example, could then happen twice.
     case sendAgain
 }
 
@@ -554,6 +556,70 @@ public struct FyreDismissal: Sendable, Equatable {
         self.tabID = tabID
         self.nodeID = nodeID
         self.returnValue = returnValue
+    }
+}
+
+/// A file with which a server has answered instead of a page (client-spec 9.6).
+public struct FyreFileOffer: Sendable, Identifiable, Equatable {
+    public let id: UInt64
+    public let tabID: FyreTabID
+    /// Where the file comes from, after all redirects.
+    public let url: URL
+    /// The name that the server has chosen, or an empty text. It is no path, and has no signs that nobody sees.
+    public let name: String
+    /// The MIME type, such as `application/pdf`.
+    public let mimeType: String
+    /// The number of bytes, if the server has said it.
+    public let size: UInt64?
+    /// Whether the server wants the user to save the file.
+    public let isAttachment: Bool
+    /// Whether the user had just tapped or pressed a key when the navigation began.
+    public let hasUserActivation: Bool
+
+    public init(
+        id: UInt64,
+        tabID: FyreTabID,
+        url: URL,
+        name: String,
+        mimeType: String,
+        size: UInt64? = nil,
+        isAttachment: Bool = false,
+        hasUserActivation: Bool = true
+    ) {
+        self.id = id
+        self.tabID = tabID
+        self.url = url
+        self.name = name
+        self.mimeType = mimeType
+        self.size = size
+        self.isAttachment = isAttachment
+        self.hasUserActivation = hasUserActivation
+    }
+}
+
+/// How much of a ``FyreFileOffer`` is on the disk.
+public struct FyreFileProgress: Sendable, Equatable {
+    public enum State: UInt8, Sendable, Equatable {
+        case loading
+        case complete
+        /// The connection is lost. What has come stays there, and the engine can go on with
+        /// ``FyreEngineHost/retryFile(id:)``.
+        case brokenOff
+        /// The disk is full, for example. Nothing stays there.
+        case notWritten
+    }
+
+    public let id: UInt64
+    public let tabID: FyreTabID
+    /// The number of bytes. It gets smaller if the engine has to start again.
+    public let received: UInt64
+    public let state: State
+
+    public init(id: UInt64, tabID: FyreTabID, received: UInt64, state: State) {
+        self.id = id
+        self.tabID = tabID
+        self.received = received
+        self.state = state
     }
 }
 

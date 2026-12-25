@@ -143,6 +143,7 @@ private final class SlowCreateTabHost: FyreEngineHost, Sendable {
     func createTab(
         initialURL: URL?,
         profile: FyreClientProfile?,
+        isScriptClosable: Bool,
         geometry: GeometrySnapshot
     ) async throws -> FyreTabID {
         let shouldHold = state.withLock { $0.isHolding }
@@ -162,24 +163,28 @@ private final class SlowCreateTabHost: FyreEngineHost, Sendable {
                 state.withLock { $0.wasCancelled = true }
             }
         }
-        return try await inner.createTab(initialURL: initialURL, profile: profile, geometry: geometry)
+        return try await inner.createTab(
+            initialURL: initialURL, profile: profile, isScriptClosable: isScriptClosable, geometry: geometry
+        )
     }
 
-    func closeTab(_ tabID: FyreTabID) async {
+    func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async {
         state.withLock { $0.closedTabs.append(tabID) }
-        await inner.closeTab(tabID)
+        await inner.closeTab(tabID, promptUnload: promptUnload)
     }
 
     func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
     func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
     func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
-    func goBack(tabID: FyreTabID) async { await inner.goBack(tabID: tabID) }
-    func goForward(tabID: FyreTabID) async { await inner.goForward(tabID: tabID) }
-    func goHistory(tabID: FyreTabID, delta: Int) async { await inner.goHistory(tabID: tabID, delta: delta) }
+    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
+        await inner.goHistory(tabID: tabID, delta: delta, isLeaving: isLeaving)
+    }
     func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
     func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
+    func respondToFile(id: UInt64, destination: URL?) async { await inner.respondToFile(id: id, destination: destination) }
+    func retryFile(id: UInt64) async { await inner.retryFile(id: id) }
     func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
     func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }

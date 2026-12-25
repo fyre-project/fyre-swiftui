@@ -151,7 +151,7 @@ struct EngineRequestTests {
         await host.shutdown()
     }
 
-    @Test("When a page goes away, the client hears that nobody waits for its dialogs and calls")
+    @Test("Nobody waits for the dialogs of a covered page any more, and for its calls only when it is gone")
     func cancelledRequests() async throws {
         let host = LocalVMLMockHost()
         host.delegate = client
@@ -159,12 +159,14 @@ struct EngineRequestTests {
         host.loadVML("<Text>Home</Text>", into: tabID)
         host.emitDialog(FyreDialogRequest(id: 7, tabID: tabID, kind: .alert(message: "Hello")))
         host.emitCall(FyreCall(id: 8, tabID: tabID, origin: "https://app.example", url: page, target: "draft"))
-        host.loadVML("<Text>Next</Text>", into: tabID)
+        let dialog = FyreCancelledRequest(tabID: tabID, kind: .dialog, id: 7)
+        let call = FyreCancelledRequest(tabID: tabID, kind: .call, id: 8)
 
-        #expect(client.received.cancellations.sorted { $0.id < $1.id } == [
-            FyreCancelledRequest(tabID: tabID, kind: .dialog, id: 7),
-            FyreCancelledRequest(tabID: tabID, kind: .call, id: 8),
-        ])
+        host.loadVML("<Text>Next</Text>", into: tabID)
+        #expect(client.received.cancellations == [dialog])
+
+        await host.closeTab(tabID)
+        #expect(client.received.cancellations == [dialog, call])
         await host.shutdown()
     }
 

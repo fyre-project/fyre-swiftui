@@ -1505,6 +1505,12 @@ extension ShowcaseFixtures {
                             </Label>
                         </Button>
 
+                        <NavigationLink id="nav-link-invoice" destination="/invoices/42.pdf" style="buttonStyle(.bordered)">
+                            <Label systemImage="doc.circle.fill">
+                                <Text>Invoice (PDF)</Text>
+                            </Label>
+                        </NavigationLink>
+
                         <Text style="font(.caption).foregroundStyle(.secondary)">Frozen snapshots preserve outgoing views during stack transitions.</Text>
                     </VStack>
 

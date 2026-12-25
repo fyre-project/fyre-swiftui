@@ -137,6 +137,12 @@ targets:
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/PointerTests.swift
         destinationFilters: [iOS]
+      - path: ../../Tests/FyreSwiftUITests/FileNameTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/FileTab.swift
+        destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/ServerFileTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreCapabilitiesTests/FormFileTests.swift
         destinationFilters: [iOS, visionOS]
       - path: ../../Tests/FyreCapabilitiesTests/PhotoLoadingTests.swift

@@ -12,7 +12,7 @@ extension FyreTCKTests {
         #expect(try manifest.number("magic_u32") == UInt64(CraneWireEncoder.wireMagic))
 
         let entries = try manifest.objects("valid")
-        #expect(entries.count == 33)
+        #expect(entries.count == 39)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -25,7 +25,7 @@ extension FyreTCKTests {
     func invalidRecords() throws {
         let folder = try Self.fixtures("wire")
         let entries = try Fixture(contentsOf: folder.appending(path: "manifest.json")).objects("invalid")
-        #expect(entries.count == 16)
+        #expect(entries.count == 17)
         for entry in entries {
             let name = try entry.string("name")
             let bytes = try Data(contentsOf: folder.appending(path: entry.string("bin")))
@@ -37,6 +37,7 @@ extension FyreTCKTests {
                 case "Call": _ = try decode(bytes) { try $0.readCall() }
                 case "RequestCancelled": _ = try decode(bytes) { try $0.readCancelledRequest() }
                 case "CallResponse": _ = try decode(bytes) { try $0.readCallResponse() }
+                case "FileProgress": _ = try decode(bytes) { try $0.readFileProgress() }
                 case "DialectManifest": _ = try decode(bytes) { try $0.readDialectManifest() }
                 case let kind: Issue.record("There is no check for \(kind)")
                 }
@@ -122,6 +123,8 @@ extension FyreTCKTests {
             let request = try decode(bytes) { try $0.readMeasurementRequest() }
             #expect(try request.tabID == json.number("tab_id"))
             #expect(try request.mode == json.choice("mode", of: [.stop, .once, .untilStopped]))
+        case "TabDestroyed":
+            #expect(try decode(bytes) { try $0.readU64() } == json.number("tab_id"))
         case "ClientProfile":
             let profile = try decode(bytes) { try $0.readWireClientProfile() }
             let parameters = try json.objects("params").map { (key: try $0.string("key"), value: try $0.string("value")) }
@@ -174,7 +177,8 @@ extension FyreTCKTests {
         case "DialectManifest":
             try check(json.dialectManifest(), read: { try $0.readDialectManifest() }, write: { $0.writeDialectManifest($1) })
         case "ControlStateBundle", "InputEventBundle", "ConnectionStateBundle", "CallResponseBundle",
-             "RequestCancelledBundle", "HoverBundle", "InvalidControlsBundle", "DismissBundle":
+             "RequestCancelledBundle", "HoverBundle", "InvalidControlsBundle", "DismissBundle", "BeforeUnloadBundle",
+             "FileOfferBundle", "FileProgressBundle", "FileResponseBundle":
             let records = try json.objects("records")
             let frames = try decode(bytes) { decoder in
                 try (0..<decoder.readU32()).map { _ in try decoder.readRawBytes() }
@@ -207,6 +211,29 @@ extension FyreTCKTests {
                 case "DismissBundle":
                     try check(
                         record.dismissal(), in: frame, read: { try $0.readDismissal() }, write: { $0.writeDismissal($1) }
+                    )
+                case "BeforeUnloadBundle":
+                    let page = try decode(frame) { try $0.readBeforeUnload() }
+                    let index = try record.int("entry_index")
+                    #expect(try page.tabID == record.number("tab_id"))
+                    #expect(page.entryIndex == (index < 0 ? nil : index))
+                case "FileOfferBundle":
+                    try check(
+                        record.fileOffer(), in: frame, read: { try $0.readFileOffer() }, write: { $0.writeFileOffer($1) }
+                    )
+                case "FileProgressBundle":
+                    try check(
+                        record.fileProgress(),
+                        in: frame,
+                        read: { try $0.readFileProgress() },
+                        write: { $0.writeFileProgress($1) }
+                    )
+                case "FileResponseBundle":
+                    try check(
+                        record.optional("path", as: String.self),
+                        in: frame,
+                        read: { try $0.readOptString() },
+                        write: { $0.writeOptString($1) }
                     )
                 case "ConnectionStateBundle":
                     try check(

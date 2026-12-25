@@ -706,7 +706,7 @@ struct LocalVMLMockHostTests {
         #expect(textEl.children.first?.textValue == "Home")
     }
 
-    @Test("Atomic goHistory(tabID:delta:) jumps multi-step and preserves sheet/fullScreenCover hints")
+    @Test("Atomic goHistory(tabID:delta:isLeaving:) jumps multi-step and preserves sheet/fullScreenCover hints")
     func atomicGoHistoryAndModalHintPreservation() async throws {
         let host = LocalVMLMockHost()
         let delegate = RecordingDelegate()
@@ -727,7 +727,7 @@ struct LocalVMLMockHostTests {
         let navsBefore = delegate.navigations.count
 
         // Jump back 2 steps atomically from index 3 -> index 1 (.push hint suppressed to nil).
-        await host.goHistory(tabID: tabID, delta: -2)
+        await host.goHistory(tabID: tabID, delta: -2, isLeaving: true)
         #expect(delegate.commits.count == commitsBefore + 1)
         #expect(delegate.navigations.count == navsBefore + 1)
         #expect(host.currentURL(for: tabID) == url1)
@@ -748,10 +748,10 @@ struct LocalVMLMockHostTests {
 
         // Zero and out-of-bounds/overflow deltas are safe no-ops.
         let countAfterModal = delegate.commits.count
-        await host.goHistory(tabID: tabID, delta: 0)
-        await host.goHistory(tabID: tabID, delta: -100)
-        await host.goHistory(tabID: tabID, delta: Int.min)
-        await host.goHistory(tabID: tabID, delta: Int.max)
+        await host.goHistory(tabID: tabID, delta: 0, isLeaving: true)
+        await host.goHistory(tabID: tabID, delta: -100, isLeaving: true)
+        await host.goHistory(tabID: tabID, delta: Int.min, isLeaving: true)
+        await host.goHistory(tabID: tabID, delta: Int.max, isLeaving: true)
         #expect(delegate.commits.count == countAfterModal)
         #expect(host.currentURL(for: tabID) == url3)
     }
@@ -897,7 +897,7 @@ struct LocalVMLMockHostTests {
         await host.reload(tabID: tabID)
         await host.goBack(tabID: tabID)
         await host.goForward(tabID: tabID)
-        await host.goHistory(tabID: tabID, delta: -1)
+        await host.goHistory(tabID: tabID, delta: -1, isLeaving: true)
 
         #expect(delegate.commits.count == commitsBeforeClose)
         #expect(delegate.navigations.count == navsBeforeClose)

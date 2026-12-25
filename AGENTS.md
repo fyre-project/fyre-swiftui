@@ -80,7 +80,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 - **Never block a thread to wait for a task**, for example with a semaphore. All tasks together get as many threads as the computer has processors, so on a small one the whole run can hang. Where a callback leaves no other way, use `onOwnThread` in `Tests/FyreBridgeTests`.
 - **To find out where an element is, ask first**, as the engine does: `host.emitMeasurement(tabID: session.id, mode: .untilStopped)`. While nobody asks, `session.geometry` only knows the viewport and the scroll positions.
 - **To show that something does *not* happen**, send something else after it through the same queue, wait for that, and check that nothing came before it.
-- **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy.
+- **Never disturb whoever works on the Mac.** With the `.oneAtATime` trait, the test process stays in the background and its windows are transparent. So never call `activate()` or change the activation policy. The trait also takes away the mark for files from the internet, because macOS writes each one into a list of the user, and a `HostedWindow` opens no preview of a file. It refuses every dialog for files, too, unless the test answers it with `answerPanels`.
 - **Never show a test the photos of whoever runs it.** With an `EmptyPhotoPicker`, SwiftUI's photo picker opens without them, and the test says what the user chooses.
 - **The tests of the package have to build for iPhone, Apple TV and Vision Pro, too.** What a system does not have goes into `#if`. `scripts/test-simulators.sh` builds them there, and macOS runs them.
 - **They also run on macOS 15**, with `scripts/test-old-macos.sh`. Ask with `#available(macOS 26, *)` for what came later, and say in a comment what SwiftUI does wrong there.
@@ -341,7 +341,7 @@ Skip dispatching lifecycle/event callbacks whenever `@Environment(\.fyreIsFrozen
 - `FYRE-EVT-001` / `FYRE-EVT-002`: Event payload serialization / input from a stale node, or from an offline, loading or error screen.
 - `FYRE-CALL-001`: Refused a call from a page, because it needs a tap or the site is not one of the app's own. Also a modifier that opens a dialog for files in an app without `fyre.filePicker`.
 - `FYRE-NAV-003`: Navigation route failure surfaced via a non-blocking banner with Retry/Dismiss. Also a deep link or saved session that was refused, without a banner.
-- `FYRE-NAV-004`: A page wanted to leave the app without a tap, or the app has named a site that cannot be its own.
+- `FYRE-NAV-004`: A page wanted to leave the app or to load a file without a tap, or the app has named a site that cannot be its own.
 
 Anyone who gets a system log can read what is `.public` in it. Mark everything that comes from a page, a script, a server or a user `.private`, in debug builds too. Of an address, log only `url.schemeAndHost`, or pass it to `emit` as `address:`.
 
@@ -350,6 +350,8 @@ A page must not find out what pages of another origin have loaded. Say for which
 Only the fetcher knows how long a file is good for. So each page asks for its images and fonts again, and shows what the client still has until the answer comes. `FyrePageFiles.start` says when the page has begun.
 
 Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
+
+A server or a page can deceive the user with the name of a file. So take it only through `FyreFileName`, and give nobody a file before `FyreFileMark` has marked it.
 
 Only `FyreUserFile` knows where a file of the user is. Give files to a page with `FyrePageFiles`, and send neither an address nor the text of an error, which can name a folder.
 

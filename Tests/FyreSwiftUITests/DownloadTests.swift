@@ -612,7 +612,8 @@ struct FontsOfSitesTests {
         let session = try await engine.openTab(url: first)
         #expect(await waitUntil { session.pageFiles.fonts?.resolveCustomFont(family: "Brand").matchedAlias == true })
         let text = try #require(session.store.navigationContainers.first?.children.first { $0.tagName == "HStack" })
-        for page in [first, second] {
+        // The next page of the same site has a font with the same name. The one of the other site has none.
+        for page in [URL(string: "https://app.example/first?page=2")!, second] {
             session.navigate(to: page)
             #expect(await waitUntil { session.navigation.activeURL == page && session.pageURL == page })
             let view = NodeView(node: text).fyreSessionEnvironment(session)

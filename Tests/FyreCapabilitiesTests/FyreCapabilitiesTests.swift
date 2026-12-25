@@ -166,7 +166,7 @@ struct FyreCapabilitiesTests {
     private func contentTypes(of request: FyreFilePickerRequest) -> [UTType] {
         switch request.dialog {
         case .files(let types, _), .photos(let types, _): types
-        case .save(let file): [file.type]
+        case .save: []
         }
     }
 

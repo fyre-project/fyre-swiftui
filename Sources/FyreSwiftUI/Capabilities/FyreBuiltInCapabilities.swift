@@ -245,7 +245,8 @@ struct FyreFilePickerRequest: Identifiable, Sendable {
     enum Dialog: Sendable {
         case files([UTType], multiple: Bool)
         case photos([UTType], multiple: Bool)
-        case save(FyreSavedFile)
+        /// Saves a copy of this file.
+        case save(URL)
     }
 
     enum Answer: Sendable {
@@ -523,25 +524,29 @@ public struct FyreFilePickerProvider: FyreCustomCapability {
     }
 }
 
-/// A file that a page wants to save.
-struct FyreSavedFile: Sendable {
-    let name: String
-    let type: UTType
-    let data: Data
+#if os(iOS) || os(visionOS)
+/// A file that SwiftUI's `fileExporter` copies. That does not need it in the memory.
+struct FyreSavedFile: FileDocument {
+    static let readableContentTypes: [UTType] = [.data]
 
-    /// Returns `nil` if the file has no name.
-    init?(name: String, mimeType: String?, data: Data) {
-        let name = FyreUserFile.lastPart(of: name)
-        guard !["", ".", ".."].contains(name) else { return nil }
-        self.name = name
-        self.type = UTType(filenameExtension: URL(filePath: name).pathExtension)
-            ?? mimeType.flatMap { UTType(mimeType: $0) } ?? .data
-        self.data = data
+    let address: URL
+
+    init(address: URL) {
+        self.address = address
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        try FileWrapper(url: address)
     }
 }
+#endif
 
 #if os(iOS) || os(macOS) || os(visionOS)
-/// What SwiftUI's `fileExporter` writes.
+/// A text of a page that SwiftUI's `fileExporter` writes.
 struct FyreSavedDocument: FileDocument {
     static let readableContentTypes: [UTType] = [.data]
 
@@ -561,11 +566,11 @@ struct FyreSavedDocument: FileDocument {
 }
 #endif
 
-/// Shows the dialogs of ``FyreFilePickerCoordinator`` in the `FyreView` of a tab.
+/// Shows the dialogs of ``FyreFilePickerCoordinator`` in front of a tab.
 @MainActor
 struct FyreFilePickerPresenter: ViewModifier {
     let coordinator: FyreFilePickerCoordinator
-    /// `nil` while another `FyreView` of the tab is in front.
+    /// `nil` while something else of the tab is in front, such as a sheet or another `FyreView`.
     let tabID: FyreTabID?
 
     #if !os(tvOS)
@@ -633,18 +638,25 @@ struct FyreFilePickerPresenter: ViewModifier {
 
     #if !os(watchOS)
     private func saveDialog(for request: FyreFilePickerRequest?) -> some View {
-        var file: FyreSavedFile?
-        if case .save(let saved) = request?.dialog { file = saved }
+        var file: URL?
+        if case .save(let address) = request?.dialog { file = address }
+        #if os(macOS)
+        return FyreSaveDialog(file: file) { result in
+            finish(request, with: result.map { place in place.map { .files([$0]) } ?? .cancelled })
+        }
+        .allowsHitTesting(false)
+        #else
         return SwiftUI.Color.clear.fileExporter(
             isPresented: $saves,
-            document: file.map { FyreSavedDocument(data: $0.data) },
-            contentTypes: file.map { [$0.type] } ?? [],
-            defaultFilename: file?.name
+            document: file.map(FyreSavedFile.init),
+            contentTypes: [file.flatMap { UTType(filenameExtension: $0.pathExtension) } ?? .data],
+            defaultFilename: file?.lastPathComponent
         ) { result in
             finish(request, with: result.map { .files([$0]) })
         } onCancellation: {
             finish(request, with: .success(.cancelled))
         }
+        #endif
     }
     #endif
 

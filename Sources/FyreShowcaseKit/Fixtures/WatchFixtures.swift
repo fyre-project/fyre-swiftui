@@ -1010,6 +1010,15 @@ extension ShowcaseFixtures {
                 </VStack>
 
                 <VStack alignment="leading" spacing="6" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
+                    <Text style="font(.caption2).bold().foregroundStyle(.red)">FILE FROM THE SERVER</Text>
+                    <NavigationLink id="nav-link-invoice" destination="/invoices/42.pdf" style="buttonStyle(.bordered)">
+                        <Label systemImage="doc.circle.fill" style="frame(maxWidth: .infinity)">
+                            <Text style="font(.caption)">Invoice (PDF)</Text>
+                        </Label>
+                    </NavigationLink>
+                </VStack>
+
+                <VStack alignment="leading" spacing="6" style="padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.65), in: .rect(cornerRadius: 14, style: .continuous))">
                     <Text style="font(.caption2).bold().foregroundStyle(.orange)">DIALOG BRIDGE</Text>
                     <HStack spacing="6">
                         <Button id="btn-dialog-alert" style="buttonStyle(.bordered).controlSize(.small)">

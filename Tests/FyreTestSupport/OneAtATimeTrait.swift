@@ -2,6 +2,7 @@
 import AppKit
 #endif
 import FyreSwiftUI
+import Synchronization
 import Testing
 
 /// Runs the tests of a suite one by one, and never at the same time as another suite with this trait.
@@ -28,6 +29,11 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
     ) async throws {
         #if os(macOS)
         BackgroundApp.start()
+        refusePanels()
+        #if SWIFT_PACKAGE
+        // macOS keeps a list of all files with this mark for whoever works on this Mac.
+        FyreFileMark.action.withLock { $0 = { _, _ in } }
+        #endif
         #endif
         // A test takes part in the turn of its suite.
         let needsTurn = !Self.hasTurn
