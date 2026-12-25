@@ -275,6 +275,25 @@ struct DropLoadingTests {
         #expect(!folder.isLoading)
         await page.files.close()
     }
+
+    @Test("A page hears of the drops on an element in their order, and another element does not wait for them")
+    func order() async throws {
+        let page = try await DropPage()
+        let files = try ["a.png", "b.png", "c.png"].map(page.file)
+        page.drop([files[0]], on: "first")
+        page.drop([files[1]], on: "first")
+        #expect(await waitUntil { files[0].isLoading && files[1].isLoading })
+        files[1].arrive()
+        page.drop([files[2]], on: "second")
+        #expect(await waitUntil { files[2].isLoading })
+        files[2].arrive()
+        #expect(await page.files.event("second") != nil)
+        #expect(page.files.events.map(\.name) == ["second"])
+        files[0].arrive()
+        #expect(await waitUntil { page.files.events.count == 3 })
+        #expect(page.files.events.flatMap(\.files).map(\.name) == ["c.png", "a.png", "b.png"])
+        await page.files.close()
+    }
 }
 
 /// A page with two elements that take what the user drops.

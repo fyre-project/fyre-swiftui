@@ -261,7 +261,13 @@ struct FyreTransferElement {
         let items = items.map { $0.filter(isUseful) }.filter { !$0.isEmpty }
         guard !isFrozen, !items.isEmpty else { return false }
         let loading = FyreTransferItem.load(items)
-        Task { receive(await loading.value, as: event, adding: detail) }
+        // What the user does last counts, for example in a form. So it must not overtake something that takes longer.
+        let earlier = files.transfers[node.id]
+        files.transfers[node.id] = Task {
+            let items = await loading.value
+            await earlier?.value
+            receive(items, as: event, adding: detail)
+        }
         return true
     }
 
