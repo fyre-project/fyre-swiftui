@@ -269,13 +269,18 @@ struct DownloadsOfSitesTests {
             }
         }
 
+        /// The system keeps no file of more than 1 MB in its cache.
+        func largeFile(version: UInt8 = 1) -> Data { file + Data(repeating: version, count: 3_000_000) }
+
         private static let pixel = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
     }
 
     /// One loader that all pages of an app share.
     @MainActor
     private final class Loader {
-        private let load: @MainActor (URL, URL) async throws -> Any
+        /// The `id` changes when a page gets something new to show.
+        private let load: @MainActor (URL, URL, ContinuousClock.Instant?) async throws -> (file: Any, id: String)
+        private var clearCache: () -> Void = {}
         private var files: [Any] = []
 
         init(
@@ -286,22 +291,39 @@ struct DownloadsOfSitesTests {
             switch kind {
             case .image:
                 let loader = FyreImageLoader(fetcher: images)
-                load = { try await loader.loadImage(from: $0, for: $1) }
+                clearCache = loader.clearCache
+                load = {
+                    let image = try await loader.loadImage(from: $0, for: $1, since: $2)
+                    return (image, "\(ObjectIdentifier(image.cgImage))")
+                }
             case .font:
                 let registry = FyreFontRegistry(fetcher: fonts)
-                load = { url, page in
-                    let font = FyreFontFaceDescriptor(family: "Brand", sourceURL: url)
-                    return try await registry.loadFile(for: FyreFontFacePayload(tabID: 1, descriptor: font), on: page)
+                load = { url, page, start in
+                    let font = FyreFontFacePayload(tabID: 1, descriptor: FyreFontFaceDescriptor(family: "Brand", sourceURL: url))
+                    let file = try await registry.loadFile(for: font, on: page, since: start)
+                    return (file, file.content.path())
                 }
             case .model:
                 let loader = FyreModelLoader(fetcher: images)
-                load = { try await loader.loadModel(from: $0, for: $1) }
+                load = {
+                    let model = try await loader.loadModel(from: $0, for: $1, since: $2)
+                    return (model, "\(ObjectIdentifier(model))")
+                }
             }
         }
 
-        /// The page keeps showing the file.
-        func show(_ url: URL, on page: URL) async throws {
-            files.append(try await load(url, page))
+        /// The page keeps showing the file. If it is a new page, it has begun at `start`.
+        @discardableResult
+        func show(_ url: URL, on page: URL, since start: ContinuousClock.Instant? = nil) async throws -> String {
+            let (file, id) = try await load(url, page, start)
+            files.append(file)
+            return id
+        }
+
+        /// All pages go, and the system needs memory.
+        func letGo() {
+            files = []
+            clearCache()
         }
     }
 
@@ -366,7 +388,7 @@ struct DownloadsOfSitesTests {
         let downloads = pages.map { page in Task { try await loader.show(url, on: page) } }
         #expect(await waitUntil { fetcher.requests.count >= 2 })
         fetcher.release()
-        for download in downloads { try await download.value }
+        for download in downloads { _ = try await download.value }
         #expect(Set(fetcher.requests.map { $0.page?.host() }) == ["a.example", "b.example"])
         #expect(fetcher.requests.count == 2)
     }
@@ -389,6 +411,175 @@ struct DownloadsOfSitesTests {
         #expect(error is FyreFontRegistrationError || error is FyreImageLoadError)
         #expect(error.map { "\($0)" } == "refusedAddress")
         #expect(server.paths.count == 1)
+    }
+
+    // MARK: - Large Files
+
+    @Test("Each new page asks whether a large file is still the same, and only loads another one", arguments: Kind.allCases, [
+        ["ETag: \"1\""], ["ETag: W/\"1\"", "Vary: Accept"], ["Last-Modified: Wed, 21 Oct 2026 07:28:00 GMT"],
+    ])
+    func largeFile(kind: Kind, headers: [String]) async throws {
+        let file = kind.largeFile()
+        let server = try await LocalServer(headers: headers, body: file)
+        defer { server.stop() }
+        let (url, page) = (server.url.appending(path: "file"), URL(string: "http://127.0.0.1:1/")!)
+        let loader = Loader(of: kind)
+        let first = try await loader.show(url, on: page)
+        for count in 2...3 {
+            #expect(try await loader.show(url, on: page, since: .now) == first)
+            #expect(server.paths.count == count)
+        }
+        #expect(server.sentBytes == file.count)
+
+        // The server does not hear what another site has.
+        try await loader.show(url, on: URL(string: "http://127.0.0.1:2/")!)
+        #expect(server.requests.last?.contains("If-") == false)
+        #expect(server.sentBytes == 2 * file.count)
+
+        server.change {
+            $0.headers = ["ETag: \"2\"", "Last-Modified: Thu, 22 Oct 2026 07:28:00 GMT"]
+            $0.body = kind.largeFile(version: 2)
+        }
+        let second = try await loader.show(url, on: page, since: .now)
+        #expect(second != first)
+        #expect(try await loader.show(url, on: page, since: .now) == second)
+        #expect(server.sentBytes == 3 * file.count)
+    }
+
+    @Test("A new page loads a large file again if nobody can ask about it", arguments: Kind.allCases, [
+        [], ["ETag: \"1\"", "Cache-Control: private, no-store"], ["Last-Modified: Wed, 21 Oct 2026 07:28:00 GMT", "Vary: *"],
+    ])
+    func largeFileWithoutVersion(kind: Kind, headers: [String]) async throws {
+        let server = try await LocalServer(headers: headers, body: kind.largeFile())
+        defer { server.stop() }
+        let url = server.url.appending(path: "file")
+        let loader = Loader(of: kind)
+        let first = try await loader.show(url, on: server.url)
+        #expect(try await loader.show(url, on: server.url, since: .now) == first)
+        #expect(server.paths.count == 2)
+        #expect(!server.requests.contains { $0.contains("If-") })
+    }
+
+    /// All files of this server have the same tag.
+    @Test("A new page asks about a large file where that has come from, and nowhere else", arguments: Kind.allCases)
+    func largeFileBehindRedirect(kind: Kind) async throws {
+        let server = try await LocalServer(
+            headers: ["ETag: \(LocalServer.tag)"], redirects: ["/latest": "/1"], body: kind.largeFile()
+        )
+        defer { server.stop() }
+        let url = server.url.appending(path: "latest")
+        let loader = Loader(of: kind)
+        let first = try await loader.show(url, on: server.url)
+        #expect(try await loader.show(url, on: server.url, since: .now) == first)
+        #expect(server.sentBytes == kind.largeFile().count)
+
+        server.change {
+            $0.redirects = ["/latest": "/2"]
+            $0.body = kind.largeFile(version: 2)
+        }
+        let second = try await loader.show(url, on: server.url, since: .now)
+        #expect(second != first)
+        server.change {
+            $0.redirects = [:]
+            $0.body = kind.largeFile(version: 3)
+        }
+        #expect(try await loader.show(url, on: server.url, since: .now) != second)
+        #expect(server.paths == ["/latest", "/1", "/latest", "/1", "/latest", "/2", "/latest"])
+        #expect(server.requests.filter { $0.contains("If-") }.map(LocalServer.path) == ["/1"])
+    }
+
+    /// The system still has the small file in its cache. If the server says that the large one has not changed, the system would
+    /// take that for the small one.
+    @Test("When a small file has become a large one, the small one never comes back", arguments: Kind.allCases, ["file", "latest"])
+    func fileThatGrows(kind: Kind, path: String) async throws {
+        let server = try await LocalServer(headers: ["ETag: \"1\""], redirects: ["/latest": "/file"], body: kind.file)
+        defer { server.stop() }
+        let url = server.url.appending(path: path)
+        let loader = Loader(of: kind)
+        let small = try await loader.show(url, on: server.url)
+        server.change {
+            $0.headers = ["ETag: \"2\""]
+            $0.body = kind.largeFile()
+        }
+        let large = try await loader.show(url, on: server.url, since: .now)
+        #expect(large != small)
+        #expect(try await loader.show(url, on: server.url, since: .now) == large)
+        #expect(server.sentBytes == kind.file.count + kind.largeFile().count)
+    }
+
+    @Test("A new page gets a large file also if all others let go of it while the server answers", arguments: Kind.allCases)
+    func largeFileThatGoes(kind: Kind) async throws {
+        let file = kind.largeFile()
+        let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: file)
+        defer { server.stop() }
+        let url = server.url.appending(path: "file")
+        let loader = Loader(of: kind)
+        try await loader.show(url, on: server.url)
+        server.hold()
+        let loading = Task { try await loader.show(url, on: server.url, since: .now) }
+        #expect(await waitUntil { server.paths.count == 2 })
+        loader.letGo()
+        server.release()
+        _ = try await loading.value
+        #expect(server.sentBytes == file.count)
+    }
+
+    /// A font stays for another second, so that the next page can have it.
+    @Test("A page loads a large file in full when nobody has it any more", arguments: [Kind.image, .model])
+    func largeFileThatHasGone(kind: Kind) async throws {
+        let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: kind.largeFile())
+        defer { server.stop() }
+        let url = server.url.appending(path: "file")
+        let loader = Loader(of: kind)
+        try await loader.show(url, on: server.url)
+        // The last task of the loader can end a moment later.
+        var isInFull = false
+        for _ in 1...1000 where !isInFull {
+            loader.letGo()
+            let sentBytes = server.sentBytes
+            try await loader.show(url, on: server.url, since: .now)
+            isInFull = server.sentBytes > sentBytes
+        }
+        #expect(isInFull)
+        #expect(server.requests.last?.contains("If-") == false)
+    }
+
+    /// A photo of 3 MB can take 50 MB in memory. So on a page with several of them, the loader only has room for one.
+    @Test("A new page also asks about an image that the loader has no more room for, if a view still shows it")
+    func manyLargeImages() async throws {
+        let file = Kind.image.largeFile()
+        let server = try await LocalServer(headers: ["ETag: \(LocalServer.tag)"], body: file)
+        defer { server.stop() }
+        let loader = FyreImageLoader(configuration: FyreImageLoaderConfiguration(
+            maxEntries: 1, maxMemoryBytes: 1_000_000, maxDownloadBytes: 10_000_000, maxPixelDimension: 100
+        ))
+        let urls = ["a", "b"].map { server.url.appending(path: $0) }
+        var images: [FyreDecodedImage] = []
+        for url in urls { images.append(try await loader.loadImage(from: url, for: server.url)) }
+        #expect(loader.cachedEntryCount == 1)
+        for (url, image) in zip(urls, images) {
+            #expect(try await loader.loadImage(from: url, for: server.url, since: .now).cgImage === image.cgImage)
+        }
+        #expect(server.sentBytes == 2 * file.count)
+    }
+
+    @Test("No page asks about a small file for as long as the server has said that it is good", arguments: Kind.allCases)
+    func smallFile(kind: Kind) async throws {
+        let server = try await LocalServer(
+            headers: ["ETag: \(LocalServer.tag)", "Cache-Control: max-age=3600"], body: kind.file
+        )
+        defer { server.stop() }
+        let url = server.url.appending(path: "file")
+        let loader = Loader(of: kind)
+        try await loader.show(url, on: server.url)
+        // The system saves a file a moment after it has come.
+        var isQuiet = false
+        for _ in 1...1000 where !isQuiet {
+            let count = server.paths.count
+            try await loader.show(url, on: server.url, since: .now)
+            isQuiet = server.paths.count == count
+        }
+        #expect(isQuiet)
     }
 
     #if os(macOS)
@@ -805,51 +996,104 @@ private final class LocalServer: Sendable {
     /// Names what is in the file, for a client that asks whether it is still the same.
     static let tag = "\"1\""
 
-    let url: URL
-    private let listener: NWListener
-    private let received: Received
-
-    private final class Received: Sendable {
-        let requests = Mutex<[String]>([])
-        let connections = Mutex(0)
+    /// What the server has at the moment.
+    struct Site: Sendable {
+        var headers: [String]
+        var redirects: [String: String]
+        var body: Data
     }
 
-    var requests: [String] { received.requests.withLock(\.self) }
+    private struct State: Sendable {
+        var site: Site
+        var requests: [String] = []
+        var connections = 0
+        var sentBytes = 0
+        /// The answers that wait until `release()`.
+        var held: [@Sendable () -> Void]?
+
+        mutating func answer(_ request: String) -> Data {
+            requests.append(request)
+            if let target = site.redirects[LocalServer.path(in: request)] {
+                return head("302 Found", ["Location: \(target)", "Content-Length: 0"])
+            }
+            if isAboutSameFile(request) { return head("304 Not Modified") }
+            sentBytes += site.body.count
+            return head("200 OK", ["Content-Length: \(site.body.count)"]) + site.body
+        }
+
+        private func head(_ status: String, _ headers: [String] = []) -> Data {
+            Data((["HTTP/1.1 \(status)"] + headers + site.headers + ["", ""]).joined(separator: "\r\n").utf8)
+        }
+
+        /// The date only counts without a tag.
+        private func isAboutSameFile(_ request: String) -> Bool {
+            let (header, question) = request.contains("If-None-Match: ")
+                ? ("ETag: ", "If-None-Match: ") : ("Last-Modified: ", "If-Modified-Since: ")
+            return site.headers.contains { $0.hasPrefix(header) && request.contains(question + $0.dropFirst(header.count)) }
+        }
+    }
+
+    /// The connections use it, too.
+    private final class SharedState: Sendable {
+        let value: Mutex<State>
+
+        init(_ site: Site) { value = Mutex(State(site: site)) }
+    }
+
+    let url: URL
+    private let listener: NWListener
+    private let state: SharedState
+
+    var requests: [String] { state.value.withLock(\.requests) }
 
     /// How many connections there have been. They stay open.
-    var connections: Int { received.connections.withLock(\.self) }
+    var connections: Int { state.value.withLock(\.connections) }
+
+    /// How much of its files the server has sent.
+    var sentBytes: Int { state.value.withLock(\.sentBytes) }
 
     /// The path of each request.
     var paths: [String] { requests.map(Self.path) }
 
-    private static func path(in request: String) -> String {
+    static func path(in request: String) -> String {
         request.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+    }
+
+    func change(_ change: (inout Site) -> Void) { state.value.withLock { change(&$0.site) } }
+
+    /// Lets the next requests wait.
+    func hold() { state.value.withLock { $0.held = [] } }
+
+    func release() {
+        let answers = state.value.withLock { state in
+            defer { state.held = nil }
+            return state.held ?? []
+        }
+        for answer in answers { answer() }
     }
 
     init(headers: [String] = [], redirects: [String: String] = [:], body: Data = Data("OK".utf8)) async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
-        let received = Received()
-        let answer: @Sendable (String) -> Data = { request in
-            if request.contains("If-None-Match: \(Self.tag)") {
-                return Data((["HTTP/1.1 304 Not Modified"] + headers + ["", ""]).joined(separator: "\r\n").utf8)
-            }
-            let redirect = redirects[Self.path(in: request)]
-            let start = redirect.map { ["HTTP/1.1 302 Found", "Location: \($0)"] } ?? ["HTTP/1.1 200 OK"]
-            let head = start + ["Content-Length: \(body.count)"] + headers + ["", ""]
-            return Data(head.joined(separator: "\r\n").utf8) + body
-        }
+        let state = SharedState(Site(headers: headers, redirects: redirects, body: body))
         @Sendable func serve(_ connection: NWConnection) {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
                 guard let data else { return connection.cancel() }
-                let request = String(decoding: data, as: UTF8.self)
-                received.requests.withLock { $0.append(request) }
-                connection.send(content: answer(request), completion: .contentProcessed { _ in serve(connection) })
+                let now = state.value.withLock { state -> (@Sendable () -> Void)? in
+                    let answer = state.answer(String(decoding: data, as: UTF8.self))
+                    let send: @Sendable () -> Void = {
+                        connection.send(content: answer, completion: .contentProcessed { _ in serve(connection) })
+                    }
+                    guard state.held != nil else { return send }
+                    state.held?.append(send)
+                    return nil
+                }
+                now?()
             }
         }
         listener.newConnectionHandler = { connection in
-            received.connections.withLock { $0 += 1 }
+            state.value.withLock { $0.connections += 1 }
             connection.start(queue: .global())
             serve(connection)
         }
@@ -865,7 +1109,7 @@ private final class LocalServer: Sendable {
             listener.start(queue: .global())
         }
         self.listener = listener
-        self.received = received
+        self.state = state
         url = URL(string: "http://127.0.0.1:\(port)")!
     }
 
