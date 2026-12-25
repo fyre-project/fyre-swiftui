@@ -16,8 +16,8 @@ import FyreBridge
 ///
 /// Note: This modifier is only available on watchOS 9.0+
 @MainActor
-public enum AccessibilityQuickActionModifier: @unchecked Sendable {
-    public enum Style: Sendable {
+enum AccessibilityQuickActionModifier: @unchecked Sendable {
+    enum Style: Sendable {
         case outline
         case prompt
 
@@ -44,10 +44,10 @@ public enum AccessibilityQuickActionModifier: @unchecked Sendable {
 }
 
 extension AccessibilityQuickActionModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityQuickAction" }
-    public static var attributeReferences: [String] { ["isActive"] }
+    static var baseName: String { "accessibilityQuickAction" }
+    static var attributeReferences: [String] { ["isActive"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(watchOS)
         try syntax.validateArguments(allowedLabels: ["style", "isActive", "content"], maxUnlabeled: 0, modifier: "AccessibilityQuickActionModifier")
 
@@ -77,7 +77,7 @@ extension AccessibilityQuickActionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(watchOS)
         AccessibilityQuickActionModifierBody(modifier: self, content: _content)
         #else

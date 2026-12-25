@@ -3,7 +3,7 @@ import SwiftUI
 #if os(macOS)
 @available(macOS 26.0, *)
 extension DragDropPreviewsFormation: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "DragDropPreviewsFormation") {
         case "default": self = .default
         case "none": self = .none

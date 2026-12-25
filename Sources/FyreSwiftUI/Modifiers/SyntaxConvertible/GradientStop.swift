@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Gradient.Stop: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Parse Gradient.Stop(color: .red, location: 0.5)
         // or .init(color: .red, location: 0.5)
         guard case .call(let call) = syntax,
@@ -20,7 +20,7 @@ extension Gradient.Stop: SyntaxConvertible {
 
 // Helper to parse arrays of colors or stops
 extension Array: SyntaxConvertible where Element: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Parse array literal [element1, element2, ...]
         guard case .array(let elements) = syntax else {
             return nil

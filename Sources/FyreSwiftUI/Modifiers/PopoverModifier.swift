@@ -13,15 +13,15 @@ import FyreBridge
 /// </Button>
 /// ```
 @MainActor
-public enum PopoverModifier: @unchecked Sendable {
+enum PopoverModifier: @unchecked Sendable {
     case isPresented(isPresented: NodeAttributeReference<Bool>, anchor: PopoverAttachmentAnchor, arrowEdge: Edge?, content: ViewReference)
 }
 
 extension PopoverModifier: RuntimeViewModifier {
-    public static var baseName: String { "popover" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "popover" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["isPresented", "attachmentAnchor", "arrowEdge", "content"],
             maxUnlabeled: 0,
@@ -71,7 +71,7 @@ extension PopoverModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         PopoverModifierBody(modifier: self, content: _content)
     }
 }
@@ -126,7 +126,7 @@ private struct PopoverModifierBody: View {
 }
 
 extension PopoverAttachmentAnchor: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .call(let call) = syntax, call.arguments.count == 1, let argument = call.unlabeledArgument(at: 0) else {
             return nil
         }

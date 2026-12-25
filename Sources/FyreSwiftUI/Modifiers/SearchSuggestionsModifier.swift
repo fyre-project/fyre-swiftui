@@ -13,16 +13,16 @@ import SwiftUI
 /// - `.searchSuggestions(viewReference)` - display suggestions from a template
 /// - `.searchSuggestions(.hidden, for: .content)` - show or hide them in a placement
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
-public enum SearchSuggestionsModifier: @unchecked Sendable {
+enum SearchSuggestionsModifier: @unchecked Sendable {
     case searchSuggestions(suggestions: ViewReference)
     case visibility(Visibility, placements: SearchSuggestionsPlacement.Set)
 }
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension SearchSuggestionsModifier: RuntimeViewModifier {
-    public static var baseName: String { "searchSuggestions" }
+    static var baseName: String { "searchSuggestions" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["for"],
             maxUnlabeled: 1,
@@ -55,7 +55,7 @@ extension SearchSuggestionsModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .searchSuggestions(let suggestions):
             SearchSuggestionsHost(suggestions: suggestions, content: _content)
@@ -87,7 +87,7 @@ private struct SearchSuggestionsHost<Content: View>: View {
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension SearchSuggestionsPlacement.Set: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
             var placements: SearchSuggestionsPlacement.Set = []
             for element in elements {

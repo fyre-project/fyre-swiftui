@@ -9,9 +9,9 @@ import SwiftUI
 /// * `glassBackgroundEffect(in: .rect(cornerRadius: 20))`
 /// * `glassBackgroundEffect(in: .capsule, displayMode: .implicit)`
 /// * `glassBackgroundEffect(.plate)`, from visionOS 2.4, with `.automatic`, `.feathered` or `.feathered(padding: 20)`
-public enum GlassBackgroundEffectModifier: @unchecked Sendable {
+enum GlassBackgroundEffectModifier: @unchecked Sendable {
     /// SwiftUI's effects. The features of `feathered` are all that a page can change.
-    public enum Effect: Sendable {
+    enum Effect: Sendable {
         case automatic, plate
         case feathered(padding: CGFloat?, softEdgeRadius: CGFloat?)
     }
@@ -22,9 +22,9 @@ public enum GlassBackgroundEffectModifier: @unchecked Sendable {
 }
 
 extension GlassBackgroundEffectModifier: RuntimeViewModifier {
-    public static var baseName: String { "glassBackgroundEffect" }
+    static var baseName: String { "glassBackgroundEffect" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["in", "displayMode"],
             maxUnlabeled: 1,
@@ -79,7 +79,7 @@ extension GlassBackgroundEffectModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .automatic(let displayMode):
             _content.glassBackgroundEffect(displayMode: displayMode)

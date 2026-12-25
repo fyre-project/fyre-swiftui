@@ -105,7 +105,7 @@ struct LayoutFormTests {
             "frame(depth: 20)", "frame(depth: nil, alignment: .back)", "frame(minDepth: 10, maxDepth: .infinity, alignment: .front)",
             "scaleEffect(z: 0.5, anchor: .back)",
         ] {
-            #expect(ModifierParser.parseStatic(style).issues.map(\.message) == [], "\(style)")
+            #expect(problems(in: style) == [], "\(style)")
         }
         try await expectMatch(#"<Text style="scaleEffect(x: 2, y: 1.5, z: 2, anchor: .leading)">A</Text>"#) {
             Text("A").scaleEffect(x: 2, y: 1.5, z: 2, anchor: .leading)

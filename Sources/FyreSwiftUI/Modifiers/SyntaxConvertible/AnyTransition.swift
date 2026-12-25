@@ -3,7 +3,7 @@ import SwiftUI
 extension AnyTransition: SyntaxConvertible {
     private static let maxNestingDepth = 16
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let parsed = Self.parse(syntax, depth: 0) else { return nil }
         self = parsed
     }

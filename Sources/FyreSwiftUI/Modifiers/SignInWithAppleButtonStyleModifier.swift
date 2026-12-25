@@ -7,14 +7,14 @@ import SwiftUI
 /// ```html
 /// <SignInWithAppleButton style="signInWithAppleButtonStyle(.whiteOutline)" />
 /// ```
-public enum SignInWithAppleButtonStyleModifier: @unchecked Sendable {
+enum SignInWithAppleButtonStyleModifier: @unchecked Sendable {
     case signInWithAppleButtonStyle(SignInWithAppleButton.Style)
 }
 
 extension SignInWithAppleButtonStyleModifier: RuntimeViewModifier {
-    public static var baseName: String { "signInWithAppleButtonStyle" }
+    static var baseName: String { "signInWithAppleButtonStyle" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "SignInWithAppleButtonStyleModifier")
         guard let argument = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "SignInWithAppleButtonStyleModifier", argument: "style")
@@ -30,7 +30,7 @@ extension SignInWithAppleButtonStyleModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .signInWithAppleButtonStyle(let style):
             _content.signInWithAppleButtonStyle(style)

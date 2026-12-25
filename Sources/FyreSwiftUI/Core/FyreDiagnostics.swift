@@ -41,7 +41,7 @@ public enum FyreDiagnosticCategory: String, Sendable, CaseIterable {
 
 /// A problem that Fyre reports. It decides how serious that is and what it is about, as in every client
 /// (client-spec 11.1).
-public enum FyreDiagnosticCode: String, Sendable, CaseIterable {
+enum FyreDiagnosticCode: String, Sendable, CaseIterable {
     case tag001 = "FYRE-TAG-001"
     case tag002 = "FYRE-TAG-002"
     case tag003 = "FYRE-TAG-003"
@@ -114,7 +114,7 @@ public struct FyreDiagnosticEvent: Identifiable, Sendable, Equatable {
     public let message: String
     public let hint: String?
 
-    public init(
+    init(
         id: UUID = UUID(),
         timestamp: Date = Date(),
         severity: FyreDiagnosticSeverity,
@@ -145,7 +145,7 @@ public struct FyreDiagnosticEvent: Identifiable, Sendable, Equatable {
     }
 
     /// Multi-line developer-friendly console message including the fix hint.
-    public var formattedConsoleLine: String {
+    var formattedConsoleLine: String {
         "\(label) \(text)"
     }
 
@@ -229,14 +229,14 @@ public enum FyreDiagnostics {
     }
 
     /// Clears the deduplication ring (useful between test runs or hot reloads).
-    public static func resetDeduplication() {
+    package static func resetDeduplication() {
         seenDedupeKeys.removeAll(keepingCapacity: false)
         dedupeRing.removeAll(keepingCapacity: false)
         dedupeCursor = 0
     }
 
     /// Formats a concise node identifier such as `<Button#42 id="btn-save">`.
-    public static func describe(_ node: FyreNode) -> String {
+    static func describe(_ node: FyreNode) -> String {
         switch node.kind {
         case .element:
             if let elementID = node.explicitID, !elementID.isEmpty {
@@ -262,7 +262,7 @@ public enum FyreDiagnostics {
     ///
     /// The system log keeps `message` and `hint` private. It shows the scheme and host of `address`,
     /// the one that the diagnostic is about.
-    public static func emit(
+    static func emit(
         code: FyreDiagnosticCode,
         severity: FyreDiagnosticSeverity? = nil,
         message: @autoclosure () -> String,
@@ -347,7 +347,7 @@ public enum FyreDiagnostics {
     }
 
     /// Emits diagnostics for every unresolved or misparsed modifier in `parsed` on `node`.
-    public static func reportModifierIssues(
+    static func reportModifierIssues(
         _ parsed: ParsedModifierCollection,
         style: String,
         on node: FyreNode,

@@ -4,14 +4,14 @@ import FyreBridge
 
 /// Modifier for Apple Pencil squeeze gesture events.
 #if os(iOS) || os(macOS) || os(visionOS)
-public enum OnPencilSqueezeModifier: @unchecked Sendable {
+enum OnPencilSqueezeModifier: @unchecked Sendable {
     case onPencilSqueeze(perform: String)
 }
 
 extension OnPencilSqueezeModifier: RuntimeViewModifier {
-    public static var baseName: String { "onPencilSqueeze" }
+    static var baseName: String { "onPencilSqueeze" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["perform"], maxUnlabeled: 0, modifier: "OnPencilSqueezeModifier")
         let perform = try syntax.argument(named: "perform").map {
             try FyreEventName($0, modifier: "OnPencilSqueezeModifier").rawValue
@@ -20,7 +20,7 @@ extension OnPencilSqueezeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onPencilSqueeze(perform: let perform):
             if #available(iOS 17.5, macOS 14.0, visionOS 26.2, *) {

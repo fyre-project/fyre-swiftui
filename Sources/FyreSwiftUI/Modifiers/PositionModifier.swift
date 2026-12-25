@@ -6,15 +6,15 @@ import SwiftUI
 /// <text modifiers="position(x: 100, y: 200)">
 /// <text modifiers="position(CGPoint(x: 100, y: 200))">
 /// ```
-public enum PositionModifier: @unchecked Sendable {
+enum PositionModifier: @unchecked Sendable {
     case positionPoint(CGPoint)
     case position(x: CGFloat, y: CGFloat)
 }
 
 extension PositionModifier: RuntimeViewModifier {
-    public static var baseName: String { "position" }
+    static var baseName: String { "position" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         if let firstUnlabeled = syntax.unlabeledArgument(at: 0) {
             try syntax.validateArguments(
                 allowedLabels: [],
@@ -58,7 +58,7 @@ extension PositionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .positionPoint(let point):
             _content.position(point)

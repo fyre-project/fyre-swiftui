@@ -6,7 +6,7 @@
 import SwiftUI
 
 extension CGAffineTransform: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle .identity / CGAffineTransform.identity
         if case .member(let base, "identity") = syntax {
             if base == nil || base?.identifierName == "CGAffineTransform" {

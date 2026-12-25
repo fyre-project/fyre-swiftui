@@ -3,7 +3,7 @@ import PhotosUI
 import SwiftUI
 
 extension PhotosPickerSelectionBehavior: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "PhotosPickerSelectionBehavior") {
         case "default": self = .default
         case "ordered": self = .ordered
@@ -17,7 +17,7 @@ extension PhotosPickerSelectionBehavior: SyntaxConvertible {
 }
 
 extension PhotosPickerItem.EncodingDisambiguationPolicy: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "PhotosPickerItem.EncodingDisambiguationPolicy") {
         case "automatic": self = .automatic
         case "current": self = .current
@@ -70,7 +70,7 @@ extension PhotosPickerSelectionRange: SyntaxConvertible {
 }
 
 extension PHPickerFilter: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "PHPickerFilter") {
         case "images": self = .images
         #if !os(watchOS)
@@ -107,7 +107,7 @@ extension PHPickerFilter: SyntaxConvertible {
 #if !os(watchOS)
 /// Without `unsupported`, for which PhotosUI ends the app.
 extension PHAsset.PlaybackStyle: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "PHAsset.PlaybackStyle") {
         case "image": self = .image
         case "imageAnimated": self = .imageAnimated
@@ -120,7 +120,7 @@ extension PHAsset.PlaybackStyle: SyntaxConvertible {
 }
 
 extension PhotosPickerStyle: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "PhotosPickerStyle") {
         case "presentation": self = .presentation
         case "inline": self = .inline
@@ -131,7 +131,7 @@ extension PhotosPickerStyle: SyntaxConvertible {
 }
 
 extension PHPickerCapabilities: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         self.init(syntax: syntax, base: "PHPickerCapabilities") { name in
             switch name {
             case "search": return .search
@@ -158,7 +158,7 @@ extension PHPickerCapabilities: SyntaxConvertible {
 
 @available(iOS 27.0, macOS 27.0, visionOS 27.0, *)
 extension PHPickerMetadataOptions: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         self.init(syntax: syntax, base: "PHPickerMetadataOptions") { name in
             switch name {
             case "removeLocation": return .removeLocation
@@ -192,7 +192,7 @@ extension OptionSet {
 #if compiler(>=6.4.4)
 @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
 extension PHPickerAspectRatio: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if syntax.memberName(allowingBase: "PHPickerAspectRatio") == "device" {
             self = .device
             return
@@ -206,7 +206,7 @@ extension PHPickerAspectRatio: SyntaxConvertible {
 
 @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
 extension PHPickerPrimaryButtonType: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "PHPickerPrimaryButtonType") {
         case "automatic": self = .automatic
         case "hidden": self = .hidden
@@ -224,7 +224,7 @@ extension PHPickerPrimaryButtonType: SyntaxConvertible {
 
 @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
 extension PHPickerSecondaryButtonType: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "PHPickerSecondaryButtonType") {
         case "automatic": self = .automatic
         case "hidden": self = .hidden

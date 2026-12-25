@@ -20,7 +20,7 @@ import FyreBridge
 /// <image systemname="star" modifiers="symbolEffect(.scale.up, isActive: attr(highlighted))" />
 /// ```
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-public enum SymbolEffectModifier: @unchecked Sendable {
+enum SymbolEffectModifier: @unchecked Sendable {
     /// Indefinite effect controlled by a reactive `attr(name)` attribute read
     case effectOptionsIsActive(AnySymbolEffect, options: SymbolEffectOptions, isActive: NodeAttributeReference<Bool>)
     /// Indefinite effect controlled by a static Bool literal (`isActive: true` / `isActive: false`)
@@ -33,10 +33,10 @@ public enum SymbolEffectModifier: @unchecked Sendable {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension SymbolEffectModifier: RuntimeViewModifier {
-    public static var baseName: String { "symbolEffect" }
-    public static var attributeReferences: [String] { ["isActive", "value"] }
+    static var baseName: String { "symbolEffect" }
+    static var attributeReferences: [String] { ["isActive", "value"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
         do {
@@ -113,7 +113,7 @@ extension SymbolEffectModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .effectOptionsIsActive(let effect, let options, let isActive):
             SymbolEffectIsActiveBody(effect: effect, options: options, isActive: isActive, content: _content)

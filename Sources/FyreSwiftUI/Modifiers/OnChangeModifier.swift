@@ -3,14 +3,14 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling attribute value changes.
-public enum OnChangeModifier: @unchecked Sendable {
+enum OnChangeModifier: @unchecked Sendable {
     case onChange(of: String, initial: Bool, perform: String)
 }
 
 extension OnChangeModifier: RuntimeViewModifier {
-    public static var baseName: String { "onChange" }
+    static var baseName: String { "onChange" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["of", "initial", "perform"],
             maxUnlabeled: 0,
@@ -56,7 +56,7 @@ extension OnChangeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onChange(let attributeName, let initial, let eventName):
             OnChangeModifierBody(attributeName: attributeName, initial: initial, eventName: eventName, content: _content)

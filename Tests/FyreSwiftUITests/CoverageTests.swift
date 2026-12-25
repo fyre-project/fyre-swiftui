@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import FyreSwiftUI
+@testable import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport
 #endif

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import FyreBridge
+import FyreCraneMock
 
 /// What an address of the engine says. `FyreTCKTests` checks many more.
 @Suite("Addresses")

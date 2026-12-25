@@ -9,7 +9,7 @@ import FyreBridge
 /// holds the `id` of the photo. If it holds a list, such as `[]`, the user can choose several. What the page writes into it
 /// while the picker is open counts the next time that it opens. The picker stays open until the photos have loaded, so the page
 /// hears `change` before `dismiss`.
-public struct PhotosPickerModifier: Sendable {
+struct PhotosPickerModifier: Sendable {
     let isPresented: NodeAttributeReference<Bool>
     let arguments: PhotosPickerArguments
 }
@@ -37,10 +37,10 @@ struct PhotosPickerArguments: Sendable {
 }
 
 extension PhotosPickerModifier: RuntimeViewModifier {
-    public static var baseName: String { "photosPicker" }
-    public static var attributeReferences: [String] { ["isPresented", "selection"] }
+    static var baseName: String { "photosPicker" }
+    static var attributeReferences: [String] { ["isPresented", "selection"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "PhotosPickerModifier"
         try syntax.validateArguments(
             allowedLabels: [
@@ -91,7 +91,7 @@ extension PhotosPickerModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         PhotosPickerModifierBody(modifier: self, content: content)
     }
 }

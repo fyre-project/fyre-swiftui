@@ -4,7 +4,7 @@ extension ShowcaseFixtures {
     // MARK: - Apple TV (tvOS) 10-Foot Widescreen Showcase Fixtures
 
     /// All 15 clean (non-adversarial) Apple TV VML documents registered for tvOS showcase routes.
-    public static var allCleanTVDocuments: [(name: String, vml: String)] {
+    static var allCleanTVDocuments: [(name: String, vml: String)] {
         [
             ("tvCounter", tvCounterVML),
             ("tvTypography", tvTypographyVML),
@@ -31,7 +31,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 1: Counter & Live Diffs (/counter)
 
-    public static let tvCounterVML: String = """
+    static let tvCounterVML: String = """
     <ScrollView>
         <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -100,7 +100,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 2: Typography & Text (/typography)
 
-    public static let tvTypographyVML: String = """
+    static let tvTypographyVML: String = """
     <ScrollView>
         <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -259,7 +259,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 3: Buttons, Menus & States (/buttons)
 
-    public static let tvButtonsAndMenusVML: String = """
+    static let tvButtonsAndMenusVML: String = """
     <ScrollView>
         <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -382,7 +382,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 4: Form Controls (/forms)
 
-    public static let tvFormsVML: String = tvFormsVML(SignUp())
+    static let tvFormsVML: String = tvFormsVML(SignUp())
 
     static func tvFormsVML(_ signUp: SignUp) -> String {
         let form = """
@@ -498,7 +498,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 5: Indicators & States (/indicators)
 
-    public static let tvIndicatorsVML: String = """
+    static let tvIndicatorsVML: String = """
     <ScrollView>
         <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -563,7 +563,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 6: Layout, Stacks, Grids & Adaptive (/layout)
 
-    public static let tvLayoutAndGridsVML: String = """
+    static let tvLayoutAndGridsVML: String = """
     <ScrollView id="layout-scroll">
         <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -871,17 +871,17 @@ extension ShowcaseFixtures {
     ]
 
     /// Shared card container style for tvOS Collections items so live selection diffs stay in sync with initial VML.
-    public static func tvCollectionCardStyle(isSelected: Bool) -> String {
+    static func tvCollectionCardStyle(isSelected: Bool) -> String {
         let cardBackground = isSelected ? ".blue.opacity(0.24)" : ".ultraThinMaterial"
         return "padding(28).frame(maxWidth: .infinity, alignment: .leading).background(\(cardBackground), in: .rect(cornerRadius: 24, style: .continuous))"
     }
 
     /// Default initial state for the tvOS Collections showcase screen.
-    public static let tvCollectionsVML: String = tvCollectionsVML(filter: "all", selectedRow: nil)
+    static let tvCollectionsVML: String = tvCollectionsVML(filter: "all", selectedRow: nil)
 
     /// Builds the tvOS Collections showcase VML filtered by `"all"`, `"shipped"`, or `"next"`
     /// and reflecting an optional `selectedRow` identifier.
-    public static func tvCollectionsVML(filter: String, selectedRow: String?) -> String {
+    static func tvCollectionsVML(filter: String, selectedRow: String?) -> String {
         let normalizedFilter: String
         switch filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "shipped":
@@ -1024,7 +1024,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 8: Shapes, Colors & Effects (/graphics)
 
-    public static let tvGraphicsAndEffectsVML: String = """
+    static let tvGraphicsAndEffectsVML: String = """
     <ScrollView id="graphics-scroll">
         <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -1311,7 +1311,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 9: Images & SF Symbols (/media)
 
-    public static let tvImagesAndSymbolsVML: String = """
+    static let tvImagesAndSymbolsVML: String = """
     <ScrollView id="media-scroll">
         <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
             <VStack alignment="leading" spacing="10" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -1488,7 +1488,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 10: Navigation & Sheets (/navigation, /detail/1, /detail/2, /navigation/sheet)
 
-    public static let tvNavigationRootVML: String = """
+    static let tvNavigationRootVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Navigation &amp; Sheets">
         <ScrollView style='navigationTitle("Navigation &amp; Sheets")'>
             <VStack alignment="leading" spacing="40" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
@@ -1593,7 +1593,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    public static let tvDetail1VML: String = """
+    static let tvDetail1VML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Detail #1">
         <ScrollView style='navigationTitle("Detail #1")'>
             <VStack alignment="center" spacing="40" style="padding(.horizontal, 60).padding(.vertical, 60).frame(maxWidth: .infinity)">
@@ -1621,7 +1621,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    public static let tvDetail2VML: String = """
+    static let tvDetail2VML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Detail #2">
         <ScrollView style='navigationTitle("Detail #2")'>
             <VStack alignment="center" spacing="40" style="padding(.horizontal, 60).padding(.vertical, 60).frame(maxWidth: .infinity)">
@@ -1644,7 +1644,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    public static let tvNavigationSheetVML: String = """
+    static let tvNavigationSheetVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Modal Sheet">
         <VStack alignment="center" spacing="28" style='padding(56).frame(maxWidth: 920).background(.regularMaterial, in: .rect(cornerRadius: 28, style: .continuous)).navigationTitle("Modal Sheet")'>
             <Image systemName="rectangle.bottomhalf.inset.filled" style="font(Font.system(size: 64)).foregroundStyle(.teal)" />
@@ -1659,13 +1659,13 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 11: Resiliency & Diagnostics Lab (/resiliency)
 
-    public static let tvResiliencyLabCleanVML: String = tvResiliencyLabVML(scenario: "clean")
+    static let tvResiliencyLabCleanVML: String = tvResiliencyLabVML(scenario: "clean")
 
     /// Builds the interactive tvOS Resiliency & Diagnostics Lab document with a side-by-side
     /// live sandbox card reflecting `scenario`.
     ///
     /// Supported scenarios: `"clean"`, `"lowercase"`, `"unknown"`, `"bad-mods"`, `"nan"`, `"throw"`.
-    public static func tvResiliencyLabVML(scenario: String) -> String {
+    static func tvResiliencyLabVML(scenario: String) -> String {
         let normalizedScenario: String
         let badgeLabel: String
         let badgeColor: String
@@ -1850,7 +1850,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 12: Live Burst Benchmark (/benchmark)
 
-    public static let tvBenchmarkVML: String = {
+    static let tvBenchmarkVML: String = {
         var rows = ""
         rows.reserveCapacity(benchmarkRowCount * 260)
 

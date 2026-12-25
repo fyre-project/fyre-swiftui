@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// Lets the user choose files, and gives them to the page. It needs `fyre.filePicker`.
 ///
 /// A page writes `fileImporter(isPresented: attr(choosing), allowedContentTypes: [.pdf], onCompletion: chosen)`.
-public enum FileImporterModifier: @unchecked Sendable {
+enum FileImporterModifier: @unchecked Sendable {
     case fileImporter(
         isPresented: NodeAttributeReference<Bool>,
         allowedContentTypes: [UTType],
@@ -14,10 +14,10 @@ public enum FileImporterModifier: @unchecked Sendable {
 }
 
 extension FileImporterModifier: RuntimeViewModifier {
-    public static var baseName: String { "fileImporter" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "fileImporter" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)
         let modifier = "FileImporterModifier"
         try syntax.validateArguments(
@@ -44,7 +44,7 @@ extension FileImporterModifier: RuntimeViewModifier {
         #endif
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
         FileImporterModifierBody(modifier: self, content: content)
         #else

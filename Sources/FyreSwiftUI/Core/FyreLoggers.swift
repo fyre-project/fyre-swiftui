@@ -9,17 +9,17 @@ import os
 ///
 /// Anything that comes from a page, a script, a server or a user shows as `<private>` there. Only Xcode
 /// shows it, for an app that it runs. Of an address, the log shows the scheme and host.
-public enum FyreLoggers {
-    public static let subsystem = "dev.fyre.crane"
+enum FyreLoggers {
+    static let subsystem = "dev.fyre.crane"
 
-    public static let console = Logger(subsystem: subsystem, category: "console")
-    public static let network = Logger(subsystem: subsystem, category: "network")
-    public static let modifiers = Logger(subsystem: subsystem, category: "modifiers")
-    public static let dom = Logger(subsystem: subsystem, category: "dom")
-    public static let navigation = Logger(subsystem: subsystem, category: "navigation")
-    public static let engine = Logger(subsystem: subsystem, category: "engine")
-    public static let devtools = Logger(subsystem: subsystem, category: "devtools")
-    public static let media = Logger(subsystem: subsystem, category: "media")
+    static let console = Logger(subsystem: subsystem, category: "console")
+    static let network = Logger(subsystem: subsystem, category: "network")
+    static let modifiers = Logger(subsystem: subsystem, category: "modifiers")
+    static let dom = Logger(subsystem: subsystem, category: "dom")
+    static let navigation = Logger(subsystem: subsystem, category: "navigation")
+    static let engine = Logger(subsystem: subsystem, category: "engine")
+    static let devtools = Logger(subsystem: subsystem, category: "devtools")
+    static let media = Logger(subsystem: subsystem, category: "media")
 }
 
 extension URL {

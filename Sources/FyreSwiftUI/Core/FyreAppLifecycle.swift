@@ -20,11 +20,11 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     /// Maps custom URL schemes (lowercased, e.g. `"fyreapp"`) to trusted web origins
     /// (e.g. `https://shop.example.com`), safely rewriting `fyreapp://products/42?tab=specs`
     /// into `https://shop.example.com/products/42?tab=specs` while blocking path traversal.
-    public let customSchemeToOrigin: [String: URL]
+    let customSchemeToOrigin: [String: URL]
 
     /// Optional final transformation applied after scheme/host validation or custom-scheme rewriting.
     /// Return `nil` to reject the URL.
-    public let transform: (@Sendable (URL) -> URL?)?
+    let transform: (@Sendable (URL) -> URL?)?
 
     private let transformToken: UUID?
 
@@ -52,7 +52,7 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
     /// Validates and optionally rewrites `incomingURL`, returning `nil` if it leads to none of the own sites of
     /// `engine`, or is rejected by the path-traversal checks of a custom scheme or by ``transform``.
     @MainActor
-    public func resolve(_ incomingURL: URL, engine: FyreEngine) -> URL? {
+    func resolve(_ incomingURL: URL, engine: FyreEngine) -> URL? {
         guard !FyreNode.containsURLInjectionBytes(incomingURL.absoluteString),
               let components = URLComponents(url: incomingURL, resolvingAgainstBaseURL: true),
               let scheme = components.scheme?.lowercased()
@@ -211,17 +211,17 @@ public struct FyreDeepLinkConfiguration: Sendable, Equatable {
 
 /// Resolves incoming deep links / Universal Links against a ``FyreDeepLinkConfiguration``
 /// and navigates a ``FyreTabSession``. A rejected link is reported as `FYRE-NAV-003`.
-public struct FyreDeepLinkRouter: Sendable, Equatable {
-    public let configuration: FyreDeepLinkConfiguration
+struct FyreDeepLinkRouter: Sendable, Equatable {
+    let configuration: FyreDeepLinkConfiguration
 
-    public init(configuration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration()) {
+    init(configuration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration()) {
         self.configuration = configuration
     }
 
     /// Resolves `incomingURL` and navigates `session` if accepted, or reports `FYRE-NAV-003` if rejected.
     @MainActor
     @discardableResult
-    public func handle(_ incomingURL: URL, session: FyreTabSession) -> URL? {
+    func handle(_ incomingURL: URL, session: FyreTabSession) -> URL? {
         guard let resolved = configuration.resolveOrReport(incomingURL, session: session) else {
             return nil
         }
@@ -243,7 +243,7 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
     public let targetName: String?
     public let features: String?
 
-    public init(
+    init(
         id: UUID = UUID(),
         url: URL,
         targetName: String? = nil,
@@ -260,27 +260,27 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
 /// with the windows of SwiftUI, or with what an app with a single window shows instead.
 @Observable
 @MainActor
-public final class FyreWindowCoordinator {
+final class FyreWindowCoordinator {
     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
 
     private static let maxRetainedRequests = 64
 
     /// Most recently dispatched window-open request, if any.
-    public private(set) var latestRequest: FyreWindowOpenRequest?
+    private(set) var latestRequest: FyreWindowOpenRequest?
 
     /// Queue of unconsumed window-open requests awaiting scene dispatch (bounded at 64).
-    public private(set) var pendingRequests: [FyreWindowOpenRequest] = []
+    private(set) var pendingRequests: [FyreWindowOpenRequest] = []
 
     /// Bounded recent history of all accepted window-open requests (capped at 64).
-    public private(set) var requestHistory: [FyreWindowOpenRequest] = []
+    private(set) var requestHistory: [FyreWindowOpenRequest] = []
 
     /// Monotonically incremented on every accepted request so SwiftUI modifiers can react
     /// cleanly without overwriting ``onOpenRequest``.
-    public private(set) var dispatchRevision: UInt64 = 0
+    private(set) var dispatchRevision: UInt64 = 0
 
     /// Optional callback invoked on `@MainActor` whenever a valid request is dispatched.
     @ObservationIgnored
-    public var onOpenRequest: (@MainActor (FyreWindowOpenRequest) -> Void)?
+    var onOpenRequest: (@MainActor (FyreWindowOpenRequest) -> Void)?
 
     @ObservationIgnored
     private var boundNavigations: [ObjectIdentifier: WeakNavigationBox] = [:]
@@ -289,15 +289,15 @@ public final class FyreWindowCoordinator {
         weak var value: NavigationCoordinator?
     }
 
-    public init() {}
+    init() {}
 
     /// Binds this coordinator to `session.navigation.onWindowOpen`.
-    public func bind(to session: FyreTabSession) {
+    func bind(to session: FyreTabSession) {
         bind(to: session.navigation)
     }
 
     /// Binds this coordinator to `navigation.onWindowOpen`.
-    public func bind(to navigation: NavigationCoordinator) {
+    func bind(to navigation: NavigationCoordinator) {
         pruneDeadNavigations()
         let key = ObjectIdentifier(navigation)
         boundNavigations[key] = WeakNavigationBox(value: navigation)
@@ -307,12 +307,12 @@ public final class FyreWindowCoordinator {
     }
 
     /// Unbinds this coordinator from `session.navigation`.
-    public func unbind(from session: FyreTabSession) {
+    func unbind(from session: FyreTabSession) {
         unbind(from: session.navigation)
     }
 
     /// Unbinds this coordinator from `navigation`.
-    public func unbind(from navigation: NavigationCoordinator) {
+    func unbind(from navigation: NavigationCoordinator) {
         let key = ObjectIdentifier(navigation)
         if boundNavigations.removeValue(forKey: key) != nil {
             navigation.onWindowOpen = nil
@@ -324,7 +324,7 @@ public final class FyreWindowCoordinator {
     ///
     /// An address that cannot be the one of a page is rejected and logged.
     @discardableResult
-    public func dispatch(
+    func dispatch(
         url: URL,
         targetName: String? = nil,
         features: String? = nil
@@ -363,7 +363,7 @@ public final class FyreWindowCoordinator {
 
     /// Removes and returns all pending requests in FIFO order.
     @discardableResult
-    public func consumeAllPendingRequests() -> [FyreWindowOpenRequest] {
+    func consumeAllPendingRequests() -> [FyreWindowOpenRequest] {
         guard !pendingRequests.isEmpty else { return [] }
         let drained = pendingRequests
         pendingRequests.removeAll()
@@ -382,7 +382,7 @@ public final class FyreWindowCoordinator {
 
 extension EnvironmentValues {
     /// Optional ``FyreWindowCoordinator`` injected into the SwiftUI environment.
-    @Entry public var fyreWindowCoordinator: FyreWindowCoordinator? = nil
+    @Entry var fyreWindowCoordinator: FyreWindowCoordinator? = nil
 }
 
 @MainActor
@@ -479,24 +479,24 @@ extension View {
 // MARK: - State Restoration (`@SceneStorage` + `NSUserActivity`)
 
 /// Codable, finite scroll offset snapshot stored inside ``FyreRestorableSessionState``.
-public struct FyreSavedScrollOffset: Codable, Sendable, Equatable, Hashable {
-    public var x: Double
-    public var y: Double
+struct FyreSavedScrollOffset: Codable, Sendable, Equatable, Hashable {
+    var x: Double
+    var y: Double
     /// The first row on screen, for a list, table or form. SwiftUI cannot scroll all of them to a position.
-    public var row: String?
+    var row: String?
 
-    public init(x: Double, y: Double, row: String? = nil) {
+    init(x: Double, y: Double, row: String? = nil) {
         self.x = x.isFinite ? max(0, x) : 0
         self.y = y.isFinite ? max(0, y) : 0
         self.row = row
     }
 
     #if canImport(CoreGraphics)
-    public init(_ point: CGPoint) {
+    init(_ point: CGPoint) {
         self.init(x: Double(point.x), y: Double(point.y))
     }
 
-    public var cgPoint: CGPoint {
+    var cgPoint: CGPoint {
         CGPoint(x: x, y: y)
     }
     #endif
@@ -507,7 +507,7 @@ public struct FyreSavedScrollOffset: Codable, Sendable, Equatable, Hashable {
         case row
     }
 
-    public init(from decoder: any Decoder) throws {
+    init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedX = try container.decode(Double.self, forKey: .x)
         let decodedY = try container.decode(Double.self, forKey: .y)
@@ -526,7 +526,7 @@ public struct FyreSavedScrollOffset: Codable, Sendable, Equatable, Hashable {
 }
 
 /// Errors reported by strict state-restoration encoding or decoding.
-public enum FyreStateRestorationError: Error, Sendable, Equatable {
+enum FyreStateRestorationError: Error, Sendable, Equatable {
     case payloadTooLarge(byteCount: Int, limit: Int)
     case unsupportedSchemaVersion(Int)
     case unsafeURLScheme(String?)
@@ -538,25 +538,25 @@ public enum FyreStateRestorationError: Error, Sendable, Equatable {
 /// Payloads larger than ``maxEncodedByteCount`` (64 KB), corrupt JSON blobs, unsupported
 /// schema versions, and URLs without `https` are cleanly rejected during both encoding and decoding.
 /// `http` counts for a server on this computer.
-public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
+struct FyreRestorableSessionState: Codable, Sendable, Equatable {
     /// Current serialized schema version.
-    public static let currentSchemaVersion: Int = 1
+    static let currentSchemaVersion: Int = 1
 
     /// Maximum allowed encoded payload size in bytes (64 KB).
-    public static let maxEncodedByteCount: Int = 65_536
+    static let maxEncodedByteCount: Int = 65_536
 
     /// `NSUserActivity.userInfo` key storing encoded ``FyreRestorableSessionState`` data.
-    public static let userActivityStateKey: String = "dev.fyre.swiftui.restorableSessionState"
+    static let userActivityStateKey: String = "dev.fyre.swiftui.restorableSessionState"
 
     private static let maxCapturedScrollContainers = 64
 
-    public let schemaVersion: Int
-    public var currentURL: URL
-    public var title: String?
-    public var scrollOffsets: [String: FyreSavedScrollOffset]
-    public var timestamp: Date
+    let schemaVersion: Int
+    var currentURL: URL
+    var title: String?
+    var scrollOffsets: [String: FyreSavedScrollOffset]
+    var timestamp: Date
 
-    public init(
+    init(
         currentURL: URL,
         title: String? = nil,
         scrollOffsets: [String: FyreSavedScrollOffset] = [:],
@@ -578,7 +578,7 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
         case timestamp
     }
 
-    public init(from decoder: any Decoder) throws {
+    init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let version = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion
         guard version == Self.currentSchemaVersion else {
@@ -604,12 +604,12 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
 
     /// Encodes this state to JSON, returning `nil` if the URL is unsafe or the resulting
     /// payload exceeds ``maxEncodedByteCount`` (64 KB).
-    public func encodedData() -> Data? {
+    func encodedData() -> Data? {
         try? encodedDataStrict()
     }
 
     /// Encodes this state to JSON, throwing ``FyreStateRestorationError`` on validation or size failure.
-    public func encodedDataStrict(maxByteCount: Int = Self.maxEncodedByteCount) throws -> Data {
+    func encodedDataStrict(maxByteCount: Int = Self.maxEncodedByteCount) throws -> Data {
         guard schemaVersion == Self.currentSchemaVersion else {
             throw FyreStateRestorationError.unsupportedSchemaVersion(schemaVersion)
         }
@@ -627,12 +627,12 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
 
     /// Decodes a ``FyreRestorableSessionState`` from `data`, cleanly returning `nil` for
     /// empty, oversized (>64 KB), corrupt, unsupported-version, or unsafe-URL payloads.
-    public static func decode(from data: Data) -> FyreRestorableSessionState? {
+    static func decode(from data: Data) -> FyreRestorableSessionState? {
         try? decodeStrict(from: data)
     }
 
     /// Decodes a ``FyreRestorableSessionState`` from `data`, throwing typed validation errors.
-    public static func decodeStrict(
+    static func decodeStrict(
         from data: Data,
         maxByteCount: Int = Self.maxEncodedByteCount
     ) throws -> FyreRestorableSessionState {
@@ -660,7 +660,7 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
 
     /// Captures the active URL, title, and current scroll container offsets from `session`.
     @MainActor
-    public static func capture(from session: FyreTabSession) -> FyreRestorableSessionState? {
+    static func capture(from session: FyreTabSession) -> FyreRestorableSessionState? {
         guard let activeEntry = activeNavigationEntry(in: session.navigation),
               isSafeRestorableURL(activeEntry.url)
         else {
@@ -728,14 +728,14 @@ public struct FyreRestorableSessionState: Codable, Sendable, Equatable {
 /// Deterministic coordinator for persisting and restoring ``FyreRestorableSessionState``
 /// across scene relaunches (used internally by `.fyreStateRestoration(...)` and testable directly).
 @MainActor
-public final class FyreSessionStateRestorer {
+final class FyreSessionStateRestorer {
     private var hasAttemptedRestore: Bool = false
     private var pendingScrollOffsets: [String: FyreSavedScrollOffset] = [:]
 
-    public init() {}
+    init() {}
 
     /// Captures and encodes `session`'s active state for persistence.
-    public func captureEncodedData(from session: FyreTabSession) -> Data? {
+    func captureEncodedData(from session: FyreTabSession) -> Data? {
         guard let state = FyreRestorableSessionState.capture(from: session) else {
             return nil
         }
@@ -752,7 +752,7 @@ public final class FyreSessionStateRestorer {
     /// `explicitOverrideURL == nil` and the current URL is unset or still equals `defaultURL`.
     /// `deepLinkConfiguration` has to accept the URL.
     @discardableResult
-    public func restoreIfNeeded(
+    func restoreIfNeeded(
         into session: FyreTabSession,
         from storedData: Data?,
         defaultURL: URL? = nil,
@@ -796,7 +796,7 @@ public final class FyreSessionStateRestorer {
     }
 
     /// Applies any pending restored scroll offsets once the matching elements have arrived.
-    public func applyPendingScrollOffsetsIfPossible(to session: FyreTabSession) {
+    func applyPendingScrollOffsetsIfPossible(to session: FyreTabSession) {
         guard !pendingScrollOffsets.isEmpty, let root = session.store.root else { return }
 
         var matchedKeys: [String] = []
@@ -840,7 +840,7 @@ public final class FyreSessionStateRestorer {
     /// Extracts a restorable URL from an incoming `NSUserActivity` (from Handoff or Spotlight)
     /// and navigates `session` if `deepLinkConfiguration` accepts it.
     @discardableResult
-    public func continueUserActivity(
+    func continueUserActivity(
         _ activity: NSUserActivity,
         into session: FyreTabSession,
         deepLinkConfiguration: FyreDeepLinkConfiguration = FyreDeepLinkConfiguration()
@@ -1048,13 +1048,13 @@ extension View {
 
 /// What ``FyreOfflineBannerView`` and ``FyreView`` do when the network comes back.
 @MainActor
-public enum FyreReconnectPolicy {
+enum FyreReconnectPolicy {
     /// Tries the page again if it has failed or lost its connection. A page that works only loads again with
     /// `autoReloadOnReconnect`, because it can have what the user has entered.
     ///
     /// Nobody has asked for it, so it never sends a form a second time.
     @discardableResult
-    public static func handleReconnect(
+    static func handleReconnect(
         session: FyreTabSession,
         autoReloadOnReconnect: Bool
     ) -> Bool {
@@ -1076,14 +1076,14 @@ public enum FyreReconnectPolicy {
 /// `session.engine.setNetworkReachability(_:)`, and auto-retry failed or disconnected sessions
 /// on offline -> online transitions.
 @MainActor
-public struct FyreOfflineBannerView: View {
-    public let session: FyreTabSession
-    public let reachability: FyreReachabilityMonitor
-    public let autoReloadOnReconnect: Bool
-    public let showWhenConnected: Bool
-    public let onRetry: (@MainActor () -> Void)?
+struct FyreOfflineBannerView: View {
+    let session: FyreTabSession
+    let reachability: FyreReachabilityMonitor
+    let autoReloadOnReconnect: Bool
+    let showWhenConnected: Bool
+    let onRetry: (@MainActor () -> Void)?
 
-    public init(
+    init(
         session: FyreTabSession,
         reachability: FyreReachabilityMonitor,
         autoReloadOnReconnect: Bool = false,
@@ -1098,7 +1098,7 @@ public struct FyreOfflineBannerView: View {
     }
 
     /// Does what the button "Retry" of the banner does: calls `onRetry`, or else ``FyreTabSession/retry(isFromUser:)``.
-    public func triggerManualRetry() {
+    func triggerManualRetry() {
         if let onRetry {
             onRetry()
         } else {
@@ -1120,7 +1120,7 @@ public struct FyreOfflineBannerView: View {
         return !hasCustomDisconnectedTemplate
     }
 
-    public var body: some View {
+    var body: some View {
         let currentReachability = reachability.currentSnapshot
 
         // Keep a zero-sized concrete observer node mounted at all times so `onAppear`,

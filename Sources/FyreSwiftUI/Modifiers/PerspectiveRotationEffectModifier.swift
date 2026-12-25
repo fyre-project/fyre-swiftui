@@ -4,16 +4,16 @@ import SwiftUI
 
 /// Turns a flat view and draws it in perspective, as on the other platforms:
 /// `perspectiveRotationEffect(.degrees(45), axis: (x: 0, y: 1, z: 0), perspective: 0.5)`.
-public enum PerspectiveRotationEffectModifier: Sendable {
+enum PerspectiveRotationEffectModifier: Sendable {
     case perspectiveRotationEffect(
         Angle, axis: (x: CGFloat, y: CGFloat, z: CGFloat), anchor: UnitPoint, anchorZ: CGFloat, perspective: CGFloat
     )
 }
 
 extension PerspectiveRotationEffectModifier: RuntimeViewModifier {
-    public static var baseName: String { "perspectiveRotationEffect" }
+    static var baseName: String { "perspectiveRotationEffect" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "PerspectiveRotationEffectModifier"
         try syntax.validateArguments(
             allowedLabels: ["axis", "anchor", "anchorZ", "perspective"], maxUnlabeled: 1, modifier: modifier
@@ -41,7 +41,7 @@ extension PerspectiveRotationEffectModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case let .perspectiveRotationEffect(angle, axis, anchor, anchorZ, perspective):
             content.perspectiveRotationEffect(

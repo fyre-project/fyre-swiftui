@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 import FyreBridge
+import FyreCraneMock
 @testable import FyreSwiftUI
 @testable import FyreLocation
 @testable import FyreNotifications

@@ -1,7 +1,8 @@
 import Foundation
 import Synchronization
 import Testing
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 
 /// What both mock hosts have for a test that plays the engine.
 private protocol PlaysEngine: FyreEngineHost {

@@ -4,51 +4,34 @@ import UniformTypeIdentifiers
 
 /// Shared environment contract carrying dynamic list actions (`onDelete`, `onMove`, `onInsert`, `reorderable`)
 /// from view modifiers to enclosing `List`, `Section`, and `Group` `ForEach` builders.
-public struct FyreDynamicListActions: Sendable, Equatable {
-    public struct DeleteAction: Sendable, Equatable {
-        public let ownerNodeID: FyreNodeID
-        public let eventName: String
-        public init(ownerNodeID: FyreNodeID, eventName: String) {
-            self.ownerNodeID = ownerNodeID
-            self.eventName = eventName
-        }
+struct FyreDynamicListActions: Sendable, Equatable {
+    struct DeleteAction: Sendable, Equatable {
+        let ownerNodeID: FyreNodeID
+        let eventName: String
     }
 
-    public struct MoveAction: Sendable, Equatable {
-        public let ownerNodeID: FyreNodeID
-        public let eventName: String
-        public init(ownerNodeID: FyreNodeID, eventName: String) {
-            self.ownerNodeID = ownerNodeID
-            self.eventName = eventName
-        }
+    struct MoveAction: Sendable, Equatable {
+        let ownerNodeID: FyreNodeID
+        let eventName: String
     }
 
-    public struct InsertAction: Sendable, Equatable {
-        public let ownerNodeID: FyreNodeID
-        public let contentTypes: [UTType]
-        public let eventName: String
-        public init(ownerNodeID: FyreNodeID, contentTypes: [UTType], eventName: String) {
-            self.ownerNodeID = ownerNodeID
-            self.contentTypes = contentTypes
-            self.eventName = eventName
-        }
+    struct InsertAction: Sendable, Equatable {
+        let ownerNodeID: FyreNodeID
+        let contentTypes: [UTType]
+        let eventName: String
     }
 
-    public struct ReorderableCollection: Sendable, Equatable {
-        public let ownerNodeID: FyreNodeID
-        public let collectionID: String?
-        public init(ownerNodeID: FyreNodeID, collectionID: String?) {
-            self.ownerNodeID = ownerNodeID
-            self.collectionID = collectionID
-        }
+    struct ReorderableCollection: Sendable, Equatable {
+        let ownerNodeID: FyreNodeID
+        let collectionID: String?
     }
 
-    public var onDelete: DeleteAction?
-    public var onMove: MoveAction?
-    public var onInsert: InsertAction?
-    public var reorderable: ReorderableCollection?
+    var onDelete: DeleteAction?
+    var onMove: MoveAction?
+    var onInsert: InsertAction?
+    var reorderable: ReorderableCollection?
 
-    public init(
+    init(
         onDelete: DeleteAction? = nil,
         onMove: MoveAction? = nil,
         onInsert: InsertAction? = nil,
@@ -62,20 +45,20 @@ public struct FyreDynamicListActions: Sendable, Equatable {
 }
 
 extension EnvironmentValues {
-    @Entry public var fyreDynamicListActions: FyreDynamicListActions = FyreDynamicListActions()
+    @Entry var fyreDynamicListActions: FyreDynamicListActions = FyreDynamicListActions()
 }
 
 /// Modifier for handling delete actions on list items.
 /// Propagates the delete action through `EnvironmentValues.fyreDynamicListActions`
 /// without replacing `content`.
-public enum OnDeleteModifier: Sendable {
+enum OnDeleteModifier: Sendable {
     case onDelete(perform: String?)
 }
 
 extension OnDeleteModifier: RuntimeViewModifier {
-    public static var baseName: String { "onDelete" }
+    static var baseName: String { "onDelete" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["perform"],
             maxUnlabeled: 0,
@@ -97,7 +80,7 @@ extension OnDeleteModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onDelete(let perform):
             OnDeleteModifierBody(eventName: perform, content: _content)

@@ -4,7 +4,7 @@ import FyreBridge
 extension ShowcaseFixtures {
     // MARK: - Animations & Motion Showcase (/animations)
 
-    public static let animationRaceCurves: [(id: String, label: String, color: String, animExpr: String)] = [
+    static let animationRaceCurves: [(id: String, label: String, color: String, animExpr: String)] = [
         ("linear", "Linear (0.9s)", "blue", ".linear(duration: 0.9)"),
         ("bezier", "Cubic Bezier", "purple", ".timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.9)"),
         ("smooth", "Smooth Spring", "teal", ".smooth(duration: 0.85)"),
@@ -12,34 +12,34 @@ extension ShowcaseFixtures {
         ("underdamped", "Interpolating Spring", "pink", ".interpolatingSpring(mass: 1.0, stiffness: 125, damping: 7.5)"),
     ]
 
-    public static let animationTabSpecs: [(id: String, title: String, symbol: String, color: String, detail: String)] = [
+    static let animationTabSpecs: [(id: String, title: String, symbol: String, color: String, detail: String)] = [
         ("springs", "Springs", "waveform.path.ecg", "blue", "Physical spring equations preserve velocity across mid-flight interruptions."),
         ("keyframes", "Keyframes", "slider.horizontal.below.square.and.square.filled", "purple", "Independent KeyframeTracks animate offset, squash/stretch scale, and 3D rotation in parallel."),
         ("phases", "Phases", "sparkles", "mint", "PhaseAnimator cycles multi-step continuous choreography on-device at 120Hz with zero server traffic."),
         ("spatial", "3D &amp; Scroll", "cube.transparent", "orange", "Perspective rotation3DEffect, interactive scrollTransition, and matchedGeometryEffect morphing."),
     ]
 
-    public static func animationRaceOrbStyle(curveExpr: String, finished: Bool, travelDistance: CGFloat = 180) -> String {
+    static func animationRaceOrbStyle(curveExpr: String, finished: Bool, travelDistance: CGFloat = 180) -> String {
         let offset = finished ? Int(travelDistance) : 0
         let scale = finished ? "1.18" : "1.0"
         return "frame(width: 24, height: 24).scaleEffect(\(scale)).offset(x: \(offset), y: 0).animation(\(curveExpr), value: raceTick)"
     }
 
-    public static func animationWaveDotStyle(index: Int, lifted: Bool) -> String {
+    static func animationWaveDotStyle(index: Int, lifted: Bool) -> String {
         let delay = String(format: "%.2f", Double(index) * 0.07)
         let yOffset = lifted ? -18 : 0
         let scale = lifted ? "1.24" : "0.92"
         return "frame(width: 18, height: 18).scaleEffect(\(scale)).offset(x: 0, y: \(yOffset)).animation(.spring(duration: 0.55, bounce: 0.45).delay(\(delay)), value: waveTick)"
     }
 
-    public static func animationFlipFaceStyle(isFront: Bool, flipped: Bool) -> String {
+    static func animationFlipFaceStyle(isFront: Bool, flipped: Bool) -> String {
         let angle = isFront ? (flipped ? 180 : 0) : (flipped ? 0 : -180)
         let opacity = isFront ? (flipped ? "0.0" : "1.0") : (flipped ? "1.0" : "0.0")
         return "rotation3DEffect(.degrees(\(angle)), axis: (x: 0, y: 1, z: 0), perspective: 0.45).opacity(\(opacity)).animation(.spring(duration: 0.65, bounce: 0.24), value: flipped)"
     }
 
     /// Builds a fresh `<RoundedRectangle>` subtree for the `matchedGeometryEffect` segmented tab pill.
-    public static func makeMatchedTabPillSubtree(nodeID: FyreNodeID, color: String) -> FyreSubtreeNode {
+    static func makeMatchedTabPillSubtree(nodeID: FyreNodeID, color: String) -> FyreSubtreeNode {
         FyreSubtreeNode(
             id: nodeID,
             kind: .element,
@@ -55,7 +55,7 @@ extension ShowcaseFixtures {
 
     /// Builds either the compact or expanded hero card subtree sharing `matchedGeometryEffect` IDs
     /// inside `<NamespaceContext id="animHero">`.
-    public static func makeHeroCardSubtree(
+    static func makeHeroCardSubtree(
         expanded: Bool,
         allocateID: () throws -> FyreNodeID
     ) throws -> FyreSubtreeNode {
@@ -247,7 +247,7 @@ extension ShowcaseFixtures {
         }
     }
 
-    public static let animationsVML: String = {
+    static let animationsVML: String = {
         let tabsXML = animationTabSpecs.enumerated().map { idx, tab in
             let pillXML = idx == 0
                 ? """
@@ -585,7 +585,7 @@ extension ShowcaseFixtures {
 
     // MARK: - watchOS Animations Fixture
 
-    public static let watchAnimationsVML: String = """
+    static let watchAnimationsVML: String = """
     <ScrollView id="watch-animations-scroll">
       <VStack alignment="leading" spacing="10" style="padding(.horizontal, 6).padding(.top, 4).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)">
         <VStack spacing="6" style="padding(10).frame(maxWidth: .infinity).background(.indigo.opacity(0.20), in: .rect(cornerRadius: 14, style: .continuous))">
@@ -625,7 +625,7 @@ extension ShowcaseFixtures {
 
     // MARK: - tvOS Animations Fixture
 
-    public static let tvAnimationsVML: String = """
+    static let tvAnimationsVML: String = """
     <ScrollView id="tv-animations-scroll">
       <VStack alignment="leading" spacing="36" style="padding(.horizontal, 56).padding(.vertical, 44).frame(maxWidth: .infinity, alignment: .leading)">
         <VStack alignment="leading" spacing="10">

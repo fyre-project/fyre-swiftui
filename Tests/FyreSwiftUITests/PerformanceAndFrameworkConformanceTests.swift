@@ -2,7 +2,8 @@ import Foundation
 import SwiftUI
 import Synchronization
 import Testing
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 import FyreTestSupport
 
@@ -440,7 +441,7 @@ struct PerformanceAndFrameworkConformanceTests {
     /// Apple's reasons to look at the date or the size of a file: `C617.1` is for files in the app's own container, such as our
     /// caches, and `3B52.1` for files that the user has chosen.
     @Test("The privacy manifests name every restricted API that the code calls, and no tracking", arguments: [
-        (["Sources/FyreBridge", "Vendor/CraneMock.xcframework/macos-arm64_x86_64"], ["C617.1"]),
+        (["Sources/FyreCraneMock", "Vendor/CraneMock.xcframework/macos-arm64_x86_64"], ["C617.1"]),
         (["Sources/FyreSwiftUI"], ["C617.1", "3B52.1"]),
     ])
     func privacyManifestsMatchTheCode(folders: [String], reasons: [String]) throws {

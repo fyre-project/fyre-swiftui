@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - ControlSize
 
 extension ControlSize: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ControlSize") else {
             return nil
         }
@@ -33,7 +33,7 @@ extension ControlSize: SyntaxConvertible {
 
 /// Type-erased list style for runtime parsing.
 /// Uses an enum internally since ListStyle has internal protocol requirements.
-public struct AnyListStyle: @unchecked Sendable {
+struct AnyListStyle: @unchecked Sendable {
     enum Style {
         case automatic
         case plain
@@ -52,7 +52,7 @@ public struct AnyListStyle: @unchecked Sendable {
 }
 
 extension AnyListStyle: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ListStyle") else {
             return nil
         }
@@ -83,7 +83,7 @@ extension AnyListStyle: SyntaxConvertible {
 #if os(iOS) || os(macOS) || os(visionOS)
 /// Type-erased table style for runtime parsing.
 @available(iOS 16.0, macOS 12.0, visionOS 1.0, *)
-public struct AnyTableStyle: @unchecked Sendable {
+struct AnyTableStyle: @unchecked Sendable {
     enum Style {
         case automatic
         case inset
@@ -101,7 +101,7 @@ public struct AnyTableStyle: @unchecked Sendable {
 
 @available(iOS 16.0, macOS 12.0, visionOS 1.0, *)
 extension AnyTableStyle: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "TableStyle") else {
             return nil
         }
@@ -125,7 +125,7 @@ extension AnyTableStyle: SyntaxConvertible {
 // MARK: - VerticalEdge.Set
 
 extension VerticalEdge.Set: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let single = Self.parseSingle(syntax) {
             self = single
             return

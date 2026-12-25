@@ -26,14 +26,14 @@ import FyreBridge
 ///     console.log("Drag location:", e.detail.location);
 /// });
 /// ```
-public enum HighPriorityGestureModifier: @unchecked Sendable {
+enum HighPriorityGestureModifier: @unchecked Sendable {
     case highPriorityGesture(ParsedGesture, including: GestureMask, isEnabled: Bool)
 }
 
 extension HighPriorityGestureModifier: RuntimeViewModifier {
-    public static var baseName: String { "highPriorityGesture" }
+    static var baseName: String { "highPriorityGesture" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["including", "isEnabled"], maxUnlabeled: 1, modifier: "HighPriorityGestureModifier")
         if let argument = syntax.unlabeledArgument(at: 0) {
             try ParsedGesture.checkCallbackNames(in: argument.expression, modifier: "HighPriorityGestureModifier")
@@ -47,7 +47,7 @@ extension HighPriorityGestureModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .highPriorityGesture(let gesture, let including, let isEnabled):
             HighPriorityGestureModifierBody(

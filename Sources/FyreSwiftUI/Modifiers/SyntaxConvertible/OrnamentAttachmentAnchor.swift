@@ -2,7 +2,7 @@ import SwiftUI
 
 #if os(visionOS)
 extension OrnamentAttachmentAnchor: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle function call syntax like .scene(.bottom) or OrnamentAttachmentAnchor.scene(.leading)
         guard case .call(let call) = syntax,
               call.callee.memberName(allowingBase: "OrnamentAttachmentAnchor") == "scene",

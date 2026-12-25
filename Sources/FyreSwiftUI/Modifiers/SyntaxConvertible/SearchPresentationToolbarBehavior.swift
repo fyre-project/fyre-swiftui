@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension SwiftUI.SearchPresentationToolbarBehavior: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "SearchPresentationToolbarBehavior") else {
             return nil
         }

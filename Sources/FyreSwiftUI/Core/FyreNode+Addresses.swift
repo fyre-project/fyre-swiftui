@@ -52,7 +52,7 @@ extension FyreNode {
     /// Resolves an address against the page that it is written in, and returns it if it is allowed for its purpose.
     ///
     /// For a redirect, `page` is the address that it comes from.
-    public nonisolated static func sanitizedURL(
+    nonisolated static func sanitizedURL(
         from address: String,
         relativeTo page: URL? = nil,
         context: FyreURLContext
@@ -74,7 +74,7 @@ extension FyreNode {
     }
 
     /// Reads an address attribute. Reports `FYRE-ATTR-001` if there is one that is not allowed.
-    public func safeURL(
+    func safeURL(
         for name: String,
         relativeTo page: URL? = nil,
         context: FyreURLContext,

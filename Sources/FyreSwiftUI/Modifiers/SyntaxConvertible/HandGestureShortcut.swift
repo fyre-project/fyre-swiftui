@@ -2,7 +2,7 @@ import SwiftUI
 
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
 extension HandGestureShortcut: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "HandGestureShortcut") else {
             return nil
         }

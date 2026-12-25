@@ -9,15 +9,15 @@ import SwiftUI
 /// <text modifiers="listItemTint(.fixed(.blue))">Fixed blue</text>
 /// <text modifiers="listItemTint(.preferred(.green))">Preferred green</text>
 /// ```
-public enum ListItemTintModifier: @unchecked Sendable {
+enum ListItemTintModifier: @unchecked Sendable {
     case listItemTintColor(Color?)
     case listItemTintStyle(ListItemTint?)
 }
 
 extension ListItemTintModifier: RuntimeViewModifier {
-    public static var baseName: String { "listItemTint" }
+    static var baseName: String { "listItemTint" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "ListItemTintModifier")
         guard let arg0 = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "ListItemTintModifier", argument: "tint")
@@ -48,7 +48,7 @@ extension ListItemTintModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .listItemTintColor(let color):
             _content.listItemTint(color)

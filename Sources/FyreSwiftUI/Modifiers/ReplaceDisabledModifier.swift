@@ -8,15 +8,15 @@ import SwiftUI
 /// ```
 #if os(iOS) || os(macOS) || os(visionOS)
 @available(iOS 16.0, macOS 26.0, *)
-public enum ReplaceDisabledModifier: @unchecked Sendable {
+enum ReplaceDisabledModifier: @unchecked Sendable {
     case replaceDisabled(Bool)
 }
 
 @available(iOS 16.0, macOS 26.0, *)
 extension ReplaceDisabledModifier: RuntimeViewModifier {
-    public static var baseName: String { "replaceDisabled" }
+    static var baseName: String { "replaceDisabled" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -32,7 +32,7 @@ extension ReplaceDisabledModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .replaceDisabled(let disabled):
             _content.replaceDisabled(disabled)

@@ -14,15 +14,15 @@ import FyreBridge
 ///
 /// - Note: Not on macOS, which has no full screen cover.
 @MainActor
-public enum FullScreenCoverModifier: @unchecked Sendable {
+enum FullScreenCoverModifier: @unchecked Sendable {
     case isPresented(isPresented: NodeAttributeReference<Bool>, content: ViewReference)
 }
 
 extension FullScreenCoverModifier: RuntimeViewModifier {
-    public static var baseName: String { "fullScreenCover" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "fullScreenCover" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["isPresented", "content"], maxUnlabeled: 0, modifier: "FullScreenCoverModifier")
         guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FullScreenCoverModifier", argument: "isPresented")
@@ -34,7 +34,7 @@ extension FullScreenCoverModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         FullScreenCoverModifierBody(modifier: self, content: _content)
     }
 }

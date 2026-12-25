@@ -3,14 +3,14 @@ import Foundation
 extension ShowcaseFixtures {
     // MARK: - VSS Core Stylesheets (/styles/tokens.vss & /styles/showcase.vss)
 
-    public static let vssTokensStylesheetPath = "/styles/tokens.vss"
-    public static let vssShowcaseStylesheetPath = "/styles/showcase.vss"
+    static let vssTokensStylesheetPath = "/styles/tokens.vss"
+    static let vssShowcaseStylesheetPath = "/styles/showcase.vss"
 
     /// Framework-agnostic design token & `@font-face` stylesheet (`Content-Type: text/vss`).
     ///
     /// Imported into `layer(tokens)` by `/styles/showcase.vss` and adapted per color scheme
     /// and Apple device target via CSS Media Queries Level 4/5.
-    public static let vssTokensStylesheet: String = """
+    static let vssTokensStylesheet: String = """
     @font-face {
         font-family: "VSSEditorial";
         src: url("https://fonts.fyre.local/editorial.ttf") format("truetype");
@@ -64,7 +64,7 @@ extension ShowcaseFixtures {
     /// SwiftUI-dialect VSS Core stylesheet (`Content-Type: text/swiftui+vss`) exercising
     /// `@import`, `@layer`, CSS Nesting (`&`), `var()`, `attr()`, `@supports (glassEffect())`,
     /// `reset;`, and §11 cross-rule Text+View modifier merging.
-    public static let vssShowcaseStylesheet: String = """
+    static let vssShowcaseStylesheet: String = """
     @import url("/styles/tokens.vss") layer(tokens);
     @layer tokens, base, components, utilities;
 
@@ -192,7 +192,7 @@ extension ShowcaseFixtures {
 
     // MARK: - iOS / iPadOS / macOS / visionOS (/vss)
 
-    public static let vssStylesheetsVML: String = """
+    static let vssStylesheetsVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head>
@@ -344,7 +344,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Apple TV (tvOS) 10-Foot Widescreen Fixture (/vss)
 
-    public static let tvVSSStylesheetsVML: String = """
+    static let tvVSSStylesheetsVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head>
@@ -450,7 +450,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Apple Watch (watchOS) Compact OLED Fixture (/vss)
 
-    public static let watchVSSStylesheetsVML: String = """
+    static let watchVSSStylesheetsVML: String = """
     <!doctype swiftui+vml>
     <vml>
         <head>

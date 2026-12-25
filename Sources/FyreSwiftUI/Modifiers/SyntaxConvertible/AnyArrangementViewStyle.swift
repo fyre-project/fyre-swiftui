@@ -4,7 +4,7 @@ import SwiftUI
 /// `.automatic`, `.split` or `.overlay`, and the directions that a split or an overlay may use, such as
 /// `.split.axes(.vertical)`.
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *)
-public struct AnyArrangementViewStyle: SyntaxConvertible, Sendable, Equatable {
+struct AnyArrangementViewStyle: SyntaxConvertible, Sendable, Equatable {
     enum Style: Sendable, Equatable {
         case automatic
         case split(Axis.Set?)
@@ -13,7 +13,7 @@ public struct AnyArrangementViewStyle: SyntaxConvertible, Sendable, Equatable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .call(let call) = syntax, case .member(let base?, "axes") = call.callee {
             guard call.arguments.count == 1, call.arguments[0].label == nil,
                   let axes = Axis.Set(syntax: call.arguments[0].expression)

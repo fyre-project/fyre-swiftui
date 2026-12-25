@@ -10,16 +10,16 @@ import FyreBridge
 /// </VStack>
 /// ```
 @MainActor
-public enum ConfirmationDialogModifier: @unchecked Sendable {
+enum ConfirmationDialogModifier: @unchecked Sendable {
     case titleIsPresentedActions(title: String, isPresented: NodeAttributeReference<Bool>, titleVisibility: Visibility, actions: ViewReference)
     case titleIsPresentedActionsMessage(title: String, isPresented: NodeAttributeReference<Bool>, titleVisibility: Visibility, actions: ViewReference, message: ViewReference)
 }
 
 extension ConfirmationDialogModifier: RuntimeViewModifier {
-    public static var baseName: String { "confirmationDialog" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "confirmationDialog" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
         do {
@@ -70,7 +70,7 @@ extension ConfirmationDialogModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         ConfirmationDialogModifierBody(modifier: self, content: _content)
     }
 }

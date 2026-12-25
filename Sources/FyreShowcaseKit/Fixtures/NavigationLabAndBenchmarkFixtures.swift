@@ -40,7 +40,7 @@ extension ShowcaseFixtures {
 
     """
 
-    public static let navigationRootVML: String = """
+    static let navigationRootVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Navigation &amp; Sheets">
         <Form style='formStyle(.grouped).navigationTitle("Navigation &amp; Sheets")'>
             <Section>
@@ -209,7 +209,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    public static let detail1VML: String = """
+    static let detail1VML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Detail #1">
         <ScrollView style='navigationTitle("Detail #1")'>
             <VStack spacing="20" style="padding(20).frame(maxWidth: 560).frame(maxWidth: .infinity)">
@@ -238,7 +238,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    public static let detail2VML: String = """
+    static let detail2VML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Detail #2">
         <ScrollView id="nav-detail-2" title="Detail #2" style='navigationTitle(editing: attr(title)).toolbarTitleDisplayMode(.inline)'>
             <VStack spacing="20" style="padding(20).frame(maxWidth: 560).frame(maxWidth: .infinity)">
@@ -262,7 +262,7 @@ extension ShowcaseFixtures {
     </NavigationStack>
     """
 
-    public static let navigationSheetVML: String = """
+    static let navigationSheetVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Modal Sheet">
         <VStack spacing="16" style='padding(28).frame(minWidth: 300, idealWidth: 420, maxWidth: 480).navigationTitle("Modal Sheet")'>
             <Image systemName="rectangle.bottomhalf.inset.filled" style="font(Font.system(size: 36)).foregroundStyle(.teal)" />
@@ -277,7 +277,7 @@ extension ShowcaseFixtures {
 
     // MARK: - /navigation/orders, /navigation/order, /navigation/draft
 
-    public static let ordersVML: String = """
+    static let ordersVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Orders">
         <List id="nav-orders" style='navigationTitle("Orders")'>
             <Section>
@@ -293,7 +293,7 @@ extension ShowcaseFixtures {
     """
 
     /// Its script does what VML 7.4 shows: from the first change on, it listens for `beforeunload` and cancels it.
-    public static let draftVML: String = """
+    static let draftVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Message">
         <Form id="nav-draft" style='navigationTitle("Message")'>
             <Section>
@@ -309,7 +309,7 @@ extension ShowcaseFixtures {
         #"<NavigationLink destination="/navigation/order"><Text>Order \#($0)</Text></NavigationLink>"#
     }.joined()
 
-    public static let orderVML: String = """
+    static let orderVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Order">
         <ScrollView style='navigationTitle("Order")'>
             <VStack spacing="12" style="padding(20).frame(maxWidth: 560).frame(maxWidth: .infinity)">
@@ -325,12 +325,12 @@ extension ShowcaseFixtures {
 
     // MARK: - /resiliency (Resiliency & Diagnostics Lab)
 
-    public static let resiliencyLabCleanVML: String = resiliencyLabVML(scenario: "clean")
+    static let resiliencyLabCleanVML: String = resiliencyLabVML(scenario: "clean")
 
     /// Builds the interactive Resiliency & Diagnostics Lab document with an active sandbox scenario.
     ///
     /// Supported scenarios: `"clean"`, `"lowercase"`, `"unknown"`, `"bad-mods"`, `"nan"`, `"throw"`.
-    public static func resiliencyLabVML(scenario: String) -> String {
+    static func resiliencyLabVML(scenario: String) -> String {
         let normalizedScenario: String
         let badgeLabel: String
         let badgeColor: String
@@ -569,7 +569,7 @@ extension ShowcaseFixtures {
 
     // MARK: - /benchmark
 
-    public static let benchmarkVML: String = {
+    static let benchmarkVML: String = {
         var rows = ""
         rows.reserveCapacity(benchmarkRowCount * 240)
         for index in 0..<benchmarkRowCount {

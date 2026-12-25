@@ -3,15 +3,15 @@ import SwiftUI
 /// Modifier for controlling scroll indicator visibility.
 /// Usage: `.scrollIndicators(.hidden)` or `.scrollIndicators(.visible, axes: [.horizontal, .vertical])`
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
-public enum ScrollIndicatorsModifier: @unchecked Sendable {
+enum ScrollIndicatorsModifier: @unchecked Sendable {
     case scrollIndicators(ScrollIndicatorVisibility, axes: Axis.Set)
 }
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension ScrollIndicatorsModifier: RuntimeViewModifier {
-    public static var baseName: String { "scrollIndicators" }
+    static var baseName: String { "scrollIndicators" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["axes"],
             maxUnlabeled: 1,
@@ -88,7 +88,7 @@ extension ScrollIndicatorsModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .scrollIndicators(let visibility, let axes):
             _content.scrollIndicators(visibility, axes: axes)

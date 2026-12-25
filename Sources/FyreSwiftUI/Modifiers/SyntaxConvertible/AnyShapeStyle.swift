@@ -11,7 +11,7 @@ extension AnyShapeStyle: SyntaxConvertible {
         case shadow(ShadowStyle)
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Iteratively peel chained style transforms (e.g., .blue.opacity(0.5).tertiary)
         // from outermost to innermost so deep chains never recurse on the call stack.
         var transforms: [StyleTransform] = []

@@ -10,16 +10,16 @@ import SwiftUI
 /// <button modifiers='keyboardShortcut("[", localization: .withoutMirroring)'>
 /// ```
 #if os(iOS) || os(macOS) || os(visionOS)
-public enum KeyboardShortcutModifier: @unchecked Sendable {
+enum KeyboardShortcutModifier: @unchecked Sendable {
     case shortcut(KeyboardShortcut)
     case keyAndModifiers(KeyEquivalent, EventModifiers)
     case localized(KeyEquivalent, EventModifiers, KeyboardShortcut.Localization)
 }
 
 extension KeyboardShortcutModifier: RuntimeViewModifier {
-    public static var baseName: String { "keyboardShortcut" }
+    static var baseName: String { "keyboardShortcut" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "KeyboardShortcutModifier"
         try syntax.validateArguments(allowedLabels: ["modifiers", "localization"], maxUnlabeled: 1, modifier: modifier)
         // With modifiers or a localization, the first argument is a key.
@@ -52,7 +52,7 @@ extension KeyboardShortcutModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .shortcut(let shortcut):
             _content.keyboardShortcut(shortcut)
@@ -65,7 +65,7 @@ extension KeyboardShortcutModifier: RuntimeViewModifier {
 }
 
 extension KeyboardShortcut.Localization: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "KeyboardShortcut.Localization") {
         case "automatic": self = .automatic
         case "withoutMirroring": self = .withoutMirroring
@@ -76,7 +76,7 @@ extension KeyboardShortcut.Localization: SyntaxConvertible {
 }
 
 extension KeyboardShortcut: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "KeyboardShortcut") else { return nil }
 
         switch name {
@@ -114,7 +114,7 @@ extension EventModifiers: SyntaxConvertible {
         }
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
             var combined = EventModifiers()
             for element in elements {

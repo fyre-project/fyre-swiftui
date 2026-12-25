@@ -9,21 +9,21 @@ import SwiftUI
 /// <button modifiers="hoverEffectDisabled(false)">Has hover</button>
 /// ```
 #if os(iOS) || os(tvOS) || os(visionOS)
-public enum HoverEffectDisabledModifier: @unchecked Sendable {
+enum HoverEffectDisabledModifier: @unchecked Sendable {
     case hoverEffectDisabled(Bool)
 }
 
 extension HoverEffectDisabledModifier: RuntimeViewModifier {
-    public static var baseName: String { "hoverEffectDisabled" }
+    static var baseName: String { "hoverEffectDisabled" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "HoverEffectDisabledModifier")
         let disabled: Bool = try syntax.parseDefaultUnlabeledArgument(at: 0, name: "disabled", default: true, modifier: "HoverEffectDisabledModifier")
         self = .hoverEffectDisabled(disabled)
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .hoverEffectDisabled(let disabled):
             _content.hoverEffectDisabled(disabled)

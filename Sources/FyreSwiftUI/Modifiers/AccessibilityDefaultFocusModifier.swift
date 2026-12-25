@@ -4,16 +4,16 @@ import FyreBridge
 /// Says where VoiceOver starts in a part of a page: `accessibilityDefaultFocus(attr(focus), "error")` starts at the
 /// element inside with `accessibilityFocused(attr(focus), equals: "error")`.
 @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
-public enum AccessibilityDefaultFocusModifier: @unchecked Sendable {
+enum AccessibilityDefaultFocusModifier: @unchecked Sendable {
     case defaultFocus(NodeAttributeReference<String?>, String)
 }
 
 @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, visionOS 26.0, *)
 extension AccessibilityDefaultFocusModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityDefaultFocus" }
-    public static var attributeReferences: [String] { ["0"] }
+    static var baseName: String { "accessibilityDefaultFocus" }
+    static var attributeReferences: [String] { ["0"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "AccessibilityDefaultFocusModifier"
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 2, modifier: modifier)
         guard let binding = syntax.unlabeledArgument(at: 0).flatMap({
@@ -29,7 +29,7 @@ extension AccessibilityDefaultFocusModifier: RuntimeViewModifier {
         self = .defaultFocus(binding, value)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .defaultFocus(let reference, let value):
             AccessibilityDefaultFocusBody(reference: reference, value: value, content: content)

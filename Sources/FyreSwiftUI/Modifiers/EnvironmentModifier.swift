@@ -9,7 +9,7 @@ import SwiftUI
 /// - `.environment(\.layoutDirection, .rightToLeft)`
 /// - `.environment(\.isEnabled, false)`
 /// - `.environment(\.locale, Locale(identifier: "fr"))`
-public enum EnvironmentModifier: @unchecked Sendable {
+enum EnvironmentModifier: @unchecked Sendable {
     case colorScheme(ColorScheme)
     case layoutDirection(LayoutDirection)
     case isEnabled(Bool)
@@ -17,9 +17,9 @@ public enum EnvironmentModifier: @unchecked Sendable {
 }
 
 extension EnvironmentModifier: RuntimeViewModifier {
-    public static var baseName: String { "environment" }
+    static var baseName: String { "environment" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 2, modifier: "EnvironmentModifier")
 
         // Parse the keypath from the first argument
@@ -106,7 +106,7 @@ extension EnvironmentModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .colorScheme(let value):
             _content.environment(\.colorScheme, value)

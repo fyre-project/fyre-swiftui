@@ -2,14 +2,14 @@ import SwiftUI
 #if os(macOS)
 /// Modifier for presentedWindowToolbarStyle - sets the toolbar style for windows created by interacting with this view.
 /// macOS only.
-public enum PresentedWindowToolbarStyleModifier: @unchecked Sendable {
+enum PresentedWindowToolbarStyleModifier: @unchecked Sendable {
     case presentedWindowToolbarStyle(AnyWindowToolbarStyle)
 }
 
 extension PresentedWindowToolbarStyleModifier: RuntimeViewModifier {
-    public static var baseName: String { "presentedWindowToolbarStyle" }
+    static var baseName: String { "presentedWindowToolbarStyle" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "PresentedWindowToolbarStyleModifier")
         var errors: [Error] = []
         do {
@@ -25,7 +25,7 @@ extension PresentedWindowToolbarStyleModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .presentedWindowToolbarStyle(let style):
             _content.presentedWindowToolbarStyle(style)

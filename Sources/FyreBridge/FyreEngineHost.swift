@@ -142,10 +142,13 @@ public protocol FyreMotionCapability: FyreCapabilityProvider {
 public struct FyreImageFetchResponse: Sendable, Equatable {
     public let data: Data
     public let statusCode: Int?
+    /// `false` if the server has sent `Cache-Control: no-store`. Then the next page does not get the file.
+    public let mayBeKept: Bool
 
-    public init(data: Data, statusCode: Int? = nil) {
+    public init(data: Data, statusCode: Int? = nil, mayBeKept: Bool = true) {
         self.data = data
         self.statusCode = statusCode
+        self.mayBeKept = mayBeKept
     }
 }
 
@@ -170,10 +173,13 @@ public protocol FyreImageResourceFetcher: Sendable {
 public struct FyreFontFetchResponse: Sendable, Equatable {
     public let data: Data
     public let statusCode: Int?
+    /// `false` if the server has sent `Cache-Control: no-store`. Then the next page does not get the file.
+    public let mayBeKept: Bool
 
-    public init(data: Data, statusCode: Int? = nil) {
+    public init(data: Data, statusCode: Int? = nil, mayBeKept: Bool = true) {
         self.data = data
         self.statusCode = statusCode
+        self.mayBeKept = mayBeKept
     }
 }
 
@@ -306,36 +312,6 @@ public extension FyreHostDelegate {
 
     func hostDidFailNavigation(tabID: FyreTabID, failure: FyreNavigationFailure) {
         hostDidFailNavigation(tabID: tabID, url: failure.url, errorDescription: failure.message)
-    }
-}
-
-/// Errors raised by ``FyreEngineHost`` bridge invocations (manifest registration and DevTools lifecycle).
-public enum FyreHostBridgeError: Error, Sendable, Equatable, CustomStringConvertible {
-    case unsupported
-    case hostShutDown
-    case invalidArgument(String)
-    case noSuchTab(FyreTabID)
-    case parseFailed(String)
-    case outOfMemory
-    case internalError(String)
-
-    public var description: String {
-        switch self {
-        case .unsupported:
-            return "Operation is not supported by this FyreEngineHost."
-        case .hostShutDown:
-            return "FyreEngineHost has been shut down."
-        case let .invalidArgument(detail):
-            return "Invalid host bridge argument: \(detail)"
-        case let .noSuchTab(tabID):
-            return "No active tab with ID \(tabID)."
-        case let .parseFailed(detail):
-            return "Host wire payload parse failure: \(detail)"
-        case .outOfMemory:
-            return "Host engine out of memory."
-        case let .internalError(detail):
-            return "Internal host engine error: \(detail)"
-        }
     }
 }
 

@@ -7,7 +7,7 @@ import Synchronization
 import FyreBridge
 
 /// Errors raised when fetching or registering custom fonts with CoreText via ``FyreFontRegistry``.
-public enum FyreFontRegistrationError: Error, LocalizedError, Sendable, Equatable {
+enum FyreFontRegistrationError: Error, LocalizedError, Sendable, Equatable {
     case invalidFileURL(URL)
     case emptyData
     case dataTooLarge(limitBytes: Int)
@@ -22,7 +22,7 @@ public enum FyreFontRegistrationError: Error, LocalizedError, Sendable, Equatabl
     case missingSourceURL
     case missingFamily
 
-    public var errorDescription: String? {
+    var errorDescription: String? {
         switch self {
         case .invalidFileURL(let url):
             return "Font URL '\(url.absoluteString)' must be an existing local file URL."
@@ -53,15 +53,15 @@ public enum FyreFontRegistrationError: Error, LocalizedError, Sendable, Equatabl
 }
 
 /// Metadata describing a custom font registered in the current process.
-public struct FyreRegisteredFont: Sendable, Equatable {
-    public let familyNames: [String]
-    public let postScriptNames: [String]
-    public let fileURL: URL
+struct FyreRegisteredFont: Sendable, Equatable {
+    let familyNames: [String]
+    let postScriptNames: [String]
+    let fileURL: URL
 
     /// What Core Text has in front of these names. It is empty for a font of the app.
     var mark = ""
 
-    public init(familyNames: [String], postScriptNames: [String], fileURL: URL) {
+    init(familyNames: [String], postScriptNames: [String], fileURL: URL) {
         self.familyNames = familyNames
         self.postScriptNames = postScriptNames
         self.fileURL = fileURL
@@ -105,7 +105,7 @@ final class FyreFontFile: Sendable {
 }
 
 /// Loading lifecycle state for a declared remote font family.
-public enum FyreFontLoadState: Sendable, Equatable {
+enum FyreFontLoadState: Sendable, Equatable {
     case idle
     case loading(display: FyreFontDisplay)
     case loaded
@@ -113,39 +113,25 @@ public enum FyreFontLoadState: Sendable, Equatable {
 }
 
 /// Resolution result mapping a CSS/VML custom font request to a CoreText font name.
-public struct FyreResolvedCustomFont: Sendable, Equatable {
+struct FyreResolvedCustomFont: Sendable, Equatable {
     /// PostScript or family name to pass to `SwiftUI.Font.custom(_:...)`.
-    public let coreTextName: String
+    let coreTextName: String
     /// Whether an explicit CSS `@font-face` / `<FontFace>` alias matched.
-    public let matchedAlias: Bool
+    let matchedAlias: Bool
     /// Whether the matched alias already encodes the requested weight (avoiding synthetic re-bolding).
-    public let matchedWeight: Bool
+    let matchedWeight: Bool
     /// Whether the matched alias already encodes the requested slanted style.
-    public let matchedItalic: Bool
+    let matchedItalic: Bool
     /// Whether `font-display: block` is currently hiding fallback text during the block period.
-    public internal(set) var shouldHideForBlockDisplay: Bool
-
-    public init(
-        coreTextName: String,
-        matchedAlias: Bool,
-        matchedWeight: Bool,
-        matchedItalic: Bool,
-        shouldHideForBlockDisplay: Bool
-    ) {
-        self.coreTextName = coreTextName
-        self.matchedAlias = matchedAlias
-        self.matchedWeight = matchedWeight
-        self.matchedItalic = matchedItalic
-        self.shouldHideForBlockDisplay = shouldHideForBlockDisplay
-    }
+    var shouldHideForBlockDisplay: Bool
 }
 
 /// Limits for remote web fonts.
-public struct FyreFontRegistryConfiguration: Sendable, Equatable {
-    public var maxDownloadBytes: Int
-    public var blockDisplayTimeout: Duration
+struct FyreFontRegistryConfiguration: Sendable, Equatable {
+    var maxDownloadBytes: Int
+    var blockDisplayTimeout: Duration
 
-    public init(maxDownloadBytes: Int = FyreFontRegistry.maxFontBytes, blockDisplayTimeout: Duration = .seconds(3)) {
+    init(maxDownloadBytes: Int = FyreFontRegistry.maxFontBytes, blockDisplayTimeout: Duration = .seconds(3)) {
         self.maxDownloadBytes = max(1, maxDownloadBytes)
         self.blockDisplayTimeout = max(.zero, blockDisplayTimeout)
     }
@@ -228,8 +214,8 @@ private final class FontObservationBox: @unchecked Sendable {
 /// Uses non-deprecated `CTFontManagerRegisterFontsForURL` and `CTFontManagerCreateFontDescriptorsFromData`
 /// across all five Apple platforms (iOS, macOS, tvOS, watchOS, visionOS), deduplicating repeated
 /// registrations and reporting failures through ``FyreDiagnostics``.
-public final class FyreFontRegistry: Sendable {
-    public static let maxFontBytes = 16 * 1024 * 1024
+final class FyreFontRegistry: Sendable {
+    static let maxFontBytes = 16 * 1024 * 1024
 
     /// A font that a name stands for.
     struct AliasEntry: Sendable, Equatable {
@@ -339,7 +325,7 @@ public final class FyreFontRegistry: Sendable {
     private let tempDirectory: URL
     private let observerBox = FontObservationBox()
 
-    public init(
+    init(
         fetcher: any FyreFontResourceFetcher = FyreDefaultFontFetcher(),
         configuration: FyreFontRegistryConfiguration = FyreFontRegistryConfiguration()
     ) {
@@ -360,21 +346,21 @@ public final class FyreFontRegistry: Sendable {
 
     /// Global revision bumped whenever any font registers, changes loading state, or unregisters.
     @MainActor
-    public var revision: UInt64 {
+    var revision: UInt64 {
         observerBox.getOrCreate().globalRevision
     }
 
     /// Per-family revision read by `FontModifier` / `TextView` so registering a remote font
     /// invalidates ONLY SwiftUI views referencing that CSS family.
     @MainActor
-    public func revision(for family: String) -> UInt64 {
+    func revision(for family: String) -> UInt64 {
         let normalized = Self.normalizeFamily(family)
         guard !normalized.isEmpty else { return 0 }
         return observerBox.getOrCreate().slot(for: normalized).revision
     }
 
     /// Current loading state for a `family` of the app.
-    public func loadState(for family: String) -> FyreFontLoadState {
+    func loadState(for family: String) -> FyreFontLoadState {
         state.withLock { $0.loadStates[Self.normalizeFamily(family)] ?? .idle }
     }
 
@@ -387,7 +373,7 @@ public final class FyreFontRegistry: Sendable {
     ///
     /// Repeated calls for the same standardized file URL are idempotent.
     @discardableResult
-    public func registerFont(at url: URL) throws -> FyreRegisteredFont {
+    func registerFont(at url: URL) throws -> FyreRegisteredFont {
         guard url.isFileURL else {
             reportFailure(
                 code: .font001,
@@ -445,7 +431,7 @@ public final class FyreFontRegistry: Sendable {
     /// Identical byte buffers are deduplicated via SHA-256 so repeated `@font-face` deliveries
     /// do not write duplicate files or re-register with CoreText.
     @discardableResult
-    public func registerFont(data: Data) throws -> FyreRegisteredFont {
+    func registerFont(data: Data) throws -> FyreRegisteredFont {
         let registered = try register(data, for: nil).font
         notifyFamiliesChanged(Self.normalizedFamilies(from: registered))
         return registered
@@ -614,7 +600,7 @@ public final class FyreFontRegistry: Sendable {
     /// The font belongs to the app itself and is there for every page. No name of a server may lead into the network of the
     /// user.
     @discardableResult
-    public func loadFont(_ descriptor: FyreFontFaceDescriptor) async throws -> FyreRegisteredFont {
+    func loadFont(_ descriptor: FyreFontFaceDescriptor) async throws -> FyreRegisteredFont {
         let url = try address(of: descriptor)
         if let font = try localFile(at: url, of: descriptor.family, for: nil, since: nil)?.font {
             bindAlias(for: descriptor, registered: font)
@@ -732,7 +718,7 @@ public final class FyreFontRegistry: Sendable {
     }
 
     /// Manually associates a CSS `font-family` alias + weight/style with an already-registered font of the app.
-    public func bindAlias(for descriptor: FyreFontFaceDescriptor, registered: FyreRegisteredFont) {
+    func bindAlias(for descriptor: FyreFontFaceDescriptor, registered: FyreRegisteredFont) {
         let family = Self.normalizeFamily(descriptor.family)
         guard !family.isEmpty,
               let postScriptName = Self.selectBestPostScriptName(
@@ -757,7 +743,7 @@ public final class FyreFontRegistry: Sendable {
     ///
     /// It only finds the fonts of the app itself. Any other name stays as it is, and leads to a font of the system or the
     /// app, or to none.
-    public func resolveCustomFont(
+    func resolveCustomFont(
         family: String,
         weight: FyreFontWeight = .regular,
         isItalic: Bool = false
@@ -790,17 +776,17 @@ public final class FyreFontRegistry: Sendable {
     }
 
     /// Returns the family names (including CSS aliases) of the fonts that the app itself has registered.
-    public var registeredFamilyNames: Set<String> {
+    var registeredFamilyNames: Set<String> {
         state.withLock { $0.registeredFamilyNames }
     }
 
     /// Number of font files currently registered through this registry.
-    public var registeredFontCount: Int {
+    var registeredFontCount: Int {
         state.withLock { $0.files.count }
     }
 
     /// Returns whether the app itself has registered a font with `familyName` (exact or CSS alias, case-insensitive).
-    public func isRegistered(familyName: String) -> Bool {
+    func isRegistered(familyName: String) -> Bool {
         let family = Self.normalizeFamily(familyName)
         return state.withLock { $0.registeredFamilyNames.contains(familyName) || $0.aliases[family] != nil }
     }
@@ -812,7 +798,7 @@ public final class FyreFontRegistry: Sendable {
 
     /// Unregisters all fonts that the app has registered through this instance, and cancels its downloads. The fonts of a
     /// page go with their page.
-    public func unregisterAll() {
+    func unregisterAll() {
         let (downloads, timers) = state.withLock { state in
             let timers = state.activeBlockLoads.values.compactMap(\.timeoutTask)
             state.registeredFamilyNames.removeAll(keepingCapacity: false)

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension SwiftUICore.Image: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle function call expressions (e.g., Image(systemName: "star"), Image("assetName"))
         guard case .call(let call) = syntax,
               case .identifier("Image") = call.callee else {

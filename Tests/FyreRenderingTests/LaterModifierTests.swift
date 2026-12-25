@@ -1,5 +1,5 @@
 #if (os(macOS) || os(iOS) || os(visionOS)) && canImport(SwiftUI, _version: 8.1)
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 import SwiftUI
 import Testing

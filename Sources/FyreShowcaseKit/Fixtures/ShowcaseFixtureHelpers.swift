@@ -1,36 +1,37 @@
 import Foundation
 import FyreBridge
+import FyreCraneMock
 
 /// Strict case-sensitive VML fixtures and DOM mutation helpers for the Fyre SwiftUI Showcase.
 ///
 /// Every fixture uses PascalCase SwiftUI VML tags and canonical `style="..."` modifier chains.
 /// On watchOS and tvOS, `active*` properties serve purpose-built Apple Watch OLED and
 /// Apple TV 10-foot widescreen VML layouts while sharing the exact same interactive IDs.
-public enum ShowcaseFixtures {
-    public static let benchmarkRowCount = 100
-    public static let benchmarkOpsPerBurst = benchmarkRowCount * 2
+enum ShowcaseFixtures {
+    static let benchmarkRowCount = 100
+    static let benchmarkOpsPerBurst = benchmarkRowCount * 2
 
-    public static let detail1Path = "/detail/1"
-    public static let detail2Path = "/detail/2"
-    public static let navigationSheetPath = "/navigation/sheet"
-    public static let ordersPath = "/navigation/orders"
-    public static let orderPath = "/navigation/order"
-    public static let draftPath = "/navigation/draft"
-    public static let invoicePath = "/invoices/42.pdf"
-    public static let missingRoutePath = "/missing-404"
-    public static let lifecycleCachedPath = "/lifecycle/cached"
-    public static let lifecycleUncachedPath = "/lifecycle/uncached"
-    public static let lifecycleError503Path = "/lifecycle/error-503"
+    static let detail1Path = "/detail/1"
+    static let detail2Path = "/detail/2"
+    static let navigationSheetPath = "/navigation/sheet"
+    static let ordersPath = "/navigation/orders"
+    static let orderPath = "/navigation/order"
+    static let draftPath = "/navigation/draft"
+    static let invoicePath = "/invoices/42.pdf"
+    static let missingRoutePath = "/missing-404"
+    static let lifecycleCachedPath = "/lifecycle/cached"
+    static let lifecycleUncachedPath = "/lifecycle/uncached"
+    static let lifecycleError503Path = "/lifecycle/error-503"
 
-    public static var detail1URL: URL { previewURL(path: detail1Path) }
-    public static var detail2URL: URL { previewURL(path: detail2Path) }
-    public static var navigationSheetURL: URL { previewURL(path: navigationSheetPath) }
-    public static var missingRouteURL: URL { previewURL(path: missingRoutePath) }
-    public static var lifecycleCachedURL: URL { previewURL(path: lifecycleCachedPath) }
-    public static var lifecycleUncachedURL: URL { previewURL(path: lifecycleUncachedPath) }
-    public static var lifecycleError503URL: URL { previewURL(path: lifecycleError503Path) }
+    static var detail1URL: URL { previewURL(path: detail1Path) }
+    static var detail2URL: URL { previewURL(path: detail2Path) }
+    static var navigationSheetURL: URL { previewURL(path: navigationSheetPath) }
+    static var missingRouteURL: URL { previewURL(path: missingRoutePath) }
+    static var lifecycleCachedURL: URL { previewURL(path: lifecycleCachedPath) }
+    static var lifecycleUncachedURL: URL { previewURL(path: lifecycleUncachedPath) }
+    static var lifecycleError503URL: URL { previewURL(path: lifecycleError503Path) }
 
-    public static func previewURL(path: String) -> URL {
+    static func previewURL(path: String) -> URL {
         var components = URLComponents()
         components.scheme = "https"
         components.host = "showcase.fyre.local"
@@ -40,7 +41,7 @@ public enum ShowcaseFixtures {
 
     // MARK: - Platform-Selected Active VML
 
-    public static var activeCounterVML: String {
+    static var activeCounterVML: String {
         #if os(watchOS)
         return watchCounterVML
         #elseif os(tvOS)
@@ -50,7 +51,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeTypographyVML: String {
+    static var activeTypographyVML: String {
         #if os(watchOS)
         return watchTypographyVML
         #elseif os(tvOS)
@@ -60,7 +61,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeVSSStylesheetsVML: String {
+    static var activeVSSStylesheetsVML: String {
         #if os(watchOS)
         return watchVSSStylesheetsVML
         #elseif os(tvOS)
@@ -70,7 +71,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeButtonsAndMenusVML: String {
+    static var activeButtonsAndMenusVML: String {
         #if os(watchOS)
         return watchButtonsAndMenusVML
         #elseif os(tvOS)
@@ -80,7 +81,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeFormsVML: String {
+    static var activeFormsVML: String {
         #if os(watchOS)
         return watchFormsVML
         #elseif os(tvOS)
@@ -90,7 +91,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeIndicatorsVML: String {
+    static var activeIndicatorsVML: String {
         #if os(watchOS)
         return watchIndicatorsVML
         #elseif os(tvOS)
@@ -100,7 +101,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeLayoutAndGridsVML: String {
+    static var activeLayoutAndGridsVML: String {
         #if os(watchOS)
         return watchLayoutAndGridsVML
         #elseif os(tvOS)
@@ -110,11 +111,11 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeCollectionsVML: String {
+    static var activeCollectionsVML: String {
         activeCollectionsVML(filter: "all", selectedRow: nil)
     }
 
-    public static func activeCollectionsVML(filter: String, selectedRow: String?) -> String {
+    static func activeCollectionsVML(filter: String, selectedRow: String?) -> String {
         #if os(watchOS)
         return watchCollectionsVML(filter: filter, selectedRow: selectedRow)
         #elseif os(tvOS)
@@ -124,7 +125,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeGraphicsAndEffectsVML: String {
+    static var activeGraphicsAndEffectsVML: String {
         #if os(watchOS)
         return watchGraphicsAndEffectsVML
         #elseif os(tvOS)
@@ -134,7 +135,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeAnimationsVML: String {
+    static var activeAnimationsVML: String {
         #if os(watchOS)
         return watchAnimationsVML
         #elseif os(tvOS)
@@ -144,7 +145,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeImagesAndSymbolsVML: String {
+    static var activeImagesAndSymbolsVML: String {
         #if os(watchOS)
         return watchImagesAndSymbolsVML
         #elseif os(tvOS)
@@ -154,7 +155,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeNavigationRootVML: String {
+    static var activeNavigationRootVML: String {
         #if os(watchOS)
         return watchNavigationRootVML
         #elseif os(tvOS)
@@ -164,7 +165,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeDetail1VML: String {
+    static var activeDetail1VML: String {
         #if os(watchOS)
         return watchDetail1VML
         #elseif os(tvOS)
@@ -174,7 +175,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeDetail2VML: String {
+    static var activeDetail2VML: String {
         #if os(watchOS)
         return watchDetail2VML
         #elseif os(tvOS)
@@ -184,7 +185,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeNavigationSheetVML: String {
+    static var activeNavigationSheetVML: String {
         #if os(watchOS)
         return watchNavigationSheetVML
         #elseif os(tvOS)
@@ -194,7 +195,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeLifecycleAndPWAVML: String {
+    static var activeLifecycleAndPWAVML: String {
         #if os(watchOS)
         return watchLifecycleAndPWAVML
         #elseif os(tvOS)
@@ -204,7 +205,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeLifecycleCachedVML: String {
+    static var activeLifecycleCachedVML: String {
         #if os(watchOS)
         return watchLifecycleCachedVML
         #elseif os(tvOS)
@@ -214,7 +215,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeLifecycleUncachedVML: String {
+    static var activeLifecycleUncachedVML: String {
         #if os(watchOS)
         return watchLifecycleUncachedVML
         #elseif os(tvOS)
@@ -224,11 +225,11 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeResiliencyLabCleanVML: String {
+    static var activeResiliencyLabCleanVML: String {
         activeResiliencyLabVML(scenario: "clean")
     }
 
-    public static func activeResiliencyLabVML(scenario: String) -> String {
+    static func activeResiliencyLabVML(scenario: String) -> String {
         #if os(watchOS)
         return watchResiliencyLabVML(scenario: scenario)
         #elseif os(tvOS)
@@ -238,7 +239,7 @@ public enum ShowcaseFixtures {
         #endif
     }
 
-    public static var activeBenchmarkVML: String {
+    static var activeBenchmarkVML: String {
         #if os(watchOS)
         return watchBenchmarkVML
         #elseif os(tvOS)
@@ -250,7 +251,7 @@ public enum ShowcaseFixtures {
 
     /// Registers all showcase routes (including the RFC 9110 `Accept`-negotiated
     /// `/device-native` dynamic route and sub-routes) on a shared `LocalVMLMockHost`.
-    public static func registerAllRoutes(on host: LocalVMLMockHost) {
+    static func registerAllRoutes(on host: LocalVMLMockHost) {
         host.registerStylesheet(
             vssTokensStylesheetPath,
             vss: vssTokensStylesheet,
@@ -314,7 +315,7 @@ public enum ShowcaseFixtures {
     }
 
     /// Returns the raw VML source for a given preview URL or fallback route (for the VML inspector).
-    public static func vmlSource(for url: URL?, fallback route: ShowcaseRoute) -> String {
+    static func vmlSource(for url: URL?, fallback route: ShowcaseRoute) -> String {
         switch url?.path ?? route.rawValue {
         case ShowcaseRoute.counter.rawValue:
             return activeCounterVML
@@ -371,7 +372,7 @@ public enum ShowcaseFixtures {
     }
 
     /// All clean (non-adversarial) default iOS/macOS/visionOS VML documents registered in the showcase.
-    public static var allCleanDocuments: [(name: String, vml: String)] {
+    static var allCleanDocuments: [(name: String, vml: String)] {
         [
             ("counter", counterVML),
             ("typography", typographyVML),
@@ -402,7 +403,7 @@ public enum ShowcaseFixtures {
     // MARK: - Subtree Lookup & Mutation Builders
 
     /// Finds a node in `root` by its engine-assigned `FyreNodeID` iteratively.
-    public static func findNode(withID targetID: FyreNodeID, in root: FyreSubtreeNode) -> FyreSubtreeNode? {
+    static func findNode(withID targetID: FyreNodeID, in root: FyreSubtreeNode) -> FyreSubtreeNode? {
         var stack: [FyreSubtreeNode] = [root]
         while let current = stack.popLast() {
             if current.id == targetID {
@@ -416,7 +417,7 @@ public enum ShowcaseFixtures {
     }
 
     /// Finds an element node in `root` by its exact case-sensitive `id` attribute iteratively.
-    public static func findElement(withElementID elementID: String, in root: FyreSubtreeNode) -> FyreSubtreeNode? {
+    static func findElement(withElementID elementID: String, in root: FyreSubtreeNode) -> FyreSubtreeNode? {
         var stack: [FyreSubtreeNode] = [root]
         while let current = stack.popLast() {
             if current.kind == .element && current.attributes["id"] == elementID {
@@ -430,7 +431,7 @@ public enum ShowcaseFixtures {
     }
 
     /// Indexes all element nodes with an `id` attribute in a single iterative O(N) pass.
-    public static func indexElementsByID(in root: FyreSubtreeNode) -> [String: FyreSubtreeNode] {
+    static func indexElementsByID(in root: FyreSubtreeNode) -> [String: FyreSubtreeNode] {
         var index: [String: FyreSubtreeNode] = [:]
         var stack: [FyreSubtreeNode] = [root]
         while let current = stack.popLast() {
@@ -445,7 +446,7 @@ public enum ShowcaseFixtures {
     }
 
     /// Builds a `RenderOp` updating the textual display of the element identified by `elementID`.
-    public static func textUpdateOp(
+    static func textUpdateOp(
         elementID: String,
         text: String,
         in root: FyreSubtreeNode
@@ -456,7 +457,7 @@ public enum ShowcaseFixtures {
         return textUpdateOp(for: element, text: text)
     }
 
-    public static func textUpdateOp(for element: FyreSubtreeNode, text: String) -> RenderOp {
+    static func textUpdateOp(for element: FyreSubtreeNode, text: String) -> RenderOp {
         if let textChild = element.children.first(where: { $0.kind == .text }) {
             return .setText(nodeID: textChild.id, text: text)
         }
@@ -464,7 +465,7 @@ public enum ShowcaseFixtures {
     }
 
     /// Builds a `RenderOp.setAttribute` targeting the element with `elementID`.
-    public static func attributeUpdateOp(
+    static func attributeUpdateOp(
         elementID: String,
         name: String,
         value: String,
@@ -477,7 +478,7 @@ public enum ShowcaseFixtures {
     }
 
     /// Builds an exact 200-op `RenderOp` burst mutating all 100 benchmark cells (`.setText` + `.setAttribute`).
-    public static func buildBenchmarkBurstOps(
+    static func buildBenchmarkBurstOps(
         burstIndex: Int,
         in root: FyreSubtreeNode
     ) -> [RenderOp] {
@@ -499,7 +500,7 @@ public enum ShowcaseFixtures {
     }
 
     /// Computes nearest-rank percentile `p` in `[0, 1]` over latency samples.
-    public static func percentile(_ p: Double, in samples: [Double]) -> Double? {
+    static func percentile(_ p: Double, in samples: [Double]) -> Double? {
         guard !samples.isEmpty else { return nil }
         let sorted = samples.sorted()
         let clamped = min(max(p, 0.0), 1.0)

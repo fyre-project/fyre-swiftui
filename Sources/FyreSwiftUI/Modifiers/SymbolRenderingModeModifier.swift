@@ -6,14 +6,14 @@ import SwiftUI
 /// <image systemname="star.fill" modifiers="symbolRenderingMode(.hierarchical)">
 /// <image systemname="star.fill" modifiers="symbolRenderingMode(.multicolor)">
 /// ```
-public enum SymbolRenderingModeModifier: @unchecked Sendable {
+enum SymbolRenderingModeModifier: @unchecked Sendable {
     case symbolRenderingMode(SymbolRenderingMode?)
 }
 
 extension SymbolRenderingModeModifier: RuntimeViewModifier {
-    public static var baseName: String { "symbolRenderingMode" }
+    static var baseName: String { "symbolRenderingMode" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -28,7 +28,7 @@ extension SymbolRenderingModeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .symbolRenderingMode(let mode):
             _content.symbolRenderingMode(mode)
@@ -38,7 +38,7 @@ extension SymbolRenderingModeModifier: RuntimeViewModifier {
 
 /// On an `<Image>` the result stays an image, so that `resizable()` can follow, as in SwiftUI.
 extension SymbolRenderingModeModifier: RuntimeImageModifier {
-    public func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
+    func imageBody(content: SwiftUI.Image) -> SwiftUI.Image {
         switch self {
         case .symbolRenderingMode(let mode):
             content.symbolRenderingMode(mode)

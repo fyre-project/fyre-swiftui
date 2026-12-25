@@ -25,7 +25,7 @@ swift run --package-path Example/FyreStarter
 
 | File | Purpose |
 | --- | --- |
-| `Package.swift` | Minimal SwiftPM manifest depending on `FyreBridge` and `FyreSwiftUI` (`../..`). |
+| `Package.swift` | Minimal SwiftPM manifest depending on `FyreCraneMock` and `FyreSwiftUI` (`../..`). |
 | `Sources/FyreStarterApp.swift` | `@main` SwiftUI `App` wiring `LocalVMLMockHost`, bundled lifecycle templates, `FyreReachabilityMonitor`, `FyreEngine`, and `FyreView`. |
 | `Sources/StarterRoutes.swift` | Bundled `<vml><head>` lifecycle templates, spec-compliant `<!doctype swiftui+vml>` `/` and `/profile` offline-cached routes, `<FontFace>`, and `onInput` diff handler. |
 

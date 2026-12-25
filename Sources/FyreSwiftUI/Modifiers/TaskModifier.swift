@@ -2,21 +2,21 @@ import SwiftUI
 import FyreBridge
 
 /// Source of the identity value observed by `.task(id:)`.
-public enum TaskIDSource: Sendable, Equatable {
+enum TaskIDSource: Sendable, Equatable {
     case attribute(String)
     case literal(String)
 }
 
 /// Modifier for handling asynchronous tasks when a view appears or an `id:` value changes.
-public enum TaskModifier: @unchecked Sendable {
+enum TaskModifier: @unchecked Sendable {
     case task(priority: TaskPriority, action: String)
     case taskWithID(id: TaskIDSource, priority: TaskPriority, action: String)
 }
 
 extension TaskModifier: RuntimeViewModifier {
-    public static var baseName: String { "task" }
+    static var baseName: String { "task" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["id", "priority", "action"],
             maxUnlabeled: 0,
@@ -67,7 +67,7 @@ extension TaskModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .task(let priority, let action):
             TaskModifierBody(idSource: nil, priority: priority, eventName: action, content: _content)

@@ -1,14 +1,14 @@
 import SwiftUI
 
 #if os(iOS) || os(visionOS)
-public enum SearchDictationBehaviorModifier: @unchecked Sendable {
+enum SearchDictationBehaviorModifier: @unchecked Sendable {
     case searchDictationBehavior(TextInputDictationBehavior)
 }
 
 extension SearchDictationBehaviorModifier: RuntimeViewModifier {
-    public static var baseName: String { "searchDictationBehavior" }
+    static var baseName: String { "searchDictationBehavior" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "SearchDictationBehaviorModifier")
         guard let value = syntax.unlabeledArgument(at: 0).flatMap({ TextInputDictationBehavior(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "SearchDictationBehaviorModifier", argument: "behavior")
@@ -16,7 +16,7 @@ extension SearchDictationBehaviorModifier: RuntimeViewModifier {
         self = .searchDictationBehavior(value)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .searchDictationBehavior(let behavior):
             content.searchDictationBehavior(behavior)
@@ -25,7 +25,7 @@ extension SearchDictationBehaviorModifier: RuntimeViewModifier {
 }
 
 extension TextInputDictationBehavior: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "TextInputDictationBehavior") {
             switch name {
             case "automatic":

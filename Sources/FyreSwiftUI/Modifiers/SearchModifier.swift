@@ -3,15 +3,15 @@ import FyreBridge
 
 /// Modifier for adding basic search functionality to views using unidirectional `attr(name)` reads
 /// and upward `"input"` DOM events.
-public enum SearchModifier: @unchecked Sendable {
+enum SearchModifier: @unchecked Sendable {
     case search(text: NodeAttributeReference<String>)
 }
 
 extension SearchModifier: RuntimeViewModifier {
-    public static var baseName: String { "search" }
-    public static var attributeReferences: [String] { ["text"] }
+    static var baseName: String { "search" }
+    static var attributeReferences: [String] { ["text"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["text"],
             maxUnlabeled: 0,
@@ -33,7 +33,7 @@ extension SearchModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .search(let text):
             SearchModifierBody(text: text, content: _content)

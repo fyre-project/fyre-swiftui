@@ -1,5 +1,6 @@
 #if !os(watchOS)
 import SwiftUI
+import FyreBridge
 @testable import FyreSwiftUI
 
 /// What the tests with pictures need from the inside of the client.
@@ -9,15 +10,30 @@ extension FyreTabSession {
     /// Whether SwiftUI has another page in front of the first one.
     var showsNextPage: Bool { hasMountedDestination }
 
+    /// Where the elements of the page are.
+    var places: GeometrySnapshot { geometry }
+
     /// Goes back to the first page as the back button of the stack does it.
     func pressBackButton() { navigation.path = [] }
 
     /// Whether the client has done everything that belongs to the way back.
     var isBackOnFirstPage: Bool { navigation.rootEntry?.id == navigation.activeCommittedEntryKey }
 
+    /// The page without the messages for its author, which ``FyreView`` draws over it.
+    @ViewBuilder
+    var pageAlone: some View {
+        if let root = store.root {
+            NodeView(node: root).environment(self).environment(\.fyreContext, FyreRenderContext(session: self))
+        }
+    }
+
     /// What the author of the page reads about it.
     var reports: [String] { debugDiagnostics.map { "\($0.code ?? "Without a code:") \($0.message)" } }
 }
+
+/// What is wrong with a `style`, as the author of the page reads it.
+@MainActor
+func problems(in style: String) -> [String] { ModifierParser.parseStatic(style).issues.map(\.message) }
 
 extension FyreNode {
     /// The styles that the engine has found for this element.

@@ -8,15 +8,15 @@ import SwiftUI
 /// <scrollview modifiers="scrollBounceBehavior(.automatic, axes: .horizontal)">...</scrollview>
 /// ```
 @available(iOS 16.4, macOS 13.3, tvOS 16.4, watchOS 9.4, *)
-public enum ScrollBounceBehaviorModifier: @unchecked Sendable {
+enum ScrollBounceBehaviorModifier: @unchecked Sendable {
     case scrollBounceBehavior(ScrollBounceBehavior, axes: Axis.Set)
 }
 
 @available(iOS 16.4, macOS 13.3, tvOS 16.4, watchOS 9.4, *)
 extension ScrollBounceBehaviorModifier: RuntimeViewModifier {
-    public static var baseName: String { "scrollBounceBehavior" }
+    static var baseName: String { "scrollBounceBehavior" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["axes"],
             maxUnlabeled: 1,
@@ -41,7 +41,7 @@ extension ScrollBounceBehaviorModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .scrollBounceBehavior(let behavior, axes: let axes):
             _content.scrollBounceBehavior(behavior, axes: axes)

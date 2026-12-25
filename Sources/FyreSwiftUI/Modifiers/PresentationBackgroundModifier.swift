@@ -7,15 +7,15 @@ import SwiftUI
 /// <vstack modifiers="presentationBackground(.ultraThinMaterial)">...</vstack>
 /// <vstack modifiers="presentationBackground(content: bgView)">...</vstack>
 /// ```
-public enum PresentationBackgroundModifier: @unchecked Sendable {
+enum PresentationBackgroundModifier: @unchecked Sendable {
     case presentationBackgroundStyle(AnyShapeStyle)
     case presentationBackgroundContent(alignment: Alignment, content: ViewReference)
 }
 
 extension PresentationBackgroundModifier: RuntimeViewModifier {
-    public static var baseName: String { "presentationBackground" }
+    static var baseName: String { "presentationBackground" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         // Try content-based variant first
         if let contentArg = syntax.argument(named: "content") {
             try syntax.validateArguments(
@@ -59,7 +59,7 @@ extension PresentationBackgroundModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .presentationBackgroundStyle(let style):
             _content.presentationBackground(style)

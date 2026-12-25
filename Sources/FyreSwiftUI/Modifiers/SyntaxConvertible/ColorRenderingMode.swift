@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension ColorRenderingMode: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ColorRenderingMode") else {
             return nil
         }

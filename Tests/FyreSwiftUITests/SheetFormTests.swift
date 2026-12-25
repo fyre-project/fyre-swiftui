@@ -2,7 +2,8 @@
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+import FyreCraneMock
+@testable import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
@@ -58,8 +59,8 @@ struct SheetFormTests {
     @Test("The toolbar loses the button of the sidebar, as in SwiftUI", arguments: [false, true])
     func removedSidebarToggle(isRemoved: Bool) async throws {
         let stock = HostedWindow(
-            NavigationSplitView {
-                List { Text("a") }.toolbar(removing: isRemoved ? .sidebarToggle : nil)
+            SwiftUI.NavigationSplitView {
+                SwiftUI.List { Text("a") }.toolbar(removing: isRemoved ? .sidebarToggle : nil)
             } detail: {
                 Text("b")
             },

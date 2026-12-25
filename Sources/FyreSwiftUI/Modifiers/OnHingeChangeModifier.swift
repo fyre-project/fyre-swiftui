@@ -6,15 +6,15 @@ import FyreBridge
 /// `isEnabled: false`. The detail has `oldContext` and `newContext`, each with `hinge`: `null`, or its `status`
 /// (`closed`, `partiallyOpen` or `fullyOpen`) and `angle` in degrees.
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *)
-public enum OnHingeChangeModifier: Sendable {
+enum OnHingeChangeModifier: Sendable {
     case onHingeChange(isEnabled: Bool, action: String)
 }
 
 @available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *)
 extension OnHingeChangeModifier: RuntimeViewModifier {
-    public static var baseName: String { "onHingeChange" }
+    static var baseName: String { "onHingeChange" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnHingeChangeModifier"
         // The action may come after `isEnabled:`, as in SwiftUI.
         try syntax.validateArguments(
@@ -34,7 +34,7 @@ extension OnHingeChangeModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onHingeChange(let isEnabled, let action):
             content.modifier(HingeEvents(isEnabled: isEnabled, name: action))

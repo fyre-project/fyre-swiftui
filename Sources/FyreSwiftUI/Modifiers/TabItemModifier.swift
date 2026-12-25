@@ -11,14 +11,14 @@ import SwiftUI
 ///     </label>
 /// </text>
 /// ```
-public enum TabItemModifier: @unchecked Sendable {
+enum TabItemModifier: @unchecked Sendable {
     case tabItem(ViewReference)
 }
 
 extension TabItemModifier: RuntimeViewModifier {
-    public static var baseName: String { "tabItem" }
+    static var baseName: String { "tabItem" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -38,7 +38,7 @@ extension TabItemModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .tabItem(let label):
             TabItemHost(label: label, content: _content)

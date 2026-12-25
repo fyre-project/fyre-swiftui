@@ -3,14 +3,14 @@ import FyreBridge
 
 /// Modifier for handling delete command (macOS only).
 #if os(macOS)
-public enum OnDeleteCommandModifier: @unchecked Sendable {
+enum OnDeleteCommandModifier: @unchecked Sendable {
     case onDeleteCommand(perform: String)
 }
 
 extension OnDeleteCommandModifier: RuntimeViewModifier {
-    public static var baseName: String { "onDeleteCommand" }
+    static var baseName: String { "onDeleteCommand" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["perform"],
             maxUnlabeled: 0,
@@ -23,7 +23,7 @@ extension OnDeleteCommandModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onDeleteCommand(let perform):
             OnDeleteCommandModifierBody(eventName: perform, content: _content)

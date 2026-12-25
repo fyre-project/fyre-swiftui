@@ -1,0 +1,253 @@
+FyreAcceptHeader: init(_ profile: FyreClientProfile)
+FyreAcceptHeader: init(rawHeader: String, mediaType: String, quality: Double = 1.0, parameters: [String : String], profile: FyreClientProfile)
+FyreAcceptHeader: let mediaType: String
+FyreAcceptHeader: let parameters: [String : String]
+FyreAcceptHeader: let profile: FyreClientProfile
+FyreAcceptHeader: let quality: Double
+FyreAcceptHeader: let rawHeader: String
+FyreAcceptHeader: static func parse(_ header: String, fallbackProfile: FyreClientProfile = FyreClientProfile(target: .ios, osVersion: "18.0")) -> FyreAcceptHeader?
+FyreAcceptHeader: struct FyreAcceptHeader : Sendable, Equatable
+FyreRouteRequest: init(id: UInt64 = 0, method: String = "GET", url: URL, contentType: String? = nil, body: Data = Data(), accept: FyreAcceptHeader, headers: [String : String] = [:])
+FyreRouteRequest: let accept: FyreAcceptHeader
+FyreRouteRequest: let body: Data
+FyreRouteRequest: let contentType: String?
+FyreRouteRequest: let headers: [String : String]
+FyreRouteRequest: let id: UInt64
+FyreRouteRequest: let method: String
+FyreRouteRequest: let url: URL
+FyreRouteRequest: struct FyreRouteRequest : Sendable, Equatable
+FyreRouteRequest: var formData: [URLQueryItem] { get }
+FyreRouteResponse.Ending: case broken
+FyreRouteResponse.Ending: case complete
+FyreRouteResponse.Ending: case moreFollows
+FyreRouteResponse.Ending: enum Ending : UInt8, Sendable, Equatable
+FyreRouteResponse: init(status: Int = 200, contentType: String? = nil, location: String? = nil, headers: [String : String] = [:], body: Data = Data(), ending: FyreRouteResponse.Ending = .complete)
+FyreRouteResponse: static func redirect(to location: String) -> FyreRouteResponse
+FyreRouteResponse: static func vml(_ vml: String, status: Int = 200) -> FyreRouteResponse
+FyreRouteResponse: struct FyreRouteResponse : Sendable, Equatable
+FyreRouteResponse: var body: Data
+FyreRouteResponse: var contentType: String?
+FyreRouteResponse: var ending: FyreRouteResponse.Ending
+FyreRouteResponse: var headers: [String : String]
+FyreRouteResponse: var location: String?
+FyreRouteResponse: var status: Int
+LocalVMLMockHost.SentBody: case closed
+LocalVMLMockHost.SentBody: case later
+LocalVMLMockHost.SentBody: case sent
+LocalVMLMockHost.SentBody: enum SentBody : Sendable, Equatable
+LocalVMLMockHost: @discardableResult func emitOps(tabID: FyreTabID, ops: [RenderOp], animation: String? = nil) -> RenderCommit
+LocalVMLMockHost: @discardableResult func loadVML(_ vml: String, into tabID: FyreTabID, url: URL? = nil, presentationHint: FyrePresentationHint? = nil) -> RenderCommit?
+LocalVMLMockHost: @discardableResult func sendBody(_ bytes: Data, ending: FyreRouteResponse.Ending = .complete, to requestID: UInt64) -> LocalVMLMockHost.SentBody
+LocalVMLMockHost: final class LocalVMLMockHost : FyreEngineHost, @unchecked Sendable
+LocalVMLMockHost: func advanceClock(by duration: Duration)
+LocalVMLMockHost: func allocateNodeID(in tabID: FyreTabID) -> FyreNodeID?
+LocalVMLMockHost: func allocateNodeIDs(count: UInt64 = 1, in tabID: FyreTabID) -> FyreNodeID?
+LocalVMLMockHost: func canGoBack(tabID: FyreTabID) -> Bool
+LocalVMLMockHost: func canGoForward(tabID: FyreTabID) -> Bool
+LocalVMLMockHost: func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async
+LocalVMLMockHost: func createTab(initialURL: URL?, profile: FyreClientProfile?, isScriptClosable: Bool, geometry: GeometrySnapshot) async throws -> FyreTabID
+LocalVMLMockHost: func currentRoot(for tabID: FyreTabID) -> FyreSubtreeNode?
+LocalVMLMockHost: func currentURL(for tabID: FyreTabID) -> URL?
+LocalVMLMockHost: func dialogResponse(for requestID: UInt64) -> FyreDialogResponse?
+LocalVMLMockHost: func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async
+LocalVMLMockHost: func emitCall(_ call: FyreCall)
+LocalVMLMockHost: func emitConsole(tabID: FyreTabID = 0, level: FyreConsoleLevel, message: String)
+LocalVMLMockHost: func emitDialog(_ request: FyreDialogRequest)
+LocalVMLMockHost: func emitEvent(kind: UInt32, tabID: FyreTabID, payload: Data)
+LocalVMLMockHost: func emitFontFace(_ payload: FyreFontFacePayload)
+LocalVMLMockHost: func emitHover(tabID: FyreTabID, isWanted: Bool)
+LocalVMLMockHost: func emitMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode)
+LocalVMLMockHost: func emitNavigationFailure(tabID: FyreTabID, failure: FyreNavigationFailure)
+LocalVMLMockHost: func emitOpenURL(_ request: FyreOpenURLRequest)
+LocalVMLMockHost: func flushStorage() async
+LocalVMLMockHost: func forgetEntry(tabID: FyreTabID, entryKey: String) async
+LocalVMLMockHost: func geometrySnapshot(for tabID: FyreTabID) -> GeometrySnapshot?
+LocalVMLMockHost: func goHistory(tabID: FyreTabID, delta: Int) async
+LocalVMLMockHost: func lastRequestAcceptHeader(for tabID: FyreTabID) -> String?
+LocalVMLMockHost: func navigate(tabID: FyreTabID, url: URL) async
+LocalVMLMockHost: func notifyLayoutUpdated(tabID: FyreTabID) async
+LocalVMLMockHost: func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async
+LocalVMLMockHost: func onCallResponse(_ handler: @escaping LocalVMLMockHost.CallResponseHandler)
+LocalVMLMockHost: func onClientProfileChanged(_ handler: @escaping LocalVMLMockHost.ClientProfileHandler)
+LocalVMLMockHost: func onDialogResponse(_ handler: @escaping @Sendable (LocalVMLMockHost, UInt64, FyreDialogResponse) -> Void)
+LocalVMLMockHost: func onInput(_ handler: @escaping @Sendable (LocalVMLMockHost, FyreTabID, FyreInputEvent) -> Void)
+LocalVMLMockHost: func parse(_ vml: String, manifest: FyreDialectManifest) throws -> FyreSubtreeNode
+LocalVMLMockHost: func queryDevToolsInfo() -> FyreDevToolsInfo?
+LocalVMLMockHost: func queryDialectManifest() async -> FyreDialectManifest?
+LocalVMLMockHost: func registerCapability(_ provider: any FyreCapabilityProvider) async
+LocalVMLMockHost: func registerDialectManifest(_ manifest: FyreDialectManifest) async throws
+LocalVMLMockHost: func registerDynamicOfflineCachedRoute(_ pathOrURL: String, handler: @escaping LocalVMLMockHost.RouteHandler)
+LocalVMLMockHost: func registerDynamicRoute(_ path: String, handler: @escaping LocalVMLMockHost.RouteHandler)
+LocalVMLMockHost: func registerFailingRoute(_ pathOrURL: String, statusCode: Int? = nil, message: String, isOffline: Bool = false)
+LocalVMLMockHost: func registerFailingStylesheet(_ pathOrURL: String, statusCode: Int? = nil, message: String)
+LocalVMLMockHost: func registerOfflineCachedRoute(_ pathOrURL: String, vml: String)
+LocalVMLMockHost: func registerOfflineCachedStylesheet(_ pathOrURL: String, vss: String, contentType: String = "text/swiftui+vss")
+LocalVMLMockHost: func registerRoute(_ path: String, vml: String)
+LocalVMLMockHost: func registerStylesheet(_ pathOrURL: String, vss: String, contentType: String = "text/swiftui+vss")
+LocalVMLMockHost: func reload(tabID: FyreTabID) async
+LocalVMLMockHost: func requestResync(tabID: FyreTabID) async
+LocalVMLMockHost: func respondToCall(id: UInt64, response: FyreCallResponse) async
+LocalVMLMockHost: func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async
+LocalVMLMockHost: func respondToFile(id: UInt64, destination: URL?) async
+LocalVMLMockHost: func retry(tabID: FyreTabID, isFromUser: Bool) async
+LocalVMLMockHost: func retryFile(id: UInt64) async
+LocalVMLMockHost: func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async
+LocalVMLMockHost: func runScript(_ method: String, _ arguments: [String] = [], on nodeID: FyreNodeID = 0, in tabID: FyreTabID)
+LocalVMLMockHost: func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async
+LocalVMLMockHost: func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async
+LocalVMLMockHost: func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async
+LocalVMLMockHost: func setDiskSpace(_ bytes: UInt64)
+LocalVMLMockHost: func setNetworkReachability(_ reachability: FyreReachabilityState) async
+LocalVMLMockHost: func setSimulatedOffline(_ offline: Bool)
+LocalVMLMockHost: func setSites(_ sites: [String]) async
+LocalVMLMockHost: func setTime(_ time: Date)
+LocalVMLMockHost: func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async
+LocalVMLMockHost: func setVisibility(tabID: FyreTabID, visible: Bool) async
+LocalVMLMockHost: func shutdown() async
+LocalVMLMockHost: func simulateConnectionState(tabID: FyreTabID, state connectionState: FyreConnectionState)
+LocalVMLMockHost: func start() async throws
+LocalVMLMockHost: func startDevTools(_ options: FyreDevToolsOptions) async throws -> FyreDevToolsInfo?
+LocalVMLMockHost: func stopDevTools() async
+LocalVMLMockHost: func unregisterCapability(id: String) async
+LocalVMLMockHost: func unregisterStylesheet(_ pathOrURL: String)
+LocalVMLMockHost: init()
+LocalVMLMockHost: static func address(_ address: String, relativeTo page: URL?) -> FyreAddress?
+LocalVMLMockHost: typealias CallResponseHandler = @Sendable (LocalVMLMockHost, UInt64, FyreCallResponse) -> Void
+LocalVMLMockHost: typealias ClientProfileHandler = @Sendable (LocalVMLMockHost, FyreTabID, FyreClientProfile) -> Void
+LocalVMLMockHost: typealias DialogResponseHandler = @Sendable (LocalVMLMockHost, UInt64, FyreDialogResponse) -> Void
+LocalVMLMockHost: typealias InputHandler = @Sendable (LocalVMLMockHost, FyreTabID, FyreInputEvent) -> Void
+LocalVMLMockHost: typealias RouteHandler = @Sendable (FyreRouteRequest) -> FyreRouteResponse
+LocalVMLMockHost: var currentClientProfile: FyreClientProfile { get }
+LocalVMLMockHost: var delegate: (any FyreHostDelegate)?
+LocalVMLMockHost: var fontResourceFetcher: (any FyreFontResourceFetcher)?
+LocalVMLMockHost: var isShutdown: Bool { get }
+LocalVMLMockHost: var isSimulatedOffline: Bool { get }
+LocalVMLMockHost: var isStarted: Bool { get }
+LocalVMLMockHost: var layoutUpdateCount: Int { get }
+LocalVMLMockHost: var recordedReachabilityStates: [FyreReachabilityState] { get }
+ProgrammaticMockHost.LifecycleEvent: case devToolsStart(FyreDevToolsOptions)
+ProgrammaticMockHost.LifecycleEvent: case devToolsStop
+ProgrammaticMockHost.LifecycleEvent: case hostShutdown
+ProgrammaticMockHost.LifecycleEvent: case hostStart
+ProgrammaticMockHost.LifecycleEvent: enum LifecycleEvent : Sendable, Equatable
+ProgrammaticMockHost.NavigationAction: case close(promptUnload: Bool)
+ProgrammaticMockHost.NavigationAction: case forgetEntry(key: String)
+ProgrammaticMockHost.NavigationAction: case goHistory(delta: Int)
+ProgrammaticMockHost.NavigationAction: case navigate(url: URL)
+ProgrammaticMockHost.NavigationAction: case reload
+ProgrammaticMockHost.NavigationAction: case retry(isFromUser: Bool)
+ProgrammaticMockHost.NavigationAction: case returnToEntry(key: String, url: URL, left: [String])
+ProgrammaticMockHost.NavigationAction: enum NavigationAction : Sendable, Equatable
+ProgrammaticMockHost.NavigationAction: static let goBack: ProgrammaticMockHost.NavigationAction
+ProgrammaticMockHost.NavigationAction: static let goForward: ProgrammaticMockHost.NavigationAction
+ProgrammaticMockHost.RecordedCallResponse: init(callID: UInt64, response: FyreCallResponse)
+ProgrammaticMockHost.RecordedCallResponse: let callID: UInt64
+ProgrammaticMockHost.RecordedCallResponse: let response: FyreCallResponse
+ProgrammaticMockHost.RecordedCallResponse: struct RecordedCallResponse : Sendable, Equatable
+ProgrammaticMockHost.RecordedClientProfile: init(tabID: FyreTabID, profile: FyreClientProfile)
+ProgrammaticMockHost.RecordedClientProfile: let profile: FyreClientProfile
+ProgrammaticMockHost.RecordedClientProfile: let tabID: FyreTabID
+ProgrammaticMockHost.RecordedClientProfile: struct RecordedClientProfile : Sendable, Equatable
+ProgrammaticMockHost.RecordedDialogResponse: init(requestID: UInt64, response: FyreDialogResponse)
+ProgrammaticMockHost.RecordedDialogResponse: let requestID: UInt64
+ProgrammaticMockHost.RecordedDialogResponse: let response: FyreDialogResponse
+ProgrammaticMockHost.RecordedDialogResponse: struct RecordedDialogResponse : Sendable, Equatable
+ProgrammaticMockHost.RecordedFileAnswer: case respond(id: UInt64, destination: URL?)
+ProgrammaticMockHost.RecordedFileAnswer: case retry(id: UInt64)
+ProgrammaticMockHost.RecordedFileAnswer: enum RecordedFileAnswer : Sendable, Equatable
+ProgrammaticMockHost.RecordedInput: init(tabID: FyreTabID, event: FyreInputEvent)
+ProgrammaticMockHost.RecordedInput: let event: FyreInputEvent
+ProgrammaticMockHost.RecordedInput: let tabID: FyreTabID
+ProgrammaticMockHost.RecordedInput: struct RecordedInput : Sendable, Equatable
+ProgrammaticMockHost.RecordedNavigation: init(tabID: FyreTabID, action: ProgrammaticMockHost.NavigationAction)
+ProgrammaticMockHost.RecordedNavigation: let action: ProgrammaticMockHost.NavigationAction
+ProgrammaticMockHost.RecordedNavigation: let tabID: FyreTabID
+ProgrammaticMockHost.RecordedNavigation: struct RecordedNavigation : Sendable, Equatable
+ProgrammaticMockHost: @discardableResult func emitOps(tabID: FyreTabID, ops: [RenderOp], animation: String? = nil, sequence: UInt64? = nil) -> RenderCommit
+ProgrammaticMockHost: final class ProgrammaticMockHost : FyreEngineHost, @unchecked Sendable
+ProgrammaticMockHost: func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async
+ProgrammaticMockHost: func createTab(initialURL: URL?, profile: FyreClientProfile?, isScriptClosable: Bool, geometry: GeometrySnapshot) async throws -> FyreTabID
+ProgrammaticMockHost: func cssEnv(for tabID: FyreTabID) -> FyreCSSEnv?
+ProgrammaticMockHost: func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async
+ProgrammaticMockHost: func emitBeforeUnload(tabID: FyreTabID, entryIndex: Int?)
+ProgrammaticMockHost: func emitCall(_ call: FyreCall)
+ProgrammaticMockHost: func emitCommit(_ commit: RenderCommit)
+ProgrammaticMockHost: func emitConnectionState(tabID: FyreTabID, state connectionState: FyreConnectionState)
+ProgrammaticMockHost: func emitConsole(tabID: FyreTabID = 0, level: FyreConsoleLevel, message: String)
+ProgrammaticMockHost: func emitDialog(_ request: FyreDialogRequest)
+ProgrammaticMockHost: func emitDismissal(_ dismissal: FyreDismissal)
+ProgrammaticMockHost: func emitEvent(kind: UInt32, tabID: FyreTabID, payload: Data)
+ProgrammaticMockHost: func emitFileOffer(_ offer: FyreFileOffer)
+ProgrammaticMockHost: func emitFileProgress(_ progress: FyreFileProgress)
+ProgrammaticMockHost: func emitFontFace(_ payload: FyreFontFacePayload)
+ProgrammaticMockHost: func emitHover(tabID: FyreTabID, isWanted: Bool)
+ProgrammaticMockHost: func emitInvalidControls(_ invalid: FyreInvalidControls)
+ProgrammaticMockHost: func emitMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode)
+ProgrammaticMockHost: func emitNavigation(_ event: FyreNavigationEvent)
+ProgrammaticMockHost: func emitNavigationFailure(tabID: FyreTabID, failure: FyreNavigationFailure)
+ProgrammaticMockHost: func emitNavigationFailure(tabID: FyreTabID, url: URL, errorDescription: String)
+ProgrammaticMockHost: func emitOpenURL(_ request: FyreOpenURLRequest)
+ProgrammaticMockHost: func flushStorage() async
+ProgrammaticMockHost: func forgetEntry(tabID: FyreTabID, entryKey: String) async
+ProgrammaticMockHost: func geometrySnapshot(for tabID: FyreTabID) -> GeometrySnapshot?
+ProgrammaticMockHost: func goHistory(tabID: FyreTabID, delta: Int) async
+ProgrammaticMockHost: func initialURL(for tabID: FyreTabID) -> URL?
+ProgrammaticMockHost: func navigate(tabID: FyreTabID, url: URL) async
+ProgrammaticMockHost: func notifyLayoutUpdated(tabID: FyreTabID) async
+ProgrammaticMockHost: func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async
+ProgrammaticMockHost: func parse(_ vml: String, manifest: FyreDialectManifest) throws -> FyreSubtreeNode
+ProgrammaticMockHost: func queryDevToolsInfo() -> FyreDevToolsInfo?
+ProgrammaticMockHost: func queryDialectManifest() async -> FyreDialectManifest?
+ProgrammaticMockHost: func registerCapability(_ provider: any FyreCapabilityProvider) async
+ProgrammaticMockHost: func registerDialectManifest(_ manifest: FyreDialectManifest) async throws
+ProgrammaticMockHost: func reload(tabID: FyreTabID) async
+ProgrammaticMockHost: func requestResync(tabID: FyreTabID) async
+ProgrammaticMockHost: func resetRecordings()
+ProgrammaticMockHost: func respondToCall(id: UInt64, response: FyreCallResponse) async
+ProgrammaticMockHost: func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async
+ProgrammaticMockHost: func respondToFile(id: UInt64, destination: URL?) async
+ProgrammaticMockHost: func retry(tabID: FyreTabID, isFromUser: Bool) async
+ProgrammaticMockHost: func retryFile(id: UInt64) async
+ProgrammaticMockHost: func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async
+ProgrammaticMockHost: func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async
+ProgrammaticMockHost: func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async
+ProgrammaticMockHost: func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async
+ProgrammaticMockHost: func setNetworkReachability(_ reachability: FyreReachabilityState) async
+ProgrammaticMockHost: func setSites(_ sites: [String]) async
+ProgrammaticMockHost: func setStubDevToolsInfo(_ info: FyreDevToolsInfo?)
+ProgrammaticMockHost: func setStubDevToolsStartError(_ error: (any Error)?)
+ProgrammaticMockHost: func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async
+ProgrammaticMockHost: func setVisibility(tabID: FyreTabID, visible: Bool) async
+ProgrammaticMockHost: func shutdown() async
+ProgrammaticMockHost: func start() async throws
+ProgrammaticMockHost: func startDevTools(_ options: FyreDevToolsOptions) async throws -> FyreDevToolsInfo?
+ProgrammaticMockHost: func stopDevTools() async
+ProgrammaticMockHost: func unregisterCapability(id: String) async
+ProgrammaticMockHost: func viewport(for tabID: FyreTabID) -> FyreViewportMetrics?
+ProgrammaticMockHost: func visibility(for tabID: FyreTabID) -> Bool?
+ProgrammaticMockHost: init()
+ProgrammaticMockHost: static func address(_ address: String, relativeTo page: URL?) -> FyreAddress?
+ProgrammaticMockHost: var clientProfileHistory: [ProgrammaticMockHost.RecordedClientProfile] { get }
+ProgrammaticMockHost: var delegate: (any FyreHostDelegate)?
+ProgrammaticMockHost: var devToolsStopCount: Int { get }
+ProgrammaticMockHost: var dialectCapabilities: FyreDialectCapabilities? { get }
+ProgrammaticMockHost: var dialectCapabilitiesUpdateCount: Int { get }
+ProgrammaticMockHost: var flushStorageCount: Int { get }
+ProgrammaticMockHost: var fontResourceFetcher: (any FyreFontResourceFetcher)?
+ProgrammaticMockHost: var imageResourceFetcher: (any FyreImageResourceFetcher)?
+ProgrammaticMockHost: var isShutdown: Bool { get }
+ProgrammaticMockHost: var isStarted: Bool { get }
+ProgrammaticMockHost: var layoutUpdateCount: Int { get }
+ProgrammaticMockHost: var lifecycleTrace: [ProgrammaticMockHost.LifecycleEvent] { get }
+ProgrammaticMockHost: var memoryPressureEvents: [FyreMemoryPressureLevel] { get }
+ProgrammaticMockHost: var openTabs: [FyreTabID] { get }
+ProgrammaticMockHost: var recordedCallResponses: [ProgrammaticMockHost.RecordedCallResponse] { get }
+ProgrammaticMockHost: var recordedDevToolsStarts: [FyreDevToolsOptions] { get }
+ProgrammaticMockHost: var recordedDialogResponses: [ProgrammaticMockHost.RecordedDialogResponse] { get }
+ProgrammaticMockHost: var recordedFileAnswers: [ProgrammaticMockHost.RecordedFileAnswer] { get }
+ProgrammaticMockHost: var recordedInputs: [ProgrammaticMockHost.RecordedInput] { get }
+ProgrammaticMockHost: var recordedNavigations: [ProgrammaticMockHost.RecordedNavigation] { get }
+ProgrammaticMockHost: var recordedReachabilityStates: [FyreReachabilityState] { get }
+ProgrammaticMockHost: var registeredCapabilities: [String : any FyreCapabilityProvider] { get }
+ProgrammaticMockHost: var resyncRequestCount: Int { get }
+ProgrammaticMockHost: var sites: [String]? { get }

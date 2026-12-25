@@ -6,14 +6,14 @@ import SwiftUI
 /// <text modifiers="speechAdjustedPitch(0.5)">Higher pitch</text>
 /// <text modifiers="speechAdjustedPitch(-0.5)">Lower pitch</text>
 /// ```
-public enum SpeechAdjustedPitchModifier: @unchecked Sendable {
+enum SpeechAdjustedPitchModifier: @unchecked Sendable {
     case speechAdjustedPitch(Double)
 }
 
 extension SpeechAdjustedPitchModifier: RuntimeViewModifier {
-    public static var baseName: String { "speechAdjustedPitch" }
+    static var baseName: String { "speechAdjustedPitch" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -33,7 +33,7 @@ extension SpeechAdjustedPitchModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .speechAdjustedPitch(let value):
             _content.speechAdjustedPitch(value)

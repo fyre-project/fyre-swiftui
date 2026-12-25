@@ -8,15 +8,15 @@ import AVKit
 ///
 /// The element gets a `dismiss` event when the user closes the picker. The other event has the `id` of the device
 /// that was connected, and the `name` of its camera.
-public enum ContinuityDevicePickerModifier: @unchecked Sendable {
+enum ContinuityDevicePickerModifier: @unchecked Sendable {
     case continuityDevicePicker(isPresented: NodeAttributeReference<Bool>, onDidConnect: String)
 }
 
 extension ContinuityDevicePickerModifier: RuntimeViewModifier {
-    public static var baseName: String { "continuityDevicePicker" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "continuityDevicePicker" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "ContinuityDevicePickerModifier"
         try syntax.validateArguments(allowedLabels: ["isPresented", "onDidConnect"], modifier: modifier)
         guard let isPresented = syntax.argument(named: "isPresented").flatMap({
@@ -30,7 +30,7 @@ extension ContinuityDevicePickerModifier: RuntimeViewModifier {
         self = .continuityDevicePicker(isPresented: isPresented, onDidConnect: onDidConnect)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .continuityDevicePicker(let isPresented, let onDidConnect):
             ContinuityDevicePickerBody(isPresented: isPresented, eventName: onDidConnect, content: content)

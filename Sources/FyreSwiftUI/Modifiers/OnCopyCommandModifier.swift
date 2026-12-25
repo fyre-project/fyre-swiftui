@@ -5,14 +5,14 @@ import SwiftUI
 ///
 /// A page writes `onCopyCommand("item-1", perform: rowCopied)`, or a list such as `["item-1", URL(string: "https://fyre.dev")]`.
 /// With `nil`, the menu item stays grey. The element or something inside of it needs the keyboard focus.
-public enum OnCopyCommandModifier: Sendable {
+enum OnCopyCommandModifier: Sendable {
     case onCopyCommand(payloads: [FyreTransferPayload], perform: String)
 }
 
 extension OnCopyCommandModifier: RuntimeViewModifier {
-    public static var baseName: String { "onCopyCommand" }
+    static var baseName: String { "onCopyCommand" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnCopyCommandModifier"
         try syntax.validateArguments(allowedLabels: ["perform"], maxUnlabeled: 1, modifier: modifier)
         self = .onCopyCommand(
@@ -23,7 +23,7 @@ extension OnCopyCommandModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onCopyCommand(let payloads, let perform):
             OnCopyCommandBody(payloads: payloads, event: perform, content: content)

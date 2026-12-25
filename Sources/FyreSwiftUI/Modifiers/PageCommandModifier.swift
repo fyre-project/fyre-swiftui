@@ -5,15 +5,15 @@ import SwiftUI
 /// The page buttons of the remote count a number up and down: `pageCommand(value: attr(page), in: 1...9, step: 2)`.
 ///
 /// The page keeps the number. The element gets a `change` event with the new one.
-public enum PageCommandModifier: @unchecked Sendable {
+enum PageCommandModifier: @unchecked Sendable {
     case pageCommand(value: NodeAttributeReference<Int>, bounds: ClosedRange<Int>, step: Int)
 }
 
 extension PageCommandModifier: RuntimeViewModifier {
-    public static var baseName: String { "pageCommand" }
-    public static var attributeReferences: [String] { ["value"] }
+    static var baseName: String { "pageCommand" }
+    static var attributeReferences: [String] { ["value"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "PageCommandModifier"
         try syntax.validateArguments(allowedLabels: ["value", "in", "step"], modifier: modifier)
         guard let value = syntax.argument(named: "value").flatMap({
@@ -33,7 +33,7 @@ extension PageCommandModifier: RuntimeViewModifier {
         self = .pageCommand(value: value, bounds: bounds, step: step)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .pageCommand(let value, let bounds, let step):
             PageCommandBody(value: value, bounds: bounds, step: step, content: content)

@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 extension LocalVMLMockHost {

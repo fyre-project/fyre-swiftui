@@ -6,15 +6,15 @@ import FyreBridge
 /// The page scrolls to a row by writing its `id` into the attribute. When the user scrolls, the element gets a `change`
 /// event with the `id` of the row that is at the anchor. On OS 27.0, SwiftUI does not know this row if people can reorder
 /// the rows.
-public enum ScrollPositionModifier: @unchecked Sendable {
+enum ScrollPositionModifier: @unchecked Sendable {
     case scrollPosition(id: NodeAttributeReference<String?>, anchor: UnitPoint?)
 }
 
 extension ScrollPositionModifier: RuntimeViewModifier {
-    public static var baseName: String { "scrollPosition" }
-    public static var attributeReferences: [String] { ["id"] }
+    static var baseName: String { "scrollPosition" }
+    static var attributeReferences: [String] { ["id"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "ScrollPositionModifier"
         try syntax.validateArguments(allowedLabels: ["id", "anchor"], maxUnlabeled: 0, modifier: modifier)
         guard let argument = syntax.argument(named: "id") else {
@@ -28,7 +28,7 @@ extension ScrollPositionModifier: RuntimeViewModifier {
         self = .scrollPosition(id: id, anchor: try syntax.parseOptionalArgument(named: "anchor", modifier: modifier))
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .scrollPosition(let id, let anchor):
             ScrollPositionBody(id: id, anchor: anchor, content: content)

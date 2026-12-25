@@ -10,14 +10,14 @@ import SwiftUI
 /// <textfield modifiers="textInputAutocapitalization(.characters)">
 /// ```
 #if !os(macOS)
-public enum TextInputAutocapitalizationModifier: @unchecked Sendable {
+enum TextInputAutocapitalizationModifier: @unchecked Sendable {
     case textInputAutocapitalization(TextInputAutocapitalization?)
 }
 
 extension TextInputAutocapitalizationModifier: RuntimeViewModifier {
-    public static var baseName: String { "textInputAutocapitalization" }
+    static var baseName: String { "textInputAutocapitalization" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -32,7 +32,7 @@ extension TextInputAutocapitalizationModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .textInputAutocapitalization(let value):
             _content.textInputAutocapitalization(value).fyreStyled(.capitalization)
@@ -41,7 +41,7 @@ extension TextInputAutocapitalizationModifier: RuntimeViewModifier {
 }
 
 extension TextInputAutocapitalization: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "TextInputAutocapitalization") else {
             return nil
         }

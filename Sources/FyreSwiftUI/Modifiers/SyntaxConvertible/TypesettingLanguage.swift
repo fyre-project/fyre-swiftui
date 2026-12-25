@@ -2,7 +2,7 @@ import SwiftUI
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension TypesettingLanguage: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle member access like .automatic or TypesettingLanguage.automatic
         if let name = syntax.memberName(allowingBase: "TypesettingLanguage") {
             switch name {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension MaterialActiveAppearance: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "MaterialActiveAppearance") else {
             return nil
         }

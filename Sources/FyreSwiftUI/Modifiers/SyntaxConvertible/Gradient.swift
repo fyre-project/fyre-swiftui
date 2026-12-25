@@ -2,7 +2,7 @@ import SwiftUI
 
 extension Gradient: SyntaxConvertible {
     /// Parses `Gradient(colors: [.red, .blue])` or `.init(stops: [.init(color: .red, location: 0)])`.
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .call(let call) = syntax,
               call.isInitializerCall(for: "Gradient"),
               call.arguments.count == 1 else {
@@ -20,7 +20,7 @@ extension Gradient: SyntaxConvertible {
 
 extension AnyGradient: SyntaxConvertible {
     /// Parses `.red.gradient` or `AnyGradient(Gradient(colors: [.red, .blue]))`.
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .member(let base?, "gradient") = syntax, let color = Color(syntax: base) {
             self = color.gradient
         } else if case .call(let call) = syntax,
@@ -35,7 +35,7 @@ extension AnyGradient: SyntaxConvertible {
 }
 
 extension Gradient.ColorSpace: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBases: ["Gradient.ColorSpace", "ColorSpace"]) {
         case "perceptual": self = .perceptual
         case "device": self = .device

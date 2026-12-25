@@ -4,6 +4,7 @@ import SwiftUI
 import Synchronization
 import Testing
 import FyreBridge
+import FyreCraneMock
 @testable import FyreSwiftUI
 import FyreTestSupport
 
@@ -618,6 +619,23 @@ struct DownloadsOfSitesTests {
         #expect(await waitUntil { hasFont(nextPage) })
     }
 
+    @Test("A fetcher of the app can say that nobody may keep a file", arguments: ["ETag: \"1\"", "Cache-Control: no-store"])
+    func fetcherOfTheApp(header: String) async throws {
+        let server = try await LocalServer(headers: [header], body: Kind.image.file)
+        defer { server.stop() }
+        let mayBeKept = !header.contains("no-store")
+        let images: any FyreImageResourceFetcher = FetcherOfTheApp()
+        let fonts: any FyreFontResourceFetcher = FetcherOfTheApp()
+        let image = try await images.fetchFile(from: server.url, for: server.url, maxBytes: 10_000, unlessSameAs: nil)
+        let font = try await fonts.fetchFile(from: server.url, for: server.url, maxBytes: 10_000, unlessSameAs: nil)
+        #expect([image, font].map(\.version.mayBeKept) == [mayBeKept, mayBeKept])
+
+        let loader = FyreImageLoader(fetcher: images)
+        _ = try await loader.loadImage(from: server.url, for: server.url)
+        let hasImage = loader.cachedImage(from: server.url, for: server.url, since: .now) != nil
+        #expect(hasImage == mayBeKept)
+    }
+
     @Test("No page asks about a small file for as long as the server has said that it is good", arguments: Kind.allCases)
     func smallFile(kind: Kind) async throws {
         let server = try await LocalServer(
@@ -1064,6 +1082,17 @@ private final class Fetcher: FyreImageResourceFetcher, FyreFontResourceFetcher {
     private func answer(_ url: URL, for page: URL?) async {
         asked.withLock { $0.append((url, page)) }
         _ = await waitUntil { !self.isHeld.withLock(\.self) }
+    }
+}
+
+/// Lets the client load each file, and hands the answer on.
+private struct FetcherOfTheApp: FyreImageResourceFetcher, FyreFontResourceFetcher {
+    func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
+        try await FyreDefaultImageFetcher().fetchImageData(from: url, for: page, maxBytes: maxBytes)
+    }
+
+    func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
+        try await FyreDefaultFontFetcher().fetchFontData(from: url, for: page, maxBytes: maxBytes)
     }
 }
 

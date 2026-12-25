@@ -26,14 +26,14 @@ import FyreBridge
 ///     console.log("Drag location:", e.detail.location);
 /// });
 /// ```
-public enum SimultaneousGestureModifier: @unchecked Sendable {
+enum SimultaneousGestureModifier: @unchecked Sendable {
     case simultaneousGesture(ParsedGesture, including: GestureMask, isEnabled: Bool)
 }
 
 extension SimultaneousGestureModifier: RuntimeViewModifier {
-    public static var baseName: String { "simultaneousGesture" }
+    static var baseName: String { "simultaneousGesture" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["including", "isEnabled"],
             maxUnlabeled: 1,
@@ -66,7 +66,7 @@ extension SimultaneousGestureModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .simultaneousGesture(let gesture, let including, let isEnabled):
             SimultaneousGestureModifierBody(

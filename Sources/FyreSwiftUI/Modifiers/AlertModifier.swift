@@ -7,16 +7,16 @@ import FyreBridge
 /// - `alert("Title", isPresented: attr(showAlert), actions: :actions)`
 /// - `alert("Title", isPresented: attr(showAlert), actions: :actions, message: :message)`
 @MainActor
-public enum AlertModifier: @unchecked Sendable {
+enum AlertModifier: @unchecked Sendable {
     case titleIsPresentedActions(title: String, isPresented: NodeAttributeReference<Bool>, actions: ViewReference)
     case titleIsPresentedActionsMessage(title: String, isPresented: NodeAttributeReference<Bool>, actions: ViewReference, message: ViewReference)
 }
 
 extension AlertModifier: RuntimeViewModifier {
-    public static var baseName: String { "alert" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "alert" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
         // Try to parse: alert("Title", isPresented: attr(name), actions: ..., message: ...)
@@ -48,7 +48,7 @@ extension AlertModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         AlertModifierBody(modifier: self, content: _content)
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension SymbolRenderingMode: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "SymbolRenderingMode") else {
             return nil
         }

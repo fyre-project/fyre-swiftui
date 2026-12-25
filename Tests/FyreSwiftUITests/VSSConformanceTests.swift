@@ -7,7 +7,8 @@ import Testing
 #if canImport(CoreText)
 import CoreText
 #endif
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 import FyreTestSupport
 

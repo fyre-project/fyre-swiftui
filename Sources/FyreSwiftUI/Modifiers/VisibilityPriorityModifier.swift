@@ -4,16 +4,16 @@ import SwiftUI
 /// `<ToolbarItem style="visibilityPriority(.high)">`, or `.low` or `.automatic`.
 /// `.high` and `.low` are only on iOS and macOS.
 @available(iOS 27.0, macOS 26.1, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
-public enum VisibilityPriorityModifier: Sendable {
+enum VisibilityPriorityModifier: Sendable {
     case visibilityPriority(ToolbarItemVisibilityPriority)
 }
 
 @available(iOS 27.0, macOS 26.1, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
 extension VisibilityPriorityModifier: RuntimeViewModifier, FyreElementModifier {
-    public static var baseName: String { "visibilityPriority" }
+    static var baseName: String { "visibilityPriority" }
     static var tagNames: [String] { ["ToolbarItem", "ToolbarItemGroup"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "VisibilityPriorityModifier"
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: modifier)
         guard let priority: ToolbarItemVisibilityPriority = try syntax.parseOptionalUnlabeledArgument(
@@ -24,7 +24,7 @@ extension VisibilityPriorityModifier: RuntimeViewModifier, FyreElementModifier {
         self = .visibilityPriority(priority)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         content.modifier(FyreMisplacedModifier(name: Self.baseName, tagNames: Self.tagNames))
     }
 }

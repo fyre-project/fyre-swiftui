@@ -23,7 +23,7 @@ extension Angle: SyntaxConvertible {
         return nil
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle VML/CSS degree literals (e.g., `45deg`, `12.5deg`, `-90deg`, `+45deg`).
         if case .angleDegrees(let degrees, _) = syntax, degrees.isFinite {
             self = .degrees(degrees)

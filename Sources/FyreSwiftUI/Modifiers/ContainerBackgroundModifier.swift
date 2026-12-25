@@ -8,16 +8,16 @@ import SwiftUI
 /// <vstack modifiers="containerBackground(for: .automatic, content: bgContent)">...</vstack>
 /// ```
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-public enum ContainerBackgroundModifier: @unchecked Sendable {
+enum ContainerBackgroundModifier: @unchecked Sendable {
     case containerBackgroundStyle(AnyShapeStyle, for: ContainerBackgroundPlacement)
     case containerBackgroundContent(for: ContainerBackgroundPlacement, alignment: Alignment, content: ViewReference)
 }
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ContainerBackgroundModifier: RuntimeViewModifier {
-    public static var baseName: String { "containerBackground" }
+    static var baseName: String { "containerBackground" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         // Content-based variant: containerBackground(for:, alignment:, content:)
         if syntax.argument(named: "content") != nil || syntax.argument(named: "alignment") != nil {
             try syntax.validateArguments(allowedLabels: ["for", "alignment", "content"], maxUnlabeled: 0, modifier: "ContainerBackgroundModifier")
@@ -44,7 +44,7 @@ extension ContainerBackgroundModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .containerBackgroundStyle(let style, for: let placement):
             _content.containerBackground(style, for: placement)

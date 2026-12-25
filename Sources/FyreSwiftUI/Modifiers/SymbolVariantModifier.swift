@@ -6,14 +6,14 @@ import SwiftUI
 /// <image systemname="star" modifiers="symbolVariant(.fill)">
 /// <image systemname="star" modifiers="symbolVariant(.circle)">
 /// ```
-public enum SymbolVariantModifier: @unchecked Sendable {
+enum SymbolVariantModifier: @unchecked Sendable {
     case symbolVariant(SymbolVariants)
 }
 
 extension SymbolVariantModifier: RuntimeViewModifier {
-    public static var baseName: String { "symbolVariant" }
+    static var baseName: String { "symbolVariant" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -33,7 +33,7 @@ extension SymbolVariantModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .symbolVariant(let variant):
             _content.symbolVariant(variant)

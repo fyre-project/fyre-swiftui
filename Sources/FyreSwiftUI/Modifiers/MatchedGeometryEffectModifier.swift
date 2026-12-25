@@ -19,14 +19,14 @@ import SwiftUI
 /// - `properties`: Which properties to match (`.frame`, `.position`, `.size`). Default: `.frame`
 /// - `anchor`: The anchor point for alignment. Default: `.center`
 /// - `isSource`: Whether this view is the source of the geometry. Default: `true`
-public enum MatchedGeometryEffectModifier: @unchecked Sendable {
+enum MatchedGeometryEffectModifier: @unchecked Sendable {
     case matchedGeometryEffect(id: AnyHashable, in: String, properties: MatchedGeometryProperties, anchor: UnitPoint, isSource: Bool)
 }
 
 extension MatchedGeometryEffectModifier: RuntimeViewModifier {
-    public static var baseName: String { "matchedGeometryEffect" }
+    static var baseName: String { "matchedGeometryEffect" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["id", "in", "properties", "anchor", "isSource"],
             maxUnlabeled: 0,
@@ -65,7 +65,7 @@ extension MatchedGeometryEffectModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         MatchedGeometryEffectBody(modifier: self, content: _content)
     }
 }

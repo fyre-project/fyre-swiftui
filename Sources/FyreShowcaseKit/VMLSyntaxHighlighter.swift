@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Fast, zero-dependency O(N) syntax highlighter for SwiftUI VML markup and embedded
 /// SwiftUI `style="..."` modifier chains, with adaptive Light and Dark Mode palettes.
-public enum VMLSyntaxHighlighter {
+enum VMLSyntaxHighlighter {
     private struct Palette {
         let punctuation: Color
         let tagName: Color
@@ -58,7 +58,7 @@ public enum VMLSyntaxHighlighter {
 
     /// Highlights a VML snippet into a SwiftUI `AttributedString`, preserving every character
     /// identically (`String(result.characters) == source`).
-    public static func highlight(_ source: String, colorScheme: ColorScheme) -> AttributedString {
+    static func highlight(_ source: String, colorScheme: ColorScheme) -> AttributedString {
         guard !source.isEmpty else { return AttributedString() }
 
         let palette = Palette.forScheme(colorScheme)

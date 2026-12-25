@@ -1,15 +1,15 @@
 import SwiftUI
 /// Shape-specific modifier for stroke().
 /// This modifier only works on Shape types, not generic Views.
-public enum StrokeModifier: @unchecked Sendable {
+enum StrokeModifier: @unchecked Sendable {
     case strokeWithStyle(AnyShapeStyle, style: SwiftUICore.StrokeStyle, antialiased: Swift.Bool)
     case strokeWithLineWidth(AnyShapeStyle, lineWidth: CoreFoundation.CGFloat, antialiased: Swift.Bool)
 }
 
 extension StrokeModifier: RuntimeShapeModifier {
-    public static var baseName: String { "stroke" }
+    static var baseName: String { "stroke" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
         // Try style variant first
@@ -44,7 +44,7 @@ extension StrokeModifier: RuntimeShapeModifier {
         throw ModifierParseError.noMatchingVariant(modifier: "StrokeModifier", errors: errors)
     }
 
-    public func shapeBody<S: SwiftUI.Shape>(content: S) -> ShapeModifierResult {
+    func shapeBody<S: SwiftUI.Shape>(content: S) -> ShapeModifierResult {
         switch self {
         case .strokeWithStyle(let shapeStyle, style: let style, antialiased: let antialiased):
             return .view(AnyView(content.stroke(shapeStyle, style: style, antialiased: antialiased)))

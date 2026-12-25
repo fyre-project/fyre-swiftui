@@ -15,22 +15,22 @@ public struct FyreRenderContext: @unchecked Sendable {
     public let session: FyreTabSession?
 
     /// The active engine, if attached.
-    public let engine: FyreEngine?
+    let engine: FyreEngine?
 
     /// The active modifier parser, if attached.
-    public let modifierParser: ModifierParser?
+    let modifierParser: ModifierParser?
 
     /// The nearest enclosing `FyreNode`, if attached.
     public let node: FyreNode?
 
     /// The active matched-geometry namespace, if attached.
-    public let namespace: Namespace.ID?
+    let namespace: Namespace.ID?
 
     /// Whether nobody can use the page now, because another one covers it (events disabled).
     public let isFrozenSnapshot: Bool
 
     /// Safe fallback context when a view or modifier is rendered outside a live `FyreView`.
-    public static let detached = FyreRenderContext()
+    static let detached = FyreRenderContext()
 
     private init() {
         self.session = nil
@@ -42,7 +42,7 @@ public struct FyreRenderContext: @unchecked Sendable {
     }
 
     @MainActor
-    public init(
+    init(
         session: FyreTabSession?,
         engine: FyreEngine? = nil,
         modifierParser: ModifierParser? = nil,
@@ -60,7 +60,7 @@ public struct FyreRenderContext: @unchecked Sendable {
 
     /// Returns a copy of this context bound to `node`.
     @MainActor
-    public func withNode(_ node: FyreNode) -> FyreRenderContext {
+    func withNode(_ node: FyreNode) -> FyreRenderContext {
         FyreRenderContext(
             session: session,
             engine: engine,
@@ -73,7 +73,7 @@ public struct FyreRenderContext: @unchecked Sendable {
 
     /// Returns a copy of this context bound to `namespace`.
     @MainActor
-    public func withNamespace(_ namespace: Namespace.ID?) -> FyreRenderContext {
+    func withNamespace(_ namespace: Namespace.ID?) -> FyreRenderContext {
         FyreRenderContext(
             session: session,
             engine: engine,
@@ -86,7 +86,7 @@ public struct FyreRenderContext: @unchecked Sendable {
 
     /// Returns a copy of this context with ``isFrozenSnapshot`` updated.
     @MainActor
-    public func withFrozenSnapshot(_ isFrozenSnapshot: Bool) -> FyreRenderContext {
+    func withFrozenSnapshot(_ isFrozenSnapshot: Bool) -> FyreRenderContext {
         FyreRenderContext(
             session: session,
             engine: engine,
@@ -98,7 +98,7 @@ public struct FyreRenderContext: @unchecked Sendable {
     }
 
     /// Whether this context is connected to a live `FyreTabSession`.
-    public var isAttached: Bool {
+    var isAttached: Bool {
         session != nil
     }
 
@@ -152,7 +152,7 @@ public struct FyreRenderContext: @unchecked Sendable {
     }
 
     @MainActor
-    public func setHover(_ nodeID: FyreNodeID, isHovering: Bool) {
+    func setHover(_ nodeID: FyreNodeID, isHovering: Bool) {
         guard !isFrozenSnapshot else { return }
         session?.setHover(nodeID, isHovering: isHovering)
     }
@@ -217,7 +217,7 @@ public struct FyreRenderContext: @unchecked Sendable {
     }
 
     @MainActor
-    public func recordDiagnostic(_ message: String, category: String = "resiliency") {
+    func recordDiagnostic(_ message: String, category: String = "resiliency") {
         if let session {
             session.recordDiagnostic(message, category: category)
         } else {

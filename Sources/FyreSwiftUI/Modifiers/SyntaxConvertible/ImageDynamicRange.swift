@@ -2,7 +2,7 @@ import SwiftUI
 
 #if !os(watchOS)
 extension Image.DynamicRange: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Image.DynamicRange") else {
             return nil
         }

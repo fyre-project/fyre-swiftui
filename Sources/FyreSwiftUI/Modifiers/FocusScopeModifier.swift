@@ -18,14 +18,14 @@ import FyreBridge
 ///
 /// Note: focusScope is only available on macOS, tvOS, and watchOS - not iOS.
 #if os(macOS) || os(tvOS) || os(watchOS)
-public enum FocusScopeModifier: @unchecked Sendable {
+enum FocusScopeModifier: @unchecked Sendable {
     case focusScope(String)
 }
 
 extension FocusScopeModifier: RuntimeViewModifier {
-    public static var baseName: String { "focusScope" }
+    static var baseName: String { "focusScope" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "FocusScopeModifier")
         guard let firstArg = syntax.unlabeledArgument(at: 0) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FocusScopeModifier", argument: "namespace")
@@ -51,7 +51,7 @@ extension FocusScopeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         FocusScopeBody(scopeId: scopeId, content: _content)
     }
 

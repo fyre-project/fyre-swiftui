@@ -3,7 +3,7 @@ import SwiftUI
 
 @available(visionOS 2.0, *)
 extension VolumeViewpointUpdateStrategy: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "VolumeViewpointUpdateStrategy") else {
             return nil
         }

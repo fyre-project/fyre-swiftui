@@ -3,15 +3,15 @@ import FyreBridge
 
 /// Modifier for observing scroll geometry changes in `ScrollView`s.
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
-public enum OnScrollGeometryChangeModifier: @unchecked Sendable {
+enum OnScrollGeometryChangeModifier: @unchecked Sendable {
     case onScrollGeometryChange(action: String)
 }
 
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension OnScrollGeometryChangeModifier: RuntimeViewModifier {
-    public static var baseName: String { "onScrollGeometryChange" }
+    static var baseName: String { "onScrollGeometryChange" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["action"],
             maxUnlabeled: 0,
@@ -24,7 +24,7 @@ extension OnScrollGeometryChangeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onScrollGeometryChange(let action):
             OnScrollGeometryChangeModifierBody(eventName: action, content: _content)

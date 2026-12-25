@@ -38,6 +38,8 @@ targets:
       - package: FyreSwiftUI
         product: FyreBridge
       - package: FyreSwiftUI
+        product: FyreCraneMock
+      - package: FyreSwiftUI
         product: FyreSwiftUI
       - package: FyreSwiftUI
         product: FyreShowcaseKit
@@ -85,6 +87,8 @@ targets:
     dependencies:
       - package: FyreSwiftUI
         product: FyreBridge
+      - package: FyreSwiftUI
+        product: FyreCraneMock
       - package: FyreSwiftUI
         product: FyreSwiftUI
       - package: FyreSwiftUI
@@ -161,6 +165,8 @@ targets:
       - package: FyreSwiftUI
         product: FyreBridge
       - package: FyreSwiftUI
+        product: FyreCraneMock
+      - package: FyreSwiftUI
         product: FyreSwiftUI
       - package: FyreSwiftUI
         product: FyreShowcaseKit
@@ -193,6 +199,8 @@ targets:
       - target: FyreShowcaseWatch
       - package: FyreSwiftUI
         product: FyreBridge
+      - package: FyreSwiftUI
+        product: FyreCraneMock
       - package: FyreSwiftUI
         product: FyreSwiftUI
       - package: FyreSwiftUI
@@ -262,6 +270,7 @@ schemes:
       config: Debug
       targets:
         - package: FyreSwiftUI/FyreBridgeTests
+        - package: FyreSwiftUI/FyreOwnEngineTests
         - package: FyreSwiftUI/FyreSwiftUITests
         - package: FyreSwiftUI/FyreRenderingTests
         - package: FyreSwiftUI/FyreCapabilitiesTests

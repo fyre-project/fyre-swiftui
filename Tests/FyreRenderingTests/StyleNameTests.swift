@@ -1,5 +1,5 @@
 import Foundation
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import Testing
 #if SWIFT_PACKAGE
 import FyreTestSupport

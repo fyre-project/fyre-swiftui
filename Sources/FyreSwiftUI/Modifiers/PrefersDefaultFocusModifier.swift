@@ -17,14 +17,14 @@ import SwiftUI
 /// Note: The scope identifier must match a parent `focusScope()` modifier.
 /// Note: prefersDefaultFocus is only available on macOS, tvOS, and watchOS - not iOS.
 #if os(macOS) || os(tvOS) || os(watchOS)
-public enum PrefersDefaultFocusModifier: @unchecked Sendable {
+enum PrefersDefaultFocusModifier: @unchecked Sendable {
     case prefersDefaultFocus(Bool, in: String)
 }
 
 extension PrefersDefaultFocusModifier: RuntimeViewModifier {
-    public static var baseName: String { "prefersDefaultFocus" }
+    static var baseName: String { "prefersDefaultFocus" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["in"],
             maxUnlabeled: 1,
@@ -55,7 +55,7 @@ extension PrefersDefaultFocusModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .prefersDefaultFocus(let prefers, let scopeId):
             PrefersDefaultFocusBody(prefers: prefers, scopeId: scopeId, content: _content)

@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import FyreBridge
+import FyreCraneMock
 
 /// Registers the starter app's VML §3.1/§3.3 routes, app-bundled and server-delivered `<head>`
 /// lifecycle templates, declarative `<FontFace>`, offline-cached vs uncached PWA routes,

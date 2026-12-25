@@ -6,7 +6,8 @@ import Synchronization
 import Testing
 import UniformTypeIdentifiers
 import UserNotifications
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 @testable import FyreLocation
 @testable import FyreMotion
