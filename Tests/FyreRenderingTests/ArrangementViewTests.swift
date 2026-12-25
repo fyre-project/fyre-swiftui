@@ -137,16 +137,22 @@ struct ArrangementViewTests {
         }
     }
 
+    /// The color is small, because a drawing of a single color has nothing to compare.
     @Test("A part without a view", arguments: sizes)
     func emptyPart(size: CGSize) async throws {
         guard #available(iOS 27.1, macOS 27.1, tvOS 27.1, visionOS 27.1, *) else { return }
-        try await expectMatch("<ArrangementView><Color name='red' /></ArrangementView>", size: size) {
-            ArrangementView { Color.red } secondary: { }
-        }
         try await expectMatch(
-            "<ArrangementView><Color name='blue' template='secondary' /></ArrangementView>", size: size
+            "<ArrangementView><Color name='red' style='frame(maxWidth: 100, maxHeight: 80)' /></ArrangementView>",
+            size: size
         ) {
-            ArrangementView { } secondary: { Color.blue }
+            ArrangementView { Color.red.frame(maxWidth: 100, maxHeight: 80) } secondary: { }
+        }
+        try await expectMatch("""
+        <ArrangementView>
+            <Color name='blue' template='secondary' style='frame(maxWidth: 100, maxHeight: 80)' />
+        </ArrangementView>
+        """, size: size) {
+            ArrangementView { } secondary: { Color.blue.frame(maxWidth: 100, maxHeight: 80) }
         }
     }
 
