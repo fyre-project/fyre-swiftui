@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import FyreBridge
 
@@ -130,6 +131,47 @@ struct GeometrySnapshotTests {
         #expect(snapshot.scrollPosition(for: 1) == nil)
         #expect(snapshot.hitTest(x: 15, y: 5) == nil)
         #expect(snapshot.viewport() == vp)
+    }
+
+    @Test("Whoever listens hears all that changes from then on")
+    func reports() {
+        let snapshot = GeometrySnapshot()
+        let box = FyreRect(x: 0, y: 0, width: 10, height: 10)
+        snapshot.updateNode(1, frame: box, isRendered: true)
+        let listeners = [Listener(to: snapshot), Listener(to: snapshot)]
+
+        snapshot.updateNode(2, frame: FyreRect(x: 1, y: 2, width: -3, height: 4), isRendered: true, zOrder: 5, renderedText: "Two")
+        snapshot.updateScroll(2, metrics: FyreScrollMetrics(offsetY: 6), isFromUser: true)
+        snapshot.updateFirstRow(of: 2, to: nil)
+        // Neither of these changes anything.
+        snapshot.updateNode(1, frame: FyreRect(x: .nan, y: 0, width: 1, height: 1), isRendered: false)
+        snapshot.updateViewport(FyreViewportMetrics(width: 1, height: 1, scaleFactor: 0, refreshRateHz: 60))
+        let viewport = FyreViewportMetrics(width: 390, height: 844, scaleFactor: 3, refreshRateHz: 120)
+        snapshot.updateViewport(viewport)
+        snapshot.removeNodes([1, 2])
+        snapshot.reset()
+
+        for listener in listeners {
+            #expect(listener.reports == [
+                .element(2, FyreNodeGeometry(
+                    frame: FyreRect(x: 1, y: 2, width: 0, height: 4), isRendered: true, zOrder: 5, renderedText: "Two"
+                )),
+                .scroll(2, FyreScrollMetrics(offsetY: 6), isFromUser: true),
+                .firstRow(nil, of: 2),
+                .viewport(viewport),
+                .removed([1, 2]),
+                .reset,
+            ])
+        }
+    }
+
+    private final class Listener: Sendable {
+        private let received = Mutex<[GeometrySnapshot.Report]>([])
+        var reports: [GeometrySnapshot.Report] { received.withLock(\.self) }
+
+        init(to snapshot: GeometrySnapshot) {
+            snapshot.onReport { [self] report in received.withLock { $0.append(report) } }
+        }
     }
 
     @Test("Concurrent multi-threaded writer and reader stress test")

@@ -55,6 +55,48 @@ struct AddressTests {
         }
     }
 
+    #if os(macOS)
+    /// In a process of its own, because this one has the engines of other tests.
+    @Test("As long as there is no engine, every address is refused")
+    func noEngine() async {
+        await #expect(processExitsWith: .success) {
+            await OneAtATimeTrait.inOwnProcess { await AddressTests.checkWithoutEngine() }
+        }
+    }
+
+    private static func checkWithoutEngine() async {
+        #expect(await accepted() == Array(repeating: false, count: 9))
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        #expect(await accepted() == Array(repeating: true, count: 9))
+        await engine.shutdown()
+    }
+
+    /// Whether each check of an address accepts a good one.
+    private static func accepted() async -> [Bool] {
+        let address = "https://app.example/logo.png"
+        let url = URL(string: address)!
+        return FyreNode.FyreURLContext.allCases.map {
+            FyreNode.sanitizedURL(from: $0 == .embeddedImage ? "data:image/png;base64,iVBORw0KGgo=" : address, context: $0) != nil
+        } + [
+            FyreNode.site(of: address) != nil,
+            await FyreNode.canLoad(from: url, on: url, names: .system),
+            FyreLifecycleTemplateStore.originKey(for: url) != nil,
+        ]
+    }
+    #endif
+
+    @Test("Any thread can read addresses, also while the app makes more engines")
+    func threads() async {
+        await withTaskGroup(of: Bool.self) { group in
+            for index in 0..<100 {
+                group.addTask { FyreNode.site(of: "https://\(index).example/") == "https://\(index).example" }
+                _ = FyreEngine(host: LocalVMLMockHost())
+                await Task.yield()
+            }
+            for await isRight in group { #expect(isRight) }
+        }
+    }
+
     @Test("Without the address of its page, a relative address leads nowhere")
     func needsPage() {
         for page in [nil, URL(string: "about:blank"), URL(string: "data:text/html,Hi")] {

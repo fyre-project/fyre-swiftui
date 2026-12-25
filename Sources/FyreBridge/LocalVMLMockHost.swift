@@ -867,6 +867,15 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
 
     // MARK: - FyreEngineHost
 
+    public static func address(_ address: String, relativeTo page: URL?) -> FyreAddress? {
+        FyreAddress(crane: address, relativeTo: page)
+    }
+
+    public func parse(_ vml: String, manifest: FyreDialectManifest) throws -> FyreSubtreeNode {
+        var firstID: FyreNodeID = 1
+        return try LocalVMLParser.parse(vml, manifest: manifest, startingNodeID: &firstID)
+    }
+
     public var delegate: (any FyreHostDelegate)? {
         get { eventRelay.delegate }
         set { eventRelay.delegate = newValue }
@@ -981,7 +990,7 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
 
         _ = eventRelay.setGeometry(geometry, of: tabID)
-        geometry.attach(to: handle, tabID: tabID)
+        CraneGeometry.follow(geometry, of: tabID, in: handle)
 
         if let initialURL {
             await navigate(tabID: tabID, url: initialURL)

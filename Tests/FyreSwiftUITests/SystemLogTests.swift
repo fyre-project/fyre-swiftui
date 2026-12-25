@@ -71,7 +71,7 @@ struct SystemLogTests {
         </vml>
         """)
         let engine = FyreEngine(host: host, registry: .standard())
-        engine.registry.registerThrowingView("Failing") { _ -> SwiftUI.EmptyView in throw SecretError() }
+        engine.registry.registerView("Failing") { _ -> SwiftUI.EmptyView in throw SecretError() }
         let url = try #require(URL(string: "https://fyre.local/"))
         let session = try await engine.openTab(url: url)
         let window = HostedWindow(FyreView(session: session), size: CGSize(width: 200, height: 100))

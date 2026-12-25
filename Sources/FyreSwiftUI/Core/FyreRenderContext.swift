@@ -102,6 +102,15 @@ public struct FyreRenderContext: @unchecked Sendable {
         session != nil
     }
 
+    /// The address in an attribute of `node`, such as `src`, for a view that opens it or loads something from there.
+    ///
+    /// It is complete, also if the page has written only a part of it. If a page may not use an address for this, for example because
+    /// it leads into the network of the user, this is `nil`, and the author of the page gets a warning.
+    @MainActor
+    public func url(for name: String, of node: FyreNode, as use: FyreNode.FyreURLContext) -> URL? {
+        node.safeURL(for: name, relativeTo: FyreControlHelpers.pageURL(of: node, in: session), context: use, session: session)
+    }
+
     // MARK: - Safe Non-Trapping Dispatch Helpers
 
     @MainActor

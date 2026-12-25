@@ -352,10 +352,10 @@ struct FyreElementRegistryTests {
         }
 
         var renderedMapTag: String?
-        registry.registerView("MapCanvas", contextSpecificModifiers: true, builder: { node in
+        registry.registerView("MapCanvas", contextSpecificModifiers: true) { node in
             renderedMapTag = node.tagName
-            return SwiftUI.AnyView(SwiftUI.EmptyView())
-        })
+            return SwiftUI.EmptyView()
+        }
 
         #expect(registry.registeredViewCount == initialCount + 2)
         #expect(registry.hasView(for: "SparklineChart") == true)
@@ -605,7 +605,7 @@ struct FyreElementRegistryTests {
     func renderViewResultDistinguishesOutcomes() {
         let registry = FyreElementRegistry()
         registry.registerView("Healthy") { _ in SwiftUI.Text("OK") }
-        registry.registerThrowingView("Broken") { _ in throw RegistryTestError() }
+        registry.registerView("Broken") { _ -> SwiftUI.EmptyView in throw RegistryTestError() }
 
         let healthyResult = registry.renderViewResult(for: FyreNode(id: 1, kind: .element, tagName: "Healthy"))
         if case .rendered = healthyResult {

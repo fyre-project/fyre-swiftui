@@ -3,9 +3,9 @@ import Synchronization
 import Testing
 @testable import FyreBridge
 @testable import FyreSwiftUI
-import FyreLocation
-import FyreMotion
-import FyreNotifications
+@testable import FyreLocation
+@testable import FyreMotion
+@testable import FyreNotifications
 import FyreTestSupport
 
 extension FyreTCKTests {

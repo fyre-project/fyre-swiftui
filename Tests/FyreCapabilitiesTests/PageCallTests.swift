@@ -3,8 +3,8 @@ import Synchronization
 import Testing
 import FyreBridge
 @testable import FyreSwiftUI
-import FyreLocation
-import FyreNotifications
+@testable import FyreLocation
+@testable import FyreNotifications
 import FyreTestSupport
 
 @Suite("Which calls of a page the app answers, and how", .oneAtATime)

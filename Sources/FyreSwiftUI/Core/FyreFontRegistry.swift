@@ -595,7 +595,6 @@ public final class FyreFontRegistry: Sendable {
 
         // The names of the app's own fonts. A page keeps those of its fonts itself.
         var registeredFamilyNames: Set<String> = []
-        var registeredPostScriptNames: Set<String> = []
         var aliases: [String: [AliasEntry]] = [:]
         var loadStates: [String: FyreFontLoadState] = [:]
         var activeBlockLoads: [String: ActiveBlockLoad] = [:]
@@ -1087,11 +1086,6 @@ public final class FyreFontRegistry: Sendable {
         state.withLock { $0.registeredFamilyNames }
     }
 
-    /// Returns the PostScript names of the fonts that the app itself has registered.
-    public var registeredPostScriptNames: Set<String> {
-        state.withLock { $0.registeredPostScriptNames }
-    }
-
     /// Number of font files currently registered through this registry.
     public var registeredFontCount: Int {
         state.withLock { $0.files.count }
@@ -1114,7 +1108,6 @@ public final class FyreFontRegistry: Sendable {
         let (downloads, timers) = state.withLock { state in
             let timers = state.activeBlockLoads.values.compactMap(\.timeoutTask)
             state.registeredFamilyNames.removeAll(keepingCapacity: false)
-            state.registeredPostScriptNames.removeAll(keepingCapacity: false)
             state.aliases.removeAll(keepingCapacity: false)
             state.loadStates.removeAll(keepingCapacity: false)
             state.activeBlockLoads.removeAll(keepingCapacity: false)
@@ -1419,7 +1412,6 @@ public final class FyreFontRegistry: Sendable {
             state.files.append(file)
             guard file.origin == nil else { return }
             state.registeredFamilyNames.formUnion(file.font.familyNames)
-            state.registeredPostScriptNames.formUnion(file.font.postScriptNames)
         }
     }
 

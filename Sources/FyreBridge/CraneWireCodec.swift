@@ -311,18 +311,15 @@ struct CraneWireEncoder {
     }
 
     /// Strictly iterative pre-order encoder matching `wire.zig:writeSubtreeNode`.
-    mutating func writeSubtreeNode(_ root: FyreSubtreeNode, hiding secrets: FyreSecrets? = nil) {
+    mutating func writeSubtreeNode(_ root: FyreSubtreeNode) {
         var stack: [FyreSubtreeNode] = [root]
         while let node = stack.popLast() {
             writeU64(node.id)
             writeU8(node.kind.rawValue)
             writeString(node.tagName)
             writeString(node.textValue)
-            let (attributes, tagName) = (node.attributes, node.tagName)
-            writeAttributes(secrets?.hide(in: attributes, of: tagName) ?? attributes)
-            writeControlState(
-                secrets?.hide(in: node.controlState, of: tagName, attributes: attributes) ?? node.controlState
-            )
+            writeAttributes(node.attributes)
+            writeControlState(node.controlState)
             writeU32(node.interactionStates.rawValue)
             writeOptStringList(node.resolvedStyleStatements)
             writeU8(node.preparedModifiers.rawValue)
@@ -334,7 +331,7 @@ struct CraneWireEncoder {
         }
     }
 
-    mutating func writeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate, hiding secrets: FyreSecrets? = nil) {
+    mutating func writeLifecycleTemplate(_ template: FyreDocument.LifecycleTemplate) {
         switch template.kind {
         case .launch: writeU8(0)
         case .connecting: writeU8(1)
@@ -346,7 +343,7 @@ struct CraneWireEncoder {
         case .overlay: writeU8(1)
         case .replace: writeU8(2)
         }
-        writeSubtreeNode(template.root, hiding: secrets)
+        writeSubtreeNode(template.root)
     }
 
     mutating func writeScrollAnchor(_ anchor: FyreScrollAnchor) {
@@ -1924,26 +1921,6 @@ public enum FyreWireCodec {
         }
     }
 
-    /// Encodes a screen from the `<head>` of a page without its secrets, so that it can be kept in a file.
-    public static func encodeLifecycleTemplate(
-        _ template: FyreDocument.LifecycleTemplate, hiding secrets: FyreSecrets
-    ) -> Data {
-        var encoder = CraneWireEncoder(capacity: 512)
-        encoder.writeLifecycleTemplate(template, hiding: secrets)
-        return Data(encoder.bytes)
-    }
-
-    /// Decodes a screen with the same limits as a ``RenderCommit``.
-    public static func decodeLifecycleTemplate(_ data: Data) throws -> FyreDocument.LifecycleTemplate {
-        try data.withUnsafeBytes { rawBuffer in
-            let typed = rawBuffer.bindMemory(to: UInt8.self)
-            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
-            let template = try decoder.readLifecycleTemplate()
-            try decoder.ensureFullyConsumed()
-            return template
-        }
-    }
-
     /// Encodes a ``FyreInputEvent`` (`0..6` strictly) into bytes.
     public static func encodeInputEvent(_ event: FyreInputEvent) -> Data {
         var encoder = CraneWireEncoder(capacity: 64)
@@ -1961,44 +1938,6 @@ public enum FyreWireCodec {
             let event = try decoder.readInputEvent()
             try decoder.ensureFullyConsumed()
             return event
-        }
-    }
-
-    /// Encodes a ``FyreFontFacePayload`` into bytes (`CRANE_EVENT_FONT_FACE`).
-    public static func encodeFontFacePayload(_ payload: FyreFontFacePayload) -> Data {
-        var encoder = CraneWireEncoder(capacity: 128)
-        encoder.writeFontFacePayload(payload)
-        return Data(encoder.bytes)
-    }
-
-    /// Decodes a standalone ``FyreFontFacePayload`` (raw binary `font_bytes`,
-    /// strict UTF-8 on `family`/`src_url`, exact buffer consumption).
-    public static func decodeFontFacePayload(_ data: Data) throws -> FyreFontFacePayload {
-        try data.withUnsafeBytes { rawBuffer in
-            let typed = rawBuffer.bindMemory(to: UInt8.self)
-            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
-            try decoder.checkFrameBudget()
-            let payload = try decoder.readFontFacePayload()
-            try decoder.ensureFullyConsumed()
-            return payload
-        }
-    }
-
-    /// Encodes physical TRBL ``FyreCSSEnv`` into 40 bytes.
-    public static func encodeCSSEnv(_ env: FyreCSSEnv) -> Data {
-        var encoder = CraneWireEncoder(capacity: 40)
-        encoder.writeCSSEnv(env)
-        return Data(encoder.bytes)
-    }
-
-    /// Decodes standalone 40-byte physical TRBL ``FyreCSSEnv``.
-    public static func decodeCSSEnv(_ data: Data) throws -> FyreCSSEnv {
-        try data.withUnsafeBytes { rawBuffer in
-            let typed = rawBuffer.bindMemory(to: UInt8.self)
-            var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
-            let env = try decoder.readCSSEnv()
-            try decoder.ensureFullyConsumed()
-            return env
         }
     }
 

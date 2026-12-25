@@ -1002,7 +1002,7 @@ struct Phase2FontRegistryTests {
 
         #if !os(tvOS)
         // 3. Showcase Typography remote font buttons work end-to-end with zero diagnostics.
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.selectedRoute = .typography
         await controller.ensureStartedAndOpenActive()
         let typoSession = try #require(controller.sessionsByRoute[.typography])
@@ -1010,13 +1010,10 @@ struct Phase2FontRegistryTests {
         let loadBtn = try #require(ShowcaseFixtures.findElement(withElementID: "btn-font-load-editorial", in: root))
         typoSession.activate(loadBtn.id)
 
-        let editorialLoaded = await waitUntil {
-            controller.engine.fontRegistry.isRegistered(familyName: "FyreEditorial")
-        }
-        #expect(editorialLoaded == true)
+        #expect(await waitUntil {
+            typoSession.pageFiles.fonts?.resolveCustomFont(family: "FyreEditorial").matchedAlias == true
+        })
         #expect(typoSession.debugDiagnostics.isEmpty)
-
-        controller.engine.fontRegistry.unregisterAll()
         await controller.shutdown()
         #endif
     }

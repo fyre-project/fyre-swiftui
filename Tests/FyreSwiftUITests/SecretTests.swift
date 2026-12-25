@@ -95,8 +95,7 @@ struct SecretTests {
             outputs["saved state"] = String(decoding: state, as: UTF8.self)
             await store.flushPersistence()
             for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
-                let saved = try JSONDecoder().decode(SavedScreens.self, from: Data(contentsOf: file))
-                outputs["saved screens"] = saved.templates.values.map { String(decoding: $0, as: UTF8.self) }.joined()
+                outputs["saved screens"] = try String(contentsOf: file, encoding: .utf8)
             }
             return outputs
         }
@@ -233,10 +232,6 @@ struct SecretTests {
         // Every other attribute does.
         #expect(parsed("help(attr(title))", ["title": "Help"]).issues.isEmpty)
         #expect(parsed("searchable(text: attr(title))", ["title": "Help"]).issues.isEmpty)
-    }
-
-    private struct SavedScreens: Decodable {
-        let templates: [String: Data]
     }
 
     private func passwordID(in session: FyreTabSession) -> FyreNodeID? {

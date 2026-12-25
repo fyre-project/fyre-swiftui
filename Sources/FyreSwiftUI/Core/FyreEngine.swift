@@ -114,15 +114,35 @@ public final class FyreEngine {
     private(set) lazy var modelLoader = host.imageResourceFetcher.map { FyreModelLoader(fetcher: $0) } ?? FyreModelLoader()
     #endif
 
-    public init(
+    /// `bundledTemplates` holds the screens of the app in VML, for when a page cannot be shown and its site has sent none, such as
+    /// `<Text template="disconnected">No connection</Text>`.
+    public convenience init(
+        host: any FyreEngineHost, registry: FyreElementRegistry = .standard(), bundledTemplates: String? = nil
+    ) {
+        self.init(host: host, registry: registry, imageLoader: nil)
+        guard let bundledTemplates else { return }
+        do {
+            let screens = try FyreLifecycleTemplateSet(vml: bundledTemplates, host: host, registry: registry)
+            lifecycleTemplates.setBundledTemplates(screens)
+        } catch {
+            FyreDiagnostics.emit(
+                code: .lifecycle001,
+                message: "The launch, offline and error screens of the app are not used, because the engine cannot read them: \(error)"
+            )
+        }
+    }
+
+    /// The tests bring loaders and a store of their own.
+    @_disfavoredOverload
+    init(
         host: any FyreEngineHost,
         registry: FyreElementRegistry = .standard(),
         imageLoader: FyreImageLoader? = nil,
         fontRegistry: FyreFontRegistry? = nil,
-        bundledLifecycleTemplates: FyreLifecycleTemplateSet? = nil,
         lifecycleTemplateStore: FyreLifecycleTemplateStore? = nil
     ) {
         self.host = host
+        FyreAddress.read(with: host)
         self.registry = registry
         self.modifierParser = ModifierParser(registry: registry)
         self.imageLoader = imageLoader ?? FyreImageLoader(
@@ -131,9 +151,7 @@ public final class FyreEngine {
         self.fontRegistry = fontRegistry ?? FyreFontRegistry(
             fetcher: host.fontResourceFetcher ?? FyreDefaultFontFetcher()
         )
-        self.lifecycleTemplates = lifecycleTemplateStore ?? FyreLifecycleTemplateStore(
-            bundledTemplates: bundledLifecycleTemplates ?? FyreLifecycleTemplateSet()
-        )
+        self.lifecycleTemplates = lifecycleTemplateStore ?? FyreLifecycleTemplateStore()
         self.lifecycleTemplates.secrets = { registry.secrets }
         FyreClientProfile.warmTargetPlatformCache()
         // This also removes the files that the app has not needed any more when it ended.
@@ -142,6 +160,11 @@ public final class FyreEngine {
         let bridge = FyreHostDelegateBridge(engine: self)
         self.delegateBridge = bridge
         self.host.delegate = bridge
+    }
+
+    /// Forgets the launch, offline and error screens that servers have sent, also those on disk. Those of the app stay.
+    public func clearSavedScreens() {
+        lifecycleTemplates.clearAllCachedTemplates()
     }
 
     deinit {

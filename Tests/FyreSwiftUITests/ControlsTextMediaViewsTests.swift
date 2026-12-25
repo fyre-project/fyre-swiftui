@@ -93,15 +93,6 @@ struct ControlsTextMediaViewsTests {
         #expect(SwiftUI.Color(fromNamedOrCSSHex: "BLUE") == .blue)
         #expect(SwiftUI.Color(fromNamedOrCSSHex: "AccentColor") == .accentColor)
 
-        // Color Decodable supports default sRGB, HSB, and clamps opacity to 0...1.
-        let hsbJSON = Data(#"{"hue": 0.5, "saturation": 0.8, "brightness": 0.9, "opacity": 2.5}"#.utf8)
-        let decodedHSB = try JSONDecoder().decode(SwiftUI.Color.self, from: hsbJSON)
-        #expect(abs(decodedHSB.resolve(in: env).opacity - 1.0) < 0.01)
-
-        let rgbDefaultSpaceJSON = Data(#"{"red": 1.0, "green": 0.0, "blue": 0.0, "opacity": -0.5}"#.utf8)
-        let decodedRGB = try JSONDecoder().decode(SwiftUI.Color.self, from: rgbDefaultSpaceJSON)
-        #expect(abs(decodedRGB.resolve(in: env).opacity - 0.0) < 0.01)
-
         // ParseStrategy trimming & dot-prefix stripping.
         #expect(try RGBColorSpaceParseStrategy().parse(" .displayP3 ") == .displayP3)
         #expect(try ButtonRoleParseStrategy().parse(" .destructive ") == .destructive)

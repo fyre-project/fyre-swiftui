@@ -542,18 +542,6 @@ final class StoppedTime {
     func goOn() { isStopped = false }
 }
 
-/// Everything that the client says about scroll views from now on.
-@MainActor
-private final class ScrollReports {
-    private(set) var all: [GeometrySnapshot.ScrollReport] = []
-
-    init(to geometry: GeometrySnapshot) {
-        geometry.onScrollReport.withLock { [weak self] in
-            $0 = { report in MainActor.assumeIsolated { self?.all.append(report) } }
-        }
-    }
-}
-
 /// Lets the user do something as soon as a scroll view has moved.
 @MainActor
 private final class NextMove: NSObject {

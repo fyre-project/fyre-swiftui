@@ -119,9 +119,8 @@ struct NavigationContainerTests {
         session.navigate(to: Self.nextURL)
         #expect(await waitUntil { shown(in: window, size: size) != before })
         _ = await settledDrawing { shown(in: window, size: size) }
-        // As the back button does it.
-        session.navigation.path = []
-        #expect(await waitUntil { session.navigation.rootEntry?.id == session.navigation.activeCommittedEntryKey })
+        session.pressBackButton()
+        #expect(await waitUntil { session.isBackOnFirstPage })
         let after = try #require(await settledDrawing(expected: before) { shown(in: window, size: size) })
         expect(after, toLookLike: before)
         window.close()

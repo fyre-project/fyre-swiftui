@@ -56,34 +56,11 @@ private final class StarterController {
     var session: FyreTabSession?
     var isOfflineSimulated: Bool = false
 
-    private let originKey = FyreLifecycleTemplateStore.originKey(for: StarterRoutes.homeURL) ?? "https://starter.fyre.local"
-
     init() {
         let host = LocalVMLMockHost()
         StarterRoutes.register(on: host)
-        let bundledTemplates = (try? FyreLifecycleTemplateSet(
-            vml: StarterRoutes.bundledLifecycleVML,
-            source: .bundled
-        )) ?? FyreLifecycleTemplateSet()
         self.host = host
-        self.engine = FyreEngine(host: host, bundledLifecycleTemplates: bundledTemplates)
-    }
-
-    var activeTemplateTierLabel: String {
-        let _ = engine.lifecycleTemplates.revision
-        guard let template = engine.lifecycleTemplates.template(for: .disconnected, origin: originKey) else {
-            return "Built-in (Tier 4)"
-        }
-        switch template.source {
-        case .liveRemoteHead:
-            return "Remote <head> (Tier 1)"
-        case .cachedRemoteHead:
-            return "Disk-Cached <head> (Tier 2)"
-        case .bundled:
-            return "App-Bundled (Tier 3)"
-        case .builtIn:
-            return "Built-in (Tier 4)"
-        }
+        self.engine = FyreEngine(host: host, bundledTemplates: StarterRoutes.bundledLifecycleVML)
     }
 
     var connectionStateLabel: String {
@@ -117,7 +94,7 @@ private final class StarterController {
     }
 
     func simulateFreshOfflineInstall() async {
-        engine.lifecycleTemplates.clearCachedTemplates(forOrigin: originKey)
+        engine.clearSavedScreens()
         setOffline(true)
         if let existing = session {
             session = nil
@@ -145,7 +122,7 @@ private final class StarterController {
     }
 
     func clearRemoteHeadCache() {
-        engine.lifecycleTemplates.clearCachedTemplates(forOrigin: originKey)
+        engine.clearSavedScreens()
     }
 }
 
@@ -207,15 +184,6 @@ private struct LifecycleSimulatorBar: View {
 
                 Text(controller.connectionStateLabel)
                     .font(.caption.weight(.medium))
-
-                Text("•")
-                    .foregroundStyle(.tertiary)
-
-                Text(controller.activeTemplateTierLabel)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(
-                        controller.activeTemplateTierLabel.contains("Tier 3") ? .orange : .purple
-                    )
 
                 Spacer()
 

@@ -92,7 +92,7 @@ private struct FyreViewToggleHost: View {
     }
 }
 
-private final class SlowCreateTabHost: FyreEngineHost, Sendable {
+private final class SlowCreateTabHost: HostInFront, Sendable {
     private struct State: Sendable {
         var holdGate: CheckedContinuation<Void, Never>?
         var enteredGate: CheckedContinuation<Void, Never>?
@@ -101,13 +101,8 @@ private final class SlowCreateTabHost: FyreEngineHost, Sendable {
         var closedTabs: [FyreTabID] = []
     }
 
-    private let inner = ProgrammaticMockHost()
+    let inner = ProgrammaticMockHost()
     private let state = Mutex(State())
-
-    var delegate: (any FyreHostDelegate)? {
-        get { inner.delegate }
-        set { inner.delegate = newValue }
-    }
 
     var openTabs: [FyreTabID] { inner.openTabs }
     var closedTabs: [FyreTabID] { state.withLock { $0.closedTabs } }
@@ -136,9 +131,6 @@ private final class SlowCreateTabHost: FyreEngineHost, Sendable {
         }
         cont?.resume()
     }
-
-    func start() async throws { try await inner.start() }
-    func shutdown() async { await inner.shutdown() }
 
     func createTab(
         initialURL: URL?,
@@ -172,29 +164,6 @@ private final class SlowCreateTabHost: FyreEngineHost, Sendable {
         state.withLock { $0.closedTabs.append(tabID) }
         await inner.closeTab(tabID, promptUnload: promptUnload)
     }
-
-    func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
-    func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
-    func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
-    func goHistory(tabID: FyreTabID, delta: Int) async { await inner.goHistory(tabID: tabID, delta: delta) }
-    func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async {
-        await inner.returnToEntry(tabID: tabID, entryKey: entryKey, url: url, left: left)
-    }
-    func forgetEntry(tabID: FyreTabID, entryKey: String) async { await inner.forgetEntry(tabID: tabID, entryKey: entryKey) }
-    func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
-    func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
-    func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
-    func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
-    func respondToFile(id: UInt64, destination: URL?) async { await inner.respondToFile(id: id, destination: destination) }
-    func retryFile(id: UInt64) async { await inner.retryFile(id: id) }
-    func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
-    func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
-    func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
-    func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async { await inner.setCSSEnv(tabID: tabID, env: env) }
-    func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
-    func flushStorage() async { await inner.flushStorage() }
-    func registerCapability(_ provider: any FyreCapabilityProvider) async { await inner.registerCapability(provider) }
-    func unregisterCapability(id: String) async { await inner.unregisterCapability(id: id) }
 }
 
 private enum MockViewBuildError: Error, LocalizedError {
@@ -351,7 +320,7 @@ struct ResiliencyTests {
     func throwingViewFallsBackGracefullyAndRecordsDiagnostic() async throws {
         let host = LocalVMLMockHost()
         let registry = FyreElementRegistry.standard()
-        registry.registerThrowingView("ExplodingWidget") { _ in
+        registry.registerView("ExplodingWidget") { _ -> SwiftUI.EmptyView in
             throw MockViewBuildError.boom
         }
 

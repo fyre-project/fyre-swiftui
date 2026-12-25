@@ -181,11 +181,10 @@ final class PagePointer {
 
     /// The pointer is over nothing that these have scrolled out of sight.
     private static let scrollViews: Set<String> = ["ScrollView", "List", "Form", "Table", "TabView"]
-    /// The pointer goes through these to what is behind them, if they have none of the modifiers below.
+    /// The pointer goes through these to what is behind them, if they are not solid (``isSolid(_:_:)``).
     private static let layouts: Set<String> = [
         "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack", "LazyVGrid", "LazyHGrid", "Grid", "ViewThatFits", "Spacer",
     ]
-    private static let solidModifiers: Set<String> = ["background", "contentShape", "glassEffect"]
 
     /// Says where the pointer is in the window. `nil` if it is elsewhere, or over something in front of the page.
     var location: @MainActor () -> CGPoint? = { nil }
@@ -306,8 +305,12 @@ final class PagePointer {
     }
 
     private static func isSolid(_ node: FyreNode, _ style: ModifierCollection) -> Bool {
-        !layouts.contains(node.tagName)
-            || style.modifiers.contains { solidModifiers.contains(type(of: $0.modifier).baseName) }
+        !layouts.contains(node.tagName) || style.modifiers.contains { entry in
+            switch entry.modifier {
+            case is BackgroundModifier, is ContentShapeModifier, is GlassEffectModifier: true
+            default: false
+            }
+        }
     }
 }
 

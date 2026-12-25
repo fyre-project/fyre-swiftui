@@ -204,7 +204,7 @@ struct FirstEffectTests {
         for name in classes {
             page.setClass(name, animation: ".linear(duration: 0.1)")
             let style = name == "pulse" ? "phaseAnimator(.pulse)" : "scaleEffect(0.5)"
-            #expect(await waitUntil { page.node("it")?.resolvedStyleStatements?.first == style })
+            #expect(await waitUntil { page.node("it")?.styles?.first == style })
             for _ in 0..<20 { await Task.yield() }
             _ = page.window.draw()
         }

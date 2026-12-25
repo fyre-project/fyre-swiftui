@@ -45,6 +45,7 @@ struct FyreClientProfileTests {
         #expect(parsed.profile == profile)
         #expect(parsed.parameters["tz"] == "Asia/Tokyo")
         #expect(parsed.parameters["target"] == "visionos")
+        #expect(FyreAcceptHeader(profile) == parsed)
     }
 
     @Test("Accept parser handles multiple media ranges, quality weights, RTL/quoted values, and legacy alias")

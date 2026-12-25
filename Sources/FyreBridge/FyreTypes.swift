@@ -44,7 +44,7 @@ public struct FyrePreparedModifiers: OptionSet, Sendable, Equatable, Hashable {
 }
 
 /// Typed live control state synchronized between the engine and native UI controls.
-public enum FyreControlState: Sendable, Equatable {
+public enum FyreControlState: Sendable, Equatable, Codable {
     case none
     case text(value: String, selectionStart: Int? = nil, selectionEnd: Int? = nil)
     case checked(Bool)

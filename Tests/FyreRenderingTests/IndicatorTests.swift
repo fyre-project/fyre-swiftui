@@ -59,8 +59,7 @@ struct IndicatorTests {
         ("antialiased(true).resizable()", Image(systemName: "star").antialiased(true).resizable()),
     ])
     func imageModifiers(style: String, expected: Image) {
-        let styled = ModifierParser.parseStatic(style).applyToImage(Image(systemName: "star")).image
-        #expect(styled == expected)
+        #expect(Image(systemName: "star").styled(style) == expected)
         #expect(expected != Image(systemName: "star"), "Comparing the images says nothing")
     }
 

@@ -109,7 +109,7 @@ private struct Values {
     #endif
     var zIndex = 0.0
 
-    mutating func take(_ modifier: any RuntimeViewModifier, of node: FyreNode, in context: FyreRenderContext) {
+    mutating func take(_ modifier: any ViewModifier, of node: FyreNode, in context: FyreRenderContext) {
         switch modifier {
         case let modifier as ListRowBackgroundModifier:
             background = modifier.background.map {

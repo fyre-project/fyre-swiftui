@@ -1,63 +1,68 @@
-import CCraneMock
-import Foundation
 import Synchronization
 
-/// Snapshot of layout, visibility, scroll, and text metrics for a single rendered node.
+/// Where an element was when the client last measured it.
 public struct FyreNodeGeometry: Sendable, Equatable {
     public var frame: FyreRect
     public var isRendered: Bool
     public var zOrder: Int
-    public var scroll: FyreScrollMetrics?
     public var renderedText: String?
 
-    public init(
-        frame: FyreRect,
-        isRendered: Bool,
-        zOrder: Int = 0,
-        scroll: FyreScrollMetrics? = nil,
-        renderedText: String? = nil
-    ) {
+    public init(frame: FyreRect, isRendered: Bool, zOrder: Int = 0, renderedText: String? = nil) {
         self.frame = frame
         self.isRendered = isRendered
         self.zOrder = zOrder
-        self.scroll = scroll
         self.renderedText = renderedText
     }
 }
 
-/// Lock-protected, actor-agnostic snapshot of rendered node geometry and viewport metrics,
-/// backed directly by the shared thread-safe `crane_geometry_t` engine in `CCraneMock`.
+/// Where the elements of a tab are, and how far its scroll views have scrolled.
 ///
-/// Designed with zero `@MainActor` isolation so engine threads (such as a browser layout/JS
-/// thread) can read layout boxes and perform hit-testing synchronously without hopping to the
-/// main actor or risking deadlock.
-public final class GeometrySnapshot: @unchecked Sendable {
-    /// What the client says about a scroll view.
-    enum ScrollReport: Sendable, Equatable {
-        case position(of: FyreNodeID, offsetY: Double, isFromUser: Bool)
-        case firstRow(of: FyreNodeID, FyreNodeID?)
+/// The client writes it, and an engine reads it from any thread, without waiting for the main actor. An engine that keeps the
+/// positions itself listens from the start of the tab, with ``onReport(_:)``.
+public final class GeometrySnapshot: Sendable {
+    /// What the client says.
+    public enum Report: Sendable, Equatable {
+        case element(FyreNodeID, FyreNodeGeometry)
+        /// `isFromUser` says that the user scrolls this view right now, with a finger, a wheel, a key or a scroll bar.
+        case scroll(FyreNodeID, FyreScrollMetrics, isFromUser: Bool)
+        /// The first row of a list on the screen, or `nil` if there is none. The next ``scroll(_:_:isFromUser:)`` of the list makes it
+        /// out of date.
+        case firstRow(FyreNodeID?, of: FyreNodeID)
+        case removed([FyreNodeID])
+        case viewport(FyreViewportMetrics)
+        /// All elements are gone. The viewport stays.
+        case reset
     }
 
-    private let handle: OpaquePointer
+    private struct State: Sendable {
+        var elements: [FyreNodeID: (geometry: FyreNodeGeometry, update: UInt64)] = [:]
+        var scrolls: [FyreNodeID: FyreScrollMetrics] = [:]
+        var viewport = FyreViewportMetrics()
+        var updates: UInt64 = 0
+        var listeners: [@Sendable (Report) -> Void] = []
+    }
 
-    /// Hears each report. The engine does not give them back, so a test listens here.
-    let onScrollReport = Mutex<(@Sendable (ScrollReport) -> Void)?>(nil)
+    private let state = Mutex(State())
 
-    public init() {
-        guard let ptr = crane_geometry_create() else {
-            fatalError("crane_geometry_create failed to allocate GeometrySnapshot")
+    public init() {}
+
+    /// From now on, `listener` hears each report, on the thread of the client.
+    public func onReport(_ listener: @escaping @Sendable (Report) -> Void) {
+        state.withLock { $0.listeners.append(listener) }
+    }
+
+    /// Changes something, and then tells it to all who listen.
+    private func report(_ report: Report, _ change: (inout State) -> Void) {
+        let listeners = state.withLock { state in
+            change(&state)
+            return state.listeners
         }
-        self.handle = ptr
+        for listener in listeners { listener(report) }
     }
 
-    deinit {
-        crane_geometry_destroy(handle)
-    }
+    // MARK: - What the Client Says
 
-    /// Updates or inserts layout geometry for `nodeID`, preserving any existing scroll metrics.
-    ///
-    /// Frames with non-finite coordinates or extents (`NaN`, `±Infinity`) are rejected.
-    /// Negative `width` or `height` values are clamped to `0`.
+    /// A frame that is not finite changes nothing. A negative size counts as 0.
     public func updateNode(
         _ nodeID: FyreNodeID,
         frame: FyreRect,
@@ -65,40 +70,15 @@ public final class GeometrySnapshot: @unchecked Sendable {
         zOrder: Int = 0,
         renderedText: String? = nil
     ) {
-        let cFrame = crane_rect_t(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
-        let emptyScroll = crane_scroll_metrics_t()
-        if let renderedText {
-            withCraneBytes(renderedText) { textBytes in
-                crane_geometry_update_node(
-                    handle,
-                    nodeID,
-                    cFrame,
-                    isRendered,
-                    Int64(zOrder),
-                    false,
-                    emptyScroll,
-                    true,
-                    textBytes
-                )
-            }
-        } else {
-            crane_geometry_update_node(
-                handle,
-                nodeID,
-                cFrame,
-                isRendered,
-                Int64(zOrder),
-                false,
-                emptyScroll,
-                false,
-                crane_bytes_t(ptr: nil, len: 0)
-            )
+        guard [frame.x, frame.y, frame.width, frame.height].allSatisfy(\.isFinite) else { return }
+        let frame = FyreRect(x: frame.x, y: frame.y, width: max(0, frame.width), height: max(0, frame.height))
+        let geometry = FyreNodeGeometry(frame: frame, isRendered: isRendered, zOrder: zOrder, renderedText: renderedText)
+        report(.element(nodeID, geometry)) { state in
+            state.updates += 1
+            state.elements[nodeID] = (geometry, state.updates)
         }
     }
 
-    /// Batch-updates layout geometry for multiple nodes.
-    ///
-    /// Entries with non-finite frames are skipped; negative `width` or `height` values are clamped to `0`.
     public func updateNodes(
         _ updates: [(nodeID: FyreNodeID, frame: FyreRect, isRendered: Bool, zOrder: Int, renderedText: String?)]
     ) {
@@ -113,159 +93,104 @@ public final class GeometrySnapshot: @unchecked Sendable {
         }
     }
 
-    /// Updates scroll metrics for `nodeID`, ignoring payloads containing non-finite values.
-    ///
-    /// Negative `contentWidth`, `contentHeight`, `viewportWidth`, and `viewportHeight` extents
-    /// are clamped to `0`, while negative `offsetX`/`offsetY` values are preserved for overscroll bounce.
+    /// Numbers that are not finite change nothing. A negative size counts as 0, and an offset can be negative while a view bounces.
     ///
     /// `isFromUser` says that the user scrolls this view right now. The engine remembers where the user has left each view,
     /// and stops scrolling a page back once the user scrolls it.
     public func updateScroll(_ nodeID: FyreNodeID, metrics: FyreScrollMetrics, isFromUser: Bool) {
-        let cScroll = crane_scroll_metrics_t(
-            offset_x: metrics.offsetX,
-            offset_y: metrics.offsetY,
-            content_width: metrics.contentWidth,
-            content_height: metrics.contentHeight,
-            viewport_width: metrics.viewportWidth,
-            viewport_height: metrics.viewportHeight
+        let sizes = [metrics.contentWidth, metrics.contentHeight, metrics.viewportWidth, metrics.viewportHeight]
+        guard ([metrics.offsetX, metrics.offsetY] + sizes).allSatisfy(\.isFinite) else { return }
+        let metrics = FyreScrollMetrics(
+            offsetX: metrics.offsetX,
+            offsetY: metrics.offsetY,
+            contentWidth: max(0, metrics.contentWidth),
+            contentHeight: max(0, metrics.contentHeight),
+            viewportWidth: max(0, metrics.viewportWidth),
+            viewportHeight: max(0, metrics.viewportHeight)
         )
-        crane_geometry_update_scroll(handle, nodeID, cScroll, isFromUser)
-        onScrollReport.withLock(\.self)?(.position(of: nodeID, offsetY: metrics.offsetY, isFromUser: isFromUser))
+        report(.scroll(nodeID, metrics, isFromUser: isFromUser)) { $0.scrolls[nodeID] = metrics }
     }
 
     /// Says that `row` is the first row of a list on the screen, or `nil` if there is none. Call this when the list comes to
     /// rest, after its last ``updateScroll(_:metrics:isFromUser:)``: the next step makes it out of date.
     public func updateFirstRow(of scrollView: FyreNodeID, to row: FyreNodeID?) {
-        crane_geometry_update_first_row(handle, scrollView, row ?? 0)
-        onScrollReport.withLock(\.self)?(.firstRow(of: scrollView, row))
+        report(.firstRow(row, of: scrollView)) { _ in }
     }
 
-    /// Lets the engine read the scroll positions of a tab here, so that it can scroll a page back to where the user was.
-    func attach(to host: OpaquePointer, tabID: FyreTabID) {
-        crane_mock_host_set_geometry(host, tabID, handle)
-    }
-
-    /// Removes geometry, rendered text, and scroll metrics for a single node.
     public func removeNode(_ nodeID: FyreNodeID) {
-        crane_geometry_remove_node(handle, nodeID)
+        removeNodes([nodeID])
     }
 
-    /// Removes geometry, rendered text, and scroll metrics for a sequence of node IDs.
-    ///
-    /// Non-contiguous sequences are materialized before removing so lazy or custom sequences
-    /// that inspect this snapshot during iteration cannot observe mid-removal state or deadlock.
-    public func removeNodes<S: Sequence>(_ ids: S) where S.Element == FyreNodeID {
-        let handledContiguously: Bool? = ids.withContiguousStorageIfAvailable { buffer in
-            for id in buffer {
-                crane_geometry_remove_node(handle, id)
+    /// Forgets where these elements are, what they show, and how far they have scrolled.
+    public func removeNodes(_ ids: some Sequence<FyreNodeID>) {
+        // The sequence can ask this object while it runs.
+        let ids = Array(ids)
+        report(.removed(ids)) { state in
+            for id in ids {
+                state.elements[id] = nil
+                state.scrolls[id] = nil
             }
-            return true
-        }
-        if handledContiguously != nil {
-            return
-        }
-        let materialized = Array(ids)
-        for id in materialized {
-            crane_geometry_remove_node(handle, id)
         }
     }
 
-    /// Updates the current viewport dimensions and display metrics.
-    ///
-    /// Rejects non-finite metrics as well as non-positive `scaleFactor` or `refreshRateHz`.
-    /// Negative `width` or `height` values are clamped to `0`.
+    /// Numbers that are not finite, or a scale or a refresh rate of 0 or less, change nothing. A negative size counts as 0.
     public func updateViewport(_ viewport: FyreViewportMetrics) {
-        let cVP = crane_viewport_metrics_t(
-            width: viewport.width,
-            height: viewport.height,
-            scale_factor: viewport.scaleFactor,
-            refresh_rate_hz: viewport.refreshRateHz
+        guard [viewport.width, viewport.height, viewport.scaleFactor, viewport.refreshRateHz].allSatisfy(\.isFinite),
+              viewport.scaleFactor > 0, viewport.refreshRateHz > 0 else { return }
+        let viewport = FyreViewportMetrics(
+            width: max(0, viewport.width),
+            height: max(0, viewport.height),
+            scaleFactor: viewport.scaleFactor,
+            refreshRateHz: viewport.refreshRateHz
         )
-        crane_geometry_update_viewport(handle, cVP)
+        report(.viewport(viewport)) { $0.viewport = viewport }
     }
 
-    /// Clears all tracked node geometries, rendered texts, and scroll metrics while preserving the current viewport.
+    /// Forgets all elements, but not the viewport.
     public func reset() {
-        crane_geometry_reset(handle)
+        report(.reset) { state in
+            state.elements = [:]
+            state.scrolls = [:]
+        }
     }
 
-    /// Returns the stored layout rectangle for `nodeID`, or `nil` if not tracked.
+    // MARK: - What an Engine Asks
+
     public func layoutBox(for nodeID: FyreNodeID) -> FyreRect? {
-        var rect = crane_rect_t()
-        guard crane_geometry_get_layout_box(handle, nodeID, &rect) else {
-            return nil
-        }
-        return FyreRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+        state.withLock { $0.elements[nodeID]?.geometry.frame }
     }
 
-    /// Returns client rectangles for `nodeID`, or an empty array when the node is unknown or not rendered.
+    /// Empty if the element is not on the screen.
     public func clientRects(for nodeID: FyreNodeID) -> [FyreRect] {
-        guard crane_geometry_is_rendered(handle, nodeID) else {
-            return []
-        }
-        var rect = crane_rect_t()
-        guard crane_geometry_get_layout_box(handle, nodeID, &rect) else {
-            return []
-        }
-        return [FyreRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)]
+        let geometry = state.withLock { $0.elements[nodeID]?.geometry }
+        return geometry.map { $0.isRendered ? [$0.frame] : [] } ?? []
     }
 
-    /// Returns whether `nodeID` is currently marked as rendered.
     public func isRendered(_ nodeID: FyreNodeID) -> Bool {
-        crane_geometry_is_rendered(handle, nodeID)
+        state.withLock { $0.elements[nodeID]?.geometry.isRendered ?? false }
     }
 
-    /// Returns the most recently reported scroll metrics for `nodeID`, if any.
     public func scrollPosition(for nodeID: FyreNodeID) -> FyreScrollMetrics? {
-        var scroll = crane_scroll_metrics_t()
-        guard crane_geometry_get_scroll(handle, nodeID, &scroll) else {
-            return nil
-        }
-        return FyreScrollMetrics(
-            offsetX: scroll.offset_x,
-            offsetY: scroll.offset_y,
-            contentWidth: scroll.content_width,
-            contentHeight: scroll.content_height,
-            viewportWidth: scroll.viewport_width,
-            viewportHeight: scroll.viewport_height
-        )
+        state.withLock { $0.scrolls[nodeID] }
     }
 
-    /// Returns the most recently reported rendered text for `nodeID`, if any.
     public func renderedText(for nodeID: FyreNodeID) -> String? {
-        var owned = crane_owned_bytes_t()
-        guard crane_geometry_get_rendered_text(handle, nodeID, &owned) else {
-            return nil
-        }
-        defer { crane_bytes_free(owned) }
-        return craneOwnedBytesToString(owned)
+        state.withLock { $0.elements[nodeID]?.geometry.renderedText }
     }
 
-    /// Performs synchronous point hit-testing across all rendered nodes.
-    ///
-    /// Returns the node with the highest `zOrder` whose frame contains `(x, y)`, breaking ties
-    /// in favor of the most recently updated node.
+    /// The element in front at this point. Of two with the same `zOrder`, it is the one that has been updated last.
     public func hitTest(x: Double, y: Double) -> FyreNodeID? {
-        var outNodeID: crane_node_id = 0
-        guard crane_geometry_hit_test(handle, x, y, &outNodeID) else {
-            return nil
-        }
-        return outNodeID
+        let elements = state.withLock { $0.elements }
+        return elements.filter { $0.value.geometry.isRendered && $0.value.geometry.frame.contains(x: x, y: y) }
+            .max { ($0.value.geometry.zOrder, $0.value.update) < ($1.value.geometry.zOrder, $1.value.update) }?.key
     }
 
-    /// Returns the current viewport metrics.
     public func viewport() -> FyreViewportMetrics {
-        let vp = crane_geometry_get_viewport(handle)
-        return FyreViewportMetrics(
-            width: vp.width,
-            height: vp.height,
-            scaleFactor: vp.scale_factor,
-            refreshRateHz: vp.refresh_rate_hz
-        )
+        state.withLock { $0.viewport }
     }
 
-    /// Number of nodes currently tracked with layout geometry.
+    /// The number of elements whose place is known.
     public var trackedNodeCount: Int {
-        Int(crane_geometry_tracked_count(handle))
+        state.withLock { $0.elements.count }
     }
 }
