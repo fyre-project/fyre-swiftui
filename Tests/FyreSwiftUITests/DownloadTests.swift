@@ -503,7 +503,7 @@ struct FontsOfSitesTests {
         let page = await load([
             font(file: BoxFont.file(width: 1000)), font("Brand", .bold, file: BoxFont.file(isBold: true)),
         ], on: first, in: registry)
-        #expect(await waitUntil { width(on: page) == 40 })
+        #expect(width(on: page) == 40)
         #expect(width(on: otherSite) == 10)
     }
 
@@ -526,7 +526,7 @@ struct FontsOfSitesTests {
                 .map { ImageRenderer(content: $0).cgImage?.width }
         }
         for (family, width) in versions {
-            #expect(await waitUntil { widths(of: family) == Array(repeating: Int(width) / 50, count: 3) }, "\(family)")
+            #expect(widths(of: family) == Array(repeating: Int(width) / 50, count: 3), "\(family)")
         }
     }
 

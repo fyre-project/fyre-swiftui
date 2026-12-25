@@ -46,11 +46,11 @@ struct NavigationSplitView: View {
             .environment(\.fyreEntryToLeave, nil)
             // A column without a stack opens what is inside of a link in the next column.
             .environment(\.fyreNearestStack, nearestStack?.id == .app ? nearestStack : nil)
-            .onChange(of: node.instanceID) { _, _ in
+            .onEveryChange(of: node.instanceID) { _, _ in
                 // What the user has hidden stays hidden if the page does not say what it wants.
                 if let requestedVisibility { columnVisibility = requestedVisibility }
             }
-            .onChange(of: node.attributeValue(for: "columnVisibility")) { _, newRaw in
+            .onEveryChange(of: node.attributeValue(for: "columnVisibility")) { _, newRaw in
                 if newRaw == nil {
                     if columnVisibility != .automatic {
                         columnVisibility = .automatic
@@ -59,7 +59,7 @@ struct NavigationSplitView: View {
                     columnVisibility = requestedVisibility
                 }
             }
-            .onChange(of: columnVisibility) { _, newValue in
+            .onEveryChange(of: columnVisibility) { _, newValue in
                 guard node.attributes["columnVisibility"] != nil else { return }
                 let currentAttrVisibility = requestedVisibility
                 guard newValue != currentAttrVisibility else { return }

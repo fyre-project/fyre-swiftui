@@ -232,7 +232,7 @@ struct FyreOpenedViewContent: View {
 
     var body: some View {
         if let view = session.navigation.openedViews.first(where: { $0.id == id }) {
-            view.destination
+            SwiftUI.VStack { view.destination }
                 .modifier(FrozenPage(isFrozen: session.isFrozen(pageWith: view.node)))
                 .environment(view.node)
                 .environment(\.fyreOpener, view.node)

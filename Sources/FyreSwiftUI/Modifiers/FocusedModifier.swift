@@ -83,7 +83,7 @@ private struct FocusedBoolBody<Content: View>: View {
         if let activeNode, let activeSession {
             content
                 .focused($isFocused)
-                .onChange(of: isFocused) { _, newValue in
+                .onEveryChange(of: isFocused) { _, newValue in
                     guard !effectiveFrozen else { return }
                     if suppressedEchoValue == newValue {
                         suppressedEchoValue = nil
@@ -112,7 +112,7 @@ private struct FocusedBoolBody<Content: View>: View {
                         isFocused = serverValue
                     }
                 }
-                .onChange(of: binding.value(on: activeNode)) { _, serverValue in
+                .onEveryChange(of: binding.value(on: activeNode)) { _, serverValue in
                     guard !effectiveFrozen else { return }
                     if isFocused != serverValue {
                         suppressedEchoValue = serverValue
@@ -159,7 +159,7 @@ private struct FocusedEqualsBody<Content: View>: View {
         if let activeNode, let activeSession {
             inArea
                 .focused($focusedField, equals: equals)
-                .onChange(of: focusedField) { _, newValue in
+                .onEveryChange(of: focusedField) { _, newValue in
                     guard !effectiveFrozen else { return }
                     if hasSuppressedEcho, suppressedEchoTarget == newValue {
                         hasSuppressedEcho = false
@@ -189,7 +189,7 @@ private struct FocusedEqualsBody<Content: View>: View {
                         focusedField = target
                     }
                 }
-                .onChange(of: binding.text(on: activeNode)) { _, newValue in
+                .onEveryChange(of: binding.text(on: activeNode)) { _, newValue in
                     guard !effectiveFrozen else { return }
                     let target: String? = newValue == equals ? equals : nil
                     if focusedField != target {

@@ -3,6 +3,7 @@
 //  FyreSwiftUI
 //
 
+import Combine
 import SwiftUI
 import FyreBridge
 
@@ -142,11 +143,9 @@ struct TextView: View {
             .onAppear {
                 reportRenderedText(resolved.plainText, session: resolvedSession)
             }
-            .onChange(of: resolved.plainText) { _, newText in
-                reportRenderedText(newText, session: resolvedSession)
-            }
-            .onChange(of: node.instanceID) { _, _ in
-                reportRenderedText(resolved.plainText, session: resolvedSession)
+            // A page has many texts. This costs less than `onEveryChange`, but can tell of the same text again.
+            .onReceive(Just((resolved.plainText, node.instanceID))) { text, _ in
+                reportRenderedText(text, session: resolvedSession)
             }
     }
 

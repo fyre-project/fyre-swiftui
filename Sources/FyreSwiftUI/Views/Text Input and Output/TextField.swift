@@ -94,18 +94,18 @@ struct TextField: View {
                     isFocused = shouldFocus
                 }
             }
-            .onChange(of: FyrePageText(currentText, of: node)) { _, _ in
+            .onEveryChange(of: FyrePageText(currentText, of: node)) { _, _ in
                 showPageText()
             }
-            .onChange(of: draftState.replacement) { _, _ in
+            .onEveryChange(of: draftState.replacement) { _, _ in
                 showReplacement()
             }
-            .onChange(of: isDisabled) { _, disabled in
+            .onEveryChange(of: isDisabled) { _, disabled in
                 if disabled && isFocused {
                     isFocused = false
                 }
             }
-            .onChange(of: isFocused) { _, focused in
+            .onEveryChange(of: isFocused) { _, focused in
                 guard !isFrozenSnapshot && !fyreContext.isFrozenSnapshot else { return }
                 guard let activeSession else { return }
                 if focused {

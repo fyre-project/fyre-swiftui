@@ -117,7 +117,7 @@ private struct InnerPageView: View {
     var body: some View {
         let shownEntry = entry ?? firstEntry
         let page = shownEntry.map { session.page(for: $0) }
-        SwiftUI.Group {
+        SwiftUI.VStack {
             if let stack = page?.innerStack(stackID) ?? node {
                 stack.childrenViews()
             } else {
@@ -222,7 +222,7 @@ struct FyreNavigationModalContentView: View {
                 modalAccessibilityFocus = focusID
             }
         }
-        .onChange(of: session.store.focusedNodeID) { _, newFocus in
+        .onEveryChange(of: session.store.focusedNodeID) { _, newFocus in
             guard isTop, session.activeDialog == nil else { return }
             if modalAccessibilityFocus != newFocus {
                 modalAccessibilityFocus = newFocus

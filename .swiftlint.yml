@@ -58,3 +58,10 @@ custom_rules:
     regex: '@Observable\n(\s*@MainActor\n)?[^\n]*\bclass\b[^\n]*\n(?!\s*@ObservationIgnored private let _\$observationRegistrar = FyreObservationRegistrar\(\)\n)'
     message: "Start an @Observable class with a FyreObservationRegistrar. Without it, a view can miss a change."
     severity: error
+  every_change:
+    included: Sources/FyreSwiftUI/.*\.swift
+    # The `onChange` of a page is that of SwiftUI.
+    excluded: Sources/FyreSwiftUI/Modifiers/OnChangeModifier\.swift
+    regex: '\bonChange\(of: |\.task\(id: '
+    message: "Use onEveryChange(of:) or task(every:). When a value changes several times in one frame, SwiftUI's own do not hear of the last one."
+    severity: error

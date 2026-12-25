@@ -1,3 +1,4 @@
+import Combine
 import os
 import SwiftUI
 import FyreBridge
@@ -54,7 +55,7 @@ public struct NodeView: View {
     ]
 
     /// The structural containers whose children belong to the view around them.
-    private static let groupTags: Set<String> = ["Section", "Group", "WebForm", "GridRow", "NamespaceContext", "body"]
+    private static let groupTags: Set<String> = ["Section", "Group", "WebForm", "GridRow", "NamespaceContext"]
 
     private static let nonVisualDocumentTags: Set<String> = [
         "head", "link", "meta", "title", "script", "style",
@@ -511,9 +512,9 @@ struct NodeGeometryTrackingModifier: ViewModifier {
                     onAppear: { report($0, to: session) },
                     onDisappear: { _ in viewDisappeared(from: session) }
                 )
-                .onChange(of: node.instanceID) { nodeChanged(in: session) }
-                .onChange(of: zOrderBase) { report(to: session) }
-                .onChange(of: renderedText) { report(to: session) }
+                // Every element listens here, so this is one listener for all three. It costs less than `onEveryChange`, but can
+                // tell of the same values again.
+                .onReceive(Just((node.instanceID, zOrderBase, renderedText))) { _ in elementChanged(in: session) }
             }
         }
     }
@@ -555,7 +556,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
         }
     }
 
-    private func nodeChanged(in session: FyreTabSession) {
+    private func elementChanged(in session: FyreTabSession) {
         if let previousNode = resolvedStateBox().lastNode, previousNode !== node {
             reportGone(previousNode, to: session)
         }

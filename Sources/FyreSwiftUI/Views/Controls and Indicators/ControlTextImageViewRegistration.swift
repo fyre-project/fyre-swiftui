@@ -492,7 +492,7 @@ struct FyrePageFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: isFrozen ? nil : session?.store.focusedNodeID) { _, focusedNodeID in
+            .onEveryChange(of: isFrozen ? nil : session?.store.focusedNodeID) { _, focusedNodeID in
                 guard !isFrozen else { return }
                 let shouldFocus = !node.isDisabled && focusedNodeID == node.id
                 if isFocused.wrappedValue != shouldFocus {
@@ -500,13 +500,13 @@ struct FyrePageFocus: ViewModifier {
                 }
             }
             // The engine has found its value wrong.
-            .onChange(of: isFrozen ? nil : node.wrongValue.map(ObjectIdentifier.init), initial: true) {
+            .onEveryChange(of: isFrozen ? nil : node.wrongValue.map(ObjectIdentifier.init), initial: true) {
                 guard !isFrozen, node.wrongValue?.takeFocus() == true else { return }
                 // Not right away: a list of a Mac may still be building the row.
                 Task { isFocused.wrappedValue = true }
             }
             // Also while the page is frozen: a control that is covered has lost the keyboard.
-            .onChange(of: isFocused.wrappedValue ? node.id : nil) { oldID, newID in
+            .onEveryChange(of: isFocused.wrappedValue ? node.id : nil) { oldID, newID in
                 if let oldID { session?.noteTextControl(oldID, hasFocus: false) }
                 if let newID {
                     session?.noteTextControl(newID, hasFocus: true)

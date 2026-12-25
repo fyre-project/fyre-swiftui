@@ -880,6 +880,34 @@ struct FyreShowcaseSimulatorTests {
     }
     #endif
 
+    /// On a watch, SwiftUI only shows the first of several views on a sheet.
+    @Test("A sheet shows all elements at its top", arguments: [false, true])
+    func severalElementsOnASheet(isOpenedByStyle: Bool) async throws {
+        func texts(_ attributes: String) -> String {
+            "<Text id='one' \(attributes)>One</Text><Text id='two' \(attributes)>Two</Text>"
+        }
+        let address = try #require(URL(string: "https://fyre.local/"))
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: isOpenedByStyle ? """
+        <VStack open="true" style="sheet(isPresented: attr(open), content: :form)">\(texts("template='form'"))</VStack>
+        """ : "<Text>Behind</Text>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: address)
+        try await SimulatorTestSupport.withMountedView(FyreView(session: session), size: SimulatorTestSupport.defaultHostSize) {
+            if !isOpenedByStyle {
+                host.loadVML(texts(""), into: session.id, url: address.appending(path: "form"), presentationHint: .sheet)
+            }
+            session.receiveMeasurementRequest(.untilStopped)
+            let areShown = await waitUntil {
+                ["one", "two"].allSatisfy { id in
+                    SimulatorTestSupport.findNode(id: id, in: session.store.root).map { session.geometry.isRendered($0.id) } == true
+                }
+            }
+            #expect(areShown)
+        }
+        await engine.shutdown()
+    }
+
     // `CollectionTests` compares such lists with SwiftUI, but does not run on a watch.
     @Test("A long list shows an element of the app that styles its row")
     func styledRowInALongList() async throws {

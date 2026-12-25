@@ -583,7 +583,7 @@ struct FyreFilePickerPresenter: ViewModifier {
             .background { filePicker(for: request) }
             .background { saveDialog(for: request) }
             #endif
-            .onChange(of: request?.id, initial: true) {
+            .onEveryChange(of: request?.id, initial: true) {
                 if case .files = request?.dialog { picksFiles = true } else { picksFiles = false }
                 if case .photos = request?.dialog { picksPhotos = true } else { picksPhotos = false }
                 if case .save = request?.dialog { saves = true } else { saves = false }
@@ -623,7 +623,7 @@ struct FyreFilePickerPresenter: ViewModifier {
             maxSelectionCount: allowsSeveral ? nil : 1,
             matching: filter
         )
-        .onChange(of: picksPhotos) { _, isOpen in
+        .onEveryChange(of: picksPhotos) { _, isOpen in
             guard !isOpen else { return }
             finish(request, with: .success(photos.isEmpty ? .cancelled : .photos(photos)))
             photos = []

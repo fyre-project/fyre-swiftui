@@ -37,7 +37,7 @@ struct FyreWrongValueMarker: View {
             // Not right away: a list of a Mac may still be building the row.
             .task { isShown = true }
             // The user has clicked elsewhere, or the message itself.
-            .onChange(of: isShown) { if !isShown { session?.wrongValues.end() } }
+            .onEveryChange(of: isShown) { if !isShown { session?.wrongValues.end() } }
             #elseif os(iOS) || os(visionOS)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                 frame = $0
@@ -66,7 +66,7 @@ struct FyreWrongValueFocus: ViewModifier {
     func body(content: Content) -> some View {
         content
             .focused($isFocused)
-            .onChange(of: node.wrongValue.map(ObjectIdentifier.init), initial: true) {
+            .onEveryChange(of: node.wrongValue.map(ObjectIdentifier.init), initial: true) {
                 guard node.wrongValue?.takeFocus() == true else { return }
                 #if os(iOS) || os(visionOS)
                 // The keyboard of a field that the user leaves goes, also if this control cannot have the focus.
@@ -78,7 +78,7 @@ struct FyreWrongValueFocus: ViewModifier {
                     isTold = true
                 }
             }
-            .onChange(of: isFocused) {
+            .onEveryChange(of: isFocused) {
                 guard isTold, let session else { return }
                 if isFocused {
                     if session.pendingFocusNodeID != node.id { session.setFocus(node.id) }

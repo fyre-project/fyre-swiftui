@@ -146,6 +146,25 @@ struct PageFontsTests {
         }
     }
 
+    @Test("With `display: block`, a text stays hidden until the client has put the files of its family together")
+    func blockDisplayOfFamily() async throws {
+        let app = FontApp(blockDisplayTimeout: .seconds(600))
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", Self.regular, for: 2, display: .block)
+        tab.name("Brand", Self.bold, for: 3, weight: .bold, display: .block)
+        #expect(tab.font("Brand").shouldHideForBlockDisplay)
+        app.server.deliver(BoxFont.file(), at: Self.regular)
+        app.server.deliver(BoxFont.file(width: 1000, isBold: true), at: Self.bold)
+        #expect(await waitUntil { app.host.fontEvents.count == 2 })
+        // The first text that asks for the font lets the client begin.
+        #expect(tab.font("Brand").shouldHideForBlockDisplay)
+        #expect(await waitUntil { !tab.font("Brand").shouldHideForBlockDisplay })
+        #expect(tab.width(of: "Brand") == 2000)
+        #expect(tab.widthInBoldStack(of: "Brand") == 1000)
+        await app.close()
+    }
+
     @Test("With thousands of fonts on a page, each one takes as long as on a small page", arguments: [true, false])
     func manyFonts(haveSameName: Bool) async throws {
         let app = FontApp(files: Self.files)
@@ -223,6 +242,103 @@ struct PageFontsTests {
         tab.send([.removeNode(nodeID: 3)])
         #expect(await waitUntil { tab.widthInBoldStack(of: "Brand") == 2000 })
         #expect(await waitUntil { app.registry.registeredFontCount == 1 })
+        await app.close()
+    }
+
+    enum Arrival: CaseIterable {
+        case regularFirst, boldFirst, together
+    }
+
+    @Test("A text in a bold stack changes only once when another file of its family comes", arguments: Arrival.allCases)
+    func filesOfFamily(arrival: Arrival) async throws {
+        let app = FontApp()
+        let tab = try await app.openTab()
+        tab.show(page: 1, elements: [2, 3])
+        tab.name("Brand", Self.regular, for: 2)
+        tab.name("Brand", Self.bold, for: 3, weight: .bold)
+
+        /// What the text has shown, one after the other. It is `nil` while the page has no font for it.
+        var shown: [Double?] = []
+        func look() {
+            let width = tab.width(of: "Brand") == nil ? nil : tab.widthInBoldStack(of: "Brand")
+            if shown.last != .some(width) { shown.append(width) }
+        }
+        look()
+        let files = [Self.regular: BoxFont.file(), Self.bold: BoxFont.file(width: 1000, isBold: true)]
+        let steps = switch arrival {
+        case .regularFirst: [[Self.regular], [Self.bold]]
+        case .boldFirst: [[Self.bold], [Self.regular]]
+        case .together: [[Self.regular, Self.bold]]
+        }
+        for step in steps {
+            let count = app.host.fontEvents.count + step.count
+            for address in step { app.server.deliver(try #require(files[address]), at: address) }
+            #expect(await waitUntil { app.host.fontEvents.count == count })
+            // The first text that asks for the font lets the client put the files together.
+            look()
+        }
+        #expect(await waitUntil {
+            look()
+            return tab.width(of: "Brand") == 2000 && shown.last == 1000
+        })
+        // While its font still loads, a text shows one that is already there (CSS Fonts 4, section 3.2, "font swap period").
+        #expect(shown == (arrival == .regularFirst ? [nil, 2000, 1000] : [nil, 1000]))
+        tab.send([.removeNode(nodeID: 2), .removeNode(nodeID: 3)])
+        #expect(await waitUntil { app.registry.registeredFontCount == 0 })
+        await app.close()
+    }
+
+    @Test("A text in a bold stack also keeps its font when new files come faster than the client puts them together")
+    func manyFilesOfFamily() async throws {
+        let app = FontApp(files: [Self.bold: BoxFont.file(width: 1000, isBold: true)])
+        let tab = try await app.openTab()
+        tab.show(page: 1)
+        tab.name("Brand", Self.bold, weight: .bold)
+        #expect(await waitUntil { tab.widthInBoldStack(of: "Brand") == 1000 })
+        var widths: Set<Double?> = []
+        for number in 1...20 {
+            let address = "https://app.example/\(number).ttf"
+            app.server.deliver(BoxFont.file(width: UInt16(100 * number)), at: address)
+            tab.name("Brand", address)
+        }
+        #expect(await waitUntil {
+            widths.insert(tab.widthInBoldStack(of: "Brand"))
+            return tab.width(of: "Brand") == 2000
+        })
+        #expect(widths == [1000])
+        // Core Text has each file alone, and only the last regular one together with the bold one.
+        #expect(await waitUntil { app.registry.registeredFontCount == 23 })
+        await app.close()
+    }
+
+    /// Such as on a full disk.
+    @Test("If the client cannot put the files of a family together, a text still gets each of them")
+    func familyThatFails() async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file(), Self.bold: BoxFont.file(width: 1000, isBold: true)])
+        // Each of the other pages has one of the files.
+        let tabs = [try await app.openTab(), try await app.openTab(), try await app.openTab()]
+        for (tab, weight) in zip(tabs, [.regular, .bold] as [FyreFontWeight]) {
+            tab.show(page: 1) { tab.name("Brand", weight == .bold ? Self.bold : Self.regular, weight: weight) }
+            #expect(await waitUntil { tab.width(of: "Brand") != nil })
+        }
+        let folder = app.registry.temporaryURL(of: Data(), for: nil).deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
+
+        tabs[2].show(page: 1)
+        tabs[2].name("Brand", Self.regular)
+        #expect(tabs[2].width(of: "Brand") == 2000)
+        tabs[2].name("Brand", Self.bold, weight: .bold)
+        #expect(await waitUntil { tabs[2].width(of: "Brand", weight: .bold) == 1000 })
+        #expect(tabs[2].width(of: "Brand") == 2000)
+        #expect(tabs[2].widthInBoldStack(of: "Brand") == 2000)
+
+        // With a later file, the client tries it again.
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        app.server.deliver(BoxFont.file(width: 500), at: Self.light)
+        tabs[2].name("Brand", Self.light)
+        #expect(await waitUntil { tabs[2].width(of: "Brand") == 500 })
+        #expect(tabs[2].widthInBoldStack(of: "Brand") == 1000)
         await app.close()
     }
 
