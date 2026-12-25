@@ -12,10 +12,10 @@ let package = Package(
         .executableTarget(
             name: "FyreStarter",
             dependencies: [
+                .product(name: "FyreBridge", package: "fyre-swiftui"),
                 .product(name: "FyreCraneMock", package: "fyre-swiftui"),
                 .product(name: "FyreSwiftUI", package: "fyre-swiftui"),
-            ],
-            path: "Sources"
+            ]
         ),
     ]
 )
