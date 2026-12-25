@@ -14,10 +14,10 @@ import FyreTestSupport
 struct InheritedModifierTests {
     /// They change the environment, but that is only a part of what they do.
     private static let exceptions: Set = [
-        "accessibilityIgnoresInvertColors", "background", "confirmationDialog", "contentToolbar", "contextMenu", "defaultFocus",
-        "flipsForRightToLeftLayoutDirection", "focusable", "glassBackgroundEffect", "glassEffect", "hoverEffect", "inspector",
-        "layoutDirectionBehavior", "safeAreaBar", "search", "searchCompletion", "searchScopes", "searchable", "swipeActions",
-        "textInputCompletion", "toolbar",
+        "accessibilityIgnoresInvertColors", "background", "confirmationDialog", "contentShape", "contentToolbar", "contextMenu",
+        "defaultFocus", "flipsForRightToLeftLayoutDirection", "focusable", "glassBackgroundEffect", "glassEffect", "hoverEffect",
+        "inspector", "layoutDirectionBehavior", "safeAreaBar", "search", "searchCompletion", "searchScopes", "searchable",
+        "swipeActions", "textInputCompletion", "toolbar",
     ]
 
     /// They are for the pointer and for the bar of the page, and not for the controls inside.
