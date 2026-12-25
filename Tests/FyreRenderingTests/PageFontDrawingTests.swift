@@ -231,12 +231,13 @@ struct PageFontDrawingTests {
         let page = Self.window(FyreView(session: session))
         defer { page.close() }
 
-        // An app that has the bold font only for the second family.
+        // The bold letters of the first family are as wide as the regular ones.
         let ownFonts = FyreFontRegistry()
         defer { ownFonts.unregisterAll() }
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxthin", width: 1000))
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", width: 1000))
-        try ownFonts.registerFont(data: BoxFont.file(named: "Boxwide", isBold: true))
+        for (name, boldWidth) in [("Boxthin", 1000), ("Boxwide", 2000)] as [(String, UInt16)] {
+            try ownFonts.registerFont(data: BoxFont.file(named: name, width: 1000))
+            try ownFonts.registerFont(data: BoxFont.file(named: name, width: boldWidth, isBold: true))
+        }
         func shows(_ font: String, letters: Color) async throws -> Bool {
             try await Self.does(page, lookLike: SwiftUI.HStack(spacing: 0) {
                 SwiftUI.HStack { SwiftUI.Text("\(SwiftUI.Text("AA").foregroundStyle(letters))😀漢") }.bold()

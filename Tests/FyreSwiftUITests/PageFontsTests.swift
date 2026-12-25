@@ -226,7 +226,8 @@ struct PageFontsTests {
         app.server.deliver(answer, at: Self.bold)
         #expect(await waitUntil { !tab.hidesText("Brand", inBoldStack: true) })
         #expect(tab.widthInBoldStack(of: "Brand") == (isBoldFontThere ? 1000 : 2000))
-        #expect(app.server.requests == [Self.regular, Self.bold])
+        // The page asks for both at the same time.
+        #expect(app.server.requests.sorted() == [Self.bold, Self.regular])
         tab.send([.removeNode(nodeID: 2), .removeNode(nodeID: 3)])
         #expect(await waitUntil { app.registry.registeredFontCount == 0 })
         await app.close()
