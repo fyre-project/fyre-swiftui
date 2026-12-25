@@ -894,6 +894,68 @@ struct FontsOfSitesTests {
         #expect(width(of: "Brand", on: FyrePageFonts(registry)) == 1500)
     }
 
+    @Test("When the app loads a new version of its font, a text gets that, also with the same names in the file")
+    func newVersionOfFontOfApp() async throws {
+        let server = FileServer(files: [
+            "https://cdn.example/1.ttf": BoxFont.file(width: 1000), "https://cdn.example/2.ttf": BoxFont.file(width: 500),
+        ])
+        let registry = FyreFontRegistry(fetcher: server)
+        defer { registry.unregisterAll() }
+        var names: [String] = []
+        // Asking for the same version again changes nothing.
+        for (version, width) in [(1, 1000), (2, 500), (2, 500)] {
+            let address = URL(string: "https://cdn.example/\(version).ttf")
+            try await registry.loadFont(FyreFontFaceDescriptor(family: "Brand", sourceURL: address))
+            #expect(self.width(of: "Brand", on: FyrePageFonts(registry)) == Double(width))
+            names.append(registry.resolveCustomFont(family: "Brand").coreTextName)
+        }
+        #expect(names[0] != names[1])
+        #expect(names[1] == names[2])
+    }
+
+    @Test("With `display: block`, a text waits for the font of the app that it needs, but not for ever, and never hides again")
+    func blockDisplayOfApp() async throws {
+        for timeout in [Duration.seconds(600), .milliseconds(1)] {
+            let server = FileServer(files: ["https://cdn.example/regular.ttf": BoxFont.file(width: 1000)])
+            let registry = FyreFontRegistry(
+                fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: timeout)
+            )
+            defer { registry.unregisterAll() }
+            func load(_ name: String, _ weight: FyreFontWeight) -> Task<FyreRegisteredFont, any Error> {
+                let descriptor = FyreFontFaceDescriptor(
+                    family: "Brand", sourceURL: URL(string: "https://cdn.example/\(name).ttf"), weight: weight, display: .block
+                )
+                return Task { try await registry.loadFont(descriptor) }
+            }
+            func isHidden(inBoldStack isInBoldStack: Bool) -> Bool {
+                let font = registry.resolveCustomFont(family: "Brand")
+                let text = SwiftUI.Text("A").font(.custom(font.coreTextName, fixedSize: 20))
+                let image = ImageRenderer(content: SwiftUI.HStack { text }.bold(isInBoldStack)).cgImage
+                return font.shouldHideForBlockDisplay || image.flatMap { Drawing($0, scale: 1) }?.isBlank != false
+            }
+
+            let bold = load("bold", .bold)
+            #expect(await waitUntil { server.requests.count == 1 })
+            if timeout > .seconds(1) { #expect(isHidden(inBoldStack: false)) }
+            _ = try await load("regular", .regular).value
+            #expect(!isHidden(inBoldStack: false))
+            if timeout > .seconds(1) {
+                #expect(isHidden(inBoldStack: true))
+                server.deliver(Data("no font".utf8), at: "https://cdn.example/bold.ttf")
+                await #expect(throws: FyreFontRegistrationError.invalidFontData) { try await bold.value }
+                #expect(!isHidden(inBoldStack: true))
+            }
+            #expect(await waitUntil { !isHidden(inBoldStack: true) })
+
+            let light = load("light", .light)
+            #expect(await waitUntil { server.requests.count == 3 })
+            #expect(!isHidden(inBoldStack: false))
+            server.deliver(BoxFont.file(width: 500), at: "https://cdn.example/light.ttf")
+            _ = try await light.value
+            #expect(registry.resolveCustomFont(family: "Brand", weight: .light).matchedWeight)
+        }
+    }
+
     @Test("The files of an app that has ended go away, and those of a running one stay")
     func filesOfEndedApps() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "dev.fyre.crane.fonts")
