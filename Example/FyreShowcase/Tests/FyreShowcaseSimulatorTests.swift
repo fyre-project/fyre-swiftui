@@ -850,11 +850,7 @@ struct FyreShowcaseSimulatorTests {
     /// A watch has no room for a message at the control.
     @Test("A form with a wrong value shows an alert, until the user corrects the value")
     func wrongValueOnAWatch() async throws {
-        let focused = Mutex<[FyreNodeID?]>([])
         let host = LocalVMLMockHost()
-        host.onInput { _, _, event in
-            if case .focus(let nodeID) = event { focused.withLock { $0.append(nodeID) } }
-        }
         host.registerRoute("/", vml: """
         <ScrollView><WebForm action="/send" method="post">
             <TextField id="mail" name="mail" required="true">Mail</TextField>
@@ -874,7 +870,7 @@ struct FyreShowcaseSimulatorTests {
             session.respondToDialog(.accepted(text: nil))
             session.editControl(mail.id, state: .text(value: "ada@example.com"), isFinal: true)
             #expect(await waitUntil { mail.wrongValue == nil && session.activeDialog == nil })
-            #expect(await waitUntil { focused.withLock { $0.contains(mail.id) } })
+            // No check of the focus: on a watch, a `TextField` takes none from `@FocusState`.
         }
         await engine.shutdown()
     }

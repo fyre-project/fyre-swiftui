@@ -165,14 +165,19 @@ final class FyreWrongValues {
     #if os(tvOS) || os(watchOS)
     /// Waits until the control has the focus, before the alert takes it for a while.
     ///
-    /// The focus moves a moment after the view asks for it, and only to what is on the screen by then.
+    /// An Apple TV moves the focus a moment after the view asks for it, and only to what is on the screen by then. On a
+    /// watch it comes at once or not at all, as with a text field, which takes none from `@FocusState`.
     private func giveFocus(to node: FyreNode, _ message: String) async {
+        #if os(watchOS)
+        await session.sleep(.milliseconds(100))
+        #else
         for step in 1..<20 where !Task.isCancelled && session.pendingFocusNodeID != node.id {
             await session.sleep(.milliseconds(50))
             guard !Task.isCancelled, step.isMultiple(of: 5), session.pendingFocusNodeID != node.id else { continue }
             // A new one, so that the view asks for the focus once more.
             node.wrongValue = FyreWrongValue(message: message)
         }
+        #endif
     }
     #endif
 
