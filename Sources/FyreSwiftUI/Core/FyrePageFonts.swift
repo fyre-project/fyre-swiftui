@@ -39,9 +39,6 @@ public final class FyrePageFonts {
 
         var isRule: Bool { nodeID == 0 }
 
-        /// Whether a text that has no font yet shows nothing because of this one.
-        var isHidden: Bool { hiddenUntil.map { ContinuousClock.now < $0 } == true }
-
         /// Everything that a text can call it: what the page says, and the names in the file.
         var names: Set<String> { (file?.names ?? []).union([family]) }
 
@@ -76,12 +73,23 @@ public final class FyrePageFonts {
     private struct Known {
         /// None while the text waits for its first font.
         var faces: [FyreFontRegistry.AliasEntry] = []
+        /// The other ones that the page has named. They are on their way, and have no name in Core Text yet.
+        var missing: [(face: FyreFontRegistry.AliasEntry, hiddenUntil: ContinuousClock.Instant?)] = []
         /// Everything that these fonts can be called.
         let names: Set<String>
         /// Core Text has these files for as long as this is here.
         var family: [FyreFontFile] = []
         /// Whether the page has other fonts by now.
         var isOutdated = false
+
+        /// Whether a text shows nothing, because the one font that it would get is still on its way.
+        func hidesText(weight: FyreFontWeight, isItalic: Bool) -> Bool {
+            guard !missing.isEmpty else { return false }
+            let best = FyreFontRegistry.matchCSSAlias(
+                in: faces + missing.map(\.face), targetWeight: weight, targetItalic: isItalic
+            )
+            return missing.contains { $0.face == best && $0.hiddenUntil.map { ContinuousClock.now < $0 } == true }
+        }
     }
 
     private let registry: FyreFontRegistry
@@ -113,32 +121,30 @@ public final class FyrePageFonts {
         isItalic: Bool = false
     ) -> FyreResolvedCustomFont {
         _ = registry.revision(for: family)
-        let name = FyreFontRegistry.normalizeFamily(family)
-        let faces = faces(named: name)
-        if !faces.isEmpty { return FyreFontRegistry.resolvedFont(in: faces, weight: weight, isItalic: isItalic) }
-
-        let font = registry.resolveCustomFont(family: family, weight: weight, isItalic: isItalic)
-        guard !font.matchedAlias, fonts.values.contains(where: { $0.family == name && $0.isHidden }) else { return font }
-        return FyreResolvedCustomFont(
-            coreTextName: family,
-            matchedAlias: false,
-            matchedWeight: false,
-            matchedItalic: false,
-            shouldHideForBlockDisplay: true
-        )
+        let known = known(FyreFontRegistry.normalizeFamily(family))
+        var font: FyreResolvedCustomFont
+        if known.faces.isEmpty {
+            font = registry.resolveCustomFont(family: family, weight: weight, isItalic: isItalic)
+            // The app itself has a font with this name.
+            if font.matchedAlias { return font }
+        } else {
+            font = FyreFontRegistry.resolvedFont(in: known.faces, weight: weight, isItalic: isItalic)
+        }
+        if known.hidesText(weight: weight, isItalic: isItalic) { font.shouldHideForBlockDisplay = true }
+        return font
     }
 
     /// The fonts that the page has given this name, or else those with this name in their files.
-    private func faces(named name: String) -> [FyreFontRegistry.AliasEntry] {
+    private func known(_ name: String) -> Known {
         let known = knownNames[name]
-        if let known, !known.isOutdated { return known.faces }
+        if let known, !known.isOutdated { return known }
         let given = fonts.values.filter { $0.family == name }
         let loaded = given.filter { $0.file != nil }
         let matches = loaded.isEmpty ? fonts.values.filter { $0.file?.names.contains(name) == true } : loaded
-        guard !matches.isEmpty else {
-            // A script can ask for any name, so the page only remembers those of its fonts.
-            knownNames[name] = given.isEmpty ? nil : Known(names: [name])
-            return []
+        // A script can ask for any name, so the page only remembers those of its fonts.
+        guard !given.isEmpty || !matches.isEmpty else {
+            knownNames[name] = nil
+            return Known(names: [])
         }
 
         var winners: [Font] = []
@@ -149,11 +155,11 @@ public final class FyrePageFonts {
         }
 
         let files = files(of: winners, named: name)
-        let areAlone = files.count == 1 || failedFiles[name] == files.map(\.content)
+        let areAlone = files.count < 2 || failedFiles[name] == files.map(\.content)
         let family = areAlone ? [] : registry.family(files)
         var new = Known(
             faces: winners.reversed().compactMap { $0.entry(for: name, among: family ?? []) },
-            names: Set(matches.flatMap(\.names)),
+            names: Set(matches.flatMap(\.names)).union([name]),
             family: family ?? []
         )
         if family == nil {
@@ -162,8 +168,14 @@ public final class FyrePageFonts {
             // a bold stack would lose its bold font for a moment.
             if let known { (new.faces, new.family) = (known.faces, known.family) }
         }
+        new.missing = given.filter { $0.file != nil || $0.loading != nil }.compactMap { font in
+            let (weight, style) = (font.descriptor.weight, font.descriptor.style)
+            guard !new.faces.contains(where: { $0.weight == weight && $0.style == style }) else { return nil }
+            let face = FyreFontRegistry.AliasEntry(weight: weight, style: style, postScriptName: "")
+            return (face: face, hiddenUntil: font.hiddenUntil)
+        }
         knownNames[name] = new
-        return new.faces
+        return new
     }
 
     /// The files of these fonts, and those in which Core Text looks for their bold and italic ones. A page can also give each
@@ -191,7 +203,7 @@ public final class FyrePageFonts {
             // On a closed page, nothing changes any more.
             guard !fonts.isEmpty else { return }
             knownNames[name]?.isOutdated = true
-            _ = faces(named: name)
+            _ = known(name)
             registry.notifyFamiliesChanged([name])
             withExtendedLifetime(family) {}
         }

@@ -123,7 +123,7 @@ public struct FyreResolvedCustomFont: Sendable, Equatable {
     /// Whether the matched alias already encodes the requested slanted style.
     public let matchedItalic: Bool
     /// Whether `font-display: block` is currently hiding fallback text during the block period.
-    public let shouldHideForBlockDisplay: Bool
+    public internal(set) var shouldHideForBlockDisplay: Bool
 
     public init(
         coreTextName: String,
@@ -1485,7 +1485,7 @@ public final class FyreFontRegistry: Sendable {
     }
 
     /// CSS Fonts Level 4 font-matching algorithm across registered aliases for a family.
-    private static func matchCSSAlias(
+    static func matchCSSAlias(
         in aliases: [AliasEntry],
         targetWeight: FyreFontWeight,
         targetItalic: Bool

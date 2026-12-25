@@ -1013,6 +1013,7 @@ public struct ParsedModifier: @unchecked Sendable {
     public let shapeModifier: AnyRuntimeShapeModifier?
     public let viewModifier: AnyRuntimeViewModifier?
     public let issue: ModifierResolutionIssue?
+    let textFont: FyreTextFont
 
     /// SwiftUI modifiers that receive an address the system gives the app, or choose the window that gets it.
     private static let appOnlyModifiers: Set<String> = [
@@ -1045,6 +1046,7 @@ public struct ParsedModifier: @unchecked Sendable {
         self.imageModifier = imageResult.modifier
         self.shapeModifier = shapeResult.modifier
         self.viewModifier = viewResult.modifier
+        self.textFont = FyreTextFont(node)
 
         if textResult.modifier == nil
             && imageResult.modifier == nil
@@ -1206,18 +1208,15 @@ public struct ParsedModifierCollection: @unchecked Sendable {
     ) {
         var result = text
         var remainingViewModifiers: [AnyRuntimeViewModifier] = []
-        var shouldHideForBlockDisplay = false
+        var font = FyreTextFont()
         var usesSizeDependentVariant = false
 
         for modifier in modifiers {
+            font.add(modifier.textFont)
             if let textMod = modifier.textModifier, textMod.supportsDirectTextApplication {
-                let outcome = textMod.textBody(content: result, fonts: fonts)
-                result = outcome.text
+                result = textMod.textBody(content: result, fonts: fonts)
                 if let variant = textMod.usesSizeDependentVariant {
                     usesSizeDependentVariant = variant
-                }
-                if outcome.shouldHideForBlockDisplay {
-                    shouldHideForBlockDisplay = true
                 }
             } else if let viewMod = modifier.viewModifier {
                 remainingViewModifiers.append(viewMod)
@@ -1235,7 +1234,7 @@ public struct ParsedModifierCollection: @unchecked Sendable {
         return (
             result,
             ModifierCollection(modifiers: remainingViewModifiers),
-            shouldHideForBlockDisplay,
+            font.isHidden(in: fonts),
             usesSizeDependentVariant
         )
     }

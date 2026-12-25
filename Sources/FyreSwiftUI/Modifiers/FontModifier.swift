@@ -63,19 +63,15 @@ private struct CustomFontModifierBody<Content: View>: View {
 
 extension FontModifier: RuntimeTextModifier {
     public func textBody(content: SwiftUI.Text) -> SwiftUI.Text {
-        textBody(content: content, fonts: nil).text
+        textBody(content: content, fonts: nil)
     }
 
-    public func textBody(
-        content: SwiftUI.Text,
-        fonts: FyrePageFonts?
-    ) -> (text: SwiftUI.Text, shouldHideForBlockDisplay: Bool) {
+    public func textBody(content: SwiftUI.Text, fonts: FyrePageFonts?) -> SwiftUI.Text {
         switch self {
         case .font(let value0):
-            return (content.font(value0), false)
+            content.font(value0)
         case .custom(let descriptor):
-            let resolved = descriptor.resolvedFont(using: fonts)
-            return (content.font(resolved.font), resolved.shouldHideForBlockDisplay)
+            content.font(descriptor.resolvedFont(using: fonts).font)
         }
     }
 }
