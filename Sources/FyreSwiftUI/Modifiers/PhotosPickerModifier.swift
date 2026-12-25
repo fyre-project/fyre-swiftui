@@ -132,6 +132,8 @@ final class PhotoChoice {
 
     /// Begins with the photos of the page when the picker opens, and with `nil` when it closes.
     func start(with photos: [PhotosPickerItem]?) {
+        // The page can appear again while the picker is open.
+        if photos != nil, selected != nil { return }
         stopLoading()
         hasChosen = false
         selected = photos

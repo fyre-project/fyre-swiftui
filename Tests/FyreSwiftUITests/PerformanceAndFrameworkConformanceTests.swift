@@ -437,10 +437,13 @@ struct PerformanceAndFrameworkConformanceTests {
         "NSPrivacyAccessedAPICategoryUserDefaults": ["UserDefaults"],
     ]
 
+    /// Apple's reasons to look at the date or the size of a file: `C617.1` is for files in the app's own container, such as our
+    /// caches, and `3B52.1` for files that the user has chosen.
     @Test("The privacy manifests name every restricted API that the code calls, and no tracking", arguments: [
-        ["Sources/FyreBridge", "Vendor/CraneMock.xcframework/macos-arm64_x86_64"], ["Sources/FyreSwiftUI"],
+        (["Sources/FyreBridge", "Vendor/CraneMock.xcframework/macos-arm64_x86_64"], ["C617.1"]),
+        (["Sources/FyreSwiftUI"], ["C617.1", "3B52.1"]),
     ])
-    func privacyManifestsMatchTheCode(folders: [String]) throws {
+    func privacyManifestsMatchTheCode(folders: [String], reasons: [String]) throws {
         let package = URL(filePath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let code = try folders.flatMap { folder in
@@ -457,8 +460,7 @@ struct PerformanceAndFrameworkConformanceTests {
         )
         let declared = try #require(plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
         #expect(Set(declared.compactMap { $0["NSPrivacyAccessedAPIType"] as? String }) == Set(called.keys))
-        // The reason that allows it for files in the app's own container, such as our caches.
-        #expect(declared.compactMap { $0["NSPrivacyAccessedAPITypeReasons"] as? [String] } == [["C617.1"]])
+        #expect(declared.compactMap { $0["NSPrivacyAccessedAPITypeReasons"] as? [String] } == [reasons])
 
         #expect(plist["NSPrivacyTracking"] as? Bool == false)
         #expect((plist["NSPrivacyTrackingDomains"] as? [Any])?.isEmpty == true)

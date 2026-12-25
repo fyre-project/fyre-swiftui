@@ -279,6 +279,21 @@ struct PhotosPickerTests {
         await page.close()
     }
 
+    /// The picker can cover the whole page, and an iPhone can be turned while it is open.
+    @Test("A photo still loads when the page appears again behind the picker")
+    func appearsAgain() async throws {
+        let page = try await PhotoPage(Self.basics)
+        page.isLoadingSlowly = true
+        page.isOpen = true
+        let choice = Task { await page.choose("a.png") }
+        #expect(await waitUntil { page.loaded == ["a.png"] })
+        page.isOpen = true
+        page.isLoadingSlowly = false
+        await choice.value
+        #expect(await page.change(1)?.files.map(\.name) == ["a.png"])
+        await page.close()
+    }
+
     @Test("With `.continuous`, a page that has not answered yet hears each choice once")
     func continuousChoice() async throws {
         let page = try await PhotoPage("\(Self.basics), selectionBehavior: .continuous")
