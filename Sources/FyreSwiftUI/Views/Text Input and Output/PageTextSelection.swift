@@ -33,6 +33,8 @@ struct PageTextSelection: DynamicProperty {
     ) {
         guard node.hasNewSelection || node.typedText != oldText else { return }
         node.hasNewSelection = false
+        // A field selects everything when it gets the focus. Before version 26, SwiftUI then forgets what the page has selected.
+        if !isFocused, node.selectedPositions != nil { node.isWaitingForFocus = true }
         // A new text puts the cursor at its end. Without the focus, SwiftUI has to select everything on the Tab key.
         let end = node.typedText.utf16.count
         show((node.selectedPositions ?? (isFocused ? end..<end : nil)).flatMap(makeSelection))
@@ -87,8 +89,8 @@ struct PageTextSelection: DynamicProperty {
 }
 
 extension FyreNode {
-    /// Selects what was selected when the user left the page, now that this text control has the focus again. If the user
-    /// has clicked somewhere to give it the focus, that counts.
+    /// Selects what the page knows, now that this text control has the focus. If the user has clicked somewhere to give it the
+    /// focus, that counts.
     func bringBackSelection(in session: FyreTabSession?) {
         guard isWaitingForFocus else { return }
         isWaitingForFocus = false

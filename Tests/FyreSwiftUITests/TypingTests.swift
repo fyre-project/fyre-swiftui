@@ -627,6 +627,19 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("A text that the page sets during a word shows, also if the user cancels the word", arguments: TextControl.withSelection)
+    func setsTextAfterCanceledWord(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        await page.compose("か")
+        // The control has already shown this text.
+        await page.answer("abか", to: 0)
+        await page.endWord(with: "")
+        #expect(await waitUntil { page.text == "abか" }, "\(page.text ?? "")")
+        #expect(page.selection == NSRange(location: 3, length: 0))
+        await page.close()
+    }
+
     @Test("A text the engine sets by itself waits for a composition", arguments: TextControl.withSelection)
     func setsTextAfterComposition(control: TextControl) async throws {
         let page = try await Page(control)

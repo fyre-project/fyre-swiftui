@@ -169,7 +169,12 @@ struct UserActionTests {
     @Test("A slider ends its edit when the thumb is let go")
     func movesSlider() async throws {
         let page = try await Page(slider(at: 0))
-        try await page.drag(from: 0.02, to: [0.5, 1])
+        if #available(macOS 26, *) {
+            try await page.drag(from: 0.02, to: [0.5, 1])
+        } else {
+            // There, a slider follows the real pointer, which no test can move. So this only clicks.
+            try await page.drag(from: 0.99, to: [])
+        }
         let messages = await page.messages { $0.contains { $0.hasSuffix("final") } }
         #expect(messages.count >= 2, "\(messages)")
         #expect(messages.filter { $0.hasSuffix("final") } == ["100.0 final"], "\(messages)")

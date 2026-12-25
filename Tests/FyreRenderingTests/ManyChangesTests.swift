@@ -29,7 +29,7 @@ struct ManyChangesTests {
         #if os(tvOS)
         guard control != "TextEditor" else { return }
         #endif
-        let page = try await Page(#"<VStack id="page"><\#(control) id="it" value="0" /></VStack>"#)
+        let page = try await Page(#"<VStack id="page"><Text>Page</Text><\#(control) id="it" value="0" /></VStack>"#)
         await page.updateSixTimes(pace) {
             .setControlState(nodeID: page.id("it"), state: .text(value: "\($0)"), acknowledgedEditRevision: 0)
         }
@@ -55,7 +55,9 @@ struct ManyChangesTests {
         // One pixel each.
         let red = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC"
         let blue = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AAAA/wEDAQB8wnTbAAAAAElFTkSuQmCC"
-        let page = try await Page(#"<ZStack id="page"><AsyncImage id="it" src="" style="resizable()" /></ZStack>"#)
+        let page = try await Page("""
+        <VStack id="page"><Text>Page</Text><AsyncImage id="it" src="data:image/png;base64,\(red)" style="resizable()" /></VStack>
+        """)
         await page.updateSixTimes(pace) { step in
             .setAttribute(
                 nodeID: page.id("it"), name: "src", value: "data:image/png;number=\(step);base64,\(step == 6 ? blue : red)"

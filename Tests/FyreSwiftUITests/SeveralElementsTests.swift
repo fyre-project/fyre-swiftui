@@ -29,7 +29,8 @@ struct SeveralElementsTests {
         let expected = try await frames(at: place) { "<VStack \($0)>\(elements(""))</VStack>" }
         #expect(try await frames(at: place, of: elements) == expected)
         for group in ["Group", "WebForm"] {
-            #expect(try await frames(at: place) { "<\(group) \($0)>\(elements(""))</\(group)>" } == expected, "\(group)")
+            let inGroup = try await frames(at: place) { "<\(group) \($0)>\(elements(""))</\(group)>" }
+            #expect(inGroup == expected, "\(group)")
         }
     }
 
@@ -86,7 +87,9 @@ struct SeveralElementsTests {
             return frames.count == 3 ? frames : nil
         }
         await tab.close()
-        return try #require(frames)
+        // Before macOS 26, SwiftUI moves a view in a group to a whole point, and one in a stack only to a whole pixel.
+        if #available(macOS 26, *) { return try #require(frames) }
+        return try #require(frames).map { FyreRect(x: $0.x.rounded(), y: $0.y, width: $0.width, height: $0.height) }
     }
 
     private func open(at place: Place, _ page: (_ attributes: String) -> String) async throws -> TestTab {

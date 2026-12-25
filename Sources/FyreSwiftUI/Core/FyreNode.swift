@@ -332,8 +332,8 @@ public final class FyreNode: Identifiable {
     @ObservationIgnored
     var hasNewSelection = false
 
-    /// Whether this text control had the focus when the user left the page, and does not have it again yet. What the system
-    /// selects by itself until then is no news for the page.
+    /// Whether this text control has to show a selection of the page as soon as it has the focus, for example when the user
+    /// comes back to the page. What the system selects by itself until then is no news for the page.
     @ObservationIgnored
     var isWaitingForFocus = false
 

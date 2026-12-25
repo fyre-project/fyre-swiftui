@@ -14,15 +14,13 @@ struct NavigationSplitView: View {
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreEntryToLeave) private var entryToLeave
     @Environment(\.fyreNearestStack) private var nearestStack
-    @State private var columnVisibility: NavigationSplitViewVisibility
+    /// What the user has chosen, until the page asks for something else.
+    @State private var chosenVisibility: NavigationSplitViewVisibility?
 
-    init(node: FyreNode) {
-        self.node = node
-        let initial = node.attributeValue(
-            for: "columnVisibility",
-            strategy: NavigationSplitViewVisibilityParseStrategy()
-        ) ?? .automatic
-        self._columnVisibility = State(initialValue: initial)
+    /// SwiftUI gets the value of the page itself. If it only got a copy that follows, it could end with the wrong columns on
+    /// macOS 15 when the page changes them several times in a frame.
+    private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(get: { chosenVisibility ?? requestedVisibility ?? .automatic }, set: { chosenVisibility = $0 })
     }
 
     private var requestedVisibility: NavigationSplitViewVisibility? {
@@ -46,20 +44,12 @@ struct NavigationSplitView: View {
             .environment(\.fyreEntryToLeave, nil)
             // A column without a stack opens what is inside of a link in the next column.
             .environment(\.fyreNearestStack, nearestStack?.id == .app ? nearestStack : nil)
-            .onEveryChange(of: node.instanceID) { _, _ in
+            .onEveryChange(of: node.instanceID) {
                 // What the user has hidden stays hidden if the page does not say what it wants.
-                if let requestedVisibility { columnVisibility = requestedVisibility }
+                if requestedVisibility != nil { chosenVisibility = nil }
             }
-            .onEveryChange(of: node.attributeValue(for: "columnVisibility")) { _, newRaw in
-                if newRaw == nil {
-                    if columnVisibility != .automatic {
-                        columnVisibility = .automatic
-                    }
-                } else if let requestedVisibility, columnVisibility != requestedVisibility {
-                    columnVisibility = requestedVisibility
-                }
-            }
-            .onEveryChange(of: columnVisibility) { _, newValue in
+            .onEveryChange(of: node.attributeValue(for: "columnVisibility")) { chosenVisibility = nil }
+            .onEveryChange(of: columnVisibility.wrappedValue) { _, newValue in
                 guard node.attributes["columnVisibility"] != nil, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot,
                       let session = session ?? fyreContext.session else { return }
                 NodeAttributeReference<String>(attributeName: "columnVisibility").report(
@@ -73,7 +63,7 @@ struct NavigationSplitView: View {
     private var splitViewContent: some View {
         if hasContent {
             // 3-column layout: sidebar + content + detail
-            SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
+            SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
                 SwiftUI.Group {
                     if hasSidebar {
                         node.childrenViews(in: "sidebar")
@@ -97,7 +87,7 @@ struct NavigationSplitView: View {
             }
         } else if hasSidebar || hasDetail {
             // 2-column layout with explicit template slots
-            SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
+            SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
                 SwiftUI.Group {
                     if hasSidebar {
                         node.childrenViews(in: "sidebar")
@@ -119,7 +109,7 @@ struct NavigationSplitView: View {
             // Graceful fallback when template slots are omitted: assign positional renderable children
             let children = Self.positionalChildren(for: node)
             if children.count >= 3 {
-                SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
+                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
                     NodeView(node: children[0]).toolbar { FyreBackButton(entry: entryToLeave, session: session) }
                 } content: {
                     NodeView(node: children[1])
@@ -129,19 +119,19 @@ struct NavigationSplitView: View {
                     }
                 }
             } else if children.count == 2 {
-                SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
+                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
                     NodeView(node: children[0]).toolbar { FyreBackButton(entry: entryToLeave, session: session) }
                 } detail: {
                     NodeView(node: children[1])
                 }
             } else if let first = children.first {
-                SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
+                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
                     NodeView(node: first).toolbar { FyreBackButton(entry: entryToLeave, session: session) }
                 } detail: {
                     EmptyView()
                 }
             } else {
-                SwiftUI.NavigationSplitView(columnVisibility: $columnVisibility) {
+                SwiftUI.NavigationSplitView(columnVisibility: columnVisibility) {
                     EmptyView()
                 } detail: {
                     EmptyView()
