@@ -1,3 +1,4 @@
+import Foundation
 import FyreSwiftUI
 import Testing
 #if SWIFT_PACKAGE
@@ -82,6 +83,61 @@ struct StyleNameTests {
         }
         #expect(registry.supportsModifierSignature("textFieldStyle(.bordered)") == isNew)
         #expect(registry.supportsModifierSignature("pickerStyle(.tabs)") == (isNew && Self.platform != "watch"))
+    }
+
+    /// What came with iOS 27.1 to 27.3, each form on the platforms that have it.
+    @Test("A modifier of a later version takes the forms that SwiftUI has", arguments: [
+        ("arrangementViewStyle(.automatic)", "27.1", "mac ios tv watch vision"),
+        ("arrangementViewStyle(.split.axes(.vertical))", "27.1", "mac ios tv watch vision"),
+        ("arrangementViewStyle(.overlay.axes([.horizontal, .vertical]))", "27.1", "mac ios tv watch vision"),
+        ("arrangementViewStyle(SplitArrangementViewStyle().axes(.horizontal))", "27.1", "mac ios tv watch vision"),
+        ("arrangementViewStyle(.automatic.axes(.vertical))", "27.1", ""),
+        ("overlayArrangementEdge(.leading)", "27.1", "mac ios tv watch vision"),
+        ("overlayArrangementEdge(.bottom)", "27.1", "mac ios tv watch vision"),
+        ("overlayArrangementEdge(nil)", "27.1", "mac ios tv watch vision"),
+        ("splitArrangementLayoutRatio(0.3)", "27.1", "mac ios tv watch vision"),
+        ("splitArrangementLayoutRatio(nil)", "27.1", "mac ios tv watch vision"),
+        ("splitArrangementLayoutRatio(idealHorizontal: 0.3, maxVertical: 0.5)", "27.1", "mac ios tv watch vision"),
+        ("splitArrangementLayoutRatio(0.3, idealVertical: 0.5)", "27.1", ""),
+        ("splitArrangementLayoutSize(minWidth: 100, idealHeight: 200)", "27.1", "mac ios tv watch vision"),
+        ("splitArrangementFixedLayoutSize()", "27.1", "mac ios tv watch vision"),
+        ("splitArrangementFixedLayoutSize(horizontal: true, vertical: false)", "27.1", "mac ios tv watch vision"),
+        ("onHingeChange(hinged)", "27.1", "mac ios tv watch vision"),
+        ("onHingeChange(isEnabled: false, action: hinged)", "27.1", "mac ios tv watch vision"),
+        ("toolbarVerticalBehavior(.disabled)", "27.1", "mac ios tv watch vision"),
+        ("toolbarVerticalCompressionBehavior(.automatic)", "27.1", "mac ios tv watch vision"),
+        ("toolbarVerticalCompressionBehavior(.prefersTabBar)", "27.1", "ios"),
+        ("toolbarVerticalCompressionBehavior(.prefersToolbarItems)", "27.1", "ios"),
+        ("axisBehavior(.automatic)", "27.1", "mac ios tv watch vision"),
+        ("axisBehavior(.horizontalOnly)", "27.1", "ios"),
+        ("axisBehavior(.verticalPreferred)", "27.1", "ios"),
+        ("toolbarTitleAlignment(.center)", "27.2", "ios"),
+        ("toolbarContainerBehavior(.automatic)", "27.3", "mac ios tv watch vision"),
+        ("toolbarContainerBehavior(.local)", "27.3", "ios"),
+        ("scrollGestureAxisLock(.directional)", "27.3", "mac ios watch vision"),
+        ("directTouchSystemGesturesDisabled()", "27.3", "mac"),
+        ("directTouchSystemGesturesDisabled(false)", "27.3", "mac"),
+    ])
+    func laterModifiers(style: String, version: String, platforms: String) {
+        let numbers = version.split(separator: ".").compactMap { Int($0) }
+        let isNew = ProcessInfo.processInfo.isOperatingSystemAtLeast(
+            OperatingSystemVersion(majorVersion: numbers[0], minorVersion: numbers[1], patchVersion: 0)
+        )
+        // An older Xcode cannot build what came later.
+        #if compiler(>=6.4.4)
+        let newest = "27.3"
+        #elseif compiler(>=6.4.2)
+        let newest = "27.2"
+        #elseif canImport(SwiftUI, _version: 8.1)
+        let newest = "27.1"
+        #else
+        let newest = "27.0"
+        #endif
+        #expect(
+            FyreElementRegistry.standard().supportsModifierSignature(style)
+                == (isNew && version <= newest && platforms.contains(Self.platform)),
+            "\(style)"
+        )
     }
 
     private static var platform: String {

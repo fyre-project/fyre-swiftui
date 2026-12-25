@@ -58,6 +58,8 @@ struct EventNameTests {
         "onDelete(perform: §)",
         "onDisappear(perform: §)",
         "onGeometryChange(for: .size, action: §)",
+        "onHingeChange(§)",
+        "onHingeChange(isEnabled: false, action: §)",
         #"onInsert(of: [.plainText], perform: §)"#,
         "onInteractiveResizeChange(action: §)",
         "onLongPressGesture(perform: §)",

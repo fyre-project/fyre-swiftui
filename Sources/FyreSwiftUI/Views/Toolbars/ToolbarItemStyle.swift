@@ -52,6 +52,23 @@ extension ToolbarContent {
         }
     }
 
+    @ToolbarContentBuilder
+    func fyreAxisBehavior(_ modifiers: [any FyreElementModifier]) -> some ToolbarContent {
+        #if canImport(SwiftUI, _version: 8.1)
+        if #available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *) {
+            if case .axisBehavior(let behavior)? = modifiers.last(AxisBehaviorModifier.self) {
+                axisBehavior(behavior)
+            } else {
+                self
+            }
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     /// Makes the item the source of a zoom to the page that names it.
     @ToolbarContentBuilder
     func fyreTransitionSource(
@@ -120,6 +137,23 @@ extension CustomizableToolbarContent {
         } else {
             self
         }
+    }
+
+    @ToolbarContentBuilder
+    func fyreAxisBehavior(_ modifiers: [any FyreElementModifier]) -> some CustomizableToolbarContent {
+        #if canImport(SwiftUI, _version: 8.1)
+        if #available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *) {
+            if case .axisBehavior(let behavior)? = modifiers.last(AxisBehaviorModifier.self) {
+                axisBehavior(behavior)
+            } else {
+                self
+            }
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
     }
 
     @ToolbarContentBuilder
