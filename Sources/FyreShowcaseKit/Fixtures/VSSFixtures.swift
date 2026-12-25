@@ -6,10 +6,11 @@ extension ShowcaseFixtures {
     static let vssTokensStylesheetPath = "/styles/tokens.vss"
     static let vssShowcaseStylesheetPath = "/styles/showcase.vss"
 
-    /// Framework-agnostic design token & `@font-face` stylesheet (`Content-Type: text/vss`).
+    /// Design tokens and `@font-face` that every client shares (`Content-Type: text/vss`): only colors as numbers, sizes
+    /// and fonts.
     ///
     /// Imported into `layer(tokens)` by `/styles/showcase.vss` and adapted per color scheme
-    /// and Apple device target via CSS Media Queries Level 4/5.
+    /// and device target via CSS Media Queries Level 4/5.
     static let vssTokensStylesheet: String = """
     @font-face {
         font-family: "VSSEditorial";
@@ -23,9 +24,9 @@ extension ShowcaseFixtures {
         :root {
             --brand-primary: #4f46e5;
             --brand-accent: #6366f1;
-            --surface-card: .background;
-            --surface-subtle: .quinary;
-            --text-muted: .secondary;
+            --surface-card: #ffffff;
+            --surface-subtle: #f1f5f9;
+            --text-muted: #64748b;
             --card-pad: 16;
             --card-radius: 16;
             --heading-size: 22;
@@ -35,8 +36,9 @@ extension ShowcaseFixtures {
             :root {
                 --brand-primary: #818cf8;
                 --brand-accent: #a5b4fc;
-                --surface-card: .regularMaterial;
-                --surface-subtle: .quaternary;
+                --surface-card: #1e293b;
+                --surface-subtle: #0f172a;
+                --text-muted: #94a3b8;
             }
         }
 
@@ -45,7 +47,6 @@ extension ShowcaseFixtures {
                 --card-pad: 10;
                 --card-radius: 14;
                 --heading-size: 17;
-                --surface-card: .quaternary.opacity(0.65);
             }
         }
 
@@ -54,8 +55,6 @@ extension ShowcaseFixtures {
                 --card-pad: 32;
                 --card-radius: 28;
                 --heading-size: 34;
-                --surface-card: .ultraThinMaterial;
-                --surface-subtle: .regularMaterial;
             }
         }
     }
@@ -67,6 +66,35 @@ extension ShowcaseFixtures {
     static let vssShowcaseStylesheet: String = """
     @import url("/styles/tokens.vss") layer(tokens);
     @layer tokens, base, components, utilities;
+
+    /* The tokens that only SwiftUI knows go over the shared ones. */
+    @layer tokens {
+        :root {
+            --surface-card: .background;
+            --surface-subtle: .quinary;
+            --text-muted: .secondary;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --surface-card: .regularMaterial;
+                --surface-subtle: .quaternary;
+            }
+        }
+
+        @media (target: watchos) {
+            :root {
+                --surface-card: .quaternary.opacity(0.65);
+            }
+        }
+
+        @media (target: tvos) {
+            :root {
+                --surface-card: .ultraThinMaterial;
+                --surface-subtle: .regularMaterial;
+            }
+        }
+    }
 
     @layer base {
         .vss-card {
