@@ -14,6 +14,7 @@ enum BackgroundApp {
         NSApplication.shared.setActivationPolicy(.prohibited)
         NSApplication.shared.finishLaunching()
         hideWindows()
+        hidePointer()
         keepRunning()
         return true
     }()
@@ -24,6 +25,23 @@ enum BackgroundApp {
     private static func keepRunning() {
         CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
             while true { CFRunLoopRun() }
+        }
+    }
+
+    private static weak var windowBelowPointer: NSWindow?
+    private static var pointer = NSPoint.zero
+
+    /// Tells `window` where the pointer of the test is.
+    static func movePointer(to location: NSPoint, in window: NSWindow) {
+        windowBelowPointer = window
+        pointer = location
+    }
+
+    /// The windows are on the screen, so the real pointer can be over one of them. AppKit and SwiftUI ask for it.
+    private static func hidePointer() {
+        typealias GetLocation = @convention(c) (NSWindow, Selector) -> NSPoint
+        replace(#selector(getter: NSWindow.mouseLocationOutsideOfEventStream), of: GetLocation.self) { _ in
+            { $0 === windowBelowPointer ? pointer : NSPoint(x: -1, y: -1) } as @convention(block) (NSWindow) -> NSPoint
         }
     }
 
@@ -50,6 +68,7 @@ enum BackgroundApp {
                     let window = Unmanaged<NSWindow>.fromOpaque(created).takeUnretainedValue()
                     window.alphaValue = 0
                     window.level = .normal
+                    window.ignoresMouseEvents = true
                 }
                 return created
             } as @convention(block) (UnsafeRawPointer, NSRect, UInt, UInt, Bool) -> UnsafeRawPointer?
