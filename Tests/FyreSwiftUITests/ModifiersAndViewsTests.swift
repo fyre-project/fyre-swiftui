@@ -1204,7 +1204,7 @@ struct ModifiersAndViewsTests {
             ("onTapGesture", "onTapGesture(count: 1, perform: tapEvent)", [:]),
             ("onAppear", "onAppear(perform: appearEvent)", [:]),
             ("refreshable", "refreshable(action: refreshEvent)", [:]),
-            ("navigationDestination", "navigationDestination(for: String.self, destination: slot)", [:]),
+            ("navigationDestination", "navigationDestination(isPresented: attr(open), destination: :slot)", ["open": "false"]),
             ("matchedGeometryEffect", #"matchedGeometryEffect(id: "heroCard", in: heroNS)"#, [:]),
             ("transition", "transition(.opacity)", [:]),
             ("focusable", "focusable(true)", [:]),
