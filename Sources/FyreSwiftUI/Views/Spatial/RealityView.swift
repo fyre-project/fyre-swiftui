@@ -52,7 +52,8 @@ private struct FyreSpatialEntitySpec: Equatable, Sendable {
         switch accessibility.toggleState {
         case "true": "1"
         case "false": "0"
-        default: accessibility.resolvedValue
+        // RealityKit speaks the language of the process, and not that of a page.
+        default: accessibility.resolvedValue(in: .current)
         }
     }
 

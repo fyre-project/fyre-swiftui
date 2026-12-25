@@ -186,7 +186,9 @@ struct FyreBackButton: ToolbarContent {
     var body: some ToolbarContent {
         if let entry, let session {
             SwiftUI.ToolbarItem(placement: placement) {
-                SwiftUI.Button("Back", systemImage: "chevron.backward") { session.goBack(from: entry) }
+                SwiftUI.Button(String(.ofClient("Back"), in: session.appLocale), systemImage: "chevron.backward") {
+                    session.goBack(from: entry)
+                }
             }
         }
     }

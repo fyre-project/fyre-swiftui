@@ -220,7 +220,7 @@ extension FyreTCKTests {
         let names = try calls.objects("saved_names")
         #expect(names.count == 5)
         for name in names {
-            #expect(try FyreFileName(name.string("name"), mimeType: nil).text == name.string("used_name"))
+            #expect(try FyreFileName(name.string("name"), mimeType: nil, in: .current).text == name.string("used_name"))
         }
 
         let answers = try schemas.objects("file_answers")

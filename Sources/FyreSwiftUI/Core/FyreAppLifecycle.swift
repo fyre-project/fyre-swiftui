@@ -1167,12 +1167,12 @@ public struct FyreOfflineBannerView: View {
                 SwiftUI.HStack(spacing: 10) {
                     SwiftUI.Image(systemName: "wifi.slash")
                         .foregroundStyle(.orange)
-                    SwiftUI.Text("Offline — waiting for connection")
+                    SwiftUI.Text(.ofClient("Offline — waiting for connection"))
                         .font(.caption)
                         .lineLimit(2)
                         .foregroundStyle(.primary)
                     SwiftUI.Spacer(minLength: 8)
-                    SwiftUI.Button("Retry") {
+                    SwiftUI.Button(.ofClient("Retry")) {
                         triggerManualRetry()
                     }
                     .buttonStyle(.bordered)
@@ -1247,12 +1247,12 @@ struct FyreStartupOfflineBannerView: View {
                 SwiftUI.HStack(spacing: 10) {
                     SwiftUI.Image(systemName: "wifi.slash")
                         .foregroundStyle(.orange)
-                    SwiftUI.Text("Offline — waiting for connection")
+                    SwiftUI.Text(.ofClient("Offline — waiting for connection"))
                         .font(.caption)
                         .lineLimit(2)
                         .foregroundStyle(.primary)
                     SwiftUI.Spacer(minLength: 8)
-                    SwiftUI.Button("Retry") {
+                    SwiftUI.Button(.ofClient("Retry")) {
                         onRetry()
                     }
                     .buttonStyle(.bordered)

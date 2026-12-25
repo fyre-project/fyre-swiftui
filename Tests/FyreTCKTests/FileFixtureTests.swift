@@ -16,7 +16,7 @@ extension FyreTCKTests {
         let names = try Self.files().objects("shown_names")
         #expect(names.count == 6)
         for name in names {
-            let shown = try FyreFileName(name.string("name"), mimeType: name.string("type"))
+            let shown = try FyreFileName(name.string("name"), mimeType: name.string("type"), in: .current)
             #expect(try shown.text == name.string("shown_name"))
         }
     }
