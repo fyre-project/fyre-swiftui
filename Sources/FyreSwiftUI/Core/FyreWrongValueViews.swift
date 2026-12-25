@@ -31,8 +31,8 @@ struct FyreWrongValueMarker: View {
                 FyreWrongValueText(message: wrongValue.message)
                     .contentShape(Rectangle())
                     .onTapGesture { isShown = false }
-                    .onAppear { wrongValue.isOnScreen = true }
-                    .onDisappear { wrongValue.isOnScreen = false }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { wrongValue.messageFrame = $0 }
+                    .onDisappear { wrongValue.messageFrame = nil }
             }
             // Not right away: a list of a Mac may still be building the row.
             .task { isShown = true }
@@ -156,10 +156,9 @@ struct FyreWrongValueLayer: ViewModifier {
                             FyreBubble(target: target, container: geometry.size) { width in
                                 FyreWrongValueText(message: wrongValue.message, width: width)
                                     .environment(\.layoutDirection, layoutDirection)
-                            }
+                            } onPlaced: { wrongValue.messageFrame = $0 }
                             .onTapGesture { session.wrongValues.end() }
-                            .onAppear { wrongValue.isOnScreen = true }
-                            .onDisappear { wrongValue.isOnScreen = false }
+                            .onDisappear { wrongValue.messageFrame = nil }
                             .id(ObjectIdentifier(wrongValue))
                         }
                     }
@@ -176,6 +175,8 @@ private struct FyreBubble<Content: View>: View {
     let container: CGSize
     /// The width that its text can have.
     @ViewBuilder let content: (CGFloat) -> Content
+    /// Where the bubble is now, in the coordinates of the window.
+    let onPlaced: (CGRect) -> Void
 
     @State private var size = CGSize.zero
 
@@ -192,7 +193,10 @@ private struct FyreBubble<Content: View>: View {
             .padding(isBelow ? .top : .bottom, FyreBubbleShape.arrowHeight)
             .modifier(FyreBubbleBackground(shape: shape))
             .contentShape(shape)
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                size = $0.size
+                onPlaced($0)
+            }
             // Not until its size is known.
             .opacity(size == .zero ? 0 : 1)
             .offset(x: x, y: y)

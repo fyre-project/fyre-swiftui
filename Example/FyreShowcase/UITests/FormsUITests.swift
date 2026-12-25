@@ -168,7 +168,6 @@ final class FormsUITests: ShowcaseUITestCase {
         send.tap()
         expectToExist(message)
         expect(field, \.hasKeyboardFocus, true)
-        attachScreenshot("message")
         // Right below or above its field, and not under the keyboard.
         let gap = max(message.frame.minY - field.frame.maxY, field.frame.minY - message.frame.maxY)
         XCTAssertTrue(gap >= 0 && gap < 50, "\(field.frame) \(message.frame)")
@@ -180,18 +179,10 @@ final class FormsUITests: ShowcaseUITestCase {
         type(XCUIKeyboardKey.delete.rawValue, into: field)
         field.typeText("\n")
         expectToExist(message)
-        attachScreenshot("again")
         let news = app.switches["Newsletter"].firstMatch
         news.switches.firstMatch.tap()
         expect(news, \.text, "0")
         expectToBeGone(message)
-    }
-
-    private func attachScreenshot(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     private func expectAnswer(_ text: String, in app: XCUIApplication) {

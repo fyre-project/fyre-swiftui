@@ -136,6 +136,18 @@ extension HostedWindow {
     /// Whether a `TextField` or a `SecureField` has the focus of a remote.
     public func isFocused(in index: Int) -> Bool { control(UITextField.self, index)?.isFocused ?? false }
 
+    /// Where the first control of this type is, in the window.
+    public func frame<Control: UIView>(of type: Control.Type) -> CGRect? {
+        control(type).map { $0.convert($0.bounds, to: window) }
+    }
+
+    /// Whether a tap in the middle of the first control of this type reaches it.
+    public func reaches<Control: UIView>(_ type: Control.Type) -> Bool {
+        guard let control = control(type) else { return false }
+        let middle = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: window)
+        return window.hitTest(middle, with: nil)?.isDescendant(of: control) == true
+    }
+
     /// Chooses a part of a segmented `Picker`.
     public func choose(_ index: Int) { use(UISegmentedControl.self) { $0.selectedSegmentIndex = index } }
 

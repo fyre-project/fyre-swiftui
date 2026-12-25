@@ -59,6 +59,10 @@ struct WrongValueTests {
         }
         #expect(await page.shows("wrong", text))
         if kind.isField { #expect(await waitUntil { page.focusCount("wrong") == 1 }) }
+        if !kind.canHaveFocus {
+            await page.settle()
+            #expect(page.focusCount("wrong") == 0)
+        }
         try await kind.correct(page)
         #expect(await page.isGone("wrong"))
         #expect(page.focusCount("wrong") <= 1)
@@ -178,6 +182,31 @@ struct WrongValueTests {
         await page.close()
     }
 
+    #if os(iOS)
+    @Test("The message is right at its field, and takes no tap from another control")
+    func bubble() async throws {
+        let page = try await Page("""
+        <WebForm action="/send" method="post"><VStack spacing="80">
+            <TextField id="mail" name="mail" required="true" />
+            <Toggle id="news" name="news">News</Toggle>
+            <Button id="send" type="submit">Send</Button>
+        </VStack></WebForm>
+        """)
+        page.send()
+        #expect(await page.shows("mail", Page.text("valueMissing")))
+        await page.session.measure()
+        let wrongValue = try #require(page.node("mail")?.wrongValue)
+        let field = try #require(page.window.frame(of: UITextField.self))
+        let message = await waitUntilStill { wrongValue.messageFrame } ?? .zero
+        // Right below or above the field, and not under its text.
+        let gap = max(message.minY - field.maxY, field.minY - message.maxY)
+        #expect(gap > -2 && gap < 30, "\(field) \(message)")
+        #expect(message.minX < field.midX && field.midX < message.maxX, "\(field) \(message)")
+        #expect(page.window.reaches(UISwitch.self))
+        await page.close()
+    }
+    #endif
+
     // MARK: VoiceOver
 
     #if os(macOS)
@@ -241,6 +270,19 @@ struct WrongValueTests {
         }
 
         var isField: Bool { [.textField, .secureField, .textEditor].contains(self) }
+
+        /// Whether the control can have the keyboard focus here. A switch of an iPad cannot, and a checkbox of a Mac
+        /// only with keyboard navigation.
+        @MainActor
+        var canHaveFocus: Bool {
+            #if os(macOS)
+            self != .toggle || NSApplication.shared.isFullKeyboardAccessEnabled
+            #elseif os(iOS)
+            self != .toggle
+            #else
+            true
+            #endif
+        }
 
         /// The key of the text, if the value is wrong without a script.
         var mistake: String? {
@@ -428,7 +470,7 @@ struct WrongValueTests {
             #if os(tvOS)
             wrongValue.map { session.activeDialog?.kind == .alert(message: $0.message) } ?? false
             #else
-            wrongValue?.isOnScreen == true
+            wrongValue?.messageFrame != nil
             #endif
         }
 

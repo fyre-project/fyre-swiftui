@@ -7,8 +7,8 @@ import SwiftUI
 @Observable
 final class FyreWrongValue {
     let message: String
-    /// Whether the message is on the screen.
-    var isOnScreen = false
+    /// Where the message is, while it is on the screen. On a Mac, in the window of its popover.
+    var messageFrame: CGRect?
     /// Until the view of the control has taken the focus.
     @ObservationIgnored private var wantsFocus = true
     #if os(iOS) || os(visionOS)
@@ -53,7 +53,11 @@ final class FyreWrongValues {
     func show(_ controls: [FyreInvalidControls.Control]) {
         end()
         guard !controls.isEmpty else { return }
-        search = Task { await showFirst(of: controls) }
+        // The search waits, and the tab can close in the meantime. So the task keeps it.
+        search = Task { [session] in
+            await showFirst(of: controls)
+            withExtendedLifetime(session) {}
+        }
     }
 
     /// The user has changed a value, chosen files, or closed the message.
@@ -89,9 +93,6 @@ final class FyreWrongValues {
     }
 
     private func showFirst(of controls: [FyreInvalidControls.Control]) async {
-        // The search waits, and the tab can close in the meantime.
-        let session = session
-        defer { withExtendedLifetime(session) {} }
         // The page may just have opened what a control is in.
         await session.measure()
         var isShown = false
