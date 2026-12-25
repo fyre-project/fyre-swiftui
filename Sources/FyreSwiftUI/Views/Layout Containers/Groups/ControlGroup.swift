@@ -29,7 +29,7 @@ struct ControlGroup: View {
         #if os(macOS)
         node.childrenViews(in: "content", default: true)
         #else
-        node.childrenViews(in: "content", default: true).environment(\.fyreIsInMenu, true)
+        node.childrenViews(in: "content", default: true).fyreItemEnvironment()
         #endif
     }
 }

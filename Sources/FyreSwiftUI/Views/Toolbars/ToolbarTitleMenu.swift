@@ -14,6 +14,7 @@ struct ToolbarTitleMenu: CustomizableToolbarContent {
             node.childrenViews()
                 .modifier(FyreUnwrappedElementModifier(node: node, appliesAttributes: false))
                 .disabled(node.isDisabled)
+                .fyreItemEnvironment()
         }
     }
 }

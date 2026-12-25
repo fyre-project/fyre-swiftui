@@ -128,6 +128,7 @@ private struct DismissalConfirmationDialogModifierBody<Content: View>: View {
                 .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                 .environment(\.fyreContext, resolvedContext)
                 .environment(\.fyreIsFrozenSnapshot, effectiveFrozen)
+                .fyreItemEnvironment()
         } else if let activeNode {
             viewRef
                 .environment(activeNode)

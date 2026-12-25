@@ -446,8 +446,9 @@ struct FyreAccessibilityBridgeModifier: ViewModifier {
 
     /// Lets a script move VoiceOver to the element.
     ///
-    /// In a menu or a control group, SwiftUI on iOS leaves out a button that has this modifier. So an element only gets it
-    /// with its first focus. A field or a scroll view always has it, because its view must stay the same.
+    /// In a menu or a control group, SwiftUI on iOS leaves out a button that has this modifier. Those of the client go without
+    /// it (`fyreItemEnvironment`), but an app can also put elements into its own. So an element only gets it with its first
+    /// focus. A field or a scroll view always has it, because its view must stay the same.
     @ViewBuilder
     private func applyVoiceOverFocus<V: View>(to view: V) -> some View {
         if !isStructuralContainer, let binding = accessibilityFocus,

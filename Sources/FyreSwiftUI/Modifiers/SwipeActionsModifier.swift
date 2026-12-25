@@ -77,6 +77,7 @@ private struct SwipeActionsHost<Content: View>: View {
             actionsContent
                 .environment(activeNode)
                 .environment(\.fyreContext, boundContext)
+                .fyreItemEnvironment()
         }
     }
 }

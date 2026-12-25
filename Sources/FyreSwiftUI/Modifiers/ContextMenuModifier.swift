@@ -100,11 +100,11 @@ private struct ContextMenuModifierBody<Content: View>: View {
         switch modifier {
         case .menuItems(let menuItems):
             content.contextMenu {
-                propagated(menuItems).environment(\.fyreIsInMenu, true)
+                propagated(menuItems).fyreItemEnvironment()
             }
         case .menuItemsWithPreview(let menuItems, let preview):
             content.contextMenu(
-                menuItems: { propagated(menuItems).environment(\.fyreIsInMenu, true) },
+                menuItems: { propagated(menuItems).fyreItemEnvironment() },
                 preview: { propagated(preview) }
             )
         }

@@ -59,7 +59,7 @@ private struct AccessibilityFocusedBody<Content: View>: View {
 
     var body: some View {
         let isFrozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
-        // SwiftUI on iOS leaves an item out of its menu if it has this modifier.
+        // See `fyreItemEnvironment`.
         if !isInMenu, let node = node ?? fyreContext.node, let session = session ?? fyreContext.session {
             switch modifier {
             case .focused(let reference, let technologies):
@@ -180,7 +180,15 @@ extension NodeAttributeReference where Value == String? {
     }
 }
 
+extension View {
+    /// For elements from which SwiftUI makes items of its own, as in an alert or a menu. On iOS, it leaves out an item that is
+    /// connected with the focus of VoiceOver.
+    func fyreItemEnvironment() -> some View {
+        environment(\.fyreIsInMenu, true).environment(\.fyreAccessibilityFocus, nil)
+    }
+}
+
 extension EnvironmentValues {
-    /// Whether the elements are items of a menu, or of a control group that SwiftUI treats like one.
+    /// Whether SwiftUI makes items of the elements, as in a menu, or in a control group that it treats like one.
     @Entry var fyreIsInMenu = false
 }
