@@ -43,6 +43,9 @@ struct HelpLinkTests {
         return try #require(buttons(window.accessibilityElements).first)
     }
 
+    /// The button of SwiftUI answers false to VoiceOver for a press that it takes, so only what happens then counts.
+    private func press(_ button: AccessibilityElement) { _ = button.press() }
+
     private func close(_ session: FyreTabSession, _ window: HostedWindow<AnyView>) async {
         window.close()
         await session.engine.shutdown()
@@ -53,7 +56,7 @@ struct HelpLinkTests {
     ])
     func opens(destination: String, address: String) async throws {
         let (session, window) = try await show(#"<HelpLink destination="\#(destination)" />"#)
-        #expect(try await button(window).press())
+        press(try await button(window))
         #expect(await waitUntil { browser.opened == [address] })
         await close(session, window)
     }
@@ -65,7 +68,7 @@ struct HelpLinkTests {
         let (session, window) = try await show("<HelpLink \(attributes) />")
         let help = try await button(window)
         #expect(!help.isEnabled)
-        _ = help.press()
+        press(help)
         #expect(await waitUntil { session.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" } })
         #expect(browser.opened.isEmpty)
         await close(session, window)
@@ -77,7 +80,7 @@ struct HelpLinkTests {
         let page = try await ControlPage(element, element: "HelpLink")
         let help = try await button(page.window)
         #expect(help.isEnabled)
-        #expect(help.press())
+        press(help)
         #expect(await waitUntil { page.heard.contains { if case .activate(page.node.id) = $0 { true } else { false } } })
         // `book` alone says nothing, so the page hears about it.
         func isTold() -> Bool { page.session.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" } }
@@ -92,9 +95,9 @@ struct HelpLinkTests {
     @Test("With `destination` and `anchor`, which no view of SwiftUI takes together, the address counts")
     func both() async throws {
         let (session, window) = try await show(#"<HelpLink destination="https://other.example/" anchor="start" />"#)
-        #expect(try await button(window).press())
+        press(try await button(window))
         #expect(await waitUntil { browser.opened == ["https://other.example/"] })
-        #expect(session.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" })
+        #expect(await waitUntil { session.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" } })
         await close(session, window)
     }
 
