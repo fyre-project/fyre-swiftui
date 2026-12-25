@@ -166,6 +166,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreNearestStack) private var nearestStack
+    @Environment(\.fyreStackOfColumns) private var stackOfColumns
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
@@ -188,13 +189,15 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
             // The view that it has opened stays open while another page covers it.
             let binding = isPresented.presentationBinding(node: activeNode, session: activeSession).readOnly(frozen)
             FyreStylePresentation(isPresented: binding) { binding, _ in
-                content.navigationDestination(isPresented: binding) {
-                    destination
-                        .modifier(FrozenPage(isFrozen: frozen))
-                        .environment(\.fyreContext, boundContext)
-                        .environment(activeNode)
-                        .environment(\.fyreOpener, activeNode)
-                        .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                FollowsTab(binding, in: stackOfColumns ?? NativeStack()) { isShown, stack in
+                    content.modifier(FindsStack(stack: stack)).navigationDestination(isPresented: isShown) {
+                        destination
+                            .modifier(FrozenPage(isFrozen: frozen))
+                            .environment(\.fyreContext, boundContext)
+                            .environment(activeNode)
+                            .environment(\.fyreOpener, activeNode)
+                            .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
+                    }
                 }
             }
         } else {

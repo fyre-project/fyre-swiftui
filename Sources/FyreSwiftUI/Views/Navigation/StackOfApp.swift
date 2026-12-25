@@ -28,6 +28,7 @@ struct StackOfApp<Content: View>: View {
     @State private var place: PlaceInApp?
     @State private var canOpenPages = false
     @State private var browser = BrowserOfApp()
+    @Environment(\.fyreStackBelow) private var stackBelow
 
     var body: some View {
         let place = item == nil ? place : session?.placeInApp
@@ -35,14 +36,15 @@ struct StackOfApp<Content: View>: View {
         case .outside:
             content(.outside)
         case .stack:
-            FollowsTab(nextItem) {
-                content(.stack).modifier(FindsBrowser(browser: browser)).navigationDestination(item: $0, destination: destination)
+            FollowsTab(nextItem, in: NativeStack(above: stackBelow)) { next, stack in
+                content(.stack).modifier(FindsBrowser(browser: browser)).modifier(FindsStack(stack: stack))
+                    .navigationDestination(item: next) { destination($0).environment(\.fyreStackBelow, stack) }
             }
         case .column where item == nil:
             // Not with `navigationDestination(item:)`: a stack that is not there from the start loses the first page of that.
-            FollowsTab(items) { items in
+            FollowsTab(items) { items, stack in
                 SwiftUI.NavigationStack(path: items) {
-                    content(.column).modifier(FindsBrowser(browser: browser))
+                    content(.column).modifier(FindsBrowser(browser: browser)).modifier(FindsStack(stack: stack))
                         .navigationDestination(for: FyreStackItem.self, destination: destination)
                 }
             }
@@ -219,9 +221,9 @@ extension FyreTabSession {
     /// What the `FyreView` in front shows in a stack of the app. `nil` stands for the first page.
     var itemInFront: FyreStackItem? { placeInApp == .outside ? nil : stackItems(in: .app).last }
 
-    /// What shows the sheets and covers: the `FyreView` in front, as soon as SwiftUI has shown it.
-    var itemWithModals: FyreStackItem? {
-        itemInFront.flatMap { isDestinationMounted($0.mountKey) ? $0 : nil }
+    /// Whether the `FyreView` with this item shows the sheets and covers. That is the one in front, as soon as SwiftUI has shown it.
+    func showsModals(_ item: FyreStackItem?) -> Bool {
+        item == itemInFront && (item == nil || item.map { isDestinationMounted($0.mountKey) } == true)
     }
 
     func item(after item: FyreStackItem?) -> FyreStackItem? {

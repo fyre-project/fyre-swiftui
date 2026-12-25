@@ -676,6 +676,37 @@ struct StackTests {
         #expect(count.withLock { $0 } == 1)
         await tab.close()
     }
+
+    /// `HoldTests` and `PagesAtOnceTests` have the reasons: SwiftUI and UIKit on an iPhone, an iPad or an Apple TV.
+    @Test("What opens in a stack waits until what closes there has gone")
+    func oneChangeAfterTheOther() async {
+        @MainActor
+        final class Page {
+            var isFirstOpen = true
+            var isSecondOpen = false
+        }
+        let (page, stack) = (Page(), NativeStack())
+        let first = ShownPath(Binding(get: { page.isFirstOpen }, set: { page.isFirstOpen = $0 }), in: stack)
+        let second = ShownPath(Binding(get: { page.isSecondOpen }, set: { page.isSecondOpen = $0 }), in: stack)
+        #expect(first.path)
+        #expect(await waitUntil { stack.canChange(for: first) })
+
+        // Nobody knows which of the two SwiftUI asks first.
+        for isFirstAskedFirst in [true, false] {
+            (page.isFirstOpen, page.isSecondOpen) = (false, true)
+            if isFirstAskedFirst { #expect(!first.path && !second.path) } else { #expect(!second.path && !first.path) }
+            // SwiftUI can also write again that there is nothing. That is no step of the user.
+            second.path = false
+            #expect(page.isSecondOpen)
+            #expect(await waitUntil { second.path })
+
+            second.path = false
+            #expect(!page.isSecondOpen)
+            page.isFirstOpen = true
+            #expect(await waitUntil { first.path })
+            #expect(await waitUntil { stack.canChange(for: first) })
+        }
+    }
 }
 
 /// An app that shows Fyre on a screen that it has pushed, or next to a sidebar.
