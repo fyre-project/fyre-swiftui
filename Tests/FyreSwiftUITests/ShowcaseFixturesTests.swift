@@ -1089,6 +1089,22 @@ struct ShowcaseFixturesTests {
         findNode(elementID: elementID, in: root)?.attributes[attr]
     }
 
+    #if os(macOS)
+    @Test("A showcase app on a Mac ends when its last window closes, after its engines have shut down")
+    func endsAfterLastWindow() async throws {
+        let controller = ShowcaseController()
+        await controller.ensureStartedAndOpenActive()
+        #expect(controller.engine.isStarted)
+
+        let delegate = ShowcaseAppDelegate()
+        var hasQuit = false
+        delegate.quit = { _ in hasQuit = true }
+        #expect(!delegate.applicationShouldTerminateAfterLastWindowClosed(.shared))
+        try await waitUntil { hasQuit }
+        #expect(!controller.engine.isStarted)
+    }
+    #endif
+
     private func waitUntil(
         sourceLocation: SourceLocation = #_sourceLocation,
         condition: @MainActor () -> Bool
