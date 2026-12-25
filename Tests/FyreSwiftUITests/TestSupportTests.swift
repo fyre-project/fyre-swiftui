@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Testing
+import FyreBridge
 import FyreSwiftUI
 import FyreTestSupport
 
@@ -55,6 +56,15 @@ struct TestSupportTests {
     }
 
     #if os(macOS)
+    @Test("What an engine saves in a test goes into a folder of this test run, and not into those of the user")
+    func filesOfTheUserStayAsTheyAre() throws {
+        let engine = FyreEngine(host: ProgrammaticMockHost())
+        let temporary = FileManager.default.temporaryDirectory.path
+        for folder in [try #require(engine.lifecycleTemplates.cacheDirectory), URL.cachesDirectory] {
+            #expect(folder.path.hasPrefix(temporary), "\(folder.path)")
+        }
+    }
+
     @Test("A hosted window appears, redraws, and receives clicks without a pumped run loop")
     func hostedWindowIsLive() async {
         let model = ClickModel()
