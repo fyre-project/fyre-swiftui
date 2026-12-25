@@ -3,6 +3,43 @@ import Foundation
 extension ShowcaseFixtures {
     // MARK: - /navigation, /detail/1, /detail/2, /navigation/sheet
 
+    /// A PDF with one page.
+    static let invoicePDF = """
+    %PDF-1.4
+    1 0 obj
+    << /Type /Catalog /Pages 2 0 R >>
+    endobj
+    2 0 obj
+    << /Type /Pages /Kids [3 0 R] /Count 1 >>
+    endobj
+    3 0 obj
+    << /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> >>
+    endobj
+    4 0 obj
+    << /Length 79 >>
+    stream
+    BT /F 32 Tf 48 500 Td (Invoice 42) Tj /F 16 Tf 0 -48 Td (12 apples, 4.20) Tj ET
+    endstream
+    endobj
+    5 0 obj
+    << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+    endobj
+    xref
+    0 6
+    0000000000 65535 f\r
+    0000000009 00000 n\r
+    0000000058 00000 n\r
+    0000000115 00000 n\r
+    0000000240 00000 n\r
+    0000000369 00000 n\r
+    trailer
+    << /Size 6 /Root 1 0 R >>
+    startxref
+    439
+    %%EOF
+
+    """
+
     public static let navigationRootVML: String = """
     <NavigationStack id="preview-nav" navigationTitle="Navigation &amp; Sheets">
         <Form style='formStyle(.grouped).navigationTitle("Navigation &amp; Sheets")'>
@@ -77,6 +114,20 @@ extension ShowcaseFixtures {
                             </VStack>
                         </VStack>
                     </ScrollView>
+                </NavigationLink>
+            </Section>
+
+            <Section>
+                <Text template="header">Files From the Server</Text>
+                <NavigationLink id="nav-link-invoice" destination="/invoices/42.pdf" style="buttonStyle(.plain)">
+                    <HStack spacing="12" style="padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)">
+                        <Image systemName="doc.circle.fill" style="font(.title2).foregroundStyle(.red)" />
+                        <VStack alignment="leading" spacing="2">
+                            <Text style="font(.body)">Invoice (PDF)</Text>
+                            <Text style="font(.caption).foregroundStyle(.secondary)">Opens in the preview of the system, and this page stays</Text>
+                        </VStack>
+                        <Spacer />
+                    </HStack>
                 </NavigationLink>
             </Section>
 

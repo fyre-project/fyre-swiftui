@@ -1,6 +1,5 @@
 #if os(macOS)
 import AppKit
-import ObjectiveC
 import SwiftUI
 import Synchronization
 import Testing
@@ -373,39 +372,5 @@ private final class Cloud: NSObject, NSFilePresenter, Sendable {
         if let presentedItemURL { try? Data(content.utf8).write(to: presentedItemURL) }
         reader(nil)
     }
-}
-
-/// Answers every panel at once, without showing it: with `files`, or with "Cancel" if there are none.
-/// Returns a function that brings the real panel back.
-///
-/// Only ever cancel the panel of a `fileMover`. SwiftUI asks the real panel for the place, so the file would end up in
-/// the Documents folder of whoever runs the test.
-@MainActor
-private func answerPanels(
-    with files: [URL],
-    onShow: @escaping (NSSavePanel, NSWindow) -> Void = { _, _ in }
-) throws -> () -> Void {
-    let show: @convention(block) (NSSavePanel, NSWindow, @escaping @convention(block) (Int) -> Void) -> Void = { panel, window, answer in
-        onShow(panel, window)
-        let response: NSApplication.ModalResponse = files.isEmpty ? .cancel : .OK
-        DispatchQueue.main.async { answer(response.rawValue) }
-    }
-    // SwiftUI does not read the public `urls`.
-    let pickedFiles: @convention(block) (NSOpenPanel) -> NSArray = { _ in files as NSArray }
-    let savedFile: @convention(block) (NSSavePanel) -> NSURL? = { _ in files.first as NSURL? }
-
-    let restorers = [
-        try replace(#selector(NSSavePanel.beginSheetModal(for:completionHandler:)), of: NSSavePanel.self, by: show),
-        try replace(NSSelectorFromString("_securityScopedURLs"), of: NSOpenPanel.self, by: pickedFiles),
-        try replace(#selector(getter: NSSavePanel.url), of: NSSavePanel.self, by: savedFile),
-        try replace(NSSelectorFromString("_securityScopedURL"), of: NSSavePanel.self, by: savedFile),
-    ]
-    return { for restore in restorers { restore() } }
-}
-
-private func replace(_ selector: Selector, of type: AnyClass, by block: Any) throws -> () -> Void {
-    let method = try #require(class_getInstanceMethod(type, selector))
-    let real = method_setImplementation(method, imp_implementationWithBlock(block))
-    return { method_setImplementation(method, real) }
 }
 #endif

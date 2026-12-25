@@ -59,8 +59,9 @@ struct CraneTabHistory: Sendable, Equatable {
 enum CraneRecordedNavAction: Sendable, Equatable {
     case navigate(String)
     case reload
-    case goHistory(Int64)
+    case goHistory(Int64, isLeaving: Bool)
     case retry(isFromUser: Bool)
+    case close(promptUnload: Bool)
 }
 
 // MARK: - C Bytes Helpers
@@ -520,8 +521,8 @@ struct CraneWireEncoder {
             writeString(req.origin)
             writeString(message)
             writeString(defaultText)
-        case .sendAgain:
-            writeU8(4)
+        case .leavePage, .sendAgain:
+            writeU8(req.kind == .leavePage ? 3 : 4)
             writeString(req.origin)
             writeString("")
             writeString("")
@@ -577,6 +578,29 @@ struct CraneWireEncoder {
         writeU64(dismissal.tabID)
         writeU64(dismissal.nodeID)
         writeOptString(dismissal.returnValue)
+    }
+
+    mutating func writeBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {
+        writeU64(tabID)
+        writeI32(entryIndex.map { Int32(clamping: $0) } ?? -1)
+    }
+
+    mutating func writeFileOffer(_ offer: FyreFileOffer) {
+        writeU64(offer.id)
+        writeU64(offer.tabID)
+        writeString(offer.url.absoluteString)
+        writeString(offer.name)
+        writeString(offer.mimeType)
+        writeOptU64(offer.size)
+        writeBool(offer.isAttachment)
+        writeBool(offer.hasUserActivation)
+    }
+
+    mutating func writeFileProgress(_ progress: FyreFileProgress) {
+        writeU64(progress.id)
+        writeU64(progress.tabID)
+        writeU64(progress.received)
+        writeU8(progress.state.rawValue)
     }
 
     mutating func writeCallResponse(_ response: FyreCallResponse) {
@@ -1379,6 +1403,7 @@ struct CraneWireDecoder {
         case 0: kind = .alert(message: message)
         case 1: kind = .confirm(message: message)
         case 2: kind = .prompt(message: message, defaultText: defaultText)
+        case 3: kind = .leavePage
         case 4: kind = .sendAgain
         default: throw CraneWireError.invalidTag
         }
@@ -1464,6 +1489,31 @@ struct CraneWireDecoder {
 
     mutating func readDismissal() throws -> FyreDismissal {
         FyreDismissal(tabID: try readU64(), nodeID: try readU64(), returnValue: try readOptString())
+    }
+
+    mutating func readBeforeUnload() throws -> (tabID: FyreTabID, entryIndex: Int?) {
+        let tabID = try readU64()
+        let entryIndex = Int(try readI32())
+        return (tabID: tabID, entryIndex: entryIndex < 0 ? nil : entryIndex)
+    }
+
+    mutating func readFileOffer() throws -> FyreFileOffer {
+        FyreFileOffer(
+            id: try readU64(),
+            tabID: try readU64(),
+            url: try readURL(),
+            name: try readString(),
+            mimeType: try readString(),
+            size: try readOptU64(),
+            isAttachment: try readBool(),
+            hasUserActivation: try readBool()
+        )
+    }
+
+    mutating func readFileProgress() throws -> FyreFileProgress {
+        let (id, tabID, received) = (try readU64(), try readU64(), try readU64())
+        guard let state = FyreFileProgress.State(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+        return FyreFileProgress(id: id, tabID: tabID, received: received, state: state)
     }
 
     mutating func readMeasurementRequest() throws -> (tabID: FyreTabID, mode: FyreMeasurementMode) {
@@ -1663,8 +1713,9 @@ struct CraneWireDecoder {
             switch try readU8() {
             case 0: action = .navigate(try readString())
             case 1: action = .reload
-            case 2: action = .goHistory(try readI64())
+            case 2: action = .goHistory(try readI64(), isLeaving: try readBool())
             case 3: action = .retry(isFromUser: try readBool())
+            case 4: action = .close(promptUnload: try readBool())
             default: throw CraneWireError.invalidTag
             }
             items.append((tabID: tabID, action: action))

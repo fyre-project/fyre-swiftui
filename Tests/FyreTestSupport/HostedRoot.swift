@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS) && SWIFT_PACKAGE
+import FyreSwiftUI
+#endif
 
 /// Notes when SwiftUI has shown `content`, and turns Reduce Motion off for it.
 public struct HostedRoot<Content: View>: View {
@@ -22,5 +25,9 @@ public struct HostedRoot<Content: View>: View {
             .onAppear { appearance.hasAppeared = true }
             // Things move in the tests, whatever is set on this device. On GitHub's Mac, for example, they do not.
             .environment(\._accessibilityReduceMotion, false)
+            #if os(macOS) && SWIFT_PACKAGE
+            // The preview of a file is a window that everybody sees.
+            .environment(\.fyreHasPreview, false)
+            #endif
     }
 }

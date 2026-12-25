@@ -54,7 +54,6 @@ struct PageCallTests {
         Call(target: "fyre.files", method: "read", argument: #"{"id":"x","offset":0,"length":5}"#, answer: .error(.notFound)),
         Call(target: "fyre.files", method: "read", argument: #"{"id":"x","offset":-1,"length":5}"#, answer: .error(.data)),
         Call(target: "fyre.files", method: "save", argument: #"{"name":"a.bin","base64":"%"}"#, needsTap: true, answer: .error(.data)),
-        Call(target: "fyre.files", method: "save", argument: #"{"name":"../","text":"a"}"#, needsTap: true, answer: .error(.data)),
         Call(target: "fyre.files", method: "list", answer: .error(.notFound)),
         Call(target: "fyre.geolocation", method: "getCurrentPosition", answer: .error(.notAllowed)),
         Call(target: "fyre.geolocation", method: "getCurrentPosition", argument: #"{"timeoutMs":"soon"}"#, answer: .error(.data)),

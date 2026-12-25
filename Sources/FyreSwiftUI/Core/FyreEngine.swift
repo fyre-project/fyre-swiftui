@@ -136,6 +136,8 @@ public final class FyreEngine {
         )
         self.lifecycleTemplates.secrets = { registry.secrets }
         FyreClientProfile.warmTargetPlatformCache()
+        // This also removes the files that the app has not needed any more when it ended.
+        Task.detached(priority: .utility) { _ = FyreFileFolder.shared }
 
         let bridge = FyreHostDelegateBridge(engine: self)
         self.delegateBridge = bridge
@@ -772,6 +774,12 @@ public final class FyreEngine {
 
         case .dismissal(let dismissal):
             routeTabEvent(event, tabID: dismissal.tabID)
+
+        case .file(let offer):
+            routeTabEvent(event, tabID: offer.tabID)
+
+        case .fileProgress(let progress):
+            routeTabEvent(event, tabID: progress.tabID)
         }
     }
 
@@ -825,6 +833,10 @@ public final class FyreEngine {
             session.receiveHoverRequest(isWanted)
         case .dismissal(let dismissal):
             session.receiveDismissal(dismissal)
+        case .file(let offer):
+            session.receiveFile(offer)
+        case .fileProgress(let progress):
+            session.receiveProgress(progress)
         case .console(_, let level, let message):
             logConsoleMessage(level: level, message: message, session: session)
         case .fontFace(let payload):
@@ -936,6 +948,20 @@ public final class FyreEngine {
         guard let address = FyreAddress(url.absoluteString, relativeTo: page) else { return true }
         return address.url.absoluteString == "about:blank" || isOwnSite(address.url.absoluteString)
     }
+
+    // MARK: - Files From a Server
+
+    /// Decides about each file with which a server answers instead of a page. Without it, the user sees the file or chooses a
+    /// place for it.
+    ///
+    /// ```swift
+    /// engine.onFile = { file in
+    ///     guard file.mimeType == "application/pdf" else { return .show }
+    ///     return .take { address in await library.add(address) }
+    /// }
+    /// ```
+    @ObservationIgnored
+    public var onFile: (@MainActor (FyreFileOffer) -> FyreFileHandling)?
 
     // MARK: - Calls From a Page to the App
 
@@ -1152,6 +1178,8 @@ private enum FyreHostQueuedEvent: Sendable {
     case measurement(tabID: FyreTabID, mode: FyreMeasurementMode)
     case hover(tabID: FyreTabID, isWanted: Bool)
     case dismissal(FyreDismissal)
+    case file(FyreFileOffer)
+    case fileProgress(FyreFileProgress)
 }
 
 private struct WeakFyreEngineBox: @unchecked Sendable {
@@ -1231,6 +1259,14 @@ private final class FyreHostDelegateBridge: FyreHostDelegate, Sendable {
 
     func hostDidRequestDismissal(_ dismissal: FyreDismissal) {
         enqueue(.dismissal(dismissal))
+    }
+
+    func hostDidOfferFile(_ offer: FyreFileOffer) {
+        enqueue(.file(offer))
+    }
+
+    func hostDidReportFile(_ progress: FyreFileProgress) {
+        enqueue(.fileProgress(progress))
     }
 
     func takePendingBatch() -> [FyreHostQueuedEvent] {

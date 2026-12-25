@@ -422,23 +422,21 @@ struct ProgrammaticMockHostTests {
         #expect(delegate.commits.count == 1)
     }
 
-    @Test("Default FyreEngineHost.goHistory dispatches sequential goBack and goForward actions")
-    func defaultGoHistoryImplementation() async throws {
+    @Test("The engine gets a way through the history in one step, with whether the user leaves the pages on it")
+    func goHistory() async throws {
         let host = ProgrammaticMockHost()
         let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
 
-        await host.goHistory(tabID: tabID, delta: 0)
-        #expect(host.recordedNavigations.isEmpty)
+        await host.goHistory(tabID: tabID, delta: -3, isLeaving: true)
+        await host.goHistory(tabID: tabID, delta: -2, isLeaving: false)
+        await host.goBack(tabID: tabID)
+        await host.goForward(tabID: tabID)
 
-        await host.goHistory(tabID: tabID, delta: -3)
-        await host.goHistory(tabID: tabID, delta: 2)
-
-        #expect(host.recordedNavigations == [
-            .init(tabID: tabID, action: .goBack),
-            .init(tabID: tabID, action: .goBack),
-            .init(tabID: tabID, action: .goBack),
-            .init(tabID: tabID, action: .goForward),
-            .init(tabID: tabID, action: .goForward),
+        #expect(host.recordedNavigations.map(\.action) == [
+            .goHistory(delta: -3, isLeaving: true),
+            .goHistory(delta: -2, isLeaving: false),
+            .goBack,
+            .goForward,
         ])
     }
 
@@ -513,103 +511,6 @@ struct ProgrammaticMockHostTests {
         await host.shutdown()
         #expect(getterCount.value == 3)
         #expect(deinitCount.value == 3)
-    }
-
-    @Test("Default goHistory handles Int.min, Int.max, huge deltas safely with 1,024-step cap and stops on cancellation")
-    func defaultGoHistoryHandlesExtremesAndCancellation() async throws {
-        let host = ProgrammaticMockHost()
-        let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
-
-        // Int.min must NOT trap on abs(Int.min) or hang indefinitely; capped at 1,024 steps.
-        await host.goHistory(tabID: tabID, delta: Int.min)
-        #expect(host.recordedNavigations.count == 1_024)
-        #expect(host.recordedNavigations.allSatisfy { $0.action == .goBack })
-
-        host.resetRecordings()
-        await host.goHistory(tabID: tabID, delta: Int.max)
-        #expect(host.recordedNavigations.count == 1_024)
-        #expect(host.recordedNavigations.allSatisfy { $0.action == .goForward })
-
-        // Pre-cancelled task executes 0 steps.
-        host.resetRecordings()
-        let preCancelled = Task {
-            await withTaskCancellationHandler {
-                while !Task.isCancelled {
-                    await Task.yield()
-                }
-                await host.goHistory(tabID: tabID, delta: -500)
-            } onCancel: {}
-        }
-        preCancelled.cancel()
-        await preCancelled.value
-        #expect(host.recordedNavigations.isEmpty)
-
-        // Mid-loop cancellation stops traversal promptly.
-        final class SelfCancellingHost: FyreEngineHost, Sendable {
-            private struct State: Sendable {
-                var goBackCount: Int = 0
-                var taskToCancel: Task<Void, Never>?
-            }
-            private let inner = ProgrammaticMockHost()
-            private let state = Mutex(State())
-
-            var delegate: (any FyreHostDelegate)? {
-                get { inner.delegate }
-                set { inner.delegate = newValue }
-            }
-            var goBackCount: Int { state.withLock { $0.goBackCount } }
-
-            func setTaskToCancel(_ task: Task<Void, Never>) {
-                state.withLock { $0.taskToCancel = task }
-            }
-
-            func start() async throws { try await inner.start() }
-            func shutdown() async { await inner.shutdown() }
-            func createTab(
-                initialURL: URL?,
-                profile: FyreClientProfile?,
-                geometry: GeometrySnapshot
-            ) async throws -> FyreTabID {
-                try await inner.createTab(initialURL: initialURL, profile: profile, geometry: geometry)
-            }
-            func closeTab(_ tabID: FyreTabID) async { await inner.closeTab(tabID) }
-            func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
-            func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
-            func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
-            func goBack(tabID: FyreTabID) async {
-                // On a busy machine the test hands over the task late.
-                while state.withLock({ $0.taskToCancel == nil }) { await Task.yield() }
-                let taskToCancel = state.withLock { s -> Task<Void, Never>? in
-                    s.goBackCount += 1
-                    return s.goBackCount >= 3 ? s.taskToCancel : nil
-                }
-                taskToCancel?.cancel()
-                await Task.yield()
-            }
-            func goForward(tabID: FyreTabID) async {}
-            func requestResync(tabID: FyreTabID) async {}
-            func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {}
-            func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {}
-            func respondToCall(id: UInt64, response: FyreCallResponse) async {}
-            func notifyLayoutUpdated(tabID: FyreTabID) async {}
-            func setVisibility(tabID: FyreTabID, visible: Bool) async {}
-            func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
-            func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
-            func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {}
-            func flushStorage() async {}
-            func registerCapability(_ provider: any FyreCapabilityProvider) async {}
-            func unregisterCapability(id: String) async {}
-        }
-
-        let cancelHost = SelfCancellingHost()
-        let cancelTab = try await cancelHost.createTab(initialURL: nil, geometry: GeometrySnapshot())
-        let midLoopTask = Task {
-            await cancelHost.goHistory(tabID: cancelTab, delta: -500)
-        }
-        cancelHost.setTaskToCancel(midLoopTask)
-        await midLoopTask.value
-        #expect(cancelHost.goBackCount < 500)
-        #expect(cancelHost.goBackCount >= 1)
     }
 
     @Test("closeTab purges queued pendingDeliveries for the closed tab while delivering other tabs")

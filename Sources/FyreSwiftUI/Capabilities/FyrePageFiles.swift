@@ -303,11 +303,15 @@ struct FyreFilesProvider: FyreCustomCapability {
         }
         let argument = try call.argument(as: Argument.self)
         let contents = [argument.text.map { Data($0.utf8) }, argument.base64].compactMap(\.self)
-        guard let data = contents.first, contents.count == 1,
-              let file = FyreSavedFile(name: argument.name, mimeType: argument.type, data: data)
-        else {
+        guard let data = contents.first, contents.count == 1 else {
             throw FyreCallError(.data, "To save a file, pass its name, and either a text or base64.")
         }
+        // A page can deceive the user with a name as well as a server.
+        let name = FyreFileName(argument.name, mimeType: argument.type).text
+        guard let file = await FyreFileFolder.shared.write(data, as: name, from: call.url) else {
+            throw FyreCallError(.operation, "The file cannot be written.")
+        }
+        defer { Task { await FyreFileFolder.shared.remove(file) } }
         let answer = try await call.session.engine.filePickerCoordinator.show(.save(file), in: call.session.id)
         if case .cancelled = answer { return ["saved": false] }
         return ["saved": true]

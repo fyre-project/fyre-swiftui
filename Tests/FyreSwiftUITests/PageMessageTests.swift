@@ -175,12 +175,12 @@ struct PageMessageTests {
             hasStopped = true
         }
         registry.registerFunction("next") { _ in 1 }
-        let (engine, session, host, page) = try await openPage(registry)
-        host.registerRoute("/next", vml: "<Text>Next</Text>")
+        let (engine, session, _, page) = try await openPage(registry)
 
         let call = page.startCall("wait")
         #expect(await waitUntil { hasStarted })
-        session.navigate(to: URL(string: "https://app.example/next")!)
+        // Another address would only cover the page, and the work would go on.
+        session.reload()
         #expect(await waitUntil { hasStopped })
         // The answer to the page that waits would come first.
         #expect(await page.call("next") == .value(json: "1"))

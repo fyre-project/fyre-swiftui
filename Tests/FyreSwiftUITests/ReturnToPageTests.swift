@@ -31,12 +31,12 @@ struct ReturnToPageTests {
         let node = try #require(tab.node("field"))
 
         await tab.openHelp()
-        if way == .twoSteps { await tab.openHelp() }
+        if way == .twoSteps { await tab.openHelp(at: EngineTab.moreHelp) }
         if isOffline { tab.host.setSimulatedOffline(true) }
         switch way {
         case .byScript: tab.session.goBack()
         case .byHand: tab.session.navigation.path = []
-        case .twoSteps: await tab.host.goHistory(tabID: tab.session.id, delta: -2)
+        case .twoSteps: await tab.host.goHistory(tabID: tab.session.id, delta: -2, isLeaving: true)
         }
         #expect(await tab.isBack())
         #expect(tab.field === field)
@@ -577,6 +577,7 @@ private final class NextMove: NSObject {
 @MainActor
 private final class EngineTab {
     nonisolated static let help = URL(string: "https://app.example/help")!
+    nonisolated static let moreHelp = URL(string: "https://app.example/more-help")!
 
     let host = LocalVMLMockHost()
     let engine: FyreEngine
@@ -587,7 +588,7 @@ private final class EngineTab {
 
     init(_ children: String) async throws {
         host.registerRoute("/home", vml: Self.stack(children))
-        host.registerRoute("/help", vml: Self.stack("<Text>Help</Text>"))
+        for page in [Self.help, Self.moreHelp] { host.registerRoute(page.path, vml: Self.stack("<Text>Help</Text>")) }
         engine = FyreEngine(host: host)
         session = try await engine.openTab(url: URL(string: "https://app.example/home"))
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
@@ -606,9 +607,9 @@ private final class EngineTab {
 
     var isFrozen: Bool { session.page(for: session.navigation.topEntry).isFrozen }
 
-    func openHelp() async {
+    func openHelp(at address: URL = EngineTab.help) async {
         let count = session.navigation.path.count
-        session.navigate(to: Self.help)
+        session.navigate(to: address)
         #expect(await waitUntil { self.session.navigation.path.count == count + 1 && !self.isFrozen })
         #expect(await waitUntil { self.scrollView == nil && self.field == nil })
         await settle()

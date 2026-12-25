@@ -298,6 +298,25 @@ A page can also offer something: `draggable`, `onDrag` and `itemProvider` let th
 <Text id="card-1" style='focusable().onCopyCommand("Ada Lovelace").onCutCommand("Ada Lovelace", perform: wasCut)'>Ada</Text>
 ```
 
+A server can also answer with a file instead of a page. Then the user gets the file, and the page stays as it is:
+
+```xml
+<NavigationLink destination="/invoices/42.pdf">Invoice (PDF)</NavigationLink>
+
+<WebForm action="/export" method="post">
+    <Button type="submit">Export All Invoices</Button>
+</WebForm>
+```
+
+The file opens in the preview of the system. On an iPhone, an iPad and a Vision Pro, the user can save or share it from there. A Mac opens the dialog for saving instead if the server sends `Content-Disposition: attachment`, or if the preview has nothing to show. In a sandbox, that dialog needs the entitlement `com.apple.security.files.user-selected.read-write`. An Apple TV and an Apple Watch have no place for files, and only say so. An app can also refuse a file, or show it itself:
+
+```swift
+engine.onFile = { file in
+    guard file.mimeType == "application/pdf" else { return .show }
+    return .take { address in await library.add(address) }
+}
+```
+
 None of this needs a permission, also not the photos. The modifiers `fileImporter`, `photosPicker`, `fileExporter` and `fileMover` open the same dialogs when an attribute of the page says so. The photo picker stays open until the chosen photos are there, also if they have to come from iCloud first. SwiftUI's other modifiers for the photo picker change what it shows, such as `photosPickerDisabledCapabilities(.search)`. An Apple Watch only has photos, and no other files. If the app leaves out `fyre.filePicker`, `fyre.files` goes with it: these modifiers do nothing, and drops and pastes only bring texts.
 
 ## Specifications & Contributor Guide

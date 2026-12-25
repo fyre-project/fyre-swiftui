@@ -260,6 +260,16 @@ public protocol FyreHostDelegate: AnyObject, Sendable {
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls)
     /// A form closes the innermost sheet, cover, popover, inspector, alert or confirmation dialog around it.
     func hostDidRequestDismissal(_ dismissal: FyreDismissal)
+    /// Which page can ask before the user leaves it: the first entry that it has in the history. If several can, it is the one
+    /// nearest to the user. `entryIndex` is `nil` if none can, as at the start.
+    func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?)
+    /// A tab is closed, after ``FyreEngineHost/closeTab(_:promptUnload:)`` or because a script has closed its window.
+    func hostDidDestroyTab(_ tabID: FyreTabID)
+    /// A server has answered with a file, and the page stays as it is. Answer at once with
+    /// ``FyreEngineHost/respondToFile(id:destination:)``, because a server does not wait for long.
+    func hostDidOfferFile(_ offer: FyreFileOffer)
+    /// How much of a file is there. This comes at most ten times a second, and once at the end.
+    func hostDidReportFile(_ progress: FyreFileProgress)
 }
 
 public extension FyreHostDelegate {
@@ -280,6 +290,14 @@ public extension FyreHostDelegate {
     func hostDidFindInvalidControls(_ invalid: FyreInvalidControls) {}
 
     func hostDidRequestDismissal(_ dismissal: FyreDismissal) {}
+
+    func hostDidChangeBeforeUnload(tabID: FyreTabID, entryIndex: Int?) {}
+
+    func hostDidDestroyTab(_ tabID: FyreTabID) {}
+
+    func hostDidOfferFile(_ offer: FyreFileOffer) {}
+
+    func hostDidReportFile(_ progress: FyreFileProgress) {}
 
     func hostDidChangeConnectionState(tabID: FyreTabID, state: FyreConnectionState) {}
 
@@ -341,27 +359,34 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     func setSites(_ sites: [String]) async
 
     /// Opens a tab whose first request already says what its window looks like. Without a profile, the tab gets
-    /// the default one.
+    /// the default one. `isScriptClosable` says that a script can close it with `window.close()`.
     func createTab(
         initialURL: URL?,
         profile: FyreClientProfile?,
+        isScriptClosable: Bool,
         geometry: GeometrySnapshot
     ) async throws -> FyreTabID
-    func closeTab(_ tabID: FyreTabID) async
+    /// With `promptUnload`, the pages of the tab can ask the user first. If the user wants to stay, nothing happens.
+    func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async
 
     func navigate(tabID: FyreTabID, url: URL) async
     func reload(tabID: FyreTabID) async
     /// Repeats the last navigation that has failed, or reloads the page if none has. `isFromUser` is false if the client
     /// tries it by itself, because the network is back. Then the engine never sends the data of a form again.
     func retry(tabID: FyreTabID, isFromUser: Bool) async
-    func goBack(tabID: FyreTabID) async
-    func goForward(tabID: FyreTabID) async
-    func goHistory(tabID: FyreTabID, delta: Int) async
+    /// Goes back or forward in the history, by one step or by several. `isLeaving` is false if the user only goes to another
+    /// stack that is still there, such as that of another tab, and true for every other way back.
+    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async
     func requestResync(tabID: FyreTabID) async
 
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async
     func respondToCall(id: UInt64, response: FyreCallResponse) async
+    /// Says where the engine writes a ``FyreFileOffer``: nothing is there yet, in a folder for this file alone. Without a
+    /// `destination`, the client does not want the file, or no longer. Then the engine deletes what has come.
+    func respondToFile(id: UInt64, destination: URL?) async
+    /// Loads a file again that has broken off. The engine goes on where it has stopped, if the server still has the same file.
+    func retryFile(id: UInt64) async
 
     func notifyLayoutUpdated(tabID: FyreTabID) async
     func setVisibility(tabID: FyreTabID, visible: Bool) async
@@ -398,10 +423,21 @@ public extension FyreEngineHost {
 
     func setSites(_ sites: [String]) async {}
 
-    /// Opens a tab with the default profile.
-    func createTab(initialURL: URL?, geometry: GeometrySnapshot) async throws -> FyreTabID {
-        try await createTab(initialURL: initialURL, profile: nil, geometry: geometry)
+    /// Opens a tab that only the user can close, with the default profile unless there is another one.
+    func createTab(
+        initialURL: URL?, profile: FyreClientProfile? = nil, geometry: GeometrySnapshot
+    ) async throws -> FyreTabID {
+        try await createTab(initialURL: initialURL, profile: profile, isScriptClosable: false, geometry: geometry)
     }
+
+    /// Closes a tab without asking anybody.
+    func closeTab(_ tabID: FyreTabID) async { await closeTab(tabID, promptUnload: false) }
+
+    /// The user goes one page back.
+    func goBack(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: -1, isLeaving: true) }
+
+    /// The user goes one page forward.
+    func goForward(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: 1, isLeaving: true) }
 
     func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async {}
 
@@ -412,26 +448,4 @@ public extension FyreEngineHost {
     func registerDialectManifest(_ manifest: FyreDialectManifest) async throws {}
 
     func queryDialectManifest() async -> FyreDialectManifest? { nil }
-
-    /// Traverses session history by `delta` steps (negative for back, positive for forward).
-    ///
-    /// Hosts that support atomic multi-step traversal should override this method.
-    /// The default step-by-step fallback caps traversal at 1,024 steps and stops early
-    /// if the current task is cancelled.
-    func goHistory(tabID: FyreTabID, delta: Int) async {
-        guard delta != 0 else { return }
-        let maxSteps: UInt = 1_024
-        let steps = Int(min(delta.magnitude, maxSteps))
-        if delta < 0 {
-            for _ in 0..<steps {
-                if Task.isCancelled { break }
-                await goBack(tabID: tabID)
-            }
-        } else {
-            for _ in 0..<steps {
-                if Task.isCancelled { break }
-                await goForward(tabID: tabID)
-            }
-        }
-    }
 }
