@@ -611,6 +611,22 @@ struct TypingTests {
         await page.close()
     }
 
+    @Test("The page can change the control in the same moment as the user changes a word", arguments: TextControl.withSelection)
+    func changesControlTogetherWithAWord(control: TextControl) async throws {
+        let page = try await Page(control)
+        await page.type("ab")
+        for (word, color) in [("か", "red"), ("かな", "blue"), ("仮名", "red")] {
+            await page.compose(word, with: "foregroundStyle(.\(color))", isFirst: word == "かな")
+            #expect(page.composition == word)
+            #expect(page.selection == NSRange(location: 2 + word.utf16.count, length: 0))
+        }
+        // The user cancels it.
+        await page.compose("", with: "foregroundStyle(.blue)")
+        #expect(page.text == "ab")
+        #expect(await page.edits().map(\.text) == ["a", "ab", "abか", "abかな", "ab仮名", "ab"])
+        await page.close()
+    }
+
     @Test("When the page disables the control in the middle of a word, it shows what the page knows", arguments: TextControl.withSelection)
     func disablesControlWhileComposing(control: TextControl) async throws {
         let page = try await Page(control)
@@ -857,6 +873,16 @@ private final class Page {
     func compose(_ text: String) async {
         let end = NSRange(location: text.utf16.count, length: 0)
         editor?.setMarkedText(text, selectedRange: end, replacementRange: Self.atTheCursor)
+        await settle()
+    }
+
+    /// The same, and the page gives the control another style right after that, or right before it, before anything shows.
+    func compose(_ text: String, with style: String, isFirst: Bool = false) async {
+        let change = change([.setAttribute(nodeID: Self.controlID, name: "style", value: style)])
+        if isFirst { session.store.apply(change) }
+        let end = NSRange(location: text.utf16.count, length: 0)
+        editor?.setMarkedText(text, selectedRange: end, replacementRange: Self.atTheCursor)
+        if !isFirst { session.store.apply(change) }
         await settle()
     }
 
