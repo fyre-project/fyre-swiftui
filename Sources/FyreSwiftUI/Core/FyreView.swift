@@ -466,6 +466,11 @@ private struct FyreWindowProfileModifier: ViewModifier {
     @Binding var display: FyreDisplay
     let onChange: @MainActor (FyreClientProfile) -> Void
 
+    /// What the page asks for with `preferredColorScheme`. Then the window shows that, and not what the user has chosen.
+    @State private var pageScheme: ColorScheme?
+    /// What the user has chosen, in the system or in the app. It stays while the page asks for something else.
+    @State private var userScheme: ColorScheme?
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -512,7 +517,7 @@ private struct FyreWindowProfileModifier: ViewModifier {
         }
 
         profile.displayGamut = display.gamut
-        profile.colorScheme = (colorScheme == .dark) ? .dark : .light
+        profile.colorScheme = (userScheme ?? colorScheme) == .dark ? .dark : .light
         profile.contrast = (colorSchemeContrast == .increased) ? .increased : .standard
         profile.reducedMotion = reduceMotion
         profile.reducedTransparency = reduceTransparency
@@ -527,6 +532,16 @@ private struct FyreWindowProfileModifier: ViewModifier {
     func body(content: Content) -> some View {
         let profile = computedProfile
         content
+            .onPreferenceChange(PreferredColorSchemeKey.self) { pageScheme = $0 }
+            .onEveryChange(of: colorScheme, initial: true) { old, scheme in
+                // The first value counts also if a page asks already, because the window follows the page only later.
+                if userScheme == nil || (pageScheme == nil && old != scheme) { userScheme = scheme }
+            }
+            #if os(macOS)
+            .onReceive(NSApplication.shared.publisher(for: \.effectiveAppearance).dropFirst()) { appearance in
+                userChoseInSystem(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light)
+            }
+            #endif
             .onAppear { report(profile) }
             .onEveryChange(of: profile) { report(profile) }
             .onEveryChange(of: session?.id) { report(profile) }
@@ -535,6 +550,17 @@ private struct FyreWindowProfileModifier: ViewModifier {
                 FyreDisplayReader { display = $0 }
             }
             #endif
+            #if os(iOS) || os(tvOS)
+            .background {
+                FyreSystemColorSchemeReader(onChange: userChoseInSystem)
+            }
+            #endif
+    }
+
+    /// SwiftUI does not say what the user chooses while a page asks for something else. It can also still show that
+    /// after the page has stopped asking.
+    private func userChoseInSystem(_ scheme: ColorScheme) {
+        if pageScheme != nil || userScheme != colorScheme { userScheme = scheme }
     }
 
     private func report(_ profile: FyreClientProfile) {
