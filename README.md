@@ -299,6 +299,54 @@ A name can have words such as `section-a`, `shipping`, `billing`, `home`, `work`
 
 The other names of the standard have no content type, such as `language` or `tel-national`. An Apple Watch also has none for birthdays, and for a credit card only the one of the number.
 
+### Views and Modifiers of Your App
+
+A page can use the SwiftUI views and modifiers of your app like those of the system. Give them to the registry before the first page opens:
+
+```swift
+let registry = FyreElementRegistry.standard()
+registry.registerView(
+    "StarRating",
+    descriptor: FyreElementDescriptor(
+        formRole: .control, controlStateSchema: .numeric, valueAttributes: ["value"], jsProperties: ["value"]
+    )
+) { node in StarRating(node: node) }
+registry.registerViewModifier("card") { arguments in
+    Card(title: try arguments.value(at: 0), tint: try arguments.valueIfPresent("tint") ?? .blue)
+}
+let engine = FyreEngine(host: host, registry: registry)
+```
+
+```xml
+<StarRating name="stars" value="4" style='card("Your review", tint: .orange)' />
+```
+
+A view reads its element and never changes it. What the user does goes to the page, and the page decides what is different then. A control sends a new value with `editControl`, as here, and every other view an event with `dispatchCustomEvent`:
+
+```swift
+struct StarRating: View {
+    let node: FyreNode
+    @Environment(\.fyreContext) private var page
+
+    private var value: Double {
+        if case .numeric(let value, _, _, _) = node.controlState { value } else { 0 }
+    }
+
+    var body: some View {
+        HStack {
+            ForEach(1...5, id: \.self) { star in
+                Button("\(star) of 5 stars", systemImage: Double(star) <= value ? "star.fill" : "star") {
+                    page.editControl(node.id, state: .numeric(value: Double(star)), isFinal: true)
+                }
+            }
+        }
+        .labelStyle(.iconOnly)
+    }
+}
+```
+
+`Card` is a `ViewModifier` like any other. If an argument is missing, wrong or unknown, the element appears without it, and the author of the page reads the same message as for a modifier of SwiftUI. A stylesheet can ask for it with `@supports (card())`.
+
 ### Links and the App's Own Sites
 
 An app shows only its own sites: the one of the first address that it opens, and those that you add. Every other website opens in the browser of the system, where the user sees its address. Only the own sites can call the app, and deep links, Handoff and restored windows open nothing else.

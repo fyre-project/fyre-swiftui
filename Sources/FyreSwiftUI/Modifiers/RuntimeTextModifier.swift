@@ -52,6 +52,13 @@ public struct AnyRuntimeTextModifier: @unchecked Sendable {
         }
     }
 
+    /// A modifier of the app.
+    init(_ body: @escaping @MainActor (SwiftUI.Text) -> SwiftUI.Text) {
+        supportsDirectTextApplication = true
+        usesSizeDependentVariant = nil
+        _textBody = { text, _ in body(text) }
+    }
+
     public func textBody(content: SwiftUI.Text) -> SwiftUI.Text {
         _textBody(content, nil)
     }

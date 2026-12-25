@@ -836,7 +836,7 @@ public struct ModifierCollection: ViewModifier, Sendable {
 
     private nonisolated static let offsetRank = 4
 
-    private nonisolated static func fastRank(for modifier: any RuntimeViewModifier) -> Int? {
+    private nonisolated static func fastRank(for modifier: any ViewModifier) -> Int? {
         if modifier is OpacityModifier { return 0 }
         if modifier is ScaleEffectModifier { return 1 }
         if modifier is RotationEffectModifier { return 2 }
@@ -851,7 +851,7 @@ public struct ModifierCollection: ViewModifier, Sendable {
         return nil
     }
 
-    private static func applyToFastLayer(_ modifier: any RuntimeViewModifier, into layer: inout FyreFastStyle) {
+    private static func applyToFastLayer(_ modifier: any ViewModifier, into layer: inout FyreFastStyle) {
         if let opacityMod = modifier as? OpacityModifier, case .opacity(let value) = opacityMod {
             layer.opacity = value
         } else if StyleEffect.takes(modifier) {
@@ -914,13 +914,9 @@ public struct ModifierCollection: ViewModifier, Sendable {
 
 public struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
     // The struct is `Sendable` as a whole, so any thread may read it.
-    nonisolated(unsafe) let modifier: any RuntimeViewModifier
+    nonisolated(unsafe) let modifier: any ViewModifier
 
-    public init(_ modifier: any RuntimeViewModifier) {
-        self.modifier = modifier
-    }
-
-    public init(modifier: any RuntimeViewModifier) {
+    public init(_ modifier: any ViewModifier) {
         self.modifier = modifier
     }
 
@@ -928,17 +924,17 @@ public struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
         apply(to: content)
     }
 
-    /// Opens the existential `RuntimeViewModifier` once and applies it directly
+    /// Opens the existential `ViewModifier` once and applies it directly
     /// with a single `AnyView` erasure (no redundant outer `ViewModifier` wrapping).
     @MainActor
     func apply<V: View>(to view: V) -> AnyView {
-        func open<M: RuntimeViewModifier>(_ concrete: M) -> AnyView {
+        func open<M: ViewModifier>(_ concrete: M) -> AnyView {
             AnyView(view.modifier(concrete))
         }
         return open(modifier)
     }
 
-    /// Opens the existential `RuntimeViewModifier` and forwards the concrete `ModifiedContent`
+    /// Opens the existential `ViewModifier` and forwards the concrete `ModifiedContent`
     /// directly into the next modifier in the chunk before erasing once at chunk end.
     @MainActor
     func applyChained<V: View>(
@@ -947,21 +943,10 @@ public struct AnyRuntimeViewModifier: ViewModifier, @unchecked Sendable {
         nextIndex: Int,
         endIndex: Int
     ) -> AnyView {
-        func open<M: RuntimeViewModifier>(_ concrete: M) -> AnyView {
+        func open<M: ViewModifier>(_ concrete: M) -> AnyView {
             ModifierCollection.applyCPSChunk(slice, index: nextIndex, endIndex: endIndex, to: view.modifier(concrete))
         }
         return open(modifier)
-    }
-}
-
-public enum AnyRuntimeViewModifierError: Error, LocalizedError {
-    case noMatchingRuntimeViewModifier(String)
-
-    public var errorDescription: String? {
-        switch self {
-        case .noMatchingRuntimeViewModifier(let name):
-            return "No matching modifier for '\(name)'"
-        }
     }
 }
 
