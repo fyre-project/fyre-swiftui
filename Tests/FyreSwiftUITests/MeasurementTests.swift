@@ -11,8 +11,10 @@ import FyreTestSupport
 @MainActor
 struct MeasurementTests {
     /// Its cells are single lines of text, because then AppKit keeps the views of the rows that leave the screen.
-    private static func table(firstColumn: String = "", firstCell: String = "<Text>0</Text>") -> String {
-        let rows = (0..<200).map {
+    private static func table(
+        rowCount: Int = 200, firstColumn: String = "", firstCell: String = "<Text>0</Text>"
+    ) -> String {
+        let rows = (0..<rowCount).map {
             #"<TableRow id="row-\#($0)">\#($0 == 0 ? firstCell : "<Text>\($0)</Text>")<HStack><Text>Text</Text></HStack></TableRow>"#
         }
         return #"<Table id="table"><TableColumn title="A" \#(firstColumn) /><TableColumn title="B" />\#(rows.joined())</Table>"#
@@ -140,6 +142,25 @@ struct MeasurementTests {
 
         page.window.close()
         #expect(await waitUntil { !page.rows.contains { page.session.geometry.isRendered($0.id) } })
+        await page.close()
+    }
+
+    @Test("After a scroll through a long table, an answer takes no longer than before")
+    func longTable() async throws {
+        let page = try await Page(Self.table(rowCount: 2_000))
+        func answerTime() async -> Duration {
+            let hasAnswered = await page.ask(.once)
+            #expect(hasAnswered)
+            return await processorTime { await page.session.measure() }
+        }
+        let before = await answerTime()
+        for row in stride(from: 0, to: 1_000, by: 10) {
+            page.tableView.scrollRowToVisible(row)
+            page.window.layout()
+            await Task.yield()
+        }
+        let after = await answerTime()
+        #expect(after < before * 3, "\(after) instead of \(before)")
         await page.close()
     }
 

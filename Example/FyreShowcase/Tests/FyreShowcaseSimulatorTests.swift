@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 @testable import FyreBridge
 @testable import FyreSwiftUI
 @testable import FyreShowcaseKit
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #elseif os(watchOS)
 @testable import FyreShowcaseWatch
@@ -1042,6 +1042,154 @@ struct FyreShowcaseSimulatorTests {
         #expect(pages.map { width(of: "Brand Qeorgia", on: $0.fonts, isBold: true) } == [30, 10])
     }
 }
+
+#if os(iOS) || os(tvOS)
+@MainActor
+@Suite("The focus of the page", .oneAtATime)
+struct PageFocusTests {
+    @Test("The page can bring the user back to a field, each time that the user has left it", arguments: [3, nil])
+    func focusesAgain(next: FyreNodeID?) async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        func element(_ id: FyreNodeID, _ name: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: name, children: children)
+        }
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
+                element(10, "VStack", [
+                    element(2, "TextField"), element(3, "TextField"),
+                    element(4, "Button", [FyreSubtreeNode(id: 5, kind: .text, textValue: "Save")]),
+                ]),
+            ])),
+            .setFocus(nodeID: 2),
+        ])
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 600, height: 600))
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared && window.fields.count == 2 })
+        let fields = window.fields
+        #expect(await waitUntil { window.fieldWithFocus === fields[0] })
+        for _ in 0..<3 {
+            window.userGoes(to: next == nil ? nil : fields[1])
+            #expect(await waitUntil { session.pendingFocusNodeID == next })
+            host.emitOps(tabID: session.id, ops: [.setFocus(nodeID: 2)])
+            #expect(await waitUntil { window.fieldWithFocus === fields[0] })
+        }
+        // The page hears what the user does, and nothing of its own.
+        session.dispatchCustomEvent(1, name: "last")
+        #expect(await waitUntil { host.recordedInputs.last?.event == .customEvent(nodeID: 1, name: "last", detailJSON: nil) })
+        let moves = host.recordedInputs.compactMap { if case .focus(let nodeID) = $0.event { .some(nodeID) } else { nil } }
+        #expect(moves == [next, next, next])
+        await engine.shutdown()
+    }
+}
+
+@MainActor
+@Suite("Scroll commands", .oneAtATime)
+struct ScrollCommandTests {
+    /// A bar covers the top of each view.
+    @Test("A command scrolls to an element in a row that is not there yet, and as far as it goes", arguments: [
+        ("<ScrollView style='safeAreaPadding(.top, 50)'><LazyVStack>", "</LazyVStack></ScrollView>"),
+        ("<List style='safeAreaPadding(.top, 50)'>", "</List>"), ("<Form style='safeAreaPadding(.top, 50)'>", "</Form>"),
+    ])
+    func newRow(start: String, end: String) async throws {
+        // They have different heights, so nobody knows beforehand where a row is.
+        let rows = (0..<200).map { row in
+            """
+            <VStack>
+                <Text style="frame(height: \([40, 90, 200][row % 3]))">Row \(row)</Text><Text id="end-\(row)">End of row \(row)</Text>
+            </VStack>
+            """
+        }
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        var nextID: FyreNodeID = 1
+        let page = "<vml><body>\(start)\(rows.joined())\(end)</body></vml>"
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: try LocalVMLParser.parse(page, manifest: .standard, startingNodeID: &nextID)),
+        ])
+        let size = SimulatorTestSupport.defaultHostSize
+        let window = HostedWindow(FyreView(session: session), size: size)
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        host.emitMeasurement(tabID: session.id, mode: .untilStopped)
+        for row in [150, 20, 199, 0] {
+            let node = try #require(session.store.root?.descendant(withID: "end-\(row)"))
+            func isOnScreen() -> Bool {
+                guard session.geometry.isRendered(node.id), let box = session.geometry.layoutBox(for: node.id) else { return false }
+                return box.height > 0 && box.y >= 0 && box.y + box.height <= size.height
+            }
+            host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: node.id, anchor: .center)])
+            #expect(await waitUntil(condition: isOnScreen), "Row \(row)")
+            _ = await waitUntilStill { session.geometry.layoutBox(for: node.id) }
+            #expect(isOnScreen(), "Row \(row)")
+        }
+
+        // The last row cannot go to the top.
+        let last = try #require(session.store.root?.descendant(withID: "end-199"))
+        let scrollView = try #require(window.views(UIScrollView.self).first { $0.contentSize.height > $0.bounds.height })
+        func distanceToEnd() -> CGFloat {
+            scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.maxY
+        }
+        host.emitOps(tabID: session.id, ops: [.scrollIntoView(nodeID: last.id, anchor: .top)])
+        #expect(await waitUntil { distanceToEnd() < 1 }, "\(distanceToEnd())")
+        _ = await waitUntilStill(distanceToEnd)
+        #expect(distanceToEnd() < 1)
+        await engine.shutdown()
+    }
+}
+
+private extension HostedWindow {
+    /// The text fields from top to bottom.
+    var fields: [UITextField] {
+        views(UITextField.self).sorted { $0.convert($0.bounds, to: nil).midY < $1.convert($1.bounds, to: nil).midY }
+    }
+
+    func views<V: UIView>(_ type: V.Type) -> [V] {
+        var found: [V] = []
+        var views: [UIView] = [window]
+        while let view = views.popLast() {
+            if let match = view as? V { found.append(match) }
+            views += view.subviews
+        }
+        return found
+    }
+
+    var fieldWithFocus: UITextField? {
+        #if os(tvOS)
+        UIFocusSystem.focusSystem(for: window)?.focusedItem as? UITextField
+        #else
+        fields.first(where: \.isFirstResponder)
+        #endif
+    }
+
+    #if os(tvOS)
+    /// The user goes to a field with the remote, or to the button.
+    func userGoes(to field: UITextField?) {
+        (field ?? focusItems.first { !($0 is UITextField) }).map(moveFocus)
+    }
+
+    /// Everything that the remote can go to.
+    private var focusItems: [any UIFocusItem] {
+        var found: [any UIFocusItem] = []
+        var containers = [window.focusItemContainer].compactMap(\.self)
+        while let container = containers.popLast() {
+            for item in container.focusItems(in: container.coordinateSpace.bounds) {
+                if item.canBecomeFocused { found.append(item) }
+                if let inner = item.focusItemContainer, inner !== container { containers.append(inner) }
+            }
+        }
+        return found
+    }
+    #else
+    /// The user taps on a field, or only closes the keyboard.
+    func userGoes(to field: UITextField?) {
+        if let field { field.becomeFirstResponder() } else { fieldWithFocus?.resignFirstResponder() }
+    }
+    #endif
+}
+#endif
 
 #if os(iOS)
 @MainActor

@@ -19,6 +19,15 @@ final class FyreTableScroll: NSObject {
     private var insets: NSEdgeInsets { scrollView?.contentView.contentInsets ?? NSEdgeInsets() }
     @ObservationIgnored private weak var scrollView: NSScrollView?
 
+    /// The rows on the screen, and those that are so close to it that the table has prepared them.
+    var rowsOnScreen: [MeasuredRow] {
+        guard let table = scrollView?.documentView as? NSTableView, table.window != nil else { return [] }
+        let rows = table.rows(in: table.preparedContentRect)
+        return (rows.lowerBound..<rows.upperBound).compactMap {
+            table.rowView(atRow: $0, makeIfNecessary: false)?.measuredRow
+        }
+    }
+
     func follow(_ newScrollView: NSScrollView?) {
         guard let newScrollView, let document = newScrollView.documentView, newScrollView !== scrollView else { return }
         scrollView = newScrollView
@@ -53,13 +62,11 @@ final class FyreTableScroll: NSObject {
 /// An invisible view inside each row. It tells `FyreTableScroll` which scroll view the table has, and knows where the row is.
 struct FyreTableScrollFinder: NSViewRepresentable {
     let tableScroll: FyreTableScroll
-    let row: FyreNode
+    let row: MeasuredRow
 
     final class FinderView: NSView {
-        /// Whether the app has shown a table. Without one, nobody has to look for rows.
-        fileprivate(set) static var isInUse = false
-
         var tableScroll: FyreTableScroll?
+        weak var row: MeasuredRow?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -78,7 +85,6 @@ struct FyreTableScrollFinder: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> FinderView {
-        FinderView.isInUse = true
         let view = FinderView()
         view.tableScroll = tableScroll
         return view
@@ -86,7 +92,15 @@ struct FyreTableScrollFinder: NSViewRepresentable {
 
     func updateNSView(_ view: FinderView, context: Context) {
         view.tableScroll = tableScroll
-        row.tableRowFinder = view
+        view.row = row
+        row.isNeeded = { [weak view] in view?.isRowNeeded ?? true }
+    }
+}
+
+private extension NSView {
+    /// The row whose finder is inside this view.
+    var measuredRow: MeasuredRow? {
+        (self as? FyreTableScrollFinder.FinderView)?.row ?? subviews.lazy.compactMap(\.measuredRow).first
     }
 }
 #endif

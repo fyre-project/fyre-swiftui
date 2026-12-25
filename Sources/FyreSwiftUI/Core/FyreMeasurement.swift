@@ -18,12 +18,17 @@ final class FyreMeasurement {
         fileprivate(set) var wantsProxy = false
     }
 
+    /// The views in a table on a Mac get it from their ``MeasuredRow`` instead.
     private(set) var question = Question()
 
     /// Whether the page follows the pointer, and has to know how to find the elements.
     @ObservationIgnored
     var wantsProxies = false {
-        didSet { if wantsProxies != oldValue { question.wantsProxy = wantsProxies } }
+        didSet {
+            guard wantsProxies != oldValue else { return }
+            question.wantsProxy = wantsProxies
+            updateRows()
+        }
     }
 
     /// Whether somebody wants to know about every change. Otherwise each view only answers ``measure()``.
@@ -40,6 +45,16 @@ final class FyreMeasurement {
     private var lastRequest = 0
     @ObservationIgnored
     private let views = NSHashTable<TrackedView>.weakObjects()
+    /// The rows of tables on a Mac that count as being on the screen.
+    @ObservationIgnored
+    private let rows = NSHashTable<MeasuredRow>.weakObjects()
+    /// Hears of each of these rows when it has left the screen.
+    @ObservationIgnored
+    var onLeave: (MeasuredRow) -> Void = { _ in }
+    #if os(macOS)
+    @ObservationIgnored
+    private let tables = NSHashTable<FyreTableScroll>.weakObjects()
+    #endif
     /// The views that have not answered yet.
     @ObservationIgnored
     private var missing: Set<ObjectIdentifier> = []
@@ -55,7 +70,8 @@ final class FyreMeasurement {
     func measure() async {
         lastRequest += 1
         question.request = lastRequest
-        missing = Set(views.allObjects.map(ObjectIdentifier.init))
+        askRows()
+        missing = Set(shownViews.map(ObjectIdentifier.init))
         if timeout == nil {
             timeout = Task { [weak self, patience] in
                 try? await Task.sleep(for: patience)
@@ -68,8 +84,46 @@ final class FyreMeasurement {
         }
     }
 
-    /// The views on the screen.
-    var shownViews: [TrackedView] { views.allObjects }
+    /// The views on the screen, while somebody asks. In a table on a Mac, a row that has left it is not asked any more.
+    var shownViews: [TrackedView] {
+        views.allObjects.filter { $0.row.map { $0.question == question } ?? true }
+    }
+
+    /// Finds out which rows of tables are on the screen now. While views still have to answer, nothing changes.
+    func updateRows() {
+        if waiting.isEmpty { askRows() }
+    }
+
+    /// Asks the rows of tables that are on the screen now, and no others.
+    private func askRows() {
+        #if os(macOS)
+        for row in rows.allObjects where !row.isNeeded() {
+            rows.remove(row)
+            if row.question != Question() { row.question = Question() }
+            onLeave(row)
+        }
+        // A row that comes back says nothing.
+        tables.allObjects.flatMap(\.rowsOnScreen).forEach(rows.add)
+        for row in rows.allObjects where row.question != question { row.question = question }
+        #endif
+    }
+
+    /// Something in this row has said that it is on the screen. It says nothing when the row leaves.
+    func noteShown(_ row: MeasuredRow) {
+        rows.add(row)
+    }
+
+    #if os(macOS)
+    /// The row of `table` that shows this `<TableRow>`.
+    func row(for node: FyreNode, in table: FyreTableScroll) -> MeasuredRow {
+        tables.add(table)
+        if let row = node.measuredRow { return row }
+        // Not `question`, or the view that calls this would be updated with every new one.
+        let row = MeasuredRow(node: node, question: _question)
+        node.measuredRow = row
+        return row
+    }
+    #endif
 
     func add(_ view: TrackedView) {
         views.add(view)
@@ -103,6 +157,33 @@ final class FyreMeasurement {
 
     private func stopIfNobodyAsks() {
         if !isContinuous, waiting.isEmpty, question.request != nil { question.request = nil }
+        // The rows hear that, too. And others can have come while views still had to answer.
+        updateRows()
+    }
+}
+
+/// A row of a table on a Mac. SwiftUI keeps the views of rows that have left the screen, and it would take long to ask
+/// them all.
+@MainActor
+@Observable
+final class MeasuredRow {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
+    /// Whether the app has shown a table. Without one, nobody has to look for rows.
+    private(set) static var isInUse = false
+
+    /// As ``FyreMeasurement/question`` while the row is on the screen, and otherwise nothing.
+    fileprivate(set) var question: FyreMeasurement.Question
+    @ObservationIgnored
+    private(set) weak var node: FyreNode?
+    /// Whether the table still needs the row, or does not have it yet.
+    @ObservationIgnored
+    var isNeeded: () -> Bool = { true }
+
+    fileprivate init(node: FyreNode, question: FyreMeasurement.Question) {
+        self.node = node
+        self.question = question
+        Self.isInUse = true
     }
 }
 
@@ -125,13 +206,18 @@ final class TrackedView {
     var isShown = true {
         didSet { if !isShown { element?.pointer.lookAgain() } }
     }
+    fileprivate weak var row: MeasuredRow?
 
     nonisolated init() {}
+
+    fileprivate func note(_ row: MeasuredRow?) { self.row = row }
 }
 
 /// Sits behind a view, and says where that is when the client asks.
 struct ViewTracker: View {
     let measurement: FyreMeasurement
+    /// The row of a table that the view is in.
+    var row: MeasuredRow?
     /// Runs after ``TrackedView/frame`` has changed.
     let onMove: (TrackedView) -> Void
     var onAppear: (TrackedView) -> Void = { _ in }
@@ -159,7 +245,8 @@ struct ViewTracker: View {
     }
 
     var body: some View {
-        let question = measurement.question
+        let question = row?.question ?? measurement.question
+        let _ = view.note(row)
         Nothing {}
             .onGeometryChange(for: Answer?.self) { proxy in
                 guard question != FyreMeasurement.Question() else { return nil }

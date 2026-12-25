@@ -225,7 +225,7 @@ struct TextEditor: View {
             .focused($isFocused)
             .onAppear {
                 showPageText()
-                let shouldFocus = !isDisabled && activeSession?.store.focusedNodeID == node.id
+                let shouldFocus = !isDisabled && activeSession?.store.focusRequest?.nodeID == node.id
                 if isFocused != shouldFocus {
                     isFocused = shouldFocus
                 }
