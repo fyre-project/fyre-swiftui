@@ -166,6 +166,31 @@ struct WindowTests {
         #expect(shop.windowIDs == [nil])
         await shop.close()
     }
+
+    /// The next page covers the first one there. SwiftUI says that the first one, which knows how to open windows, has disappeared.
+    @Test("In a stack of the app, every page can open a window, also in a window", arguments: [false, true])
+    func stackOfApp(isInWindow: Bool) async throws {
+        let shop = try await Shop(isInStackOfApp: true)
+        if isInWindow {
+            shop.open(Shop.order(1), named: nil)
+            #expect(await waitUntil { shop.address(ofTab: 2) == Shop.order(1) })
+        }
+        let id: FyreTabID = isInWindow ? 2 : 1
+        let tab = try #require(shop.engine.session(for: id))
+        let firstPages = shop.visibleFirstPages
+        tab.navigate(to: Shop.order(2))
+        #expect(await waitUntil { shop.address(ofTab: id) == Shop.order(2) && shop.visibleFirstPages == firstPages - 1 })
+
+        shop.open(Shop.order(3), named: nil, from: tab)
+        #expect(await waitUntil(timeout: .seconds(10)) { shop.address(ofTab: id + 1) == Shop.order(3) })
+        #expect(shop.address(ofTab: id) == Shop.order(2))
+
+        tab.goBack()
+        #expect(await waitUntil { shop.address(ofTab: id) == (isInWindow ? Shop.order(1) : Shop.home) })
+        shop.open(Shop.order(4), named: nil, from: tab)
+        #expect(await waitUntil(timeout: .seconds(10)) { shop.address(ofTab: id + 2) == Shop.order(4) })
+        await shop.close()
+    }
 }
 
 /// A page with a form for the orders of a shop. Its answers go into the window `print`.
@@ -184,11 +209,15 @@ private final class Shop {
     private(set) var windowIDs: [String?] = []
     private(set) var windows: [FyreWindowOpenRequest: HostedWindow<AnyView>] = [:]
     var opensWindows = true
+    /// How many windows show the first page in a stack of the app.
+    private(set) var visibleFirstPages = 0
+    private let isInStackOfApp: Bool
     private var tabs: [(session: FyreTabSession, window: HostedWindow<AnyView>)] = []
     private let host = LocalVMLMockHost()
     private let server = Server()
 
-    init() async throws {
+    init(isInStackOfApp: Bool = false) async throws {
+        self.isInStackOfApp = isInStackOfApp
         host.registerRoute("/", vml: """
         <WebForm action="/order" target="print"><VStack>
             <TextField id="number" name="number" /><Button id="show" type="submit">Show</Button>
@@ -206,10 +235,7 @@ private final class Shop {
     /// Opens a page with the form in a window of the app.
     func openTab(_ address: URL) async throws -> FyreTabSession {
         let session = try await engine.openTab(url: address)
-        let view = FyreView(session: session)
-            .fyreWindowOpenSupport(session: session, windowID: "page")
-            .environment(\.windowsOfTest, windowsOfTest)
-        let window = HostedWindow(AnyView(view), size: CGSize(width: 300, height: 400))
+        let window = window(with: FyreView(session: session).fyreWindowOpenSupport(session: session, windowID: "page"))
         tabs.append((session, window))
         #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
         return session
@@ -225,8 +251,21 @@ private final class Shop {
 
     func showWindow(_ request: FyreWindowOpenRequest) {
         guard opensWindows, windows[request] == nil else { return }
-        let view = FyreView(window: request, engine: engine).environment(\.windowsOfTest, windowsOfTest)
-        windows[request] = HostedWindow(AnyView(view), size: CGSize(width: 300, height: 200))
+        windows[request] = window(with: FyreView(window: request, engine: engine))
+    }
+
+    private func window(with view: some View) -> HostedWindow<AnyView> {
+        let content = SwiftUI.Group {
+            if isInStackOfApp {
+                SwiftUI.NavigationStack {
+                    view.onAppear { [weak self] in self?.visibleFirstPages += 1 }
+                        .onDisappear { [weak self] in self?.visibleFirstPages -= 1 }
+                }
+            } else {
+                view
+            }
+        }
+        return HostedWindow(AnyView(content.environment(\.windowsOfTest, windowsOfTest)), size: CGSize(width: 300, height: 400))
     }
 
     func closeWindows() {
