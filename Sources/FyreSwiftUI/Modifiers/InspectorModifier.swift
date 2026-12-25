@@ -69,7 +69,8 @@ private struct InspectorModifierBody: View {
                 FyreStylePresentation(
                     isPresented: isSheet && effectiveFrozen ? .constant(false) : binding.readOnly(effectiveFrozen),
                     formsInside: FyreStyleContent(
-                        opener: activeNode, session: activeSession, isPresented: isPresented, slots: [inspectorContent]
+                        opener: activeNode, session: activeSession, isPresented: isPresented, slots: [inspectorContent],
+                        isSheet: isSheet
                     )
                 ) { binding, state in
                     content.inspector(isPresented: binding) {

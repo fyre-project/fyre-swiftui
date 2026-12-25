@@ -849,6 +849,34 @@ struct FyreShowcaseSimulatorTests {
         ])
         await engine.shutdown()
     }
+
+    /// A watch has no room for a message at the control.
+    @Test("A form with a wrong value shows an alert, until the user corrects the value")
+    func wrongValueOnAWatch() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <ScrollView><WebForm action="/send" method="post">
+            <TextField id="mail" name="mail" required="true">Mail</TextField>
+            <Button id="send" type="submit">Send</Button>
+        </WebForm></ScrollView>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        try await SimulatorTestSupport.withMountedView(FyreView(session: session), size: SimulatorTestSupport.defaultHostSize) {
+            #expect(await waitUntil { session.hasRenderedBody })
+            let mail = try #require(SimulatorTestSupport.findNode(id: "mail", in: session.store.root))
+            session.activate(try #require(SimulatorTestSupport.findNode(id: "send", in: session.store.root)).id)
+            let text = try #require(FyreValidationMessage.texts(in: .current).first { $0.key == "valueMissing" }?.text)
+            #expect(await waitUntil { session.activeDialog?.kind == .alert(message: text) })
+            #expect(mail.wrongValue?.message == text)
+
+            session.respondToDialog(.accepted(text: nil))
+            session.editControl(mail.id, state: .text(value: "ada@example.com"), isFinal: true)
+            #expect(await waitUntil { mail.wrongValue == nil && session.activeDialog == nil })
+            // No check of the focus: on a watch, a `TextField` takes none from `@FocusState`.
+        }
+        await engine.shutdown()
+    }
     #endif
 
     /// On a watch, SwiftUI only shows the first of several views on a sheet.

@@ -65,6 +65,7 @@ private struct PopoverModifierBody: View {
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreNamespace) private var fyreNamespace
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         let activeNode = node ?? fyreContext.node
@@ -82,7 +83,11 @@ private struct PopoverModifierBody: View {
             switch modifier {
             case .isPresented(let isPresented, let popoverContent):
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
-                let forms = FyreStyleContent(opener: activeNode, session: activeSession, isPresented: isPresented, slots: [popoverContent])
+                // A narrow window shows it as a sheet.
+                let forms = FyreStyleContent(
+                    opener: activeNode, session: activeSession, isPresented: isPresented, slots: [popoverContent],
+                    isSheet: horizontalSizeClass == .compact
+                )
                 FyreStylePresentation(isPresented: binding, formsInside: forms) { binding, state in
                     content.popover(isPresented: binding) {
                         popoverContent

@@ -72,7 +72,7 @@ private struct SheetModifierBody: View {
             switch modifier {
             case .isPresented(let isPresented, let sheetContent):
                 let binding = frozen ? .constant(false) : isPresented.presentationBinding(node: activeNode, session: activeSession)
-                let forms = FyreStyleContent(opener: activeNode, session: activeSession, isPresented: isPresented, slots: [sheetContent])
+                let forms = FyreStyleContent(opener: activeNode, session: activeSession, isPresented: isPresented, slots: [sheetContent], isSheet: true)
                 FyreStylePresentation(isPresented: binding, formsInside: forms) { binding, state in
                     content.sheet(isPresented: binding, onDismiss: activeSession.removeClosedDialogHosts) {
                         SwiftUI.VStack { sheetContent }

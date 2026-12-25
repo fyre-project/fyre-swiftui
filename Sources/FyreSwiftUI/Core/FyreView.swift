@@ -957,6 +957,9 @@ struct FyreDialogPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         withInput(content)
+            #if os(iOS) || os(visionOS)
+            .modifier(FyreWrongValueLayer(session: session))
+            #endif
             .environment(\.fyreDialogHost, host)
             .onAppear {
                 host.isOpen = { [session, openedBy, isOpen] in
@@ -1020,6 +1023,10 @@ struct FyreDialogPresenter: ViewModifier {
 
     private func dialogTitle(for request: FyreDialogRequest?) -> SwiftUI.Text {
         guard let request else { return SwiftUI.Text(verbatim: "") }
+        // What is wrong with a control is all that there is to say.
+        if request.id == FyreWrongValues.dialogID, case .alert(let message) = request.kind {
+            return SwiftUI.Text(verbatim: message)
+        }
         if let site = site(of: request) { return SwiftUI.Text(verbatim: site) }
         return switch request.kind {
         case .alert: SwiftUI.Text(verbatim: "Alert")
@@ -1031,6 +1038,7 @@ struct FyreDialogPresenter: ViewModifier {
     }
 
     private func dialogMessage(for request: FyreDialogRequest) -> SwiftUI.Text {
+        guard request.id != FyreWrongValues.dialogID else { return SwiftUI.Text(verbatim: "") }
         switch request.kind {
         case .alert(let message), .confirm(let message), .prompt(let message, _):
             return SwiftUI.Text(verbatim: message)
@@ -1095,6 +1103,8 @@ struct FyreStyleContent {
     let session: FyreTabSession
     let isPresented: NodeAttributeReference<Bool>
     let slots: [ViewReference]
+    /// Whether it is a sheet or a cover, which hides all that it does not contain.
+    var isSheet = false
 }
 
 /// What the user has done with the content that a style has opened. Being an object, it also tells views inside the content
@@ -1106,6 +1116,19 @@ final class FyreStyleContentState {
 
     fileprivate(set) var isClosedByUser = false
     @ObservationIgnored fileprivate var content: FyreStyleContent?
+
+    var isSheet: Bool { content?.isSheet == true }
+
+    /// Whether the page wants it open and the user has not closed it.
+    var isOpen: Bool {
+        guard let content, content.session.store.node(for: content.opener.id) === content.opener else { return false }
+        return content.isPresented.value(on: content.opener) && !isClosedByUser
+    }
+
+    /// Whether `node` is in what the style shows.
+    func contains(_ node: FyreNode) -> Bool {
+        sequence(first: node, next: \.parent).contains(where: shows)
+    }
 
     /// Whether `node` is what the style shows.
     func shows(_ node: FyreNode) -> Bool {
