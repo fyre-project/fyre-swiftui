@@ -39,7 +39,7 @@ extension TextContentTypeModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .textContentType(let value):
-            _content.textContentType(value)
+            _content.textContentType(value).fyreStyled(.contentType)
         }
     }
 }
@@ -61,7 +61,7 @@ extension FyreTextContentType: SyntaxConvertible {
         self = type
     }
 
-    private static func named(_ name: String) -> Self? {
+    static func named(_ name: String) -> Self? {
         switch name {
         case "name": return .name
         case "namePrefix": return .namePrefix

@@ -34,7 +34,7 @@ extension AutocapitalizationModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .autocapitalization(let value):
-            _content.autocapitalization(value)
+            _content.autocapitalization(value).fyreStyled(.capitalization)
         }
     }
 }
