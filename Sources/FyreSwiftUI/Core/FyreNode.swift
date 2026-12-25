@@ -987,7 +987,8 @@ public final class FyreNode: Identifiable {
     }
 
     /// Returns disambiguated renderable non-template children (excluding `.comment`, `.template`,
-    /// `<EmptyView>` and whitespace-only `.text` nodes) with O(1) cached lookup and O(1) `@Observable` tracking.
+    /// whitespace-only `.text` nodes, and elements such as `<style>` and `<EmptyView>`) with O(1) cached lookup and O(1) `@Observable`
+    /// tracking.
     func disambiguatedRenderableNonTemplateChildren() -> [DisambiguatedChildNode] {
         let currentChildren = self.children
         let structureVersion = self.childStructureVersion
@@ -999,21 +1000,7 @@ public final class FyreNode: Identifiable {
             return cachedRenderableNonTemplateDisambiguated
         }
 
-        var renderable: [FyreNode] = []
-        renderable.reserveCapacity(currentChildren.count)
-        for child in currentChildren {
-            guard child.templateName == nil else { continue }
-            switch child.kind {
-            case .comment, .template:
-                continue
-            case .text:
-                if !child.textValue.allSatisfy(\.isXMLWhitespace) {
-                    renderable.append(child)
-                }
-            case .document, .element, .documentType, .documentFragment:
-                renderable.append(child)
-            }
-        }
+        let renderable = currentChildren.filter { $0.templateName == nil && $0.isRenderableInContainer }
         let computed = Self.disambiguatedChildren(renderable).filter { !$0.node._isHidden && !$0.node.isEmptyView }
         cachedRenderableNonTemplateDisambiguated = computed
         cachedRenderableChildrenVersion = childrenMutationVersion
