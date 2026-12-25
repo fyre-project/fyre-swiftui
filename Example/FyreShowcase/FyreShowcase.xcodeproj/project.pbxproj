@@ -24,6 +24,7 @@
 		173E39D716AABC22E95C5E79 /* HiddenAttributeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57442E832566226E22340AEC /* HiddenAttributeTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		173F5206B81073E98C561A5C /* CollectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC921E399C43D2D93BE75229 /* CollectionTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		18CCBC2F9B69E0D827BB69E0 /* SwiftUICoverage.txt in Resources */ = {isa = PBXBuildFile; fileRef = D9368465C5FAC7B95F75B2B6 /* SwiftUICoverage.txt */; };
+		1938B941CFD1B4D05B883391 /* SwiftUIForms.txt in Resources */ = {isa = PBXBuildFile; fileRef = 36F107B1B5375121172EC1E2 /* SwiftUIForms.txt */; };
 		1C4FAAD45BBAB90BD0E883B6 /* TextInputShapeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD7D9075242BD90E4C78305D /* TextInputShapeTests.swift */; platformFilters = (ios, tvos, xros, ); };
 		1E62D4152B5CFF44592DA233 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = ACB1B6C13E4FCAB97125335E /* Assets.xcassets */; };
 		22D1E9C7244A727A21CA37C2 /* FyreShowcaseSimulatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8D8E7823454953695217357 /* FyreShowcaseSimulatorTests.swift */; };
@@ -119,6 +120,7 @@
 		C7E41BFE4512762CB0E2FBB6 /* AccessibilityElement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064186184A01A66208E245BB /* AccessibilityElement.swift */; };
 		C90EDFE4A62910D811864C99 /* PointerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FB0ED1DC31B8307FE342361 /* PointerTests.swift */; platformFilters = (ios, ); };
 		CAD6B2FBBE423492CA2F9B74 /* FyreSwiftUI in Frameworks */ = {isa = PBXBuildFile; productRef = 6AD3B5BC796F9D66941E93C7 /* FyreSwiftUI */; };
+		D7BFFFD6C6052ABFF45E6B98 /* SwiftUIForms.txt in Resources */ = {isa = PBXBuildFile; fileRef = 36F107B1B5375121172EC1E2 /* SwiftUIForms.txt */; platformFilters = (ios, tvos, xros, ); };
 		DA7B9A765D60422A7A217DBE /* ShowcaseUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = D020E09FAB782FC73318D730 /* ShowcaseUITestCase.swift */; };
 		DBF46D4B87F2AB654FCE19B1 /* WaitUntil.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD91647E27679B51DE836D26 /* WaitUntil.swift */; };
 		DD910E615D6CF660D62C7E5D /* GroupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63648D0AF4921139526DF987 /* GroupTests.swift */; platformFilters = (ios, tvos, xros, ); };
@@ -189,6 +191,7 @@
 		35E3D553F3950B2F62FE605C /* fyre-swiftui */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "fyre-swiftui"; path = ../..; sourceTree = SOURCE_ROOT; };
 		3614F0B6D7388E00096E4FFE /* FormsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormsUITests.swift; sourceTree = "<group>"; };
 		36526D1CC0F0BC3171714762 /* GridTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridTests.swift; sourceTree = "<group>"; };
+		36F107B1B5375121172EC1E2 /* SwiftUIForms.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = SwiftUIForms.txt; sourceTree = "<group>"; };
 		46B0743980DA41371542F9D8 /* FyreShowcase.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FyreShowcase.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4A61A938FDC65E4008386D67 /* OneAtATimeTrait.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneAtATimeTrait.swift; sourceTree = "<group>"; };
 		4CBD9A75D779706A02880399 /* StyleNameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyleNameTests.swift; sourceTree = "<group>"; };
@@ -475,6 +478,7 @@
 				8FB0ED1DC31B8307FE342361 /* PointerTests.swift */,
 				CA445CCC7A9701C44C1022FF /* ServerFileTests.swift */,
 				D9368465C5FAC7B95F75B2B6 /* SwiftUICoverage.txt */,
+				36F107B1B5375121172EC1E2 /* SwiftUIForms.txt */,
 			);
 			path = FyreSwiftUITests;
 			sourceTree = "<group>";
@@ -676,6 +680,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0C02AE5626C4D2F99B8547B1 /* SwiftUICoverage.txt in Resources */,
+				D7BFFFD6C6052ABFF45E6B98 /* SwiftUIForms.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -700,6 +705,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				18CCBC2F9B69E0D827BB69E0 /* SwiftUICoverage.txt in Resources */,
+				1938B941CFD1B4D05B883391 /* SwiftUIForms.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

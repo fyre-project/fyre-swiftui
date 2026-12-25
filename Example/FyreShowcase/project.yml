@@ -137,6 +137,9 @@ targets:
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt
         buildPhase: resources
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/SwiftUIForms.txt
+        buildPhase: resources
+        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/PointerTests.swift
         destinationFilters: [iOS]
       - path: ../../Tests/FyreSwiftUITests/FileNameTests.swift
@@ -179,6 +182,8 @@ targets:
       - path: ../../Tests/FyreTestSupport
       - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt
+        buildPhase: resources
+      - path: ../../Tests/FyreSwiftUITests/SwiftUIForms.txt
         buildPhase: resources
     dependencies:
       - target: FyreShowcaseWatch
