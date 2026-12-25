@@ -39,8 +39,10 @@ extension FyreElementRegistry {
                     "selection", "maxSelectionCount", "selectionRange", "selectionBehavior", "matching",
                     "preferredItemEncoding", "disabled",
                 ],
+                formRole: .control,
+                controlStateSchema: .files,
                 defaultAriaRole: "button",
-                dispatchedEvents: ["change"]
+                dispatchedEvents: ["input", "change"]
             )
         ) { node in SystemControl(node: node) { PhotosPickerView(node: node) } }
         #endif
