@@ -208,7 +208,6 @@ struct ControlsTextMediaViewsTests {
                 <Text timerIntervalStart="2000-01-01T12:00:00Z" timerIntervalEnd="2000-01-01T14:00:00Z" countsDown="false"/>
                 <Text \(attributes) countsDown="false" showsHours="false"/>
                 <Text \(attributes) pauseTime="2000-01-01T12:01:00Z"/>
-                <Text timerInterval:start="2000-01-01T14:00:00Z" timerInterval:end="2000-01-01T12:00:00Z"/>
             </VStack>
             """) {
             SwiftUI.VStack {
@@ -216,9 +215,13 @@ struct ControlsTextMediaViewsTests {
                 SwiftUI.Text(timerInterval: range, countsDown: false)
                 SwiftUI.Text(timerInterval: range, countsDown: false, showsHours: false)
                 SwiftUI.Text(timerInterval: range, pauseTime: start + 60)
-                SwiftUI.Text(timerInterval: range)
             }
         }
+        // An interval that ends before it starts is turned around, with a warning. The drawing would show that.
+        let inverted = FyreNode(id: 1, kind: .element, tagName: "Text", attributes: [
+            "timerInterval:start": "2000-01-01T14:00:00Z", "timerInterval:end": "2000-01-01T12:00:00Z",
+        ])
+        #expect(inverted.timerInterval(in: .gmt, session: nil) == range)
     }
     #endif
 
