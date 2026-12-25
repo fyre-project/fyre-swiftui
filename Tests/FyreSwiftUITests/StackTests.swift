@@ -501,8 +501,8 @@ struct StackTests {
         await site.close()
     }
 
-    @Test("In a stack of the app, every page opens websites the way that the app has set around the FyreView")
-    func websiteInStackOfApp() async throws {
+    @Test("In a stack or a column of the app, every page opens websites the way that the app has set", arguments: PlaceInApp.allCases)
+    func websiteInApp(place: PlaceInApp) async throws {
         let app = App()
         let site = try await Site([
             "/": "<NavigationStack>\(Self.screen("First", linkTo: "/2"))</NavigationStack>",
@@ -513,7 +513,7 @@ struct StackTests {
                 return .handled
             })
             // Without the action around the stack, a mistake would open the browser of whoever works on this Mac.
-            return AnyView(AppScreens(app: app, place: .stack, page: page).environment(\.openURL, OpenURLAction { _ in .handled }))
+            return AnyView(AppScreens(app: app, place: place, page: page).environment(\.openURL, OpenURLAction { _ in .handled }))
         }
         app.path = ["fyre"]
         #expect(await waitUntil { site.fields == ["First"] })
@@ -544,8 +544,6 @@ struct StackTests {
 
     @Test("A page that covers the whole FyreView has all that a page needs", arguments: PlaceInApp.allCases)
     func pageAboveFyreView(place: PlaceInApp) async throws {
-        // This ends the app there (#272).
-        if isMacOS15, place == .stackInColumn { return }
         let app = App()
         app.path = ["fyre"]
         let tab = try await TestTab(.stack("<TextField prompt='Home'/>")) {
