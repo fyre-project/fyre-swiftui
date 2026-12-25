@@ -31,15 +31,15 @@ struct ColumnTests {
         await page.close()
     }
 
-    @Test("What the user has hidden stays hidden on the next page, unless that one says what it wants", arguments: [nil, "all"])
-    func nextPage(wanted: String?) async throws {
+    @Test("What the user has hidden stays hidden after a reload, unless the page now says what it wants", arguments: [nil, "all"])
+    func reload(wanted: String?) async throws {
         let page = try await Page("")
         #expect(await waitUntil { page.isSidebarHidden == false })
         page.toggleSidebar()
         #expect(await waitUntil { page.isSidebarHidden == true })
         // Without the attribute, the page does not want to know.
         #expect(page.changes == [])
-        page.replace(wanted.map { "columnVisibility='\($0)'" } ?? "")
+        await page.reload(wanted.map { "columnVisibility='\($0)'" } ?? "")
         await page.settle()
         #expect(await waitUntil { page.isSidebarHidden == (wanted == nil) })
         await page.close()
@@ -80,9 +80,12 @@ private final class Page {
         """
     }
 
-    /// The server answers with another page in place of this one.
-    func replace(_ attributes: String) {
-        _ = host.loadVML(Self.vml(attributes), into: session.id, url: Self.url, presentationHint: .replace)
+    /// The user loads the page again, and the server has changed it.
+    func reload(_ attributes: String) async {
+        host.registerRoute("/", vml: Self.vml(attributes))
+        let root = session.store.root
+        session.reload()
+        #expect(await waitUntil { self.session.store.root !== root })
     }
 
     func set(_ name: String, to value: String) {
