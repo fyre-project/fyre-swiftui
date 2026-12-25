@@ -7,7 +7,8 @@ import FyreBridge
 ///
 /// A page writes `photosPicker(isPresented: attr(choosing), selection: attr(photo), matching: .images)`. The attribute
 /// holds the `id` of the photo. If it holds a list, such as `[]`, the user can choose several. What the page writes into it
-/// while the picker is open counts the next time that it opens.
+/// while the picker is open counts the next time that it opens. The picker stays open until the photos have loaded, so the page
+/// hears `change` before `dismiss`.
 public struct PhotosPickerModifier: Sendable {
     let isPresented: NodeAttributeReference<Bool>
     let selection: NodeAttributeReference<[String]>

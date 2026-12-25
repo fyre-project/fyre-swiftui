@@ -187,7 +187,9 @@ private final class PhotoForm {
         #if os(macOS)
         #expect(await waitUntilStill { self.files.window.photoPicker?.view.window?.frame } != nil)
         #else
-        #expect(await waitUntil { self.files.window.photoPicker?.isBeingPresented == false })
+        #expect(await waitUntil {
+            self.isOpen && self.files.window.hosting.presentedViewController?.isBeingPresented == false
+        })
         #endif
     }
 

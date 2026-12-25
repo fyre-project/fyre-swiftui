@@ -39,7 +39,13 @@ extension HostedWindow {
         }
         return nil
         #else
-        return hosting.presentedViewController as? PHPickerViewController
+        // It stands in a sheet of SwiftUI.
+        var controllers = [hosting.presentedViewController].compactMap(\.self)
+        while let controller = controllers.popLast() {
+            if let picker = controller as? PHPickerViewController { return picker }
+            controllers += controller.children
+        }
+        return nil
         #endif
     }
 
