@@ -278,6 +278,26 @@ struct LeavingTests {
         #expect(await waitUntil { session == nil })
     }
 
+    @Test("A closed tab holds nothing of the page that the user was leaving, also if the app keeps the tab")
+    func closedWhileLeaving() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: "<Text>Start</Text>")
+        host.registerRoute("/form", vml: "<ScrollView id=\"list\"><Text>Row</Text></ScrollView>")
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: AskingTab.start)
+        session.navigate(to: AskingTab.form)
+        #expect(await waitUntil { session.navigation.path.count == 1 && session.pageURL == AskingTab.form })
+        weak let list = session.store.root?.descendant(withID: "list")
+        session.geometry.updateScroll(try #require(list).id, metrics: FyreScrollMetrics(offsetY: 120), isFromUser: true)
+
+        // The engine has had no time to answer yet.
+        session.setStackItems([], in: .client(from: 0))
+        await engine.closeTab(session)
+        #expect(await waitUntil { list == nil })
+        #expect(session.isInvalidated)
+        await engine.shutdown()
+    }
+
     @Test("Escape and Command-Period close a sheet of the app only after the user has answered", arguments: [
         ("\u{1b}", true), (".", true), ("\u{1b}", false),
     ])
@@ -451,7 +471,7 @@ struct LeavingTests {
 
         tab.session.setStackItems([], in: tab.stackID)
         #expect(await waitUntil { !tab.host.recordedNavigations.isEmpty })
-        #expect(tab.host.recordedNavigations.map(\.action) == [.goHistory(delta: -2, isLeaving: true)])
+        #expect(tab.host.recordedNavigations.map(\.action) == [.goHistory(delta: -2)])
         tab.host.emitDialog(FyreDialogRequest(id: 1, tabID: tab.session.id, kind: .leavePage))
         try #require(await waitUntil { tab.session.activeDialog != nil && tab.isTopOfStack("form") })
         tab.session.respondToDialog(.accepted(text: nil))

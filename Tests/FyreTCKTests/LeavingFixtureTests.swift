@@ -12,7 +12,7 @@ extension FyreTCKTests {
     @MainActor
     func leavingPages() async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/leaving.json")).objects("scenarios")
-        #expect(scenarios.count == 88)
+        #expect(scenarios.count == 93)
         for scenario in scenarios {
             let tab = try await LeavingTab(scenario)
             for (index, step) in try scenario.objects("steps").enumerated() {
@@ -43,6 +43,8 @@ private final class LeavingTab {
     private var hasFailed = false
     /// The entry of the page that can ask.
     private var asker: Int?
+    /// The entries of the pages that the user has seen, by their addresses.
+    private var entries: [URL: NavigationCoordinator.StackEntry] = [:]
     /// Says whether the tab has closed, once the user has closed the window.
     private var closing: Task<Bool, Never>?
     private var isClosed = false
@@ -53,7 +55,9 @@ private final class LeavingTab {
 
     init(_ scenario: Fixture) async throws {
         let pages = try scenario.objects("pages")
-        let addresses = try pages.map { try $0.string("url") } + scenario.objects("steps").compactMap { try $0.optional("url") }
+        // A server can lead to an address that no step has.
+        let requests = try scenario.objects("steps").flatMap { try $0.objects("expected") }.filter { $0.has("server_gets") }
+        let addresses = try pages.map { try $0.string("url") } + requests.map { try $0.object("server_gets").string("url") }
         for address in addresses.compactMap({ URL(string: $0) }) {
             host.registerDynamicRoute(address.path) { [answers] _ in
                 answers.next.withLock { $0.isEmpty ? .vml(LeavingTab.page) : $0.removeFirst() }
@@ -71,6 +75,7 @@ private final class LeavingTab {
                 session.navigate(to: url)
             }
             #expect(await waitUntil { self.showsItsPage && self.session.pageURL == self.url })
+            entries[url] = session.navigation.topEntry
             if page.has("listener") { try listen(page) }
             if try page.bool("is_touched") { await touch() }
         }
@@ -150,6 +155,7 @@ private final class LeavingTab {
         #expect(session.navigation.entryThatCanAsk == asker, place)
         #expect(showsItsPage, "\(place): \(session.navigation.activeURL?.absoluteString ?? "nothing")")
         #expect(session.pageURL == url, place)
+        entries[url] = session.navigation.topEntry
         #expect(!session.page(for: session.navigation.topEntry).isFrozen, place)
         #expect(session.activeDialog?.kind == (isAsked ? .leavePage : nil), place)
         #expect((session.lastNavigationError != nil) == hasFailed, place)
@@ -176,7 +182,7 @@ private final class LeavingTab {
             session.setStackItems(session.stackItems(in: stack).dropLast(try step.int("by")), in: stack)
             // The engine has had no time to answer yet.
             #expect(try showsItsPage == step.bool("client_waits"), place)
-        case "goes_to_another_stack": session.goHistory(delta: -(try step.int("by")), isLeaving: false)
+        case "goes_to_another_stack": session.returnToEntry(try #require(entries[try step.url("url")]))
         case "reloads": session.reload()
         case "types": await touch()
         case "closes_the_window":
@@ -195,6 +201,7 @@ private final class LeavingTab {
         case "form.submit":
             try nameTarget(of: step)
             host.runScript("submit", on: try node("form"), in: session.id)
+        case "history.go": host.runScript("history.go", ["\(try step.int("by"))"], in: session.id)
         case let method:
             host.runScript(method, try step.optional("url").map { [$0] } ?? [], in: session.id)
         }
@@ -205,6 +212,7 @@ private final class LeavingTab {
         switch try step.string("app") {
         case "closes_the_window": await engine.closeTab(session)
         case "retries": session.retry(isFromUser: false)
+        case "goes_through_the_history": session.goHistory(delta: try step.int("by"))
         case let action: throw Fixture.Problem.field("app", in: action)
         }
     }

@@ -43,8 +43,8 @@ extension FyreTCKTests {
         let manifest = FyreElementRegistry.standard().makeDialectManifest()
         #expect(manifest.fileModifiers == (try Fixture(contentsOf: Self.fixtures("forms/files.json")).strings("file_modifiers")))
         let known = Dictionary(uniqueKeysWithValues: manifest.elements.map { ($0.tagName, $0) })
-        // A Mac has no `<MultiDatePicker>`.
-        #expect(elements.map(\.tagName).filter { known[$0] == nil } == ["MultiDatePicker"])
+        // A Mac has no `<MultiDatePicker>`, and the client has no `<PhotosPicker>` yet (#283).
+        #expect(elements.map(\.tagName).filter { known[$0] == nil } == ["MultiDatePicker", "PhotosPicker"])
         for element in elements {
             guard let actual = known[element.tagName] else { continue }
             let name: Comment = "\(element.tagName)"

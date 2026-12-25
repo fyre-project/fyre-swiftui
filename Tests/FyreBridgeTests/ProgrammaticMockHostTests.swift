@@ -422,21 +422,26 @@ struct ProgrammaticMockHostTests {
         #expect(delegate.commits.count == 1)
     }
 
-    @Test("The engine gets a way through the history in one step, with whether the user leaves the pages on it")
+    @Test("The engine gets a way through the history in one step, also one to a page that a stack still shows")
     func goHistory() async throws {
         let host = ProgrammaticMockHost()
         let tabID = try await host.createTab(initialURL: nil, geometry: GeometrySnapshot())
+        let mail = try #require(URL(string: "https://fyre.local/mail?folder=ä"))
 
-        await host.goHistory(tabID: tabID, delta: -3, isLeaving: true)
-        await host.goHistory(tabID: tabID, delta: -2, isLeaving: false)
+        await host.goHistory(tabID: tabID, delta: -3)
         await host.goBack(tabID: tabID)
         await host.goForward(tabID: tabID)
+        await host.returnToEntry(tabID: tabID, entryKey: "mail", url: mail, left: ["reply", "draft"])
+        await host.returnToEntry(tabID: tabID, entryKey: "mail", url: mail, left: [])
+        await host.forgetEntry(tabID: tabID, entryKey: "reply")
 
         #expect(host.recordedNavigations.map(\.action) == [
-            .goHistory(delta: -3, isLeaving: true),
-            .goHistory(delta: -2, isLeaving: false),
+            .goHistory(delta: -3),
             .goBack,
             .goForward,
+            .returnToEntry(key: "mail", url: mail, left: ["reply", "draft"]),
+            .returnToEntry(key: "mail", url: mail, left: []),
+            .forgetEntry(key: "reply"),
         ])
     }
 

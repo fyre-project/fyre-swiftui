@@ -326,8 +326,7 @@ public final class NavigationCoordinator {
         var arrival = Arrival.whereItWas
         if !isReplacement { leaveLaterPages(than: entry, isFromUser: isFromUser) }
         if let nextEntry, !isInHistory(nextEntry), let topPlace {
-            // The history has lost the page to which the user has gone. So the engine has opened its address again, and the new
-            // page goes on with the views of the old one.
+            // The history had lost the page to which the user has gone. So it has another place there now.
             replace(nextEntry, with: entry)
             frontEntries[topPlace.id] = entry
             for page in coveredPages.indices where coveredPages[page].entryKey == nextEntry.id { coveredPages[page].entryKey = entry.id }
@@ -502,8 +501,8 @@ public final class NavigationCoordinator {
     enum Move: Equatable {
         case none
         case go(steps: Int)
-        /// The history does not have the page any more.
-        case open(URL)
+        /// The page is in another stack, or the history does not have it any more.
+        case show(StackEntry)
     }
 
     func innerStack(_ id: FyreNodeID) -> FyreInnerStack? { innerStacks.first { $0.id == id } }
@@ -533,9 +532,9 @@ public final class NavigationCoordinator {
             return hold(stepFrom: before) ? .go(steps: steps) : .none
         }
         stackBeforePop = stackBeforePop ?? before
-        guard isInHistory(entry) else { return .open(entry.url) }
+        guard isInHistory(entry) else { return .show(entry) }
         currentEntryIndex = entry.entryIndex
-        return .go(steps: steps)
+        return isLeaving ? .go(steps: steps) : .show(entry)
     }
 
     /// Opens a new page in an inner stack. Returns `false` if it covers everything.

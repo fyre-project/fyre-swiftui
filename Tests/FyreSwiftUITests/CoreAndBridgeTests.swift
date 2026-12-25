@@ -27,7 +27,7 @@ private enum SimulatedOpenFailureError: Error, LocalizedError {
 }
 
 /// Controllable mock host supporting suspension gates on `start()`, `createTab()`, and `shutdown()`,
-/// plus recording exact `goHistory(tabID:delta:isLeaving:)` deltas and optional dialog emission during `createTab()`.
+/// plus recording exact `goHistory(tabID:delta:)` deltas and optional dialog emission during `createTab()`.
 private final class GatedTestHost: HostInFront, Sendable {
     private struct GateState: Sendable {
         var holdStart = false
@@ -244,9 +244,9 @@ private final class GatedTestHost: HostInFront, Sendable {
         await inner.closeTab(tabID, promptUnload: promptUnload)
     }
 
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
+    func goHistory(tabID: FyreTabID, delta: Int) async {
         gate.withLock { $0.recordedHistoryDeltas.append((tabID, delta)) }
-        await inner.goHistory(tabID: tabID, delta: delta, isLeaving: isLeaving)
+        await inner.goHistory(tabID: tabID, delta: delta)
     }
 }
 
@@ -366,9 +366,9 @@ private final class RecordingLocalVMLHostWrapper: HostInFront, Sendable {
         await inner.closeTab(tabID, promptUnload: promptUnload)
     }
 
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
+    func goHistory(tabID: FyreTabID, delta: Int) async {
         gate.withLock { $0.recordedHistoryDeltas.append(delta) }
-        await inner.goHistory(tabID: tabID, delta: delta, isLeaving: isLeaving)
+        await inner.goHistory(tabID: tabID, delta: delta)
     }
 
     func setVisibility(tabID: FyreTabID, visible: Bool) async {

@@ -18,7 +18,7 @@ private func findElement(named tagName: String, in node: FyreSubtreeNode) -> Fyr
 struct DialectManifestTests {
     // MARK: - Round-Trip
 
-    @Test("DialectManifest wire encode/decode round-trips all fields and all 8 ControlStateSchema values")
+    @Test("DialectManifest wire encode/decode round-trips all fields and all ControlStateSchema values")
     func dialectManifestWireRoundTrip() throws {
         let elements: [FyreElementDefinitionSpec] = try FyreControlStateSchema.allCases.enumerated().map { idx, schema in
             FyreElementDefinitionSpec(

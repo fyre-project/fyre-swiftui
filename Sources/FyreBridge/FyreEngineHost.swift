@@ -391,9 +391,14 @@ public protocol FyreEngineHost: AnyObject, Sendable {
     /// Repeats the last navigation that has failed, or reloads the page if none has. `isFromUser` is false if the client
     /// tries it by itself, because the network is back. Then the engine never sends the data of a form again.
     func retry(tabID: FyreTabID, isFromUser: Bool) async
-    /// Goes back or forward in the history, by one step or by several. `isLeaving` is false if the user only goes to another
-    /// stack that is still there, such as that of another tab, and true for every other way back.
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async
+    /// Goes back or forward in the history, by one step or by several, or as far as it can. The user leaves every page that a step
+    /// back goes over.
+    func goHistory(tabID: FyreTabID, delta: Int) async
+    /// Goes to a page that a stack of the client shows, wherever the engine keeps it. `left` has the keys of the pages that no stack
+    /// shows any more after that, because the user goes back from them. If the engine has the page no longer, it opens `url`.
+    func returnToEntry(tabID: FyreTabID, entryKey: String, url: URL, left: [String]) async
+    /// Says that no stack of the client shows this page any more, although the user has not gone back from it.
+    func forgetEntry(tabID: FyreTabID, entryKey: String) async
     func requestResync(tabID: FyreTabID) async
 
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async
@@ -447,8 +452,8 @@ public extension FyreEngineHost {
     func closeTab(_ tabID: FyreTabID) async { await closeTab(tabID, promptUnload: false) }
 
     /// The user goes one page back.
-    func goBack(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: -1, isLeaving: true) }
+    func goBack(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: -1) }
 
     /// The user goes one page forward.
-    func goForward(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: 1, isLeaving: true) }
+    func goForward(tabID: FyreTabID) async { await goHistory(tabID: tabID, delta: 1) }
 }
