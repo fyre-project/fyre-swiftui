@@ -169,7 +169,8 @@ final class FormsUITests: ShowcaseUITestCase {
         expect(field, \.hasKeyboardFocus, true)
         // Right below or above its field, and not under the keyboard.
         let gap = max(message.frame.minY - field.frame.maxY, field.frame.minY - message.frame.maxY)
-        XCTAssertTrue(gap >= 0 && gap < 50, "\(field.frame) \(message.frame)")
+        // The frames add up with a tiny rounding error.
+        XCTAssertTrue(gap > -1 && gap < 50, "\(field.frame) \(message.frame)")
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(!keyboard.exists || message.frame.maxY <= keyboard.frame.minY, "\(keyboard.frame) \(message.frame)")
         type("A", into: field)
