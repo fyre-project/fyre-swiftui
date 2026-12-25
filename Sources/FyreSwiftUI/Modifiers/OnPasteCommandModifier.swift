@@ -32,8 +32,10 @@ extension OnPasteCommandModifier: RuntimeViewModifier {
     }
 }
 
-private struct OnPasteCommandBody<Content: View>: View {
-    let types: [UTType]
+/// Takes a paste, for `onPasteCommand` and `pasteDestination`.
+struct OnPasteCommandBody<Content: View>: View {
+    /// `nil` stands for everything that a page can get.
+    let types: [UTType]?
     let event: String
     let content: Content
 
@@ -41,7 +43,7 @@ private struct OnPasteCommandBody<Content: View>: View {
 
     var body: some View {
         let element = target.element
-        content.onPasteCommand(of: types) { providers in
+        content.onPasteCommand(of: types ?? element?.readableTypes ?? []) { providers in
             element?.receive(providers.map { [$0] }, as: event)
         }
     }

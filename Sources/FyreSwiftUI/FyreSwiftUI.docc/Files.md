@@ -17,6 +17,8 @@ const { files } = await fyre.filePicker.pick({ accept: ["image/*"], multiple: tr
 area.addEventListener("dropped", ({ detail }) => upload(detail.files, detail.text));
 ```
 
+The event of a drop or a paste comes as soon as everything is there. That can take a moment, for example if another app has to download a film first. If something does not come, `detail.success` is `false`, and the page gets the rest.
+
 The modifiers `fileImporter`, `photosPicker`, `fileExporter` and `fileMover` open the same dialogs when an attribute of the page says so. An Apple Watch only has photos, and an Apple TV has neither. If the app leaves out `fyre.filePicker`, these dialogs do not open, and drops and pastes only bring texts.
 
 ## Files From a Server
