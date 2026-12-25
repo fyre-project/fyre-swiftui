@@ -278,31 +278,31 @@ struct LeavingTests {
         #expect(await waitUntil { session == nil })
     }
 
-    @Test("Escape and Command-Period close a sheet of the app only after the user has answered", arguments: [
-        ("\u{1b}", true), (".", true), ("\u{1b}", false),
-    ], [true, false])
-    func sheetOfApp(way: (key: String, isAsking: Bool), hasButton: Bool) async throws {
-        let (key, isAsking) = way
+    /// If the sheet has a button with `keyboardShortcut(.cancelAction)`, SwiftUI lets Escape press that, and nothing closes. On macOS 15,
+    /// Command-Period does the same. Later, it always closes the sheet, and Escape does while the cursor is in a field.
+    @Test("Escape and Command-Period do what SwiftUI does on a sheet of the app, but it only closes after the user has answered", arguments: [
+        ("\u{1b}", true), ("\u{1b}", false), (".", true),
+    ], [(true, true), (true, false), (false, true)])
+    func sheetOfApp(press: (key: String, isInField: Bool), sheet: (isAsking: Bool, hasButton: Bool)) async throws {
+        let ((key, isInField), (isAsking, hasButton)) = (press, sheet)
         let tab = try await AskingTab(isTouched: isAsking, around: .sheet, hasCancelButton: hasButton, startsWithForm: true)
-        // On macOS 15, SwiftUI lets both keys press the button of the app, and the sheet stays open.
-        if isMacOS15, hasButton {
-            try await tab.pressToClose(key)
+        if hasButton, isMacOS15 || key == "\u{1b}" && !isInField {
+            try await tab.pressToClose(key, isInField: isInField)
             #expect(await waitUntil { tab.app.cancels == 1 })
             await tab.settle()
             #expect(tab.app.showsPage && tab.window.window.sheets.count == 1 && tab.dialog == nil)
             return await tab.close()
         }
         for button in isAsking ? ["Stay", "Leave"] : [] {
-            try await tab.pressToClose(key)
+            try await tab.pressToClose(key, isInField: isInField)
             let isAsked = await waitUntil { tab.hasButton(button) }
             try #require(isAsked, "\(button), page: \(tab.app.showsPage), sheets: \(tab.window.window.sheets.count), \(tab.textsOfDialog)")
             #expect(tab.app.showsPage && tab.window.window.sheets.count == 1)
             tab.pressInDialog(button)
             #expect(await waitUntil { tab.dialog == nil })
         }
-        if !isAsking { try await tab.pressToClose(key) }
+        if !isAsking { try await tab.pressToClose(key, isInField: isInField) }
         #expect(await waitUntil { !tab.app.showsPage && tab.window.window.sheets.isEmpty })
-        // Newer systems do the same without a page that can ask: there, the button is for the mouse.
         #expect(tab.app.cancels == 0)
         #expect(!isAsking || tab.engine.session(for: tab.session.id) == nil)
         await tab.close()
@@ -716,12 +716,12 @@ private final class AskingTab {
         for letter in text { window.press(KeyEquivalent(letter)) }
     }
 
-    /// Presses Escape, or Command and a period, in the field of a sheet. Whoever listens to all keys of the app hears it first.
-    func pressToClose(_ key: String) async throws {
+    /// Presses Escape, or Command and a period, on a sheet. Whoever listens to all keys of the app hears it first.
+    func pressToClose(_ key: String, isInField: Bool) async throws {
         let isThere = await waitUntil { window.window.sheets.first.map { !views(NSTextField.self, in: $0).isEmpty } == true }
         #expect(isThere)
         let sheet = try #require(window.window.sheets.first)
-        sheet.makeFirstResponder(views(NSTextField.self, in: sheet).first(where: \.isEditable))
+        sheet.makeFirstResponder(isInField ? views(NSTextField.self, in: sheet).first(where: \.isEditable) : nil)
         let event = NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: key == "." ? .command : [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber, context: nil, characters: key,
