@@ -1,7 +1,7 @@
 import Foundation
 
 /// Errors that can occur when parsing modifiers from syntax.
-public enum ModifierParseError: Error, LocalizedError, CustomStringConvertible {
+enum ModifierParseError: Error, LocalizedError, CustomStringConvertible {
     case unexpectedArgumentCount(modifier: String, expected: [Int], found: Int)
     case invalidArguments(modifier: String, variant: String, expectedTypes: String)
     case ambiguousVariant(modifier: String, expectedLabels: [String])
@@ -13,9 +13,9 @@ public enum ModifierParseError: Error, LocalizedError, CustomStringConvertible {
     case invalidArgumentValue(modifier: String, argument: String, reason: String)
     case unsupportedEnvironmentKey(modifier: String, key: String)
 
-    public var errorDescription: String? { description }
+    var errorDescription: String? { description }
 
-    public var description: String {
+    var description: String {
         switch self {
         case .unexpectedArgumentCount(let modifier, let expected, let found):
             return "\(modifier): unexpected argument count \(found), expected one of \(expected)"

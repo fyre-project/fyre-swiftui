@@ -1,7 +1,7 @@
 import SwiftUI
 
 #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-public struct AnyIndexViewStyle: SyntaxConvertible, Sendable {
+struct AnyIndexViewStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case page
         #if !os(watchOS)
@@ -13,7 +13,7 @@ public struct AnyIndexViewStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle simple member access (e.g., `.page`)
         if case .member(let base, let name) = syntax,
            base == nil {

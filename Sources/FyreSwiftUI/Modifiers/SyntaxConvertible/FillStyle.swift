@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension FillStyle: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle function call expressions: FillStyle(eoFill: true, antialiased: false)
         guard case .call(let call) = syntax,
               case .identifier("FillStyle") = call.callee else {

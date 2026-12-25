@@ -2,7 +2,7 @@
 import Foundation
 import SwiftUI
 import Testing
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// Checks that `view` looks the same as `expected`, in light and in dark.

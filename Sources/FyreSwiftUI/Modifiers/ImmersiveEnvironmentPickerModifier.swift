@@ -13,14 +13,14 @@ import SwiftUI
 ///
 /// Note: This modifier is only available on visionOS.
 #if os(visionOS)
-public enum ImmersiveEnvironmentPickerModifier: @unchecked Sendable {
+enum ImmersiveEnvironmentPickerModifier: @unchecked Sendable {
     case immersiveEnvironmentPicker(content: ViewReference)
 }
 
 extension ImmersiveEnvironmentPickerModifier: RuntimeViewModifier {
-    public static var baseName: String { "immersiveEnvironmentPicker" }
+    static var baseName: String { "immersiveEnvironmentPicker" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["content"], maxUnlabeled: 0, modifier: "ImmersiveEnvironmentPickerModifier")
         guard let content = syntax.argument(named: "content").flatMap({ ViewReference(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "ImmersiveEnvironmentPickerModifier", argument: "content")
@@ -29,7 +29,7 @@ extension ImmersiveEnvironmentPickerModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         ImmersiveEnvironmentPickerModifierBody(modifier: self, content: _content)
     }
 }

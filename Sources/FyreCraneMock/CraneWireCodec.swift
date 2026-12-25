@@ -1,9 +1,10 @@
 import CCraneMock
 import Foundation
 import Synchronization
+import FyreBridge
 
 /// Wire decoding errors for buffers returned by `CCraneMock`.
-public enum CraneWireError: Error, Sendable, Equatable {
+enum CraneWireError: Error, Sendable, Equatable {
     case unexpectedEOF
     case invalidMagic
     case invalidTag
@@ -1903,9 +1904,9 @@ extension FyreHostDelegate {
 /// Public deterministic binary codec helpers for `RenderCommit`, `InputEvent`,
 /// `FontFacePayload`, `CSSEnv`, `DialectManifest`, and `DevToolsOptions` / `DevToolsInfo` payloads
 /// exchanged with `CCraneMock`.
-public enum FyreWireCodec {
+enum FyreWireCodec {
     /// Encodes a ``RenderCommit`` into framed bytes.
-    public static func encodeRenderCommit(_ commit: RenderCommit) -> Data {
+    static func encodeRenderCommit(_ commit: RenderCommit) -> Data {
         var encoder = CraneWireEncoder(capacity: 512)
         encoder.writeRenderCommit(commit)
         return Data(encoder.bytes)
@@ -1913,7 +1914,7 @@ public enum FyreWireCodec {
 
     /// Decodes framed bytes into a ``RenderCommit`` enforcing bounded budgets,
     /// strict UTF-8 validation, and exact buffer consumption.
-    public static func decodeRenderCommit(_ data: Data) throws -> RenderCommit {
+    static func decodeRenderCommit(_ data: Data) throws -> RenderCommit {
         try data.withUnsafeBytes { rawBuffer in
             let typed = rawBuffer.bindMemory(to: UInt8.self)
             var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
@@ -1922,7 +1923,7 @@ public enum FyreWireCodec {
     }
 
     /// Encodes a ``FyreInputEvent`` (`0..6` strictly) into bytes.
-    public static func encodeInputEvent(_ event: FyreInputEvent) -> Data {
+    static func encodeInputEvent(_ event: FyreInputEvent) -> Data {
         var encoder = CraneWireEncoder(capacity: 64)
         encoder.writeInputEvent(event)
         return Data(encoder.bytes)
@@ -1930,7 +1931,7 @@ public enum FyreWireCodec {
 
     /// Decodes a standalone ``FyreInputEvent`` enforcing tags `0..6`,
     /// strict UTF-8 validation, and exact buffer consumption.
-    public static func decodeInputEvent(_ data: Data) throws -> FyreInputEvent {
+    static func decodeInputEvent(_ data: Data) throws -> FyreInputEvent {
         try data.withUnsafeBytes { rawBuffer in
             let typed = rawBuffer.bindMemory(to: UInt8.self)
             var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
@@ -1942,14 +1943,14 @@ public enum FyreWireCodec {
     }
 
     /// Encodes a ``FyreDialectManifest`` into framed bytes.
-    public static func encodeDialectManifest(_ manifest: FyreDialectManifest) -> Data {
+    static func encodeDialectManifest(_ manifest: FyreDialectManifest) -> Data {
         var encoder = CraneWireEncoder(capacity: 1024)
         encoder.writeDialectManifest(manifest)
         return Data(encoder.bytes)
     }
 
     /// Decodes framed bytes into a ``FyreDialectManifest``.
-    public static func decodeDialectManifest(_ data: Data) throws -> FyreDialectManifest {
+    static func decodeDialectManifest(_ data: Data) throws -> FyreDialectManifest {
         try data.withUnsafeBytes { rawBuffer in
             let typed = rawBuffer.bindMemory(to: UInt8.self)
             var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
@@ -1958,14 +1959,14 @@ public enum FyreWireCodec {
     }
 
     /// Encodes ``FyreDevToolsOptions`` into unframed bytes.
-    public static func encodeDevToolsOptions(_ options: FyreDevToolsOptions) -> Data {
+    static func encodeDevToolsOptions(_ options: FyreDevToolsOptions) -> Data {
         var encoder = CraneWireEncoder(capacity: 64)
         encoder.writeDevToolsOptions(options)
         return Data(encoder.bytes)
     }
 
     /// Decodes unframed `DevToolsInfo` bytes into an `(active, info)` tuple.
-    public static func decodeDevToolsInfo(_ data: Data) throws -> (active: Bool, info: FyreDevToolsInfo) {
+    static func decodeDevToolsInfo(_ data: Data) throws -> (active: Bool, info: FyreDevToolsInfo) {
         try data.withUnsafeBytes { rawBuffer in
             let typed = rawBuffer.bindMemory(to: UInt8.self)
             var decoder = CraneWireDecoder(pointer: typed.baseAddress, count: typed.count)
@@ -1977,7 +1978,7 @@ public enum FyreWireCodec {
 
     /// Formats a ``FyreDialectManifest`` as human-readable JSON via `crane_wire_to_json`
     /// (`CRANE_WIRE_KIND_DIALECT_MANIFEST = 6`).
-    public static func dialectManifestToJSON(_ manifest: FyreDialectManifest) throws -> String {
+    static func dialectManifestToJSON(_ manifest: FyreDialectManifest) throws -> String {
         let encoded = encodeDialectManifest(manifest)
         var outJSON = crane_owned_bytes_t()
         let status = withCraneBytes(encoded) { wireBytes in

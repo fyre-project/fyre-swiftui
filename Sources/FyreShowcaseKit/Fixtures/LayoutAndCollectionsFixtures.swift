@@ -7,7 +7,7 @@ extension ShowcaseFixtures {
     /// Showcases SwiftUI stack alignment, layered `ZStack` composition, `ViewThatFits`
     /// adaptive switching, 2D `Grid` with spanning rows, adaptive `LazyVGrid`, and a
     /// horizontal `LazyHStack` card carousel.
-    public static let layoutAndGridsVML: String = """
+    static let layoutAndGridsVML: String = """
     <ScrollView id="layout-scroll">
       <VStack alignment="leading" spacing="20" style="padding(16).frame(maxWidth: 680).frame(maxWidth: .infinity)">
         <VStack alignment="leading" spacing="6">
@@ -340,10 +340,10 @@ extension ShowcaseFixtures {
     ]
 
     /// Default initial state for the Collections & Table showcase screen.
-    public static let collectionsVML: String = collectionsVML(filter: "all", selectedRow: nil)
+    static let collectionsVML: String = collectionsVML(filter: "all", selectedRow: nil)
 
     /// Returns the catalog item identifiers visible under `filter` (`"all"`, `"shipped"`, or `"next"`).
-    public static func collectionItemIDs(forFilter filter: String) -> Set<String> {
+    static func collectionItemIDs(forFilter filter: String) -> Set<String> {
         switch filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "shipped":
             return Set(collectionCatalog.filter { $0.filterKey == "shipped" }.map(\.id))
@@ -356,7 +356,7 @@ extension ShowcaseFixtures {
 
     /// Builds the Collections & Table showcase VML filtered by `"all"`, `"shipped"`, or `"next"`
     /// and reflecting the active `selectedRow` identifier.
-    public static func collectionsVML(filter: String, selectedRow: String?) -> String {
+    static func collectionsVML(filter: String, selectedRow: String?) -> String {
         let normalizedFilter: String
         switch filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "shipped":

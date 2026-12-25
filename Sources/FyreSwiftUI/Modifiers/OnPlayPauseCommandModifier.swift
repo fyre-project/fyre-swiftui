@@ -3,14 +3,14 @@ import FyreBridge
 
 /// Modifier for handling play/pause commands on tvOS.
 #if os(tvOS)
-public enum OnPlayPauseCommandModifier: @unchecked Sendable {
+enum OnPlayPauseCommandModifier: @unchecked Sendable {
     case onPlayPauseCommand(perform: String)
 }
 
 extension OnPlayPauseCommandModifier: RuntimeViewModifier {
-    public static var baseName: String { "onPlayPauseCommand" }
+    static var baseName: String { "onPlayPauseCommand" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["perform"],
             maxUnlabeled: 0,
@@ -23,7 +23,7 @@ extension OnPlayPauseCommandModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onPlayPauseCommand(let perform):
             OnPlayPauseCommandModifierBody(eventName: perform, content: _content)

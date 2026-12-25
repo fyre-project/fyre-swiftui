@@ -3,8 +3,8 @@ import FyreBridge
 
 /// Parsed representation of a custom `Font.custom(...)` expression (with any chained font
 /// modifiers) that resolves CSS `@font-face` aliases and reacts to async remote font loads.
-public struct FyreCustomFontDescriptor: @unchecked Sendable {
-    public enum Sizing: Sendable, Equatable {
+struct FyreCustomFontDescriptor: @unchecked Sendable {
+    enum Sizing: Sendable, Equatable {
         case scaled(size: CGFloat, relativeTo: Font.TextStyle?)
         case fixed(size: CGFloat)
     }
@@ -24,13 +24,13 @@ public struct FyreCustomFontDescriptor: @unchecked Sendable {
         case scaled(CGFloat)
     }
 
-    public let family: String
-    public let sizing: Sizing
-    public let requestedWeight: FyreFontWeight
-    public let requestedItalic: Bool
+    let family: String
+    let sizing: Sizing
+    let requestedWeight: FyreFontWeight
+    let requestedItalic: Bool
     let steps: [ChainedStep]
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         var rawSteps: [(name: String, arguments: [ModifierArgument])] = []
         var current: ModifierExpr = syntax
 
@@ -119,7 +119,7 @@ public struct FyreCustomFontDescriptor: @unchecked Sendable {
     /// Resolves this custom font descriptor against the `fonts` of a page, mapping CSS `@font-face`
     /// family/weight/style aliases to their CoreText PostScript name and replaying chained modifiers.
     @MainActor
-    public func resolvedFont(
+    func resolvedFont(
         using fonts: FyrePageFonts?
     ) -> (font: Font, shouldHideForBlockDisplay: Bool) {
         let resolution = fonts?.resolveCustomFont(family: family, weight: requestedWeight, isItalic: requestedItalic)
@@ -357,7 +357,7 @@ extension Font: SyntaxConvertible {
         "pointSize", "scaled",
     ]
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Iteratively peel chained font modifier calls (.body.bold().italic())
         var pendingModifiers: [(name: String, arguments: [ModifierArgument])] = []
         var current: ModifierExpr = syntax
@@ -705,7 +705,7 @@ extension Font: SyntaxConvertible {
 
 // Font.TextStyle parser
 extension Font.TextStyle: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Font.TextStyle") else {
             return nil
         }
@@ -728,7 +728,7 @@ extension Font.TextStyle: SyntaxConvertible {
 
 // Font.Weight parser
 extension Font.Weight: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Font.Weight") else {
             return nil
         }
@@ -749,7 +749,7 @@ extension Font.Weight: SyntaxConvertible {
 
 // Font.Width parser
 extension Font.Width: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle member access (.compressed, .condensed, Font.Width.expanded, etc.)
         if let name = syntax.memberName(allowingBase: "Font.Width") {
             switch name {
@@ -780,7 +780,7 @@ extension Font.Width: SyntaxConvertible {
 
 // Font.Design parser
 extension Font.Design: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Font.Design") else {
             return nil
         }
@@ -796,7 +796,7 @@ extension Font.Design: SyntaxConvertible {
 
 // Font.Leading parser
 extension Font.Leading: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Font.Leading") else {
             return nil
         }

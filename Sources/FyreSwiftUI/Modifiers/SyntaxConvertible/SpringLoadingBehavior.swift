@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension SpringLoadingBehavior: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "SpringLoadingBehavior") else {
             return nil
         }

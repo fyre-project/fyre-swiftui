@@ -1,7 +1,8 @@
 import Foundation
 import Synchronization
 import Testing
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 
 private final class SpyHostDelegate: FyreHostDelegate, Sendable {
     struct ConsoleMessage: Sendable, Equatable {

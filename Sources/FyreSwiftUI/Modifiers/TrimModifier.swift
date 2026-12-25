@@ -1,13 +1,13 @@
 import SwiftUI
 /// Shape modifier for trimming shapes by a fractional amount.
-public enum TrimModifier: @unchecked Sendable {
+enum TrimModifier: @unchecked Sendable {
     case trim(from: CGFloat, to: CGFloat)
 }
 
 extension TrimModifier: RuntimeShapeModifier {
-    public static var baseName: String { "trim" }
+    static var baseName: String { "trim" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["from", "to"], maxUnlabeled: 0, modifier: "TrimModifier")
         let rawFrom: CGFloat = try syntax.parseDefaultArgument(named: "from", default: 0, modifier: "TrimModifier")
         let rawTo: CGFloat = try syntax.parseDefaultArgument(named: "to", default: 1, modifier: "TrimModifier")
@@ -22,7 +22,7 @@ extension TrimModifier: RuntimeShapeModifier {
         self = .trim(from: Swift.min(clampedFrom, clampedTo), to: Swift.max(clampedFrom, clampedTo))
     }
 
-    public func shapeBody<S: SwiftUI.Shape>(content: S) -> ShapeModifierResult {
+    func shapeBody<S: SwiftUI.Shape>(content: S) -> ShapeModifierResult {
         switch self {
         case .trim(from: let from, to: let to):
             let clampedFrom = from.isFinite ? Swift.min(1, Swift.max(0, from)) : 0

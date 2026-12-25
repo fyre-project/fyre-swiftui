@@ -3,15 +3,15 @@ import SwiftUI
 /// The document of a screen: `navigationDocument(URL(string: "https://fyre.dev"))`, with
 /// `preview: SharePreview("Report", image: Image("cover"), icon: Image(systemName: "doc"))` for how it looks when
 /// people share it. Only an address can be a document, because a page cannot make other Swift types.
-public enum NavigationDocumentModifier: @unchecked Sendable {
+enum NavigationDocumentModifier: @unchecked Sendable {
     case navigationDocument(Foundation.URL)
     case previewedDocument(Foundation.URL, title: String, image: SwiftUI.Image?, icon: SwiftUI.Image?)
 }
 
 extension NavigationDocumentModifier: RuntimeViewModifier {
-    public static var baseName: String { "navigationDocument" }
+    static var baseName: String { "navigationDocument" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "NavigationDocumentModifier"
         try syntax.validateArguments(allowedLabels: ["preview"], maxUnlabeled: 1, modifier: modifier)
         guard let url = syntax.unlabeledArgument(at: 0).flatMap({ Foundation.URL(syntax: $0.expression) }) else {
@@ -41,7 +41,7 @@ extension NavigationDocumentModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .navigationDocument(let url):
             content.navigationDocument(url)

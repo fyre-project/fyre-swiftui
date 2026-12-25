@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Protocol for modifiers that can be applied directly to `SwiftUI.Text` (not just `View`).
 @MainActor
-public protocol RuntimeTextModifier: SendableMetatype {
+protocol RuntimeTextModifier: SendableMetatype {
     /// The base name of the modifier function (e.g., `"bold"`, `"italic"`).
     nonisolated static var baseName: String { get }
 
@@ -27,7 +27,7 @@ public protocol RuntimeTextModifier: SendableMetatype {
     func textBody(content: SwiftUI.Text, fonts: FyrePageFonts?) -> SwiftUI.Text
 }
 
-public extension RuntimeTextModifier {
+extension RuntimeTextModifier {
     var supportsDirectTextApplication: Bool { true }
 
     var usesSizeDependentVariant: Bool? { nil }
@@ -39,12 +39,12 @@ public extension RuntimeTextModifier {
 
 /// Type-erased wrapper for `RuntimeTextModifier`.
 @MainActor
-public struct AnyRuntimeTextModifier: @unchecked Sendable {
-    public let supportsDirectTextApplication: Bool
-    public let usesSizeDependentVariant: Bool?
+struct AnyRuntimeTextModifier: @unchecked Sendable {
+    let supportsDirectTextApplication: Bool
+    let usesSizeDependentVariant: Bool?
     private let _textBody: @MainActor (SwiftUI.Text, FyrePageFonts?) -> SwiftUI.Text
 
-    public init<M: RuntimeTextModifier>(_ modifier: M) {
+    init<M: RuntimeTextModifier>(_ modifier: M) {
         self.supportsDirectTextApplication = modifier.supportsDirectTextApplication
         self.usesSizeDependentVariant = modifier.usesSizeDependentVariant
         self._textBody = { @MainActor text, fonts in
@@ -59,11 +59,11 @@ public struct AnyRuntimeTextModifier: @unchecked Sendable {
         _textBody = { text, _ in body(text) }
     }
 
-    public func textBody(content: SwiftUI.Text) -> SwiftUI.Text {
+    func textBody(content: SwiftUI.Text) -> SwiftUI.Text {
         _textBody(content, nil)
     }
 
-    public func textBody(content: SwiftUI.Text, fonts: FyrePageFonts?) -> SwiftUI.Text {
+    func textBody(content: SwiftUI.Text, fonts: FyrePageFonts?) -> SwiftUI.Text {
         _textBody(content, fonts)
     }
 }

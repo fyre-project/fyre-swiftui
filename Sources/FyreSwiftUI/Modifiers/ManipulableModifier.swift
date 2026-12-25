@@ -9,7 +9,7 @@ import SwiftUI
 /// The event of `onChanged` has the `phase`, the `translation`, the `scale` and the `rotation`. The page gets
 /// one for each new phase, not for each movement.
 @available(visionOS 26.0, *)
-public enum ManipulableModifier: Sendable {
+enum ManipulableModifier: Sendable {
     case manipulable(
         coordinateSpace: ParsedCoordinateSpace, operations: Manipulable.Operation.Set, inertia: Manipulable.Inertia,
         isEnabled: Bool, onChanged: String?
@@ -19,9 +19,9 @@ public enum ManipulableModifier: Sendable {
 
 @available(visionOS 26.0, *)
 extension ManipulableModifier: RuntimeViewModifier {
-    public static var baseName: String { "manipulable" }
+    static var baseName: String { "manipulable" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "ManipulableModifier"
         if syntax.argument(named: "using") != nil {
             try syntax.validateArguments(allowedLabels: ["using"], maxUnlabeled: 0, modifier: modifier)
@@ -37,7 +37,7 @@ extension ManipulableModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .manipulable(let coordinateSpace, let operations, let inertia, let isEnabled, let onChanged):
             ManipulableBody(

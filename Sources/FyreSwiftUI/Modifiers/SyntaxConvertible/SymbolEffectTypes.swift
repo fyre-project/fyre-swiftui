@@ -19,7 +19,7 @@ extension SymbolEffectOptions: SyntaxConvertible {
         return ModifierExpr.matchesAllowedTypePath(path, allowedTypes: Self.allowedBaseTypes)
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         var transforms: [OptionTransform] = []
         var current: ModifierExpr = syntax
 
@@ -137,8 +137,8 @@ extension SymbolEffectOptions: SyntaxConvertible {
 /// including multi-step modifier chains such as `.bounce.up.byLayer` or
 /// `.variableColor.iterative.reversing.hideInactiveLayers`.
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-public enum AnySymbolEffect: Sendable, Equatable {
-    public enum BaseEffect: String, Sendable, Equatable {
+enum AnySymbolEffect: Sendable, Equatable {
+    enum BaseEffect: String, Sendable, Equatable {
         case bounce
         case pulse
         case variableColor
@@ -148,7 +148,7 @@ public enum AnySymbolEffect: Sendable, Equatable {
         case wiggle
     }
 
-    public enum EffectModifier: Sendable, Equatable {
+    enum EffectModifier: Sendable, Equatable {
         case up
         case down
         case wholeSymbol
@@ -784,7 +784,7 @@ extension AnySymbolEffect: SyntaxConvertible {
         }
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Iteratively peel arbitrarily deep chains such as `.bounce.up.byLayer`,
         // `.variableColor.iterative.reversing.hideInactiveLayers`, or
         // `.wiggle.custom(angle: .degrees(30)).byLayer`.

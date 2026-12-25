@@ -8,7 +8,7 @@ import SwiftUI
 @available(tvOS, introduced: 13.0, deprecated: 100000.0, message: "use NavigationStack or NavigationSplitView instead")
 @available(watchOS, introduced: 7.0, deprecated: 100000.0, message: "use NavigationStack or NavigationSplitView instead")
 @available(visionOS, introduced: 1.0, deprecated: 100000.0, message: "use NavigationStack or NavigationSplitView instead")
-public struct AnyNavigationViewStyle: SyntaxConvertible, Sendable {
+struct AnyNavigationViewStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         #if !os(macOS)
@@ -21,7 +21,7 @@ public struct AnyNavigationViewStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "NavigationViewStyle") {
             switch name {
             case "automatic":

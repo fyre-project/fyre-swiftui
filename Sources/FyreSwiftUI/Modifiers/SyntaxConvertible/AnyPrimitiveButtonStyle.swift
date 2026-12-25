@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendable {
+struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, Sendable {
     private enum Kind: Sendable {
         case automatic
         case bordered
@@ -23,7 +23,7 @@ public struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, 
 
     private let kind: Kind
 
-    public nonisolated init?(syntax: ModifierExpr) {
+    nonisolated init?(syntax: ModifierExpr) {
         self.init(syntax: syntax, hasGlass: FyreElementRegistry.isNativeLiquidGlassAvailable)
     }
 
@@ -68,7 +68,7 @@ public struct AnyPrimitiveButtonStyle: PrimitiveButtonStyle, SyntaxConvertible, 
 
     /// Each style is set on a button of its own. `makeBody` of `.borderedProminent` has other colors on
     /// visionOS (FB26086687).
-    public func makeBody(configuration: Configuration) -> some View {
+    func makeBody(configuration: Configuration) -> some View {
         let button = SwiftUI.Button(configuration)
         switch kind {
         case .automatic:

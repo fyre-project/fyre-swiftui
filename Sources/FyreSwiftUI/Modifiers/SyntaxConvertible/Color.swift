@@ -6,7 +6,7 @@ extension Color: SyntaxConvertible {
         case mix(with: Color, by: Double, in: Gradient.ColorSpace)
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Iteratively peel chained `.opacity(Double)` and `.mix(with:by:in:)` calls
         // (e.g., `Color.red.opacity(0.5)`, `.blue.mix(with: .red, by: 0.5)`).
         var transforms: [ColorTransform] = []

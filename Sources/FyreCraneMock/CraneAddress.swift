@@ -1,5 +1,6 @@
 import CCraneMock
 import Foundation
+import FyreBridge
 
 extension FyreAddress {
     /// Reads an address with the mock engine. It only knows the letters of Latin, Greek, Cyrillic, Chinese, Japanese and Korean in the

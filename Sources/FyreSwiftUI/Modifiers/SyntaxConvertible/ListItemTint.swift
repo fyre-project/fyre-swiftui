@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension ListItemTint: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle function calls like .fixed(.red) or ListItemTint.preferred(.blue)
         if case .call(let call) = syntax,
            let name = call.callee.memberName(allowingBase: "ListItemTint"),

@@ -1,7 +1,7 @@
 import SwiftUI
 
 #if !os(tvOS) && !os(watchOS)
-public struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
+struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
     private enum Kind: Sendable {
         case automatic
         case plain
@@ -12,7 +12,7 @@ public struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
 
     private let kind: Kind
 
-    public nonisolated init?(syntax: ModifierExpr) {
+    nonisolated init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "TextEditorStyle") {
             switch name {
             case "automatic":
@@ -66,7 +66,7 @@ public struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
         return nil
     }
 
-    public func makeBody(configuration: Configuration) -> some View {
+    func makeBody(configuration: Configuration) -> some View {
         switch self.kind {
         case .automatic:
             AutomaticTextEditorStyle().makeBody(configuration: configuration)
@@ -80,8 +80,8 @@ public struct AnyTextEditorStyle: TextEditorStyle, SyntaxConvertible, Sendable {
     }
 }
 #else
-public struct AnyTextEditorStyle: SyntaxConvertible, Sendable {
-    public init?(syntax: ModifierExpr) {
+struct AnyTextEditorStyle: SyntaxConvertible, Sendable {
+    init?(syntax: ModifierExpr) {
         return nil
     }
 }

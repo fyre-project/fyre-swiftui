@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 import Testing
-@testable import FyreBridge
 @testable import FyreSwiftUI
 import FyreTestSupport
 

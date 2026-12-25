@@ -4,7 +4,7 @@ import Spatial
 #if os(visionOS)
 
 extension Size3D: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let call = syntax.callValue,
               call.callee == .identifier("Size3D") || call.callee.memberName(allowingBase: "Size3D") == "init",
               call.arguments.map(\.label) == ["width", "height", "depth"]
@@ -16,7 +16,7 @@ extension Size3D: SyntaxConvertible {
 }
 
 extension RotationAxis3D: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "RotationAxis3D") {
         case "x": self = .x
         case "y": self = .y
@@ -27,7 +27,7 @@ extension RotationAxis3D: SyntaxConvertible {
 }
 
 extension EdgeInsets3D: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         let edges = ["top", "leading", "bottom", "trailing", "front", "back"]
         guard let numbers = syntax.numbers(of: "EdgeInsets3D", labels: edges) else { return nil }
         self.init(
@@ -38,14 +38,14 @@ extension EdgeInsets3D: SyntaxConvertible {
 }
 
 extension Vector3D: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let numbers = syntax.numbers(of: "Vector3D", labels: ["x", "y", "z"]) else { return nil }
         self.init(x: numbers["x"] ?? 0, y: numbers["y"] ?? 0, z: numbers["z"] ?? 0)
     }
 }
 
 extension Rotation3D: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let call = syntax.callValue, call.isInitializerCall(for: "Rotation3D"),
               call.arguments.map(\.label) == ["angle", "axis"],
               let angle = Angle(syntax: call.arguments[0].expression), angle.degrees.isFinite,
@@ -57,7 +57,7 @@ extension Rotation3D: SyntaxConvertible {
 
 /// `AffineTransform3D(scale:rotation:translation:)`, where each argument can be left out, or `.identity`.
 extension AffineTransform3D: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if syntax.memberName(allowingBase: "AffineTransform3D") == "identity" {
             self = .identity
             return
@@ -102,7 +102,7 @@ extension ModifierExpr {
 
 @available(visionOS 26.0, *)
 extension BreakthroughEffect: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "BreakthroughEffect") {
         case "automatic": self = .automatic
         case "subtle": self = .subtle
@@ -114,7 +114,7 @@ extension BreakthroughEffect: SyntaxConvertible {
 }
 
 extension Edge3D.Set: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
             let edges = elements.compactMap(Edge3D.Set.init(syntax:))
             guard edges.count == elements.count else { return nil }
@@ -138,7 +138,7 @@ extension Edge3D.Set: SyntaxConvertible {
 
 @available(visionOS 26.0, *)
 extension Alignment3D: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Alignment3D"), let alignment = Self.names[name] else {
             return nil
         }
@@ -163,7 +163,7 @@ extension Alignment3D: SyntaxConvertible {
 
 @available(visionOS 26.0, *)
 extension Manipulable.Operation.Set: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
             let operations = elements.compactMap(Manipulable.Operation.Set.init(syntax:))
             guard operations.count == elements.count else { return nil }
@@ -183,7 +183,7 @@ extension Manipulable.Operation.Set: SyntaxConvertible {
 
 @available(visionOS 26.0, *)
 extension Manipulable.Inertia: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "Manipulable.Inertia") {
         case "none": self = .none
         case "low": self = .low

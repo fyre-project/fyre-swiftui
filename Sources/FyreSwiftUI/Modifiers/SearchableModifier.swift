@@ -11,17 +11,17 @@ import FyreBridge
 /// - `.searchable(text: attr(searchText), isPresented: attr(isSearching))`
 /// - `.searchable(text: attr(searchText), tokens: attr(searchTokens), token: :tokenTemplate)`
 /// - `.searchable(text: attr(searchText), tokens: attr(searchTokens), suggestedTokens: attr(suggestions), token: :tokenTemplate)`
-public enum SearchableModifier: @unchecked Sendable {
+enum SearchableModifier: @unchecked Sendable {
     case searchable(text: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, isPresented: NodeAttributeReference<Bool>?)
     case searchableWithTokens(text: NodeAttributeReference<String>, tokens: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference, isPresented: NodeAttributeReference<Bool>?)
     case searchableWithSuggestedTokens(text: NodeAttributeReference<String>, tokens: NodeAttributeReference<String>, suggestedTokens: NodeAttributeReference<String>, placement: SearchFieldPlacement, prompt: String?, token: ViewReference, isPresented: NodeAttributeReference<Bool>?)
 }
 
 extension SearchableModifier: RuntimeViewModifier {
-    public static var baseName: String { "searchable" }
-    public static var attributeReferences: [String] { ["text", "tokens", "suggestedTokens", "isPresented"] }
+    static var baseName: String { "searchable" }
+    static var attributeReferences: [String] { ["text", "tokens", "suggestedTokens", "isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var labels: Set<String> = ["text", "placement", "prompt", "tokens", "suggestedTokens", "token"]
         #if os(iOS) || os(macOS) || os(visionOS)
         labels.insert("isPresented")
@@ -74,7 +74,7 @@ extension SearchableModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .searchable(let text, let placement, let prompt, let isPresented):
             SearchableModifierBody(text: text, placement: placement, prompt: prompt, isPresented: isPresented, content: _content)
@@ -281,7 +281,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
 }
 
 extension SearchFieldPlacement: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "SearchFieldPlacement") {
             switch name {
             case "automatic":
@@ -326,7 +326,7 @@ extension SearchFieldPlacement: SyntaxConvertible {
 
 #if os(iOS)
 extension SearchFieldPlacement.NavigationBarDrawerDisplayMode: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBases: [
             "SearchFieldPlacement.NavigationBarDrawerDisplayMode",
             "NavigationBarDrawerDisplayMode"

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// SwiftUI's `frame`. On a Vision Pro, it also sizes a view in depth: `frame(depth: 20, alignment: .back)`.
-public enum FrameModifier: @unchecked Sendable {
+enum FrameModifier: @unchecked Sendable {
     #if os(visionOS)
     case depth(CGFloat?, alignment: DepthAlignment)
     case flexibleDepth(min: CGFloat?, ideal: CGFloat?, max: CGFloat?, alignment: DepthAlignment)
@@ -12,7 +12,7 @@ public enum FrameModifier: @unchecked Sendable {
 }
 
 extension FrameModifier: RuntimeViewModifier {
-    public static var baseName: String { "frame" }
+    static var baseName: String { "frame" }
 
     private static let fixedLabels: Set<String> = ["width", "height"]
     private static let flexibleLabels: Set<String> = ["minWidth", "idealWidth", "maxWidth", "minHeight", "idealHeight", "maxHeight"]
@@ -21,7 +21,7 @@ extension FrameModifier: RuntimeViewModifier {
     private static let depthLabels: Set<String> = ["depth", "minDepth", "idealDepth", "maxDepth"]
     #endif
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(visionOS)
         if Self.depthLabels.contains(where: { syntax.argument(named: $0) != nil }) {
             self = try Self.inDepth(syntax)
@@ -140,7 +140,7 @@ extension FrameModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .frameWithCoreFoundationCGFloatOptionalCoreFoundationCGFloatOptionalSwiftUICoreAlignment(width: let width, height: let height, alignment: let alignment):
             _content.frame(

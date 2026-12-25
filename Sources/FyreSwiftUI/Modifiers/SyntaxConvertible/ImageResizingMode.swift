@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension SwiftUICore.Image.ResizingMode: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let memberName = syntax.memberName(allowingBase: "Image.ResizingMode") else {
             return nil
         }

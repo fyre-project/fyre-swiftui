@@ -1,6 +1,6 @@
 #if os(iOS)
 import SwiftUI
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// A page for the login, tabs with a stack in each of them, and a page that covers the tabs, for `StackUITests`.

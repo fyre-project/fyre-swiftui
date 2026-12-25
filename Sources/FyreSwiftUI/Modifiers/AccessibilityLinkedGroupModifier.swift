@@ -19,14 +19,14 @@ import SwiftUI
 /// Parameters:
 /// - `id`: A unique identifier for the linked group (string, int, or identifier)
 /// - `in`: The namespace identifier (references a parent `<namespacecontext id="...">`)
-public enum AccessibilityLinkedGroupModifier: @unchecked Sendable {
+enum AccessibilityLinkedGroupModifier: @unchecked Sendable {
     case accessibilityLinkedGroup(id: AnyHashable, in: String)
 }
 
 extension AccessibilityLinkedGroupModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityLinkedGroup" }
+    static var baseName: String { "accessibilityLinkedGroup" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["id", "in"], maxUnlabeled: 0, modifier: "AccessibilityLinkedGroupModifier")
         guard let id = syntax.argument(named: "id").flatMap({ AnyHashable(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "AccessibilityLinkedGroupModifier", argument: "id")
@@ -46,7 +46,7 @@ extension AccessibilityLinkedGroupModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         AccessibilityLinkedGroupBody(modifier: self, content: _content)
     }
 }

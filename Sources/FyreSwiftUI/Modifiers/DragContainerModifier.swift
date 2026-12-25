@@ -7,20 +7,20 @@ import SwiftUI
 ///
 /// A page writes `dragContainer()`, or `dragContainer(in: cards)` with the namespace that its items name.
 @available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
-public enum DragContainerModifier: Sendable {
+enum DragContainerModifier: Sendable {
     case dragContainer(namespace: String?)
 }
 
 @available(iOS 27.0, macOS 26.0, visionOS 27.0, *)
 extension DragContainerModifier: RuntimeViewModifier {
-    public static var baseName: String { "dragContainer" }
+    static var baseName: String { "dragContainer" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["in"], modifier: "DragContainerModifier")
         self = .dragContainer(namespace: try syntax.namespaceName("in", modifier: "DragContainerModifier"))
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .dragContainer(let namespace):
             DragContainerBody(namespaceName: namespace, content: content)

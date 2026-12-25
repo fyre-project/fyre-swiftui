@@ -4,7 +4,7 @@ import SwiftUI
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension ToolbarPlacement: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Parse member access like .automatic, .navigationBar, .bottomBar, ToolbarPlacement.tabBar, etc.
         guard let name = syntax.memberName(allowingBase: "ToolbarPlacement") else {
             return nil
@@ -39,7 +39,7 @@ extension ToolbarPlacement: SyntaxConvertible {
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
 extension ToolbarRole: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ToolbarRole") else {
             return nil
         }
@@ -69,7 +69,7 @@ extension ToolbarRole: SyntaxConvertible {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ToolbarTitleDisplayMode: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ToolbarTitleDisplayMode") else {
             return nil
         }
@@ -96,7 +96,7 @@ extension ToolbarTitleDisplayMode: SyntaxConvertible {
 // MARK: - Visibility
 
 extension Visibility: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "Visibility") else {
             return nil
         }
@@ -115,7 +115,7 @@ extension Visibility: SyntaxConvertible {
 }
 
 extension ToolbarDefaultItemKind: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "ToolbarDefaultItemKind") {
         case "sidebarToggle": self = .sidebarToggle
         #if !os(tvOS) && !os(watchOS)
@@ -133,7 +133,7 @@ extension ToolbarDefaultItemKind: SyntaxConvertible {
 
 @available(iOS 18.4, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *)
 extension ContentToolbarPlacement: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         #if os(iOS) || os(visionOS)
         if let name = syntax.memberName(allowingBase: "ContentToolbarPlacement") {
             switch name {
@@ -152,7 +152,7 @@ extension ContentToolbarPlacement: SyntaxConvertible {
 // MARK: - ColorScheme
 
 extension ColorScheme: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "ColorScheme") else {
             return nil
         }

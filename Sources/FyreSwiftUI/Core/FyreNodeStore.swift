@@ -55,7 +55,7 @@ public final class FyreNodeStore {
 
     /// The `<NavigationStack>`, `<NavigationSplitView>` and `<TabView>` elements in the order of the document, so that
     /// nobody has to look through the whole page for them.
-    public private(set) var navigationContainers: [FyreNode] = []
+    private(set) var navigationContainers: [FyreNode] = []
 
     /// Optional geometry snapshot kept in sync on document reset and subtree removal.
     @ObservationIgnored

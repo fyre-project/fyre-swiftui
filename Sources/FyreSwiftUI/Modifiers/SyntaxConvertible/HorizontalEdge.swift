@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension HorizontalEdge: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(.none, let name) = syntax else {
             return nil
         }

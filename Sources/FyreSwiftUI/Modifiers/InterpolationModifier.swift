@@ -23,7 +23,7 @@ enum InterpolationModifier: RuntimeImageModifier {
 }
 
 extension Image.Interpolation: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "Image.Interpolation") {
         case "none": self = .none
         case "low": self = .low

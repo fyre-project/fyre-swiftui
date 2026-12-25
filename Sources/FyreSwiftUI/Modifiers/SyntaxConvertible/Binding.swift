@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 extension Binding: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // SwiftUI Bindings cannot be created at parse time since they need runtime FyreNode access.
         // Use NodeAttributeReference instead, which reads one-way from attr(name) and dispatches
         // standard upward DOM events without mutating DOM attributes locally.
@@ -76,19 +76,19 @@ private enum UnidirectionalEventJSON {
 /// ```html
 /// <VStack style='alert("Delete?", isPresented: attr(showAlert), actions: :deleteActions)' />
 /// ```
-public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConvertible {
+struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConvertible {
     /// Exact camelCase attribute name (e.g. `"showAlert"`).
-    public let attributeName: String
+    let attributeName: String
     private let type: ModifierAttrType?
     private let fallback: ModifierExpr?
 
-    public init(attributeName: String) {
+    init(attributeName: String) {
         self.attributeName = attributeName
         self.type = nil
         self.fallback = nil
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax {
         case .attr(let attrName, let type, let fallback):
             guard !attrName.isEmpty else { return nil }
@@ -209,7 +209,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     /// Reads ``value(on:)`` downward; on upward SwiftUI writeback, NEVER
     /// mutates `node.attributes` and dispatches `"dismiss"` (when `false`) or `"change"` (when `true`).
     @MainActor
-    public func presentationBinding(
+    func presentationBinding(
         node: FyreNode,
         session: FyreTabSession
     ) -> Binding<Value> where Value == Bool {
@@ -229,7 +229,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     }
 
     @MainActor
-    public func presentationBinding(
+    func presentationBinding(
         node: FyreNode?,
         session: FyreTabSession?
     ) -> Binding<Value> where Value == Bool {
@@ -242,7 +242,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     /// Creates a unidirectional SwiftUI `Binding<Bool>` that dispatches `"change"` on writes
     /// without mutating `node.attributes` locally.
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode,
         session: FyreTabSession,
         isFromUser: Bool = true
@@ -260,7 +260,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     }
 
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode?,
         session: FyreTabSession?,
         isFromUser: Bool = true
@@ -274,7 +274,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     /// Creates a unidirectional SwiftUI `Binding<String>` for search/text-input modifiers that
     /// dispatches `"input"` upward without mutating `node.attributes` locally.
     @MainActor
-    public func inputBinding(
+    func inputBinding(
         node: FyreNode,
         session: FyreTabSession
     ) -> Binding<Value> where Value == String {
@@ -298,7 +298,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     }
 
     @MainActor
-    public func inputBinding(
+    func inputBinding(
         node: FyreNode?,
         session: FyreTabSession?
     ) -> Binding<Value> where Value == String {
@@ -311,7 +311,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     /// Creates a unidirectional SwiftUI `Binding<String>` that dispatches `"change"` upward
     /// without mutating `node.attributes` locally.
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode,
         session: FyreTabSession,
         isFromUser: Bool = true
@@ -329,7 +329,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     }
 
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode?,
         session: FyreTabSession?,
         isFromUser: Bool = true
@@ -343,7 +343,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     /// Creates a unidirectional SwiftUI `Binding<String?>` that dispatches `"change"` upward
     /// without mutating `node.attributes` locally.
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode,
         session: FyreTabSession,
         isFromUser: Bool = true
@@ -361,7 +361,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     }
 
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode?,
         session: FyreTabSession?,
         isFromUser: Bool = true
@@ -375,7 +375,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     /// Creates a unidirectional SwiftUI `Binding<Double>` that dispatches `"change"` upward
     /// without mutating `node.attributes` locally.
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode,
         session: FyreTabSession,
         isFromUser: Bool = true
@@ -396,7 +396,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     }
 
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode?,
         session: FyreTabSession?,
         isFromUser: Bool = true
@@ -410,7 +410,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     /// Creates a unidirectional SwiftUI `Binding<Int>` that dispatches `"change"` upward
     /// without mutating `node.attributes` locally.
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode,
         session: FyreTabSession,
         isFromUser: Bool = true
@@ -430,7 +430,7 @@ public struct NodeAttributeReference<Value>: @unchecked Sendable, SyntaxConverti
     }
 
     @MainActor
-    public func changeBinding(
+    func changeBinding(
         node: FyreNode?,
         session: FyreTabSession?,
         isFromUser: Bool = true

@@ -4,9 +4,9 @@ import SwiftUI
 import FyreBridge
 
 extension EnvironmentValues {
-    @Entry public var fyreNamespace: Namespace.ID? = nil
-    @Entry public var fyreIsFrozenSnapshot: Bool = false
-    @Entry public var fyreZOrder: Int = 0
+    @Entry var fyreNamespace: Namespace.ID? = nil
+    @Entry var fyreIsFrozenSnapshot: Bool = false
+    @Entry var fyreZOrder: Int = 0
     /// The `zIndex` in the style of a `<Group>` around an element. Every element sets a `zIndex`, which would hide the
     /// one of the group.
     @Entry var fyreGroupZIndex = 0.0
@@ -42,14 +42,14 @@ extension View {
 /// At the start of an app, it compares their bytes for that, and those of an `@Environment` can differ each time. It compares the
 /// values only after a job in the background has looked at the type, which can take long on a busy device.
 @MainActor
-public struct NodeView: View {
-    public let node: FyreNode
+struct NodeView: View {
+    let node: FyreNode
 
-    public init(node: FyreNode) {
+    init(node: FyreNode) {
         self.node = node
     }
 
-    public var body: some View {
+    var body: some View {
         NodeContent(node: node)
     }
 }

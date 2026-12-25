@@ -2,14 +2,14 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for adding an accessibility scroll action to the view.
-public enum AccessibilityScrollActionModifier: @unchecked Sendable {
+enum AccessibilityScrollActionModifier: @unchecked Sendable {
     case accessibilityScrollAction(String)
 }
 
 extension AccessibilityScrollActionModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityScrollAction" }
+    static var baseName: String { "accessibilityScrollAction" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "AccessibilityScrollActionModifier")
         let handler = try syntax.unlabeledArgument(at: 0).map {
             try FyreEventName($0, modifier: "AccessibilityScrollActionModifier").rawValue
@@ -18,7 +18,7 @@ extension AccessibilityScrollActionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .accessibilityScrollAction(let handler):
             AccessibilityScrollActionBody(content: _content, eventName: handler)

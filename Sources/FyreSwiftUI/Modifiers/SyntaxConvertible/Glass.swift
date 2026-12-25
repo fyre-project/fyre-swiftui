@@ -10,7 +10,7 @@ extension Glass: SyntaxConvertible {
         case interactive(Bool)
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Iteratively peel chained calls like .regular.tint(.blue).interactive()
         var transforms: [GlassTransform] = []
         var current: ModifierExpr = syntax
@@ -84,7 +84,7 @@ extension Glass: SyntaxConvertible {
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS)
 @available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *)
 extension GlassEffectTransition: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle simple member access like .identity
         guard case .member(.none, let name) = syntax else {
             return nil

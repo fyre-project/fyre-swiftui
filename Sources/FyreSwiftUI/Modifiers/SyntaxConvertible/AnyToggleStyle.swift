@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct AnyToggleStyle: SyntaxConvertible, Sendable {
+struct AnyToggleStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         #if !os(tvOS)
@@ -14,7 +14,7 @@ public struct AnyToggleStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 

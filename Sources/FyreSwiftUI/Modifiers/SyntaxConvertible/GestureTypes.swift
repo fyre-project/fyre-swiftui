@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - GestureMask
 
 extension GestureMask: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let single = Self.parseSingle(syntax) {
             self = single
             return
@@ -48,13 +48,13 @@ extension GestureMask: SyntaxConvertible {
 
 /// A parsed coordinate space that can be used with DragGesture.
 /// Supports .local, .global, and .named("name") coordinate spaces.
-public enum ParsedCoordinateSpace: Sendable, Equatable, CoordinateSpaceProtocol {
+enum ParsedCoordinateSpace: Sendable, Equatable, CoordinateSpaceProtocol {
     case local
     case global
     case named(String)
 
     /// Convert to SwiftUI's CoordinateSpace for use with gestures.
-    public var coordinateSpace: CoordinateSpace {
+    var coordinateSpace: CoordinateSpace {
         switch self {
         case .local:
             return .local
@@ -67,7 +67,7 @@ public enum ParsedCoordinateSpace: Sendable, Equatable, CoordinateSpaceProtocol 
 }
 
 extension ParsedCoordinateSpace: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle member access like .local, .global, CoordinateSpace.local
         if let name = syntax.memberName(allowingBase: "CoordinateSpace") {
             switch name {
@@ -98,7 +98,7 @@ extension ParsedCoordinateSpace: SyntaxConvertible {
 
 @available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
 extension GestureInputKinds: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
             var kinds: GestureInputKinds = []
             for element in elements {
@@ -134,18 +134,18 @@ extension ModifierCall {
 
 /// A fully parsed gesture including base type, composition, and callback event names.
 /// Can be converted to `AnyGesture<Void>` for application to views.
-public struct ParsedGesture: Sendable {
+struct ParsedGesture: Sendable {
     /// The base gesture type with its parameters.
-    public let base: BaseGesture
+    let base: BaseGesture
 
     /// Event name to dispatch on gesture change (for continuous gestures). Without a name, it sends nothing.
-    public let onChanged: String?
+    let onChanged: String?
 
     /// Event name to dispatch on gesture end. Without a name, it sends nothing.
-    public let onEnded: String?
+    let onEnded: String?
 
     /// Base gesture types.
-    public indirect enum BaseGesture: Sendable {
+    indirect enum BaseGesture: Sendable {
         case drag(minimumDistance: CGFloat, coordinateSpace: ParsedCoordinateSpace)
         case magnification(minimumScaleDelta: CGFloat)
         case rotation(minimumAngleDelta: Angle)
@@ -158,7 +158,7 @@ public struct ParsedGesture: Sendable {
         case exclusive(first: ParsedGesture, second: ParsedGesture)
     }
 
-    public init(base: BaseGesture, onChanged: String? = nil, onEnded: String? = nil) {
+    init(base: BaseGesture, onChanged: String? = nil, onEnded: String? = nil) {
         self.base = base
         self.onChanged = onChanged
         self.onEnded = onEnded
@@ -195,7 +195,7 @@ extension ParsedGesture: SyntaxConvertible {
         case callBack(onChanged: String?, onEnded: String?)
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Iteratively parse composed gesture trees using an explicit work stack (zero recursion).
         let maxNodes = 64
         var processedNodes = 0
@@ -502,7 +502,7 @@ extension ParsedGesture {
     /// Creates an `AnyGesture<Void>` from this parsed gesture.
     /// It dispatches the events that the page names via `FyreTabSession`, and no others.
     @MainActor
-    public func makeGesture(node: FyreNode, session: FyreTabSession) -> AnyGesture<Void> {
+    func makeGesture(node: FyreNode, session: FyreTabSession) -> AnyGesture<Void> {
         let pair: AnyGesture<Void>? = switch base {
         case .sequenced(let first, let second):
             makeSequencedGesture(first: first, second: second, node: node, session: session)

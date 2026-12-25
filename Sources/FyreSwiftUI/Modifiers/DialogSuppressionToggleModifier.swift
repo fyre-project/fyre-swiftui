@@ -4,16 +4,16 @@ import FyreBridge
 /// Modifier for dialog suppression toggle (macOS 14+), using unidirectional `attr(name)` reads
 /// and standard upward `"change"` DOM events.
 @MainActor
-public enum DialogSuppressionToggleModifier: @unchecked Sendable {
+enum DialogSuppressionToggleModifier: @unchecked Sendable {
     case titleIsSuppressed(title: String, isSuppressed: NodeAttributeReference<Bool>)
     case isSuppressed(isSuppressed: NodeAttributeReference<Bool>)
 }
 
 extension DialogSuppressionToggleModifier: RuntimeViewModifier {
-    public static var baseName: String { "dialogSuppressionToggle" }
-    public static var attributeReferences: [String] { ["isSuppressed"] }
+    static var baseName: String { "dialogSuppressionToggle" }
+    static var attributeReferences: [String] { ["isSuppressed"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["isSuppressed"], maxUnlabeled: 1, modifier: "DialogSuppressionToggleModifier")
         guard let isSuppressed = syntax.argument(named: "isSuppressed").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "DialogSuppressionToggleModifier", argument: "isSuppressed")
@@ -35,7 +35,7 @@ extension DialogSuppressionToggleModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         DialogSuppressionToggleModifierBody(modifier: self, content: _content)
     }
 }

@@ -1,16 +1,16 @@
 import SwiftUI
 
-public struct ViewReference: View, SyntaxConvertible {
+struct ViewReference: View, SyntaxConvertible {
     @Environment(FyreNode.self) private var node: FyreNode?
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
 
     let reference: String?
 
-    public nonisolated init(reference: String?) {
+    nonisolated init(reference: String?) {
         self.reference = reference
     }
 
-    public nonisolated init?(syntax: ModifierExpr) {
+    nonisolated init?(syntax: ModifierExpr) {
         switch syntax {
         case .slot(let name), .identifier(let name):
             guard !name.isEmpty, !name.hasPrefix("$") else {
@@ -22,7 +22,7 @@ public struct ViewReference: View, SyntaxConvertible {
         }
     }
 
-    public var body: some View {
+    var body: some View {
         if let reference, let node {
             if !node.children.contains(where: { $0.templateName == reference }) {
                 let _ = FyreDiagnostics.emit(

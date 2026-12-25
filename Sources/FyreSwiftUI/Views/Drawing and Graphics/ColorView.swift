@@ -109,7 +109,7 @@ struct RGBColorSpaceParseStrategy: ParseStrategy, Sendable {
 /// Helpers for creating a SwiftUI `Color` from named colors, CSS hex, or CSS `rgb`/`rgba`.
 extension SwiftUI.Color {
     /// Constructs a Color from a CSS hex string (`#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA`).
-    public init?(fromCSSHex string: String?) {
+    init?(fromCSSHex string: String?) {
         guard let raw = string?.trimmingCharacters(in: .whitespacesAndNewlines),
               raw.hasPrefix("#"),
               let (r, g, b, a) = FyreCSSColor.parseHex(String(raw.dropFirst()))
@@ -120,7 +120,7 @@ extension SwiftUI.Color {
     }
 
     /// Constructs a Color from a CSS `rgb(...)` or `rgba(...)` functional color string.
-    public init?(fromCSSRGB string: String?) {
+    init?(fromCSSRGB string: String?) {
         guard let raw = string?.trimmingCharacters(in: .whitespacesAndNewlines),
               let (r, g, b, a) = FyreCSSColor.parseRGBFunction(raw)
         else {
@@ -130,7 +130,7 @@ extension SwiftUI.Color {
     }
 
     /// Constructs a Color from a CSS `hsl(...)` or `hsla(...)` functional color string.
-    public init?(fromCSSHSL string: String?) {
+    init?(fromCSSHSL string: String?) {
         guard let raw = string?.trimmingCharacters(in: .whitespacesAndNewlines),
               let (r, g, b, a) = FyreCSSColor.parseHSLFunction(raw)
         else {
@@ -141,7 +141,7 @@ extension SwiftUI.Color {
 
     /// Constructs a Color from a named SwiftUI/system color, CSS hex, CSS `rgb`/`rgba`,
     /// CSS `hsl`/`hsla`, CSS named color, or asset catalog color name.
-    public init?(fromNamedOrCSSHex string: String?) {
+    init?(fromNamedOrCSSHex string: String?) {
         guard let raw = string?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty
         else {

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Alignment: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "Alignment") {
             switch name {
             case "bottom":

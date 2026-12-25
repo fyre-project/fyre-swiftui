@@ -17,14 +17,14 @@ import SwiftUI
 /// Parameters:
 /// - `id`: A unique identifier for the rotor entry (string, int, or identifier)
 /// - `in`: The namespace identifier (references a parent `<namespacecontext id="...">`)
-public enum AccessibilityRotorEntryModifier: @unchecked Sendable {
+enum AccessibilityRotorEntryModifier: @unchecked Sendable {
     case accessibilityRotorEntry(id: AnyHashable, in: String)
 }
 
 extension AccessibilityRotorEntryModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityRotorEntry" }
+    static var baseName: String { "accessibilityRotorEntry" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["id", "in"], maxUnlabeled: 0, modifier: "AccessibilityRotorEntryModifier")
         guard let id = syntax.argument(named: "id").flatMap({ AnyHashable(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "AccessibilityRotorEntryModifier", argument: "id")
@@ -44,7 +44,7 @@ extension AccessibilityRotorEntryModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         AccessibilityRotorEntryBody(modifier: self, content: _content)
     }
 }

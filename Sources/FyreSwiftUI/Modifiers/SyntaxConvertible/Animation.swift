@@ -34,7 +34,7 @@ extension Animation: SyntaxConvertible {
         return value
     }
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Iteratively peel chained animation modifiers like:
         // `.spring(duration: 0.5, bounce: 0.3).delay(0.1).speed(1.5)`
         // `.easeInOut(duration: 0.8).repeatForever(autoreverses: true)`

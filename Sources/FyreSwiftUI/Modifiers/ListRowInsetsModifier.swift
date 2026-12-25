@@ -2,15 +2,15 @@ import SwiftUI
 
 /// The space around the content of a row: `listRowInsets(EdgeInsets(…))`, or some edges from OS 26, as
 /// `listRowInsets(.leading, 20)`.
-public enum ListRowInsetsModifier: @unchecked Sendable {
+enum ListRowInsetsModifier: @unchecked Sendable {
     case listRowInsets(EdgeInsets?)
     case edges(Edge.Set, CGFloat?)
 }
 
 extension ListRowInsetsModifier: RuntimeViewModifier {
-    public static var baseName: String { "listRowInsets" }
+    static var baseName: String { "listRowInsets" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 2, modifier: "ListRowInsetsModifier")
         if syntax.arguments.count == 2 {
             self = try Self.edges(syntax)
@@ -45,7 +45,7 @@ extension ListRowInsetsModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .listRowInsets(let value0):
             if let value0 {

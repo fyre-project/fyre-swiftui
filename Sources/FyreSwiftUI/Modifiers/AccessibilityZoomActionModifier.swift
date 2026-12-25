@@ -2,14 +2,14 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling accessibility zoom actions.
-public enum AccessibilityZoomActionModifier: @unchecked Sendable {
+enum AccessibilityZoomActionModifier: @unchecked Sendable {
     case accessibilityZoomAction(String)
 }
 
 extension AccessibilityZoomActionModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityZoomAction" }
+    static var baseName: String { "accessibilityZoomAction" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "AccessibilityZoomActionModifier")
         let handler = try syntax.unlabeledArgument(at: 0).map {
             try FyreEventName($0, modifier: "AccessibilityZoomActionModifier").rawValue
@@ -18,7 +18,7 @@ extension AccessibilityZoomActionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .accessibilityZoomAction(let handler):
             AccessibilityZoomActionBody(content: _content, eventName: handler)

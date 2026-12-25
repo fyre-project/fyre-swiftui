@@ -2,7 +2,7 @@ import SwiftUI
 import FyreBridge
 
 /// The geometry property to observe for `onGeometryChange` modifier.
-public enum GeometryProperty: String, Sendable {
+enum GeometryProperty: String, Sendable {
     case size
     case frame
     case origin
@@ -10,14 +10,14 @@ public enum GeometryProperty: String, Sendable {
 }
 
 /// Modifier for tracking geometry changes and dispatching custom events via `FyreTabSession`.
-public enum OnGeometryChangeModifier: @unchecked Sendable {
+enum OnGeometryChangeModifier: @unchecked Sendable {
     case onGeometryChange(for: GeometryProperty, action: String)
 }
 
 extension OnGeometryChangeModifier: RuntimeViewModifier {
-    public static var baseName: String { "onGeometryChange" }
+    static var baseName: String { "onGeometryChange" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["for", "action"],
             maxUnlabeled: 0,
@@ -47,7 +47,7 @@ extension OnGeometryChangeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onGeometryChange(let property, let action):
             OnGeometryChangeModifierBody(property: property, eventName: action, content: _content)

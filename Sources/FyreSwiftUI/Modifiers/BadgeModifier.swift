@@ -7,15 +7,15 @@ import SwiftUI
 /// <tabitem modifiers="badge(5)">
 /// <tabitem modifiers='badge("New")'>
 /// ```
-public enum BadgeModifier: @unchecked Sendable {
+enum BadgeModifier: @unchecked Sendable {
     case badgeCount(Int)
     case badgeString(String?)
 }
 
 extension BadgeModifier: RuntimeViewModifier {
-    public static var baseName: String { "badge" }
+    static var baseName: String { "badge" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "BadgeModifier")
         guard let arg0 = syntax.unlabeledArgument(at: 0) else {
@@ -46,7 +46,7 @@ extension BadgeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
         switch self {
         case .badgeCount(let count):

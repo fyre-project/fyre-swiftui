@@ -1,13 +1,13 @@
 import SwiftUI
 
-public struct AnyDisclosureGroupStyle: SyntaxConvertible, Sendable {
+struct AnyDisclosureGroupStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
     }
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 

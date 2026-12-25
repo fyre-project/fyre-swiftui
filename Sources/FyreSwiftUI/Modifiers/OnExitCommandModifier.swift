@@ -3,14 +3,14 @@ import FyreBridge
 
 /// Modifier for handling the exit command (Menu button on tvOS, Escape key on macOS).
 #if os(macOS) || os(tvOS)
-public enum OnExitCommandModifier: @unchecked Sendable {
+enum OnExitCommandModifier: @unchecked Sendable {
     case onExitCommand(perform: String)
 }
 
 extension OnExitCommandModifier: RuntimeViewModifier {
-    public static var baseName: String { "onExitCommand" }
+    static var baseName: String { "onExitCommand" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["perform"],
             maxUnlabeled: 0,
@@ -23,7 +23,7 @@ extension OnExitCommandModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onExitCommand(let perform):
             OnExitCommandModifierBody(eventName: perform, content: _content)

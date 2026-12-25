@@ -17,7 +17,7 @@ import FyreBridge
 /// The `trigger` parameter should be an identifier that corresponds to an attribute
 /// on the element. When that attribute's value changes, the feedback will play.
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-public enum SensoryFeedbackModifier: @unchecked Sendable {
+enum SensoryFeedbackModifier: @unchecked Sendable {
     #if os(visionOS)
     case sensoryFeedback(Any, attributeName: String)
     #else
@@ -27,9 +27,9 @@ public enum SensoryFeedbackModifier: @unchecked Sendable {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension SensoryFeedbackModifier: RuntimeViewModifier {
-    public static var baseName: String { "sensoryFeedback" }
+    static var baseName: String { "sensoryFeedback" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["trigger"],
             maxUnlabeled: 1,
@@ -176,7 +176,7 @@ extension SensoryFeedbackModifier: RuntimeViewModifier {
     #endif
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(visionOS)
         switch self {
         case .sensoryFeedback(let feedbackAny, let attributeName):

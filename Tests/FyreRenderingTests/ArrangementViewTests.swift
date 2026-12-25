@@ -4,6 +4,7 @@ import SwiftUI
 import Synchronization
 import Testing
 import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport
@@ -188,8 +189,8 @@ struct ArrangementViewTests {
             nodes += node.children
         }
         let id = try #require(first).id
-        let box = try #require(await waitUntilStill { session.geometry.layoutBox(for: id) })
-        #expect(session.geometry.hitTest(x: box.x + box.width / 2, y: box.y + box.height / 2) == id)
+        let box = try #require(await waitUntilStill { session.places.layoutBox(for: id) })
+        #expect(session.places.hitTest(x: box.x + box.width / 2, y: box.y + box.height / 2) == id)
         await engine.shutdown()
     }
 

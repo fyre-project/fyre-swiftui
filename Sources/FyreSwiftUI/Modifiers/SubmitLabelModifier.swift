@@ -9,14 +9,14 @@ import SwiftUI
 /// <textfield modifiers="submitLabel(.search)">
 /// <textfield modifiers="submitLabel(.send)">
 /// ```
-public enum SubmitLabelModifier: @unchecked Sendable {
+enum SubmitLabelModifier: @unchecked Sendable {
     case submitLabel(SubmitLabel)
 }
 
 extension SubmitLabelModifier: RuntimeViewModifier {
-    public static var baseName: String { "submitLabel" }
+    static var baseName: String { "submitLabel" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -36,7 +36,7 @@ extension SubmitLabelModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .submitLabel(let value):
             _content.submitLabel(value)
@@ -45,7 +45,7 @@ extension SubmitLabelModifier: RuntimeViewModifier {
 }
 
 extension SubmitLabel: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "SubmitLabel") else {
             return nil
         }

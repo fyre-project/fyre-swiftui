@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What a page offers to a drag, the clipboard or a service: a text, a web address or a picture of the app. It is never
 /// a file of the user.
-public enum FyreTransferPayload: Sendable {
+enum FyreTransferPayload: Sendable {
     case text(String)
     case address(URL)
     case image(SwiftUI.Image)
@@ -20,7 +20,7 @@ public enum FyreTransferPayload: Sendable {
 }
 
 extension FyreTransferPayload: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let text = String(syntax: syntax) {
             self = .text(text)
         } else if let address = URL(syntax: syntax) {

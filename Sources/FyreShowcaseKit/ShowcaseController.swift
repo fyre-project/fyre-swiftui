@@ -5,6 +5,7 @@ import os
 import SwiftUI
 import Synchronization
 import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// Showcase resource fetcher serving real CoreText-readable SFNT bytes for deterministic
@@ -182,17 +183,17 @@ private final class SignalContinuation: Sendable {
 /// the multiplatform `FyreShowcase` Xcode app (iPhone, iPad, Mac, Vision Pro, Apple TV, Apple Watch).
 @Observable
 @MainActor
-public final class ShowcaseController {
+final class ShowcaseController {
     private static let logger = Logger(subsystem: "dev.fyre.showcase", category: "app")
     private static let commitWaitTimeout: Duration = .seconds(2)
     private static let commitWaitSliceTimeout: Duration = .milliseconds(50)
     private static let maxBenchmarkSamples = 200
 
-    public let host: LocalVMLMockHost
-    public let engine: FyreEngine
-    public let reachability = FyreReachabilityMonitor()
+    let host: LocalVMLMockHost
+    let engine: FyreEngine
+    let reachability = FyreReachabilityMonitor()
 
-    public var selectedRoute: ShowcaseRoute = .counter {
+    var selectedRoute: ShowcaseRoute = .counter {
         didSet {
             if selectedRoute != .lifecycleAndPWA && isLifecycleOfflineSimulated {
                 setLifecycleOffline(false)
@@ -202,28 +203,28 @@ public final class ShowcaseController {
     /// The most recently ready route whose session is safe to keep on screen while
     /// a newly selected route finishes its ~1-4ms async `openTab` (avoids tearing down
     /// the current screen for a spinner flash without pre-opening unvisited tabs).
-    public private(set) var displayedRoute: ShowcaseRoute?
-    public var showVMLInspector: Bool = false
-    public var sessionsByRoute: [ShowcaseRoute: FyreTabSession] = [:]
-    public var startupError: String?
+    private(set) var displayedRoute: ShowcaseRoute?
+    var showVMLInspector: Bool = false
+    var sessionsByRoute: [ShowcaseRoute: FyreTabSession] = [:]
+    var startupError: String?
     /// Whether simulated offline mode is currently active for the Lifecycle & PWA showcase.
-    public private(set) var isLifecycleOfflineSimulated: Bool = false
+    private(set) var isLifecycleOfflineSimulated: Bool = false
 
     /// Latest measured commit-to-apply latency in milliseconds across all tabs.
-    public var latestCommitLatencyMs: Double?
+    var latestCommitLatencyMs: Double?
 
     /// Recorded 200-op benchmark burst latencies in milliseconds.
-    public var benchmarkSamplesMs: [Double] = [] {
+    var benchmarkSamplesMs: [Double] = [] {
         didSet {
             recomputeBenchmarkPercentiles()
         }
     }
     /// Cached nearest-rank p50 latency in milliseconds, updated only when `benchmarkSamplesMs` mutates.
-    public private(set) var benchmarkP50Ms: Double?
+    private(set) var benchmarkP50Ms: Double?
     /// Cached nearest-rank p95 latency in milliseconds, updated only when `benchmarkSamplesMs` mutates.
-    public private(set) var benchmarkP95Ms: Double?
-    public var benchmarkBurstCount: Int = 0
-    public var isRunningBenchmark: Bool = false
+    private(set) var benchmarkP95Ms: Double?
+    var benchmarkBurstCount: Int = 0
+    var isRunningBenchmark: Bool = false
 
     private struct LiveVMLOverride: Equatable {
         let rootNodeID: FyreNodeID?
@@ -298,8 +299,8 @@ public final class ShowcaseController {
     @ObservationIgnored private let deviceNativeStateBox = DeviceNativeStateBox()
     /// What the last page has been made for, if the showcase has sent it itself. Otherwise the tab has asked for it.
     @ObservationIgnored private var deviceNativeAcceptHeader: String?
-    @ObservationIgnored public var onOpenVisionVolume: (@MainActor () -> Void)?
-    @ObservationIgnored public var onToggleVisionImmersive: (@MainActor () -> Void)?
+    @ObservationIgnored var onOpenVisionVolume: (@MainActor () -> Void)?
+    @ObservationIgnored var onToggleVisionImmersive: (@MainActor () -> Void)?
 
     // Dialog tracking
     @ObservationIgnored private var nextDialogID: UInt64 = 1
@@ -322,7 +323,7 @@ public final class ShowcaseController {
     @ObservationIgnored private var benchmarkTask: Task<Void, Never>?
     @ObservationIgnored private var benchmarkGeneration: UInt64 = 0
 
-    public init() {
+    init() {
         let localHost = LocalVMLMockHost()
         localHost.fontResourceFetcher = ShowcaseFontResourceFetcher()
         ShowcaseFixtures.registerAllRoutes(on: localHost)
@@ -352,12 +353,12 @@ public final class ShowcaseController {
         startEventConsumers()
     }
 
-    public static func routeFromLaunchArguments() -> ShowcaseRoute? {
+    static func routeFromLaunchArguments() -> ShowcaseRoute? {
         routeFromArguments(ProcessInfo.processInfo.arguments)
     }
 
     /// Parses either `--route /path` (or `--route path`) and `--route=/path` (or `--route=path`) from `args`.
-    public static func routeFromArguments(_ args: [String]) -> ShowcaseRoute? {
+    static func routeFromArguments(_ args: [String]) -> ShowcaseRoute? {
         for idx in args.indices {
             let arg = args[idx]
             let raw: String?
@@ -378,14 +379,14 @@ public final class ShowcaseController {
         return nil
     }
 
-    public var activeSession: FyreTabSession? {
+    var activeSession: FyreTabSession? {
         sessionsByRoute[selectedRoute]
     }
 
     /// Session to render for `selectedRoute`: uses the selected route's session once open,
     /// or retains the previously displayed session during the ~1-4ms async tab open so
     /// switching demos transitions directly from screen A to screen B with zero spinner flash.
-    public var displayedSession: FyreTabSession? {
+    var displayedSession: FyreTabSession? {
         if let active = sessionsByRoute[selectedRoute] {
             return active
         }
@@ -396,7 +397,7 @@ public final class ShowcaseController {
     }
 
     /// Updates `selectedRoute` and immediately begins opening its session on demand if needed.
-    public func selectRoute(_ route: ShowcaseRoute) {
+    func selectRoute(_ route: ShowcaseRoute) {
         if route != .lifecycleAndPWA && isLifecycleOfflineSimulated {
             setLifecycleOffline(false)
         }
@@ -411,7 +412,7 @@ public final class ShowcaseController {
     }
 
     /// Synchronizes `displayedRoute` when `selectedRoute` is mutated directly (e.g. bindings/tests).
-    public func syncDisplayedRouteIfReady(for route: ShowcaseRoute) {
+    func syncDisplayedRouteIfReady(for route: ShowcaseRoute) {
         if route != .lifecycleAndPWA && isLifecycleOfflineSimulated {
             setLifecycleOffline(false)
         }
@@ -423,7 +424,7 @@ public final class ShowcaseController {
     // MARK: - Lifecycle & PWA Simulator
 
     /// Human-readable label for the live connection state of the `/lifecycle` tab session.
-    public var activeLifecycleConnectionStateLabel: String {
+    var activeLifecycleConnectionStateLabel: String {
         switch sessionsByRoute[.lifecycleAndPWA]?.connectionState {
         case .launch:
             return "Launch"
@@ -441,7 +442,7 @@ public final class ShowcaseController {
     }
 
     /// Toggles simulated offline mode across both `LocalVMLMockHost` and `FyreReachabilityMonitor`.
-    public func setLifecycleOffline(_ offline: Bool) {
+    func setLifecycleOffline(_ offline: Bool) {
         isLifecycleOfflineSimulated = offline
         host.setSimulatedOffline(offline)
         reachability.statusOverride = offline ? .offline : .connected(interfaceKind: .wifi)
@@ -449,7 +450,7 @@ public final class ShowcaseController {
 
     /// Simulates a fresh cold install while offline with an empty `<head>` disk cache,
     /// exercising Tier 3 App-Bundled lifecycle templates with `hasRenderedBody == false`.
-    public func simulateLifecycleFreshOfflineInstall() async {
+    func simulateLifecycleFreshOfflineInstall() async {
         guard await ensureEngineStarted() else { return }
         guard !Task.isCancelled else { return }
 
@@ -500,13 +501,13 @@ public final class ShowcaseController {
     }
 
     /// Injects an explicit `FyreConnectionState` transition on the `/lifecycle` session.
-    public func simulateLifecycleConnectionState(_ state: FyreConnectionState) {
+    func simulateLifecycleConnectionState(_ state: FyreConnectionState) {
         guard let session = sessionsByRoute[.lifecycleAndPWA] else { return }
         host.simulateConnectionState(tabID: session.id, state: state)
     }
 
     /// Navigates the `/lifecycle` session to the mock HTTP 503 route to demonstrate the error template.
-    public func triggerLifecycleHTTPError() {
+    func triggerLifecycleHTTPError() {
         guard let session = sessionsByRoute[.lifecycleAndPWA] else { return }
         if isLifecycleOfflineSimulated {
             session.clearNavigationError()
@@ -517,7 +518,7 @@ public final class ShowcaseController {
 
     /// Restores online connectivity and transitions `/lifecycle` back to `.connected`
     /// (preserving in-page body state if already rendered, or navigating to `/lifecycle` from cold start).
-    public func restoreLifecycleConnected() async {
+    func restoreLifecycleConnected() async {
         setLifecycleOffline(false)
         if let session = sessionsByRoute[.lifecycleAndPWA] {
             if session.hasRenderedBody {
@@ -533,12 +534,12 @@ public final class ShowcaseController {
 
     /// Clears live and on-disk `<head>` lifecycle templates,
     /// falling back immediately to Tier 3 App-Bundled templates.
-    public func clearLifecycleHeadCache() {
+    func clearLifecycleHeadCache() {
         engine.clearSavedScreens()
     }
 
     /// Returns the live VML source displayed by the VML Source Inspector for `route`.
-    public func vmlSource(for route: ShowcaseRoute) -> String {
+    func vmlSource(for route: ShowcaseRoute) -> String {
         let session = sessionsByRoute[route]
         if let override = liveVMLOverrides[route] {
             let currentRootID = session?.store.root?.id
@@ -666,19 +667,19 @@ public final class ShowcaseController {
     }
 
     /// Starts the showcase engine without opening any tabs (used on watchOS catalog startup).
-    public func ensureStarted() async {
+    func ensureStarted() async {
         _ = await ensureEngineStarted()
     }
 
     /// Starts the engine and opens only the currently selected route on demand.
-    public func ensureStartedAndOpenActive() async {
+    func ensureStartedAndOpenActive() async {
         guard await ensureEngineStarted() else { return }
         guard !Task.isCancelled else { return }
         await ensureSession(for: selectedRoute)
     }
 
     /// Starts the engine and opens all showcase routes (used by full-suite rendering tests).
-    public func ensureStartedAndOpenAll() async {
+    func ensureStartedAndOpenAll() async {
         guard await ensureEngineStarted() else { return }
         guard !Task.isCancelled else { return }
 
@@ -691,13 +692,13 @@ public final class ShowcaseController {
         }
     }
 
-    public func ensureStartedAndOpen(_ route: ShowcaseRoute) async {
+    func ensureStartedAndOpen(_ route: ShowcaseRoute) async {
         guard await ensureEngineStarted() else { return }
         guard !Task.isCancelled else { return }
         await ensureSession(for: route)
     }
 
-    public func ensureSession(for route: ShowcaseRoute) async {
+    func ensureSession(for route: ShowcaseRoute) async {
         if route != .lifecycleAndPWA && isLifecycleOfflineSimulated {
             setLifecycleOffline(false)
         }
@@ -751,7 +752,7 @@ public final class ShowcaseController {
         }
     }
 
-    public func reloadActiveRoute() {
+    func reloadActiveRoute() {
         guard let session = activeSession else { return }
         liveVMLOverrides.removeValue(forKey: selectedRoute)
         elementIndexByTab.removeValue(forKey: session.id)
@@ -813,11 +814,11 @@ public final class ShowcaseController {
         session.reload()
     }
 
-    public func goBackActiveRoute() {
+    func goBackActiveRoute() {
         activeSession?.goBack()
     }
 
-    public func shutdown() async {
+    func shutdown() async {
         if let existing = shutdownTask {
             await existing.value
             return
@@ -1815,7 +1816,7 @@ public final class ShowcaseController {
 
     // MARK: - Device Native Helpers (Runtime Accept Updates, Paste, Digital Crown, VisionOS Scenes)
 
-    public func setVisionImmersiveOpen(_ isOpen: Bool) async {
+    func setVisionImmersiveOpen(_ isOpen: Bool) async {
         deviceNativeStateBox.mutate { $0.visionImmersiveOpen = isOpen }
         if let session = sessionsByRoute[.deviceNative] {
             await reloadDeviceNativeTab(tabID: session.id, session: session)
@@ -2650,7 +2651,7 @@ public final class ShowcaseController {
     // MARK: - Benchmark Execution
 
     /// Triggers `count` sequential 200-op `RenderCommit` bursts timed with `OSSignposter`.
-    public func runBenchmarkBursts(count: Int, tabID: FyreTabID, session: FyreTabSession) async {
+    func runBenchmarkBursts(count: Int, tabID: FyreTabID, session: FyreTabSession) async {
         guard let task = startBenchmarkTask(count: count, tabID: tabID, session: session) else {
             return
         }

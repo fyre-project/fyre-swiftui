@@ -2,14 +2,14 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling submit actions on text fields and other inputs.
-public enum OnSubmitModifier: @unchecked Sendable {
+enum OnSubmitModifier: @unchecked Sendable {
     case onSubmit(of: SubmitTriggers, action: String)
 }
 
 extension OnSubmitModifier: RuntimeViewModifier {
-    public static var baseName: String { "onSubmit" }
+    static var baseName: String { "onSubmit" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["of", "action"],
             maxUnlabeled: 0,
@@ -27,7 +27,7 @@ extension OnSubmitModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onSubmit(let of, let action):
             OnSubmitModifierBody(triggers: of, eventName: action, content: _content)
@@ -58,7 +58,7 @@ private struct OnSubmitModifierBody<Content: View>: View {
 }
 
 extension SubmitTriggers: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
             var combined: SubmitTriggers = []
             for element in elements {

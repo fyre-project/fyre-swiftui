@@ -3,14 +3,14 @@ import SwiftUI
 /// Tells the page when an element scrolls into view or out of it: `onScrollVisibilityChange(threshold: 0.5, rowShown)`.
 ///
 /// The event says whether the element is `visible`. `threshold` is how much of it has to show.
-public enum OnScrollVisibilityChangeModifier: Sendable {
+enum OnScrollVisibilityChangeModifier: Sendable {
     case onScrollVisibilityChange(threshold: Double, perform: String)
 }
 
 extension OnScrollVisibilityChangeModifier: RuntimeViewModifier {
-    public static var baseName: String { "onScrollVisibilityChange" }
+    static var baseName: String { "onScrollVisibilityChange" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnScrollVisibilityChangeModifier"
         try syntax.validateArguments(allowedLabels: ["threshold"], maxUnlabeled: 2, modifier: modifier)
         let threshold = try syntax.parseDefaultArgument(named: "threshold", default: 0.5, modifier: modifier)
@@ -28,7 +28,7 @@ extension OnScrollVisibilityChangeModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onScrollVisibilityChange(let threshold, let perform):
             OnScrollVisibilityChangeBody(threshold: threshold, eventName: perform, content: content)

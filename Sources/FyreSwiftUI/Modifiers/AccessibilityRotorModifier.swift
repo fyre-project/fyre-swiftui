@@ -3,15 +3,15 @@ import FyreBridge
 
 /// Accessibility rotor modifier supporting custom label and system rotors.
 @MainActor
-public enum AccessibilityRotorModifier: @unchecked Sendable {
+enum AccessibilityRotorModifier: @unchecked Sendable {
     case labelEntries(label: String, entries: String)
     case systemRotorEntries(systemRotor: AccessibilitySystemRotor, entries: String)
 }
 
 extension AccessibilityRotorModifier: RuntimeViewModifier {
-    public static var baseName: String { "accessibilityRotor" }
+    static var baseName: String { "accessibilityRotor" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["entries"], maxUnlabeled: 1, modifier: "AccessibilityRotorModifier")
 
         guard let arg0 = syntax.unlabeledArgument(at: 0) else {
@@ -39,7 +39,7 @@ extension AccessibilityRotorModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         AccessibilityRotorModifierBody(modifier: self, content: _content)
     }
 }

@@ -13,38 +13,28 @@ import Foundation
 /// - **Strict statement & closure rejection:** Swift control-flow/declaration keywords (`if`, `public`,
 ///   `func`, `struct`, `let`, etc.), `@attribute` prefixes, Allman-style `{ ... }` blocks, and trailing
 ///   closures (`padding(8) { ... }`) are rejected without executing nested calls.
-public enum ModifierSyntaxParser {
+enum ModifierSyntaxParser {
     /// Maximum allowed expression nesting depth (calls, arrays, tuples, parens, postfix chains).
-    public static let maxNestingDepth = 64
+    static let maxNestingDepth = 64
 
     /// Maximum allowed chained postfix segments or arguments per call/tuple.
-    public static let maxArgumentChainSteps = 64
+    static let maxArgumentChainSteps = 64
 
     /// Maximum total AST nodes allocated across an entire `style="..."` parse.
-    public static let maxASTNodes = 1_024
+    static let maxASTNodes = 1_024
 
     /// Maximum number of syntax issues recorded per `style="..."` parse.
-    public static let maxParseIssues = 32
+    static let maxParseIssues = 32
 
     /// Result of parsing a full `style="..."` modifier string.
-    public struct ParseResult: Sendable {
-        public let calls: [ModifierCall]
-        public let issues: [ModifierResolutionIssue]
-        public let wasTruncated: Bool
-
-        public init(
-            calls: [ModifierCall],
-            issues: [ModifierResolutionIssue],
-            wasTruncated: Bool
-        ) {
-            self.calls = calls
-            self.issues = issues
-            self.wasTruncated = wasTruncated
-        }
+    struct ParseResult: Sendable {
+        let calls: [ModifierCall]
+        let issues: [ModifierResolutionIssue]
+        let wasTruncated: Bool
     }
 
     /// Parses one or more newline- or semicolon-separated modifier call chains from `input`.
-    public static func parseChains(
+    static func parseChains(
         from input: String,
         maxModifiers: Int = ModifierParser.maxModifiersPerStyle
     ) -> ParseResult {
@@ -61,7 +51,7 @@ public enum ModifierSyntaxParser {
     }
 
     /// Parses a single standalone ``ModifierExpr`` (useful for testing and direct expression parsing).
-    public static func parseExpression(_ input: String) -> ModifierExpr? {
+    static func parseExpression(_ input: String) -> ModifierExpr? {
         var lexer = Lexer(input)
         let tokens = lexer.tokenizeAll()
         guard lexer.issues.isEmpty else { return nil }

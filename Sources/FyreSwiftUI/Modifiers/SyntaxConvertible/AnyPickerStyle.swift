@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct AnyPickerStyle: SyntaxConvertible, Sendable {
+struct AnyPickerStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         case inline
@@ -25,7 +25,7 @@ public struct AnyPickerStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 

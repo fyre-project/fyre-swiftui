@@ -5,7 +5,7 @@ import FyreBridge
 ///
 /// `file` is the `id` of the file: `fileMover(isPresented: attr(moving), file: attr(draft), onCompletion: moved)`.
 /// For several files, `files` is a list of IDs, or a JSON list in an attribute: `files: attr(drafts)`.
-public enum FileMoverModifier: @unchecked Sendable {
+enum FileMoverModifier: @unchecked Sendable {
     case fileMover(
         isPresented: NodeAttributeReference<Bool>,
         file: String?,
@@ -19,10 +19,10 @@ public enum FileMoverModifier: @unchecked Sendable {
 }
 
 extension FileMoverModifier: RuntimeViewModifier {
-    public static var baseName: String { "fileMover" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "fileMover" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)
         let modifier = "FileMoverModifier"
         try syntax.validateArguments(
@@ -50,7 +50,7 @@ extension FileMoverModifier: RuntimeViewModifier {
         #endif
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
         FileMoverModifierBody(modifier: self, content: content)
         #else

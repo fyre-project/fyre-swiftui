@@ -7,14 +7,14 @@ import SwiftUI
 /// <text modifiers="truncationMode(.middle)">
 /// <text modifiers="truncationMode(.tail)">
 /// ```
-public enum TruncationModeModifier: @unchecked Sendable {
+enum TruncationModeModifier: @unchecked Sendable {
     case truncationMode(Text.TruncationMode)
 }
 
 extension TruncationModeModifier: RuntimeViewModifier {
-    public static var baseName: String { "truncationMode" }
+    static var baseName: String { "truncationMode" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -34,7 +34,7 @@ extension TruncationModeModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .truncationMode(let mode):
             _content.truncationMode(mode)

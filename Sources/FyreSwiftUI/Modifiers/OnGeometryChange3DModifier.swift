@@ -4,14 +4,14 @@ import SwiftUI
 
 /// Sends an event with the size and the position of a view in space, whenever one of them changes:
 /// `onGeometryChange3D(action: moved)`.
-public enum OnGeometryChange3DModifier: Sendable {
+enum OnGeometryChange3DModifier: Sendable {
     case onGeometryChange3D(action: String)
 }
 
 extension OnGeometryChange3DModifier: RuntimeViewModifier {
-    public static var baseName: String { "onGeometryChange3D" }
+    static var baseName: String { "onGeometryChange3D" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnGeometryChange3DModifier"
         try syntax.validateArguments(allowedLabels: ["action"], maxUnlabeled: 0, modifier: modifier)
         let action = try syntax.argument(named: "action").map {
@@ -20,7 +20,7 @@ extension OnGeometryChange3DModifier: RuntimeViewModifier {
         self = .onGeometryChange3D(action: action)
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .onGeometryChange3D(let action):
             OnGeometryChange3DBody(eventName: action, content: content)

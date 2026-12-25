@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension UnitPoint: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle member access expressions like .center, UnitPoint.topLeading, etc.
         if case .member(let base, let name) = syntax {
             guard base == nil || base?.identifierName == "UnitPoint" else { return nil }

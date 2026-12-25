@@ -190,7 +190,7 @@ public final class GeometrySnapshot: Sendable {
     }
 
     /// The number of elements whose place is known.
-    public var trackedNodeCount: Int {
+    package var trackedNodeCount: Int {
         state.withLock { $0.elements.count }
     }
 }

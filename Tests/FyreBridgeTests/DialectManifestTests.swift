@@ -1,6 +1,7 @@
 import Foundation
 import Testing
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 
 private func findElement(named tagName: String, in node: FyreSubtreeNode) -> FyreSubtreeNode? {
     if node.kind == .element && node.tagName == tagName {

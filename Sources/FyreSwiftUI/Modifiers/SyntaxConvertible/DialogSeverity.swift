@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension DialogSeverity: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "DialogSeverity") else {
             return nil
         }

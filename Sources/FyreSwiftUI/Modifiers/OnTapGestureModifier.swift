@@ -5,16 +5,16 @@ import FyreBridge
 ///
 /// With `coordinateSpace:` or `inputKinds:`, as in `onTapGesture(coordinateSpace: .global)`, the event says where the
 /// tap was.
-public enum OnTapGestureModifier: @unchecked Sendable {
+enum OnTapGestureModifier: @unchecked Sendable {
     case onTapGesture(count: Int, perform: String)
     /// `inputKinds` is the raw value of `GestureInputKinds`, which OS 27 has.
     case placed(count: Int, space: ParsedCoordinateSpace, inputKinds: Int8?, perform: String)
 }
 
 extension OnTapGestureModifier: RuntimeViewModifier {
-    public static var baseName: String { "onTapGesture" }
+    static var baseName: String { "onTapGesture" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "OnTapGestureModifier"
         try syntax.validateArguments(
             allowedLabels: ["count", "coordinateSpace", "inputKinds", "perform"], maxUnlabeled: 0, modifier: modifier
@@ -48,7 +48,7 @@ extension OnTapGestureModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onTapGesture(let count, let perform):
             OnTapGestureModifierBody(count: max(1, count), eventName: perform, content: _content)

@@ -4,20 +4,20 @@ import FyreBridge
 /// Modifier for enabling tab view customization.
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 @MainActor
-public enum TabViewCustomizationModifier: @unchecked Sendable {
+enum TabViewCustomizationModifier: @unchecked Sendable {
     case customizationReference(NodeAttributeReference<TabViewCustomizationState>)
     case customizationNone
 }
 
 /// Placeholder state wrapper for `TabViewCustomization` bindings.
-public struct TabViewCustomizationState: @unchecked Sendable {}
+struct TabViewCustomizationState: @unchecked Sendable {}
 
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, visionOS 2.0, watchOS 11.0, *)
 extension TabViewCustomizationModifier: RuntimeViewModifier {
-    public static var baseName: String { "tabViewCustomization" }
-    public static var attributeReferences: [String] { ["0"] }
+    static var baseName: String { "tabViewCustomization" }
+    static var attributeReferences: [String] { ["0"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         #if os(iOS) || os(macOS) || os(visionOS)
         try syntax.validateArguments(
             allowedLabels: [],
@@ -43,7 +43,7 @@ extension TabViewCustomizationModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if os(iOS) || os(macOS) || os(visionOS)
         TabViewCustomizationModifierBody(modifier: self, content: _content)
         #else

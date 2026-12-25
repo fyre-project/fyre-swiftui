@@ -70,7 +70,7 @@ public struct ShowcaseRootView: View {
         self.init(controller: ShowcaseController())
     }
 
-    public init(controller: ShowcaseController) {
+    init(controller: ShowcaseController) {
         _controller = State(initialValue: controller)
         #if os(watchOS)
         let presentation = Self.initialWatchPresentation(for: controller)

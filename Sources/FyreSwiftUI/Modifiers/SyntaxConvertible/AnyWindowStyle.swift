@@ -3,7 +3,7 @@ import SwiftUI
 /// Type-erased WindowStyle for runtime parsing.
 #if os(macOS)
 @available(macOS 13.0, *)
-public struct AnyWindowStyle: SyntaxConvertible, Sendable {
+struct AnyWindowStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         case plain
@@ -13,7 +13,7 @@ public struct AnyWindowStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 

@@ -8,7 +8,7 @@ import FyreBridge
 /// and keeps the pages that the user can come back to.
 @Observable
 @MainActor
-public final class NavigationCoordinator {
+final class NavigationCoordinator {
     @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
 
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "Navigation")
@@ -18,14 +18,14 @@ public final class NavigationCoordinator {
     /// Equality and hashing use only the stable ``id`` so metadata updates such as
     /// `sameDocumentReplace` updating `url` or `title` never tear down mounted SwiftUI
     /// `NavigationStack` destinations or modals.
-    public struct StackEntry: Identifiable, Hashable, Sendable {
-        public let id: String
-        public let entryIndex: Int
-        public let url: URL
-        public var title: String?
-        public let presentationHint: FyrePresentationHint?
+    struct StackEntry: Identifiable, Hashable, Sendable {
+        let id: String
+        let entryIndex: Int
+        let url: URL
+        var title: String?
+        let presentationHint: FyrePresentationHint?
 
-        public init(
+        init(
             id: String,
             entryIndex: Int,
             url: URL,
@@ -39,18 +39,18 @@ public final class NavigationCoordinator {
             self.presentationHint = presentationHint
         }
 
-        public static func == (lhs: StackEntry, rhs: StackEntry) -> Bool {
+        static func == (lhs: StackEntry, rhs: StackEntry) -> Bool {
             lhs.id == rhs.id
         }
 
-        public func hash(into hasher: inout Hasher) {
+        func hash(into hasher: inout Hasher) {
             hasher.combine(id)
         }
     }
 
     /// Entries pushed onto the client's own stack after ``rootEntry``. Those in a stack further inside a page are in
     /// ``innerStacks``.
-    public var path: [StackEntry] = [] {
+    var path: [StackEntry] = [] {
         didSet {
             guard !isApplyingEngineNavigation, path.count < oldValue.count else { return }
             userHasLeftPlace { $0.path = oldValue }
@@ -58,7 +58,7 @@ public final class NavigationCoordinator {
     }
 
     /// The root entry of the current navigation stack, if loaded.
-    public private(set) var rootEntry: StackEntry?
+    private(set) var rootEntry: StackEntry?
 
     /// The stacks inside of a page in which the user has opened other pages.
     private(set) var innerStacks: [FyreInnerStack] = []
@@ -87,7 +87,7 @@ public final class NavigationCoordinator {
     var activeURL: URL? { topEntry?.url }
 
     /// Currently presented modal sheet entry, if any.
-    public var activeSheet: StackEntry? {
+    var activeSheet: StackEntry? {
         didSet {
             guard !isApplyingEngineNavigation, oldValue != nil, activeSheet == nil else { return }
             userHasLeftPlace { $0.sheet = oldValue }
@@ -95,7 +95,7 @@ public final class NavigationCoordinator {
     }
 
     /// Currently presented full-screen cover entry, if any.
-    public var activeFullScreenCover: StackEntry? {
+    var activeFullScreenCover: StackEntry? {
         didSet {
             guard !isApplyingEngineNavigation, oldValue != nil, activeFullScreenCover == nil else { return }
             userHasLeftPlace { $0.cover = oldValue }
@@ -103,10 +103,10 @@ public final class NavigationCoordinator {
     }
 
     /// The current history entry index reported by the engine.
-    public private(set) var currentEntryIndex: Int = 0
+    private(set) var currentEntryIndex: Int = 0
 
     /// The entry key of the most recently committed engine document.
-    public private(set) var activeCommittedEntryKey: String?
+    private(set) var activeCommittedEntryKey: String?
 
     /// The pages that the user can come back to. The one that was covered last is at the end.
     private var coveredPages: [FyreCoveredPage] = []
@@ -117,21 +117,21 @@ public final class NavigationCoordinator {
     var coveredRoots: [FyreNode] { coveredPages.map(\.root) }
 
     /// How many covered pages the client keeps.
-    public var coveredPageCount: Int { coveredPages.count }
+    var coveredPageCount: Int { coveredPages.count }
 
     /// How many covered pages the client keeps at most. An older one is empty until the engine has sent it again.
     @ObservationIgnored
-    public var maxCoveredPages: Int = 16 {
+    var maxCoveredPages: Int = 16 {
         didSet { dropOldestPages() }
     }
 
     /// Callback invoked when an external URL should be opened outside the engine.
     @ObservationIgnored
-    public var onOpenExternalURL: (@MainActor (URL) -> Void)?
+    var onOpenExternalURL: (@MainActor (URL) -> Void)?
 
     /// Callback invoked when `window.open` requests a new window/tab.
     @ObservationIgnored
-    public var onWindowOpen: (@MainActor (URL) -> Void)?
+    var onWindowOpen: (@MainActor (URL) -> Void)?
 
     /// Lets the engine follow the user.
     @ObservationIgnored
@@ -279,17 +279,17 @@ public final class NavigationCoordinator {
     @ObservationIgnored
     private var syntheticKeyCounter: UInt64 = 0
 
-    public init(maxCoveredPages: Int = 16) {
+    init(maxCoveredPages: Int = 16) {
         self.maxCoveredPages = maxCoveredPages
     }
 
     /// The entry key currently active at the top of the visual hierarchy.
-    public var activeEntryKey: String? { topEntry?.id }
+    var activeEntryKey: String? { topEntry?.id }
 
     // MARK: - Engine-Driven Navigation
 
     /// Processes a navigation event of the engine, and keeps the page with `currentRoot`, which the user leaves.
-    public func handleNavigationEvent(_ event: FyreNavigationEvent, currentRoot: FyreNode?) {
+    func handleNavigationEvent(_ event: FyreNavigationEvent, currentRoot: FyreNode?) {
         handleNavigationEvent(event) { currentRoot.map { ($0, activeURL, FyrePageFiles()) } }
     }
 
@@ -708,7 +708,7 @@ public final class NavigationCoordinator {
     }
 
     /// Forgets all covered pages, for example when memory is short. One that is still on the screen stays.
-    public func dropCoveredPages() {
+    func dropCoveredPages() {
         let shown = [path.last ?? rootEntry, activeSheet, activeFullScreenCover].compactMap { $0.map(frontEntry)?.id }
         coveredPages.removeAll { page in
             !shown.contains(page.entryKey) && !innerStacks.contains { $0.shows(page.entryKey) }
@@ -728,7 +728,7 @@ public final class NavigationCoordinator {
     }
 
     /// Resets all navigation stack state, active modals, and covered pages.
-    public func reset() {
+    func reset() {
         isApplyingEngineNavigation = true
         defer { isApplyingEngineNavigation = false }
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct AnyDatePickerStyle: SyntaxConvertible, Sendable {
+struct AnyDatePickerStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         #if !os(tvOS) && !os(watchOS)
@@ -18,7 +18,7 @@ public struct AnyDatePickerStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 

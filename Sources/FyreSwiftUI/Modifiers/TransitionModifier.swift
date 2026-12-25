@@ -7,15 +7,15 @@ import SwiftUI
 /// * `transition(.blurReplace)`
 /// * `transition(.move(edge: .bottom).combined(with: .opacity))`
 /// * `transition(.asymmetric(insertion: .push(from: .trailing), removal: .scale(scale: 0.7)))`
-public enum TransitionModifier: @unchecked Sendable {
+enum TransitionModifier: @unchecked Sendable {
     case transition(AnyTransition)
     case blurReplace
 }
 
 extension TransitionModifier: RuntimeViewModifier {
-    public static var baseName: String { "transition" }
+    static var baseName: String { "transition" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -39,7 +39,7 @@ extension TransitionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .transition(let transition):
             _content.transition(transition)

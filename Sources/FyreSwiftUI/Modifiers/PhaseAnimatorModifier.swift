@@ -12,14 +12,14 @@ import FyreBridge
 /// * `phaseAnimator(.pulse, trigger: step)` — trigger multi-phase sequence when `step` attribute changes
 /// * `phaseAnimator(phases: [phase(scale: 1.0, opacity: 0.7), phase(scale: 1.08, opacity: 1.0, offsetY: -8, animation: .spring(duration: 0.4, bounce: 0.35))], trigger: step)`
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-public enum PhaseAnimatorModifier: @unchecked Sendable {
+enum PhaseAnimatorModifier: @unchecked Sendable {
     /// Minimum number of custom phases required for a declarative phase animation.
-    public static let minCustomPhases = 2
+    static let minCustomPhases = 2
 
     /// Maximum number of custom phases permitted in a single animation.
-    public static let maxCustomPhases = 32
+    static let maxCustomPhases = 32
 
-    public enum Preset: String, Sendable, Equatable, CaseIterable {
+    enum Preset: String, Sendable, Equatable, CaseIterable {
         case pulse
         case float
         case heartbeat
@@ -29,19 +29,19 @@ public enum PhaseAnimatorModifier: @unchecked Sendable {
     }
 
     /// A single declarative phase state in a custom `phaseAnimator(phases: [...])`.
-    public struct PhaseStep: Sendable, Equatable {
-        public let scaleX: CGFloat
-        public let scaleY: CGFloat
-        public let opacity: Double
-        public let offsetX: CGFloat
-        public let offsetY: CGFloat
-        public let rotation: Double
-        public let rotation3DY: Double
-        public let blur: CGFloat
-        public let hueRotation: Double
-        public let animation: Animation?
+    struct PhaseStep: Sendable, Equatable {
+        let scaleX: CGFloat
+        let scaleY: CGFloat
+        let opacity: Double
+        let offsetX: CGFloat
+        let offsetY: CGFloat
+        let rotation: Double
+        let rotation3DY: Double
+        let blur: CGFloat
+        let hueRotation: Double
+        let animation: Animation?
 
-        public init(
+        init(
             scaleX: CGFloat = 1.0,
             scaleY: CGFloat = 1.0,
             opacity: Double = 1.0,
@@ -74,10 +74,10 @@ public enum PhaseAnimatorModifier: @unchecked Sendable {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension PhaseAnimatorModifier: RuntimeViewModifier {
-    public static var baseName: String { "phaseAnimator" }
-    public static var attributeReferences: [String] { ["trigger"] }
+    static var baseName: String { "phaseAnimator" }
+    static var attributeReferences: [String] { ["trigger"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         if let phasesArg = syntax.argument(named: "phases") {
             try syntax.validateArguments(
                 allowedLabels: ["phases", "trigger"],
@@ -118,7 +118,7 @@ extension PhaseAnimatorModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .continuous(let preset):
             PhaseAnimatorContinuousBody(preset: preset, content: _content)

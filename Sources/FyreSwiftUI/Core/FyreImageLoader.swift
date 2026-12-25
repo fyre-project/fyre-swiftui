@@ -34,7 +34,7 @@ extension Task where Failure == any Error {
 }
 
 /// Errors raised while fetching or decoding remote images through ``FyreImageLoader``.
-public enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
+enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
     case unsupportedScheme(String)
     /// A page may not load from this address, or from the one that the server has redirected to.
     case refusedAddress
@@ -44,7 +44,7 @@ public enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
     case decodeFailed
     case transportFailed(String)
 
-    public var errorDescription: String? {
+    var errorDescription: String? {
         switch self {
         case .unsupportedScheme(let scheme):
             return "Unsupported image URL scheme '\(scheme)'."
@@ -65,13 +65,13 @@ public enum FyreImageLoadError: Error, LocalizedError, Sendable, Equatable {
 }
 
 /// Decoded, thread-safe CoreGraphics image ready for zero-copy SwiftUI presentation.
-public struct FyreDecodedImage: @unchecked Sendable {
-    public let cgImage: CGImage
-    public let pixelWidth: Int
-    public let pixelHeight: Int
-    public let byteCost: Int
+struct FyreDecodedImage: @unchecked Sendable {
+    let cgImage: CGImage
+    let pixelWidth: Int
+    let pixelHeight: Int
+    let byteCost: Int
 
-    public init(cgImage: CGImage) {
+    init(cgImage: CGImage) {
         self.cgImage = cgImage
         self.pixelWidth = cgImage.width
         self.pixelHeight = cgImage.height
@@ -80,20 +80,20 @@ public struct FyreDecodedImage: @unchecked Sendable {
     }
 
     /// Converts the decoded bitmap into a `SwiftUI.Image` at the requested display scale.
-    public func swiftUIImage(scale: CGFloat) -> SwiftUI.Image {
+    func swiftUIImage(scale: CGFloat) -> SwiftUI.Image {
         let safeScale = (scale.isFinite && scale > 0) ? scale : 1.0
         return SwiftUI.Image(decorative: cgImage, scale: safeScale, orientation: .up)
     }
 }
 
 /// Cache and decoding safety limits for ``FyreImageLoader``.
-public struct FyreImageLoaderConfiguration: Sendable, Equatable {
-    public var maxEntries: Int
-    public var maxMemoryBytes: Int
-    public var maxDownloadBytes: Int
-    public var maxPixelDimension: Int
+struct FyreImageLoaderConfiguration: Sendable, Equatable {
+    var maxEntries: Int
+    var maxMemoryBytes: Int
+    var maxDownloadBytes: Int
+    var maxPixelDimension: Int
 
-    public static var `default`: FyreImageLoaderConfiguration {
+    static var `default`: FyreImageLoaderConfiguration {
         #if os(watchOS)
         return FyreImageLoaderConfiguration(
             maxEntries: 16,
@@ -111,7 +111,7 @@ public struct FyreImageLoaderConfiguration: Sendable, Equatable {
         #endif
     }
 
-    public init(
+    init(
         maxEntries: Int,
         maxMemoryBytes: Int,
         maxDownloadBytes: Int,
@@ -135,7 +135,7 @@ public struct FyreImageLoaderConfiguration: Sendable, Equatable {
 /// images again, and shows those that the loader still has in the meantime.
 ///
 /// Pages of different origins share neither images nor downloads, only the limits for the memory.
-public final class FyreImageLoader: Sendable {
+final class FyreImageLoader: Sendable {
     private struct CacheEntry: Sendable {
         let image: FyreDecodedImage
         /// Which file it is from.
@@ -212,12 +212,12 @@ public final class FyreImageLoader: Sendable {
         }
     }
 
-    public let configuration: FyreImageLoaderConfiguration
+    let configuration: FyreImageLoaderConfiguration
 
     private let fetcher: any FyreImageResourceFetcher
     private let state: Mutex<State>
 
-    public init(
+    init(
         fetcher: any FyreImageResourceFetcher = FyreDefaultImageFetcher(),
         configuration: FyreImageLoaderConfiguration = .default
     ) {
@@ -229,7 +229,7 @@ public final class FyreImageLoader: Sendable {
     /// Returns an image synchronously if a page of the same origin as `page` has loaded it, updating LRU recency.
     ///
     /// Without a page, it is one that the app itself has loaded.
-    public func cachedImage(from url: URL, for page: URL?) -> FyreDecodedImage? {
+    func cachedImage(from url: URL, for page: URL?) -> FyreDecodedImage? {
         state.withLock { $0.image(from: FyreDownload(url, for: page)) }
     }
 
@@ -243,17 +243,17 @@ public final class FyreImageLoader: Sendable {
     }
 
     /// Number of decoded images currently retained in the in-memory LRU cache.
-    public var cachedEntryCount: Int {
+    var cachedEntryCount: Int {
         state.withLock { $0.entries.count }
     }
 
     /// Total bytes of decoded bitmaps and `data:` addresses currently retained in the in-memory LRU cache.
-    public var cachedByteCount: Int {
+    var cachedByteCount: Int {
         state.withLock { $0.totalBytes }
     }
 
     /// Number of images currently being fetched or decoded.
-    public var inFlightRequestCount: Int {
+    var inFlightRequestCount: Int {
         state.withLock { $0.inFlight.count }
     }
 
@@ -263,7 +263,7 @@ public final class FyreImageLoader: Sendable {
     }
 
     /// Removes all cached images immediately (called on system memory pressure and engine shutdown).
-    public func clearCache() {
+    func clearCache() {
         (fetcher as? FyreDefaultImageFetcher)?.clearCache()
         let evicted: [FyreDownload: CacheEntry] = state.withLock { state in
             let old = state.entries
@@ -278,7 +278,7 @@ public final class FyreImageLoader: Sendable {
     }
 
     /// Cancels all in-flight fetches and evicts all cached entries.
-    public func cancelAllAndClear() {
+    func cancelAllAndClear() {
         let (evicted, tasks): ([FyreDownload: CacheEntry], [Task<FyreDecodedImage, any Error>]) = state.withLock { state in
             let old = state.entries
             state.entries.removeAll(keepingCapacity: false)
@@ -302,7 +302,7 @@ public final class FyreImageLoader: Sendable {
     ///
     /// `page` is the address of the page that shows the image. An app that loads one ahead needs it, too. Without it, the
     /// image is only there for the app itself, and no name of a server may lead into the network of the user.
-    public func loadImage(from url: URL, for page: URL? = nil) async throws -> FyreDecodedImage {
+    func loadImage(from url: URL, for page: URL? = nil) async throws -> FyreDecodedImage {
         try await loadImage(from: url, for: page, since: nil)
     }
 
@@ -340,12 +340,12 @@ public final class FyreImageLoader: Sendable {
 
     /// Hard pre-decode header dimension ceiling (4096×4096 pixels) preventing decompression bombs
     /// from allocating gigabytes of bitmap memory inside ImageIO before thumbnailing.
-    public static let maxPreDecodeSourceDimension: Int = 4096
+    static let maxPreDecodeSourceDimension: Int = 4096
 
     /// Decodes raw image bytes off the main actor using `ImageIO`, enforcing the pre-decode
     /// `<= 4096×4096` source dimension ceiling, rejecting SVG payloads, honoring EXIF orientation,
     /// and downsampling when either dimension exceeds `maxPixelDimension`.
-    public static func decodeImage(
+    static func decodeImage(
         from data: Data,
         maxPixelDimension: Int = FyreImageLoaderConfiguration.default.maxPixelDimension
     ) throws -> FyreDecodedImage {

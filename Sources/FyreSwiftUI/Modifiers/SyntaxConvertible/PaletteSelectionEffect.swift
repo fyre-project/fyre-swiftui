@@ -2,7 +2,7 @@ import SwiftUI
 
 #if !os(tvOS) && !os(watchOS)
 extension PaletteSelectionEffect: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "PaletteSelectionEffect") {
             switch name {
             case "automatic":

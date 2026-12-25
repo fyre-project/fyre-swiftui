@@ -7,14 +7,14 @@ import FyreBridge
 ///   and when its children come, go or change places
 /// - `.animation(.spring, value: identifier)` - animates when the attribute named `identifier` changes
 /// - `.animation(.spring, value: <literal>)` - animates with a literal Equatable value
-public enum AnimationModifier: @unchecked Sendable {
+enum AnimationModifier: @unchecked Sendable {
     case animation(Animation?)
     case animationWithValue(Animation?, attributeName: String)
     case animationWithLiteralValue(Animation?, literalValue: String)
 }
 
 extension AnimationModifier: RuntimeViewModifier {
-    public static var baseName: String { "animation" }
+    static var baseName: String { "animation" }
 
     private static func parseLiteralValueToken(_ expr: ModifierExpr) -> String? {
         if expr.isNil {
@@ -35,7 +35,7 @@ extension AnimationModifier: RuntimeViewModifier {
         return nil
     }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var errors: [Error] = []
 
         // Try to parse .animation(anim, value: identifierOrLiteral)
@@ -107,7 +107,7 @@ extension AnimationModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .animation(let animation):
             if let animation {

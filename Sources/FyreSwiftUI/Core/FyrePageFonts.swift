@@ -5,7 +5,7 @@ import FyreBridge
 ///
 /// As in a browser, each page has its own names for fonts. The pages of a site only share the files.
 @MainActor
-public final class FyrePageFonts {
+final class FyrePageFonts {
     /// Nobody says when a rule of a stylesheet or an element in the `<head>` is gone, and a script can write a new one again
     /// and again. So the page keeps only the last ones.
     private static let maxFontsOutsideBody = 100
@@ -115,7 +115,7 @@ public final class FyrePageFonts {
 
     /// Finds the font for a name as ``FyreFontRegistry/resolveCustomFont(family:weight:isItalic:)`` does, but first among
     /// those of the page. A text that asks draws again when the answer changes.
-    public func resolveCustomFont(
+    func resolveCustomFont(
         family: String,
         weight: FyreFontWeight = .regular,
         isItalic: Bool = false

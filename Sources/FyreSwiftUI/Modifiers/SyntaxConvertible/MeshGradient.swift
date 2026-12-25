@@ -2,7 +2,7 @@ import SwiftUI
 
 extension SIMD2: SyntaxConvertible where Scalar == Float {
     /// Parses `[0.5, 1]`, `SIMD2(0.5, 1)` or `.init(0.5, 1)`.
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         let values: [ModifierExpr]
         switch syntax {
         case .array(let elements):
@@ -22,7 +22,7 @@ extension SIMD2: SyntaxConvertible where Scalar == Float {
 }
 
 extension MeshGradient.BezierPoint: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .call(let call) = syntax,
               call.isInitializerCall(for: ["MeshGradient.BezierPoint", "BezierPoint"]),
               call.arguments.count == 5 else {

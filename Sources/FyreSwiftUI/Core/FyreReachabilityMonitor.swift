@@ -60,7 +60,7 @@ public struct FyreReachabilitySnapshot: Sendable, Equatable, Hashable {
 
 /// Abstraction over live OS path monitoring (`Network.NWPathMonitor`) so unit tests
 /// can inject deterministic offline/online transitions without relying on live network changes.
-public protocol FyreReachabilityProviding: AnyObject, Sendable {
+protocol FyreReachabilityProviding: AnyObject, Sendable {
     /// Begins monitoring network reachability and invokes `onUpdate` whenever status changes.
     func start(onUpdate: @escaping @Sendable (FyreReachabilitySnapshot) -> Void)
 
@@ -73,7 +73,7 @@ public protocol FyreReachabilityProviding: AnyObject, Sendable {
 /// Works across macOS 15+, iOS 18+, tvOS 18+, watchOS 11+, and visionOS 2+ with zero
 /// third-party dependencies. Each ``start(onUpdate:)`` creates a fresh `NWPathMonitor`
 /// instance so stop/restart cycles behave deterministically.
-public final class FyreNWPathReachabilityProvider: FyreReachabilityProviding, Sendable {
+final class FyreNWPathReachabilityProvider: FyreReachabilityProviding, Sendable {
     private struct Storage: @unchecked Sendable {
         var monitor: NWPathMonitor?
     }
@@ -81,7 +81,7 @@ public final class FyreNWPathReachabilityProvider: FyreReachabilityProviding, Se
     private let storage = Mutex(Storage())
     private let queue: DispatchQueue
 
-    public init(queueLabel: String = "dev.fyre.swiftui.reachability") {
+    init(queueLabel: String = "dev.fyre.swiftui.reachability") {
         self.queue = DispatchQueue(label: queueLabel, qos: .utility)
     }
 
@@ -95,7 +95,7 @@ public final class FyreNWPathReachabilityProvider: FyreReachabilityProviding, Se
         monitorToCancel?.cancel()
     }
 
-    public func start(onUpdate: @escaping @Sendable (FyreReachabilitySnapshot) -> Void) {
+    func start(onUpdate: @escaping @Sendable (FyreReachabilitySnapshot) -> Void) {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { path in
             onUpdate(Self.snapshot(from: path))
@@ -112,7 +112,7 @@ public final class FyreNWPathReachabilityProvider: FyreReachabilityProviding, Se
         monitor.start(queue: queue)
     }
 
-    public func stop() {
+    func stop() {
         let monitorToCancel = storage.withLock { state -> NWPathMonitor? in
             let current = state.monitor
             state.monitor = nil
@@ -183,11 +183,11 @@ public final class FyreReachabilityMonitor {
     public private(set) var interfaceKind: FyreNetworkInterfaceKind
 
     /// Whether the underlying reachability provider is currently active.
-    public private(set) var isMonitoring: Bool = false
+    private(set) var isMonitoring: Bool = false
 
     /// Monotonically incremented exclusively on `isConnected: false -> true` transitions
     /// so multiple SwiftUI views can react to reconnection without overwriting ``onReconnect``.
-    public private(set) var reconnectRevision: UInt64 = 0
+    private(set) var reconnectRevision: UInt64 = 0
 
     /// Optional callback invoked on `@MainActor` ONLY when transitioning from
     /// `isConnected == false` to `isConnected == true`.
@@ -281,7 +281,7 @@ public final class FyreReachabilityMonitor {
     }
 
     /// Alias for ``start()`` communicating lazy start intent.
-    public func startIfNeeded() {
+    func startIfNeeded() {
         start()
     }
 
@@ -392,13 +392,13 @@ extension EnvironmentValues {
     /// for non-blocking offline banners and automatic reconnect retries in ``FyreView``.
     ///
     /// Defaults to `nil` (non-trapping) with zero overhead when not configured.
-    @Entry public var fyreReachabilityMonitor: FyreReachabilityMonitor? = nil
+    @Entry var fyreReachabilityMonitor: FyreReachabilityMonitor? = nil
 }
 
 extension View {
     /// Injects a ``FyreReachabilityMonitor`` into the SwiftUI environment so descendant
     /// ``FyreView`` instances automatically display offline UX and retry on reconnect.
-    public func fyreReachabilityMonitor(_ monitor: FyreReachabilityMonitor?) -> some View {
+    func fyreReachabilityMonitor(_ monitor: FyreReachabilityMonitor?) -> some View {
         environment(\.fyreReachabilityMonitor, monitor)
     }
 }

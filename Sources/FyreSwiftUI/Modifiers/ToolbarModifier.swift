@@ -12,7 +12,7 @@ import SwiftUI
 /// <NavigationSplitView style="toolbar(removing: .sidebarToggle)" />
 /// ```
 @MainActor
-public enum ToolbarModifier: @unchecked Sendable {
+enum ToolbarModifier: @unchecked Sendable {
     case content(content: ViewReference)
     case customizable(id: String, content: ViewReference)
     case removing(ToolbarDefaultItemKind?)
@@ -22,9 +22,9 @@ public enum ToolbarModifier: @unchecked Sendable {
 }
 
 extension ToolbarModifier: RuntimeViewModifier {
-    public static var baseName: String { "toolbar" }
+    static var baseName: String { "toolbar" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         if let removingArg = syntax.argument(named: "removing") {
             try syntax.validateArguments(allowedLabels: ["removing"], maxUnlabeled: 0, modifier: "ToolbarModifier")
             guard let kind = ToolbarDefaultItemKind?(syntax: removingArg.expression) else {
@@ -115,7 +115,7 @@ extension ToolbarModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .content(let toolbarContent):
             FyreToolbarModifierHost(

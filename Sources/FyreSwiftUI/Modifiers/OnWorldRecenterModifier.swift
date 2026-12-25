@@ -4,15 +4,15 @@ import FyreBridge
 /// Modifier for responding to world recentering events in visionOS.
 #if os(visionOS)
 @available(visionOS 26.0, *)
-public enum OnWorldRecenterModifier: @unchecked Sendable {
+enum OnWorldRecenterModifier: @unchecked Sendable {
     case onWorldRecenter(action: String)
 }
 
 @available(visionOS 26.0, *)
 extension OnWorldRecenterModifier: RuntimeViewModifier {
-    public static var baseName: String { "onWorldRecenter" }
+    static var baseName: String { "onWorldRecenter" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: ["action"],
             maxUnlabeled: 0,
@@ -25,7 +25,7 @@ extension OnWorldRecenterModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .onWorldRecenter(let action):
             OnWorldRecenterModifierBody(eventName: action, content: _content)

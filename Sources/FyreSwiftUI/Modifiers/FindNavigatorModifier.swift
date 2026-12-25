@@ -6,16 +6,16 @@ import FyreBridge
 #if os(iOS) || os(macOS) || os(visionOS)
 @available(iOS 16.0, macOS 26.0, *)
 @MainActor
-public enum FindNavigatorModifier: @unchecked Sendable {
+enum FindNavigatorModifier: @unchecked Sendable {
     case findNavigator(isPresented: NodeAttributeReference<Bool>)
 }
 
 @available(iOS 16.0, macOS 26.0, *)
 extension FindNavigatorModifier: RuntimeViewModifier {
-    public static var baseName: String { "findNavigator" }
-    public static var attributeReferences: [String] { ["isPresented"] }
+    static var baseName: String { "findNavigator" }
+    static var attributeReferences: [String] { ["isPresented"] }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["isPresented"], maxUnlabeled: 0, modifier: "FindNavigatorModifier")
         guard let isPresented = syntax.argument(named: "isPresented").flatMap({ NodeAttributeReference<Bool>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: "FindNavigatorModifier", argument: "isPresented")
@@ -24,7 +24,7 @@ extension FindNavigatorModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         FindNavigatorModifierBody(modifier: self, content: _content)
     }
 }

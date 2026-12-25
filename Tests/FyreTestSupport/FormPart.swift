@@ -1,5 +1,5 @@
 import Foundation
-import FyreBridge
+import FyreCraneMock
 
 /// One entry of a form, as a server gets it with `enctype="multipart/form-data"`.
 public struct FormPart: Equatable, Sendable {

@@ -11,16 +11,16 @@ import SwiftUI
 /// and dispatches `<ToolbarItem>`, `<ToolbarItemGroup>`, and `<ToolbarTitleMenu>` children to
 /// real SwiftUI toolbar primitives while wrapping plain view children in `.automatic` toolbar items.
 @MainActor
-public struct FyreToolbarContent: ToolbarContent {
+struct FyreToolbarContent: ToolbarContent {
     @Environment(FyreNode.self) private var envNode: FyreNode?
     @Environment(FyreTabSession.self) private var envSession: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
 
-    public let reference: String?
+    let reference: String?
     private let explicitNode: FyreNode?
     private let explicitSession: FyreTabSession?
 
-    public init(reference: String?, node: FyreNode? = nil, session: FyreTabSession? = nil) {
+    init(reference: String?, node: FyreNode? = nil, session: FyreTabSession? = nil) {
         self.reference = reference
         self.explicitNode = node
         self.explicitSession = session
@@ -43,7 +43,7 @@ public struct FyreToolbarContent: ToolbarContent {
     }
 
     @ToolbarContentBuilder
-    public var body: some ToolbarContent {
+    var body: some ToolbarContent {
         ForEach(FyreNode.disambiguatedChildren(resolvedItems)) { item in
             FyreToolbarChildContent(child: item.node, session: resolvedSession)
         }
@@ -149,16 +149,16 @@ public struct FyreToolbarContent: ToolbarContent {
 
 /// Dynamic `CustomizableToolbarContent` bridge for `.toolbar(id:content:)` customizable toolbars.
 @MainActor
-public struct FyreCustomizableToolbarContent: CustomizableToolbarContent {
+struct FyreCustomizableToolbarContent: CustomizableToolbarContent {
     @Environment(FyreNode.self) private var envNode: FyreNode?
     @Environment(FyreTabSession.self) private var envSession: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
 
-    public let reference: String?
+    let reference: String?
     private let explicitNode: FyreNode?
     private let explicitSession: FyreTabSession?
 
-    public init(reference: String?, node: FyreNode? = nil, session: FyreTabSession? = nil) {
+    init(reference: String?, node: FyreNode? = nil, session: FyreTabSession? = nil) {
         self.reference = reference
         self.explicitNode = node
         self.explicitSession = session
@@ -181,7 +181,7 @@ public struct FyreCustomizableToolbarContent: CustomizableToolbarContent {
     }
 
     @ToolbarContentBuilder
-    public var body: some CustomizableToolbarContent {
+    var body: some CustomizableToolbarContent {
         ForEach(FyreNode.disambiguatedChildren(resolvedItems)) { item in
             FyreCustomizableToolbarChildContent(child: item.node, session: resolvedSession)
         }

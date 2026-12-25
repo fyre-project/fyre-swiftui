@@ -7,7 +7,7 @@ extension Shader: SyntaxConvertible {
     /// - `ShaderLibrary.myShader()`
     /// - `ShaderLibrary.myShader(.float(1.0), .color(.red))`
     /// - `ShaderLibrary.default.myShader()`
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Shader is created via ShaderLibrary.shaderName(...args...)
         // The syntax is a function call on a member access of ShaderLibrary
         guard case .call(let functionCall) = syntax,
@@ -52,7 +52,7 @@ extension Shader.Argument: SyntaxConvertible {
     /// - `.color(.red)`
     /// - `.colorArray([.red, .blue])`
     /// - `.boundingRect`
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle simple member access for properties like .boundingRect / Shader.Argument.boundingRect
         if let name = syntax.memberName(allowingBase: "Shader.Argument") {
             switch name {
@@ -148,7 +148,7 @@ extension Shader.Argument: SyntaxConvertible {
 #endif
 
 extension Float: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let doubleValue = Double(finiteSyntax: syntax) else {
             return nil
         }

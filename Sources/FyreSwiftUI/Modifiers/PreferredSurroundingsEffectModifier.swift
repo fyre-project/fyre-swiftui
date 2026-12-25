@@ -4,14 +4,14 @@ import SwiftUI
 
 /// How the room around the person looks: `preferredSurroundingsEffect(.dark)`, `.semiDark`, `.ultraDark`,
 /// `.dim(intensity: 0.5)`, `.colorMultiply(.red)` or `nil`.
-public enum PreferredSurroundingsEffectModifier: @unchecked Sendable {
+enum PreferredSurroundingsEffectModifier: @unchecked Sendable {
     case preferredSurroundingsEffect(SurroundingsEffect?)
 }
 
 extension PreferredSurroundingsEffectModifier: RuntimeViewModifier {
-    public static var baseName: String { "preferredSurroundingsEffect" }
+    static var baseName: String { "preferredSurroundingsEffect" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         let modifier = "PreferredSurroundingsEffectModifier"
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: modifier)
         guard syntax.unlabeledArgument(at: 0) != nil else {
@@ -22,7 +22,7 @@ extension PreferredSurroundingsEffectModifier: RuntimeViewModifier {
         )
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         switch self {
         case .preferredSurroundingsEffect(let effect):
             content.preferredSurroundingsEffect(effect)
@@ -31,7 +31,7 @@ extension PreferredSurroundingsEffectModifier: RuntimeViewModifier {
 }
 
 extension SurroundingsEffect: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let call = syntax.callValue {
             guard call.arguments.count == 1, let argument = call.arguments.first else { return nil }
             switch call.callee.memberName(allowingBase: "SurroundingsEffect") {

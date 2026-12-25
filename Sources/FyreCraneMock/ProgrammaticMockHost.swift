@@ -1,12 +1,13 @@
 import CCraneMock
 import Foundation
 import Synchronization
+import FyreBridge
 
 /// Errors raised by ``ProgrammaticMockHost`` lifecycle operations.
-public enum ProgrammaticMockHostError: Error, Sendable, Equatable, CustomStringConvertible {
+enum ProgrammaticMockHostError: Error, Sendable, Equatable, CustomStringConvertible {
     case hostShutDown
 
-    public var description: String {
+    var description: String {
         switch self {
         case .hostShutDown:
             return "ProgrammaticMockHost has been shut down; call start() before creating new tabs."

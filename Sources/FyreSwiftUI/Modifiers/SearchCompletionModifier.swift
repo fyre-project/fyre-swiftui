@@ -11,14 +11,14 @@ import SwiftUI
 ///
 /// Note: The token-based overload (`searchCompletion(_:)` with `SearchToken`) is not supported
 /// because it requires compile-time type information that cannot be parsed from syntax.
-public enum SearchCompletionModifier: @unchecked Sendable {
+enum SearchCompletionModifier: @unchecked Sendable {
     case searchCompletion(Swift.String)
 }
 
 extension SearchCompletionModifier: RuntimeViewModifier {
-    public static var baseName: String { "searchCompletion" }
+    static var baseName: String { "searchCompletion" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "SearchCompletionModifier")
         // searchCompletion(_ completion: String)
         guard let value0 = syntax.unlabeledArgument(at: 0).flatMap({ Swift.String(syntax: $0.expression) }) else {
@@ -28,7 +28,7 @@ extension SearchCompletionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .searchCompletion(let completion):
             _content.searchCompletion(completion)

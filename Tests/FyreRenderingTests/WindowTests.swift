@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 import FyreBridge
+import FyreCraneMock
 @testable import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport

@@ -4,7 +4,7 @@ import Accessibility
 // MARK: - AccessibilityTraits
 
 extension AccessibilityTraits: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle single trait like .isButton or AccessibilityTraits.isButton
         if let single = Self.parseSingle(syntax) {
             self = single
@@ -87,7 +87,7 @@ extension AccessibilityTraits: SyntaxConvertible {
 // MARK: - AccessibilityTechnologies
 
 extension AccessibilityTechnologies: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if case .array(let elements) = syntax {
             let technologies = elements.compactMap(Self.parseSingle)
             guard technologies.count == elements.count else { return nil }
@@ -111,7 +111,7 @@ extension AccessibilityTechnologies: SyntaxConvertible {
 // MARK: - AccessibilityChildBehavior
 
 extension AccessibilityChildBehavior: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "AccessibilityChildBehavior") else {
             return nil
         }
@@ -132,7 +132,7 @@ extension AccessibilityChildBehavior: SyntaxConvertible {
 // MARK: - AccessibilityHeadingLevel
 
 extension AccessibilityHeadingLevel: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "AccessibilityHeadingLevel") else {
             return nil
         }
@@ -153,7 +153,7 @@ extension AccessibilityHeadingLevel: SyntaxConvertible {
 // MARK: - AccessibilityTextContentType
 
 extension AccessibilityTextContentType: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "AccessibilityTextContentType") else {
             return nil
         }
@@ -175,7 +175,7 @@ extension AccessibilityTextContentType: SyntaxConvertible {
 // MARK: - AccessibilityDirectTouchOptions
 
 extension AccessibilityDirectTouchOptions: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let single = Self.parseSingle(syntax) {
             self = single
             return
@@ -212,7 +212,7 @@ extension AccessibilityDirectTouchOptions: SyntaxConvertible {
 // MARK: - AccessibilityActionCategory
 
 extension AccessibilityActionCategory: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "AccessibilityActionCategory") else {
             return nil
         }
@@ -228,7 +228,7 @@ extension AccessibilityActionCategory: SyntaxConvertible {
 // MARK: - AccessibilitySystemRotor
 
 extension AccessibilitySystemRotor: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(allowingBase: "AccessibilitySystemRotor") else {
             return nil
         }
@@ -253,7 +253,7 @@ extension AccessibilitySystemRotor: SyntaxConvertible {
 // MARK: - AccessibilityCustomContentKey
 
 extension AccessibilityCustomContentKey: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle AccessibilityCustomContentKey("label") constructor
         if case .call(let functionCall) = syntax,
            functionCall.isInitializerCall(for: "AccessibilityCustomContentKey"),
@@ -277,7 +277,7 @@ extension AccessibilityCustomContentKey: SyntaxConvertible {
 // MARK: - AXCustomContent.Importance
 
 extension AXCustomContent.Importance: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let name = syntax.memberName(
             allowingBases: ["AXCustomContent.Importance", "Accessibility.AXCustomContent.Importance"]
         ) else {

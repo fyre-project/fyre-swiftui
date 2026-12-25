@@ -1,14 +1,14 @@
 import SwiftUI
 
 /// Result of applying a shape modifier — either preserves `Shape` type or converts to `View`.
-public enum ShapeModifierResult: @unchecked Sendable {
+enum ShapeModifierResult: @unchecked Sendable {
     case shape(any SwiftUI.Shape)
     case view(AnyView)
 }
 
 /// Protocol for modifiers that can be applied directly to `Shape` types.
 @MainActor
-public protocol RuntimeShapeModifier: SendableMetatype {
+protocol RuntimeShapeModifier: SendableMetatype {
     /// The base name of the modifier function (e.g., `"stroke"`, `"fill"`, `"trim"`).
     nonisolated static var baseName: String { get }
 
@@ -23,10 +23,10 @@ public protocol RuntimeShapeModifier: SendableMetatype {
 
 /// Type-erased wrapper for `RuntimeShapeModifier`.
 @MainActor
-public struct AnyRuntimeShapeModifier: @unchecked Sendable {
+struct AnyRuntimeShapeModifier: @unchecked Sendable {
     private let _shapeBody: @MainActor (any SwiftUI.Shape) -> ShapeModifierResult
 
-    public init<M: RuntimeShapeModifier>(_ modifier: M) {
+    init<M: RuntimeShapeModifier>(_ modifier: M) {
         self._shapeBody = { @MainActor shape in
             @MainActor func apply<S: SwiftUI.Shape>(_ s: S) -> ShapeModifierResult {
                 modifier.shapeBody(content: s)
@@ -43,7 +43,7 @@ public struct AnyRuntimeShapeModifier: @unchecked Sendable {
         }
     }
 
-    public func shapeBody(content: any SwiftUI.Shape) -> ShapeModifierResult {
+    func shapeBody(content: any SwiftUI.Shape) -> ShapeModifierResult {
         _shapeBody(content)
     }
 }

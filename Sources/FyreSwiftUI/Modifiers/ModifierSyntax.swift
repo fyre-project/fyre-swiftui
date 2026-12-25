@@ -1,7 +1,7 @@
 import Foundation
 
 /// Supported type hints for `attr(name type(type))` expressions, which can also have brackets as in CSS: `type(<type>)`.
-public enum ModifierAttrType: String, Sendable, Equatable, Hashable, CaseIterable {
+enum ModifierAttrType: String, Sendable, Equatable, Hashable, CaseIterable {
     case string
     case number
     case integer
@@ -18,7 +18,7 @@ public enum ModifierAttrType: String, Sendable, Equatable, Hashable, CaseIterabl
 /// Replaces `SwiftSyntax` with a lightweight, zero-dependency, `Sendable` AST
 /// tailored to SwiftUI modifier syntax (calls, member chains, literals, ranges,
 /// arrays, tuples, key paths, template slots, and one-way `attr(...)` reads).
-public indirect enum ModifierExpr: Sendable, Equatable {
+indirect enum ModifierExpr: Sendable, Equatable {
     /// A bare identifier (e.g. `myTemplate`, `Color`).
     case identifier(String)
 
@@ -82,28 +82,28 @@ public indirect enum ModifierExpr: Sendable, Equatable {
     // MARK: - Convenience Constructors
 
     /// Creates a leading-dot implicit member expression (`.name`).
-    public static func member(name: String) -> ModifierExpr {
+    static func member(name: String) -> ModifierExpr {
         .member(base: nil, name: name)
     }
 
     /// Creates an integer literal expression from an `Int`.
-    public static func integer(_ value: Int) -> ModifierExpr {
+    static func integer(_ value: Int) -> ModifierExpr {
         .integer(value, raw: String(value))
     }
 
     /// Creates a floating-point literal expression from a `Double`.
-    public static func float(_ value: Double) -> ModifierExpr {
+    static func float(_ value: Double) -> ModifierExpr {
         .float(value, raw: String(value))
     }
 
     /// Creates a degree-suffixed angle literal expression from a `Double`.
-    public static func angleDegrees(_ value: Double) -> ModifierExpr {
+    static func angleDegrees(_ value: Double) -> ModifierExpr {
         .angleDegrees(value, raw: "\(value)deg")
     }
 
     /// Creates a string literal expression from a decoded `String`, properly escaping
     /// quotes, backslashes, and control characters in its raw representation.
-    public static func string(_ value: String) -> ModifierExpr {
+    static func string(_ value: String) -> ModifierExpr {
         .string(value, raw: Self.escapedStringLiteral(value))
     }
 
@@ -137,19 +137,19 @@ public indirect enum ModifierExpr: Sendable, Equatable {
     // MARK: - Inspection Helpers
 
     /// Returns `true` when this expression is the `nil` literal.
-    public var isNil: Bool {
+    var isNil: Bool {
         if case .nil = self { return true }
         return false
     }
 
     /// Returns the identifier name if this expression is `.identifier`.
-    public var identifierName: String? {
+    var identifierName: String? {
         if case .identifier(let name) = self { return name }
         return nil
     }
 
     /// Returns the member name if this expression is `.member`.
-    public var memberName: String? {
+    var memberName: String? {
         if case .member(_, let name) = self { return name }
         return nil
     }
@@ -158,7 +158,7 @@ public indirect enum ModifierExpr: Sendable, Equatable {
     /// or a chain of member accesses rooted at an identifier (e.g. `"Color"`,
     /// `"Font.Design"`, `"SwiftUI.Alignment"`), or `nil` for implicit-base members,
     /// calls, or literals.
-    public var dottedIdentifierPath: String? {
+    var dottedIdentifierPath: String? {
         var parts: [String] = []
         var current = self
         while true {
@@ -185,7 +185,7 @@ public indirect enum ModifierExpr: Sendable, Equatable {
     /// - If `base` is present, its dotted identifier path (optionally prefixed with `SwiftUI.`
     ///   or `SwiftUICore.`) MUST match one of `allowedBases`. Rejects arbitrary unrelated bases
     ///   such as `Color.automatic`.
-    public func memberName(allowingBases allowedBases: [String] = []) -> String? {
+    func memberName(allowingBases allowedBases: [String] = []) -> String? {
         guard case .member(let base, let name) = self else { return nil }
         guard let base else { return name }
         guard !allowedBases.isEmpty, let basePath = base.dottedIdentifierPath else { return nil }
@@ -197,18 +197,18 @@ public indirect enum ModifierExpr: Sendable, Equatable {
 
     /// Convenience overload accepting a single allowed base type name (e.g. `"Alignment"`
     /// or `"Font.Design"`).
-    public func memberName(allowingBase allowedBase: String) -> String? {
+    func memberName(allowingBase allowedBase: String) -> String? {
         memberName(allowingBases: [allowedBase])
     }
 
     /// Returns the base and member name if this expression is `.member`.
-    public var memberAccess: (base: ModifierExpr?, name: String)? {
+    var memberAccess: (base: ModifierExpr?, name: String)? {
         if case .member(let base, let name) = self { return (base, name) }
         return nil
     }
 
     /// Returns the underlying ``ModifierCall`` if this expression is `.call`.
-    public var callValue: ModifierCall? {
+    var callValue: ModifierCall? {
         if case .call(let call) = self { return call }
         return nil
     }
@@ -217,13 +217,13 @@ public indirect enum ModifierExpr: Sendable, Equatable {
     /// and qualified type-name matching (e.g. `"Font.TextStyle"`, `".init"`, `".blue"`).
     ///
     /// Formatted iteratively (zero call-stack recursion) and bounded for safety.
-    public var trimmedDescription: String {
+    var trimmedDescription: String {
         ModifierSyntaxFormatter.format(expr: self, maxCharacters: ModifierSyntaxFormatter.defaultMaxDescriptionCharacters)
     }
 
     /// Returns a stack-safe, source-formatted representation truncated to at most
     /// `maxCharacters` characters (using `"..."` when truncated).
-    public func boundedDescription(maxCharacters: Int = 160) -> String {
+    func boundedDescription(maxCharacters: Int = 160) -> String {
         ModifierSyntaxFormatter.format(expr: self, maxCharacters: max(0, maxCharacters))
     }
 
@@ -247,28 +247,28 @@ public indirect enum ModifierExpr: Sendable, Equatable {
 }
 
 /// A single labeled or unlabeled argument inside a ``ModifierCall`` or tuple.
-public struct ModifierArgument: Sendable, Equatable {
-    public let label: String?
-    public let expression: ModifierExpr
+struct ModifierArgument: Sendable, Equatable {
+    let label: String?
+    let expression: ModifierExpr
 
-    public init(label: String? = nil, expression: ModifierExpr) {
+    init(label: String? = nil, expression: ModifierExpr) {
         self.label = label
         self.expression = expression
     }
 
     /// Source-formatted representation (`label: expr` or `expr`).
-    public var trimmedDescription: String {
+    var trimmedDescription: String {
         ModifierSyntaxFormatter.format(argument: self, maxCharacters: ModifierSyntaxFormatter.defaultMaxDescriptionCharacters)
     }
 }
 
 /// A parsed function, method, or initializer call inside a Fyre `style="..."` string.
-public struct ModifierCall: Sendable, Equatable {
-    public let callee: ModifierExpr
-    public let arguments: [ModifierArgument]
-    public let rawSource: String?
+struct ModifierCall: Sendable, Equatable {
+    let callee: ModifierExpr
+    let arguments: [ModifierArgument]
+    let rawSource: String?
 
-    public init(
+    init(
         callee: ModifierExpr,
         arguments: [ModifierArgument] = [],
         rawSource: String? = nil
@@ -279,19 +279,19 @@ public struct ModifierCall: Sendable, Equatable {
     }
 
     /// Convenience initializer for constructing a bare modifier call by name.
-    public init(name: String, arguments: [ModifierArgument] = []) {
+    init(name: String, arguments: [ModifierArgument] = []) {
         self.callee = .identifier(name)
         self.arguments = arguments
         self.rawSource = nil
     }
 
     /// Compares semantic fields (`callee` and `arguments`), ignoring formatting/source trivia in `rawSource`.
-    public static func == (lhs: ModifierCall, rhs: ModifierCall) -> Bool {
+    static func == (lhs: ModifierCall, rhs: ModifierCall) -> Bool {
         lhs.callee == rhs.callee && lhs.arguments == rhs.arguments
     }
 
     /// The base function or method name being called (e.g. `"padding"`, `"system"`, `"Color"`).
-    public var name: String {
+    var name: String {
         switch callee {
         case .identifier(let name):
             return name
@@ -303,7 +303,7 @@ public struct ModifierCall: Sendable, Equatable {
     }
 
     /// The receiver base expression if `callee` is a member access, or `nil` otherwise.
-    public var base: ModifierExpr? {
+    var base: ModifierExpr? {
         if case .member(let base, _) = callee {
             return base
         }
@@ -313,7 +313,7 @@ public struct ModifierCall: Sendable, Equatable {
     /// Returns `true` when `callee` is a direct initializer for one of `typeNames`
     /// (`Type(...)`, `Type.init(...)`, `SwiftUI.Type(...)`, `SwiftUI.Type.init(...)`),
     /// or `.init(...)` when `allowImplicitInit` is `true`.
-    public func isInitializerCall(
+    func isInitializerCall(
         for typeNames: [String],
         allowImplicitInit: Bool = true
     ) -> Bool {
@@ -334,7 +334,7 @@ public struct ModifierCall: Sendable, Equatable {
 
     /// Convenience overload accepting a single allowed initializer type name (e.g. `"CGPoint"`
     /// or `"Locale.Language"`).
-    public func isInitializerCall(
+    func isInitializerCall(
         for typeName: String,
         allowImplicitInit: Bool = true
     ) -> Bool {
@@ -342,12 +342,12 @@ public struct ModifierCall: Sendable, Equatable {
     }
 
     /// Source-formatted comma-separated argument list.
-    public var argumentsDescription: String {
+    var argumentsDescription: String {
         ModifierSyntaxFormatter.format(arguments: arguments, maxCharacters: ModifierSyntaxFormatter.defaultMaxDescriptionCharacters)
     }
 
     /// Source-formatted representation of this call.
-    public var trimmedDescription: String {
+    var trimmedDescription: String {
         if let rawSource {
             return ModifierSyntaxFormatter.truncate(rawSource, maxCharacters: ModifierSyntaxFormatter.defaultMaxDescriptionCharacters)
         }
@@ -356,7 +356,7 @@ public struct ModifierCall: Sendable, Equatable {
 
     /// Returns a stack-safe, source-formatted representation of this call truncated to at most
     /// `maxCharacters` characters (using `"..."` when truncated).
-    public func boundedDescription(maxCharacters: Int = 160) -> String {
+    func boundedDescription(maxCharacters: Int = 160) -> String {
         let limit = max(0, maxCharacters)
         if let rawSource {
             return ModifierSyntaxFormatter.truncate(rawSource, maxCharacters: limit)
@@ -367,19 +367,19 @@ public struct ModifierCall: Sendable, Equatable {
     // MARK: - Argument Lookup & Validation
 
     /// Returns the first argument matching exact `label == name`.
-    public func argument(named name: String) -> ModifierArgument? {
+    func argument(named name: String) -> ModifierArgument? {
         arguments.first(where: { $0.label == name })
     }
 
     /// Returns the argument at positional `index` ONLY if it is unlabeled (`label == nil`).
-    public func unlabeledArgument(at index: Int) -> ModifierArgument? {
+    func unlabeledArgument(at index: Int) -> ModifierArgument? {
         guard index >= 0, index < arguments.count else { return nil }
         let arg = arguments[index]
         return arg.label == nil ? arg : nil
     }
 
     /// Parses a labeled argument as `T`, returning `nil` if absent or unparseable.
-    public func argument<T: SyntaxConvertible>(named name: String) -> T? {
+    func argument<T: SyntaxConvertible>(named name: String) -> T? {
         guard let arg = arguments.first(where: { $0.label == name }) else {
             return nil
         }
@@ -387,7 +387,7 @@ public struct ModifierCall: Sendable, Equatable {
     }
 
     /// Parses a labeled argument as `T`, falling back to `defaultValue` if absent or unparseable.
-    public func argument<T: SyntaxConvertible>(named name: String, default defaultValue: T) -> T {
+    func argument<T: SyntaxConvertible>(named name: String, default defaultValue: T) -> T {
         guard let arg = arguments.first(where: { $0.label == name }) else {
             return defaultValue
         }
@@ -396,7 +396,7 @@ public struct ModifierCall: Sendable, Equatable {
 
     /// Validates that every argument label is in `allowedLabels`, no label is duplicated,
     /// and positional unlabeled arguments only appear within `0..<max(0, maxUnlabeled)`.
-    public func validateArguments(
+    func validateArguments(
         allowedLabels: Set<String>,
         maxUnlabeled: Int = 0,
         modifier: String
@@ -444,7 +444,7 @@ public struct ModifierCall: Sendable, Equatable {
 
     /// Parses an optional labeled argument: returns `nil` when omitted or explicitly `nil`,
     /// throws if present with an unparseable value.
-    public func parseOptionalArgument<T: SyntaxConvertible>(
+    func parseOptionalArgument<T: SyntaxConvertible>(
         named name: String,
         modifier: String
     ) throws -> T? {
@@ -464,7 +464,7 @@ public struct ModifierCall: Sendable, Equatable {
 
     /// Parses a defaulted labeled argument: returns `defaultValue` when omitted,
     /// throws if present with an unparseable value.
-    public func parseDefaultArgument<T: SyntaxConvertible>(
+    func parseDefaultArgument<T: SyntaxConvertible>(
         named name: String,
         default defaultValue: T,
         modifier: String
@@ -482,7 +482,7 @@ public struct ModifierCall: Sendable, Equatable {
 
     /// Parses an optional unlabeled argument at `index`: returns `nil` when omitted or explicitly `nil`,
     /// throws if present with an unparseable value.
-    public func parseOptionalUnlabeledArgument<T: SyntaxConvertible>(
+    func parseOptionalUnlabeledArgument<T: SyntaxConvertible>(
         at index: Int,
         name: String,
         modifier: String
@@ -502,7 +502,7 @@ public struct ModifierCall: Sendable, Equatable {
     }
 
     /// The unlabeled argument at `index`, which the modifier cannot do without.
-    public func parseUnlabeledArgument<T: SyntaxConvertible>(
+    func parseUnlabeledArgument<T: SyntaxConvertible>(
         at index: Int,
         name: String,
         modifier: String
@@ -515,7 +515,7 @@ public struct ModifierCall: Sendable, Equatable {
 
     /// Parses a defaulted unlabeled argument at `index`: returns `defaultValue` when omitted,
     /// throws if present with an unparseable value.
-    public func parseDefaultUnlabeledArgument<T: SyntaxConvertible>(
+    func parseDefaultUnlabeledArgument<T: SyntaxConvertible>(
         at index: Int,
         name: String,
         default defaultValue: T,

@@ -1,27 +1,28 @@
 import Foundation
 import FyreBridge
+import FyreCraneMock
 
 /// Live interactive state for the RFC 9110 `Accept`-negotiated Device Native showcase screen.
-public struct DeviceNativeShowcaseState: Sendable, Equatable {
+struct DeviceNativeShowcaseState: Sendable, Equatable {
     // visionOS 3D scene state
-    public var visionPaletteIndex: Int = 0
-    public var visionMetallic: Bool = true
-    public var visionRotationDegrees: Int = 0
-    public var visionFormationIndex: Int = 0
-    public var visionTappedEntity: String = "Tap any 3D shape in space"
-    public var visionFocusedEntityID: String? = nil
-    public var visionImmersiveOpen: Bool = false
+    var visionPaletteIndex: Int = 0
+    var visionMetallic: Bool = true
+    var visionRotationDegrees: Int = 0
+    var visionFormationIndex: Int = 0
+    var visionTappedEntity: String = "Tap any 3D shape in space"
+    var visionFocusedEntityID: String? = nil
+    var visionImmersiveOpen: Bool = false
 
     // macOS multi-pane workspace state
-    public var macWorkspaceMode: String = "Studio"
-    public var macShortcutHits: Int = 0
-    public var macPastedPreview: String = "Copy any text and press Paste"
-    public var macSelectedParam: String? = "target"
+    var macWorkspaceMode: String = "Studio"
+    var macShortcutHits: Int = 0
+    var macPastedPreview: String = "Copy any text and press Paste"
+    var macSelectedParam: String? = "target"
 
     // iOS / iPadOS adaptive state
-    public var iosAccentHex: String = "#007AFF"
-    public var iosSelectedDates: [String] = ["2026-12-10", "2026-12-15"]
-    public var iosItems: [String] = [
+    var iosAccentHex: String = "#007AFF"
+    var iosSelectedDates: [String] = ["2026-12-10", "2026-12-15"]
+    var iosItems: [String] = [
         "Dynamic Island Live Sync",
         "ProMotion 120Hz Diffs",
         "CoreHaptics Feedback",
@@ -29,21 +30,19 @@ public struct DeviceNativeShowcaseState: Sendable, Equatable {
     ]
 
     // watchOS crown & dictation state
-    public var watchCrownValue: Double = 64
-    public var watchQuickNote: String = "Tap above to dictate or scribble"
+    var watchCrownValue: Double = 64
+    var watchQuickNote: String = "Tap above to dictate or scribble"
 
     // tvOS Siri Remote focus shelf state
-    public var tvSelectedCardID: String = "spatial"
-
-    public init() {}
+    var tvSelectedCardID: String = "spatial"
 }
 
 extension ShowcaseFixtures {
-    public static let visionVolumePath = "/vision/volume"
-    public static let visionImmersivePath = "/vision/immersive"
+    static let visionVolumePath = "/vision/volume"
+    static let visionImmersivePath = "/vision/immersive"
 
-    public static var visionVolumeURL: URL { previewURL(path: visionVolumePath) }
-    public static var visionImmersiveURL: URL { previewURL(path: visionImmersivePath) }
+    static var visionVolumeURL: URL { previewURL(path: visionVolumePath) }
+    static var visionImmersiveURL: URL { previewURL(path: visionImmersivePath) }
 
     /// Generates device-native SwiftUI VML by parsing the client's RFC 9110
     /// `Accept: text/swiftui+vml; target=<platform>; ...` header.
@@ -51,7 +50,7 @@ extension ShowcaseFixtures {
     /// Every device family receives a distinct VML view tree utilizing views and modifiers
     /// exclusive to that platform, along with live runtime environment values (orientation,
     /// size classes, color-scheme, Dynamic Type, locale, RTL direction, timezone, spatial mode).
-    public static func deviceNativeVML(
+    static func deviceNativeVML(
         acceptHeader: String,
         parsed: FyreAcceptHeader,
         state: DeviceNativeShowcaseState = DeviceNativeShowcaseState()
@@ -208,7 +207,7 @@ extension ShowcaseFixtures {
     }
 
     /// VML served to the visionOS `WindowGroup(.volumetric)` scene (`spatial=volume`).
-    public static func visionVolumeVML(
+    static func visionVolumeVML(
         acceptHeader: String,
         parsed: FyreAcceptHeader,
         rotationDegrees: Int = 25,
@@ -243,7 +242,7 @@ extension ShowcaseFixtures {
     }
 
     /// VML served to the visionOS `ImmersiveSpace` scene (`spatial=immersive`).
-    public static func visionImmersiveVML(
+    static func visionImmersiveVML(
         acceptHeader: String,
         parsed: FyreAcceptHeader,
         paletteIndex: Int = 0
@@ -385,7 +384,7 @@ extension ShowcaseFixtures {
     // MARK: - iOS & iPadOS (Adaptive Compact vs Regular Layout, EditButton, MultiDatePicker, ColorPicker)
 
     /// Normalizes a CSS hex color string (e.g. `#007AFF`) for safe interpolation into VML styles.
-    public static func sanitizedHexColor(_ raw: String, fallback: String = "#007AFF") -> String {
+    static func sanitizedHexColor(_ raw: String, fallback: String = "#007AFF") -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix("#") else { return fallback }
         let hexDigits = trimmed.dropFirst()
@@ -397,12 +396,12 @@ extension ShowcaseFixtures {
         return trimmed.uppercased()
     }
 
-    public static func iosEditableCardStyle(accentHex: String) -> String {
+    static func iosEditableCardStyle(accentHex: String) -> String {
         let safeHex = sanitizedHexColor(accentHex)
         return "padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 16)).tint(\(safeHex))"
     }
 
-    public static func iosEditableCardHeaderStyle(accentHex: String) -> String {
+    static func iosEditableCardHeaderStyle(accentHex: String) -> String {
         let safeHex = sanitizedHexColor(accentHex)
         return "font(.headline).foregroundStyle(\(safeHex))"
     }

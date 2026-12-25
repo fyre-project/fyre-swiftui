@@ -27,7 +27,7 @@ enum RenderingModeModifier: RuntimeImageModifier {
 }
 
 extension Image.TemplateRenderingMode: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "Image.TemplateRenderingMode") {
         case "template": self = .template
         case "original": self = .original

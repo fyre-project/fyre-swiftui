@@ -80,7 +80,7 @@ extension FyreEventName: FyreStyleValue {}
 public struct FyreTemplate: View, FyreStyleValue, SyntaxConvertible {
     private let name: String
 
-    public nonisolated init?(syntax: ModifierExpr) {
+    nonisolated init?(syntax: ModifierExpr) {
         guard let name = ViewReference(syntax: syntax)?.reference else { return nil }
         self.name = name
     }

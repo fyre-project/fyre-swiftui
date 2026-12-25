@@ -18,14 +18,14 @@ import SwiftUI
 /// Parameters:
 /// - `id`: A unique identifier for the glass effect (string, int, double, bool, identifier, or `nil`).
 /// - `in`: The namespace identifier (references a parent `<NamespaceContext id="...">`).
-public enum GlassEffectIDModifier: @unchecked Sendable {
+enum GlassEffectIDModifier: @unchecked Sendable {
     case glassEffectID(id: AnyHashableSendable?, in: String)
 }
 
 extension GlassEffectIDModifier: RuntimeViewModifier {
-    public static var baseName: String { "glassEffectID" }
+    static var baseName: String { "glassEffectID" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: ["in"], maxUnlabeled: 1, modifier: "GlassEffectIDModifier")
 
         // Parse id - can be nil, string, int, double, bool, or identifier.
@@ -70,7 +70,7 @@ extension GlassEffectIDModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         #if !os(visionOS)
         if #available(iOS 26.0, macOS 26.0, tvOS 26.0, watchOS 26.0, *) {
             switch self {
@@ -106,10 +106,10 @@ private struct GlassEffectIDBody<Content: View>: View {
 }
 #endif
 
-public struct AnyHashableSendable: Hashable, @unchecked Sendable, SyntaxConvertible {
+struct AnyHashableSendable: Hashable, @unchecked Sendable, SyntaxConvertible {
     let value: AnyHashable
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard let value = AnyHashable(syntax: syntax)
         else { return nil }
         self.value = value

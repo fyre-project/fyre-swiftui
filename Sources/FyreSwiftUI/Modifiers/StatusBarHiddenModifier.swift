@@ -8,14 +8,14 @@ import SwiftUI
 /// <vstack modifiers="statusBarHidden(false)">
 /// ```
 #if os(iOS) || os(visionOS)
-public enum StatusBarHiddenModifier: @unchecked Sendable {
+enum StatusBarHiddenModifier: @unchecked Sendable {
     case statusBarHidden(Bool)
 }
 
 extension StatusBarHiddenModifier: RuntimeViewModifier {
-    public static var baseName: String { "statusBarHidden" }
+    static var baseName: String { "statusBarHidden" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
             allowedLabels: [],
             maxUnlabeled: 1,
@@ -31,7 +31,7 @@ extension StatusBarHiddenModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .statusBarHidden(let hidden):
             _content.statusBarHidden(hidden)

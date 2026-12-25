@@ -2,7 +2,7 @@ import SwiftUI
 
 #if os(iOS) || os(macOS) || os(visionOS)
 extension FileDialogBrowserOptions: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let single = Self.parseSingle(syntax) {
             self = single
             return

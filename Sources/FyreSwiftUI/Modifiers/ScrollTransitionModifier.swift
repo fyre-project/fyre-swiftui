@@ -13,21 +13,21 @@ import SwiftUI
 /// * `scrollTransition(.interactive, axis: .horizontal, opacity: 0.3, scale: 0.85, offsetY: 24, rotation: 8, blur: 4)`
 /// * `scrollTransition(.interactive, topLeading: phase(opacity: 0.2, offsetY: -20), bottomTrailing: phase(opacity: 0.4, offsetY: 20, scale: 0.9))`
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
-public enum ScrollTransitionModifier: @unchecked Sendable {
+enum ScrollTransitionModifier: @unchecked Sendable {
     /// Visual effect values applied to a view in a scroll transition phase.
-    public struct EffectValues: Sendable, Equatable {
-        public static let identity = EffectValues()
+    struct EffectValues: Sendable, Equatable {
+        static let identity = EffectValues()
 
-        public let opacity: Double
-        public let scaleX: CGFloat
-        public let scaleY: CGFloat
-        public let offsetX: CGFloat
-        public let offsetY: CGFloat
-        public let rotation: Double
-        public let blur: CGFloat
-        public let hueRotation: Double
+        let opacity: Double
+        let scaleX: CGFloat
+        let scaleY: CGFloat
+        let offsetX: CGFloat
+        let offsetY: CGFloat
+        let rotation: Double
+        let blur: CGFloat
+        let hueRotation: Double
 
-        public init(
+        init(
             opacity: Double = 1.0,
             scaleX: CGFloat = 1.0,
             scaleY: CGFloat = 1.0,
@@ -50,7 +50,7 @@ public enum ScrollTransitionModifier: @unchecked Sendable {
 
     /// Custom effect configuration: either symmetric across both off-screen edges
     /// or independently specified for `topLeading` and `bottomTrailing` phases.
-    public enum TransitionEffect: Sendable, Equatable {
+    enum TransitionEffect: Sendable, Equatable {
         case symmetric(EffectValues)
         case asymmetric(topLeading: EffectValues, bottomTrailing: EffectValues)
     }
@@ -65,7 +65,7 @@ public enum ScrollTransitionModifier: @unchecked Sendable {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ScrollTransitionModifier: RuntimeViewModifier {
-    public static var baseName: String { "scrollTransition" }
+    static var baseName: String { "scrollTransition" }
 
     private static let flatEffectLabels: Set<String> = [
         "opacity",
@@ -84,7 +84,7 @@ extension ScrollTransitionModifier: RuntimeViewModifier {
         "bottomTrailing",
     ]
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         var allowedLabels: Set<String> = ["axis"]
         allowedLabels.formUnion(Self.flatEffectLabels)
         allowedLabels.formUnion(Self.asymmetricLabels)
@@ -152,7 +152,7 @@ extension ScrollTransitionModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .scrollTransition(let configuration, let axis):
             ScrollTransitionBody(
@@ -393,7 +393,7 @@ private struct ScrollTransitionBody: View {
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension ScrollTransitionConfiguration: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         if let name = syntax.memberName(allowingBase: "ScrollTransitionConfiguration") {
             switch name {
             case "interactive":

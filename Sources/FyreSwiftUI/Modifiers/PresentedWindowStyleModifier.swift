@@ -3,15 +3,15 @@ import SwiftUI
 /// Available on macOS 13+.
 #if os(macOS)
 @available(macOS 13.0, *)
-public enum PresentedWindowStyleModifier: @unchecked Sendable {
+enum PresentedWindowStyleModifier: @unchecked Sendable {
     case presentedWindowStyle(AnyWindowStyle)
 }
 
 @available(macOS 13.0, *)
 extension PresentedWindowStyleModifier: RuntimeViewModifier {
-    public static var baseName: String { "presentedWindowStyle" }
+    static var baseName: String { "presentedWindowStyle" }
 
-    public init(syntax: ModifierCall) throws {
+    init(syntax: ModifierCall) throws {
         try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "PresentedWindowStyleModifier")
         var errors: [Error] = []
         do {
@@ -27,7 +27,7 @@ extension PresentedWindowStyleModifier: RuntimeViewModifier {
     }
 
     @ViewBuilder
-    public func body(content _content: Content) -> some View {
+    func body(content _content: Content) -> some View {
         switch self {
         case .presentedWindowStyle(let style):
             _content.presentedWindowStyle(style)

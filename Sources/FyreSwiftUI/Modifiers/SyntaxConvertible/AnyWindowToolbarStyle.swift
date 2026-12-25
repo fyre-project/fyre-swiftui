@@ -2,7 +2,7 @@ import SwiftUI
 
 #if os(macOS)
 /// Type-erased wrapper for WindowToolbarStyle that can be parsed from syntax.
-public struct AnyWindowToolbarStyle: SyntaxConvertible, Sendable {
+struct AnyWindowToolbarStyle: SyntaxConvertible, Sendable {
     enum Style: Sendable {
         case automatic
         case expanded
@@ -12,7 +12,7 @@ public struct AnyWindowToolbarStyle: SyntaxConvertible, Sendable {
 
     let style: Style
 
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         guard case .member(let base, let name) = syntax,
               base == nil else { return nil }
 

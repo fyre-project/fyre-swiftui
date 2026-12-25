@@ -1,5 +1,6 @@
 #if !os(watchOS)
 import SwiftUI
+import FyreBridge
 @testable import FyreSwiftUI
 
 /// What the tests with pictures need from the inside of the client.
@@ -8,6 +9,9 @@ import SwiftUI
 extension FyreTabSession {
     /// Whether SwiftUI has another page in front of the first one.
     var showsNextPage: Bool { hasMountedDestination }
+
+    /// Where the elements of the page are.
+    var places: GeometrySnapshot { geometry }
 
     /// Goes back to the first page as the back button of the stack does it.
     func pressBackButton() { navigation.path = [] }

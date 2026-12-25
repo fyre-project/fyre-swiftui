@@ -3,14 +3,14 @@ import Foundation
 extension ShowcaseFixtures {
     // MARK: - Forms Initial Values
 
-    public static let formsInitialText = "Fyre SwiftUI"
-    public static let formsInitialEditorText = "Multi-line VML text editor synced via FyreControlState."
-    public static let formsInitialDateISO = "2026-12-09"
-    public static let formsInitialColorHex = "#3b82f6"
+    static let formsInitialText = "Fyre SwiftUI"
+    static let formsInitialEditorText = "Multi-line VML text editor synced via FyreControlState."
+    static let formsInitialDateISO = "2026-12-09"
+    static let formsInitialColorHex = "#3b82f6"
 
     // MARK: - Screen 3: Buttons, Menus & Links (/buttons)
 
-    public static let buttonsAndMenusVML: String = """
+    static let buttonsAndMenusVML: String = """
     <ScrollView>
         <VStack spacing="20" style="padding(20).frame(maxWidth: 640).frame(maxWidth: .infinity)">
             <VStack alignment="leading" spacing="6" style="frame(maxWidth: .infinity, alignment: .leading)">
@@ -198,7 +198,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 4: Form Controls (/forms)
 
-    public static let formsVML: String = formsVML(SignUp())
+    static let formsVML: String = formsVML(SignUp())
 
     static func formsVML(_ signUp: SignUp) -> String {
         let form = """
@@ -329,7 +329,7 @@ extension ShowcaseFixtures {
 
     // MARK: - Screen 5: Indicators & States (/indicators)
 
-    public static let indicatorsVML: String = """
+    static let indicatorsVML: String = """
     <ScrollView>
         <VStack spacing="20" style="padding(20).frame(maxWidth: 640).frame(maxWidth: .infinity)">
             <VStack alignment="leading" spacing="6" style="frame(maxWidth: .infinity, alignment: .leading)">

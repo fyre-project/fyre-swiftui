@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension ShadowStyle: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Handle function calls like .drop(radius: 5) or .inner(radius: 5)
         guard case .call(let functionCall) = syntax,
               case .member(let baseExpr, let name) = functionCall.callee else {

@@ -2,7 +2,7 @@ import Foundation
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 extension Locale.Language: SyntaxConvertible {
-    public init?(syntax: ModifierExpr) {
+    init?(syntax: ModifierExpr) {
         // Parse string literals like "en", "ja", "ar", etc.
         if let identifier = String(syntax: syntax) {
             self.init(identifier: identifier)
