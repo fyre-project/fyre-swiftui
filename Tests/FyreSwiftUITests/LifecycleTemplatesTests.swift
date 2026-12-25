@@ -1611,12 +1611,15 @@ struct LifecycleTemplatesTests {
             cacheDirectory: tempDir
         )
         let hostileOrigins = [corruptOrigin, wrongVersionOrigin, victimOrigin, oversizedOrigin, directoryOrigin]
+        // The second one reads the same files again, as an app does that starts again.
+        let readers = [store, FyreLifecycleTemplateStore(cacheDirectory: tempDir)]
         let events = await captureDiagnostics {
-            // The second one reads the same files again, as an app does that starts again.
-            for reader in [store, FyreLifecycleTemplateStore(cacheDirectory: tempDir)] {
+            for reader in readers {
                 for origin in hostileOrigins + [partialOrigin] { reader.preloadOrigin(origin) }
             }
         }
+        // They look at a damaged file once more before they delete it. That must not happen in the next test.
+        for reader in readers { await reader.flushPersistence() }
         #expect(events.map(\.code) == Array(repeating: "FYRE-LIFECYCLE-001", count: 6))
         for (event, origin) in zip(events, hostileOrigins + [partialOrigin]) {
             #expect(event.message.contains(origin))
