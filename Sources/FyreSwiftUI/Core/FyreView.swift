@@ -1021,7 +1021,7 @@ struct FyreDialogPresenter: ViewModifier {
     private var presentedDialog: FyreDialogRequest? { isInFront ? session.activeDialog : nil }
 
     func body(content: Content) -> some View {
-        withAlerts(withInput(content))
+        withInput(content)
             #if os(iOS) || os(visionOS)
             .modifier(FyreWrongValueLayer(session: session))
             #endif
@@ -1046,6 +1046,15 @@ struct FyreDialogPresenter: ViewModifier {
                     promptInputText = ""
                 }
             }
+            .alert(
+                dialogTitle(for: presentedDialog),
+                isPresented: dialogPresentedBinding,
+                presenting: presentedDialog
+            ) { request in
+                dialogActions(for: request)
+            } message: { request in
+                dialogMessage(for: request)
+            }
             .background {
                 SwiftUI.Color.clear.modifier(FyreFilePickerPresenter(
                     coordinator: session.engine.filePickerCoordinator, tabID: isInFront ? session.id : nil
@@ -1066,37 +1075,10 @@ struct FyreDialogPresenter: ViewModifier {
         }
     }
 
-    /// The alert with the dialog. On a Mac, SwiftUI has a checkbox to block further ones. It cannot add it to an alert that
-    /// is there, so the alert with it is a second one.
-    @ViewBuilder
-    private func withAlerts(_ content: some View) -> some View {
-        #if os(macOS)
-        let offers = { presentedDialog.map { session.offersToBlockDialogs(with: $0) } == true }
-        alert(content, with: { offers() ? nil : presentedDialog })
-            .background {
-                alert(SwiftUI.Color.clear, with: { offers() ? presentedDialog : nil })
-                    .dialogSuppressionToggle(
-                        SwiftUI.Text(verbatim: word(.ofClient("Block Dialogs"))),
-                        isSuppressed: Binding(get: { session.blocksScriptDialogs }, set: { session.blocksScriptDialogs = $0 })
-                    )
-            }
-        #else
-        alert(content, with: { presentedDialog })
-        #endif
-    }
-
-    /// Only the buttons answer. SwiftUI also sets `isPresented` when the sheet around the dialog closes, and then the
-    /// dialog appears in what is left.
-    private func alert(_ content: some View, with dialog: @escaping () -> FyreDialogRequest?) -> some View {
-        content.alert(
-            dialogTitle(for: dialog()),
-            isPresented: Binding(get: { dialog() != nil }, set: { _ in }),
-            presenting: dialog()
-        ) { request in
-            dialogActions(for: request)
-        } message: { request in
-            dialogMessage(for: request)
-        }
+    /// Only the buttons answer. SwiftUI also sets this when the sheet around the dialog closes, and then the dialog
+    /// appears in what is left.
+    private var dialogPresentedBinding: Binding<Bool> {
+        Binding(get: { presentedDialog != nil }, set: { _ in })
     }
 
     /// With several own sites, the user has to know which one asks.
@@ -1144,11 +1126,13 @@ struct FyreDialogPresenter: ViewModifier {
 
     @ViewBuilder
     private func dialogActions(for request: FyreDialogRequest) -> some View {
+        let offersToBlock = session.offersToBlockDialogs(with: request)
         switch request.kind {
         case .alert:
             SwiftUI.Button(word(.ofClient("OK")), role: .cancel) {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
             }
+            .takingReturn(offersToBlock)
 
         case .confirm:
             SwiftUI.Button(word(.ofClient("Cancel")), role: .cancel) {
@@ -1157,6 +1141,7 @@ struct FyreDialogPresenter: ViewModifier {
             SwiftUI.Button(word(.ofClient("OK"))) {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
             }
+            .takingReturn(offersToBlock)
 
         case .prompt:
             SwiftUI.TextField("", text: $promptInputText)
@@ -1166,6 +1151,7 @@ struct FyreDialogPresenter: ViewModifier {
             SwiftUI.Button(word(.ofClient("OK"))) {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: promptInputText))
             }
+            .takingReturn(offersToBlock)
 
         case .leavePage:
             SwiftUI.Button(word(.ofClient("Stay")), role: .cancel) {
@@ -1183,14 +1169,24 @@ struct FyreDialogPresenter: ViewModifier {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: nil))
             }
         }
-        // A Mac has a checkbox for this.
-        #if !os(macOS)
-        if session.offersToBlockDialogs(with: request) {
+        // Not `dialogSuppressionToggle`: a Mac does not look at its checkbox when the user cancels.
+        if offersToBlock {
             SwiftUI.Button(word(.ofClient("Block Dialogs"))) {
                 session.blocksScriptDialogs = true
                 session.respondToDialog(requestID: request.id, response: .dismissed)
             }
         }
+    }
+}
+
+private extension View {
+    /// Next to "Block Dialogs", a Mac gives Return to that button or to none, unless OK asks for it.
+    @ViewBuilder
+    func takingReturn(_ takesReturn: Bool) -> some View {
+        #if os(macOS)
+        keyboardShortcut(takesReturn ? .defaultAction : nil)
+        #else
+        self
         #endif
     }
 }
