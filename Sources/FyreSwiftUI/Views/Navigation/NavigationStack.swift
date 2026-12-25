@@ -65,8 +65,14 @@ struct CoordinatedNavigationStack<Root: View, Page: View>: View {
         )
     }
 
+    /// The stacks of a window on a Mac share one toolbar. If one of them loses its back button in the same update in which another
+    /// gets one, the toolbar on macOS 15 keeps the old button or shows none. So a stack gets its first page one turn later there.
+    private var pathWithoutPage: [FyreStackItem]? {
+        if #unavailable(macOS 26) { [] } else { nil }
+    }
+
     var body: some View {
-        FollowsTab(items) { items in
+        FollowsTab(items, empty: pathWithoutPage) { items in
             SwiftUI.NavigationStack(path: items) {
                 inThisStack(root)
                     .navigationDestination(for: FyreStackItem.self) { item in
