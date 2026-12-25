@@ -1,6 +1,7 @@
 import Foundation
 import Testing
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 
 @Suite("FyreClientProfile & RFC 9110 Accept Header Negotiation")
 struct FyreClientProfileTests {

@@ -8,7 +8,8 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 
 | Target / Folder | Role |
 | --- | --- |
-| `Sources/FyreBridge` | Actor-agnostic protocol and value layer (`FyreEngineHost`, `FyreHostDelegate`, `RenderCommit`, `RenderOp`, `FyreSubtreeNode`, `FyreInputEvent`, `FyreControlState`, `FyreClientProfile`, `LocalVMLParser`, `GeometrySnapshot`, `LocalVMLMockHost`, `ProgrammaticMockHost`). Uses `Sendable` value types and `Synchronization.Mutex` with no `@MainActor` coupling. |
+| `Sources/FyreBridge` | What the client and an engine say to each other: `FyreEngineHost`, `FyreHostDelegate`, and the values that cross them (`RenderCommit`, `RenderOp`, `FyreSubtreeNode`, `FyreInputEvent`, `FyreControlState`, `FyreClientProfile`, `GeometrySnapshot`). Links no engine. Uses `Sendable` value types and `Synchronization.Mutex` with no `@MainActor` coupling. |
+| `Sources/FyreCraneMock` | The engine `crane-mock` as a `FyreEngineHost`: `LocalVMLMockHost`, `ProgrammaticMockHost`, the wire codec and the parsers. Only this target uses `CCraneMock`. `FyreSwiftUI` never imports it, because an app can bring another engine. |
 | `Sources/FyreSwiftUI` | `@MainActor` + `@Observable` SwiftUI runtime: `FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `FyreNode`, `NodeView`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `FyreDiagnostics`, zero-dependency `ModifierSyntaxParser` + LRU-cached `ModifierParser`, `SyntaxConvertible` converters, hand-written SwiftUI modifiers, and built-in SwiftUI views. |
 | `Sources/FyreLocation`, `FyreMotion`, `FyreNotifications` | Opt-in capability bridges isolated from core targets so unused privacy-sensitive Apple frameworks are never linked. |
 | `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |
@@ -17,6 +18,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
 | `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
+| `Tests/FyreOwnEngineTests` | An app with a small engine of its own. It must not depend on `FyreCraneMock` or `FyreTestSupport`. |
 | `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Imports the client as an app does. What a test needs from the inside is in `ClientInternals.swift`. |
 | `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one commit. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
 | `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets: a file that they share imports it in `#if SWIFT_PACKAGE`. |
@@ -94,7 +96,7 @@ A test has to pass on a busy machine too, where everything takes ten times as lo
 ## Code Style & Concurrency Guidelines
 
 ### Imports
-Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchronization`, etc.) → Local modules (`FyreBridge`, `FyreSwiftUI`, `FyreShowcaseKit`).
+Order: System frameworks (`Foundation`, `Observation`, `os`, `SwiftUI`, `Synchronization`, etc.) → Local modules (`FyreBridge`, `FyreCraneMock`, `FyreSwiftUI`, `FyreShowcaseKit`).
 
 ### Naming & Type Patterns
 - **Types / Protocols**: `PascalCase` (`FyreEngine`, `FyreTabSession`, `FyreNodeStore`, `RuntimeViewModifier`).

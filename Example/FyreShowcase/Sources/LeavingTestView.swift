@@ -1,6 +1,6 @@
 #if os(iOS)
 import SwiftUI
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// Pages that ask before the user leaves them, for `LeavingUITests`: in a tab of their own, and in a stack and on a sheet of the

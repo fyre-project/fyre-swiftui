@@ -1,5 +1,6 @@
 #if os(macOS) || os(iOS)
 import FyreBridge
+import FyreCraneMock
 @testable import FyreSwiftUI
 import SwiftUI
 import Synchronization

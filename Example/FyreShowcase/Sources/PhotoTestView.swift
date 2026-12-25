@@ -1,6 +1,6 @@
 #if os(iOS)
 import SwiftUI
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// A form with a `photosPicker`, for `PhotoUITests`. The server says what it has got.

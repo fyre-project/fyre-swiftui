@@ -3,7 +3,8 @@ import Foundation
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 import FyreTestSupport
 

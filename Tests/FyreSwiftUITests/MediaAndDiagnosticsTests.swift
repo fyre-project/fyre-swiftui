@@ -7,7 +7,8 @@ import SwiftUI
 import Synchronization
 import Testing
 import UniformTypeIdentifiers
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 @testable import FyreSwiftUI
 @testable import FyreShowcaseKit
 import FyreTestSupport

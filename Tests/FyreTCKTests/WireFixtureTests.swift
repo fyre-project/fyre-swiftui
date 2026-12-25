@@ -1,6 +1,7 @@
 import Foundation
 import Testing
-@testable import FyreBridge
+import FyreBridge
+@testable import FyreCraneMock
 
 extension FyreTCKTests {
     // MARK: - Wire

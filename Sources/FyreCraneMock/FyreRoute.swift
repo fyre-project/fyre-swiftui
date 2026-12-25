@@ -1,5 +1,6 @@
 import CCraneMock
 import Foundation
+import FyreBridge
 
 /// What the engine asks a server for.
 public struct FyreRouteRequest: Sendable, Equatable {

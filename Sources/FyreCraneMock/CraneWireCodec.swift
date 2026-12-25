@@ -1,6 +1,7 @@
 import CCraneMock
 import Foundation
 import Synchronization
+import FyreBridge
 
 /// Wire decoding errors for buffers returned by `CCraneMock`.
 public enum CraneWireError: Error, Sendable, Equatable {

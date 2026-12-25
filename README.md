@@ -21,6 +21,7 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML (`text/swiftui
 - **4-Tier Lifecycle Templates & Offline PWA UX** — Live `<head>` → Persisted `<head>` → App-Bundled → Built-in cascade for `connecting`, `disconnected`, `error`, and `not-found` states.
 - **Native Navigation, Sheets & Dialogs** — `NavigationCoordinator` bridges host history traversal with SwiftUI `NavigationStack`, pages that stay as they were until the user comes back, native `.sheet` / `.fullScreenCover` presentations, and `alert()` / `confirm()` / `prompt()` dialogs.
 - **Forms as on the Web** — `<WebForm>` sends the values of regular SwiftUI controls to a server, as a form in a browser does, with the Return key, `reset`, and a question before anything is sent a second time.
+- **Any Engine** — The client knows its engine only through the protocol `FyreEngineHost`. `crane-mock` is in a module of its own, which an app with another engine does not link.
 - **Opt-In Capability Modules** — Separate `FyreLocation`, `FyreMotion`, and `FyreNotifications` packages keep privacy-sensitive frameworks completely out of core app binaries unless explicitly linked.
 - **Browser-Grade Fault Isolation** — Unknown tags, casing typos, bad modifier arguments, `NaN`/inverted control ranges, and throwing view builders degrade cleanly while emitting structured `FyreDiagnostics`.
 
@@ -28,7 +29,8 @@ A zero-dependency Swift 6 multiplatform SwiftUI runtime for **VML (`text/swiftui
 
 | Module | Description |
 | --- | --- |
-| **`FyreBridge`** | Actor-agnostic host protocol (`FyreEngineHost`), `RenderCommit` / `RenderOp` wire types, `FyreClientProfile` (RFC 9110 `Accept: text/swiftui+vml`), `LocalVMLParser`, `GeometrySnapshot`, `LocalVMLMockHost`, and `ProgrammaticMockHost`. |
+| **`FyreBridge`** | The protocol between the client and an engine (`FyreEngineHost`), and the values that cross it, such as `RenderCommit`, `FyreControlState` and `FyreClientProfile`. It links no engine. |
+| **`FyreCraneMock`** | The `crane-mock` engine. `LocalVMLMockHost` serves the pages and forms of your app from memory, and `ProgrammaticMockHost` shows what a test sends. |
 | **`FyreSwiftUI`** | Reactive SwiftUI runtime (`FyreEngine`, `FyreTabSession`, `FyreView`, `FyreNodeStore`, `NavigationCoordinator`, `FyreElementRegistry`, `FyreFontRegistry`, `FyreImageLoader`, `ModifierSyntaxParser`, `ModifierParser`, the modifiers, and built-in SwiftUI views). |
 | **`FyreLocation`** | Opt-in CoreLocation capability bridge (`PrivacyInfo.xcprivacy`-clean separation from core). |
 | **`FyreMotion`** | Opt-in CoreMotion capability bridge. |
@@ -64,7 +66,7 @@ Version numbers follow [semantic versioning](https://semver.org), but there are 
 
 ```swift
 import SwiftUI
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 struct DemoView: View {

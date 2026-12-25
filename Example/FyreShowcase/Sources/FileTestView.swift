@@ -2,7 +2,7 @@
 import Combine
 import SwiftUI
 import Synchronization
-import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// Links to files that come at once, slowly, or over a connection that breaks, for `FileUITests`.

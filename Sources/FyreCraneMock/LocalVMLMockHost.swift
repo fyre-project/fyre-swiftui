@@ -1,6 +1,7 @@
 import CCraneMock
 import Foundation
 import Synchronization
+import FyreBridge
 
 /// Error raised by ``LocalVMLParser`` when a VML document cannot be parsed as valid XML.
 public enum LocalVMLParseError: Error, Sendable, Equatable, CustomStringConvertible {

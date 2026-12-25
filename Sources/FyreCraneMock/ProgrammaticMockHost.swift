@@ -1,6 +1,7 @@
 import CCraneMock
 import Foundation
 import Synchronization
+import FyreBridge
 
 /// Errors raised by ``ProgrammaticMockHost`` lifecycle operations.
 public enum ProgrammaticMockHostError: Error, Sendable, Equatable, CustomStringConvertible {

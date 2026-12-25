@@ -1,5 +1,6 @@
 import Foundation
 import FyreBridge
+import FyreCraneMock
 
 /// Strict case-sensitive VML fixtures and DOM mutation helpers for the Fyre SwiftUI Showcase.
 ///

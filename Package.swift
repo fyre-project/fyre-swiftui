@@ -13,6 +13,10 @@ let package = Package(
             targets: ["FyreBridge"]
         ),
         .library(
+            name: "FyreCraneMock",
+            targets: ["FyreCraneMock"]
+        ),
+        .library(
             name: "FyreSwiftUI",
             targets: ["FyreSwiftUI"]
         ),
@@ -44,8 +48,14 @@ let package = Package(
             path: "Vendor/CraneMock.xcframework"
         ),
         .target(
-            name: "FyreBridge",
-            dependencies: ["CCraneMock"],
+            name: "FyreBridge"
+        ),
+        .target(
+            name: "FyreCraneMock",
+            dependencies: [
+                "CCraneMock",
+                "FyreBridge",
+            ],
             resources: [
                 .copy("PrivacyInfo.xcprivacy"),
             ]
@@ -74,6 +84,7 @@ let package = Package(
             name: "FyreShowcaseKit",
             dependencies: [
                 "FyreBridge",
+                "FyreCraneMock",
                 "FyreSwiftUI",
             ]
         ),
@@ -86,17 +97,32 @@ let package = Package(
         // Shared by the test targets below. No product contains it, so apps never build it.
         .target(
             name: "FyreTestSupport",
-            dependencies: ["FyreSwiftUI"],
+            dependencies: [
+                "FyreCraneMock",
+                "FyreSwiftUI",
+            ],
             path: "Tests/FyreTestSupport"
         ),
         .testTarget(
             name: "FyreBridgeTests",
-            dependencies: ["FyreBridge"]
+            dependencies: [
+                "FyreBridge",
+                "FyreCraneMock",
+            ]
+        ),
+        // It must not depend on FyreCraneMock: it shows that an app with an engine of its own needs no mock.
+        .testTarget(
+            name: "FyreOwnEngineTests",
+            dependencies: [
+                "FyreBridge",
+                "FyreSwiftUI",
+            ]
         ),
         .testTarget(
             name: "FyreSwiftUITests",
             dependencies: [
                 "FyreBridge",
+                "FyreCraneMock",
                 "FyreSwiftUI",
                 "FyreShowcaseKit",
                 "FyreTestSupport",
@@ -108,6 +134,7 @@ let package = Package(
             name: "FyreRenderingTests",
             dependencies: [
                 "FyreBridge",
+                "FyreCraneMock",
                 "FyreSwiftUI",
                 "FyreTestSupport",
             ]
@@ -116,6 +143,7 @@ let package = Package(
             name: "FyreCapabilitiesTests",
             dependencies: [
                 "FyreBridge",
+                "FyreCraneMock",
                 "FyreSwiftUI",
                 "FyreLocation",
                 "FyreMotion",
@@ -127,6 +155,7 @@ let package = Package(
             name: "FyreTCKTests",
             dependencies: [
                 "FyreBridge",
+                "FyreCraneMock",
                 "FyreSwiftUI",
                 "FyreLocation",
                 "FyreMotion",

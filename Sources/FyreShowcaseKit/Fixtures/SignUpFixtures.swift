@@ -1,5 +1,5 @@
 import Foundation
-import FyreBridge
+import FyreCraneMock
 import Synchronization
 
 extension ShowcaseFixtures {

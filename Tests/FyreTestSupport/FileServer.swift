@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import Synchronization
 import FyreBridge
+import FyreCraneMock
 
 /// Answers a request for an image or a font as soon as the test has said what, also if nobody waits for it any more.
 public final class FileServer: FyreImageResourceFetcher, FyreFontResourceFetcher {

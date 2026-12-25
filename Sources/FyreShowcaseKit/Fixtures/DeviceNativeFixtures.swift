@@ -1,5 +1,6 @@
 import Foundation
 import FyreBridge
+import FyreCraneMock
 
 /// Live interactive state for the RFC 9110 `Accept`-negotiated Device Native showcase screen.
 public struct DeviceNativeShowcaseState: Sendable, Equatable {

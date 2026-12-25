@@ -1,5 +1,6 @@
 import CCraneMock
 import Foundation
+import FyreBridge
 
 public enum FyreMediaType {
     public static let swiftUIVML = "text/swiftui+vml"

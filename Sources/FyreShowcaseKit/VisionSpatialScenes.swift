@@ -4,6 +4,7 @@ import Observation
 import SwiftUI
 import Synchronization
 import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// Isolated controller backing a dedicated visionOS volumetric or immersive Fyre scene,

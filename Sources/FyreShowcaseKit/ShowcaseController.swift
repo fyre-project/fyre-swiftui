@@ -5,6 +5,7 @@ import os
 import SwiftUI
 import Synchronization
 import FyreBridge
+import FyreCraneMock
 import FyreSwiftUI
 
 /// Showcase resource fetcher serving real CoreText-readable SFNT bytes for deterministic
