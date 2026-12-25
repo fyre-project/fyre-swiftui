@@ -298,7 +298,8 @@ public final class ShowcaseController {
 
     // Device Native (Accept-negotiated) state
     @ObservationIgnored private let deviceNativeStateBox = DeviceNativeStateBox()
-    @ObservationIgnored private var lastRenderedDeviceNativeProfile: FyreClientProfile?
+    /// What the last page has been made for, if the showcase has sent it itself. Otherwise the tab has asked for it.
+    @ObservationIgnored private var deviceNativeAcceptHeader: String?
     @ObservationIgnored public var onOpenVisionVolume: (@MainActor () -> Void)?
     @ObservationIgnored public var onToggleVisionImmersive: (@MainActor () -> Void)?
 
@@ -845,7 +846,7 @@ public final class ShowcaseController {
             benchmarkBurstCount = 0
         case .deviceNative:
             deviceNativeStateBox.mutate { $0 = DeviceNativeShowcaseState() }
-            lastRenderedDeviceNativeProfile = nil
+            deviceNativeAcceptHeader = nil
         case .typography:
             customFontURLText = ""
             engine.fontRegistry.unregisterAll()
@@ -1969,17 +1970,19 @@ public final class ShowcaseController {
         }
     }
 
+    /// The engine also names the profile with which a tab opens. The page has been made for that already, and a second one would
+    /// throw away what the user has just chosen.
     private func handleClientProfileUpdated(tabID: FyreTabID) async {
-        guard let session = sessionsByRoute[.deviceNative],
-              session.id == tabID,
-              lastRenderedDeviceNativeProfile != session.clientProfile else { return }
+        guard let session = sessionsByRoute[.deviceNative], session.id == tabID else { return }
+        let header = deviceNativeAcceptHeader ?? host.lastRequestAcceptHeader(for: tabID)
+        guard header != session.clientProfile.acceptHeaderValue else { return }
         await reloadDeviceNativeTab(tabID: tabID, session: session)
     }
 
     private func reloadDeviceNativeTab(tabID: FyreTabID, session: FyreTabSession) async {
         let profile = session.clientProfile
-        lastRenderedDeviceNativeProfile = profile
         let header = profile.acceptHeaderValue
+        deviceNativeAcceptHeader = header
         let parsed = FyreAcceptHeader.parse(header, fallbackProfile: profile)
             ?? FyreAcceptHeader(
                 rawHeader: header,
