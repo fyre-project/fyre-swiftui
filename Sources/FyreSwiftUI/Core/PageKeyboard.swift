@@ -248,8 +248,10 @@ final class PageKeyboard {
         guard let known = composition, isOnPage(known) else { return }
         let word = text(in: control, between: known.surroundings)
         if word.isEmpty {
-            // The user has canceled it, or the control writes it again as finished text.
-            Task { if !control.isComposing { finishComposition(in: control) } }
+            // The user has canceled it, or the control writes it again as finished text. That is only known when the system is done,
+            // and the page has to hear of it before SwiftUI updates the control. A `Task` would mostly come after that.
+            let finish: @MainActor () -> Void = { if !control.isComposing { self.finishComposition(in: control) } }
+            RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated(finish) }
         } else if word != known.word {
             if known.word.isEmpty { session?.dispatchIME(known.nodeID, phase: .start, text: "") }
             composition?.word = word
