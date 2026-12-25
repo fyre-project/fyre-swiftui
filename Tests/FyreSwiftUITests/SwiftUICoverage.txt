@@ -66,6 +66,7 @@ accessibilityValue                            ios macos tvos watchos visionos
 accessibilityZoomAction                       ios macos tvos watchos visionos
 actionSheet                                   ios tvos watchos visionos                       | old name
 alert                                         ios macos tvos watchos visionos
+alignment                                     ios macos visionos
 alignmentGuide                                ios macos tvos watchos visionos
 allowedDynamicRange                           ios macos tvos visionos
 allowsHitTesting                              ios macos tvos watchos visionos

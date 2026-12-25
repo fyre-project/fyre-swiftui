@@ -44,7 +44,8 @@ MODIFIED = {"View", "Text", "Image", "Shape", "InsettableShape", "DynamicViewCon
 CONTENT = ["TabContent", "ToolbarContent", "CustomizableToolbarContent", "TableRowContent", "TableColumnContent"]
 # Of the modifiers that they have and no view has, these are also registered for a style.
 OF_CONTENT = {
-    "axisBehavior", "contentMarginsRemoved", "defaultSectionExpansion", "sharedBackgroundVisibility", "visibilityPriority",
+    "alignment", "axisBehavior", "contentMarginsRemoved", "defaultSectionExpansion", "sharedBackgroundVisibility",
+    "visibilityPriority",
 }
 # Not modifiers, although they are public methods of these types.
 NOT_MODIFIERS = {"body", "path"}

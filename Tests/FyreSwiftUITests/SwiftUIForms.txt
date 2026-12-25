@@ -69,6 +69,7 @@ alert(error:actions:)                         ios macos tvos watchos visionos
 alert(error:actions:message:)                 ios macos tvos watchos visionos
 alert(isPresented:error:actions:)             ios macos tvos watchos visionos
 alert(isPresented:error:actions:message:)     ios macos tvos watchos visionos
+alignment(_:)                                 ios macos visionos
 alignmentGuide(_:)                            ios macos tvos watchos visionos
 allowedDynamicRange(_:)                       ios macos tvos visionos
 allowsHitTesting(_:)                          ios macos tvos watchos visionos

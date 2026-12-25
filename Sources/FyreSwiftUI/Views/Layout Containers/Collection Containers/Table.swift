@@ -35,12 +35,31 @@ struct Table: View {
 
 private typealias FyreTableColumn = SwiftUI.TableColumn<FyreTableRowItem, Never, FyreTableCellView, SwiftUI.Text>
 
+/// A column, and what the style of its `<TableColumn>` says about the column itself.
+private struct FyreTableColumnItem {
+    let column: FyreTableColumn
+    let modifiers: [any FyreElementModifier]
+}
+
+extension TableColumnContent<FyreTableRowItem, Never> {
+    @TableColumnBuilder<FyreTableRowItem, Never>
+    fileprivate func fyreAlignment(
+        _ modifiers: [any FyreElementModifier]
+    ) -> some TableColumnContent<FyreTableRowItem, Never> {
+        if case .alignment(let alignment)? = modifiers.last(AlignmentModifier.self) {
+            self.alignment(alignment)
+        } else {
+            self
+        }
+    }
+}
+
 /// Making a `SelectableTable` reads the selection. `Table` must not do that, or it builds all rows again when the
 /// selection changes.
 private struct TableContent: View {
     let node: FyreNode
     let rows: [FyreTableRowItem]
-    let columns: [FyreTableColumn]
+    let columns: [FyreTableColumnItem]
 
     var body: some View {
         SelectableTable(node: node, rows: rows, columns: columns)
@@ -50,7 +69,7 @@ private struct TableContent: View {
 private struct SelectableTable: View {
     let node: FyreNode
     let rows: [FyreTableRowItem]
-    let columns: [FyreTableColumn]
+    let columns: [FyreTableColumnItem]
 
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
@@ -58,7 +77,7 @@ private struct SelectableTable: View {
 
     @State private var latchedMultiSelect: Bool
 
-    init(node: FyreNode, rows: [FyreTableRowItem], columns: [FyreTableColumn]) {
+    init(node: FyreNode, rows: [FyreTableRowItem], columns: [FyreTableColumnItem]) {
         self.node = node
         self.rows = rows
         self.columns = columns
@@ -117,7 +136,7 @@ private struct SelectableTable: View {
 
     /// Takes any number of columns, which columns that are named one by one do not.
     private var tableColumns: some TableColumnContent<FyreTableRowItem, Never> {
-        TableColumnForEach(columns.indices, id: \.self) { columns[$0] }
+        TableColumnForEach(columns.indices, id: \.self) { columns[$0].column.fyreAlignment(columns[$0].modifiers) }
     }
 
     private var plainTable: some View {
@@ -134,7 +153,7 @@ private struct SelectableTable: View {
 }
 
 extension Table {
-    private func buildColumns(rowCount: Int) -> [FyreTableColumn] {
+    private func buildColumns(rowCount: Int) -> [FyreTableColumnItem] {
         let columnNodes = Self.resolveColumnNodes(in: node)
 
         if columnNodes.isEmpty && rowCount > 0 {
@@ -184,7 +203,7 @@ extension Table {
                 }
             }
 
-            return column
+            return FyreTableColumnItem(column: column, modifiers: columnNode.elementModifiers(session: activeSession))
         }
     }
 
