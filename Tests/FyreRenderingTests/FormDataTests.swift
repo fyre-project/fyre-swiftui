@@ -18,7 +18,7 @@ struct FormDataTests {
     @Test("The server gets what the user has seen in each control")
     func everyControl() async throws {
         let page = try await FormPage()
-        let expected = try page.changeEverything()
+        let expected = try await page.changeEverything()
         let data = await page.send().map(\.description)
         #expect(data == expected)
         await page.close()
@@ -37,7 +37,7 @@ struct FormDataTests {
         let page = try await FormPage()
         let shown = { (0...3).map { page.window.text(in: $0) } }
         let before = shown()
-        _ = try page.changeEverything()
+        _ = try await page.changeEverything()
         page.window.write("Grace", in: 0, andStay: true)
         page.press("reset")
         #expect(await waitUntil { shown() == before }, "\(shown())")
@@ -172,7 +172,7 @@ struct FormDataTests {
             <DatePicker name="alarm" displayedComponents=".hourAndMinute" value="18:30">Alarm</DatePicker>
             <ColorPicker name="color" selection="rebeccapurple">Color</ColorPicker>
             <MultiDatePicker name="days" selection="2026-12-24" min="2026-12-01" max="2026-12-31">Days</MultiDatePicker>
-            <List name="row" selection="" style="frame(height: 120)"><Text id="a">A</Text><Text id="b">B</Text></List>
+            <List id="rows" name="row" selection="" style="frame(height: 120)"><Text id="a">A</Text><Text id="b">B</Text></List>
             <Button id="send" type="submit">Send</Button>
             <Button id="reset" type="reset">Undo</Button>
         </VStack></WebForm>
@@ -201,7 +201,7 @@ struct FormDataTests {
         }()
 
         /// Uses every control as a user does, and returns what the form has to send then.
-        func changeEverything() throws -> [String] {
+        func changeEverything() async throws -> [String] {
             window.write("Ada Lovelace", in: 0)
             window.write("2,5", in: 1)
             window.write("50 %", in: 2)
@@ -232,6 +232,8 @@ struct FormDataTests {
             #endif
             window.selectRow(1)
             expected.append("row=b")
+            // An iPad says it only a moment later.
+            #expect(await waitUntil { self.node("rows")?.controlState == .selection(values: ["b"]) })
             #endif
             return expected
         }
