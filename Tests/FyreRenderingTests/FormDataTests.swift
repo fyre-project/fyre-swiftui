@@ -68,15 +68,35 @@ struct FormDataTests {
         <VStack open="true" style="alert('Sign in', isPresented: attr(open), actions: :content)">
             <Text>Page</Text>
             <WebForm template="content" action="/send" method="post" style="onSubmit(action: entered)">
-                <TextField name="name" value="Ada" /><Button id="send" type="submit">OK</Button>
+                <TextField name="name" value="Ada" /><Button type="submit">OK</Button>
             </WebForm>
         </VStack>
         """)
-        #expect(await waitUntil { !page.window.fieldsOfAlert.isEmpty })
-        page.window.fieldsOfAlert.first.map(page.window.pressReturn)
-        #expect(await waitUntil { page.events == ["entered"] }, "\(page.events)")
-        let data = await page.send().map(\.description)
+        page.window.pressReturn(in: try await page.fieldOfAlert())
+        // The system has pressed the button.
+        let data = await page.waitForData().map(\.description)
         #expect(data == ["name=Ada"])
+        #expect(page.events == ["entered", "activate"])
+        await page.close()
+    }
+
+    /// On iOS 26, SwiftUI leaves out a field that is connected with the focus of VoiceOver (#264).
+    @Test("The user can write in an alert, and the page has the text when its button is pressed", arguments: [
+        #"<TextField prompt="Name" />"#,
+        #"<SecureField prompt="Password" />"#,
+        #"<TextField prompt="Name" spoken="false" style="accessibilityFocused(attr(spoken))" />"#,
+    ])
+    func fieldInAlert(field: String) async throws {
+        let page = try await FormPage("""
+        <VStack open="true" style="alert('New Folder', isPresented: attr(open), actions: :content)">
+            <Text>Files</Text>
+            <Group template="content">\(field)<Button>Create</Button></Group>
+        </VStack>
+        """)
+        let field = try await page.fieldOfAlert()
+        page.window.write("Photos", in: field, andStay: true)
+        page.window.pressReturn(in: field)
+        #expect(await waitUntil { page.events == ["Photos", "activate"] }, "\(page.events)")
         await page.close()
     }
     #endif
@@ -135,7 +155,13 @@ struct FormDataTests {
                 return .vml("<Text>Thanks</Text>")
             }
             host.onInput { [server] _, _, event in
-                if case .customEvent(_, let name, _, _) = event { server.events.withLock { $0.append(name) } }
+                let entry: String? = switch event {
+                case .activate: "activate"
+                case .editControl(_, .text(let text, _, _), _, isFinal: true): text
+                case .customEvent(_, let name, _, _): name
+                default: nil
+                }
+                if let entry { server.events.withLock { $0.append(entry) } }
             }
             engine = FyreEngine(host: host)
             engine.setClientProfile(.currentSystemDefault(timeZone: FormDataTests.timeZone))
@@ -238,8 +264,17 @@ struct FormDataTests {
             return expected
         }
 
-        /// The events that the page has heard, apart from those of its values.
-        var events: [String] { server.events.withLock { $0 }.filter { $0 != "selectionchange" } }
+        /// What the page has heard: the names of events, presses of a button, and each text that the user has finished. When a
+        /// selection moves or an alert closes, that is not part of it.
+        var events: [String] { server.events.withLock { $0 }.filter { !["selectionchange", "dismiss"].contains($0) } }
+
+        #if os(iOS) || os(visionOS)
+        /// The text field of the alert, once that is open.
+        func fieldOfAlert() async throws -> UITextField {
+            _ = await waitUntil { !self.window.fieldsOfAlert.isEmpty }
+            return try #require(window.fieldsOfAlert.first, "The alert has no text field")
+        }
+        #endif
 
         func press(_ id: String) {
             if let button = node(id) { session.activate(button.id) }

@@ -95,6 +95,7 @@ private struct AlertModifierBody: View {
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
                             .environment(\.fyreIsInAlert, true)
+                            .fyreItemEnvironment()
                     }
                 }
             case .titleIsPresentedActionsMessage(let title, _, let actions, let message):
@@ -106,6 +107,7 @@ private struct AlertModifierBody: View {
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
                             .environment(\.fyreIsInAlert, true)
+                            .fyreItemEnvironment()
                     } message: {
                         message
                             .environment(activeNode)

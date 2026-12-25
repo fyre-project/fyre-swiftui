@@ -107,7 +107,10 @@ extension HostedWindow {
 
     /// Replaces the text of a `TextField` or a `SecureField`.
     public func write(_ text: String, in index: Int, andStay stays: Bool = false) {
-        guard let field = control(UITextField.self, index) else { return }
+        if let field = control(UITextField.self, index) { write(text, in: field, andStay: stays) }
+    }
+
+    public func write(_ text: String, in field: UITextField, andStay stays: Bool = false) {
         #if os(tvOS)
         // The user writes on another screen, which gives the text to the field.
         field.text = text
