@@ -601,6 +601,13 @@ public final class NavigationCoordinator {
         for page in coveredPages { page.files.close() }
     }
 
+    /// Lets go of all elements, because the tab is closed. It still knows where the user was.
+    func dropElements() {
+        for page in coveredPages { page.root.unlinkSubtreeIteratively() }
+        coveredPages.removeAll()
+        openedViews.removeAll()
+    }
+
     /// Resets all navigation stack state, active modals, and covered pages.
     public func reset() {
         isApplyingEngineNavigation = true

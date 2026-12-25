@@ -12,8 +12,18 @@ import Observation
 struct FyreObservationRegistrar {
     /// How often a property of any of these classes has been read. All of them belong to the main actor.
     private nonisolated(unsafe) static var reads = 0
+    /// Whether nobody hears of a change now.
+    private nonisolated(unsafe) static var isSilent = false
 
     private let registrar = ObservationRegistrar()
+
+    /// Makes changes that no view hears of.
+    @MainActor
+    static func silently(_ change: () -> Void) {
+        isSilent = true
+        defer { isSilent = false }
+        change()
+    }
 
     func access<Subject: Observable, Member>(_ subject: Subject, keyPath: KeyPath<Subject, Member>) {
         Self.reads &+= 1
@@ -21,6 +31,7 @@ struct FyreObservationRegistrar {
     }
 
     func willSet<Subject: Observable, Member>(_ subject: Subject, keyPath: KeyPath<Subject, Member>) {
+        guard !Self.isSilent else { return }
         // Twice is mostly enough. Some observers read the property again each time, so there has to be an end.
         for _ in 0..<4 {
             let reads = Self.reads
@@ -30,7 +41,7 @@ struct FyreObservationRegistrar {
     }
 
     func didSet<Subject: Observable, Member>(_ subject: Subject, keyPath: KeyPath<Subject, Member>) {
-        registrar.didSet(subject, keyPath: keyPath)
+        if !Self.isSilent { registrar.didSet(subject, keyPath: keyPath) }
     }
 
     func withMutation<Subject: Observable, Member, Result>(
