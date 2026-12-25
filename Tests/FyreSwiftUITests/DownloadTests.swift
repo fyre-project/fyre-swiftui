@@ -894,6 +894,21 @@ struct FontsOfSitesTests {
         #expect(width(of: "Brand", on: FyrePageFonts(registry)) == 1500)
     }
 
+    @Test("A bold stack finds the bold font of the app, whatever the file says about itself", arguments: [
+        BoxFont.file(named: "Boxbold", isBold: true), BoxFont.file(named: "Boxthin"),
+    ])
+    func boldFontOfApp(bold: Data) throws {
+        let registry = FyreFontRegistry()
+        defer { registry.unregisterAll() }
+        for (weight, file) in [(.regular, BoxFont.file(named: "Boxthin", width: 1000)), (.bold, bold)] as [(FyreFontWeight, Data)] {
+            registry.bindAlias(
+                for: FyreFontFaceDescriptor(family: "Brand", weight: weight), registered: try registry.registerFont(data: file)
+            )
+        }
+        let text = SwiftUI.Text("A").font(.custom(registry.resolveCustomFont(family: "Brand").coreTextName, fixedSize: 20))
+        #expect([false, true].map { ImageRenderer(content: SwiftUI.HStack { text }.bold($0)).cgImage?.width } == [20, 40])
+    }
+
     @Test("When the app loads a new version of its font, a text gets that, also with the same names in the file")
     func newVersionOfFontOfApp() async throws {
         let server = FileServer(files: [

@@ -400,6 +400,76 @@ struct PageFontsTests {
         await app.close()
     }
 
+    /// A page can give files of different families one name, and another weight than the file has. In a browser, only that counts.
+    @Test("A stack finds the bold and the italic font of the page, whatever their files say about themselves", arguments: [
+        // Files of different families.
+        (BoxFont.file(named: "Boxbold", width: 1000, isBold: true), BoxFont.file(named: "Boxital", width: 1500, isItalic: true)),
+        // Files that call themselves regular.
+        (BoxFont.file(named: "Boxbold", width: 1000), BoxFont.file(named: "Boxital", width: 1500)),
+        // The names of the regular file.
+        (BoxFont.file(width: 1000), BoxFont.file(width: 1500)),
+        // The bold font is in the italic file, and the other way round.
+        (BoxFont.file(width: 1000, isItalic: true), BoxFont.file(width: 1500, isBold: true)),
+    ])
+    func filesOfOtherFamilies(bold: Data, italic: Data) async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file(), Self.bold: bold, Self.italic: italic])
+        let tab = try await app.openTab()
+        tab.show(page: 1)
+        tab.name("Brand", Self.regular)
+        tab.name("Brand", Self.bold, weight: .bold)
+        tab.name("Brand", Self.italic, style: .italic)
+        // Any of the files can come first.
+        #expect(await waitUntil {
+            [tab.width(of: "Brand"), tab.widthInBoldStack(of: "Brand"), tab.widthInItalicStack(of: "Brand")] == [2000, 1000, 1500]
+        })
+        #expect(tab.width(of: "Brand", weight: .bold) == 1000)
+        await app.close()
+    }
+
+    @Test("With `display: block`, a text in a bold stack also waits if the regular file calls itself bold")
+    func waitingWithBoldRegularFile() async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file(isBold: true)], blockDisplayTimeout: .seconds(600))
+        let tab = try await app.openTab()
+        tab.show(page: 1)
+        tab.name("Brand", Self.regular)
+        tab.name("Brand", Self.bold, weight: .bold, display: .block)
+        #expect(await waitUntil { tab.width(of: "Brand") == 2000 && tab.hidesText("Brand", inBoldStack: true) })
+        #expect(!tab.hidesText("Brand"))
+        app.server.deliver(BoxFont.file(width: 1000), at: Self.bold)
+        #expect(await waitUntil { tab.widthInBoldStack(of: "Brand") == 1000 })
+        #expect(tab.width(of: "Brand") == 2000)
+        await app.close()
+    }
+
+    @Test("The bold font of one page can be the regular one of another page, or both at once")
+    func sameFilesWithOtherWeights() async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.file(), Self.bold: BoxFont.file(width: 1000, isBold: true)])
+        let tabs = [try await app.openTab(), try await app.openTab(), try await app.openTab()]
+        for (tab, addresses) in zip(tabs, [[Self.regular, Self.bold], [Self.bold, Self.regular], [Self.bold, Self.bold]]) {
+            tab.show(page: 1)
+            tab.name("Brand", addresses[0])
+            tab.name("Brand", addresses[1], weight: .bold)
+        }
+        let widths = [[2000, 1000], [1000, 2000], [1000, 1000]] as [[Double?]]
+        for (tab, widths) in zip(tabs, widths) {
+            #expect(await waitUntil { [tab.width(of: "Brand"), tab.widthInBoldStack(of: "Brand")] == widths })
+        }
+        await app.close()
+    }
+
+    /// As Google Fonts does it.
+    @Test("Two rules can lead to the same variable file, which has the bold font in it")
+    func sameVariableFile() async throws {
+        let app = FontApp(files: [Self.regular: BoxFont.variableFile(hasNamedWeights: false)])
+        let tab = try await app.openTab()
+        tab.show(page: 1)
+        tab.name("Brand", Self.regular)
+        tab.name("Brand", Self.regular, weight: .bold)
+        #expect(await waitUntil { tab.width(of: "Brand") == 1000 })
+        #expect(tab.widthInBoldStack(of: "Brand") == 1300)
+        await app.close()
+    }
+
     enum Arrival: CaseIterable {
         case regularFirst, boldFirst, together
     }
@@ -936,6 +1006,12 @@ private struct FontTab {
     func widthInBoldStack(of family: String) -> Double? {
         let text = SwiftUI.Text("A").font(.custom(coreTextName(of: family), fixedSize: 20))
         return ImageRenderer(content: SwiftUI.HStack { text }.bold()).cgImage.map { Double($0.width) * 50 }
+    }
+
+    /// The same for `italic()`.
+    func widthInItalicStack(of family: String) -> Double? {
+        let text = SwiftUI.Text("A").font(.custom(coreTextName(of: family), fixedSize: 20))
+        return ImageRenderer(content: SwiftUI.HStack { text }.italic()).cgImage.map { Double($0.width) * 50 }
     }
 
     /// Whether a text shows nothing, also because its font has nothing to show.

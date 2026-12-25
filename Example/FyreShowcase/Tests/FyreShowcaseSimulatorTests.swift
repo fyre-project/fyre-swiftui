@@ -1105,6 +1105,22 @@ struct FyreShowcaseSimulatorTests {
         #expect(pages.map { width(of: "Brand Qeorgia", on: $0.fonts, isBold: true) } == [30, 10])
     }
 
+    @Test("A bold stack finds the bold font of a page on this system, whatever the file says about itself")
+    func boldFontOfAnotherFamily() async throws {
+        for bold in [BoxFont.file(named: "Boxbold", isBold: true), BoxFont.file(named: "Boxbold"), BoxFont.file()] {
+            let page = FyrePageFonts(FyreFontRegistry())
+            for (weight, file) in [(.regular, BoxFont.file(width: 1000)), (.bold, bold)] as [(FyreFontWeight, Data)] {
+                let descriptor = FyreFontFaceDescriptor(family: "Brand", weight: weight)
+                page.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor, data: file), for: URL(string: "https://app.example/"))
+            }
+            func width(isBold: Bool) -> Int? {
+                let text = SwiftUI.Text("A").font(.custom(page.resolveCustomFont(family: "Brand").coreTextName, fixedSize: 20))
+                return ImageRenderer(content: SwiftUI.HStack { text }.bold(isBold)).cgImage?.width
+            }
+            #expect(await waitUntil { [false, true].map { width(isBold: $0) } == [20, 40] })
+        }
+    }
+
     @Test("A text in a bold stack that waits for its font shows nothing on this system, and takes the space of the regular one")
     func textThatWaitsForItsFont() async throws {
         let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])
