@@ -263,6 +263,17 @@ struct LeavingTests {
         await tab.close()
     }
 
+    @Test("Nothing holds on to a tab that the app has shown", arguments: [false, true])
+    func memory(isInStackOfApp: Bool) async throws {
+        weak var session: FyreTabSession?
+        do {
+            let tab = try await AskingTab(around: isInStackOfApp ? .stack : .sheet)
+            session = tab.session
+            await tab.close()
+        }
+        #expect(await waitUntil { session == nil })
+    }
+
     @Test("Escape closes a sheet of the app only after the user has answered", arguments: [true, false])
     func sheetOfApp(isAsking: Bool) async throws {
         let tab = try await AskingTab(isTouched: isAsking, around: .sheet, startsWithForm: true)

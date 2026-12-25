@@ -14,8 +14,7 @@ final class FyreLeaving {
     /// Where the user was on the page that they want to leave. If it stays, its views can be new.
     private var place: Place?
     private var endOfPlace: Task<Void, Never>?
-    /// Closes what the app has around the tab, such as a sheet.
-    var dismissTab: () -> Void = {}
+    weak var wayOut: FyreWayOut?
 
     private struct Place {
         let entryID: String

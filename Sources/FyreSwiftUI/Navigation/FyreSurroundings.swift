@@ -1,6 +1,13 @@
 import SwiftUI
 import FyreBridge
 
+/// Closes what the app has around a tab, such as a sheet. The first `FyreView` of the tab owns this, and not the tab: `dismiss` can
+/// hold on to whatever holds the tab, and then nobody would ever free them.
+@MainActor
+final class FyreWayOut {
+    var dismiss: () -> Void = {}
+}
+
 /// Lets the pages of a tab ask before what is around the tab goes away with it: its window, a sheet of the app, or a page in a
 /// stack of the app.
 struct FyreSurroundings: ViewModifier {
@@ -8,6 +15,7 @@ struct FyreSurroundings: ViewModifier {
     /// The later page that this `FyreView` shows in a stack of the app. `nil` stands for the first page, and for the whole tab.
     let item: FyreStackItem?
 
+    @State private var wayOut = FyreWayOut()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
     #if os(iOS) || os(visionOS)
@@ -42,12 +50,14 @@ struct FyreSurroundings: ViewModifier {
 
     /// On a later page, `dismiss` only leads back to the page before.
     private func rememberDismiss() {
-        if item == nil { session.leaving.dismissTab = { dismiss() } }
+        guard item == nil else { return }
+        wayOut.dismiss = { [dismiss] in dismiss() }
+        session.leaving.wayOut = wayOut
     }
 
     private func askAndClose() {
         Task {
-            if await session.engine.closeTab(session, promptUnload: true) { session.leaving.dismissTab() }
+            if await session.engine.closeTab(session, promptUnload: true) { session.leaving.wayOut?.dismiss() }
         }
     }
 
