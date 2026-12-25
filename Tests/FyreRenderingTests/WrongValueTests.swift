@@ -364,7 +364,7 @@ struct WrongValueTests {
                 try Data("Ada".utf8).write(to: url)
                 defer { try? FileManager.default.removeItem(at: url) }
                 let element = FyreTransferElement(node: try #require(page.node("wrong")), session: page.session)
-                element.receive([.file(try #require(FyreUserFile(url)))], as: "chosen")
+                element.receive([.file(try #require(try FyreUserFile(url)))], as: "chosen")
             #endif
             }
         }
