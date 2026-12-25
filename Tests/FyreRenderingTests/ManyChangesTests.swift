@@ -79,6 +79,7 @@ struct ManyChangesTests {
         #expect(await waitUntil { page.frame(of: "box")?.height == 5000 })
         let start = try #require(page.frame(of: "box")?.y)
         await page.updateSixTimes(pace) { .scrollTo(nodeID: page.id("it"), x: 0, y: Self.sizes[$0 - 1] * 10) }
+        // SwiftUI on macOS 15 can lose the last of several scrolls in one go if each has an animation of its own, as here.
         await withKnownIssue("#276", isIntermittent: true) {
             #expect(await waitUntil { page.scrollOffset(of: "it") == 300 }, "\(page.scrollOffset(of: "it") ?? -1)")
             #expect(await waitUntil { page.frame(of: "box")?.y == start - 300 }, "\(page.frame(of: "box")?.y ?? -1) from \(start)")
