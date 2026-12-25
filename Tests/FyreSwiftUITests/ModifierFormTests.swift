@@ -538,6 +538,63 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Search: whether it shows, and where its suggestions do")
+    func search() {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        for style in [
+            "searchable(text: attr(query), isPresented: attr(searching))",
+            "searchable(text: attr(query), tokens: attr(tokens), isPresented: attr(searching), token: :token)",
+            "searchable(text: attr(query), tokens: attr(tokens), suggestedTokens: attr(more), isPresented: attr(on), token: :token)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("searchable(text: attr(query), isPresented: true)", naming: "isPresented")
+        #endif
+        expectParses("searchSuggestions(.hidden, for: .content)")
+        expectParses("searchSuggestions(.automatic, for: [.menu, .content])")
+        expectIssue("searchSuggestions(.hidden, for: .sidebar)", naming: "for")
+        expectIssue("searchSuggestions(for: .menu)", naming: "visibility")
+    }
+
+    @Test("Sheets and popovers: the height that is chosen, and where a popover hangs")
+    func sheetsAndPopovers() {
+        expectParses("presentationDetents([.medium, .large], selection: attr(detent))")
+        expectParses("presentationDetents(.height(200), selection: attr(detent, .medium))")
+        expectIssue("presentationDetents([.medium], selection: .large)", naming: "selection")
+        #if os(iOS) || os(macOS) || os(visionOS)
+        for style in [
+            "popover(isPresented: attr(shown), attachmentAnchor: .rect(.bounds), content: :tip)",
+            "popover(isPresented: attr(shown), attachmentAnchor: .point(.trailing), arrowEdge: .bottom, content: :tip)",
+            "popover(isPresented: attr(shown), arrowEdge: nil, content: :tip)",
+            "popover(isPresented: attr(shown), attachmentAnchor: .rect(.rect(CGRect(x: 1, y: 2, width: 3, height: 4))), content: :tip)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("popover(isPresented: attr(shown), attachmentAnchor: .top, content: :tip)", naming: "attachmentAnchor")
+        expectIssue("popover(isPresented: attr(shown), arrowEdge: .all, content: :tip)", naming: "arrowEdge")
+        #endif
+    }
+
+    @Test("Bars: what to take out of one, and an accessory that can be off")
+    func bars() {
+        expectParses("toolbar(removing: .sidebarToggle)")
+        expectParses("toolbar(removing: nil)")
+        #if !os(tvOS) && !os(watchOS)
+        expectParses("toolbar(removing: .title)")
+        if #available(iOS 26, macOS 26, visionOS 26, *) { expectParses("toolbar(removing: .search)") }
+        #endif
+        expectIssue("toolbar(removing: .bottomBar)", naming: "removing")
+        #if os(visionOS)
+        expectParses("toolbar(.hidden, for: .navigationBar)")
+        expectIssue("toolbar(.gone, for: .navigationBar)", naming: "visibility")
+        #endif
+        #if os(iOS)
+        guard #available(iOS 26.1, *) else { return }
+        expectParses("tabViewBottomAccessory(isEnabled: false, content: :player)")
+        expectIssue("tabViewBottomAccessory(isEnabled: 2, content: :player)", naming: "isEnabled")
+        #endif
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)

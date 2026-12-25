@@ -799,9 +799,7 @@ pasteDestination(for:)                        ios:27 macos                      
 photosPicker(isPresented:selection:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos                              | takes code: a photo library of the app
 photosPicker(isPresented:selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos                              | takes code: a photo library of the app
 photosPicker(isPresented:selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios:27.3 macos:27.3 visionos:27.3               | takes code: a photo library of the app
-popover(isPresented:attachmentAnchor:arrowEdge:)  ios macos visionos                              | not done yet (#284)
 popover(item:attachmentAnchor:arrowEdge:)     ios macos visionos                              | takes code: an item of the app
-presentationDetents(_:selection:)             ios macos tvos watchos visionos                 | not done yet (#284)
 renameAction(_:)                              ios macos tvos watchos visionos                 | takes code: a focus state
 reorderContainer(for:in:isEnabled:)           ios:27 macos:27 watchos:27 visionos:27          | takes code: a type
 reorderContainer(for:isEnabled:)              ios:27 macos:27 watchos:27 visionos:27          | takes code: a type
@@ -812,18 +810,11 @@ scenePadding(_:edges:)                        ios macos tvos watchos visionos   
 scrollPosition(_:anchor:)                     ios macos tvos watchos visionos                 | takes code: a ScrollPosition
 searchable(text:editableTokens:isPresented:placement:prompt:)  ios macos visionos                              | takes code: views that edit the tokens
 searchable(text:editableTokens:placement:prompt:)  ios macos visionos                              | takes code: views that edit the tokens
-searchable(text:isPresented:placement:prompt:)  ios macos visionos                              | not done yet (#284)
-searchable(text:tokens:isPresented:placement:prompt:)  ios macos visionos                              | not done yet (#284)
-searchable(text:tokens:suggestedTokens:isPresented:placement:prompt:)  ios macos visionos                              | not done yet (#284)
-searchSuggestions(_:for:)                     ios macos tvos watchos visionos                 | not done yet (#284)
 sheet(item:)                                  ios macos tvos watchos visionos                 | takes code: an item of the app
 simultaneousGesture(_:name:isEnabled:)        ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
-tabViewBottomAccessory(isEnabled:)            ios:26.1                                        | not done yet (#284)
 task(id:name:executorPreference:priority:file:line:)  ios:26.4 macos:26.4 tvos:26.4 watchos:26.4 visionos:26.4 | takes code
 task(id:name:priority:file:line:)             ios macos tvos watchos visionos                 | takes code
 task(name:executorPreference:priority:file:line:)  ios:26.4 macos:26.4 tvos:26.4 watchos:26.4 visionos:26.4 | takes code
 task(name:priority:file:line:)                ios macos tvos watchos visionos                 | takes code
 textInputSuggestions(_:id:)                   macos                                           | takes code: a key path
-toolbar(_:for:)                               visionos                                        | not done yet (#284)
-toolbar(removing:)                            ios macos tvos watchos visionos                 | not done yet (#284)
 userActivity(_:element:)                      ios macos tvos watchos visionos                 | takes code: a value of the app
