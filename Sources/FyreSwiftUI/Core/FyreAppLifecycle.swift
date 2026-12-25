@@ -257,7 +257,7 @@ public struct FyreWindowOpenRequest: Identifiable, Hashable, Codable, Sendable {
 }
 
 /// Coordinates `window.open` requests emitted through ``NavigationCoordinator/onWindowOpen``
-/// with SwiftUI multi-window scenes (macOS, iPadOS/iOS, visionOS) or platform fallbacks (tvOS, watchOS).
+/// with the windows of SwiftUI, or with what an app with a single window shows instead.
 @Observable
 @MainActor
 public final class FyreWindowCoordinator {
@@ -396,6 +396,7 @@ private struct FyreWindowOpenSupportModifier: ViewModifier {
     @Environment(\.fyreWindowCoordinator) private var environmentCoordinator
     #if os(macOS) || os(iOS) || os(visionOS)
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     #endif
 
     private var activeCoordinator: FyreWindowCoordinator {
@@ -421,32 +422,33 @@ private struct FyreWindowOpenSupportModifier: ViewModifier {
     }
 
     private func drainPendingRequests(from coordinator: FyreWindowCoordinator) {
-        let requests = coordinator.consumeAllPendingRequests()
-        guard !requests.isEmpty else { return }
-
-        #if os(macOS) || os(iOS) || os(visionOS)
-        for request in requests {
-            openWindow(id: windowID, value: request)
-        }
-        #else
-        for request in requests {
-            if let fallback {
+        for request in coordinator.consumeAllPendingRequests() {
+            if let showWindow {
+                showWindow(request)
+            } else if let fallback {
                 fallback(request)
             } else {
                 FyreLoggers.navigation.info(
-                    "Multi-window scenes are unavailable on this platform; opening \(request.url.schemeAndHost, privacy: .public) in-place"
+                    "The app has a single window, so its tab shows \(request.url.schemeAndHost, privacy: .public)"
                 )
                 session.navigate(to: request.url)
             }
         }
+    }
+
+    /// `nil` if the app has a single window, as on an iPhone. SwiftUI would open nothing there.
+    private var showWindow: (@MainActor (FyreWindowOpenRequest) -> Void)? {
+        #if os(macOS) || os(iOS) || os(visionOS)
+        if supportsMultipleWindows { return { openWindow(id: windowID, value: $0) } }
         #endif
+        return nil
     }
 }
 
 extension View {
     /// Connects `session.navigation.onWindowOpen` to SwiftUI's `@Environment(\.openWindow)`
-    /// (`WindowGroup(id: windowID, for: FyreWindowOpenRequest.self)`) on macOS, iOS, and visionOS,
-    /// falling back gracefully to `fallback` (or in-place navigation) on tvOS and watchOS.
+    /// (`WindowGroup(id: windowID, for: FyreWindowOpenRequest.self)`) on macOS, iPadOS, and visionOS.
+    /// An app with a single window, such as on an iPhone, calls `fallback` instead, or its tab shows the page itself.
     ///
     /// Show such a window with `FyreView(window: request, engine: engine)`, so that a script can also close it.
     public func fyreWindowOpenSupport(
