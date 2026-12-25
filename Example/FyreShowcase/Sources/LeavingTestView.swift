@@ -12,6 +12,8 @@ struct LeavingTestView: View {
     private nonisolated static let site = URL(string: "https://fyre.local/")!
     private nonisolated static let rows = "<TextField prompt=\"Text\" />" + (1...40).map { "<Text>Row \($0)</Text>" }.joined()
     private nonisolated static let message = "<List style=\"navigationTitle('Message')\">\(rows)</List>"
+    /// Without a stack, a sheet has no bar that a finger can pull down.
+    private nonisolated static let sheet = "<NavigationStack>\(message)</NavigationStack>"
 
     @State private var engine = Self.makeEngine()
     @State private var isTabOpen = false
@@ -24,16 +26,16 @@ struct LeavingTestView: View {
             NavigationStack {
                 List {
                     Button("Tab") { isTabOpen = true }
-                    NavigationLink("Page in My Stack") { messageView }
+                    NavigationLink("Page in My Stack") { page("message") }
                     Button("Page on My Sheet") { isSheetOpen = true }
                 }
                 .navigationTitle("My App")
             }
-            .sheet(isPresented: $isSheetOpen) { messageView }
+            .sheet(isPresented: $isSheetOpen) { page("sheet") }
         }
     }
 
-    private var messageView: some View { FyreView(url: Self.site.appending(path: "message"), engine: engine) }
+    private func page(_ path: String) -> some View { FyreView(url: Self.site.appending(path: path), engine: engine) }
 
     private static func makeEngine() -> FyreEngine {
         let host = LocalVMLMockHost()
@@ -46,6 +48,7 @@ struct LeavingTestView: View {
         </List></NamespaceContext></NavigationStack>
         """)
         host.registerRoute("/message", vml: message)
+        host.registerRoute("/sheet", vml: sheet)
         host.registerRoute("/zoom", vml: """
         <NavigationStack><NamespaceContext id="start">
             <List style='navigationTitle("Message").navigationTransition(.zoom(sourceID: "message", in: start))'>\(rows)</List>
@@ -68,7 +71,7 @@ struct LeavingTestView: View {
                     host.runScript("addEventListener", ["beforeunload", "preventDefault"], in: tabID)
                 }
             case .activate:
-                host.loadVML(message, into: tabID, url: site.appending(path: "sheet"), presentationHint: .sheet)
+                host.loadVML(sheet, into: tabID, url: site.appending(path: "sheet"), presentationHint: .sheet)
             default: break
             }
         }

@@ -86,6 +86,9 @@ final class LeavingUITests: ShowcaseUITestCase {
     func testAPageWithTabs() {
         let app = openPage("Message in a Tab")
         type(in: app)
+        // The keyboard covers the tabs.
+        app.textFields["Text"].typeText("\n")
+        expectToBeGone(app.keyboards.firstMatch)
         // Another tab is not a way out.
         app.buttons["Other"].firstMatch.tap()
         expectToExist(app.staticTexts["Another tab"])
