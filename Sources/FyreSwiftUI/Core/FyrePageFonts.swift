@@ -392,7 +392,7 @@ final class FyrePageFonts {
         if let error {
             detail["message"] = error.localizedDescription
         } else {
-            detail["postScriptName"] = font.file?.font.postScriptNames.first ?? ""
+            detail["postScriptName"] = font.file?.font.member(for: font.descriptor.face)?.postScriptName ?? ""
         }
         session.dispatchCustomEvent(font.nodeID, name: error == nil ? "load" : "error", detail: detail)
     }

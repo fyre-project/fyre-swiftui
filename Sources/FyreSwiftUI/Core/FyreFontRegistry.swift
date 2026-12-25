@@ -54,32 +54,45 @@ enum FyreFontRegistrationError: Error, LocalizedError, Sendable, Equatable {
 
 /// Metadata describing a custom font registered in the current process.
 struct FyreRegisteredFont: Sendable, Equatable {
-    let familyNames: [String]
-    let postScriptNames: [String]
+    /// One of the fonts in the file. A variable font has one for each weight with a name, such as "Bold".
+    struct Member: Sendable, Equatable {
+        var postScriptName: String
+        /// How bold, wide and slanted it is for Core Text, from -1 to 1.
+        let weight: Double
+        let width: Double
+        let slant: Double
+        /// How many axes of a variable font are not at their normal place. The numbers above do not say it for each axis.
+        let variations: Int
+    }
+
+    var familyNames: [String]
+    var members: [Member]
     let fileURL: URL
 
     /// What Core Text has in front of these names. It is empty for a font of the app.
     var mark = ""
     /// Whether one of the fonts has more than one weight, or something else that can vary.
-    var isVariable = false
+    let isVariable: Bool
 
-    init(familyNames: [String], postScriptNames: [String], fileURL: URL) {
-        self.familyNames = familyNames
-        self.postScriptNames = postScriptNames
-        self.fileURL = fileURL
+    var postScriptNames: [String] { members.map(\.postScriptName) }
+
+    /// The one that fits best, in the order of CSS Fonts 4 (section 5.2). A page cannot name a width, so it means the normal one.
+    func member(for face: FyreFontFace) -> Member? {
+        func distances(_ member: Member) -> [Double] {
+            [abs(member.width), (abs(member.slant) > 0.01) == face.style.isSlanted ? 0 : 1,
+             abs(member.weight - face.weightInCoreText), Double(member.variations)]
+        }
+        return members.min { distances($0).lexicographicallyPrecedes(distances($1)) }
     }
 }
 
 private extension FyreRegisteredFont {
     /// The font with the names that it had before `FyreFontNames` has added the mark.
     func removing(_ mark: String) -> FyreRegisteredFont {
-        var font = FyreRegisteredFont(
-            familyNames: familyNames.map { String($0.dropFirst(mark.count)) },
-            postScriptNames: postScriptNames.map { String($0.dropFirst(mark.count)) },
-            fileURL: fileURL
-        )
+        var font = self
         font.mark = mark
-        font.isVariable = isVariable
+        font.familyNames = familyNames.map { String($0.dropFirst(mark.count)) }
+        for index in members.indices { font.members[index].postScriptName.removeFirst(mark.count) }
         return font
     }
 }
@@ -614,9 +627,31 @@ final class FyreFontRegistry: Sendable {
     }
 
     private static func entry(for face: FyreFontFace, in font: FyreRegisteredFont, named name: String? = nil) -> AliasEntry? {
-        let own = font.postScriptNames.first { normalizeFamily($0) == name }
-        let best = selectBestPostScriptName(from: font, weight: face.weight, style: face.style)
-        return (own ?? best).map { AliasEntry(face: face, postScriptName: font.mark + $0) }
+        if let own = font.postScriptNames.first(where: { normalizeFamily($0) == name }) {
+            return AliasEntry(face: face, postScriptName: font.mark + own)
+        }
+        guard let member = font.member(for: face) else { return nil }
+        let best = font.mark + member.postScriptName
+        // A variable font also has the weights between those with a name.
+        let isExact = !font.isVariable || abs(member.weight - face.weightInCoreText) < 0.01
+        return AliasEntry(face: face, postScriptName: isExact ? best : self.name(of: best, with: face.weight) ?? best)
+    }
+
+    /// The name that Core Text has for a variable font with exactly this weight. `nil` if the weight cannot vary.
+    private static func name(of font: String, with weight: FyreFontWeight) -> String? {
+        let axis = 0x7767_6874 // "wght"
+        let font = CTFontCreateWithName(font as CFString, 0, nil)
+        let axes = CTFontCopyVariationAxes(font) as? [[String: Any]] ?? []
+        guard let weights = axes.first(where: { $0[kCTFontVariationAxisIdentifierKey as String] as? Int == axis }),
+              // Old fonts of Apple have another scale, where 1 is the normal weight.
+              let lowest = weights[kCTFontVariationAxisMinimumValueKey as String] as? Double, lowest >= 1,
+              let highest = weights[kCTFontVariationAxisMaximumValueKey as String] as? Double else { return nil }
+        var variation = CTFontCopyVariation(font) as? [Int: Double] ?? [:]
+        variation[axis] = min(max(Double(weight.rawValue), lowest), highest)
+        let attributes = CTFontDescriptorCreateWithAttributes([kCTFontVariationAttribute: variation] as CFDictionary)
+        let name = CTFontCopyPostScriptName(CTFontCreateCopyWithAttributes(font, 0, nil, attributes))
+        let isKnown = CTFontCopyPostScriptName(CTFontCreateWithName(name, 0, nil)) as String == name as String
+        return isKnown ? name as String : nil
     }
 
     /// Registers fonts once more, as one family with a new mark. Only then Core Text finds the bold one when a stack around a
@@ -1329,42 +1364,6 @@ final class FyreFontRegistry: Sendable {
         }
     }
 
-    /// Selects the closest PostScript name when a `.ttc` collection contains multiple faces.
-    static func selectBestPostScriptName(
-        from registered: FyreRegisteredFont,
-        weight: FyreFontWeight,
-        style: FyreFontStyle
-    ) -> String? {
-        guard !registered.postScriptNames.isEmpty else {
-            return registered.familyNames.first
-        }
-        if registered.postScriptNames.count == 1 {
-            return registered.postScriptNames[0]
-        }
-
-        let wantItalic = style.isSlanted
-        let wantBold = weight >= .semibold
-        var best = registered.postScriptNames[0]
-        var bestScore = Int.min
-
-        for name in registered.postScriptNames {
-            let lower = name.lowercased()
-            let isItalic = lower.contains("italic") || lower.contains("oblique")
-            let isBold = lower.contains("bold") || lower.contains("black") || lower.contains("heavy") || lower.contains("semibold")
-            var score = 0
-            if isItalic == wantItalic { score += 4 }
-            if isBold == wantBold { score += 2 }
-            if !wantItalic && !wantBold && (lower.contains("regular") || (!isItalic && !isBold)) {
-                score += 1
-            }
-            if score > bestScore {
-                bestScore = score
-                best = name
-            }
-        }
-        return best
-    }
-
     /// CSS Fonts Level 4 font-matching algorithm across registered aliases for a family.
     static func matchCSSAlias(
         in aliases: [AliasEntry],
@@ -1435,7 +1434,7 @@ final class FyreFontRegistry: Sendable {
     ) -> FyreRegisteredFont {
         var families: [String] = []
         var seenFamilies: Set<String> = []
-        var postScripts: [String] = []
+        var members: [FyreRegisteredFont.Member] = []
         var seenPostScripts: Set<String> = []
 
         for descriptor in descriptors {
@@ -1447,19 +1446,23 @@ final class FyreFontRegistry: Sendable {
             if let psName = CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String,
                !psName.isEmpty,
                seenPostScripts.insert(psName).inserted {
-                postScripts.append(psName)
+                let traits = CTFontDescriptorCopyAttribute(descriptor, kCTFontTraitsAttribute) as? [String: Any]
+                let variation = CTFontDescriptorCopyAttribute(descriptor, kCTFontVariationAttribute) as? [Int: Double]
+                func trait(_ key: CFString) -> Double { traits?[key as String] as? Double ?? 0 }
+                members.append(FyreRegisteredFont.Member(
+                    postScriptName: psName,
+                    weight: trait(kCTFontWeightTrait),
+                    width: trait(kCTFontWidthTrait),
+                    slant: trait(kCTFontSlantTrait),
+                    variations: variation?.count ?? 0
+                ))
             }
         }
 
-        var font = FyreRegisteredFont(
-            familyNames: families,
-            postScriptNames: postScripts,
-            fileURL: fileURL
-        )
-        font.isVariable = descriptors.contains {
+        let isVariable = descriptors.contains {
             (CTFontDescriptorCopyAttribute($0, kCTFontVariationAxesAttribute) as? [Any])?.isEmpty == false
         }
-        return font
+        return FyreRegisteredFont(familyNames: families, members: members, fileURL: fileURL, isVariable: isVariable)
     }
 
     static func normalizeFamily(_ raw: String) -> String {

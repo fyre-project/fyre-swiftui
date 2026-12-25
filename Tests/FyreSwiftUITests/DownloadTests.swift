@@ -1133,6 +1133,21 @@ struct FontsOfSitesTests {
         #expect(fonts[1].map { CTFontCopyTraits($0) as NSDictionary } == fonts[0].map { CTFontCopyTraits($0) as NSDictionary })
     }
 
+    @Test("In a file with several fonts, only the weight and the slant count, and not the names", arguments: [
+        ("NotoSansSyriac-Regular.ttf", ["NotoSansSyriac-Regular", "NotoSansSyriac-Regular_Bold", "NotoSansSyriac-Regular"]),
+        ("Rockwell.ttc", ["Rockwell-Regular", "Rockwell-Bold", "Rockwell-Italic"]),
+        // This one also has wide and narrow fonts, but Core Text says the same width for all.
+        ("Skia.ttf", ["Skia-Regular", "Skia-Regular_Bold", "Skia-Regular"]),
+    ])
+    func fontsInFile(file: String, names: [String]) async throws {
+        let (registry, _) = makeRegistry(try Data(contentsOf: URL(filePath: "/System/Library/Fonts/Supplemental/\(file)")))
+        let loaded = try await registry.loadFile(for: font(), on: first)
+        #expect(loaded.font.members.count > 3)
+        let faces = [(.regular, .normal), (.bold, .normal), (.regular, .italic)] as [(FyreFontWeight, FyreFontStyle)]
+        let entries = faces.map { FyreFontRegistry.entry(for: FyreFontFace(weight: $0, style: $1), in: loaded, among: []) }
+        #expect(entries.map { $0?.postScriptName } == names.map { loaded.font.mark + $0 })
+    }
+
     @Test("An invisible copy of a font takes the same space, and shows nothing", arguments: [
         "Arial.ttf", "STIXGeneral.otf", "STIXTwoText.ttf", "Rockwell.ttc",
     ])

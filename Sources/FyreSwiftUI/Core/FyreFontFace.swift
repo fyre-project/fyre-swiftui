@@ -8,6 +8,9 @@ struct FyreFontFace: Sendable, Hashable {
     /// Such as `700-italic`.
     var label: String { "\(weight.rawValue)-\(style.rawValue)" }
 
+    /// The number that Core Text gives a font of this weight.
+    var weightInCoreText: Double { [-0.6, -0.4, -0.23, 0, 0.2, 0.3, 0.4, 0.6, 0.8][weight.rawValue / 100 - 1] }
+
     /// The tables of a font file that say both: https://learn.microsoft.com/typography/opentype/spec/otff
     static let tables = ["OS/2", "head", "post"]
 
