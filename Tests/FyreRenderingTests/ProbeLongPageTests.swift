@@ -122,14 +122,33 @@ struct ProbeLongPageTests {
         await page.engine.shutdown()
     }
 
-    /// What each part of a text costs, several times one after the other.
-    @Test(.enabled(if: mode.hasPrefix("cost-")))
+    /// What each part of a text costs. All variants take turns, because other work on the Mac takes a different time in each minute.
+    @Test(.enabled(if: mode == "cost-parts"))
     func costOfParts() async throws {
-        say("\(mode), \(ProcessInfo.processInfo.operatingSystemVersionString)")
-        for round in 0..<4 {
-            await time("round \(round), 2000 texts in plain SwiftUI", Rows(rows: (0..<2_000).map(Row.init)))
-            await time("round \(round), 2000 texts of a page, \(mode)", try await Self.open(Self.texts(2_000)), text: 1_010)
+        say(ProcessInfo.processInfo.operatingSystemVersionString)
+        let variants: [(name: String, off: Set<String>)] = [
+            ("as it is", []), ("with the old listeners", ["newtext"]), ("without the outer style", ["outer"]),
+            ("without both styles", ["outer", "inner"]), ("with an empty background instead of the tracker", ["tracker"]),
+            ("without the tracker", ["track"]), ("without accessibility", ["bridge"]), ("without links", ["links"]),
+            ("without the environment", ["env"]), ("without all", ["outer", "inner", "track", "bridge", "links", "env"]),
+        ]
+        for round in 0..<6 {
+            // Each round begins with another one.
+            for index in variants.indices {
+                let (name, off) = variants[(index + round * 3) % variants.count]
+                ProbeParts.off = off
+                await time("2000 texts, \(name)", try await Self.open(Self.texts(2_000)), text: 1_010)
+            }
+            ProbeParts.off = []
+            await time("2000 texts, plain SwiftUI", Rows(rows: (0..<2_000).map(Row.init)))
         }
+        for _ in 0..<3 {
+            for off in [Set<String>(), ["newtext"]] {
+                ProbeParts.off = off
+                await time("4000 texts, \(off.isEmpty ? "as it is" : "with the old listeners")", try await Self.open(Self.texts(4_000)), text: 2_010)
+            }
+        }
+        ProbeParts.off = []
     }
 
     @Test(.enabled(if: mode == "cost"))

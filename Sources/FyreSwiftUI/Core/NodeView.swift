@@ -36,11 +36,11 @@ extension View {
     }
 }
 
-/// For a probe that is never merged: PROBE_MODE=cost-nostyle-notrack leaves these parts out of each `<Text>`.
+/// For a probe that is never merged: what a page that opens now leaves out of each `<Text>`.
 @MainActor
 enum ProbeParts {
-    private static let off = Set((ProcessInfo.processInfo.environment["PROBE_MODE"] ?? "").split(separator: "-").map(String.init))
-    static func has(_ part: String, _ node: FyreNode) -> Bool { node.tagName != "Text" || !off.contains("no" + part) }
+    static var off: Set<String> = []
+    static func has(_ part: String, _ node: FyreNode) -> Bool { node.tagName != "Text" || !off.contains(part) }
 }
 
 extension View {
@@ -368,11 +368,11 @@ struct NodeContent: View {
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
             } else if !ProbeParts.has("env", node) {
-                rendered.probe("style", node, style)
+                rendered.probe("outer", node, style)
             } else {
                 rendered
                     .environment(\.fyreGroupZIndex, groupZIndex)
-                    .probe("style", node, style)
+                    .probe("outer", node, style)
                     .environment(node)
                     .environment(\.fyreContext, boundContext)
                     .environment(\.fyreZOrder, zOrderBase)
@@ -535,6 +535,9 @@ struct NodeGeometryTrackingModifier: ViewModifier {
     func body(content: Content) -> some View {
         let _ = ProbeRuns.note("geometry")
         content.background {
+            if !ProbeParts.has("tracker", node) {
+                // Only the empty background stays.
+            } else {
             if let wrongValue {
                 FyreWrongValueMarker(node: node, wrongValue: wrongValue).id(ObjectIdentifier(wrongValue))
             }
@@ -549,6 +552,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
                 // Every element listens here, so this is one listener for all three. It costs less than `onEveryChange`, but can
                 // tell of the same values again.
                 .onReceive(Just((node.instanceID, zOrderBase, renderedText))) { _ in elementChanged(in: session) }
+            }
             }
         }
     }

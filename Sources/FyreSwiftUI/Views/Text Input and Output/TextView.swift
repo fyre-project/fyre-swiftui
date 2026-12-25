@@ -3,8 +3,28 @@
 //  FyreSwiftUI
 //
 
+import Combine
 import SwiftUI
 import FyreBridge
+
+/// For a probe that is never merged: the two listeners that a text had before.
+private struct ProbeListeners<Instance>: ViewModifier {
+    let text: String
+    let instance: Instance
+    let onAppear: () -> Void
+    let onReceive: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content.onAppear(perform: onAppear).onReceive(Just((text, instance))) { text, _ in onReceive(text) }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func probeListeners(_ isOn: Bool, _ listeners: some ViewModifier) -> some View {
+        if isOn { modifier(listeners) } else { self }
+    }
+}
 
 /// Displays formatted or inline-composed text with context-specific `Text` modifiers.
 ///
@@ -104,7 +124,8 @@ struct TextView: View {
         let resolved = buildText(using: parser, session: context.session, fonts: fonts)
         // Here, because no view follows what this changes. With an `onAppear`, a page with many texts takes much longer on macOS 15, where
         // SwiftUI copies all actions that wait whenever one more comes.
-        let _ = reportRenderedText(resolved.plainText)
+        let hasListeners = ProbeParts.off.contains("newtext")
+        let _ = hasListeners ? () : reportRenderedText(resolved.plainText)
         let (styledText, viewModifiers, shouldHideForBlockDisplay, usesSizeDependentVariant):
             (SwiftUI.Text, ModifierCollection, Bool, Bool) = {
             if node.hasEffectiveStyle {
@@ -121,8 +142,12 @@ struct TextView: View {
 
         Self.variant(of: styledText, sizeDependent: usesSizeDependentVariant)
             .opacity(shouldHideForBlockDisplay ? 0 : 1)
-            .probe("style", node, viewModifiers.on(node))
+            .probe("inner", node, viewModifiers.on(node))
             .probe("links", node, PageLinks(node: node, session: context.session))
+            .probeListeners(hasListeners, ProbeListeners(
+                text: resolved.plainText, instance: node.instanceID,
+                onAppear: { reportRenderedText(resolved.plainText) }, onReceive: { reportRenderedText($0) }
+            ))
     }
 
     /// What a tap on a link in the text does. Markdown can hold any address, also a relative one.
