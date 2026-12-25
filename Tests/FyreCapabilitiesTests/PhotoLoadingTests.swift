@@ -35,6 +35,28 @@ struct PhotoLoadingTests {
         await page.close()
     }
 
+    @Test("With `.continuous`, each photo loads as soon as the user taps it, and \"Done\" waits for the last ones")
+    func continuous() async throws {
+        let page = try await PhotoForm(", maxSelectionCount: 3, selectionBehavior: .continuous")
+        let photos = try ["a.png", "b.png", "c.png"].map(page.photo)
+        try await page.open()
+        try page.choose([photos[0], photos[1]])
+        #expect(await waitUntil { photos[0].isLoading && photos[1].isLoading })
+        // The user takes the second one away again.
+        try page.choose([photos[0], photos[2]])
+        #expect(await waitUntil { photos[1].isCancelled && photos[2].isLoading })
+        // For SwiftUI, the same photos once more are a tap on "Done".
+        try page.choose([photos[0], photos[2]])
+        #expect(await page.isStillOpen())
+        #expect(page.events.isEmpty)
+
+        for photo in photos { photo.arrive() }
+        #expect(await waitUntil { !page.isOpen })
+        #expect(await page.heard(2).map(\.name) == ["change", "dismiss"])
+        #expect(page.events.first?.files.map(\.name) == ["a.png", "c.png"])
+        await page.close()
+    }
+
     /// The system removes the copy of a photo very early if the client asks for the original.
     @Test("Of 100 photos at once, all arrive")
     func manyPhotos() async throws {
