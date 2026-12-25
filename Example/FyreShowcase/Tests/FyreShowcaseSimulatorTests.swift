@@ -32,7 +32,7 @@ struct TestHostTests {
 private enum SimulatorTestSupport {
     static let shapeTags: Set<String> = [
         "Rectangle", "RoundedRectangle", "Circle", "Ellipse", "Capsule", "UnevenRoundedRectangle",
-        "ContainerRelativeShape",
+        "ContainerRelativeShape", "Path", "ButtonBorderShape", "TextInputBorderShape", "ConcentricRectangle",
     ]
 
     static let containerChildTags: Set<String> = [
