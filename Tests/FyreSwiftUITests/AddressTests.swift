@@ -37,7 +37,7 @@ struct AddressTests {
         ("https://@cdn.example/", "https://cdn.example/"),
     ])
     func reads(address: String, expected: String) {
-        for context in [FyreNode.FyreURLContext.navigation, .link, .share, .image, .font] {
+        for context in [FyreNode.FyreURLContext.navigation, .link, .share, .image, .font, .video] {
             let url = FyreNode.sanitizedURL(from: address, relativeTo: Self.page, context: context)
             #expect(url?.absoluteString == expected, "\(context)")
         }
@@ -118,7 +118,7 @@ struct AddressTests {
         ("http://localhost.evil.example/", false),
     ])
     func http(page: String, isAllowed: Bool) {
-        for context in [FyreNode.FyreURLContext.image, .font] {
+        for context in [FyreNode.FyreURLContext.image, .font, .video] {
             let url = FyreNode.sanitizedURL(from: "http://cdn.example/a", relativeTo: URL(string: page), context: context)
             #expect((url != nil) == isAllowed, "\(context)")
         }
@@ -143,6 +143,7 @@ struct AddressTests {
     func localHosts(address: String) {
         #expect(FyreNode.sanitizedURL(from: address, relativeTo: Self.page, context: .image) == nil)
         #expect(FyreNode.sanitizedURL(from: address, relativeTo: Self.page, context: .font) == nil)
+        #expect(FyreNode.sanitizedURL(from: address, relativeTo: Self.page, context: .video) == nil)
         // A page of the same host can load from there.
         #expect(FyreNode.sanitizedURL(from: "/a.png", relativeTo: URL(string: address), context: .image) != nil)
         // Whatever a link leads to, the browser opens it.

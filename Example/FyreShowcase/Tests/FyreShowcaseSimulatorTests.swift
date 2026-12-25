@@ -1749,3 +1749,46 @@ private final class ModelApp {
     }
 }
 #endif
+
+#if !os(macOS)
+/// On a Mac, `VideoPlayerTests` check this.
+@MainActor
+@Suite("Videos", .oneAtATime)
+struct VideoLoadingTests {
+    @Test("<VideoPlayer> loads its video through the client")
+    func loads() async throws {
+        let server = try await LocalServer(headers: ["Content-Type: video/mp4"], body: Data("not a video".utf8), ranges: true)
+        defer { server.stop() }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: #"<VStack><VideoPlayer id="video" url="film.mp4" /></VStack>"#)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: server.url.appending(path: "page"))
+        try await SimulatorTestSupport.withMountedView(
+            FyreView(session: session), size: SimulatorTestSupport.defaultHostSize
+        ) {
+            #if os(watchOS)
+            // The whole video comes into a file, which goes with its element.
+            #expect(await waitUntil { Self.videos().count == 1 })
+            #expect(server.requests.count == 1 && !server.requests[0].contains("Range:"))
+            let video = try #require(session.store.root?.descendant(withID: "video"))
+            session.store.apply(RenderCommit(
+                tabID: session.id, sequence: session.store.lastSequence + 1, ops: [.removeNode(nodeID: video.id)]
+            ))
+            #expect(await waitUntil { Self.videos().isEmpty })
+            #else
+            #expect(await waitUntil { !server.requests.isEmpty })
+            #expect(server.requests.allSatisfy { $0.contains("Range: bytes=") })
+            #endif
+        }
+        await engine.shutdown()
+    }
+
+    #if os(watchOS)
+    /// The videos that the app keeps for a page.
+    private static func videos() -> [URL] {
+        let files = FileManager.default.enumerator(at: .cachesDirectory, includingPropertiesForKeys: nil)?.allObjects
+        return (files as? [URL] ?? []).filter { $0.pathExtension == "mp4" && $0.pathComponents.contains("dev.fyre.crane.files") }
+    }
+    #endif
+}
+#endif
