@@ -10,6 +10,12 @@ import SwiftUI
 /// iOS 18. So the views hear of a new question from here.
 @MainActor
 final class FyreMeasurement {
+    /// For a probe that is never merged.
+    struct Counts { var walked = 0, heard = 0, bodies = 0, answers = 0, asked = 0 }
+    static var counts = Counts()
+    var listed: Int { views.allObjects.count }
+    var listedRows: Int { rows.allObjects.count }
+
     /// What each view on the screen has to say.
     struct Question: Equatable {
         /// A view says where it is once for every new number, and after each change until this is `nil`.
@@ -20,7 +26,10 @@ final class FyreMeasurement {
 
     /// The views in a table on a Mac get it from their ``MeasuredRow`` instead.
     private(set) var question = Question() {
-        didSet { views.allObjects.forEach { $0.hear(question) } }
+        didSet {
+            Self.counts.walked += views.allObjects.count
+            views.allObjects.forEach { $0.hear(question) }
+        }
     }
 
     /// Whether the page follows the pointer, and has to know how to find the elements.
@@ -64,6 +73,7 @@ final class FyreMeasurement {
         question.request = lastRequest
         askRows()
         missing = Set(shownViews.map(ObjectIdentifier.init))
+        Self.counts.asked += missing.count
         if timeout == nil {
             timeout = Task { [weak self, patience] in
                 try? await Task.sleep(for: patience)
@@ -79,6 +89,7 @@ final class FyreMeasurement {
     /// The views on the screen, while somebody asks. In a table on a Mac, a row that has left it is not asked any more.
     var shownViews: [TrackedView] {
         let shownRows = rows.allObjects.filter { $0.question == question }
+        Self.counts.walked += views.allObjects.count + shownRows.reduce(0) { $0 + $1.views.allObjects.count }
         return ([views] + shownRows.map(\.views)).flatMap(\.allObjects)
     }
 
@@ -142,6 +153,7 @@ final class FyreMeasurement {
     }
 
     func receiveAnswer(to request: Int, from view: TrackedView) {
+        Self.counts.answers += 1
         guard request == question.request else { return }
         missing.remove(ObjectIdentifier(view))
         finishIfComplete()
@@ -226,6 +238,7 @@ final class TrackedView {
 
     fileprivate func hear(_ question: FyreMeasurement.Question) {
         guard question != self.question else { return }
+        FyreMeasurement.counts.heard += 1
         self.question = question
         builds?.wrappedValue += 1
     }
@@ -265,6 +278,7 @@ struct ViewTracker: View {
 
     var body: some View {
         let _ = builds
+        let _ = FyreMeasurement.counts.bodies += 1
         let question = row?.question ?? measurement.question
         let _ = measurement.move(view, to: row)
         let _ = view.note(question, builds: $builds)

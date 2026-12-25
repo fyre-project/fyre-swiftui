@@ -155,7 +155,12 @@ struct MeasurementTests {
             for _ in 0..<3 {
                 let hasAnswered = await page.ask(.once)
                 #expect(hasAnswered)
+                FyreMeasurement.counts = .init()
                 times.append(await processorTime { await page.session.measure() })
+                let counts = FyreMeasurement.counts, measurement = page.session.measurement
+                print("PROBE \(times.last!): asked \(counts.asked), answers \(counts.answers), bodies \(counts.bodies), heard \(counts.heard), "
+                    + "went through \(counts.walked), in the list \(measurement.listed), rows \(measurement.listedRows)")
+                fflush(stdout)
             }
             return times.min() ?? .zero
         }
@@ -166,6 +171,7 @@ struct MeasurementTests {
             await Task.yield()
         }
         let after = await answerTime()
+        print("PROBE before \(before), after \(after), ratio \(after / before)")
         #expect(after < before * 3, "\(after) instead of \(before)")
         await page.close()
     }
