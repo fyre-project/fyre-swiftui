@@ -41,7 +41,7 @@ private struct AccessibilityZoomActionBody<Content: View>: View {
 
     var body: some View {
         content.accessibilityZoomAction { action in
-            guard !effectiveFrozen, let activeNode, let activeSession else { return }
+            guard let activeNode, let activeSession, !activeSession.drops(eventName, of: activeNode, if: effectiveFrozen) else { return }
             let directionValue: String
             switch action.direction {
             case .zoomIn:

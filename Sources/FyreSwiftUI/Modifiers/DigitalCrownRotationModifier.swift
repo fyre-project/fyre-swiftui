@@ -152,7 +152,7 @@ private struct DigitalCrownRotationModifierBody: View {
                 reference.changeBinding(node: activeNode, session: activeSession).readOnly(effectiveFrozen)
             }
             let send = { (name: String?, detail: [String: Any]) in
-                guard !effectiveFrozen, let name else { return }
+                guard let name, !activeSession.drops(name, of: activeNode, if: effectiveFrozen) else { return }
                 activeSession.dispatchCustomEvent(activeNode.id, name: name, detail: detail, isFromUser: true, isPress: false)
             }
             let onChange = { (events: DigitalCrownRotationModifier.Events) in

@@ -114,7 +114,7 @@ public struct FyreRenderContext: @unchecked Sendable {
 
     @MainActor
     public func activate(_ nodeID: FyreNodeID) {
-        guard !isFrozenSnapshot else { return }
+        guard !drops("click", of: nodeID) else { return }
         guard let session else {
             FyreDiagnostics.emit(
                 code: .env001,
@@ -130,7 +130,7 @@ public struct FyreRenderContext: @unchecked Sendable {
 
     @MainActor
     public func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false) {
-        guard !isFrozenSnapshot else { return }
+        guard !drops("input", of: nodeID) else { return }
         guard let session else {
             FyreDiagnostics.emit(
                 code: .env001,
@@ -146,13 +146,13 @@ public struct FyreRenderContext: @unchecked Sendable {
 
     @MainActor
     public func setFocus(_ nodeID: FyreNodeID?) {
-        guard !isFrozenSnapshot else { return }
+        guard !drops(nodeID == nil ? "blur" : "focus", of: nodeID) else { return }
         session?.setFocus(nodeID)
     }
 
     @MainActor
     func setHover(_ nodeID: FyreNodeID, isHovering: Bool) {
-        guard !isFrozenSnapshot else { return }
+        guard !drops("hover", of: nodeID) else { return }
         session?.setHover(nodeID, isHovering: isHovering)
     }
 
@@ -163,7 +163,7 @@ public struct FyreRenderContext: @unchecked Sendable {
         detailJSON: String? = nil,
         isFromUser: Bool = false
     ) {
-        guard !isFrozenSnapshot else { return }
+        guard !drops(name, of: nodeID) else { return }
         guard let session else {
             FyreDiagnostics.emit(
                 code: .env001,
@@ -184,7 +184,7 @@ public struct FyreRenderContext: @unchecked Sendable {
         detail: [String: Any],
         isFromUser: Bool = false
     ) {
-        guard !isFrozenSnapshot else { return }
+        guard !drops(name, of: nodeID) else { return }
         guard let session else {
             FyreDiagnostics.emit(
                 code: .env001,
@@ -200,7 +200,7 @@ public struct FyreRenderContext: @unchecked Sendable {
 
     @MainActor
     public func navigate(to url: URL) {
-        guard !isFrozenSnapshot else { return }
+        guard !drops("navigate", of: node?.id) else { return }
         guard let session else {
             FyreDiagnostics.emit(
                 code: .env001,
@@ -213,6 +213,16 @@ public struct FyreRenderContext: @unchecked Sendable {
             return
         }
         session.navigate(to: url)
+    }
+
+    /// Whether the page of this context is frozen, so that `event` goes nowhere.
+    @MainActor
+    private func drops(_ event: String, of nodeID: FyreNodeID?) -> Bool {
+        guard isFrozenSnapshot else { return false }
+        // The store of the tab can have the nodes of the next page already.
+        let target = node?.id == nodeID ? node : nodeID.flatMap { session?.store.node(for: $0) }
+        _ = session?.drops(event, of: target, if: true)
+        return true
     }
 
     @MainActor

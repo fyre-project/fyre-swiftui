@@ -188,7 +188,7 @@ private struct SearchableWithTokensModifierBody<Content: View>: View {
                 return decoded
             },
             set: { newValue in
-                guard !frozen else { return }
+                guard !session.drops("change", of: node, if: frozen) else { return }
                 guard let data = try? SearchableBindingSupport.jsonEncoder.encode(newValue),
                       let jsonString = String(data: data, encoding: .utf8) else {
                     return

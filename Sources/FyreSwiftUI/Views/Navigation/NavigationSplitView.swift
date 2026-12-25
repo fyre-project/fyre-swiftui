@@ -52,8 +52,8 @@ struct NavigationSplitView: View {
             }
             .onEveryChange(of: node.attributeValue(for: "columnVisibility")) { chosenVisibility = nil }
             .onEveryChange(of: columnVisibility.wrappedValue) { _, newValue in
-                guard node.attributes["columnVisibility"] != nil, !isFrozenSnapshot, !fyreContext.isFrozenSnapshot,
-                      let session = session ?? fyreContext.session else { return }
+                guard node.attributes["columnVisibility"] != nil, let session = session ?? fyreContext.session,
+                      !session.drops("change", of: node, if: isFrozenSnapshot || fyreContext.isFrozenSnapshot) else { return }
                 NodeAttributeReference<String>(attributeName: "columnVisibility").report(
                     Self.serializeVisibility(newValue), insteadOf: requestedVisibility.map(Self.serializeVisibility),
                     to: node, in: session, isFromUser: false
