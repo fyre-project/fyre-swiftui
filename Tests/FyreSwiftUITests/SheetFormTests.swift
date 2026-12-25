@@ -136,7 +136,8 @@ struct SheetFormTests {
         }
         #expect(await waitUntil { window.rootViewController?.presentedViewController?.sheetPresentationController != nil })
         if let sheet = window.rootViewController?.presentedViewController?.sheetPresentationController {
-            sheet.animateChanges { sheet.selectedDetentIdentifier = sheet.detents.last?.identifier }
+            // By its name, because SwiftUI keeps the detents of a sheet in a set, so their order is random.
+            sheet.animateChanges { sheet.selectedDetentIdentifier = .large }
             sheet.delegate?.sheetPresentationControllerDidChangeSelectedDetentIdentifier?(sheet)
         }
         heights.append(await waitUntilStill(height))
