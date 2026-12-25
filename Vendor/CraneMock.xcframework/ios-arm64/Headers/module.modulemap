@@ -1,4 +1,0 @@
-module CCraneMock {
-    header "crane_mock.h"
-    export *
-}
