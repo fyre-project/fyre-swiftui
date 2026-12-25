@@ -31,17 +31,17 @@ struct StackOfApp<Content: View>: View {
 
     var body: some View {
         let place = item == nil ? place : session?.placeInApp
-        // Read here, so that SwiftUI follows it.
-        let _ = place == .outside ? nil : session?.stackItems(in: .app)
         switch place {
         case .outside:
             content(.outside)
         case .stack:
-            content(.stack).navigationDestination(item: nextItem, destination: destination)
+            FollowsTab(nextItem) { content(.stack).navigationDestination(item: $0, destination: destination) }
         case .column where item == nil:
             // Not with `navigationDestination(item:)`: a stack that is not there from the start loses the first page of that.
-            SwiftUI.NavigationStack(path: items) {
-                content(.column).navigationDestination(for: FyreStackItem.self, destination: destination)
+            FollowsTab(items) { items in
+                SwiftUI.NavigationStack(path: items) {
+                    content(.column).navigationDestination(for: FyreStackItem.self, destination: destination)
+                }
             }
         case .column:
             content(.column)
