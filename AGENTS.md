@@ -17,7 +17,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
 | `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
-| `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Uses only public API. |
+| `Tests/FyreRenderingTests` | Draws pages and the same views written in SwiftUI, in light and dark, and compares the pictures. Imports the client as an app does. What a test needs from the inside is in `ClientInternals.swift`. |
 | `Tests/FyreTCKTests` | Checks this client against the fixtures of the conformance kit, `fyre-tck`. The `fyre-tck` folder in it is a copy of one commit. Never edit it by hand: `scripts/tck.sh sync` replaces it. |
 | `Tests/FyreTestSupport` | Helpers the test targets share (`.oneAtATime`, `waitUntil`, `HostedWindow`, `expectMatch`, `captureDiagnostics`, `processorTime`). In no product. Uses only public API, and is also compiled into the Xcode test targets: a file that they share imports it in `#if SWIFT_PACKAGE`. |
 

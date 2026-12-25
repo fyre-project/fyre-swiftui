@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// The helpers the other tests rely on, to pass on a busy machine and to leave each other alone.

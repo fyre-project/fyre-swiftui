@@ -87,18 +87,15 @@ struct ModifierTests {
             let renderer = ImageRenderer(content: stack.frame(width: 320, height: 100))
             return try #require(renderer.cgImage.flatMap { Drawing($0, scale: 1) })
         }
-        let parser = ModifierParser(registry: .standard())
-        func styled(_ style: String) -> some View { square.modifier(parser.parse(style).allAsViewModifiers) }
-
         for isOpaque in [false, true] {
             let blur = "blur(radius: \(radius), opaque: \(isOpaque))", offset = "offset(x: \(distance), y: 5)"
             let inside = try drawing(of: square.blur(radius: radius, opaque: isOpaque).offset(x: distance, y: 5))
             let outside = try drawing(of: square.offset(x: distance, y: 5).blur(radius: radius, opaque: isOpaque))
             #expect(inside.looksLike(outside) == !isOpaque)
-            #expect(try drawing(of: styled("\(blur).\(offset)")).looksLike(inside))
-            #expect(try drawing(of: styled("\(offset).\(blur)")).looksLike(outside))
+            #expect(try drawing(of: square.styled("\(blur).\(offset)")).looksLike(inside))
+            #expect(try drawing(of: square.styled("\(offset).\(blur)")).looksLike(outside))
             // A small opaque blur of a single color changes nothing.
-            let sharp = try drawing(of: styled(offset))
+            let sharp = try drawing(of: square.styled(offset))
             #expect(isOpaque || !sharp.looksLike(inside))
         }
     }

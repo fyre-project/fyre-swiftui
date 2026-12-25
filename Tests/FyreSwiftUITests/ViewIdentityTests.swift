@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// Changes a page around a text field that somebody is typing in, inside a scroll view that somebody has scrolled.

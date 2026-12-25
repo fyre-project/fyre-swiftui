@@ -2,7 +2,11 @@
 import AppKit
 #endif
 import FyreBridge
+#if SWIFT_PACKAGE
 import FyreSwiftUI
+#else
+@testable import FyreSwiftUI
+#endif
 import Synchronization
 import Testing
 

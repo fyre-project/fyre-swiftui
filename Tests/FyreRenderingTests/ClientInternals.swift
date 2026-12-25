@@ -1,0 +1,40 @@
+#if !os(watchOS)
+import SwiftUI
+@testable import FyreSwiftUI
+
+/// What the tests with pictures need from the inside of the client.
+///
+/// With `@testable` in a test itself, a name such as `VStack` could mean the element of a page or the view of SwiftUI.
+extension FyreTabSession {
+    /// Whether SwiftUI has another page in front of the first one.
+    var showsNextPage: Bool { hasMountedDestination }
+
+    /// Goes back to the first page as the back button of the stack does it.
+    func pressBackButton() { navigation.path = [] }
+
+    /// Whether the client has done everything that belongs to the way back.
+    var isBackOnFirstPage: Bool { navigation.rootEntry?.id == navigation.activeCommittedEntryKey }
+
+    /// What the author of the page reads about it.
+    var reports: [String] { debugDiagnostics.map { "\($0.code ?? "Without a code:") \($0.message)" } }
+}
+
+extension FyreNode {
+    /// The styles that the engine has found for this element.
+    var styles: [String]? { resolvedStyleStatements }
+}
+
+extension Image {
+    /// This image as an element with `style`.
+    @MainActor
+    func styled(_ style: String) -> Image { ModifierParser.parseStatic(style).applyToImage(self).image }
+}
+
+extension View {
+    /// This view as an element with `style`.
+    @MainActor
+    func styled(_ style: String) -> some View {
+        modifier(ModifierParser(registry: .standard()).parse(style).allAsViewModifiers)
+    }
+}
+#endif

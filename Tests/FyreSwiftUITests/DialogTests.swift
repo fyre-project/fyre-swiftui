@@ -4,7 +4,7 @@ import SwiftUI
 import Synchronization
 import Testing
 import FyreBridge
-import FyreSwiftUI
+@testable import FyreSwiftUI
 import FyreTestSupport
 
 /// Shows `alert`, `confirm` and `prompt` of a script above whatever a page has open.
