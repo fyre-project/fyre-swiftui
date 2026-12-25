@@ -193,10 +193,10 @@ private struct FyreBubble<Content: View>: View {
             .padding(isBelow ? .top : .bottom, FyreBubbleShape.arrowHeight)
             .modifier(FyreBubbleBackground(shape: shape))
             .contentShape(shape)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                size = $0.size
-                onPlaced($0)
-            }
+            // Its own size, which does not depend on where it stands. In the window, its place rounds the size a little, the
+            // size then moves the place, and so on without end.
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onPlaced($0) }
             // Not until its size is known.
             .opacity(size == .zero ? 0 : 1)
             .offset(x: x, y: y)
