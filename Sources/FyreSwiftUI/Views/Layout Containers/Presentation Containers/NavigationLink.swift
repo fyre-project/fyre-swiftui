@@ -95,6 +95,7 @@ struct NavigationLink: View {
 
     /// Another website opens in the browser, where the user sees its address.
     private func follow(_ url: URL) {
+        activeSession?.finishTyping(before: node.id)
         if let engine = activeSession?.engine, !engine.isOwnSite(url.absoluteString) {
             openURL(url)
             return

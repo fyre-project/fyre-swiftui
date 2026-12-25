@@ -1383,6 +1383,7 @@ public final class FyreTabSession: Identifiable {
         if let index = pendingSubmits.firstIndex(where: { $0.name == nil }) {
             finishTextEdit(pendingSubmits.remove(at: index).nodeID)
         }
+        finishTyping(before: nodeID)
         hasJustActivated = true
         Task { @MainActor [weak self] in self?.hasJustActivated = false }
         wrongValues.userPressed(nodeID)
@@ -1394,6 +1395,7 @@ public final class FyreTabSession: Identifiable {
     ///
     /// `isFinal` says that the user is done with this change, for example by leaving the text field.
     public func editControl(_ nodeID: FyreNodeID, state: FyreControlState, isFinal: Bool = false) {
+        finishTyping(before: nodeID)
         #if os(iOS) || os(macOS) || os(visionOS)
         if case .text = state { keyboard.reportComposition() }
         #endif
@@ -1419,11 +1421,22 @@ public final class FyreTabSession: Identifiable {
 
     /// Ends the edit of a text control, if the user has changed its text since the last end.
     func finishTextEdit(_ nodeID: FyreNodeID) {
-        guard let node = store.node(for: nodeID) else { return }
         #if os(macOS)
-        keyboard.finishWord(in: node)
+        if let node = store.node(for: nodeID) { keyboard.finishWord(in: node) }
         #endif
-        guard let before = node.textHashBeforeEdit else { return }
+        sendLastEdit(of: nodeID)
+    }
+
+    /// Ends the edit of the text control that the user is in, because they press the element `nodeID`.
+    ///
+    /// In a browser, the press takes the focus from the control, so the page hears `change` before anything else (client-spec 4.2).
+    /// SwiftUI leaves the focus there, and also a word that an input method composes.
+    func finishTyping(before nodeID: FyreNodeID? = nil) {
+        if let typing = lastTextControlID, typing != nodeID { sendLastEdit(of: typing) }
+    }
+
+    private func sendLastEdit(of nodeID: FyreNodeID) {
+        guard let node = store.node(for: nodeID), let before = node.textHashBeforeEdit else { return }
         node.textHashBeforeEdit = nil
         if node.typedText.hashValue != before {
             editControl(nodeID, state: node.controlState, isFinal: true)
@@ -1551,6 +1564,13 @@ public final class FyreTabSession: Identifiable {
         detailJSON: String? = nil,
         isFromUser: Bool = false
     ) {
+        dispatchCustomEvent(nodeID, name: name, detailJSON: detailJSON, isFromUser: isFromUser, isPress: isFromUser)
+    }
+
+    /// `isPress` says that the user has pressed something on the page. A key or a drop does not take the focus from a text control
+    /// in a browser either.
+    func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detailJSON: String?, isFromUser: Bool, isPress: Bool) {
+        if isPress { finishTyping(before: nodeID) }
         dispatchInput(.customEvent(nodeID: nodeID, name: name, detailJSON: detailJSON, isFromUser: isFromUser))
     }
 
@@ -1561,6 +1581,10 @@ public final class FyreTabSession: Identifiable {
         detail: [String: Any],
         isFromUser: Bool = false
     ) {
+        dispatchCustomEvent(nodeID, name: name, detail: detail, isFromUser: isFromUser, isPress: isFromUser)
+    }
+
+    func dispatchCustomEvent(_ nodeID: FyreNodeID, name: String, detail: [String: Any], isFromUser: Bool, isPress: Bool) {
         guard JSONSerialization.isValidJSONObject(detail) else {
             FyreDiagnostics.emit(
                 code: .evt001,
@@ -1574,7 +1598,7 @@ public final class FyreTabSession: Identifiable {
         do {
             let data = try JSONSerialization.data(withJSONObject: detail, options: [])
             let json = String(decoding: data, as: UTF8.self)
-            dispatchCustomEvent(nodeID, name: name, detailJSON: json, isFromUser: isFromUser)
+            dispatchCustomEvent(nodeID, name: name, detailJSON: json, isFromUser: isFromUser, isPress: isPress)
         } catch {
             FyreDiagnostics.emit(
                 code: .evt001,

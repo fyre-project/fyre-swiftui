@@ -41,7 +41,7 @@ private struct OnModifierKeysChangedBody<Content: View>: View {
     let eventName: String
     let content: Content
 
-    private let presses = FyreEventSender(isFromUser: true)
+    private let presses = FyreEventSender(isFromUser: true, isPress: false)
     private let reports = FyreEventSender(isFromUser: false)
 
     var body: some View {

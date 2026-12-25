@@ -159,6 +159,7 @@ extension FyreTabSession {
 
     /// The user has tapped a `<NavigationLink>` that has its destination inside.
     func openLink(_ id: FyreOpenedView.ID, in stackID: FyreStackID) {
+        finishTyping()
         var stack = [store.root].compactMap(\.self)
         while let node = stack.popLast() {
             guard node.viewID != id.nodeID else {
