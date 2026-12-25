@@ -5,12 +5,29 @@ import FyreBridge
 public enum AccessibilityActionModifier: @unchecked Sendable {
     case accessibilityActionKind(SwiftUI.AccessibilityActionKind, String)
     case accessibilityActionNamed(String, String)
+    /// `accessibilityAction(action: marked, label: name)`, whose name is the view in the template `name`.
+    case accessibilityActionLabelled(ViewReference, String)
 }
 
 extension AccessibilityActionModifier: RuntimeViewModifier {
     public static var baseName: String { "accessibilityAction" }
 
     public init(syntax: ModifierCall) throws {
+        if let labelArg = syntax.argument(named: "label") {
+            let modifier = "AccessibilityActionModifier"
+            try syntax.validateArguments(allowedLabels: ["action", "label"], modifier: modifier)
+            guard let label = ViewReference(syntax: labelArg.expression) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: modifier, argument: "label", reason: "expected a template slot identifier"
+                )
+            }
+            let action = try syntax.argument(named: "action").map {
+                try FyreEventName($0, modifier: modifier).rawValue
+            } ?? "accessibilityAction"
+            self = .accessibilityActionLabelled(label, action)
+            return
+        }
+
         var errors: [Error] = []
 
         do {
@@ -49,6 +66,8 @@ extension AccessibilityActionModifier: RuntimeViewModifier {
             AccessibilityActionKindBody(kind: kind, eventName: eventName, content: _content)
         case .accessibilityActionNamed(let name, let eventName):
             AccessibilityActionNamedBody(name: name, eventName: eventName, content: _content)
+        case .accessibilityActionLabelled(let label, let eventName):
+            AccessibilityActionLabelledBody(label: label, eventName: eventName, content: _content)
         }
     }
 }
@@ -93,6 +112,30 @@ private struct AccessibilityActionNamedBody<Content: View>: View {
         content.accessibilityAction(named: name) {
             guard !effectiveFrozen, let activeNode, let activeSession else { return }
             activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detail: ["name": name], isFromUser: true)
+        }
+    }
+}
+
+private struct AccessibilityActionLabelledBody<Content: View>: View {
+    let label: ViewReference
+    let eventName: String
+    let content: Content
+
+    @Environment(FyreNode.self) private var node: FyreNode?
+    @Environment(FyreTabSession.self) private var session: FyreTabSession?
+    @Environment(\.fyreContext) private var fyreContext
+    @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+
+    private var activeNode: FyreNode? { node ?? fyreContext.node }
+    private var activeSession: FyreTabSession? { session ?? fyreContext.session }
+    private var effectiveFrozen: Bool { isFrozenSnapshot || fyreContext.isFrozenSnapshot }
+
+    var body: some View {
+        content.accessibilityAction {
+            guard !effectiveFrozen, let activeNode, let activeSession else { return }
+            activeSession.dispatchCustomEvent(activeNode.id, name: eventName, detailJSON: "{}", isFromUser: true)
+        } label: {
+            label
         }
     }
 }

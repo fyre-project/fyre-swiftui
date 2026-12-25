@@ -1,19 +1,18 @@
 # Every form of SwiftUI's modifiers, written by scripts/swiftui-coverage.py. Do not edit.
-# A form is its argument labels, without those that take code. After the bar come the labels of the views
-# that it takes, which a page gives as templates.
+# A form is its argument labels, without those that take code. A view comes as a template, which a page gives.
 
 [forms]
-accessibilityAction()                         ios macos tvos watchos visionos                 | views label
 accessibilityAction(_:)                       ios macos tvos watchos visionos
+accessibilityAction(label:)                   ios macos tvos watchos visionos
 accessibilityAction(named:)                   ios macos tvos watchos visionos
-accessibilityActions()                        ios macos tvos watchos visionos                 | views _
-accessibilityActions(category:)               ios macos tvos watchos visionos                 | views _
+accessibilityActions(_:)                      ios macos tvos watchos visionos
+accessibilityActions(category:_:)             ios macos tvos watchos visionos
 accessibilityActivationPoint(_:)              ios macos tvos watchos visionos
 accessibilityActivationPoint(_:isEnabled:)    ios macos tvos watchos visionos
 accessibilityAddTraits(_:)                    ios macos tvos watchos visionos
 accessibilityAdjustableAction()               ios macos tvos watchos visionos
 accessibilityChartDescriptor(_:)              ios macos tvos watchos visionos
-accessibilityChildren()                       ios macos tvos watchos visionos                 | views children
+accessibilityChildren(children:)              ios macos tvos watchos visionos
 accessibilityCustomContent(_:_:importance:)   ios macos tvos watchos visionos
 accessibilityDefaultFocus(_:_:)               ios:26 macos:26 tvos:26 watchos:26 visionos:26
 accessibilityDirectTouch(_:options:)          ios macos tvos watchos visionos
@@ -34,35 +33,41 @@ accessibilityIdentifier(_:isEnabled:)         ios macos tvos watchos visionos
 accessibilityIgnoresInvertColors(_:)          ios macos tvos watchos visionos
 accessibilityInputLabels(_:)                  ios macos tvos watchos visionos
 accessibilityInputLabels(_:isEnabled:)        ios macos tvos watchos visionos
-accessibilityLabel()                          ios macos tvos watchos visionos                 | views content
 accessibilityLabel(_:)                        ios macos tvos watchos visionos
 accessibilityLabel(_:isEnabled:)              ios macos tvos watchos visionos
+accessibilityLabel(content:)                  ios macos tvos watchos visionos
 accessibilityLabeledPair(role:id:in:)         ios macos tvos watchos visionos
 accessibilityLinkedGroup(id:in:)              ios macos tvos watchos visionos
-accessibilityQuickAction(style:)              watchos                                         | views content
-accessibilityQuickAction(style:isActive:)     watchos                                         | views content
+accessibilityQuickAction(style:content:)      watchos
+accessibilityQuickAction(style:isActive:content:)  watchos
 accessibilityRemoveTraits(_:)                 ios macos tvos watchos visionos
-accessibilityRepresentation()                 ios macos tvos watchos visionos                 | views representation
+accessibilityRepresentation(representation:)  ios macos tvos watchos visionos
 accessibilityRespondsToUserInteraction(_:)    ios macos tvos watchos visionos
 accessibilityRespondsToUserInteraction(_:isEnabled:)  ios macos tvos watchos visionos
-accessibilityRotor(_:)                        ios macos tvos watchos visionos                 | views entries
+accessibilityRotor(_:entries:)                ios macos tvos watchos visionos
 accessibilityRotor(_:entries:entryID:entryLabel:)  ios macos tvos watchos visionos
 accessibilityRotor(_:entries:entryLabel:)     ios macos tvos watchos visionos
 accessibilityRotor(_:textRanges:)             ios macos tvos watchos visionos
 accessibilityRotorEntry(id:in:)               ios macos tvos watchos visionos
 accessibilityScrollAction()                   ios macos tvos watchos visionos
 accessibilityScrollStatus(_:isEnabled:)       ios:26 macos:26 tvos:26 watchos:26 visionos:26
-accessibilityShowsLargeContentViewer()        ios macos tvos watchos visionos                 | views _
+accessibilityShowsLargeContentViewer()        ios macos tvos watchos visionos
+accessibilityShowsLargeContentViewer(_:)      ios macos tvos watchos visionos
 accessibilitySortPriority(_:)                 ios macos tvos watchos visionos
 accessibilityTextContentType(_:)              ios macos tvos watchos visionos
 accessibilityValue(_:)                        ios macos tvos watchos visionos
 accessibilityValue(_:isEnabled:)              ios macos tvos watchos visionos
 accessibilityZoomAction()                     ios macos tvos watchos visionos
-alert(_:isPresented:)                         ios macos tvos watchos visionos                 | views actions, actions message
-alert(_:isPresented:presenting:)              ios macos tvos watchos visionos                 | views actions, actions message
-alert(_:item:)                                ios macos tvos watchos visionos                 | views actions, actions message
-alert(error:)                                 ios macos tvos watchos visionos                 | views actions, actions message
-alert(isPresented:error:)                     ios macos tvos watchos visionos                 | views actions, actions message
+alert(_:isPresented:actions:)                 ios macos tvos watchos visionos
+alert(_:isPresented:actions:message:)         ios macos tvos watchos visionos
+alert(_:isPresented:presenting:actions:)      ios macos tvos watchos visionos
+alert(_:isPresented:presenting:actions:message:)  ios macos tvos watchos visionos
+alert(_:item:actions:)                        ios macos tvos watchos visionos
+alert(_:item:actions:message:)                ios macos tvos watchos visionos
+alert(error:actions:)                         ios macos tvos watchos visionos
+alert(error:actions:message:)                 ios macos tvos watchos visionos
+alert(isPresented:error:actions:)             ios macos tvos watchos visionos
+alert(isPresented:error:actions:message:)     ios macos tvos watchos visionos
 alignmentGuide(_:)                            ios macos tvos watchos visionos
 allowedDynamicRange(_:)                       ios macos tvos visionos
 allowsHitTesting(_:)                          ios macos tvos watchos visionos
@@ -71,7 +76,8 @@ allowsWindowActivationEvents()                ios macos visionos
 allowsWindowActivationEvents(_:)              ios macos visionos
 alternatingRowBackgrounds(_:)                 macos
 anchorPreference(key:value:)                  ios macos tvos watchos visionos
-animation(_:)                                 ios macos tvos watchos visionos                 | views body
+animation(_:)                                 ios macos tvos watchos visionos
+animation(_:body:)                            ios macos tvos watchos visionos
 animation(_:value:)                           ios macos tvos watchos visionos
 antialiased(_:)                               ios macos tvos watchos visionos
 arrangementViewStyle(_:)                      ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
@@ -85,14 +91,14 @@ autocorrectionDisabled(_:)                    ios macos tvos watchos visionos
 axisBehavior(_:)                              ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 background(_:ignoresSafeAreaEdges:)           ios macos tvos watchos visionos
 background(_:in:fillStyle:)                   ios macos tvos watchos visionos
-background(alignment:)                        ios macos tvos watchos visionos                 | views content
+background(alignment:content:)                ios macos tvos watchos visionos
 background(ignoresSafeAreaEdges:)             ios macos tvos watchos visionos
 background(in:fillStyle:)                     ios macos tvos watchos visionos
 backgroundExtensionEffect()                   ios:26 macos:26 tvos:26 watchos:26 visionos:26
 backgroundExtensionEffect(isEnabled:)         ios:26 macos:26 tvos:26 watchos:26 visionos:26
-backgroundPreferenceValue(_:)                 ios macos tvos watchos visionos                 | views _
-backgroundPreferenceValue(_:alignment:)       ios macos tvos watchos visionos                 | views _
-backgroundPreferenceValue(_v0:_:alignment:)   ios macos tvos watchos visionos                 | views _
+backgroundPreferenceValue(_:_:)               ios macos tvos watchos visionos
+backgroundPreferenceValue(_:alignment:_:)     ios macos tvos watchos visionos
+backgroundPreferenceValue(_v0:_:alignment:_:)  ios macos tvos watchos visionos
 backgroundStyle(_:)                           ios macos tvos watchos visionos
 badge(_:)                                     ios macos visionos
 badgeProminence(_:)                           ios macos visionos
@@ -115,11 +121,14 @@ colorEffect(_:isEnabled:)                     ios macos tvos visionos
 colorInvert()                                 ios macos tvos watchos visionos
 colorMultiply(_:)                             ios macos tvos watchos visionos
 compositingGroup()                            ios macos tvos watchos visionos
-confirmationDialog(_:isPresented:titleVisibility:)  ios macos tvos watchos visionos                 | views actions, actions message
-confirmationDialog(_:isPresented:titleVisibility:presenting:)  ios macos tvos watchos visionos                 | views actions, actions message
-confirmationDialog(_:item:titleVisibility:)   ios macos tvos watchos visionos                 | views actions, actions message
+confirmationDialog(_:isPresented:titleVisibility:actions:)  ios macos tvos watchos visionos
+confirmationDialog(_:isPresented:titleVisibility:actions:message:)  ios macos tvos watchos visionos
+confirmationDialog(_:isPresented:titleVisibility:presenting:actions:)  ios macos tvos watchos visionos
+confirmationDialog(_:isPresented:titleVisibility:presenting:actions:message:)  ios macos tvos watchos visionos
+confirmationDialog(_:item:titleVisibility:actions:)  ios macos tvos watchos visionos
+confirmationDialog(_:item:titleVisibility:actions:message:)  ios macos tvos watchos visionos
 containerBackground(_:for:)                   ios macos tvos watchos visionos
-containerBackground(for:alignment:)           ios macos tvos watchos visionos                 | views content
+containerBackground(for:alignment:content:)   ios macos tvos watchos visionos
 containerCornerOffset(_:sizeToFit:)           ios:26 macos:26 tvos:26 watchos:26 visionos:26
 containerRelativeFrame(_:alignment:)          ios macos tvos watchos visionos
 containerRelativeFrame(_:count:span:spacing:alignment:)  ios macos tvos watchos visionos
@@ -132,10 +141,11 @@ contentMargins(for:edges:alignment:)          ios:27.1 macos:27.1 tvos:27.1 watc
 contentMarginsRemoved(_:)                     ios:27 macos:27 tvos:27 watchos:27 visionos:27
 contentShape(_:_:eoFill:)                     ios macos tvos watchos visionos
 contentShape(_:eoFill:)                       ios macos tvos watchos visionos
-contentToolbar(for:)                          ios:18.4 macos:15.4 tvos:18.4 watchos:11.4 visionos:2.4 | views content
+contentToolbar(for:content:)                  ios:18.4 macos:15.4 tvos:18.4 watchos:11.4 visionos:2.4
 contentTransition(_:)                         ios macos tvos watchos visionos
-contextMenu()                                 ios macos tvos visionos                         | views menuItems, menuItems preview
-contextMenu(forSelectionType:)                ios macos visionos                              | views menu
+contextMenu(forSelectionType:menu:)           ios macos visionos
+contextMenu(menuItems:)                       ios macos tvos visionos
+contextMenu(menuItems:preview:)               ios macos tvos visionos
 continuityDevicePicker(isPresented:)          tvos
 contrast(_:)                                  ios macos tvos watchos visionos
 controlGroupStyle(_:)                         ios macos tvos visionos
@@ -161,8 +171,8 @@ dialogPreventsAppTermination(_:)              macos:15.4
 dialogSeverity(_:)                            macos watchos
 dialogSuppressionToggle(_:isSuppressed:)      ios macos tvos watchos visionos
 dialogSuppressionToggle(isSuppressed:)        ios macos tvos watchos visionos
-digitalCrownAccessory()                       watchos                                         | views content
 digitalCrownAccessory(_:)                     watchos
+digitalCrownAccessory(content:)               watchos
 digitalCrownRotation(_:)                      watchos
 digitalCrownRotation(_:from:through:by:sensitivity:isContinuous:isHapticFeedbackEnabled:)  watchos
 digitalCrownRotation(_:from:through:sensitivity:isContinuous:isHapticFeedbackEnabled:)  watchos
@@ -170,20 +180,23 @@ digitalCrownRotation(detent:from:through:by:sensitivity:isContinuous:isHapticFee
 directTouchSystemGesturesDisabled(_:)         macos:27.3
 disabled(_:)                                  ios macos tvos watchos visionos
 disclosureGroupStyle(_:)                      ios macos visionos
-dismissalConfirmationDialog(_:shouldPresent:)  ios:27 macos                                    | views actions, actions message
+dismissalConfirmationDialog(_:shouldPresent:actions:)  ios:27 macos
+dismissalConfirmationDialog(_:shouldPresent:actions:message:)  ios:27 macos
 distortionEffect(_:maxSampleOffset:isEnabled:)  ios macos tvos visionos
-documentBrowserContextMenu()                  ios:18.1 visionos:2.1                           | views _
+documentBrowserContextMenu(_:)                ios:18.1 visionos:2.1
 documentLaunchSubtitle(_:)                    ios:27
 documentLaunchTitle(_:)                       ios:27
 dragConfiguration(_:)                         ios:27 macos:26 visionos:27
 dragContainer(for:in:)                        ios:27 macos:26 visionos:27
 dragContainer(for:itemID:in:)                 ios:27 macos:26 visionos:27
 dragContainerSelection(_:containerNamespace:)  ios:27 macos:26 visionos:27
-draggable(_:)                                 ios macos visionos                              | views preview
-draggable(_:containerNamespace:)              ios:27 macos:26 visionos:27                     | views preview
+draggable(_:)                                 ios macos visionos
+draggable(_:containerNamespace:)              ios:27 macos:26 visionos:27
+draggable(_:containerNamespace:preview:)      ios:27.3 macos:27.3 visionos:27.3
 draggable(_:id:containerNamespace:)           ios:27 macos:26 visionos:27
 draggable(_:id:item:containerNamespace:)      ios:27 macos:26 visionos:27
 draggable(_:item:containerNamespace:)         ios:27 macos:26 visionos:27
+draggable(_:preview:)                         ios macos visionos
 draggable(containerItemID:containerNamespace:)  ios:27 macos:26 visionos:27
 dragPreviewsFormation(_:)                     macos:26
 drawingGroup(opaque:colorMode:)               ios macos tvos watchos visionos
@@ -246,8 +259,8 @@ frame(depth:alignment:)                       visionos
 frame(minDepth:idealDepth:maxDepth:alignment:)  visionos
 frame(minWidth:idealWidth:maxWidth:minHeight:idealHeight:maxHeight:alignment:)  ios macos tvos watchos visionos
 frame(width:height:alignment:)                ios macos tvos watchos visionos
-fullScreenCover(isPresented:)                 ios tvos watchos visionos                       | views content
-fullScreenCover(item:)                        ios tvos watchos visionos                       | views content
+fullScreenCover(isPresented:content:)         ios tvos watchos visionos
+fullScreenCover(item:content:)                ios tvos watchos visionos
 gaugeStyle(_:)                                ios macos watchos visionos
 geometryGroup()                               ios macos tvos watchos visionos
 gesture(_:)                                   ios macos:26
@@ -291,11 +304,11 @@ id(_:)                                        ios macos tvos watchos visionos
 ignoresSafeArea(_:edges:)                     ios macos tvos watchos visionos
 ignoresSafeArea(_:edges:alignment:)           ios:27 macos:27 tvos:27 watchos:27 visionos:27
 imageScale(_:)                                ios macos tvos watchos visionos
-immersiveEnvironmentPicker()                  visionos                                        | views content
+immersiveEnvironmentPicker(content:)          visionos
 importableFromServices(for:)                  macos
 importsItemProviders(_:)                      macos
 indexViewStyle(_:)                            ios tvos watchos visionos
-inspector(isPresented:)                       ios macos                                       | views content
+inspector(isPresented:content:)               ios macos
 inspectorColumnWidth(_:)                      ios macos
 inspectorColumnWidth(min:ideal:max:)          ios macos
 interactionActivityTrackingTag(_:)            ios macos tvos watchos visionos
@@ -311,8 +324,8 @@ keyboardShortcut(_:)                          ios macos visionos
 keyboardShortcut(_:modifiers:)                ios macos visionos
 keyboardShortcut(_:modifiers:localization:)   ios macos visionos
 keyboardType(_:)                              ios tvos visionos
-keyframeAnimator(initialValue:repeating:)     ios macos tvos watchos visionos                 | views content keyframes
-keyframeAnimator(initialValue:trigger:)       ios macos tvos watchos visionos                 | views content keyframes
+keyframeAnimator(initialValue:repeating:content:keyframes:)  ios macos tvos watchos visionos
+keyframeAnimator(initialValue:trigger:content:keyframes:)  ios macos tvos watchos visionos
 labeledContentStyle(_:)                       ios macos tvos watchos visionos
 labelIconToTitleSpacing(_:)                   ios:26 macos:26 tvos:26 watchos:26 visionos:26
 labelReservedIconWidth(_:)                    ios:26 macos:26 tvos:26 watchos:26 visionos:26
@@ -349,7 +362,7 @@ manipulable(coordinateSpace:operations:inertia:isEnabled:)  visionos:26
 manipulable(transform:coordinateSpace:operations:inertia:isEnabled:)  visionos:26
 manipulable(using:)                           visionos:26
 manipulationGesture(updating:coordinateSpace:operations:inertia:isEnabled:)  visionos:26
-mask(alignment:)                              ios macos tvos watchos visionos                 | views _
+mask(alignment:_:)                            ios macos tvos watchos visionos
 matchedGeometryEffect(id:in:properties:anchor:isSource:)  ios macos tvos watchos visionos
 matchedTransitionSource(id:in:)               ios macos tvos watchos visionos
 materialActiveAppearance(_:)                  ios macos tvos watchos visionos
@@ -359,7 +372,7 @@ menuOrder(_:)                                 ios macos tvos watchos visionos
 menuStyle(_:)                                 ios macos tvos visionos
 minimumScaleFactor(_:)                        ios macos tvos watchos visionos
 modifier(_:)                                  ios macos tvos watchos visionos
-modifierKeyAlternate(_:)                      macos                                           | views _
+modifierKeyAlternate(_:_:)                    macos
 monospaced(_:)                                ios macos tvos watchos visionos
 monospacedDigit()                             ios macos tvos watchos visionos
 moveDisabled(_:)                              ios macos tvos watchos visionos
@@ -367,9 +380,9 @@ multilineTextAlignment(_:)                    ios macos tvos watchos visionos
 multilineTextAlignment(strategy:)             ios:26 macos:26 tvos:26 watchos:26 visionos:26
 navigationBarBackButtonHidden(_:)             ios macos tvos watchos visionos
 navigationBarTitleDisplayMode(_:)             ios watchos visionos
-navigationDestination(for:)                   ios macos tvos watchos visionos                 | views destination
-navigationDestination(isPresented:)           ios macos tvos watchos visionos                 | views destination
-navigationDestination(item:)                  ios macos tvos watchos visionos                 | views destination
+navigationDestination(for:destination:)       ios macos tvos watchos visionos
+navigationDestination(isPresented:destination:)  ios macos tvos watchos visionos
+navigationDestination(item:destination:)      ios macos tvos watchos visionos
 navigationDocument(_:)                        ios macos tvos watchos visionos
 navigationDocument(_:preview:)                ios macos watchos visionos
 navigationLinkIndicatorVisibility(_:)         ios macos tvos watchos visionos
@@ -377,7 +390,6 @@ navigationSplitViewColumnWidth(_:)            ios macos tvos watchos visionos
 navigationSplitViewColumnWidth(min:ideal:max:)  ios macos tvos watchos visionos
 navigationSplitViewStyle(_:)                  ios macos tvos watchos visionos
 navigationSubtitle(_:)                        ios:26 macos
-navigationTitle()                             watchos                                         | views _
 navigationTitle(_:)                           ios macos tvos watchos visionos
 navigationTransition(_:)                      ios macos tvos watchos visionos
 offset(_:)                                    ios macos tvos watchos visionos
@@ -395,7 +407,8 @@ onCutCommand()                                macos
 onDelete()                                    ios macos tvos watchos visionos
 onDeleteCommand()                             macos
 onDisappear()                                 ios macos tvos watchos visionos
-onDrag()                                      ios macos visionos                              | views preview
+onDrag()                                      ios macos visionos
+onDrag(preview:)                              ios macos visionos
 onDragSessionUpdated()                        ios:27 macos:26 visionos:27
 onDrop(of:delegate:)                          ios macos visionos
 onDrop(of:isTargeted:)                        ios macos visionos
@@ -439,14 +452,14 @@ onTapGesture(count:coordinateSpace:inputKinds:)  ios:27 macos:27 tvos:27 watchos
 onVolumeViewpointChange(updateStrategy:initial:)  visionos
 onWorldRecenter()                             visionos:26
 opacity(_:)                                   ios macos tvos watchos visionos
-ornament(visibility:attachmentAnchor:contentAlignment:)  visionos                                        | views ornament
+ornament(visibility:attachmentAnchor:contentAlignment:ornament:)  visionos
 overlay(_:ignoresSafeAreaEdges:)              ios macos tvos watchos visionos
 overlay(_:in:fillStyle:)                      ios macos tvos watchos visionos
-overlay(alignment:)                           ios macos tvos watchos visionos                 | views content
+overlay(alignment:content:)                   ios macos tvos watchos visionos
 overlayArrangementEdge(_:)                    ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
-overlayPreferenceValue(_:)                    ios macos tvos watchos visionos                 | views _
-overlayPreferenceValue(_:alignment:)          ios macos tvos watchos visionos                 | views _
-overlayPreferenceValue(_v0:_:alignment:)      ios macos tvos watchos visionos                 | views _
+overlayPreferenceValue(_:_:)                  ios macos tvos watchos visionos
+overlayPreferenceValue(_:alignment:_:)        ios macos tvos watchos visionos
+overlayPreferenceValue(_v0:_:alignment:_:)    ios macos tvos watchos visionos
 padding(_:)                                   ios macos tvos watchos visionos
 padding(_:_:)                                 ios macos tvos watchos visionos
 padding3D(_:)                                 visionos
@@ -456,8 +469,8 @@ paletteSelectionEffect(_:)                    ios macos visionos
 pasteDestination(for:)                        ios:27 macos
 persistentSystemOverlays(_:)                  ios macos tvos watchos visionos
 perspectiveRotationEffect(_:axis:anchor:anchorZ:perspective:)  visionos
-phaseAnimator(_:)                             ios macos tvos watchos visionos                 | views content
-phaseAnimator(_:trigger:)                     ios macos tvos watchos visionos                 | views content
+phaseAnimator(_:content:)                     ios macos tvos watchos visionos
+phaseAnimator(_:trigger:content:)             ios macos tvos watchos visionos
 photosPicker(isPresented:selection:matching:preferredItemEncoding:)  ios macos watchos visionos
 photosPicker(isPresented:selection:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos
 photosPicker(isPresented:selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:)  ios macos watchos visionos
@@ -491,8 +504,8 @@ photosSharedAlbumPostingSheet(isPresented:items:defaultAlbumIdentifier:photoLibr
 pickerStyle(_:)                               ios macos tvos watchos visionos
 pointerStyle(_:)                              macos visionos
 pointerVisibility(_:)                         macos
-popover(isPresented:attachmentAnchor:arrowEdge:)  ios macos visionos                              | views content
-popover(item:attachmentAnchor:arrowEdge:)     ios macos visionos                              | views content
+popover(isPresented:attachmentAnchor:arrowEdge:content:)  ios macos visionos
+popover(item:attachmentAnchor:arrowEdge:content:)  ios macos visionos
 position(_:)                                  ios macos tvos watchos visionos
 position(x:y:)                                ios macos tvos watchos visionos
 preference(key:value:)                        ios macos tvos watchos visionos
@@ -501,7 +514,7 @@ preferredSurroundingsEffect(_:)               visionos
 preferredWindowClippingMargins(_:_:)          visionos:26
 prefersDefaultFocus(_:in:)                    macos tvos watchos
 presentationBackground(_:)                    ios macos tvos watchos visionos
-presentationBackground(alignment:)            ios macos tvos watchos visionos                 | views content
+presentationBackground(alignment:content:)    ios macos tvos watchos visionos
 presentationBackgroundInteraction(_:)         ios macos tvos watchos visionos
 presentationBreakthroughEffect(_:)            visionos:26
 presentationCompactAdaptation(_:)             ios macos tvos watchos visionos
@@ -546,8 +559,8 @@ rotation3DEffect(_:axis:anchor:anchorZ:perspective:)  ios macos tvos watchos
 rotation3DLayout(_:)                          visionos:26
 rotation3DLayout(_:axis:)                     visionos:26
 rotationEffect(_:anchor:)                     ios macos tvos watchos visionos
-safeAreaBar(edge:alignment:spacing:)          ios:26 macos:26 tvos:26 watchos:26 visionos:26  | views content
-safeAreaInset(edge:alignment:spacing:)        ios macos tvos watchos visionos                 | views content
+safeAreaBar(edge:alignment:spacing:content:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26
+safeAreaInset(edge:alignment:spacing:content:)  ios macos tvos watchos visionos
 safeAreaPadding(_:)                           ios macos tvos watchos visionos
 safeAreaPadding(_:_:)                         ios macos tvos watchos visionos
 saturation(_:)                                ios macos tvos watchos visionos
@@ -560,7 +573,7 @@ scaledToFit3D()                               visionos:26
 scaleEffect(_:anchor:)                        ios macos tvos watchos visionos
 scaleEffect(x:y:anchor:)                      ios macos tvos watchos visionos
 scaleEffect(x:y:z:anchor:)                    visionos
-sceneAccessory()                              ios:27                                          | views content
+sceneAccessory(content:)                      ios:27
 scenePadding(_:)                              ios macos tvos watchos visionos
 scenePadding(_:edges:)                        ios macos tvos watchos visionos
 scrollBounceBehavior(_:axes:)                 ios macos tvos watchos visionos
@@ -581,34 +594,35 @@ scrollTargetBehavior(_:)                      ios macos tvos watchos visionos
 scrollTargetLayout(isEnabled:)                ios macos tvos watchos visionos
 scrollTransition(_:axis:)                     ios macos tvos watchos visionos
 scrollTransition(topLeading:bottomTrailing:axis:)  ios macos tvos watchos visionos
-searchable(text:editableTokens:isPresented:placement:prompt:)  ios macos visionos                              | views token
-searchable(text:editableTokens:placement:prompt:)  ios macos visionos                              | views token
+searchable(text:editableTokens:isPresented:placement:prompt:token:)  ios macos visionos
+searchable(text:editableTokens:placement:prompt:token:)  ios macos visionos
 searchable(text:isPresented:placement:prompt:)  ios macos visionos
-searchable(text:placement:prompt:)            ios macos tvos watchos visionos                 | views suggestions
-searchable(text:tokens:isPresented:placement:prompt:)  ios macos visionos                              | views token
-searchable(text:tokens:placement:prompt:)     ios macos visionos                              | views token
-searchable(text:tokens:suggestedTokens:isPresented:placement:prompt:)  ios macos visionos                              | views token
-searchable(text:tokens:suggestedTokens:placement:prompt:)  ios macos visionos                              | views token
+searchable(text:placement:prompt:)            ios macos tvos watchos visionos
+searchable(text:placement:prompt:suggestions:)  visionos
+searchable(text:tokens:isPresented:placement:prompt:token:)  ios macos visionos
+searchable(text:tokens:placement:prompt:token:)  ios macos visionos
+searchable(text:tokens:suggestedTokens:isPresented:placement:prompt:token:)  ios macos visionos
+searchable(text:tokens:suggestedTokens:placement:prompt:token:)  ios macos visionos
 searchCompletion(_:)                          ios macos tvos watchos visionos
 searchDictationBehavior(_:)                   ios visionos
 searchFocused(_:)                             ios macos visionos
 searchFocused(_:equals:)                      ios macos visionos
 searchPresentationToolbarBehavior(_:)         ios macos tvos watchos visionos
-searchScopes(_:)                              ios macos tvos visionos                         | views scopes
-searchScopes(_:activation:)                   ios macos tvos visionos                         | views _
+searchScopes(_:activation:_:)                 ios macos tvos visionos
+searchScopes(_:scopes:)                       ios macos tvos visionos
 searchSelection(_:)                           ios:26 macos:26 visionos:26
-searchSuggestions()                           ios macos tvos watchos visionos                 | views _
+searchSuggestions(_:)                         ios macos tvos watchos visionos
 searchSuggestions(_:for:)                     ios macos tvos watchos visionos
 searchToolbarBehavior(_:)                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
-sectionActions()                              ios macos visionos                              | views content
+sectionActions(content:)                      ios macos visionos
 sectionIndexLabel(_:)                         ios:26 macos:26 tvos:26 watchos:26 visionos:26
 selectionDisabled(_:)                         ios macos tvos watchos visionos
 sensoryFeedback(_:trigger:)                   ios macos tvos watchos visionos:26
 sensoryFeedback(trigger:)                     ios macos tvos watchos visionos:26
 shadow(color:radius:x:y:)                     ios macos tvos watchos visionos
 sharedBackgroundVisibility(_:)                ios:26 macos:26
-sheet(isPresented:)                           ios macos tvos watchos visionos                 | views content
-sheet(item:)                                  ios macos tvos watchos visionos                 | views content
+sheet(isPresented:content:)                   ios macos tvos watchos visionos
+sheet(item:content:)                          ios macos tvos watchos visionos
 signInWithAppleButtonStyle(_:)                ios macos tvos watchos visionos
 simultaneousGesture(_:including:)             ios macos tvos watchos visionos
 simultaneousGesture(_:isEnabled:)             ios macos tvos watchos visionos
@@ -619,8 +633,8 @@ size(width:height:)                           ios macos tvos watchos visionos
 size(width:height:anchor:)                    ios macos tvos watchos visionos
 sizeThatFits(_:)                              ios macos tvos watchos visionos
 sliderThumbVisibility(_:)                     ios:26 macos:26 watchos:26 visionos:26
-spatialOverlay(alignment:)                    visionos:26                                     | views content
-spatialOverlayPreferenceValue(_:alignment:)   visionos:26                                     | views _
+spatialOverlay(alignment:content:)            visionos:26
+spatialOverlayPreferenceValue(_:alignment:_:)  visionos:26
 speechAdjustedPitch(_:)                       ios macos tvos watchos visionos
 speechAlwaysIncludesPunctuation(_:)           ios macos tvos watchos visionos
 speechAnnouncementsQueued(_:)                 ios macos tvos watchos visionos
@@ -646,7 +660,7 @@ submitLabel(_:)                               ios macos tvos watchos visionos
 submitScope(_:)                               ios macos tvos watchos visionos
 subtracting(_:eoFill:)                        ios macos tvos watchos visionos
 supportedVolumeViewpoints(_:)                 visionos
-swipeActions(edge:allowsFullSwipe:)           ios macos watchos visionos                      | views content
+swipeActions(edge:allowsFullSwipe:content:)   ios macos watchos visionos
 swipeActionsContainer()                       ios:27 macos:27 watchos:27 visionos:27
 symbolColorRenderingMode(_:)                  ios:26 macos:26 tvos:26 watchos:26 visionos:26
 symbolEffect(_:options:isActive:)             ios macos tvos watchos visionos
@@ -657,16 +671,16 @@ symbolVariableValueMode(_:)                   ios:26 macos:26 tvos:26 watchos:26
 symbolVariant(_:)                             ios macos tvos watchos visionos
 symmetricDifference(_:eoFill:)                ios macos tvos watchos visionos
 tabBarMinimizeBehavior(_:)                    ios:26 macos:26 tvos:26 watchos:26 visionos:26
-tabItem()                                     visionos                                        | views _
+tabItem(_:)                                   visionos
 tableColumnHeaders(_:)                        ios macos visionos
 tableStyle(_:)                                ios macos visionos
-tabViewBottomAccessory()                      ios:26                                          | views content
-tabViewBottomAccessory(isEnabled:)            ios:26.1                                        | views content
+tabViewBottomAccessory(content:)              ios:26
+tabViewBottomAccessory(isEnabled:content:)    ios:26.1
 tabViewCustomization(_:)                      ios macos visionos
 tabViewSearchActivation(_:)                   ios:26 macos:26
-tabViewSidebarBottomBar()                     ios macos visionos                              | views content
-tabViewSidebarFooter()                        ios macos tvos:27 visionos                      | views content
-tabViewSidebarHeader()                        ios macos tvos:27 visionos                      | views content
+tabViewSidebarBottomBar(content:)             ios macos visionos
+tabViewSidebarFooter(content:)                ios macos tvos:27 visionos
+tabViewSidebarHeader(content:)                ios macos tvos:27 visionos
 tabViewStyle(_:)                              ios macos tvos watchos visionos
 tag(_:includeOptional:)                       ios macos tvos watchos visionos
 task(id:name:executorPreference:priority:file:line:)  ios:26.4 macos:26.4 tvos:26.4 watchos:26.4 visionos:26.4
@@ -681,9 +695,9 @@ textInputAutocapitalization(_:)               ios tvos watchos visionos
 textInputBorderShape(_:)                      ios:27 macos:27 tvos:27 watchos:27 visionos:27
 textInputCompletion(_:)                       macos
 textInputFormattingControlVisibility(_:for:)  ios:26 macos:26 tvos:26 watchos:26 visionos:26
-textInputSuggestions()                        macos                                           | views _
-textInputSuggestions(_:)                      macos                                           | views content
-textInputSuggestions(_:id:)                   macos                                           | views content
+textInputSuggestions(_:)                      macos
+textInputSuggestions(_:content:)              macos
+textInputSuggestions(_:id:content:)           macos
 textRenderer(_:)                              ios macos tvos watchos visionos
 textScale(_:isEnabled:)                       ios macos tvos watchos visionos
 textSelection(_:)                             ios macos visionos
@@ -691,9 +705,9 @@ textSelectionAffinity(_:)                     ios macos tvos watchos visionos
 textVariant(_:)                               ios macos tvos watchos visionos
 tint(_:)                                      ios macos tvos watchos visionos
 toggleStyle(_:)                               ios macos tvos watchos visionos
-toolbar()                                     ios macos tvos watchos visionos                 | views content
 toolbar(_:for:)                               visionos
-toolbar(id:)                                  ios macos tvos watchos visionos                 | views content
+toolbar(content:)                             ios macos tvos watchos visionos
+toolbar(id:content:)                          ios macos tvos watchos visionos
 toolbar(removing:)                            ios macos tvos watchos visionos
 toolbarBackground(_:for:)                     ios macos tvos watchos visionos
 toolbarBackgroundVisibility(_:for:)           ios macos tvos watchos visionos
@@ -704,21 +718,22 @@ toolbarItemHidden(_:)                         macos
 toolbarMinimizationBehavior(_:for:)           ios:27 macos:27 tvos:27 watchos:27 visionos:27
 toolbarMinimizationRestoration(_:for:)        ios:27 macos:27 tvos:27 watchos:27 visionos:27
 toolbarMinimizationSafeAreaAdjustment(_:for:)  ios:27 macos:27 tvos:27 watchos:27 visionos:27
-toolbarOverflowMenu()                         ios:27 visionos:27                              | views content
+toolbarOverflowMenu(content:)                 ios:27 visionos:27
 toolbarRole(_:)                               ios macos tvos watchos visionos
 toolbarTitleAlignment(_:)                     ios:27.2
 toolbarTitleDisplayMode(_:)                   ios macos tvos watchos visionos
-toolbarTitleMenu()                            ios macos tvos watchos visionos                 | views content
+toolbarTitleMenu(content:)                    ios macos tvos watchos visionos
 toolbarVerticalBehavior(_:)                   ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 toolbarVerticalCompressionBehavior(_:)        ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 toolbarVisibility(_:for:)                     ios macos tvos watchos visionos
-touchBar()                                    macos                                           | views content
 touchBar(_:)                                  macos
+touchBar(content:)                            macos
 touchBarCustomizationLabel(_:)                macos
 touchBarItemPresence(_:)                      macos
 touchBarItemPrincipal(_:)                     macos
 tracking(_:)                                  ios macos tvos watchos visionos
-transaction()                                 ios macos tvos watchos visionos                 | views body
+transaction()                                 ios macos tvos watchos visionos
+transaction(body:)                            ios macos tvos watchos visionos
 transaction(value:)                           ios macos tvos watchos visionos
 transform(_:)                                 ios macos tvos watchos visionos
 transform3DEffect(_:)                         visionos

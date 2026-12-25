@@ -138,6 +138,23 @@ struct AccessibilityElementsTests {
         await page.close()
     }
 
+    @Test("A view can name a custom action, which VoiceOver offers and does")
+    func actionNamedByView() async throws {
+        let page = try await ControlPage("""
+        <HStack style="accessibilityElement(children: .combine).accessibilityAction(action: marked, label: name)">
+            <Text>Mail</Text><Text template="name">Mark as read</Text>
+        </HStack>
+        """, element: "HStack")
+        let elements = page.window.accessibilityElements.flatMap(\.all)
+        let mail = try #require(elements.first { $0.label == "Mail" })
+        #expect(mail.actions.map(\.name) == ["Mark as read"])
+        mail.perform(actionNamed: "Mark as read")
+        #expect(await waitUntil {
+            page.heard.contains { if case .customEvent(page.node.id, "marked", _, true) = $0 { true } else { false } }
+        })
+        await page.close()
+    }
+
     @Test("aria-disabled disables an element and everything inside it")
     func disabled() async throws {
         let page = try await Page("""

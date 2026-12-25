@@ -13,6 +13,8 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
     public var customContent: [String]
     public var isEnabled: Bool
     public var isSelected: Bool
+    /// The actions that VoiceOver offers for the element, besides pressing it.
+    public let actions: [NSAccessibilityCustomAction]
     /// Where the element is on the screen. VoiceOver draws its box there, and clicks its middle.
     public var frame: CGRect
     public var children: [AccessibilityElement]
@@ -33,6 +35,7 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
         customContent = more?.map { "\($0.label): \($0.value)" } ?? []
         isEnabled = object.attribute("isAccessibilityEnabled", "AXEnabled") as? Bool ?? true
         isSelected = object.attribute("isAccessibilitySelected", "AXSelected") as? Bool ?? false
+        actions = object.attribute("accessibilityCustomActions", "AXCustomActions") as? [NSAccessibilityCustomAction] ?? []
         frame = (object.attribute("accessibilityFrame", "AXFrame") as? NSValue)?.rectValue ?? .zero
         children = object.accessibilityElements
     }
@@ -44,6 +47,17 @@ public struct AccessibilityElement: Equatable, CustomStringConvertible {
     /// 26, the back button of a stack says no, but goes back.
     @MainActor
     public func press() -> Bool { (object as AnyObject).accessibilityPerformPress?() ?? false }
+
+    /// Does what VoiceOver does when the user chooses the action with this name.
+    @MainActor
+    public func perform(actionNamed name: String) {
+        guard let action = actions.first(where: { $0.name == name }) else { return }
+        if let handler = action.handler {
+            _ = handler()
+        } else if let selector = action.selector {
+            _ = NSApplication.shared.sendAction(selector, to: action.target, from: action)
+        }
+    }
 
     /// Does what VoiceOver does when the user raises the value of the element. Before macOS 26, a slider moves then, but says
     /// that it does not.
