@@ -55,7 +55,9 @@ private final class LeavingTab {
 
     init(_ scenario: Fixture) async throws {
         let pages = try scenario.objects("pages")
-        let addresses = try pages.map { try $0.string("url") } + scenario.objects("steps").compactMap { try $0.optional("url") }
+        // A server can lead to an address that no step has.
+        let requests = try scenario.objects("steps").flatMap { try $0.objects("expected") }.filter { $0.has("server_gets") }
+        let addresses = try pages.map { try $0.string("url") } + requests.map { try $0.object("server_gets").string("url") }
         for address in addresses.compactMap({ URL(string: $0) }) {
             host.registerDynamicRoute(address.path) { [answers] _ in
                 answers.next.withLock { $0.isEmpty ? .vml(LeavingTab.page) : $0.removeFirst() }
