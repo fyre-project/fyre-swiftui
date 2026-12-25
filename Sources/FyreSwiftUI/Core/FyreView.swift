@@ -136,7 +136,7 @@ public struct FyreView: View {
         self.autoReloadOnReconnect = autoReloadOnReconnect
     }
 
-    /// Shows the page of a window that a script has opened with `window.open`. The script can also close it.
+    /// Shows the page of a window that a script has opened with `window.open`. The script can also close it, and open further ones.
     ///
     /// ```swift
     /// WindowGroup(id: "page", for: FyreWindowOpenRequest.self) { $request in
@@ -340,6 +340,7 @@ public struct FyreView: View {
         .modifier(FyreDialogPresenter(session: session, isPage: true))
         .modifier(FyreSurroundings(session: session, item: item))
         .modifier(FyreOutsideAddressModifier(session: session))
+        .opensFurtherWindows(session: session, window: window)
         #if DEBUG
         .overlay {
             FyreNodeHighlightOverlay(session: session)
