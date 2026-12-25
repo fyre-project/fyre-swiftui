@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+import FyreBridge
 import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport
