@@ -1,0 +1,72 @@
+import SwiftUI
+
+/// The path of a native stack, as SwiftUI gets it: the first change in a turn of the main thread at once, and all others
+/// together in the next turn.
+///
+/// SwiftUI takes over only the first two or three changes of a path in one turn, and then stays at a wrong page. With a
+/// `Binding` that has a `get` and a `set`, every update of the view around the stack counts as a change, too, because SwiftUI
+/// cannot compare closures. It can compare a binding to a property of an object, so this is one.
+@MainActor
+@Observable
+final class ShownPath<Path: Equatable> {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
+    /// What the tab wants to show, and what it does when the user goes back.
+    @ObservationIgnored var tab: Binding<Path>
+    @ObservationIgnored private var shown: Path
+    @ObservationIgnored private var isWaiting = false
+    /// Changes when SwiftUI has to read the path again.
+    private var turn = 0
+
+    init(_ tab: Binding<Path>) {
+        self.tab = tab
+        shown = tab.wrappedValue
+    }
+
+    var path: Path {
+        get {
+            _ = turn
+            let wanted = tab.wrappedValue
+            if wanted != shown, !isWaiting {
+                shown = wanted
+                waitForNextTurn()
+            }
+            return shown
+        }
+        set {
+            shown = newValue
+            tab.wrappedValue = newValue
+            waitForNextTurn()
+        }
+    }
+
+    private func waitForNextTurn() {
+        guard !isWaiting else { return }
+        isWaiting = true
+        Task {
+            isWaiting = false
+            if tab.wrappedValue != shown { turn += 1 }
+        }
+    }
+}
+
+/// Gives a native stack the path that the tab wants, as a ``ShownPath``.
+struct FollowsTab<Path: Equatable, Content: View>: View {
+    let tab: Binding<Path>
+    let content: (Binding<Path>) -> Content
+    @State private var shown: ShownPath<Path>
+
+    init(_ tab: Binding<Path>, @ViewBuilder content: @escaping (Binding<Path>) -> Content) {
+        self.tab = tab
+        self.content = content
+        _shown = State(initialValue: ShownPath(tab))
+    }
+
+    var body: some View {
+        let _ = shown.tab = tab
+        // Read here, so that SwiftUI follows it.
+        let _ = shown.path
+        @Bindable var shown = shown
+        content($shown.path)
+    }
+}
