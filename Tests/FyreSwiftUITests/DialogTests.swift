@@ -520,24 +520,27 @@ private final class WaitingHost: FyreEngineHost {
         waiting?.resume()
     }
 
-    func closeTab(_ tabID: FyreTabID) async {
+    func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async {
         state.withLock { $0.answersBeforeClosing = $0.answers }
     }
 
     func start() async throws {}
     func shutdown() async {}
-    func createTab(initialURL: URL?, profile: FyreClientProfile?, geometry: GeometrySnapshot) async throws -> FyreTabID { 1 }
+    func createTab(
+        initialURL: URL?, profile: FyreClientProfile?, isScriptClosable: Bool, geometry: GeometrySnapshot
+    ) async throws -> FyreTabID { 1 }
     func navigate(tabID: FyreTabID, url: URL) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
-    func goBack(tabID: FyreTabID) async {}
-    func goForward(tabID: FyreTabID) async {}
+    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {}
     func requestResync(tabID: FyreTabID) async {}
     func notifyLayoutUpdated(tabID: FyreTabID) async {}
     func setVisibility(tabID: FyreTabID, visible: Bool) async {}
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
     func respondToCall(id: UInt64, response: FyreCallResponse) async {}
+    func respondToFile(id: UInt64, destination: URL?) async {}
+    func retryFile(id: UInt64) async {}
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {}
     func flushStorage() async {}
     func registerCapability(_ provider: any FyreCapabilityProvider) async {}

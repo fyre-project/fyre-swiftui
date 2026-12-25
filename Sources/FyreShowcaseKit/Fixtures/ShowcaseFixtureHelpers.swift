@@ -15,6 +15,7 @@ public enum ShowcaseFixtures {
     public static let navigationSheetPath = "/navigation/sheet"
     public static let ordersPath = "/navigation/orders"
     public static let orderPath = "/navigation/order"
+    public static let invoicePath = "/invoices/42.pdf"
     public static let missingRoutePath = "/missing-404"
     public static let lifecycleCachedPath = "/lifecycle/cached"
     public static let lifecycleUncachedPath = "/lifecycle/uncached"
@@ -290,6 +291,13 @@ public enum ShowcaseFixtures {
         host.registerRoute(navigationSheetPath, vml: activeNavigationSheetVML)
         host.registerRoute(ordersPath, vml: ordersVML)
         host.registerRoute(orderPath, vml: orderVML)
+        host.registerDynamicRoute(invoicePath) { _ in
+            FyreRouteResponse(
+                contentType: "application/pdf",
+                headers: ["Content-Disposition": #"inline; filename="Invoice 42.pdf""#],
+                body: Data(invoicePDF.utf8)
+            )
+        }
         host.registerRoute(ShowcaseRoute.lifecycleAndPWA.rawValue, vml: activeLifecycleAndPWAVML)
         host.registerOfflineCachedRoute(lifecycleCachedPath, vml: activeLifecycleCachedVML)
         host.registerRoute(lifecycleUncachedPath, vml: activeLifecycleUncachedVML)

@@ -38,6 +38,7 @@ private final class ForgetfulHost: FyreEngineHost {
     func createTab(
         initialURL: URL?,
         profile: FyreClientProfile?,
+        isScriptClosable: Bool,
         geometry: GeometrySnapshot
     ) async throws -> FyreTabID {
         state.withLock {
@@ -46,16 +47,17 @@ private final class ForgetfulHost: FyreEngineHost {
         }
     }
 
-    func closeTab(_ tabID: FyreTabID) async {}
+    func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async {}
     func navigate(tabID: FyreTabID, url: URL) async {}
     func reload(tabID: FyreTabID) async {}
     func retry(tabID: FyreTabID, isFromUser: Bool) async {}
-    func goBack(tabID: FyreTabID) async {}
-    func goForward(tabID: FyreTabID) async {}
+    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {}
     func requestResync(tabID: FyreTabID) async {}
     func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async {}
     func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async {}
     func respondToCall(id: UInt64, response: FyreCallResponse) async {}
+    func respondToFile(id: UInt64, destination: URL?) async {}
+    func retryFile(id: UInt64) async {}
     func notifyLayoutUpdated(tabID: FyreTabID) async {}
     func setVisibility(tabID: FyreTabID, visible: Bool) async {}
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {

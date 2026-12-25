@@ -38,8 +38,7 @@ extension FyreTCKTests {
                 for (id, names) in try expected.get("prepared_for", as: [String: [String]].self) {
                     let node = try #require(page.session.store.node(for: FyreNodeID(id) ?? 0), place)
                     let style = page.engine.modifierParser.parse(for: node).allAsViewModifiers.on(node)
-                    // An element that must never be built anew is always ready.
-                    #expect(style.hasEffect == (!names.isEmpty || !node.stateToKeep.isEmpty), "\(place), element \(id)")
+                    #expect(style.hasEffect == !names.isEmpty, "\(place), element \(id)")
                 }
             }
             await page.close()
@@ -55,7 +54,7 @@ private final class ViewLog {
     /// The elements of the scenarios, each as a view with a state.
     var registry: FyreElementRegistry {
         let registry = FyreElementRegistry.standard()
-        for tagName in ["VStack", "Image", "TextField"] {
+        for tagName in ["VStack", "Image", "Text"] {
             registry.registerView(tagName) { LoggedView(node: $0, log: self) }
         }
         return registry

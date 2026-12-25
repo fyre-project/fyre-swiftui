@@ -244,6 +244,22 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
             if let dismissal = try? decoder.readDismissal() {
                 delegate.hostDidRequestDismissal(dismissal)
             }
+        case UInt32(CRANE_EVENT_BEFOREUNLOAD.rawValue):
+            if let page = try? decoder.readBeforeUnload() {
+                delegate.hostDidChangeBeforeUnload(tabID: page.tabID, entryIndex: page.entryIndex)
+            }
+        case UInt32(CRANE_EVENT_TAB_DESTROYED.rawValue):
+            if let tabID = try? decoder.readU64() {
+                delegate.hostDidDestroyTab(tabID)
+            }
+        case UInt32(CRANE_EVENT_FILE.rawValue):
+            if let offer = try? decoder.readFileOffer() {
+                delegate.hostDidOfferFile(offer)
+            }
+        case UInt32(CRANE_EVENT_FILE_PROGRESS.rawValue):
+            if let progress = try? decoder.readFileProgress() {
+                delegate.hostDidReportFile(progress)
+            }
         default:
             break
         }
@@ -752,6 +768,42 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         withCraneBytes(payload) { crane_mock_host_emit_event(handle, kind, tabID, $0) }
     }
 
+    /// What has become of the bytes for ``sendBody(_:ending:to:)``.
+    public enum SentBody: Sendable, Equatable {
+        case sent
+        /// The client has not said yet where the file goes, so the engine takes nothing. Send it again.
+        case later
+        /// Nobody wants it any more.
+        case closed
+    }
+
+    /// Sends the next bytes of an answer whose ``FyreRouteResponse/ending`` is ``FyreRouteResponse/Ending/moreFollows``.
+    @discardableResult
+    public func sendBody(
+        _ bytes: Data, ending: FyreRouteResponse.Ending = .complete, to requestID: UInt64
+    ) -> SentBody {
+        switch withCraneBytes(bytes, { crane_mock_host_send_body(handle, requestID, $0, ending.rawValue) }) {
+        case CRANE_SENT: .sent
+        case CRANE_SEND_LATER: .later
+        default: .closed
+        }
+    }
+
+    /// From now on, the disk has only room for this many bytes.
+    public func setDiskSpace(_ bytes: UInt64) {
+        crane_mock_host_set_disk_space(handle, bytes)
+    }
+
+    /// Runs a method of an element as a script of the page does, or one of the window such as `location.assign`. `crane_mock.h`
+    /// lists them.
+    public func runScript(_ method: String, _ arguments: [String] = [], on nodeID: FyreNodeID = 0, in tabID: FyreTabID) {
+        var encoder = CraneWireEncoder()
+        encoder.writeStringList(arguments)
+        withCraneBytes(method) { name in
+            withCraneBytes(encoder.bytes) { _ = crane_mock_host_run_script(handle, tabID, nodeID, name, $0, nil) }
+        }
+    }
+
     /// Asks the client where the elements of `tabID` are.
     public func emitMeasurement(tabID: FyreTabID, mode: FyreMeasurementMode) {
         crane_mock_host_emit_measure(handle, tabID, mode.rawValue)
@@ -902,13 +954,14 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     public func createTab(
         initialURL: URL?,
         profile: FyreClientProfile?,
+        isScriptClosable: Bool,
         geometry: GeometrySnapshot
     ) async throws -> FyreTabID {
         var encoder = CraneWireEncoder(capacity: 256)
         if let profile { encoder.writeClientProfile(profile) }
         var tabID: crane_tab_id = 0
         let status = withCraneBytes(encoder.bytes) { profileBytes in
-            crane_mock_host_create_tab(handle, crane_bytes_t(ptr: nil, len: 0), profileBytes, &tabID)
+            crane_mock_host_create_tab(handle, crane_bytes_t(ptr: nil, len: 0), profileBytes, isScriptClosable, &tabID)
         }
         if status == CRANE_MOCK_ERR_SHUTDOWN {
             throw LocalVMLHostError.hostShutDown
@@ -930,12 +983,12 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         return tabID
     }
 
-    public func closeTab(_ tabID: FyreTabID) async {
+    public func closeTab(_ tabID: FyreTabID, promptUnload: Bool) async {
         let evictedGeometry: GeometrySnapshot? = swiftState.withLock { state in
             state.openTabSet.remove(tabID)
             return state.geometries.removeValue(forKey: tabID)
         }
-        crane_mock_host_close_tab(handle, tabID)
+        crane_mock_host_close_tab(handle, tabID, promptUnload)
         withExtendedLifetime(evictedGeometry) {}
     }
 
@@ -953,16 +1006,8 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         crane_mock_host_retry(handle, tabID, isFromUser)
     }
 
-    public func goBack(tabID: FyreTabID) async {
-        crane_mock_host_go_history(handle, tabID, -1)
-    }
-
-    public func goForward(tabID: FyreTabID) async {
-        crane_mock_host_go_history(handle, tabID, 1)
-    }
-
-    public func goHistory(tabID: FyreTabID, delta: Int) async {
-        crane_mock_host_go_history(handle, tabID, Int64(delta))
+    public func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
+        crane_mock_host_go_history(handle, tabID, Int64(delta), isLeaving)
     }
 
     public func requestResync(tabID: FyreTabID) async {
@@ -995,6 +1040,16 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         var encoder = CraneWireEncoder(capacity: 64)
         encoder.writeCallResponse(response)
         withCraneBytes(encoder.bytes) { crane_mock_host_respond_call(handle, id, $0) }
+    }
+
+    public func respondToFile(id: UInt64, destination: URL?) async {
+        var encoder = CraneWireEncoder(capacity: 256)
+        encoder.writeOptString(destination?.path(percentEncoded: false))
+        withCraneBytes(encoder.bytes) { crane_mock_host_respond_file(handle, id, $0) }
+    }
+
+    public func retryFile(id: UInt64) async {
+        crane_mock_host_retry_file(handle, id)
     }
 
     public func notifyLayoutUpdated(tabID: FyreTabID) async {

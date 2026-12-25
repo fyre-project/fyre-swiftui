@@ -306,12 +306,6 @@ public struct FyreView: View {
         #endif
         .modifier(FyreDialogPresenter(session: session, isPage: true))
         .modifier(FyreOutsideAddressModifier(session: session))
-        .background {
-            SwiftUI.Color.clear
-                .modifier(FyreFilePickerPresenter(
-                    coordinator: engine.filePickerCoordinator, tabID: isInFront(session) ? session.id : nil
-                ))
-        }
         #if DEBUG
         .overlay {
             FyreNodeHighlightOverlay(session: session)
@@ -935,7 +929,7 @@ extension EnvironmentValues {
 }
 
 /// Presents native alert/confirm/prompt dialogs for `session.activeDialog` in an isolated
-/// modifier scope so dialog changes do not invalidate `FyreView.body`.
+/// modifier scope so dialog changes do not invalidate `FyreView.body`. Files and the dialogs for them come here, too.
 ///
 /// The page and everything that opens above it has one, and the topmost shows the dialog.
 /// Keying every response by `request.id` guarantees that a late button of a previous dialog
@@ -956,10 +950,10 @@ struct FyreDialogPresenter: ViewModifier {
     @State private var host = FyreDialogHost()
     @State private var promptInputText: String = ""
 
-    private var presentedDialog: FyreDialogRequest? {
-        let canPresent = session.dialogHosts.last === host && host.openAlerts.isEmpty && host.isOpen()
-        return canPresent ? session.activeDialog : nil
-    }
+    /// Whether nothing is open above the content.
+    private var isInFront: Bool { session.dialogHosts.last === host && host.openAlerts.isEmpty && host.isOpen() }
+
+    private var presentedDialog: FyreDialogRequest? { isInFront ? session.activeDialog : nil }
 
     func body(content: Content) -> some View {
         withInput(content)
@@ -993,6 +987,12 @@ struct FyreDialogPresenter: ViewModifier {
             } message: { request in
                 dialogMessage(for: request)
             }
+            .background {
+                SwiftUI.Color.clear.modifier(FyreFilePickerPresenter(
+                    coordinator: session.engine.filePickerCoordinator, tabID: isInFront ? session.id : nil
+                ))
+            }
+            .modifier(FyreFilePresenter(session: session, isInFront: isInFront))
     }
 
     /// The page has these two further inside, where no offline screen is.
@@ -1025,6 +1025,7 @@ struct FyreDialogPresenter: ViewModifier {
         case .alert: SwiftUI.Text(verbatim: "Alert")
         case .confirm: SwiftUI.Text(verbatim: "Confirm")
         case .prompt: SwiftUI.Text(verbatim: "Prompt")
+        case .leavePage: SwiftUI.Text(verbatim: "")
         case .sendAgain: SwiftUI.Text(.ofClient("Send the form again?"))
         }
     }
@@ -1033,6 +1034,8 @@ struct FyreDialogPresenter: ViewModifier {
         switch request.kind {
         case .alert(let message), .confirm(let message), .prompt(let message, _):
             return SwiftUI.Text(verbatim: message)
+        case .leavePage:
+            return SwiftUI.Text(verbatim: "")
         case .sendAgain:
             let reason = SwiftUI.Text(.ofClient("""
             To show this page again, the form has to be sent a second time. \
@@ -1067,6 +1070,9 @@ struct FyreDialogPresenter: ViewModifier {
             SwiftUI.Button("OK") {
                 session.respondToDialog(requestID: request.id, response: .accepted(text: promptInputText))
             }
+
+        case .leavePage:
+            SwiftUI.EmptyView()
 
         case .sendAgain:
             SwiftUI.Button(role: .cancel) {

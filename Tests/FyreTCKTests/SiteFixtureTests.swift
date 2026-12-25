@@ -161,7 +161,7 @@ private extension FyreDialogKind {
     var message: String {
         switch self {
         case .alert(let message), .confirm(let message), .prompt(let message, _): message
-        case .sendAgain: ""
+        case .leavePage, .sendAgain: ""
         }
     }
 }

@@ -232,10 +232,35 @@ extension Fixture {
         case 0: .alert(message: message)
         case 1: .confirm(message: message)
         case 2: .prompt(message: message, defaultText: try string("default_text"))
+        case 3: .leavePage
         case 4: .sendAgain
         case let kind: throw Problem.field("kind", in: "\(kind)")
         }
         return FyreDialogRequest(id: try number("id"), tabID: try number("tab_id"), origin: try string("origin"), kind: kind)
+    }
+
+    /// The scenarios leave out the tab and the ID.
+    func fileOffer(id: UInt64? = nil, tabID: FyreTabID? = nil) throws -> FyreFileOffer {
+        FyreFileOffer(
+            id: try id ?? number("id"),
+            tabID: try tabID ?? number("tab_id"),
+            url: try url("url"),
+            name: try string("name"),
+            mimeType: try string("type"),
+            size: try optional("size", as: NSNumber.self)?.uint64Value,
+            isAttachment: try bool("is_attachment"),
+            hasUserActivation: try bool("has_user_activation")
+        )
+    }
+
+    /// The scenarios leave out the tab and the ID.
+    func fileProgress(id: UInt64? = nil, tabID: FyreTabID? = nil) throws -> FyreFileProgress {
+        FyreFileProgress(
+            id: try id ?? number("id"),
+            tabID: try tabID ?? number("tab_id"),
+            received: try number("received"),
+            state: try choice("state", of: [.loading, .complete, .brokenOff, .notWritten])
+        )
     }
 
     func invalidControls() throws -> FyreInvalidControls {
