@@ -302,6 +302,8 @@ struct OfflineScreenTests {
             await store.flushPersistence()
             if source == .cachedRemoteHead { store = makeStore() }
         }
+        store.preloadOrigin(Self.app)
+        await store.flushPersistence()
         let template = try #require(store.template(for: .error, origin: Self.app))
         #expect(template.source == source)
 
@@ -376,7 +378,7 @@ struct OfflineScreenTests {
         store.keepTemplates(of: page(of: Self.app, screens: .init(kind: .error, presentation: .replace, root: content[0])))
         await store.flushPersistence()
 
-        let saved = try #require(makeStore().template(for: .error, origin: Self.app))
+        let saved = try #require(await laterStart(reading: Self.app).template(for: .error, origin: Self.app))
         #expect(saved.source == .cachedRemoteHead)
         #expect(saved.presentation == .replace)
         #expect(saved.subtree == content[0])
