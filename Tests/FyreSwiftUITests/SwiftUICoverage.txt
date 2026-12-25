@@ -4,8 +4,8 @@
 # are written by hand, and a run keeps them. A number after a platform is the first version that has the name.
 #
 # A note says why a name is not registered, for all platforms or for those before the colon:
-# `takes code` (a page cannot give it), `old name`, `an attribute` (a style never changes a value), or
-# `not done yet (#issue)`.
+# `takes code` (a page cannot give it), `old name`, `an attribute` (a style never changes a value),
+# `SwiftUI makes it` (nobody writes it, such as `TupleView`), or `not done yet (#issue)`.
 # `own name of the client` marks what Apple does not have.
 
 [modifiers]
@@ -58,6 +58,7 @@ alternatingRowBackgrounds                     macos
 anchorPreference                              ios macos tvos watchos visionos                 | takes code
 animation                                     ios macos tvos watchos visionos
 antialiased                                   ios macos tvos watchos visionos
+arrangementViewStyle                          ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 aspectRatio                                   ios macos tvos watchos visionos
 aspectRatio3D                                 visionos:26
 assistiveAccessNavigationIcon                 ios:26 macos:26 tvos:26 watchos:26 visionos:26
@@ -65,6 +66,7 @@ asyncImageURLSession                          ios:27 macos:27 tvos:27 watchos:27
 attributedTextFormattingDefinition            ios:26 macos:26 tvos:26 watchos:26 visionos:26  | takes code
 autocapitalization                            ios tvos visionos                               | old name
 autocorrectionDisabled                        ios macos tvos watchos visionos
+axisBehavior                                  ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 background                                    ios macos tvos watchos visionos
 backgroundExtensionEffect                     ios:26 macos:26 tvos:26 watchos:26 visionos:26
 backgroundPreferenceValue                     ios macos tvos watchos visionos                 | takes code
@@ -129,6 +131,7 @@ dialogSeverity                                macos watchos
 dialogSuppressionToggle                       ios macos tvos watchos visionos
 digitalCrownAccessory                         watchos
 digitalCrownRotation                          watchos
+directTouchSystemGesturesDisabled             macos:27.3
 disableAutocorrection                         ios macos tvos watchos visionos                 | old name
 disabled                                      ios macos tvos watchos visionos
 disclosureGroupStyle                          ios macos visionos
@@ -315,6 +318,7 @@ onDropSessionUpdated                          ios:27 macos:26 visionos:27
 onExitCommand                                 macos tvos
 onGeometryChange                              ios macos tvos watchos visionos
 onGeometryChange3D                            visionos
+onHingeChange                                 ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 onHover                                       ios macos visionos
 onImmersionChange                             visionos
 onInsert                                      ios macos tvos watchos visionos
@@ -343,6 +347,7 @@ onWorldRecenter                               visionos:26
 opacity                                       ios macos tvos watchos visionos
 ornament                                      visionos
 overlay                                       ios macos tvos watchos visionos
+overlayArrangementEdge                        ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 overlayPreferenceValue                        ios macos tvos watchos visionos                 | takes code
 padding                                       ios macos tvos watchos visionos
 padding3D                                     visionos
@@ -435,6 +440,7 @@ scrollDisabled                                ios macos tvos watchos visionos
 scrollDismissesKeyboard                       ios macos tvos watchos
 scrollEdgeEffectHidden                        ios:26 macos:26 tvos:26 watchos:26
 scrollEdgeEffectStyle                         ios:26 macos:26 tvos:26 watchos:26
+scrollGestureAxisLock                         ios:27.3 macos:27.3 watchos:27.3 visionos:27.3
 scrollIndicators                              ios macos tvos watchos visionos
 scrollIndicatorsFlash                         ios macos tvos watchos visionos
 scrollInputBehavior                           ios macos tvos watchos visionos
@@ -470,6 +476,9 @@ speechAdjustedPitch                           ios macos tvos watchos visionos
 speechAlwaysIncludesPunctuation               ios macos tvos watchos visionos
 speechAnnouncementsQueued                     ios macos tvos watchos visionos
 speechSpellsOutCharacters                     ios macos tvos watchos visionos
+splitArrangementFixedLayoutSize               ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
+splitArrangementLayoutRatio                   ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
+splitArrangementLayoutSize                    ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 springLoadingBehavior                         ios macos tvos watchos visionos
 statusBar                                     ios visionos                                    | old name
 statusBarHidden                               ios visionos                                    | old name
@@ -522,6 +531,7 @@ toolbar                                       ios macos tvos watchos visionos
 toolbarBackground                             ios macos tvos watchos visionos
 toolbarBackgroundVisibility                   ios macos tvos watchos visionos
 toolbarColorScheme                            ios macos tvos watchos visionos
+toolbarContainerBehavior                      ios:27.3 macos:27.3 tvos:27.3 watchos:27.3 visionos:27.3
 toolbarForegroundStyle                        watchos
 toolbarItemHidden                             macos
 toolbarMinimizationBehavior                   ios:27 macos:27 tvos:27 watchos:27 visionos:27
@@ -529,8 +539,11 @@ toolbarMinimizationRestoration                ios:27 macos:27 tvos:27 watchos:27
 toolbarMinimizationSafeAreaAdjustment         ios:27 macos:27 tvos:27 watchos:27 visionos:27
 toolbarOverflowMenu                           ios:27 visionos:27
 toolbarRole                                   ios macos tvos watchos visionos
+toolbarTitleAlignment                         ios:27.2
 toolbarTitleDisplayMode                       ios macos tvos watchos visionos
 toolbarTitleMenu                              ios macos tvos watchos visionos
+toolbarVerticalBehavior                       ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
+toolbarVerticalCompressionBehavior            ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 toolbarVisibility                             ios macos tvos watchos visionos
 touchBar                                      macos
 touchBarCustomizationLabel                    macos
@@ -571,37 +584,67 @@ zIndex                                        ios macos tvos watchos visionos
 
 [elements]
 AngularGradient                               ios macos tvos watchos visionos
+AnyShape                                      ios macos tvos watchos visionos                 | takes code
+AnyView                                       ios macos tvos watchos visionos                 | takes code
+ArrangementView                               ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1
 AsyncImage                                    ios macos tvos watchos visionos
 Box                                           ios macos tvos:26 visionos                      | own name of the client
 Button                                        ios macos tvos watchos visionos
+ButtonBorderShape                             ios macos tvos watchos visionos                 | not done yet (#283)
+Canvas                                        ios macos tvos watchos visionos                 | takes code
 Capsule                                       ios macos tvos watchos visionos
 Circle                                        ios macos tvos watchos visionos
 Color                                         ios macos tvos watchos visionos
 ColorPicker                                   ios macos visionos
+ConcentricRectangle                           ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#283)
 Cone                                          ios macos tvos:26 visionos                      | own name of the client
 ContainerRelativeShape                        ios macos tvos watchos visionos
 ContentUnavailableView                        ios macos tvos watchos visionos
 ControlGroup                                  ios macos tvos visionos
 Cylinder                                      ios macos tvos:26 visionos                      | own name of the client
 DatePicker                                    ios macos watchos visionos
+DebugReplaceableView                          ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
+DefaultButtonLabel                            ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
+DefaultDateProgressLabel                      ios macos tvos watchos visionos                 | SwiftUI makes it
+DefaultDocumentGroupLaunchActions             ios macos visionos                              | SwiftUI makes it
+DefaultGlassEffectShape                       ios:26 macos:26 tvos:26 watchos:26              | SwiftUI makes it
+DefaultNewDocumentButtonLabel                 ios:27 macos:27 visionos:27                     | SwiftUI makes it
+DefaultSettingsLinkLabel                      macos                                           | SwiftUI makes it
+DefaultShareLinkLabel                         ios macos watchos visionos                      | SwiftUI makes it
+DefaultTabLabel                               ios macos tvos watchos visionos                 | SwiftUI makes it
+DefaultWindowVisibilityToggleLabel            macos                                           | SwiftUI makes it
 DisclosureGroup                               ios macos visionos
 Divider                                       ios macos tvos watchos visionos
+DocumentLaunchView                            ios                                             | takes code
+EditableCollectionContent                     ios macos tvos watchos visionos                 | SwiftUI makes it
 EditButton                                    ios visionos
 Ellipse                                       ios macos tvos watchos visionos
 EllipticalGradient                            ios macos tvos watchos visionos
+EmptyView                                     ios macos tvos watchos visionos                 | not done yet (#283)
+EquatableView                                 ios macos tvos watchos visionos                 | takes code
+FillShapeView                                 ios macos tvos watchos visionos                 | SwiftUI makes it
 FontFace                                      ios macos tvos watchos visionos                 | own name of the client
+ForEach                                       ios macos tvos watchos visionos                 | takes code
 Form                                          ios macos tvos watchos visionos
 Gauge                                         ios macos watchos visionos
+GeometryReader                                ios macos tvos watchos visionos                 | takes code
+GeometryReader3D                              visionos                                        | takes code
 GlassEffectContainer                          ios:26 macos:26 tvos:26 watchos:26
 Grid                                          ios macos tvos watchos visionos
 GridRow                                       ios macos tvos watchos visionos
 Group                                         ios macos tvos watchos visionos
 GroupBox                                      ios macos visionos
+GroupElementsOfContent                        ios macos tvos watchos visionos                 | takes code
+GroupSectionsOfContent                        ios macos tvos watchos visionos                 | takes code
+HelpLink                                      macos                                           | not done yet (#283)
 HSplitView                                    macos
 HStack                                        ios macos tvos watchos visionos
 Image                                         ios macos tvos watchos visionos
+KeyframeAnimator                              ios macos tvos watchos visionos                 | takes code
 Label                                         ios macos tvos watchos visionos
 LabeledContent                                ios macos tvos watchos visionos
+LabeledControlGroupContent                    ios macos tvos visionos                         | SwiftUI makes it
+LabeledToolbarItemGroupContent                ios macos tvos watchos visionos                 | SwiftUI makes it
 LazyHGrid                                     ios macos tvos watchos visionos
 LazyHStack                                    ios macos tvos watchos visionos
 LazyVGrid                                     ios macos tvos watchos visionos
@@ -610,24 +653,47 @@ LinearGradient                                ios macos tvos watchos visionos
 Link                                          ios macos tvos watchos visionos
 List                                          ios macos tvos watchos visionos
 Menu                                          ios macos tvos visionos
+MenuButton                                    macos                                           | old name
 MeshGradient                                  ios macos tvos watchos visionos
 Model3D                                       visionos
+Model3DPlaceholderContent                     visionos                                        | SwiftUI makes it
+ModifiedContent                               ios macos tvos watchos visionos                 | takes code
 MultiDatePicker                               ios visionos
 NamespaceContext                              ios macos tvos watchos visionos                 | own name of the client
 NavigationLink                                ios macos tvos watchos visionos
 NavigationSplitView                           ios macos tvos watchos visionos
 NavigationStack                               ios macos tvos watchos visionos
+NavigationView                                ios macos tvos watchos visionos                 | old name
+NewDocumentButton                             ios macos visionos                              | takes code
+ObjectCapturePointCloudView                   ios                                             | takes code
+ObjectCaptureView                             ios                                             | takes code
+OffsetShape                                   ios macos tvos watchos visionos                 | SwiftUI makes it
+OutlineGroup                                  ios macos visionos                              | takes code
+OutlineSubgroupChildren                       ios macos visionos                              | SwiftUI makes it
 PasteButton                                   ios macos visionos
+Path                                          ios macos tvos watchos visionos                 | not done yet (#283)
+PhaseAnimator                                 ios macos tvos watchos visionos                 | takes code
+PhotosPicker                                  ios macos watchos visionos                      | not done yet (#283)
 Picker                                        ios macos tvos watchos visionos
+PlaceholderContentView                        ios macos tvos watchos visionos                 | SwiftUI makes it
+PresentedWindowContent                        ios macos visionos                              | SwiftUI makes it
+PreviewModifierContent                        ios macos tvos watchos visionos                 | SwiftUI makes it
 ProgressView                                  ios macos tvos watchos visionos
 RadialGradient                                ios macos tvos watchos visionos
 RealityView                                   ios macos tvos:26 visionos
+RealityViewAttachmentBuilderContent           visionos                                        | SwiftUI makes it
+RealityViewDefaultPlaceholder                 ios macos tvos:26 visionos                      | SwiftUI makes it
 Rectangle                                     ios macos tvos watchos visionos
 RenameButton                                  ios macos tvos watchos visionos
+ResolvedModel3D                               visionos                                        | SwiftUI makes it
+RotatedShape                                  ios macos tvos watchos visionos                 | SwiftUI makes it
 RoundedRectangle                              ios macos tvos watchos visionos
+ScaledShape                                   ios macos tvos watchos visionos                 | SwiftUI makes it
 ScrollView                                    ios macos tvos watchos visionos
+ScrollViewReader                              ios macos tvos watchos visionos                 | takes code
 Section                                       ios macos tvos watchos visionos
 SecureField                                   ios macos tvos watchos visionos
+SettingsLink                                  macos                                           | not done yet (#283)
 ShareLink                                     ios macos watchos visionos
 SharePreview                                  ios macos watchos visionos
 SignInWithAppleButton                         ios macos tvos watchos visionos
@@ -635,6 +701,12 @@ Slider                                        ios macos watchos visionos
 Spacer                                        ios macos tvos watchos visionos
 Sphere                                        ios macos tvos:26 visionos                      | own name of the client
 Stepper                                       ios macos watchos visionos
+StrokeBorderShapeView                         ios macos tvos watchos visionos                 | SwiftUI makes it
+StrokeShapeView                               ios macos tvos watchos visionos                 | SwiftUI makes it
+SubscriptionView                              ios macos tvos watchos visionos                 | takes code
+Subview                                       ios macos tvos watchos visionos                 | SwiftUI makes it
+SubviewsCollection                            ios macos tvos watchos visionos                 | SwiftUI makes it
+SubviewsCollectionSlice                       ios macos tvos watchos visionos                 | SwiftUI makes it
 Tab                                           ios macos tvos watchos visionos
 Table                                         ios macos visionos
 TableColumn                                   ios macos visionos
@@ -646,14 +718,22 @@ Text3D                                        ios macos tvos:26 visionos        
 TextEditor                                    ios macos visionos
 TextField                                     ios macos tvos watchos visionos
 TextFieldLink                                 watchos
+TextInputBorderShape                          ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#283)
+TimelineView                                  ios macos tvos watchos visionos                 | takes code
 Toggle                                        ios macos tvos watchos visionos
 ToolbarItem                                   ios macos tvos watchos visionos
 ToolbarItemGroup                              ios macos tvos watchos visionos
 ToolbarSpacer                                 ios:26 macos:26
 ToolbarTitleMenu                              ios macos tvos watchos visionos
+TransformedShape                              ios macos tvos watchos visionos                 | SwiftUI makes it
+TupleContent                                  ios:26 macos:26 tvos:26 watchos:26 visionos:26  | SwiftUI makes it
+TupleView                                     ios macos tvos watchos visionos                 | SwiftUI makes it
 UnevenRoundedRectangle                        ios macos tvos watchos visionos
+VideoPlayer                                   ios macos tvos watchos visionos                 | not done yet (#283)
 ViewThatFits                                  ios macos tvos watchos visionos
 VSplitView                                    macos
 VStack                                        ios macos tvos watchos visionos
 WebForm                                       ios macos tvos watchos visionos                 | own name of the client
+WindowVisibilityToggle                        macos                                           | takes code: a window of the app
 ZStack                                        ios macos tvos watchos visionos
+ZStackContent3D                               visionos                                        | SwiftUI makes it

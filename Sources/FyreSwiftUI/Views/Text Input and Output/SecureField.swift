@@ -109,13 +109,8 @@ struct SecureField: View {
                     activeSession.setFocus(node.id)
                 }
             } else {
-                let targetNodeID = node.id
-                activeSession.finishTextEdit(targetNodeID)
-                Task { @MainActor in
-                    if !isFocused && activeSession.pendingFocusNodeID == targetNodeID {
-                        activeSession.setFocus(nil)
-                    }
-                }
+                activeSession.finishTextEdit(node.id)
+                activeSession.loseFocus(node.id) { isFocused }
             }
         }
         .modifier(FyrePageFocus(

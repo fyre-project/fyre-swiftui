@@ -295,6 +295,7 @@ struct ToolbarItem: ToolbarContent {
         .fyreSharedBackground(modifiers)
         .fyreVisibilityPriority(modifiers)
         .fyreContentMargins(modifiers)
+        .fyreAxisBehavior(modifiers)
     }
 }
 
@@ -336,6 +337,7 @@ struct CustomizableToolbarItem: CustomizableToolbarContent {
         .fyreSharedBackground(modifiers)
         .fyreVisibilityPriority(modifiers)
         .fyreContentMargins(modifiers)
+        .fyreAxisBehavior(modifiers)
         .defaultCustomization(defaultVisibility, options: alwaysAvailable ? .alwaysAvailable : [])
         .customizationBehavior(customizationBehavior)
     }

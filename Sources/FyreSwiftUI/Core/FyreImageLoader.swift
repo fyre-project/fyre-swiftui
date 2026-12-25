@@ -1,5 +1,4 @@
 import CoreGraphics
-import CryptoKit
 import Foundation
 import ImageIO
 import os
@@ -125,325 +124,6 @@ public struct FyreImageLoaderConfiguration: Sendable, Equatable {
     }
 }
 
-extension URLSessionConfiguration {
-    /// For the images and fonts of a page. The page chooses the address, so the request carries nothing that would
-    /// make it a request of the user.
-    static var fyreDownloads: URLSessionConfiguration {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        config.waitsForConnectivity = false
-        config.httpMaximumConnectionsPerHost = 6
-        return config
-    }
-}
-
-/// Default `URLSession`-backed ``FyreImageResourceFetcher`` enforcing `http`/`https` allowlisting, a check of
-/// every redirect, HTTP 2xx status validation, streaming byte caps, and prompt task cancellation.
-public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
-    private static let sharedClient = StreamingClient(configuration: .fyreDownloads, ownsSession: false, names: .system)
-
-    private let client: StreamingClient
-    private let ownsClient: Bool
-
-    internal var debugStreamingClientForTesting: AnyObject { client }
-
-    public init() {
-        self.client = Self.sharedClient
-        self.ownsClient = false
-    }
-
-    public convenience init(configuration: URLSessionConfiguration) {
-        self.init(configuration: configuration, names: .system)
-    }
-
-    init(configuration: URLSessionConfiguration, names: FyreNameLookup) {
-        self.client = StreamingClient(configuration: configuration, ownsSession: true, names: names)
-        self.ownsClient = true
-    }
-
-    deinit {
-        if ownsClient {
-            client.invalidate()
-        }
-    }
-
-    /// Cancels any in-flight tasks and invalidates the underlying custom `URLSession`.
-    /// No-op for instances backed by the shared default session.
-    public func invalidate() {
-        guard ownsClient else { return }
-        client.invalidate()
-    }
-
-    /// Forgets the files that it has loaded.
-    func clearCache() { client.sessions.clearCaches() }
-
-    public func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-        guard url.isWebsite else {
-            throw FyreImageLoadError.unsupportedScheme(url.scheme?.lowercased() ?? "")
-        }
-        guard maxBytes > 0 else {
-            throw FyreImageLoadError.responseTooLarge(limitBytes: 0)
-        }
-        return try await client.fetch(url: url, for: page, maxBytes: maxBytes)
-    }
-
-    /// Weak-referencing `URLSessionDataDelegate` trampoline that breaks the strong
-    /// `URLSession -> delegate -> URLSession` retain cycle on custom-configured fetchers.
-    private final class DelegateTrampoline: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-        weak var owner: StreamingClient?
-
-        func urlSession(
-            _ session: URLSession,
-            task: URLSessionTask,
-            willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest,
-            completionHandler: @escaping @Sendable (URLRequest?) -> Void
-        ) {
-            guard let owner else {
-                completionHandler(nil)
-                return
-            }
-            owner.handleRedirection(task: task, newRequest: request, completionHandler: completionHandler)
-        }
-
-        func urlSession(
-            _ session: URLSession,
-            dataTask: URLSessionDataTask,
-            didReceive response: URLResponse,
-            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
-        ) {
-            guard let owner else {
-                completionHandler(.cancel)
-                return
-            }
-            owner.handleResponse(dataTask: dataTask, response: response, completionHandler: completionHandler)
-        }
-
-        func urlSession(
-            _ session: URLSession,
-            dataTask: URLSessionDataTask,
-            didReceive data: Data
-        ) {
-            guard let owner else {
-                dataTask.cancel()
-                return
-            }
-            owner.handleData(dataTask: dataTask, data: data)
-        }
-
-        func urlSession(
-            _ session: URLSession,
-            task: URLSessionTask,
-            didCompleteWithError error: (any Error)?
-        ) {
-            owner?.handleCompletion(task: task, error: error)
-        }
-
-        func urlSession(_ session: URLSession, didBecomeInvalidWithError error: (any Error)?) {
-            owner?.handleSessionInvalidated()
-        }
-    }
-
-    /// Streaming `URLSession` controller that enforces `maxBytes` incrementally per received chunk
-    /// without per-byte async overhead or unbounded memory growth.
-    private final class StreamingClient: @unchecked Sendable {
-        private struct ActiveTransfer {
-            let page: URL?
-            let maxBytes: Int
-            var statusCode: Int?
-            var data: Data = Data()
-            var failure: (any Error)?
-            var continuation: CheckedContinuation<FyreImageFetchResponse, any Error>?
-        }
-
-        private let lock = Mutex<[URLSessionTask: ActiveTransfer]>([:])
-        private let ownsSession: Bool
-        let sessions: FyreSiteSessions
-        private let names: FyreNameLookup
-
-        init(configuration: URLSessionConfiguration, ownsSession: Bool, names: FyreNameLookup) {
-            self.ownsSession = ownsSession
-            self.names = names
-            let trampoline = DelegateTrampoline()
-            self.sessions = FyreSiteSessions(configuration: configuration, delegate: trampoline)
-            trampoline.owner = self
-        }
-
-        deinit {
-            if ownsSession {
-                invalidate()
-            }
-        }
-
-        func invalidate() {
-            guard ownsSession else { return }
-            sessions.invalidateAndCancel()
-            handleSessionInvalidated()
-        }
-
-        func fetch(url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
-            guard await FyreNode.canLoad(from: url, on: page, names: names) else { throw FyreImageLoadError.refusedAddress }
-            try Task.checkCancellation()
-
-            var request = URLRequest(url: url)
-            request.httpMethod = "GET"
-            request.cachePolicy = .useProtocolCachePolicy
-            let task = sessions[page].dataTask(with: request)
-
-            return try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { continuation in
-                    let shouldCancelNow: Bool = lock.withLock { transfers in
-                        if Task.isCancelled {
-                            return true
-                        }
-                        transfers[task] = ActiveTransfer(
-                            page: page,
-                            maxBytes: maxBytes,
-                            continuation: continuation
-                        )
-                        return false
-                    }
-                    if shouldCancelNow {
-                        task.cancel()
-                        continuation.resume(throwing: CancellationError())
-                        return
-                    }
-                    task.resume()
-                }
-            } onCancel: {
-                let pending: CheckedContinuation<FyreImageFetchResponse, any Error>? = lock.withLock { transfers in
-                    guard var entry = transfers.removeValue(forKey: task) else {
-                        return nil
-                    }
-                    let cont = entry.continuation
-                    entry.continuation = nil
-                    return cont
-                }
-                task.cancel()
-                pending?.resume(throwing: CancellationError())
-            }
-        }
-
-        func handleRedirection(
-            task: URLSessionTask,
-            newRequest request: URLRequest,
-            completionHandler: @escaping @Sendable (URLRequest?) -> Void
-        ) {
-            // Without a page, the app itself has asked for the first address.
-            let page = lock.withLock { $0[task]?.page } ?? task.originalRequest?.url
-            Task { [self] in
-                let next = await request.checkedRedirect(on: page, context: .image, names: names)
-                if next == nil {
-                    lock.withLock { $0[task]?.failure = FyreImageLoadError.refusedAddress }
-                    // Otherwise the redirect itself counts as the answer.
-                    task.cancel()
-                }
-                completionHandler(next)
-            }
-        }
-
-        func handleResponse(
-            dataTask: URLSessionDataTask,
-            response: URLResponse,
-            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
-        ) {
-            var disposition: URLSession.ResponseDisposition = .allow
-
-            lock.withLock { transfers in
-                guard var entry = transfers[dataTask] else {
-                    disposition = .cancel
-                    return
-                }
-                if let http = response as? HTTPURLResponse {
-                    entry.statusCode = http.statusCode
-                    if !(200..<300).contains(http.statusCode) {
-                        entry.failure = FyreImageLoadError.invalidHTTPStatus(http.statusCode)
-                        transfers[dataTask] = entry
-                        disposition = .cancel
-                        return
-                    }
-                }
-                if response.expectedContentLength > 0,
-                   response.expectedContentLength > Int64(entry.maxBytes) {
-                    entry.failure = FyreImageLoadError.responseTooLarge(limitBytes: entry.maxBytes)
-                    transfers[dataTask] = entry
-                    disposition = .cancel
-                    return
-                }
-                if response.expectedContentLength > 0,
-                   response.expectedContentLength <= Int64(min(entry.maxBytes, 4 * 1024 * 1024)) {
-                    entry.data.reserveCapacity(Int(response.expectedContentLength))
-                }
-                transfers[dataTask] = entry
-            }
-
-            completionHandler(disposition)
-        }
-
-        func handleData(dataTask: URLSessionDataTask, data: Data) {
-            let exceeded: Bool = lock.withLock { transfers in
-                guard var entry = transfers[dataTask] else {
-                    return true
-                }
-                let projected = entry.data.count.addingReportingOverflow(data.count)
-                if projected.overflow || projected.partialValue > entry.maxBytes {
-                    entry.failure = FyreImageLoadError.responseTooLarge(limitBytes: entry.maxBytes)
-                    entry.data.removeAll(keepingCapacity: false)
-                    transfers[dataTask] = entry
-                    return true
-                }
-                entry.data.append(data)
-                transfers[dataTask] = entry
-                return false
-            }
-            if exceeded {
-                dataTask.cancel()
-            }
-        }
-
-        func handleCompletion(task: URLSessionTask, error: (any Error)?) {
-            let finished: ActiveTransfer? = lock.withLock { transfers in
-                transfers.removeValue(forKey: task)
-            }
-            guard let transfer = finished, let continuation = transfer.continuation else {
-                return
-            }
-
-            if let explicitFailure = transfer.failure {
-                continuation.resume(throwing: explicitFailure)
-                return
-            }
-            if let error {
-                if let urlError = error as? URLError, urlError.code == .cancelled {
-                    continuation.resume(throwing: CancellationError())
-                } else {
-                    continuation.resume(throwing: FyreImageLoadError.transportFailed(error.localizedDescription))
-                }
-                return
-            }
-            guard !transfer.data.isEmpty else {
-                continuation.resume(throwing: FyreImageLoadError.emptyResponse)
-                return
-            }
-            continuation.resume(returning: FyreImageFetchResponse(data: transfer.data, statusCode: transfer.statusCode))
-        }
-
-        func handleSessionInvalidated() {
-            let pending: [CheckedContinuation<FyreImageFetchResponse, any Error>] = lock.withLock { transfers in
-                let continuations = transfers.values.compactMap(\.continuation)
-                transfers.removeAll()
-                return continuations
-            }
-            for continuation in pending {
-                continuation.resume(throwing: CancellationError())
-            }
-        }
-    }
-}
-
 /// Bounded, off-main-actor image loader with request coalescing, `ImageIO` decoding,
 /// pixel-dimension capping, and deterministic LRU + memory-budget eviction.
 ///
@@ -458,12 +138,19 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
 public final class FyreImageLoader: Sendable {
     private struct CacheEntry: Sendable {
         let image: FyreDecodedImage
-        /// Says whether the server has sent the same file again.
-        let digest: SHA256Digest
+        /// Which file it is from.
+        let version: FyreFileVersion
         /// When the server was asked last, and has answered or not.
         var time = ContinuousClock.now
         let byteCost: Int
         var lastAccessTick: UInt64
+    }
+
+    /// An image that the loader has no more room for. As long as a view shows it, other pages can have it, too.
+    private struct EvictedImage: Sendable {
+        weak var image: CGImage?
+        let version: FyreFileVersion
+        var time: ContinuousClock.Instant
     }
 
     private struct InFlightEntry: Sendable {
@@ -474,6 +161,9 @@ public final class FyreImageLoader: Sendable {
 
     private struct State: Sendable {
         var entries: [FyreDownload: CacheEntry] = [:]
+        var evicted: [FyreDownload: EvictedImage] = [:]
+        /// With more, the loader looks which of them nobody has any more.
+        var maxEvicted = 100
         var totalBytes: Int = 0
         var accessTick: UInt64 = 0
         var inFlight: [FyreDownload: InFlightEntry] = [:]
@@ -485,17 +175,40 @@ public final class FyreImageLoader: Sendable {
 
         /// With `start`, an image that is older does not count, unless it is in the address itself.
         mutating func image(from download: FyreDownload, since start: ContinuousClock.Instant? = nil) -> FyreDecodedImage? {
-            guard var entry = entries[download] else { return nil }
-            if let start, entry.time < start, !download.url.isDataURL { return nil }
-            entry.lastAccessTick = nextTick()
-            entries[download] = entry
-            return entry.image
+            guard let known = known(download) else { return nil }
+            if let start, known.time < start, !download.url.isDataURL { return nil }
+            let tick = nextTick()
+            entries[download]?.lastAccessTick = tick
+            return known.image
+        }
+
+        /// The image that somebody still has, which file it is from, and when the server was asked last.
+        func known(
+            _ download: FyreDownload
+        ) -> (image: FyreDecodedImage, version: FyreFileVersion, time: ContinuousClock.Instant)? {
+            if let entry = entries[download] { return (entry.image, entry.version, entry.time) }
+            guard let old = evicted[download], let image = old.image else { return nil }
+            return (FyreDecodedImage(cgImage: image), old.version, old.time)
         }
 
         mutating func remove(_ download: FyreDownload) -> CacheEntry? {
+            evicted[download] = nil
             guard let entry = entries.removeValue(forKey: download) else { return nil }
             totalBytes = max(0, totalBytes - entry.byteCost)
             return entry
+        }
+
+        /// Only remembers the image for as long as somebody else has it.
+        mutating func evict(
+            _ image: FyreDecodedImage, from download: FyreDownload, version: FyreFileVersion, time: ContinuousClock.Instant = .now
+        ) {
+            // Such an address is as large as its image, and there is no server to ask.
+            guard !download.url.isDataURL else { return }
+            evicted[download] = EvictedImage(image: image.cgImage, version: version, time: time)
+            // Not each time, because a page can have thousands of images.
+            guard evicted.count > maxEvicted else { return }
+            evicted = evicted.filter { $0.value.image != nil }
+            maxEvicted = max(100, 2 * evicted.count)
         }
     }
 
@@ -518,6 +231,15 @@ public final class FyreImageLoader: Sendable {
     /// Without a page, it is one that the app itself has loaded.
     public func cachedImage(from url: URL, for page: URL?) -> FyreDecodedImage? {
         state.withLock { $0.image(from: FyreDownload(url, for: page)) }
+    }
+
+    /// The same for a page that has begun at `start`. An image that nobody may keep has to have come since then.
+    func cachedImage(from url: URL, for page: URL?, since start: ContinuousClock.Instant?) -> FyreDecodedImage? {
+        let download = FyreDownload(url, for: page)
+        return state.withLock { state in
+            let mayBeOlder = state.known(download)?.version.mayBeKept == true
+            return state.image(from: download, since: mayBeOlder ? nil : start)
+        }
     }
 
     /// Number of decoded images currently retained in the in-memory LRU cache.
@@ -547,6 +269,9 @@ public final class FyreImageLoader: Sendable {
             let old = state.entries
             state.entries.removeAll(keepingCapacity: false)
             state.totalBytes = 0
+            for (download, entry) in old {
+                state.evict(entry.image, from: download, version: entry.version, time: entry.time)
+            }
             return old
         }
         withExtendedLifetime(evicted) {}
@@ -557,6 +282,7 @@ public final class FyreImageLoader: Sendable {
         let (evicted, tasks): ([FyreDownload: CacheEntry], [Task<FyreDecodedImage, any Error>]) = state.withLock { state in
             let old = state.entries
             state.entries.removeAll(keepingCapacity: false)
+            state.evicted.removeAll()
             state.totalBytes = 0
             let pending = state.inFlight.values.map(\.task)
             state.inFlight.removeAll(keepingCapacity: false)
@@ -721,22 +447,31 @@ public final class FyreImageLoader: Sendable {
             let fetcher = self.fetcher
             let config = self.configuration
             let url = download.url
+            // The task keeps the old image, so that it is still there if the server has no other one.
+            let old = state.known(download)
 
             let task = Task.detached(priority: .userInitiated) { [weak self] () throws -> FyreDecodedImage in
                 do {
-                    let data = url.isDataURL
-                        ? try Self.embeddedData(in: url)
-                        : try await fetcher.fetchImageData(from: url, for: page, maxBytes: config.maxDownloadBytes).data
+                    let data: Data
+                    let version: FyreFileVersion
+                    if url.isDataURL {
+                        data = try Self.embeddedData(in: url)
+                        version = FyreFileVersion(of: data)
+                    } else {
+                        (data, version) = try await fetcher.fetchFile(
+                            from: url, for: page, maxBytes: config.maxDownloadBytes, unlessSameAs: old?.version
+                        )
+                    }
                     try Task.checkCancellation()
                     if data.count > config.maxDownloadBytes {
                         throw FyreImageLoadError.responseTooLarge(limitBytes: config.maxDownloadBytes)
                     }
-                    let digest = SHA256.hash(data: data)
-                    let image = try self?.image(from: download, with: digest) ?? Self.decodeImage(
-                        from: data,
-                        maxPixelDimension: config.maxPixelDimension
-                    )
-                    self?.completeInFlight(download, entryID: entryID, image: image, digest: digest)
+                    let image = if let old, old.version.digest == version.digest {
+                        old.image
+                    } else {
+                        try Self.decodeImage(from: data, maxPixelDimension: config.maxPixelDimension)
+                    }
+                    self?.completeInFlight(download, entryID: entryID, image: image, version: version)
                     return image
                 } catch {
                     self?.failInFlight(download, entryID: entryID, error: error)
@@ -765,19 +500,14 @@ public final class FyreImageLoader: Sendable {
         taskToCancel?.cancel()
     }
 
-    /// The image that is already there from this file.
-    private func image(from download: FyreDownload, with digest: SHA256Digest) -> FyreDecodedImage? {
-        state.withLock { $0.entries[download].flatMap { $0.digest == digest ? $0.image : nil } }
-    }
-
     private func completeInFlight(
-        _ download: FyreDownload, entryID: UUID, image: FyreDecodedImage, digest: SHA256Digest
+        _ download: FyreDownload, entryID: UUID, image: FyreDecodedImage, version: FyreFileVersion
     ) {
         let evicted: [CacheEntry] = state.withLock { state in
             if state.inFlight[download]?.id == entryID {
                 state.inFlight.removeValue(forKey: download)
             }
-            return insertIntoCacheLocked(download, image: image, digest: digest, state: &state)
+            return insertIntoCacheLocked(download, image: image, version: version, state: &state)
         }
         withExtendedLifetime(evicted) {}
     }
@@ -788,8 +518,10 @@ public final class FyreImageLoader: Sendable {
                 state.inFlight.removeValue(forKey: download)
             }
             if Task.isCancelled { return nil }
-            if error.isAnswer { return state.remove(download) }
+            // Without an answer, the old image stays, unless nobody may keep it.
+            if error.isAnswer || state.known(download)?.version.mayBeKept == false { return state.remove(download) }
             state.entries[download]?.time = .now
+            state.evicted[download]?.time = .now
             return nil
         }
         withExtendedLifetime(removed) {}
@@ -803,7 +535,7 @@ public final class FyreImageLoader: Sendable {
     private func insertIntoCacheLocked(
         _ download: FyreDownload,
         image: FyreDecodedImage,
-        digest: SHA256Digest,
+        version: FyreFileVersion,
         state: inout State
     ) -> [CacheEntry] {
         var evicted = state.remove(download).map { [$0] } ?? []
@@ -813,12 +545,13 @@ public final class FyreImageLoader: Sendable {
         guard configuration.maxEntries > 0,
               configuration.maxMemoryBytes > 0,
               image.byteCost <= configuration.maxMemoryBytes - addressCost else {
+            state.evict(image, from: download, version: version)
             return evicted
         }
         let byteCost = image.byteCost + addressCost
 
         let tick = state.nextTick()
-        state.entries[download] = CacheEntry(image: image, digest: digest, byteCost: byteCost, lastAccessTick: tick)
+        state.entries[download] = CacheEntry(image: image, version: version, byteCost: byteCost, lastAccessTick: tick)
         state.totalBytes += byteCost
 
         while state.entries.count > configuration.maxEntries
@@ -828,6 +561,7 @@ public final class FyreImageLoader: Sendable {
                   let removed = state.remove(oldestKey) else {
                 break
             }
+            state.evict(removed.image, from: oldestKey, version: removed.version, time: removed.time)
             evicted.append(removed)
         }
 

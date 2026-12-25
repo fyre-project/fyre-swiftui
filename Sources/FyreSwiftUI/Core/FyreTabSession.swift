@@ -552,7 +552,6 @@ public final class FyreTabSession: Identifiable {
             highlightLabel = nil
         }
         #endif
-        fyreViewMountCount = 0
         mountedModalCounts.removeAll()
         mountedDestinationCounts.removeAll()
         if hasMountedDestination {
@@ -569,6 +568,21 @@ public final class FyreTabSession: Identifiable {
         }
 
         outboundContinuation.finish()
+        emptyClosedTab()
+    }
+
+    /// Lets go of all elements once the tab is closed and no `FyreView` shows it any more, whichever comes last.
+    ///
+    /// SwiftUI keeps the environment of a rich text editor for good, and this session is in there (#268). So what stays has to be
+    /// small. No view hears of it: a window that closes still has its toolbar, and nothing in there may change any more.
+    private func emptyClosedTab() {
+        guard isInvalidated, !isMountedInFyreView else { return }
+        navigation.onOpenExternalURL = nil
+        navigation.onWindowOpen = nil
+        FyreObservationRegistrar.silently {
+            navigation.dropElements()
+            store.reset()
+        }
     }
 
     /// Awaits all dialog answers and all enqueued outbound operations after ``invalidate()`` finishes the pump.
@@ -1240,6 +1254,7 @@ public final class FyreTabSession: Identifiable {
                 if hasMountedDestination {
                     hasMountedDestination = false
                 }
+                emptyClosedTab()
             }
         }
     }
@@ -1563,6 +1578,16 @@ public final class FyreTabSession: Identifiable {
         }
         store.noteFocus(nodeID)
         dispatchInput(.focus(nodeID: nodeID))
+    }
+
+    /// An element has lost the focus. The page hears that nothing has it, unless something else gets it, or a script wants it
+    /// back in this element. Both only show a moment later.
+    func loseFocus(_ nodeID: FyreNodeID, isFocused: @escaping @MainActor () -> Bool) {
+        let request = store.focusRequest
+        Task {
+            guard !isFocused(), pendingFocusNodeID == nodeID, store.focusRequest == request else { return }
+            setFocus(nil)
+        }
     }
 
     func noteTextControl(_ nodeID: FyreNodeID, hasFocus: Bool) {

@@ -506,6 +506,45 @@ extension FyreElementRegistry {
         }
         #endif
 
+        // They need Xcode 27.1.
+        #if canImport(SwiftUI, _version: 8.1)
+        if #available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *) {
+            registerViewModifier(ArrangementViewStyleModifier.self)
+            registerViewModifier(AxisBehaviorModifier.self)
+            registerViewModifier(OnHingeChangeModifier.self)
+            registerViewModifier(OverlayArrangementEdgeModifier.self)
+            registerViewModifier(SplitArrangementFixedLayoutSizeModifier.self)
+            registerViewModifier(SplitArrangementLayoutRatioModifier.self)
+            registerViewModifier(SplitArrangementLayoutSizeModifier.self)
+            registerViewModifier(ToolbarVerticalBehaviorModifier.self)
+            registerViewModifier(ToolbarVerticalCompressionBehaviorModifier.self)
+        }
+        #endif
+
+        // It needs Xcode 27.2.
+        #if os(iOS) && compiler(>=6.4.2)
+        if #available(iOS 27.2, *) {
+            registerViewModifier(ToolbarTitleAlignmentModifier.self)
+        }
+        #endif
+
+        // They need Xcode 27.3.
+        #if compiler(>=6.4.4)
+        if #available(iOS 27.3, macOS 27.3, tvOS 27.3, watchOS 27.3, visionOS 27.3, *) {
+            registerViewModifier(ToolbarContainerBehaviorModifier.self)
+        }
+        #if !os(tvOS)
+        if #available(iOS 27.3, macOS 27.3, watchOS 27.3, visionOS 27.3, *) {
+            registerViewModifier(ScrollGestureAxisLockModifier.self)
+        }
+        #endif
+        #if os(macOS)
+        if #available(macOS 27.3, *) {
+            registerViewModifier(DirectTouchSystemGesturesDisabledModifier.self)
+        }
+        #endif
+        #endif
+
         #if os(iOS) || os(macOS) || os(visionOS)
         if #available(iOS 27.0, macOS 26.0, visionOS 27.0, *) {
             registerViewModifier(DragConfigurationModifier.self)

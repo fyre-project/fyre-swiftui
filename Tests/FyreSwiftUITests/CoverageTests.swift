@@ -100,12 +100,14 @@ struct CoverageTests {
 
     @Test("The registered elements are the ones Apple has on this platform")
     func elements() throws {
-        Self.check(FyreElementRegistry.standard().registeredElementNames, against: try Self.list("elements"))
+        let entries = try Self.list("elements")
+        #expect(entries.count > 150)
+        Self.check(FyreElementRegistry.standard().registeredElementNames, against: entries)
     }
 
     @Test("Each note gives a reason")
     func reasons() throws {
-        let reason = /([a-z ]+: )?(takes code.*|old name|an attribute|own name of the client|not done yet \(#[0-9]+\))/
+        let reason = /([a-z ]+: )?(takes code.*|SwiftUI makes it|old name|an attribute|own name of the client|not done yet \(#[0-9]+\))/
         let unclear = try (Self.list("modifiers") + Self.list("elements"))
             .filter { !$0.note.isEmpty && $0.note.wholeMatch(of: reason) == nil }
             .map { "\($0.name): \($0.note)" }

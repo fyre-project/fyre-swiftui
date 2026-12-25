@@ -613,7 +613,8 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         }
     }
 
-    /// Registers a handler notified outside the host lock whenever ``setClientProfile(_:tabID:)`` changes a profile.
+    /// Registers a handler that hears of the profile with which a tab opens, and of each one that
+    /// ``setClientProfile(_:tabID:)`` changes. The host calls it outside of its lock.
     public func onClientProfileChanged(_ handler: @escaping ClientProfileHandler) {
         let shouldInstall = swiftState.withLock { state -> Bool in
             guard !state.isShutdown else { return false }

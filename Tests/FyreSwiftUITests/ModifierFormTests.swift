@@ -128,6 +128,33 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Arrangements, hinges and bars of OS 27.1, wrong", arguments: [
+        ("arrangementViewStyle(.stacked)", "style"), ("arrangementViewStyle(.automatic.axes(.vertical))", "style"),
+        ("overlayArrangementEdge(.center)", "edge"), ("splitArrangementLayoutRatio(.half)", "ratio"),
+        ("splitArrangementLayoutRatio(0.3, idealVertical: 0.5)", "idealVertical"),
+        ("splitArrangementLayoutSize(idealWidth: .wide)", "idealWidth"),
+        ("splitArrangementFixedLayoutSize(horizontal: 2)", "horizontal"), ("onHingeChange(isEnabled: 2)", "isEnabled"),
+        ("onHingeChange(click)", "event name"), ("toolbarVerticalBehavior(.hidden)", "behavior"),
+        ("toolbarVerticalCompressionBehavior(.tabs)", "behavior"), ("axisBehavior(.diagonal)", "behavior"),
+    ])
+    func wrongArrangements(style: String, argument: String) {
+        #if canImport(SwiftUI, _version: 8.1)
+        guard #available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *) else { return }
+        expectIssue(style, naming: argument)
+        #endif
+    }
+
+    @Test("Bars and gestures of OS 27.3, wrong", arguments: [
+        ("toolbarContainerBehavior(.global)", "behavior"), ("scrollGestureAxisLock(.free)", "lock"),
+        ("directTouchSystemGesturesDisabled(2)", "prefersDisabled"),
+    ])
+    func wrongBarsAndGestures(style: String, argument: String) {
+        #if os(macOS) && compiler(>=6.4.4)
+        guard #available(macOS 27.3, *) else { return }
+        expectIssue(style, naming: argument)
+        #endif
+    }
+
     @Test("What only iOS has")
     func onlyOnIOS() {
         #if os(iOS)

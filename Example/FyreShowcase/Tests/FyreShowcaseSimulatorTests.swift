@@ -1113,6 +1113,44 @@ struct PageFocusTests {
         #expect(moves == [next, next, next])
         await engine.shutdown()
     }
+
+    @Test("The page hears that the user has left a field, however soon after the page has focused it", arguments: [3, nil])
+    func userIsQuicker(next: FyreNodeID?) async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        func element(_ id: FyreNodeID, _ name: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: name, children: children)
+        }
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
+                element(10, "VStack", [
+                    element(2, "TextField"), element(3, "TextField"),
+                    element(4, "Button", [FyreSubtreeNode(id: 5, kind: .text, textValue: "Save")]),
+                ]),
+            ])),
+            .setFocus(nodeID: 2),
+        ])
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 600, height: 600))
+        defer { window.close() }
+        for _ in 0..<3 {
+            // SwiftUI tells a view that it has the focus only when it updates the view the next time.
+            let hasLeft = await react(
+                to: { window.fields.count == 2 && window.fieldWithFocus === window.fields[0] },
+                with: { window.userGoes(to: next == nil ? nil : window.fields[1]) }
+            )
+            #expect(hasLeft)
+            #expect(await waitUntil { session.pendingFocusNodeID == next })
+            #expect(window.fieldWithFocus === (next == nil ? nil : window.fields[1]))
+            host.emitOps(tabID: session.id, ops: [.setFocus(nodeID: 2)])
+        }
+        // The page hears each move of the user once.
+        session.dispatchCustomEvent(1, name: "last")
+        #expect(await waitUntil { host.recordedInputs.last?.event == .customEvent(nodeID: 1, name: "last", detailJSON: nil) })
+        let moves = host.recordedInputs.compactMap { if case .focus(let nodeID) = $0.event { .some(nodeID) } else { nil } }
+        #expect(moves == [next, next, next])
+        await engine.shutdown()
+    }
 }
 
 @MainActor

@@ -274,7 +274,8 @@ struct Phase2ImageLoaderTests {
         #expect(loader.cachedEntryCount == 2)
         #expect(loader.cachedImage(from: urlA, for: nil) != nil)
         #expect(loader.cachedImage(from: urlC, for: nil) != nil)
-        #expect(loader.cachedImage(from: urlB, for: nil) == nil)
+        // The last task that has the image can end a moment later.
+        #expect(await waitUntil { loader.cachedImage(from: urlB, for: nil) == nil })
 
         // Byte-budget enforcement: 2 images of 16x16 (~1024 bytes each) with 1500 byte budget keeps only newest.
         let bigPNG = try MediaTestFixtures.makePNGData(width: 16, height: 16)
@@ -386,12 +387,12 @@ struct Phase2ImageLoaderTests {
             let imageConfig = URLSessionConfiguration.ephemeral
             let imageFetcher = FyreDefaultImageFetcher(configuration: imageConfig)
             weakImageFetcher = imageFetcher
-            weakImageClient = imageFetcher.debugStreamingClientForTesting
+            weakImageClient = imageFetcher.files
 
             let fontConfig = URLSessionConfiguration.ephemeral
             let fontFetcher = FyreDefaultFontFetcher(configuration: fontConfig)
             weakFontFetcher = fontFetcher
-            weakFontClient = fontFetcher.debugStreamingClientForTesting
+            weakFontClient = fontFetcher.files
 
             #expect(weakImageFetcher != nil)
             #expect(weakImageClient != nil)

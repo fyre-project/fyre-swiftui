@@ -23,6 +23,7 @@ struct ToolbarItemGroup: ToolbarContent {
             .fyreSharedBackground(modifiers)
             .fyreVisibilityPriority(modifiers)
             .fyreContentMargins(modifiers)
+            .fyreAxisBehavior(modifiers)
     }
 
     @ToolbarContentBuilder
