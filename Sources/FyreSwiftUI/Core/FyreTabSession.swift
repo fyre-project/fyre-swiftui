@@ -552,7 +552,6 @@ public final class FyreTabSession: Identifiable {
             highlightLabel = nil
         }
         #endif
-        fyreViewMountCount = 0
         mountedModalCounts.removeAll()
         mountedDestinationCounts.removeAll()
         if hasMountedDestination {
@@ -569,6 +568,21 @@ public final class FyreTabSession: Identifiable {
         }
 
         outboundContinuation.finish()
+        emptyClosedTab()
+    }
+
+    /// Lets go of all elements once the tab is closed and no `FyreView` shows it any more, whichever comes last.
+    ///
+    /// SwiftUI keeps the environment of a rich text editor for good, and this session is in there (#268). So what stays has to be
+    /// small. No view hears of it: a window that closes still has its toolbar, and nothing in there may change any more.
+    private func emptyClosedTab() {
+        guard isInvalidated, !isMountedInFyreView else { return }
+        navigation.onOpenExternalURL = nil
+        navigation.onWindowOpen = nil
+        FyreObservationRegistrar.silently {
+            navigation.dropElements()
+            store.reset()
+        }
     }
 
     /// Awaits all dialog answers and all enqueued outbound operations after ``invalidate()`` finishes the pump.
@@ -1240,6 +1254,7 @@ public final class FyreTabSession: Identifiable {
                 if hasMountedDestination {
                     hasMountedDestination = false
                 }
+                emptyClosedTab()
             }
         }
     }
