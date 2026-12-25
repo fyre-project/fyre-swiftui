@@ -242,6 +242,10 @@ public final class NavigationCoordinator {
         let stack: Stack
         /// Whether the page stays until the engine has agreed.
         var isHeld: Bool
+        /// Whether the engine knows of it.
+        var isSent = false
+        /// Whether the engine has gone elsewhere since. It can still answer, but maybe it never does.
+        var isLate = false
     }
 
     @ObservationIgnored
@@ -301,13 +305,16 @@ public final class NavigationCoordinator {
         leavePage: () -> (root: FyreNode, url: URL?, files: FyrePageFiles)?
     ) -> Arrival {
         isApplyingEngineNavigation = true
-        defer { isApplyingEngineNavigation = false }
+        defer {
+            isApplyingEngineNavigation = false
+            sendSteps()
+        }
 
         let known = knownPages
         let entry = StackEntry(
             id: key(of: event), entryIndex: event.entryIndex, url: event.url, title: event.title, presentationHint: event.presentationHint
         )
-        let answer = event.kind == .sameDocumentReplace ? nil : steps.firstIndex { $0.move.entry == entry }
+        let answer = event.kind == .sameDocumentReplace ? nil : steps.lastIndex { $0.isSent && $0.move.entry == entry }
         if let answer, steps[answer].isHeld {
             // The engine has agreed. From here on, this is a step like any other.
             takeHeldStep()
@@ -355,7 +362,9 @@ public final class NavigationCoordinator {
         }
         // From here on, the user sees what the engine has. The answer to an earlier step can still come.
         if event.kind != .sameDocumentReplace {
-            for index in steps.indices { steps[index].isHeld = false }
+            // The engine has gone elsewhere by itself. A step of which it has not heard is over then.
+            if step == nil { steps.removeAll { !$0.isSent } }
+            for index in steps.indices { (steps[index].isHeld, steps[index].isLate) = (false, true) }
         }
         stackBeforeSteps = nil
 
@@ -378,13 +387,20 @@ public final class NavigationCoordinator {
             showInFront(entry, isPush: !isKnown && event.kind == .sameDocumentPush)
             if !hasCoveredAll { arrival = .inFront }
         }
-        if arrival == .inFront { lastStacks[entry.id] = nil }
+        // A step of the user names only pages that no stack shows any more.
+        var gone = step == nil ? left : []
+        if arrival == .inFront {
+            // It gets views of its own. So it leaves the stack in which it was, further below.
+            removeFromInnerStacks([entry.id])
+            lastStacks[entry.id] = nil
+            gone.insert(entry.id)
+        }
         nextEntry = nil
         let places = Set(places.map(\.id))
         innerStacks.removeAll { !places.contains($0.placeID) }
         frontEntries = frontEntries.filter { places.contains($0.key) }
         if places.contains(entry.id) { frontEntries[entry.id] = nil }
-        replaceFirstPages(in: left)
+        replaceFirstPages(in: gone)
 
         currentEntryIndex = event.entryIndex
         activeCommittedEntryKey = entry.id
@@ -443,9 +459,19 @@ public final class NavigationCoordinator {
         // Somebody who taps twice wants to go back once.
         if isHeld, isHoldingStep { return }
         if !isHeld { stackBeforeSteps = stackBeforeSteps ?? before }
-        let move = Move(entry: entry, left: left)
-        steps.append(Step(move: move, stack: after, isHeld: isHeld))
-        onMove?(move)
+        steps.append(Step(move: Move(entry: entry, left: left), stack: after, isHeld: isHeld))
+        sendSteps()
+    }
+
+    /// Lets the engine follow the user. A step waits while the engine still has another one to the same page. Its answer only names the
+    /// page, and it can also skip steps, so nobody could say which of the two it means.
+    private func sendSteps() {
+        for index in steps.indices where !steps[index].isSent {
+            let entry = steps[index].move.entry
+            guard !steps[..<index].contains(where: { $0.move.entry == entry && !$0.isLate }) else { return }
+            steps[index].isSent = true
+            onMove?(steps[index].move)
+        }
     }
 
     /// The pages that no stack shows any more after a step back, the upper ones first. Those that the step goes over count, too, even
@@ -502,8 +528,8 @@ public final class NavigationCoordinator {
         show(steps[index].stack)
     }
 
-    /// The user stays.
-    func dropHeldStep() { steps.removeAll(where: \.isHeld) }
+    /// The user stays. A step of which the engine has not heard is over, too.
+    func dropHeldStep() { steps.removeAll { $0.isHeld || !$0.isSent } }
 
     /// A question comes when the user has already left the page. Then the page comes back. Until the user has answered, the engine
     /// ignores all later steps (client-spec 9.5).
