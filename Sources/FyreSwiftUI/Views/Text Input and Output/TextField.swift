@@ -87,7 +87,7 @@ struct TextField: View {
         steadyField
             .modifier(FyreTextTraits(node: node))
             .focused($isFocused)
-            .onSubmit(submit)
+            .onSteadySubmit(submit)
             .onAppear {
                 showPageText()
                 KeyboardFocus.moveToNewControl(
