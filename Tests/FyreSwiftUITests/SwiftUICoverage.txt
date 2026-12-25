@@ -7,6 +7,10 @@
 # `takes code` (a page cannot give it), `old name`, `an attribute` (a style never changes a value),
 # `SwiftUI makes it` (nobody writes it, such as `TupleView`), or `not done yet (#issue)`.
 # `own name of the client` marks what Apple does not have.
+#
+# [forms] names the forms of a modifier that the client does not take. A form is its argument labels, without
+# the arguments that take code. SwiftUIForms.txt has all forms, and CoverageTests fails for one that is neither
+# taken nor listed here.
 
 [modifiers]
 accentColor                                   ios macos tvos watchos visionos                 | old name
@@ -590,13 +594,13 @@ ArrangementView                               ios:27.1 macos:27.1 tvos:27.1 watc
 AsyncImage                                    ios macos tvos watchos visionos
 Box                                           ios macos tvos:26 visionos                      | own name of the client
 Button                                        ios macos tvos watchos visionos
-ButtonBorderShape                             ios macos tvos watchos visionos                 | not done yet (#283)
+ButtonBorderShape                             ios macos tvos watchos visionos
 Canvas                                        ios macos tvos watchos visionos                 | takes code
 Capsule                                       ios macos tvos watchos visionos
 Circle                                        ios macos tvos watchos visionos
 Color                                         ios macos tvos watchos visionos
 ColorPicker                                   ios macos visionos
-ConcentricRectangle                           ios:26 macos:26 tvos:26 watchos:26 visionos:26  | not done yet (#283)
+ConcentricRectangle                           ios:26 macos:26 tvos:26 watchos:26 visionos:26
 Cone                                          ios macos tvos:26 visionos                      | own name of the client
 ContainerRelativeShape                        ios macos tvos watchos visionos
 ContentUnavailableView                        ios macos tvos watchos visionos
@@ -620,7 +624,7 @@ EditableCollectionContent                     ios macos tvos watchos visionos   
 EditButton                                    ios visionos
 Ellipse                                       ios macos tvos watchos visionos
 EllipticalGradient                            ios macos tvos watchos visionos
-EmptyView                                     ios macos tvos watchos visionos                 | not done yet (#283)
+EmptyView                                     ios macos tvos watchos visionos
 EquatableView                                 ios macos tvos watchos visionos                 | takes code
 FillShapeView                                 ios macos tvos watchos visionos                 | SwiftUI makes it
 FontFace                                      ios macos tvos watchos visionos                 | own name of the client
@@ -636,7 +640,7 @@ Group                                         ios macos tvos watchos visionos
 GroupBox                                      ios macos visionos
 GroupElementsOfContent                        ios macos tvos watchos visionos                 | takes code
 GroupSectionsOfContent                        ios macos tvos watchos visionos                 | takes code
-HelpLink                                      macos                                           | not done yet (#283)
+HelpLink                                      macos
 HSplitView                                    macos
 HStack                                        ios macos tvos watchos visionos
 Image                                         ios macos tvos watchos visionos
@@ -671,9 +675,9 @@ OffsetShape                                   ios macos tvos watchos visionos   
 OutlineGroup                                  ios macos visionos                              | takes code
 OutlineSubgroupChildren                       ios macos visionos                              | SwiftUI makes it
 PasteButton                                   ios macos visionos
-Path                                          ios macos tvos watchos visionos                 | not done yet (#283)
+Path                                          ios macos tvos watchos visionos
 PhaseAnimator                                 ios macos tvos watchos visionos                 | takes code
-PhotosPicker                                  ios macos watchos visionos                      | not done yet (#283)
+PhotosPicker                                  ios macos watchos visionos
 Picker                                        ios macos tvos watchos visionos
 PlaceholderContentView                        ios macos tvos watchos visionos                 | SwiftUI makes it
 PresentedWindowContent                        ios macos visionos                              | SwiftUI makes it
@@ -693,7 +697,7 @@ ScrollView                                    ios macos tvos watchos visionos
 ScrollViewReader                              ios macos tvos watchos visionos                 | takes code
 Section                                       ios macos tvos watchos visionos
 SecureField                                   ios macos tvos watchos visionos
-SettingsLink                                  macos                                           | not done yet (#283)
+SettingsLink                                  macos
 ShareLink                                     ios macos watchos visionos
 SharePreview                                  ios macos watchos visionos
 SignInWithAppleButton                         ios macos tvos watchos visionos
@@ -718,7 +722,7 @@ Text3D                                        ios macos tvos:26 visionos        
 TextEditor                                    ios macos visionos
 TextField                                     ios macos tvos watchos visionos
 TextFieldLink                                 watchos
-TextInputBorderShape                          ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#283)
+TextInputBorderShape                          ios:27 macos:27 tvos:27 watchos:27 visionos:27
 TimelineView                                  ios macos tvos watchos visionos                 | takes code
 Toggle                                        ios macos tvos watchos visionos
 ToolbarItem                                   ios macos tvos watchos visionos
@@ -737,3 +741,62 @@ WebForm                                       ios macos tvos watchos visionos   
 WindowVisibilityToggle                        macos                                           | takes code: a window of the app
 ZStack                                        ios macos tvos watchos visionos
 ZStackContent3D                               visionos                                        | SwiftUI makes it
+
+[forms]
+accessibilityRotor(_:entries:entryID:entryLabel:)  ios macos tvos watchos visionos                 | takes code: key paths into entries of the app
+accessibilityRotor(_:entries:entryLabel:)     ios macos tvos watchos visionos                 | takes code: key paths into entries of the app
+accessibilityRotor(_:textRanges:)             ios macos tvos watchos visionos                 | takes code: ranges of a Swift string
+alert(_:isPresented:presenting:)              ios macos tvos watchos visionos                 | takes code: a value of the app for the views
+alert(_:item:)                                ios macos tvos watchos visionos                 | takes code: an item of the app
+alert(error:)                                 ios macos tvos watchos visionos                 | takes code: an error of the app
+alert(isPresented:error:)                     ios macos tvos watchos visionos                 | takes code: an error of the app
+confirmationDialog(_:isPresented:titleVisibility:presenting:)  ios macos tvos watchos visionos                 | takes code: a value of the app for the views
+confirmationDialog(_:item:titleVisibility:)   ios macos tvos watchos visionos                 | takes code: an item of the app
+contextMenu(forSelectionType:)                ios macos visionos                              | takes code: a type
+cuttable(for:)                                ios:27 macos                                    | takes code: a type
+dragConfiguration(_:)                         ios:27 macos:26 visionos:27                     | takes code: a value whose parts the client takes, such as allowMove
+dragContainer(for:in:)                        ios:27 macos:26 visionos:27                     | takes code: a type
+dragContainer(for:itemID:in:)                 ios:27 macos:26 visionos:27                     | takes code: a type and a key path
+draggable(_:containerNamespace:)              ios:27 macos:26 visionos:27                     | takes code: a type
+draggable(_:id:containerNamespace:)           ios:27 macos:26 visionos:27                     | takes code: a type and a key path
+draggable(_:id:item:containerNamespace:)      ios:27 macos:26 visionos:27                     | takes code: a type and a key path
+draggable(_:item:containerNamespace:)         ios:27 macos:26 visionos:27                     | takes code: a type
+dropDestination(for:)                         ios macos tvos watchos visionos                 | takes code: a type
+dropDestination(for:isEnabled:)               ios:26 macos:26 visionos:26                     | takes code: a type
+fileExporter(isPresented:document:contentType:defaultFilename:)  ios macos visionos                              | takes code: a document of the app
+fileExporter(isPresented:documents:contentTypes:)  ios macos visionos                              | takes code: documents of the app
+fullScreenCover(item:)                        ios tvos watchos visionos                       | takes code: an item of the app
+gesture(_:name:isEnabled:)                    ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
+highPriorityGesture(_:name:isEnabled:)        ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
+hoverEffect(in:isEnabled:)                    visionos                                        | takes code: the effect is the closure
+hoverEffectGroup(_:)                          visionos                                        | takes code: a group that the app makes
+importableFromServices(for:)                  macos                                           | takes code: a type
+keyframeAnimator(initialValue:repeating:)     ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
+keyframeAnimator(initialValue:trigger:)       ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
+manipulable(transform:coordinateSpace:operations:inertia:isEnabled:)  visionos:26                                     | takes code: a transform of the app
+navigationDestination(item:)                  ios macos tvos watchos visionos                 | takes code: an item of the app
+onDrop(of:delegate:)                          ios macos visionos                              | takes code: a delegate
+onGeometryChange3D(for:)                      visionos                                        | takes code: a type
+onScrollGeometryChange(for:)                  ios macos tvos watchos visionos                 | takes code: a type
+onScrollTargetVisibilityChange(idType:threshold:)  ios macos tvos watchos visionos                 | takes code: a type
+pasteDestination(for:)                        ios:27 macos                                    | takes code: a type
+photosPicker(isPresented:selection:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos                              | takes code: a photo library of the app
+photosPicker(isPresented:selection:maxSelectionCount:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios macos visionos                              | takes code: a photo library of the app
+photosPicker(isPresented:selection:selectionRange:selectionBehavior:matching:preferredItemEncoding:photoLibrary:)  ios:27.3 macos:27.3 visionos:27.3               | takes code: a photo library of the app
+popover(item:attachmentAnchor:arrowEdge:)     ios macos visionos                              | takes code: an item of the app
+renameAction(_:)                              ios macos tvos watchos visionos                 | takes code: a focus state
+reorderContainer(for:in:isEnabled:)           ios:27 macos:27 watchos:27 visionos:27          | takes code: a type
+reorderContainer(for:isEnabled:)              ios:27 macos:27 watchos:27 visionos:27          | takes code: a type
+reorderContainer(for:itemID:in:isEnabled:)    ios:27 macos:27 watchos:27 visionos:27          | takes code: a type and a key path
+reorderContainer(for:itemID:isEnabled:)       ios:27 macos:27 watchos:27 visionos:27          | takes code: a type and a key path
+scrollPosition(_:anchor:)                     ios macos tvos watchos visionos                 | takes code: a ScrollPosition
+searchable(text:editableTokens:isPresented:placement:prompt:)  ios macos visionos                              | takes code: views that edit the tokens
+searchable(text:editableTokens:placement:prompt:)  ios macos visionos                              | takes code: views that edit the tokens
+sheet(item:)                                  ios macos tvos watchos visionos                 | takes code: an item of the app
+simultaneousGesture(_:name:isEnabled:)        ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
+task(id:name:executorPreference:priority:file:line:)  ios:26.4 macos:26.4 tvos:26.4 watchos:26.4 visionos:26.4 | takes code
+task(id:name:priority:file:line:)             ios macos tvos watchos visionos                 | takes code
+task(name:executorPreference:priority:file:line:)  ios:26.4 macos:26.4 tvos:26.4 watchos:26.4 visionos:26.4 | takes code
+task(name:priority:file:line:)                ios macos tvos watchos visionos                 | takes code
+textInputSuggestions(_:id:)                   macos                                           | takes code: a key path
+userActivity(_:element:)                      ios macos tvos watchos visionos                 | takes code: a value of the app

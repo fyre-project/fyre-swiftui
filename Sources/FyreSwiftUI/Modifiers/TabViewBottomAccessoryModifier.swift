@@ -1,8 +1,8 @@
 import SwiftUI
-/// Modifier for `tabViewBottomAccessory` (iOS 26.0+).
+/// Modifier for `tabViewBottomAccessory` (iOS 26.0+, with `isEnabled` 26.1+).
 #if os(iOS)
 public enum TabViewBottomAccessoryModifier: @unchecked Sendable {
-    case tabViewBottomAccessory(content: ViewReference)
+    case tabViewBottomAccessory(isEnabled: Bool?, content: ViewReference)
 }
 
 extension TabViewBottomAccessoryModifier: RuntimeViewModifier {
@@ -10,7 +10,7 @@ extension TabViewBottomAccessoryModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
-            allowedLabels: ["content"],
+            allowedLabels: ["isEnabled", "content"],
             maxUnlabeled: 0,
             modifier: "TabViewBottomAccessoryModifier"
         )
@@ -24,15 +24,29 @@ extension TabViewBottomAccessoryModifier: RuntimeViewModifier {
                 reason: "expected a template slot identifier"
             )
         }
-        self = .tabViewBottomAccessory(content: content)
+        var isEnabled: Bool?
+        if let argument = syntax.argument(named: "isEnabled") {
+            guard #available(iOS 26.1, *) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: "TabViewBottomAccessoryModifier", argument: "isEnabled", reason: "needs OS 26.1"
+                )
+            }
+            guard let value = Bool(syntax: argument.expression) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: "TabViewBottomAccessoryModifier", argument: "isEnabled", reason: "expected true or false"
+                )
+            }
+            isEnabled = value
+        }
+        self = .tabViewBottomAccessory(isEnabled: isEnabled, content: content)
     }
 
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {
-        case .tabViewBottomAccessory(content: let content):
+        case .tabViewBottomAccessory(let isEnabled, let content):
             if #available(iOS 26.0, *) {
-                TabViewBottomAccessoryHost(accessoryContent: content, content: _content)
+                TabViewBottomAccessoryHost(isEnabled: isEnabled, accessoryContent: content, content: _content)
             } else {
                 _content
             }
@@ -42,6 +56,7 @@ extension TabViewBottomAccessoryModifier: RuntimeViewModifier {
 
 @available(iOS 26.0, *)
 private struct TabViewBottomAccessoryHost<Content: View>: View {
+    let isEnabled: Bool?
     let accessoryContent: ViewReference
     let content: Content
 
@@ -52,10 +67,13 @@ private struct TabViewBottomAccessoryHost<Content: View>: View {
         let activeNode = node ?? fyreContext.node
         let boundContext = activeNode.map { fyreContext.withNode($0) } ?? fyreContext
 
-        content.tabViewBottomAccessory {
-            accessoryContent
-                .environment(activeNode)
-                .environment(\.fyreContext, boundContext)
+        let accessory = accessoryContent
+            .environment(activeNode)
+            .environment(\.fyreContext, boundContext)
+        if #available(iOS 26.1, *), let isEnabled {
+            content.tabViewBottomAccessory(isEnabled: isEnabled) { accessory }
+        } else {
+            content.tabViewBottomAccessory { accessory }
         }
     }
 }

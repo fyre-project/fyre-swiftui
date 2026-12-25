@@ -261,9 +261,12 @@ struct UserActionTests {
     }
 
     /// No key takes the focus from the field, not even in a browser.
-    @Test("A key that the page listens for ends no edit")
-    func listensForKey() async throws {
-        let page = try await Page(element("TextField"), rootStyle: "onKeyPress(.return, action: pressed)")
+    @Test("A key that the page listens for ends no edit", arguments: [
+        "onKeyPress(.return, action: pressed)", "onKeyPress(.return, phases: .down, action: pressed)",
+        "onKeyPress(keys: [.return], action: pressed)",
+    ])
+    func listensForKey(style: String) async throws {
+        let page = try await Page(element("TextField"), rootStyle: style)
         await page.focus()
         await page.type("a")
         await page.press(.return)

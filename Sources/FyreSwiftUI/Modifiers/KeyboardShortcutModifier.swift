@@ -7,62 +7,48 @@ import SwiftUI
 /// <button modifiers="keyboardShortcut(.defaultAction)">
 /// <button modifiers="keyboardShortcut(.cancelAction)">
 /// <button modifiers='keyboardShortcut("s", modifiers: .command)'>
+/// <button modifiers='keyboardShortcut("[", localization: .withoutMirroring)'>
 /// ```
 #if os(iOS) || os(macOS) || os(visionOS)
 public enum KeyboardShortcutModifier: @unchecked Sendable {
     case shortcut(KeyboardShortcut)
     case keyAndModifiers(KeyEquivalent, EventModifiers)
+    case localized(KeyEquivalent, EventModifiers, KeyboardShortcut.Localization)
 }
 
 extension KeyboardShortcutModifier: RuntimeViewModifier {
     public static var baseName: String { "keyboardShortcut" }
 
     public init(syntax: ModifierCall) throws {
-        if let modifiersArg = syntax.argument(named: "modifiers") {
-            try syntax.validateArguments(allowedLabels: ["modifiers"], maxUnlabeled: 1, modifier: "KeyboardShortcutModifier")
-            guard let firstArg = syntax.unlabeledArgument(at: 0) else {
-                throw ModifierParseError.missingRequiredArgument(modifier: "KeyboardShortcutModifier", argument: "key")
-            }
-            guard let key = KeyEquivalent(syntax: firstArg.expression) else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "KeyboardShortcutModifier",
-                    argument: "key",
-                    reason: "could not parse '\(firstArg.expression.boundedDescription())' as KeyEquivalent"
-                )
-            }
-            guard let modifiers = EventModifiers(syntax: modifiersArg.expression) else {
-                throw ModifierParseError.invalidArgumentValue(
-                    modifier: "KeyboardShortcutModifier",
-                    argument: "modifiers",
-                    reason: "could not parse '\(modifiersArg.expression.boundedDescription())' as EventModifiers"
-                )
-            }
-            self = .keyAndModifiers(key, modifiers)
-            return
-        }
-
-        try syntax.validateArguments(allowedLabels: [], maxUnlabeled: 1, modifier: "KeyboardShortcutModifier")
+        let modifier = "KeyboardShortcutModifier"
+        try syntax.validateArguments(allowedLabels: ["modifiers", "localization"], maxUnlabeled: 1, modifier: modifier)
+        // With modifiers or a localization, the first argument is a key.
+        let isKey = syntax.arguments.contains { $0.label != nil }
+        let name = isKey ? "key" : "shortcut"
         guard let firstArg = syntax.unlabeledArgument(at: 0) else {
-            throw ModifierParseError.missingRequiredArgument(modifier: "KeyboardShortcutModifier", argument: "shortcut")
+            throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: name)
         }
-
-        // Try parsing as a KeyboardShortcut first (.defaultAction, .cancelAction)
-        if let shortcut = KeyboardShortcut(syntax: firstArg.expression) {
+        if !isKey, let shortcut = KeyboardShortcut(syntax: firstArg.expression) {
             self = .shortcut(shortcut)
             return
         }
-
-        // Try parsing as key with default .command modifier
-        if let key = KeyEquivalent(syntax: firstArg.expression) {
-            self = .keyAndModifiers(key, .command)
+        guard let key = KeyEquivalent(syntax: firstArg.expression) else {
+            throw ModifierParseError.invalidArgumentValue(
+                modifier: modifier,
+                argument: name,
+                reason: "could not parse '\(firstArg.expression.boundedDescription())' as "
+                    + (isKey ? "KeyEquivalent" : "KeyboardShortcut or KeyEquivalent")
+            )
+        }
+        let modifiers = try syntax.parseDefaultArgument(named: "modifiers", default: EventModifiers.command, modifier: modifier)
+        guard syntax.argument(named: "localization") != nil else {
+            self = .keyAndModifiers(key, modifiers)
             return
         }
-
-        throw ModifierParseError.invalidArgumentValue(
-            modifier: "KeyboardShortcutModifier",
-            argument: "shortcut",
-            reason: "could not parse '\(firstArg.expression.boundedDescription())' as KeyboardShortcut or KeyEquivalent"
+        let localization = try syntax.parseDefaultArgument(
+            named: "localization", default: KeyboardShortcut.Localization.automatic, modifier: modifier
         )
+        self = .localized(key, modifiers, localization)
     }
 
     @ViewBuilder
@@ -72,6 +58,19 @@ extension KeyboardShortcutModifier: RuntimeViewModifier {
             _content.keyboardShortcut(shortcut)
         case .keyAndModifiers(let key, let modifiers):
             _content.keyboardShortcut(key, modifiers: modifiers)
+        case .localized(let key, let modifiers, let localization):
+            _content.keyboardShortcut(key, modifiers: modifiers, localization: localization)
+        }
+    }
+}
+
+extension KeyboardShortcut.Localization: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "KeyboardShortcut.Localization") {
+        case "automatic": self = .automatic
+        case "withoutMirroring": self = .withoutMirroring
+        case "custom": self = .custom
+        default: return nil
         }
     }
 }

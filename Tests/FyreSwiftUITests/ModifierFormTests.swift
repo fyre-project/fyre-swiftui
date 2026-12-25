@@ -472,6 +472,180 @@ struct ModifierFormTests {
     }
     #endif
 
+    @Test("Keys: more of them, and their phases")
+    func keys() {
+        #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
+        for style in [
+            "onKeyPress(.return, phases: .up, action: sent)", #"onKeyPress(keys: [.upArrow, "j"], action: step)"#,
+            "onKeyPress(characters: .decimalDigits, phases: [.down, .repeat], action: typed)",
+            #"onKeyPress(characters: CharacterSet(charactersIn: "+-"), action: typed)"#,
+            "onKeyPress(phases: .all, action: typed)", "onKeyPress(action: typed)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("onKeyPress(.return, phases: .sometimes)", naming: "phases")
+        expectIssue("onKeyPress(keys: .return)", naming: "keys")
+        expectIssue(#"onKeyPress(characters: "abc")"#, naming: "characters")
+        expectIssue("onKeyPress(.return, keys: [.tab])", naming: "keys")
+        #endif
+        #if os(iOS) || os(macOS) || os(visionOS)
+        expectParses(#"keyboardShortcut("[", localization: .withoutMirroring)"#)
+        expectParses(#"keyboardShortcut("s", modifiers: [.command, .shift], localization: .custom)"#)
+        expectParses("keyboardShortcut(.return, modifiers: [], localization: .automatic)")
+        expectIssue(#"keyboardShortcut("s", localization: .never)"#, naming: "localization")
+        expectIssue("keyboardShortcut(.defaultAction, localization: .custom)", naming: "key")
+        #endif
+    }
+
+    @Test("What a view with the focus takes part in")
+    func interactions() {
+        expectParses("focusable(interactions: .edit)")
+        expectParses("focusable(false, interactions: [.activate, .edit])")
+        expectParses("focusable(interactions: .automatic)")
+        expectIssue("focusable(interactions: .click)", naming: "interactions")
+    }
+
+    @Test("Where a tap or the pointer was, and what made the gesture")
+    func places() {
+        expectParses(#"coordinateSpace(.named("board"))"#)
+        #if os(iOS) || os(macOS) || os(watchOS) || os(visionOS)
+        expectParses(#"onTapGesture(coordinateSpace: .named("board"), perform: placed)"#)
+        expectParses("onTapGesture(count: 2, coordinateSpace: .global, perform: placed)")
+        expectIssue("onTapGesture(coordinateSpace: .page)", naming: "coordinateSpace")
+        #endif
+        #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
+        expectParses("onContinuousHover(coordinateSpace: .global, perform: hovered)")
+        expectIssue("onContinuousHover(coordinateSpace: 3)", naming: "coordinateSpace")
+        #endif
+        guard #available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *) else { return }
+        expectParses("onTapGesture(inputKinds: .pencil, perform: placed)")
+        expectIssue("onTapGesture(inputKinds: .thumb)", naming: "inputKinds")
+        #if !os(tvOS)
+        expectParses("onLongPressGesture(inputKinds: [.pencil, .directTouch], perform: held)")
+        expectParses("onLongPressGesture(minimumDuration: 1, maximumDistance: 20, inputKinds: .pointer)")
+        expectIssue("onLongPressGesture(inputKinds: .thumb)", naming: "inputKinds")
+        #endif
+    }
+
+    @Test("Vision Pro: a hover effect in a group")
+    func hoverEffectInAGroup() {
+        #if os(visionOS)
+        expectParses(#"hoverEffect(.highlight, in: HoverEffectGroup(id: "card", in: cards))"#)
+        expectParses("hoverEffect(.lift, in: HoverEffectGroup(cards, behavior: .followsGroup), isEnabled: false)")
+        expectParses("hoverEffect(.automatic, in: nil)")
+        expectIssue("hoverEffect(.highlight, in: cards)", naming: "in")
+        expectIssue("hoverEffect(in: HoverEffectGroup(cards))", naming: "effect")
+        #endif
+    }
+
+    @Test("Search: whether it shows, and where its suggestions do")
+    func search() {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        for style in [
+            "searchable(text: attr(query), isPresented: attr(searching))",
+            "searchable(text: attr(query), tokens: attr(tokens), isPresented: attr(searching), token: :token)",
+            "searchable(text: attr(query), tokens: attr(tokens), suggestedTokens: attr(more), isPresented: attr(on), token: :token)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("searchable(text: attr(query), isPresented: true)", naming: "isPresented")
+        #endif
+        expectParses("searchSuggestions(.hidden, for: .content)")
+        expectParses("searchSuggestions(.automatic, for: [.menu, .content])")
+        expectIssue("searchSuggestions(.hidden, for: .sidebar)", naming: "for")
+        expectIssue("searchSuggestions(for: .menu)", naming: "visibility")
+    }
+
+    @Test("Sheets and popovers: the height that is chosen, and where a popover hangs")
+    func sheetsAndPopovers() {
+        expectParses("presentationDetents([.medium, .large], selection: attr(detent))")
+        expectParses("presentationDetents(.height(200), selection: attr(detent, .medium))")
+        expectIssue("presentationDetents([.medium], selection: .large)", naming: "selection")
+        #if os(iOS) || os(macOS) || os(visionOS)
+        for style in [
+            "popover(isPresented: attr(shown), attachmentAnchor: .rect(.bounds), content: :tip)",
+            "popover(isPresented: attr(shown), attachmentAnchor: .point(.trailing), arrowEdge: .bottom, content: :tip)",
+            "popover(isPresented: attr(shown), arrowEdge: nil, content: :tip)",
+            "popover(isPresented: attr(shown), attachmentAnchor: .rect(.rect(CGRect(x: 1, y: 2, width: 3, height: 4))), content: :tip)",
+        ] {
+            expectParses(style)
+        }
+        expectIssue("popover(isPresented: attr(shown), attachmentAnchor: .top, content: :tip)", naming: "attachmentAnchor")
+        expectIssue("popover(isPresented: attr(shown), arrowEdge: .all, content: :tip)", naming: "arrowEdge")
+        #endif
+    }
+
+    @Test("Bars: what to take out of one, and an accessory that can be off")
+    func bars() {
+        expectParses("toolbar(removing: .sidebarToggle)")
+        expectParses("toolbar(removing: nil)")
+        #if !os(tvOS) && !os(watchOS)
+        expectParses("toolbar(removing: .title)")
+        if #available(iOS 26, macOS 26, visionOS 26, *) { expectParses("toolbar(removing: .search)") }
+        #endif
+        expectIssue("toolbar(removing: .bottomBar)", naming: "removing")
+        #if os(visionOS)
+        expectParses("toolbar(.hidden, for: .navigationBar)")
+        expectIssue("toolbar(.gone, for: .navigationBar)", naming: "visibility")
+        #endif
+        #if os(iOS)
+        guard #available(iOS 26.1, *) else { return }
+        expectParses("tabViewBottomAccessory(isEnabled: false, content: :player)")
+        expectIssue("tabViewBottomAccessory(isEnabled: 2, content: :player)", naming: "isEnabled")
+        #endif
+    }
+
+    @Test("Layout: margins, anchors, the safe area and padding")
+    func layout() {
+        expectParses("defaultScrollAnchor(.bottom, for: .initialOffset)")
+        expectParses("defaultScrollAnchor(nil, for: .sizeChanges)")
+        expectParses("defaultScrollAnchor(.center, for: .alignment)")
+        expectIssue("defaultScrollAnchor(.top, for: .top)", naming: "for")
+        expectParses("scenePadding(.minimum)")
+        expectParses("scenePadding(.minimum, edges: .horizontal)")
+        expectIssue("scenePadding(.minimum, edges: .middle)", naming: "edges")
+        if #available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *) {
+            expectParses("ignoresSafeArea(alignment: .top)")
+            expectParses("ignoresSafeArea(.container, edges: .bottom, alignment: nil)")
+            expectIssue("ignoresSafeArea(alignment: .middle)", naming: "alignment")
+        }
+        #if canImport(SwiftUI, _version: 8.1)
+        if #available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *) {
+            expectParses("contentMargins(for: .container)")
+            expectParses("contentMargins(for: .container, edges: .horizontal, alignment: .leading)")
+            expectIssue("contentMargins(for: .container, alignment: .middle)", naming: "alignment")
+        }
+        #endif
+    }
+
+    @Test("Several files, rows, and what a document looks like when it is shared")
+    func filesRowsAndDocuments() {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        expectParses("fileMover(isPresented: attr(moving), files: ['a', 'b'], onCompletion: moved)")
+        expectIssue("fileMover(isPresented: attr(moving), files: 3)", naming: "files")
+        expectIssue("fileMover(isPresented: attr(moving), file: 'a', files: ['b'])", naming: "files")
+        expectParses("fileExporter(isPresented: attr(saving), items: ['a', 'b'], contentTypes: [.plainText], onCompletion: saved)")
+        expectIssue("fileExporter(isPresented: attr(saving), items: 'a')", naming: "items")
+        expectIssue("fileExporter(isPresented: attr(saving), items: ['a'], defaultFilename: 'a.txt')", naming: "defaultFilename")
+        #endif
+        #if !os(tvOS)
+        let address = #"URL(string: "https://fyre.dev")"#
+        for preview in [
+            #"SharePreview("Report")"#, #"SharePreview("Report", icon: Image(systemName: "doc"))"#,
+            #"SharePreview("Report", image: Image("map"))"#, #"SharePreview("Report", image: Image("map"), icon: Image("map"))"#,
+        ] {
+            expectParses("navigationDocument(\(address), preview: \(preview))")
+        }
+        expectIssue("navigationDocument(\(address), preview: 3)", naming: "preview")
+        #endif
+        if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
+            expectParses("listRowInsets(.horizontal, 20)")
+            expectParses("listRowInsets(.all, nil)")
+            expectIssue("listRowInsets(.middle, 4)", naming: "edges")
+            expectIssue("listRowInsets(.leading, .infinity)", naming: "length")
+        }
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)

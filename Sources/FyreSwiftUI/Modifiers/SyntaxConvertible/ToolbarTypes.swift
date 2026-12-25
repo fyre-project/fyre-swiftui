@@ -114,6 +114,21 @@ extension Visibility: SyntaxConvertible {
     }
 }
 
+extension ToolbarDefaultItemKind: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        switch syntax.memberName(allowingBase: "ToolbarDefaultItemKind") {
+        case "sidebarToggle": self = .sidebarToggle
+        #if !os(tvOS) && !os(watchOS)
+        case "title": self = .title
+        case "search":
+            guard #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) else { return nil }
+            self = .search
+        #endif
+        default: return nil
+        }
+    }
+}
+
 // MARK: - ContentToolbarPlacement
 
 @available(iOS 18.4, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *)

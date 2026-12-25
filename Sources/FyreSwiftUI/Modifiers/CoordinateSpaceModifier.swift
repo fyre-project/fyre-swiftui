@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// Usage:
 /// ```html
-/// <scrollview modifiers="coordinateSpace(.scrollView)">...</scrollview>
+/// <scrollview modifiers='coordinateSpace(.named("list"))'>...</scrollview>
 /// ```
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, *)
 public enum CoordinateSpaceModifier: @unchecked Sendable {

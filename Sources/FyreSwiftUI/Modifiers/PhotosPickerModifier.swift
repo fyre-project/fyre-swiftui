@@ -11,10 +11,17 @@ import FyreBridge
 /// hears `change` before `dismiss`.
 public struct PhotosPickerModifier: Sendable {
     let isPresented: NodeAttributeReference<Bool>
+    let arguments: PhotosPickerArguments
+}
+
+/// What SwiftUI's picker of photos takes: the arguments of `photosPicker`, or the attributes of `<PhotosPicker>`.
+struct PhotosPickerArguments: Sendable {
     let selection: NodeAttributeReference<[String]>
     /// Whether the user can choose several photos, whatever the attribute holds.
     let allowsSeveral: Bool
     let maxSelectionCount: Int?
+    /// SwiftUI takes it in place of `maxSelectionCount`.
+    let selectionRange: PhotosPickerSelectionRange?
     let selectionBehavior: PhotosPickerSelectionBehavior
     let filter: PHPickerFilter?
     let preferredItemEncoding: PhotosPickerItem.EncodingDisambiguationPolicy
@@ -37,7 +44,8 @@ extension PhotosPickerModifier: RuntimeViewModifier {
         let modifier = "PhotosPickerModifier"
         try syntax.validateArguments(
             allowedLabels: [
-                "isPresented", "selection", "maxSelectionCount", "selectionBehavior", "matching", "preferredItemEncoding",
+                "isPresented", "selection", "maxSelectionCount", "selectionRange", "selectionBehavior", "matching",
+                "preferredItemEncoding",
             ],
             maxUnlabeled: 0,
             modifier: modifier
@@ -48,20 +56,38 @@ extension PhotosPickerModifier: RuntimeViewModifier {
         guard let selection = syntax.argument(named: "selection").flatMap({ NodeAttributeReference<[String]>(syntax: $0.expression) }) else {
             throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "selection")
         }
-        self.isPresented = isPresented
-        self.selection = selection
-        // SwiftUI only has these two for several photos.
-        allowsSeveral = syntax.argument(named: "maxSelectionCount") != nil || syntax.argument(named: "selectionBehavior") != nil
-        maxSelectionCount = try syntax.parseOptionalArgument(named: "maxSelectionCount", modifier: modifier)
+        let maxSelectionCount: Int? = try syntax.parseOptionalArgument(named: "maxSelectionCount", modifier: modifier)
         if let maxSelectionCount, maxSelectionCount < 1 {
             throw ModifierParseError.invalidArgumentValue(
                 modifier: modifier, argument: "maxSelectionCount", reason: "expected at least 1"
             )
         }
-        selectionBehavior = try syntax.parseDefaultArgument(named: "selectionBehavior", default: .default, modifier: modifier)
-        filter = try syntax.parseOptionalArgument(named: "matching", modifier: modifier)
-        preferredItemEncoding = try syntax.parseDefaultArgument(
-            named: "preferredItemEncoding", default: .automatic, modifier: modifier
+        let selectionRange: PhotosPickerSelectionRange? = try syntax.parseOptionalArgument(
+            named: "selectionRange", modifier: modifier
+        )
+        if selectionRange != nil, syntax.argument(named: "maxSelectionCount") != nil {
+            throw ModifierParseError.invalidArgumentValue(
+                modifier: modifier, argument: "selectionRange", reason: "SwiftUI takes it in place of maxSelectionCount"
+            )
+        }
+        if selectionRange != nil, !PhotosPickerSelectionRange.isAvailable {
+            throw ModifierParseError.invalidArgumentValue(
+                modifier: modifier, argument: "selectionRange", reason: "needs iOS, macOS or visionOS 27.3"
+            )
+        }
+        self.isPresented = isPresented
+        // SwiftUI only has these three for several photos.
+        let onlyForSeveral = ["maxSelectionCount", "selectionRange", "selectionBehavior"]
+        arguments = PhotosPickerArguments(
+            selection: selection,
+            allowsSeveral: onlyForSeveral.contains { syntax.argument(named: $0) != nil },
+            maxSelectionCount: maxSelectionCount,
+            selectionRange: selectionRange,
+            selectionBehavior: try syntax.parseDefaultArgument(named: "selectionBehavior", default: .default, modifier: modifier),
+            filter: try syntax.parseOptionalArgument(named: "matching", modifier: modifier),
+            preferredItemEncoding: try syntax.parseDefaultArgument(
+                named: "preferredItemEncoding", default: .automatic, modifier: modifier
+            )
         )
     }
 
@@ -75,33 +101,95 @@ private struct PhotosPickerModifierBody<Content: View>: View {
     let content: Content
 
     private let target = FyreTransferTarget()
-    @State private var choice = PhotoChoice()
 
     var body: some View {
         if let element = target.element, element.allowsFileDialog(of: "photosPicker") {
-            let selection = element.selection(of: modifier)
-            let photosOfPage = element.photos(in: selection)
             FyreStylePresentation(isPresented: element.isPresented(modifier.isPresented)) { isPresented, _ in
-                content.photosPicker(
-                    isPresented: choice.presentation(of: modifier, isOpen: isPresented),
-                    selection: choice.binding(for: element, modifier: modifier, photosOfPage: photosOfPage, isOpen: isPresented),
-                    maxSelectionCount: selection.isList ? modifier.maxSelectionCount : 1,
-                    selectionBehavior: modifier.selectionBehavior,
-                    matching: modifier.filter,
-                    preferredItemEncoding: modifier.preferredItemEncoding
+                content.modifier(
+                    PhotosPickerPresentation(arguments: modifier.arguments, element: element, isPresented: isPresented)
                 )
-                .onEveryChange(of: isPresented.wrappedValue, initial: true) { _, isOpen in
-                    choice.start(with: isOpen ? photosOfPage : nil)
-                }
-                .onDisappear {
-                    // The page also disappears when the picker covers all of it.
-                    if !element.isOnPage { choice.start(with: nil) }
-                }
             }
         } else {
             content
         }
     }
+}
+
+/// SwiftUI's picker in front of the page. The modifier `photosPicker` and the button of `<PhotosPicker>` open it.
+struct PhotosPickerPresentation: ViewModifier {
+    let arguments: PhotosPickerArguments
+    let element: FyreTransferElement
+    let isPresented: Binding<Bool>
+
+    @State private var choice = PhotoChoice()
+
+    func body(content: Content) -> some View {
+        let selection = element.selection(of: arguments)
+        let photosOfPage = element.photos(in: selection)
+        picker(
+            content,
+            isPresented: choice.presentation(of: arguments, isOpen: isPresented),
+            selection: choice.binding(for: element, arguments: arguments, photosOfPage: photosOfPage, isOpen: isPresented),
+            isList: selection.isList
+        )
+        .onEveryChange(of: isPresented.wrappedValue, initial: true) { _, isOpen in
+            choice.start(with: isOpen ? photosOfPage : nil)
+        }
+        .onDisappear {
+            // The page also disappears when the picker covers all of it.
+            if !element.isOnPage { choice.start(with: nil) }
+        }
+    }
+
+    @ViewBuilder
+    private func picker(
+        _ content: Content, isPresented: Binding<Bool>, selection: Binding<[PhotosPickerItem]>, isList: Bool
+    ) -> some View {
+        #if compiler(>=6.4.4) && !os(watchOS)
+        if #available(iOS 27.3, macOS 27.3, visionOS 27.3, *) {
+            switch arguments.selectionRange {
+            case .closed(let range)?: picker(content, isPresented, selection, range: range)
+            case .from(let range)?: picker(content, isPresented, selection, range: range)
+            case .through(let range)?: picker(content, isPresented, selection, range: range)
+            case nil: counted(content, isPresented, selection, isList: isList)
+            }
+        } else {
+            counted(content, isPresented, selection, isList: isList)
+        }
+        #else
+        counted(content, isPresented, selection, isList: isList)
+        #endif
+    }
+
+    private func counted(
+        _ content: Content, _ isPresented: Binding<Bool>, _ selection: Binding<[PhotosPickerItem]>, isList: Bool
+    ) -> some View {
+        content.photosPicker(
+            isPresented: isPresented,
+            selection: selection,
+            maxSelectionCount: isList ? arguments.maxSelectionCount : 1,
+            selectionBehavior: arguments.selectionBehavior,
+            matching: arguments.filter,
+            preferredItemEncoding: arguments.preferredItemEncoding
+        )
+    }
+
+    #if compiler(>=6.4.4) && !os(watchOS)
+    @available(iOS 27.3, macOS 27.3, visionOS 27.3, *)
+    private func picker(
+        _ content: Content, _ isPresented: Binding<Bool>, _ selection: Binding<[PhotosPickerItem]>,
+        range: some RangeExpression<Int>
+    ) -> some View {
+        content.photosPicker(
+            isPresented: isPresented,
+            selection: selection,
+            selectionRange: range,
+            selectionBehavior: arguments.selectionBehavior,
+            matching: arguments.filter,
+            preferredItemEncoding: arguments.preferredItemEncoding
+        )
+    }
+    #endif
 }
 
 /// What the user chooses in the picker, each time that it opens.
@@ -140,13 +228,13 @@ final class PhotoChoice {
     }
 
     /// Whether the picker is open. When the user has chosen photos, it waits for them.
-    func presentation(of modifier: PhotosPickerModifier, isOpen: Binding<Bool>) -> Binding<Bool> {
+    func presentation(of arguments: PhotosPickerArguments, isOpen: Binding<Bool>) -> Binding<Bool> {
         Binding {
             isOpen.wrappedValue
         } set: { newValue in
             // After "Add", SwiftUI says what is selected, and then that the picker closes. After "Cancel", it only says the
             // second.
-            let isCancel = !self.hasChosen && !modifier.isContinuous
+            let isCancel = !self.hasChosen && !arguments.isContinuous
             self.hasChosen = false
             if !newValue, self.loading != nil, !isCancel {
                 self.isClosing = true
@@ -159,7 +247,7 @@ final class PhotoChoice {
 
     /// What SwiftUI's picker shows as selected. What the user chooses there is loaded, and then the page hears of it.
     func binding(
-        for element: FyreTransferElement, modifier: PhotosPickerModifier, photosOfPage: [PhotosPickerItem], isOpen: Binding<Bool>
+        for element: FyreTransferElement, arguments: PhotosPickerArguments, photosOfPage: [PhotosPickerItem], isOpen: Binding<Bool>
     ) -> Binding<[PhotosPickerItem]> {
         Binding {
             self.selected ?? photosOfPage
@@ -173,12 +261,17 @@ final class PhotoChoice {
             element.files.stopLoading(Array(Set(old).subtracting(photos)))
             self.loading?.cancel()
             self.loading = Task {
-                await element.choose(photos, with: modifier)
+                await element.choose(photos, with: arguments)
                 guard !Task.isCancelled else { return }
                 self.loading = nil
                 if self.isClosing { isOpen.wrappedValue = false }
             }
         }
+    }
+
+    /// The picker stands in the page, and the page has named other photos. Then the picker shows those.
+    func follow() {
+        if loading == nil { selected = nil }
     }
 
     /// Nobody waits for the photos any more. The page hears nothing of them.
@@ -192,11 +285,11 @@ final class PhotoChoice {
 }
 
 extension FyreTransferElement {
-    fileprivate var isOnPage: Bool { session.store.node(for: node.id) === node }
+    var isOnPage: Bool { session.store.node(for: node.id) === node }
 
     /// Which photos the attribute of the element names.
-    func selection(of modifier: PhotosPickerModifier) -> FyrePhotoSelection {
-        FyrePhotoSelection(modifier.selection.text(on: node) ?? "", isList: modifier.allowsSeveral)
+    func selection(of arguments: PhotosPickerArguments) -> FyrePhotoSelection {
+        FyrePhotoSelection(arguments.selection.text(on: node) ?? "", isList: arguments.allowsSeveral)
     }
 
     func photos(in selection: FyrePhotoSelection) -> [PhotosPickerItem] {
@@ -204,17 +297,17 @@ extension FyreTransferElement {
     }
 
     /// Loads what the user has chosen, and tells the page what its attribute should be now.
-    func choose(_ photos: [PhotosPickerItem], with modifier: PhotosPickerModifier) async {
+    func choose(_ photos: [PhotosPickerItem], with arguments: PhotosPickerArguments) async {
         let records = await files.add(photos)
         guard !Task.isCancelled else { return }
-        let old = selection(of: modifier)
+        let old = selection(of: arguments)
         let new = records.map { FyrePhotoSelection(ids: $0.map(\.id), isList: old.isList) } ?? old
         guard let json = try? FyrePageJSON.text(new) else { return }
-        let isNews = modifier.selection.isNews(json: json, isInAttribute: new == old, for: node)
+        let isNews = arguments.selection.isNews(json: json, isInAttribute: new == old, for: node)
         guard isNews || records == nil else { return }
         send(
             FyreTransferDetail(
-                files: records ?? [], attribute: modifier.selection.attributeName, value: new, success: records != nil
+                files: records ?? [], attribute: arguments.selection.attributeName, value: new, success: records != nil
             ),
             as: "change"
         )

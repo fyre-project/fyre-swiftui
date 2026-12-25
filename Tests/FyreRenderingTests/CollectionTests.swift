@@ -91,6 +91,63 @@ struct CollectionTests {
         }
     }
 
+    @Test("A list has no row for an <EmptyView>, and a form and a section have none")
+    func emptyViews() async throws {
+        try await expectMatch("""
+        <List>
+            <Text>1</Text>
+            <EmptyView />
+            <Section><Text template="header">Header</Text><EmptyView /><Text>2</Text></Section>
+        </List>
+        """) {
+            List {
+                Text("1")
+                EmptyView()
+                Section {
+                    EmptyView()
+                    Text("2")
+                } header: {
+                    Text("Header")
+                }
+            }
+        }
+        try await expectMatch("<Form><EmptyView /><Text>1</Text><EmptyView /><Text>2</Text></Form>") {
+            Form { EmptyView(); Text("1"); EmptyView(); Text("2") }
+        }
+    }
+
+    #if os(macOS)
+    @Test("A tab view has no tab for an <EmptyView>")
+    func emptyTab() async throws {
+        try await expectMatch("<TabView><EmptyView /><Text>First</Text><Text>Second</Text></TabView>") {
+            TabView(selection: .constant(1)) {
+                EmptyView()
+                Text("First").tag(1)
+                Text("Second").tag(2)
+            }
+        }
+    }
+
+    /// A cell of a table is in the column of its place, so an empty one keeps that place.
+    @Test func emptyCell() async throws {
+        struct Row: Identifiable {
+            let id = 0
+        }
+        try await expectMatch("""
+        <Table>
+            <TableColumn title="First" />
+            <TableColumn title="Second" />
+            <TableRow><EmptyView /><Text>2</Text></TableRow>
+        </Table>
+        """) {
+            Table([Row()]) {
+                TableColumn("First") { _ in EmptyView() }
+                TableColumn("Second") { _ in Text("2") }
+            }
+        }
+    }
+    #endif
+
     @Test func spacersInLazyStacks() async throws {
         try await expectMatch("""
         <VStack>

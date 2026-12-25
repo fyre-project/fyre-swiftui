@@ -24,9 +24,7 @@ extension HoverEffectGroupModifier: RuntimeViewModifier {
             throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "in")
         }
         let id: String? = try syntax.parseOptionalArgument(named: "id", modifier: modifier)
-        let behavior: HoverEffectGroup.Behavior = try syntax.parseDefaultArgument(
-            named: "behavior", default: .activatesGroup, modifier: modifier
-        )
+        let behavior = try HoverEffectGroup.Behavior.parse(syntax, modifier: modifier)
         self = .named(id: id, namespace: namespace, behavior: behavior)
     }
 
@@ -57,7 +55,37 @@ private struct NamedHoverEffectGroupBody<Content: View>: View {
     }
 }
 
+/// A group that a page writes, such as `HoverEffectGroup(id: "card", in: cards)` or `HoverEffectGroup(cards)`.
+public struct HoverEffectGroupReference: Sendable {
+    let id: String?
+    let namespace: String
+    let behavior: HoverEffectGroup.Behavior
+
+    init?(syntax: ModifierExpr, modifier: String) throws {
+        guard case .call(let call) = syntax, call.callee.identifierName == "HoverEffectGroup" else { return nil }
+        if let first = call.unlabeledArgument(at: 0) {
+            try call.validateArguments(allowedLabels: ["behavior"], maxUnlabeled: 1, modifier: modifier)
+            guard let name = first.expression.identifierName ?? String(syntax: first.expression) else { return nil }
+            (id, namespace) = (nil, name)
+        } else {
+            try call.validateArguments(allowedLabels: ["id", "in", "behavior"], modifier: modifier)
+            guard let name = try call.namespaceName("in", modifier: modifier) else { return nil }
+            namespace = name
+            id = try call.parseOptionalArgument(named: "id", modifier: modifier)
+        }
+        behavior = try HoverEffectGroup.Behavior.parse(call, modifier: modifier)
+    }
+
+    func group(in namespaces: [String: Namespace.ID]) -> HoverEffectGroup? {
+        namespaces[namespace].map { HoverEffectGroup(id: id, in: $0, behavior: behavior) }
+    }
+}
+
 extension HoverEffectGroup.Behavior: SyntaxConvertible {
+    static func parse(_ syntax: ModifierCall, modifier: String) throws -> Self {
+        try syntax.parseDefaultArgument(named: "behavior", default: .activatesGroup, modifier: modifier)
+    }
+
     public init?(syntax: ModifierExpr) {
         switch syntax.memberName(allowingBase: "HoverEffectGroup.Behavior") {
         case "activatesGroup": self = .activatesGroup
