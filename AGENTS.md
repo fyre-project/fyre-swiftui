@@ -15,7 +15,7 @@ Engineering guide for **FyreSwiftUI** (`fyre-swiftui`) — a zero-dependency Swi
 | `Sources/FyreShowcaseKit` | Shared 16-screen interactive showcase (`ShowcaseController`, `ShowcaseRootView`, `ShowcaseRoute`, and platform-tailored VML + VSS fixtures for iOS/macOS/visionOS, tvOS, and watchOS). |
 | `Sources/FyrePreviewApp` | SwiftPM CLI/desktop showcase runner (`swift run FyrePreviewApp`). |
 | `Example/FyreShowcase` | Multiplatform Xcode app & simulator test targets (`FyreShowcaseTests`, `FyreShowcaseWatchTests`, and the iOS UI tests `FyreShowcaseUITests`) generated from `project.yml` via XcodeGen. |
-| `Example/FyreStarter` | Minimal standalone SwiftPM starter app (`swift run --package-path Example/FyreStarter`). |
+| `Example/FyreStarter` | A package with two small apps, which only see the public API: the starter app, and `QuickStart`, the one in the README. |
 | `Vendor` | The engine, `crane-mock`, as an XCFramework. `CraneMock.lock` names its commit and checksums. Never change this folder by hand: `scripts/sync-crane-mock.sh` installs, checks and updates it. |
 | `Tests/FyreBridgeTests`, `Tests/FyreSwiftUITests`, `Tests/FyreCapabilitiesTests` | Swift Testing (`Testing`) suites covering hosts, VSS, geometry, parser, modifiers, views, navigation, lifecycle/PWA, capabilities, resiliency, and showcase fixtures. |
 | `Tests/FyreOwnEngineTests` | An app with a small engine of its own. It must not depend on `FyreCraneMock` or `FyreTestSupport`. |
@@ -107,7 +107,7 @@ An app needs a few dozen types, and everything else can change at any time. So a
 - **What only another module of this package needs is `package`.**
 - **No public type has the name of one of SwiftUI.** `Example/FyreShowcase/Tests/NamesOfSwiftUI.swift` does not compile otherwise.
 - **A custom view only reads its element.** `FyreNode` and `FyreNodeStore` have no public setter. A change goes to the page as an event or an edit through the session.
-- **The Swift code of the README is also in `Example/FyreShowcase/Tests/ReadmeTests.swift`.** Change both together.
+- **The Swift code in the README and in the articles of `FyreSwiftUI.docc` is compiled.** Each example stands word for word in `Example/FyreStarter`, in `SampleTests.swift` or in `CounterEngine.swift`, and `DocumentationTests` compares them. An article explains, and links to the spec for the rules.
 
 ### Naming & Type Patterns
 - **Types / Protocols**: `PascalCase` (`FyreEngine`, `FyreTabSession`, `FyreNodeStore`, `RuntimeViewModifier`).
@@ -150,7 +150,7 @@ An app needs a few dozen types, and everything else can change at any time. So a
 - Use the `template` attribute for named view slots: `<Text template="label">Label</Text>`, `<Text template="header">Section Title</Text>`, `<ScrollView template="destination">...</ScrollView>`, `<VStack template="phase.empty">...</VStack>`.
 - Access slotted children in SwiftUI view implementations via `node.children(in: "label")` or `node.childrenViews(in: "label")`.
 
-## Form Controls & Bidirectional State (`FyreControlState`)
+## Form Controls (`FyreControlState`)
 
 The value of a form control comes only from `node.controlState`, never from its attributes. The engine makes it from the attributes that the element names when it is registered, sends a new one when the page changes them, and reports a value that it cannot read. `presenceAttributes` names those of them that only have to be there, such as `checked`, and `defaultValue` says what counts without any of them. The user's edits go back through `FyreTabSession.editControl(_:state:)`, in the form of client-spec 3.4: a date is `2026-12-24T18:30`, in the time zone of the user (`FyreDates`). In the same descriptor, `formRole` says what the element is in a `<WebForm>`, and `stateAttributes` names what the engine cannot know about it, such as `axis="vertical"`. The first of `valueAttributes` also has to be in `jsProperties`, because a script finds the value there:
 

@@ -64,8 +64,10 @@ struct FyreScrollCommand: Identifiable, Sendable, Equatable {
     }
 }
 
-/// Manages the reactive document store, layout geometry, navigation coordinator,
-/// modal dialogs, and strictly serialized non-blocking event dispatch for a single browser tab.
+/// A tab: its page, its history, and what the user does in it.
+///
+/// A ``FyreView`` with an address opens a tab by itself. For a bar with the address, or a button that goes back, open one with
+/// ``FyreEngine/openTab(url:isScriptClosable:)``, and give it to the ``FyreView``.
 @Observable
 @MainActor
 public final class FyreTabSession: Identifiable {

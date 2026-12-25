@@ -1,35 +1,17 @@
-# FyreStarter
+# Fyre Starter
 
-Minimal SwiftPM / SwiftUI starter template showing how to embed **FyreSwiftUI** in a multiplatform Apple app (iOS 18+, macOS 15+, tvOS 18+, watchOS 11+, visionOS 2+).
+A small app to begin with, for all six systems. All of it is in [FyreStarterApp.swift](Sources/FyreStarter/FyreStarterApp.swift):
 
-## What It Demonstrates
+- a page with reviews, and a form to write one
+- a SwiftUI view of the app in the form, `<StarRating>`
+- a modifier of the app around each review, `card(tint: .yellow)`
+- the answers to the form, which the app gives itself as long as there is no real server
 
-- **Booting `FyreEngine` & mounting `FyreView`** in under 40 lines ([FyreStarterApp.swift](Sources/FyreStarterApp.swift)), passing app-bundled lifecycle templates and a `FyreReachabilityMonitor`.
-- **VML §3.1/§3.3 `<vml><head><body>` envelope & lifecycle templates** ([StarterRoutes.swift](Sources/StarterRoutes.swift)):
-  - App-bundled `launch`, `connecting`, `disconnected`, and `error` fallbacks (`StarterRoutes.bundledLifecycleVML`) passed to `FyreEngine(host:bundledTemplates:)`.
-  - Server-delivered `<head>` templates on `/` (`disconnected` with `presentation="overlay"` and `error` with `presentation="replace"` + `<Text context="errorMessage">`) that override and cache per-origin once connected, alongside declarative `<FontFace>` in `<head>`.
-- **PWA-aware reachability & offline-cached routes**: `FyreReachabilityMonitor` wired into `FyreView(url:engine:reachability:)` alongside offline-cached `/` and RFC 9110 `Accept`-negotiated `/profile` routes (`registerOfflineCachedRoute` / `registerDynamicOfflineCachedRoute`).
-- **Interactive button & text input handling** via `LocalVMLMockHost.onInput` emitting atomic `RenderOp.setText` diffs without re-parsing the view tree.
-
-## Build & Run
+[QuickStartApp.swift](Sources/QuickStart/QuickStartApp.swift) is the still smaller app in the [README of Fyre](../../README.md).
 
 ```bash
-# Build cleanly with Swift 6 strict concurrency
-swift build --package-path Example/FyreStarter
-
-# Launch the starter app on macOS
-swift run --package-path Example/FyreStarter
+swift run --package-path Example/FyreStarter FyreStarter
+swift run --package-path Example/FyreStarter QuickStart
 ```
 
-## Structure
-
-| File | Purpose |
-| --- | --- |
-| `Package.swift` | Minimal SwiftPM manifest depending on `FyreCraneMock` and `FyreSwiftUI` (`../..`). |
-| `Sources/FyreStarterApp.swift` | `@main` SwiftUI `App` wiring `LocalVMLMockHost`, bundled lifecycle templates, `FyreReachabilityMonitor`, `FyreEngine`, and `FyreView`. |
-| `Sources/StarterRoutes.swift` | Bundled `<vml><head>` lifecycle templates, spec-compliant `<!doctype swiftui+vml>` `/` and `/profile` offline-cached routes, `<FontFace>`, and `onInput` diff handler. |
-
-## Next Steps
-
-- Replace `LocalVMLMockHost` with your own `FyreEngineHost` implementation (or Crane host) to stream VML commits from a live server or local JS bundle.
-- Pair with [`Packages/fyre-react-dom/`](../../Packages/fyre-react-dom/README.md) to author interactive VML UIs in React / JSX with exact PascalCase tags and string `style="..."` modifier chains.
+To make an app of your own from it, copy one of the two files into a new project in Xcode, and add the package as the README of Fyre says. The guides there go on from here.

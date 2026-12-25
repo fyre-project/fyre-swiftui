@@ -3,11 +3,10 @@ import os
 import SwiftUI
 import FyreBridge
 
-/// Unified, non-trapping SwiftUI environment context for Fyre views and modifiers.
+/// The page around a view or a modifier of the app.
 ///
-/// Unlike `@Environment(FyreTabSession.self)` (which traps with a fatal error if a view
-/// is ever rendered outside a `FyreView` presentation hierarchy), `@Environment(\.fyreContext)`
-/// always resolves to a valid value and safely degrades to `.detached` when absent.
+/// Read it with `@Environment(\.fyreContext)`, and tell the page with it what the user does. Outside of a ``FyreView`` there is no page.
+/// Then its methods do nothing, and report that.
 public struct FyreRenderContext: @unchecked Sendable {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "Resiliency")
 
