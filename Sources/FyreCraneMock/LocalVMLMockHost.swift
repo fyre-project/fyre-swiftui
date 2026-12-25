@@ -1303,7 +1303,8 @@ public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
         return try? decoder.readHostSummary()
     }
 
-    private func queryTabHistory(tabID: FyreTabID) -> CraneTabHistory? {
+    /// The history of a tab, as a script sees it.
+    func queryTabHistory(tabID: FyreTabID) -> CraneTabHistory? {
         var outWire = crane_owned_bytes_t()
         let status = crane_mock_host_query(handle, UInt32(CRANE_QUERY_TAB_HISTORY.rawValue), tabID, &outWire)
         defer { crane_bytes_free(outWire) }

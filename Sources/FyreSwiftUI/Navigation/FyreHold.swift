@@ -10,9 +10,7 @@ extension FyreTabSession {
     func isHeld(_ item: FyreStackItem, in stackID: FyreStackID) -> Bool {
         guard navigation.entryThatCanAsk != nil, case .page(let entry) = item else { return false }
         guard case .element(let id) = stackID else { return navigation.canAsk(beforeLeaving: entry) }
-        guard let stack = navigation.innerStack(id), let index = stack.path.firstIndex(of: entry) else { return false }
-        let below = index > 0 ? stack.path[index - 1] : stack.first
-        return navigation.canAsk(onTheWayFrom: entry.entryIndex, to: below.entryIndex)
+        return navigation.canAsk(beforeLeaving: entry, inInnerStack: id)
     }
 
     /// Whether a finger moves a page in a native stack, or has just let go of it.

@@ -340,7 +340,9 @@ struct WebFormTests {
         }
         #expect(await waitUntil { (session.navigation.activeSheet ?? session.navigation.activeFullScreenCover) != nil })
         host.emitDismissal(FyreDismissal(tabID: session.id, nodeID: 2, returnValue: "ok"))
-        #expect(await waitUntil { host.recordedNavigations.map(\.action) == [.goBack] })
+        #expect(await waitUntil { !host.recordedNavigations.isEmpty })
+        let below = try #require(URL(string: "https://app.example/0"))
+        #expect(host.recordedNavigations.map(\.action) == [.returnToEntry(key: "0", url: below, left: ["1"])])
         #expect(session.navigation.activeSheet == nil && session.navigation.activeFullScreenCover == nil)
         // On the page itself, there is nothing to close.
         host.emitDismissal(FyreDismissal(tabID: session.id, nodeID: 2, returnValue: "ok"))

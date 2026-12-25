@@ -221,7 +221,7 @@ Always check `session ?? fyreContext.session` (and `node ?? fyreContext.node` in
 
 The engine has one history, as a browser. The client shows every page of it in a native stack. SwiftUI cannot show a stack inside of another one, so this takes a few parts:
 
-- **`NavigationCoordinator`** knows which pages are in front of each other (`places`), and which ones the user has opened in the stacks inside of a page (`FyreInnerStack`). Views ask it, and never keep a copy.
+- **`NavigationCoordinator`** knows which pages are in front of each other (`places`), and which ones the user has opened in the stacks inside of a page (`FyreInnerStack`). Views ask it, and never keep a copy. As in a browser, a new page drops the ones after it from the history, but another stack can still show them. So a step of the user names the page to which it leads and those that no stack shows any more (`Move`), and never a number of steps (client-spec 9.1).
 - **`FyreShownPage`** answers questions about one page: which stacks it has, in which one the user is, and which one of the next page is at the same place.
 - **`ClientNavigationStack`** is the stack around every page. A page with stacks or columns of its own stands alone (`FyreLayer`), and what covers it is in another native stack in front of it.
 - **`NavigationStack`** is the element. The outermost one of a page stands for the client's stack, so it only shows its children. What shows nothing itself, such as a `<WebForm>`, can be around it. `FyreNodeStore` decides that once, when the stack comes. A message that a script puts next to it changes nothing, or whoever is typing would lose the keyboard.

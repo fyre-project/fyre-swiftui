@@ -72,6 +72,8 @@ private final class LeavingTab {
         session = try await engine.openTab(url: url, isScriptClosable: scenario.bool("is_script_closable"))
         // The client never loses its patience, because the time of the engine does not pass by itself. Shorter waits end.
         session.sleep = { duration in _ = await waitUntil(timeout: .seconds(3600)) { duration < .seconds(2) || Task.isCancelled } }
+        // There is no other stack here, so the client must not say that none shows a page. `StackFixtureTests` has several.
+        session.navigation.onForget = nil
         for (index, page) in pages.enumerated() {
             if index > 0 {
                 (self.index, url) = (index, try page.url("url"))
@@ -202,7 +204,7 @@ private final class LeavingTab {
             pageOfEngine = pageOfEngine ?? (index, url)
             index -= try step.int("by")
             url = entries.values.first { $0.entryIndex == index }?.url ?? url
-        case "goes_to_another_stack": session.returnToEntry(try #require(entries[try step.url("url")]))
+        case "goes_to_another_stack": session.returnToEntry(.init(entry: try #require(entries[try step.url("url")]), left: []))
         case "reloads": session.reload()
         case "types": await touch()
         case "closes_the_window":
@@ -268,7 +270,7 @@ private extension FyreSubtreeNode {
 
 extension Fixture {
     /// An entry in the history. The engine writes -1 for none.
-    fileprivate func entry(_ name: String) throws -> Int? {
+    func entry(_ name: String) throws -> Int? {
         let index = try int(name)
         return index < 0 ? nil : index
     }

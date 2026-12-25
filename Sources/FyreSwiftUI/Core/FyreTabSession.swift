@@ -467,16 +467,8 @@ public final class FyreTabSession: Identifiable {
         self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
         self.store.hasView = { [registry = engine.registry] in registry.hasView(for: $0) }
         self.measurement.onLeave = { [weak self] in self?.hide($0) }
-        self.navigation.onUserPop = { [weak self] popCount in
-            guard let self, popCount > 0 else { return }
-            self.leaving.goBack(popCount)
-        }
-        self.navigation.onUserDismissSheet = { [weak self] in
-            self?.leaving.goBack(1)
-        }
-        self.navigation.onUserDismissFullScreenCover = { [weak self] in
-            self?.leaving.goBack(1)
-        }
+        self.navigation.onMove = { [weak self] in self?.leaving.follow($0) }
+        self.navigation.onForget = { [weak self] in self?.forgetEntry($0) }
     }
 
     /// Creates the session of an offline, loading or error screen.
@@ -1006,21 +998,7 @@ public final class FyreTabSession: Identifiable {
         guard !page.isFrozen, let tabView = page.containers.first(where: { $0.viewID == tabView.viewID }) else { return }
         tabView.shownTab = tab
         lastUsedNode = nil
-        if let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks(isOnSheet: isOnSheet)) { useInnerStack(stack.viewID) }
-    }
-
-    /// Lets the user go on with the page in front of an inner stack.
-    func useInnerStack(_ id: FyreNodeID) {
-        // The page that the user goes away from stays in its own stack.
-        perform(navigation.use(innerStack: id))
-    }
-
-    func perform(_ move: NavigationCoordinator.Move) {
-        switch move {
-        case .none: break
-        case .go(let steps): leaving.goBack(-steps)
-        case .show(let entry): leaving.go(to: entry)
-        }
+        if let stack = page.stackInUse(lastUsed: nil, in: page.innerStacks(isOnSheet: isOnSheet)) { navigation.use(innerStack: stack.viewID) }
     }
 
     /// Shows a new page without its navigation event.
@@ -1238,8 +1216,7 @@ public final class FyreTabSession: Identifiable {
         guard !isInvalidated else { return }
 
         showNewPage()
-        navigation.undoUserPop()
-        navigation.dropHeldStep()
+        navigation.undoSteps()
         leaving.engineHasMoved()
 
         lastNavigationFailure = failure
@@ -1772,12 +1749,20 @@ public final class FyreTabSession: Identifiable {
         }
     }
 
-    /// Goes to a page that a stack still shows, wherever the engine has it.
-    func returnToEntry(_ entry: NavigationCoordinator.StackEntry) {
+    /// Lets the engine follow the user to a page that a stack shows, wherever it keeps that (client-spec 9.1).
+    func returnToEntry(_ move: NavigationCoordinator.Move) {
         let host = engine.host
         let tabID = id
         enqueueOutbound {
-            await host.returnToEntry(tabID: tabID, entryKey: entry.id, url: entry.url, left: [])
+            await host.returnToEntry(tabID: tabID, entryKey: move.entry.id, url: move.entry.url, left: move.left)
+        }
+    }
+
+    private func forgetEntry(_ key: NavigationCoordinator.StackEntry.ID) {
+        let host = engine.host
+        let tabID = id
+        enqueueOutbound {
+            await host.forgetEntry(tabID: tabID, entryKey: key)
         }
     }
 

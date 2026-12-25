@@ -4,7 +4,7 @@ import FyreBridge
 /// A page that another one covers. It keeps its nodes, and so SwiftUI keeps its views, until the user comes back.
 @MainActor
 struct FyreCoveredPage {
-    var entryKey: String
+    let entryKey: String
     let entryIndex: Int
     let url: URL?
     /// The page gets them back when the user returns.

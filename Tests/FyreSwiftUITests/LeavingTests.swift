@@ -442,7 +442,7 @@ struct LeavingTests {
 
         try await tab.window.pressBack()
         #expect(await waitUntil { tab.field == nil && !tab.session.hasMountedDestination && !tab.host.recordedNavigations.isEmpty })
-        #expect(tab.host.recordedNavigations.map(\.action) == [.goBack])
+        #expect(tab.host.recordedNavigations.map(\.action) == [.returnToEntry(key: "home", url: URL(string: "https://fyre.local/home")!, left: ["form"])])
         switch news {
         case .question: tab.host.emitDialog(FyreDialogRequest(id: 1, tabID: tab.session.id, kind: .leavePage))
         case .noStep: tab.event(.sameDocumentTraverse, key: "form", index: 1)
@@ -481,7 +481,8 @@ struct LeavingTests {
 
         tab.session.setStackItems([], in: tab.stackID)
         #expect(await waitUntil { !tab.host.recordedNavigations.isEmpty })
-        #expect(tab.host.recordedNavigations.map(\.action) == [.goHistory(delta: -2)])
+        let home = URL(string: "https://fyre.local/home")!
+        #expect(tab.host.recordedNavigations.map(\.action) == [.returnToEntry(key: "home", url: home, left: ["form", "list"])])
         tab.host.emitDialog(FyreDialogRequest(id: 1, tabID: tab.session.id, kind: .leavePage))
         try #require(await waitUntil { tab.session.activeDialog != nil && tab.isTopOfStack("form") })
         tab.session.respondToDialog(.accepted(text: nil))

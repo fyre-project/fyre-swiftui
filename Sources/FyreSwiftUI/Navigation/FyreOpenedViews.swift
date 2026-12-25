@@ -122,10 +122,7 @@ extension FyreTabSession {
         }
         guard left.count < path.count else { return }
         switch stackID {
-        case .element(let id):
-            // The page in another stack stays, so the step begins at the one in this stack.
-            useInnerStack(id)
-            perform(navigation.goBack(inInnerStack: id, to: left.count))
+        case .element(let id): navigation.goBack(inInnerStack: id, to: left.count)
         case .client, .app: goBack(from: path[left.count].entry)
         }
     }

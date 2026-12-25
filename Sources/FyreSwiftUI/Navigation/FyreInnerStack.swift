@@ -15,12 +15,12 @@ struct FyreInnerStack: Equatable {
         !path.isEmpty && (first.id == entryKey || path.contains { $0.id == entryKey })
     }
 
-    func replacing(_ old: NavigationCoordinator.StackEntry, with new: NavigationCoordinator.StackEntry) -> FyreInnerStack {
+    func replacing(_ old: NavigationCoordinator.StackEntry.ID, with new: NavigationCoordinator.StackEntry) -> FyreInnerStack {
         FyreInnerStack(
             id: id,
-            placeID: placeID == old.id ? new.id : placeID,
-            first: first == old ? new : first,
-            path: path.map { $0 == old ? new : $0 }
+            placeID: placeID == old ? new.id : placeID,
+            first: first.id == old ? new : first,
+            path: path.map { $0.id == old ? new : $0 }
         )
     }
 }
