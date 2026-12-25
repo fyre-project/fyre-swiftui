@@ -61,6 +61,8 @@ struct FyreShowcaseApp: App {
                     ZoomTestView()
                 } else if ProcessInfo.processInfo.arguments.contains(StackTestView.launchArgument) {
                     StackTestView()
+                } else if ProcessInfo.processInfo.arguments.contains(PhotoTestView.launchArgument) {
+                    PhotoTestView()
                 } else {
                     ShowcaseRootView()
                 }
