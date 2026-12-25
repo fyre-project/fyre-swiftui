@@ -1,3 +1,7 @@
+/// Whether this is a Mac with macOS 15. A test marks what is known to go wrong there with `withKnownIssue` and the number of
+/// the issue.
+public let isMacOS15 = if #available(macOS 26, *) { false } else { true }
+
 /// Waits until `condition` holds, and says whether it did.
 ///
 /// Tests wait for something to happen, never for some time to pass: how long the work takes depends

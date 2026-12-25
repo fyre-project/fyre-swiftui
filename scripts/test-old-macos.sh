@@ -32,11 +32,11 @@ pack() {
   tar -czf "$PACK" -C "$TESTS_DIR" .
 }
 
-# start BUNDLE [OPTION...]   Starts the tests of a bundle, and ends them after ten minutes.
+# start BUNDLE [OPTION...]   Starts the tests of a bundle, and ends them after 20 minutes. DeepPageTests needs about ten there.
 start() {
   local binary="$TESTS_DIR/$1.xctest/Contents/MacOS/$1"
   shift
-  perl -e 'alarm 600; exec @ARGV' "$TESTS_DIR/swiftpm-testing-helper" --test-bundle-path "$binary" "$binary" \
+  perl -e 'alarm 1200; exec @ARGV' "$TESTS_DIR/swiftpm-testing-helper" --test-bundle-path "$binary" "$binary" \
     --testing-library swift-testing "$@"
 }
 

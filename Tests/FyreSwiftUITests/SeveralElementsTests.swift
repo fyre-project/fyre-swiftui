@@ -87,8 +87,7 @@ struct SeveralElementsTests {
             return frames.count == 3 ? frames : nil
         }
         await tab.close()
-        // Before macOS 26, SwiftUI moves a view in a group to a whole point, and one in a stack only to a whole pixel.
-        if #available(macOS 26, *) { return try #require(frames) }
+        // On some Macs, such as GitHub's, SwiftUI moves a view in a group to a whole point, and one in a stack to half of one.
         return try #require(frames).map { FyreRect(x: $0.x.rounded(), y: $0.y, width: $0.width, height: $0.height) }
     }
 

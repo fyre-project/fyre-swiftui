@@ -332,7 +332,7 @@ struct UserActionTests {
         let page = try await Page(element(
             "NavigationStack",
             children: [element("VStack", id: 20, attributes: ["q": ""], style: "searchable(text: attr(q))")]
-        ))
+        ), width: Page.widthForSearch)
         #expect(await waitUntil { page.view(NSSearchField.self) != nil })
         let field = try #require(page.view(NSSearchField.self))
         page.window.window.makeFirstResponder(field)
@@ -349,7 +349,7 @@ struct UserActionTests {
     func submitsSearch() async throws {
         let page = try await Page(element("NavigationStack", children: [
             element("VStack", id: 20, attributes: ["q": ""], style: "searchable(text: attr(q)).onSubmit(of: .search, action: searched)")
-        ]))
+        ]), width: Page.widthForSearch)
         #expect(await waitUntil { page.view(NSSearchField.self) != nil })
         page.window.window.makeFirstResponder(page.view(NSSearchField.self))
         await page.type("a")
@@ -524,8 +524,13 @@ private final class Page {
     private let engine: FyreEngine
     private var changes = 0
 
+    /// In a narrower window, a search field on macOS 15 is only an icon. It grows when the user goes there, and loses keys until
+    /// then.
+    static let widthForSearch: CGFloat = 700
+
     init(
-        _ elements: FyreSubtreeNode..., rootStyle: String = "", register: (FyreElementRegistry) -> Void = { _ in }
+        _ elements: FyreSubtreeNode..., rootStyle: String = "", width: CGFloat = 400,
+        register: (FyreElementRegistry) -> Void = { _ in }
     ) async throws {
         let registry = FyreElementRegistry.standard()
         register(registry)
@@ -545,7 +550,7 @@ private final class Page {
         host.emitOps(tabID: session.id, ops: [
             .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [root]))
         ])
-        window = HostedWindow(AnyView(FyreView(session: session).allowsWindowActivationEvents()), size: CGSize(width: 400, height: 400))
+        window = HostedWindow(AnyView(FyreView(session: session).allowsWindowActivationEvents()), size: CGSize(width: width, height: 400))
         let session = session, window = window
         #expect(await waitUntil { window.hasAppeared && session.geometry.layoutBox(for: Self.markerID) != nil })
     }
