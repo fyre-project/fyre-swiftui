@@ -5,7 +5,8 @@ The list says on which platforms Apple has each modifier and element. Run this a
 It keeps the notes of the list, which are written by hand, and adds new modifiers and views without one.
 CoverageTests then fails until each new one is registered or has a note.
 
-A form of a modifier is the set of its argument labels, such as `contentMargins(for:edges:alignment:)`.
+A form of a modifier is the set of its argument labels, such as `contentMargins(for:edges:alignment:)`, with those of
+the views that it takes.
 SwiftUIForms.txt has all of them. The list names those that the client does not take, and CoverageTests
 fails until each new form is taken or named there.
 """
@@ -108,8 +109,8 @@ def inherited(text):
 
 
 def labels(declaration):
-    """The argument labels of a method, such as `("_", "edges")`, and those of the views that it takes. A view comes as
-    code, which a page gives as a template. Other code, such as an action, is left out."""
+    """The argument labels of a method, such as `("_", "edges")`. A view comes as code, which a page gives as a template, so
+    its label counts. Other code, such as an action, is left out."""
     level, started, part, parts = 0, False, "", []
     rest = declaration[declaration.index("func ") + 5:]
     for index, char in enumerate(rest):
@@ -127,18 +128,16 @@ def labels(declaration):
             part = ""
         elif started:
             part += char
-    values, views = [], []
+    arguments = []
     for part in parts + [part]:
         label, _, kind = part.partition(":")
         words = [word for word in label.split() if not word.startswith("@")]
         if not words:
             continue
         # An autoclosure is a value to whoever calls the method, such as the item that `draggable` drags.
-        if "->" not in kind or "@autoclosure" in kind:
-            values.append(words[0])
-        elif "Builder" in label:
-            views.append(words[0])
-    return tuple(values), tuple(views)
+        if "->" not in kind or "@autoclosure" in kind or "Builder" in label:
+            arguments.append(words[0])
+    return tuple(arguments)
 
 
 def declarations(source, conforms):
@@ -217,8 +216,8 @@ def add(table, name, platform, introduced, deprecated):
 
 def read_sdks():
     """Returns the modifiers, the public structs and the forms of the modifiers, each as
-    {name: {platform: (version, deprecated)}}, the names of the structs that are views, and the views of each form."""
-    modifiers, structs, rows, forms, taken_views, conforms = {}, {}, {}, {}, {}, {}
+    {name: {platform: (version, deprecated)}}, and the names of the structs that are views."""
+    modifiers, structs, rows, forms, conforms = {}, {}, {}, {}, {}
     for platform, sdk in PLATFORMS.items():
         for file in interface_files(sdk):
             for type_name, member, attributes, line in declarations(file.read_text(), conforms):
@@ -230,16 +229,13 @@ def read_sdks():
                     continue
                 # What the rows of a list can do counts only for names that a view does not have.
                 add(rows if type_name == "DynamicViewContent" else modifiers, member, platform, introduced, deprecated)
-                values, builders = labels(line)
-                form = f"{member}({''.join(label + ':' for label in values)})"
+                form = f"{member}({''.join(label + ':' for label in labels(line))})"
                 add(forms, form, platform, introduced, deprecated)
-                if builders:
-                    taken_views.setdefault(form, set()).add(" ".join(builders))
     # A view conforms to `View`, or to a protocol that does, such as `Shape`.
     views = {"View"}
     while found := {name for name, names in conforms.items() if names & views} - views:
         views |= found
-    return rows | modifiers, structs, views & structs.keys(), forms, taken_views
+    return rows | modifiers, structs, views & structs.keys(), forms
 
 
 def platform_words(found):
@@ -273,7 +269,7 @@ def row(name, platforms, note=""):
 
 
 def main():
-    modifiers, structs, views, forms, taken_views = read_sdks()
+    modifiers, structs, views, forms = read_sdks()
     old = read_list()
     header = [line for line in (LIST.read_text().splitlines() if LIST.exists() else []) if line.startswith("#")]
     lines = header + ["", "[modifiers]"]
@@ -308,12 +304,10 @@ def main():
     LIST.write_text("\n".join(lines).strip() + "\n")
     lines = [
         "# Every form of SwiftUI's modifiers, written by scripts/swiftui-coverage.py. Do not edit.",
-        "# A form is its argument labels, without those that take code. After the bar come the labels of the views",
-        "# that it takes, which a page gives as templates.", "", "[forms]",
+        "# A form is its argument labels, without those that take code. A view comes as a template, which a page gives.",
+        "", "[forms]",
     ]
-    for form in sorted(current, key=str.lower):
-        note = "views " + ", ".join(sorted(taken_views[form])) if form in taken_views else ""
-        lines.append(row(form, current[form], note))
+    lines += [row(form, current[form]) for form in sorted(current, key=str.lower)]
     FORMS.write_text("\n".join(lines) + "\n")
     print(f"Wrote {len(modifiers)} modifiers, {len(elements)} elements and {len(current)} forms to {LIST.parent}")
 

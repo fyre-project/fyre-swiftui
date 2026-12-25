@@ -108,25 +108,26 @@ struct CoverageTests {
         Self.check(FyreElementRegistry.standard().registeredElementNames, against: entries)
     }
 
-    /// Whether a modifier takes the form of an entry of `SwiftUIForms.txt`. Each value is `x`, so parsing can fail, but
-    /// not over a label that the modifier does not know, or over one argument too many.
+    /// The forms whose views a page writes with other labels than SwiftUI has.
+    private static let writtenForms = [
+        "searchScopes(_:activation:_:)": ["_", "activation", "scopes"], "touchBar(content:)": ["_"],
+    ]
+
+    /// Whether a modifier takes the form of an entry of `SwiftUIForms.txt`. Each value and each view is `x`, so parsing can
+    /// fail, but not over a label that the modifier does not know, or over one argument too many.
     static func takes(_ form: Entry, _ registry: FyreElementRegistry) -> Bool {
         let name = form.modifier
-        let labels = form.name.dropFirst(name.count + 1).dropLast().split(separator: ":").map(String.init)
-        // The views that SwiftUI takes come as templates, with their labels or without.
-        let views = form.note.dropFirst("views ".count).split(separator: ",").map { $0.split(separator: " ").map(String.init) }
-        let calls = [labels] + views.flatMap { [labels + $0, labels + $0.map { _ in "_" }] }
-        return calls.contains { labels in
-            let call = ModifierCall(name: name, arguments: labels.map {
-                ModifierArgument(label: $0 == "_" ? nil : $0, expression: .identifier("x"))
-            })
-            let view = registry.resolveViewModifierWithDiagnostic(named: name, syntax: call)
-            let text = registry.resolveTextModifierWithDiagnostic(named: name, syntax: call)
-            let image = registry.resolveImageModifierWithDiagnostic(named: name, syntax: call)
-            let shape = registry.resolveShapeModifierWithDiagnostic(named: name, syntax: call)
-            return view.modifier != nil || text.modifier != nil || image.modifier != nil || shape.modifier != nil
-                || [view.lastError, text.lastError, image.lastError, shape.lastError].contains { $0.map(knowsItsLabels) == true }
-        }
+        let labels = writtenForms[form.name]
+            ?? form.name.dropFirst(name.count + 1).dropLast().split(separator: ":").map(String.init)
+        let call = ModifierCall(name: name, arguments: labels.map {
+            ModifierArgument(label: $0 == "_" ? nil : $0, expression: .identifier("x"))
+        })
+        let view = registry.resolveViewModifierWithDiagnostic(named: name, syntax: call)
+        let text = registry.resolveTextModifierWithDiagnostic(named: name, syntax: call)
+        let image = registry.resolveImageModifierWithDiagnostic(named: name, syntax: call)
+        let shape = registry.resolveShapeModifierWithDiagnostic(named: name, syntax: call)
+        return view.modifier != nil || text.modifier != nil || image.modifier != nil || shape.modifier != nil
+            || [view.lastError, text.lastError, image.lastError, shape.lastError].contains { $0.map(knowsItsLabels) == true }
     }
 
     nonisolated static func knowsItsLabels(_ error: any Error) -> Bool {
