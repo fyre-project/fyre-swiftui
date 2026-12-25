@@ -252,6 +252,32 @@ struct AutofillTests {
         #expect(page.sent == "user=ada&password=Other&note=Keep")
         await page.close()
     }
+
+    /// SwiftUI can say late that the user is in a field, and here nobody is in one at all.
+    @Test("The page hears `change` before the button, also from fields that never had the focus")
+    func fieldsWithoutFocus() async throws {
+        let page = try await AutofillPage("""
+        <WebForm action="/send" method="post"><VStack>
+            <TextField id="user" name="user" autocomplete="username" />
+            <SecureField id="password" name="password" autocomplete="current-password" />
+            <Button id="send" type="submit">Send</Button>
+        </VStack></WebForm>
+        """)
+        let user = try page.element("user").id, password = try page.element("password").id
+        let fields = page.fields
+        try #require(fields.count == 2)
+        #expect(await waitUntil { page.session.focusedTextControlID == nil })
+        page.fill(fields[0], with: "ada")
+        page.fill(fields[1], with: "secret")
+        #expect(await waitUntil { page.heard.contains(.input(password, "secret")) }, "\(page.heard)")
+        page.session.activate(try page.element("send").id)
+        #expect(await waitUntil { page.sent != nil })
+        #expect(page.heard == [
+            .input(user, "ada"), .change(user, "ada"), .input(password, "secret"), .change(password, "secret"), .activate,
+        ], "\(page.heard)")
+        #expect(page.sent == "user=ada&password=secret")
+        await page.close()
+    }
     #endif
 }
 

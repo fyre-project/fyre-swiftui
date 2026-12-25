@@ -62,6 +62,8 @@ struct FormDataTests {
     #if !os(tvOS)
     /// In a browser, the button takes the focus from the field. In SwiftUI, the user stays in it. On an Apple TV, they have already left
     /// the text when they come to a button.
+    ///
+    /// The press comes so soon that SwiftUI may not have said yet that the user is in the field.
     @Test("The page hears that the user has changed a field before it hears of the button", arguments: ["TextField", "SecureField"])
     func buttonAfterTyping(control: String) async throws {
         let page = try await FormPage("""
