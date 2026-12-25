@@ -3,7 +3,6 @@
 //  FyreSwiftUI
 //
 
-import Combine
 import SwiftUI
 import FyreBridge
 
@@ -102,6 +101,9 @@ struct TextView: View {
         let parser = context.modifierParser
         let fonts = FyreControlHelpers.fonts(of: node, in: context.session, engine: context.engine)
         let resolved = buildText(using: parser, session: context.session, fonts: fonts)
+        // Here, because no view follows what this changes. With an `onAppear`, a page with many texts takes much longer on macOS 15, where
+        // SwiftUI copies all actions that wait whenever one more comes.
+        let _ = reportRenderedText(resolved.plainText)
         let (styledText, viewModifiers, shouldHideForBlockDisplay, usesSizeDependentVariant):
             (SwiftUI.Text, ModifierCollection, Bool, Bool) = {
             if node.hasEffectiveStyle {
@@ -120,13 +122,6 @@ struct TextView: View {
             .opacity(shouldHideForBlockDisplay ? 0 : 1)
             .modifier(viewModifiers.on(node))
             .modifier(PageLinks(node: node, session: context.session))
-            .onAppear {
-                reportRenderedText(resolved.plainText)
-            }
-            // A page has many texts. This costs less than `onEveryChange`, but can tell of the same text again.
-            .onReceive(Just((resolved.plainText, node.instanceID))) { text, _ in
-                reportRenderedText(text)
-            }
     }
 
     /// What a tap on a link in the text does. Markdown can hold any address, also a relative one.
