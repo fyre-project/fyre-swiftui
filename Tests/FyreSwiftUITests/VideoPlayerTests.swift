@@ -160,13 +160,17 @@ struct VideoPlayerTests {
     func lifecycleScreen() async throws {
         let server = try await server(silentVideo())
         defer { server.stop() }
-        let engine = FyreEngine(host: LocalVMLMockHost())
-        let screen = FyreTabSession(lifecycleScreenOf: engine, shownIn: nil)
-        let video = FyreSubtreeNode(
-            id: 1, kind: .element, tagName: "VideoPlayer", attributes: ["url": server.url.appending(path: "film.mp4").absoluteString]
-        )
-        screen.store.apply(RenderCommit(tabID: screen.id, sequence: 1, ops: [.resetDocument(root: video)]))
-        let window = HostedWindow(FyreView(session: screen), size: Self.size)
+        let video = server.url.appending(path: "film.mp4").absoluteString
+        let template = #"<VStack template="disconnected" presentation="replace"><VideoPlayer url="\#(video)" /></VStack>"#
+        let host = ProgrammaticMockHost()
+        let registry = FyreElementRegistry.standard()
+        let engine = FyreEngine(host: host, registry: registry, lifecycleTemplateStore: FyreLifecycleTemplateStore(
+            bundledTemplates: try FyreLifecycleTemplateSet(vml: template, host: host, registry: registry), cacheDirectory: nil
+        ))
+        let session = try await engine.openTab()
+        host.emitConnectionState(tabID: session.id, state: .disconnected(reason: nil))
+        #expect(await waitUntil { session.connectionState == .disconnected(reason: nil) })
+        let window = HostedWindow(FyreView(session: session), size: Self.size)
         #expect(await waitUntil { playerView(in: window.hosting) != nil })
         #expect(await waitUntilStill { server.requests.count } == 0)
         #expect(player(in: window)?.currentItem == nil)

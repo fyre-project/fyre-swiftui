@@ -1,0 +1,96 @@
+# Going From Page to Page
+
+Which addresses open in the app, how pages stand in front of each other, and what happens when the user leaves one.
+
+## Overview
+
+A `<NavigationLink>` opens the next page. It slides in over the one before, with the back button and the swipe of the system, and the page below stays as it was. A page needs nothing for that:
+
+```xml
+<List>
+    <NavigationLink destination="/orders/42">Order 42</NavigationLink>
+</List>
+```
+
+[Section 7 of the VML specification](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#7-navigation-history-modals--multi-window) has all rules.
+
+## The App's Own Sites
+
+An app shows only its own sites: the one of the first address that it opens, and those that you add. Every other website opens in the browser of the system, where the user sees its address. Only the own sites can call the app, and deep links and restored windows open nothing else.
+
+```swift
+engine.additionalSites = ["https://shop.example"]
+```
+
+A window that is restored can open before any other. So if your app restores windows, name all its sites here. A site needs `https`. `http` only works for a server on the same computer, such as `http://localhost:4000`. That includes the simulators, but not a real iPhone.
+
+`<Link>` always opens the browser, or the app for a `mailto:` or `tel:` address. An app that wants to show websites itself sets SwiftUI's `openURL` around its ``FyreView``. An Apple TV and an Apple Watch have no browser, and show the address instead.
+
+## Stacks
+
+The client has one stack around all pages. If a page has a `<NavigationStack>` as its outermost element, that stands for this one, and gives the page a bar with a title. What shows nothing itself, such as a `<WebForm>`, can be around it. A page can have more stacks inside, for example one in each tab:
+
+```xml
+<TabView>
+    <Tab title="Inbox" value="inbox"><NavigationStack><List><Text>Mail</Text></List></NavigationStack></Tab>
+    <Tab title="Settings" value="settings"><NavigationStack><List><Text>Sound</Text></List></NavigationStack></Tab>
+</TabView>
+```
+
+If the next page has a stack at the same place, it opens in there, and the tabs stay as they are. If not, it covers everything. [Section 7.1](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#the-back-button) says when two stacks are at the same place.
+
+## A Page Inside Your App
+
+A ``FyreView`` can be anywhere in your app: in a window, on a sheet, in a tab, or in a column of a split view. If it is in a `NavigationStack` of the app, all pages go into that one. SwiftUI shows each of them in front of the whole ``FyreView``. So set what your own elements read from the environment around the `NavigationStack`, and not around the ``FyreView``. On an Apple Watch, a ``FyreView`` in a column of a split view needs a `NavigationStack` around it.
+
+## Deep Links, and Pages After a Restart
+
+A deep link opens in a ``FyreView`` that has a ``FyreDeepLinkConfiguration``. With this one, `planets://mars` opens `https://app.example/mars`. `fyreStateRestoration` brings the page back that the user has seen last:
+
+```swift
+FyreView(session: session, deepLinkConfiguration: FyreDeepLinkConfiguration(
+    customSchemeToOrigin: ["planets": URL(string: "https://app.example")!]
+))
+.fyreStateRestoration(session: session)
+```
+
+Both only open pages of the app's own sites.
+
+## Several Windows
+
+On a Mac, an iPad and a Vision Pro, a page can open a window with `window.open`, or with the `target` of a form. Say with a modifier of the ``FyreView`` which scene shows it:
+
+```swift
+.fyreWindowOpenSupport(session: session, windowID: "page")
+```
+
+```swift
+WindowGroup(id: "page", for: FyreWindowOpenRequest.self) { $request in
+    if let request { FyreView(window: request, engine: engine) }
+}
+```
+
+With `target="_blank"`, each answer gets a new window. A name means one window:
+
+```xml
+<WebForm action="/orders/print" target="print">
+    <TextField name="number">Order</TextField>
+    <Button type="submit">Show</Button>
+</WebForm>
+```
+
+The first order opens the window, and every other one comes into it and brings it to the front. There, "back" leads to the order before. A name only counts for the pages of one website. A page in such a window can open further ones, too. In an app with a single window, such as on an iPhone, and without `fyreWindowOpenSupport`, the page appears in the tab itself.
+
+A script can close a window that a script has opened, and no other one. For a window or a sheet of your app that a page may close, pass `isScriptClosable: true` to the ``FyreView``.
+
+## Before the User Leaves a Page
+
+A page can ask before the user leaves it, for example while a form is not saved yet. As on the web, its script cancels the event `beforeunload`. The app then asks in the language of the user, before a step back, a reload, or when a window or a sheet closes. [Section 7.4](https://github.com/fyre-project/vml-spec/blob/main/SPEC.md#74-leaving-a-page) has an example, and says when nobody is asked.
+
+If your own code closes a ``FyreView``, for example with a "Done" button on a sheet, let the page ask first:
+
+```swift
+guard await engine.closeTab(session, promptUnload: true) else { return }
+```
+
+> Note: `crane-mock` runs no scripts, so `window.open`, `window.close()` and `beforeunload` wait for the real engine.

@@ -23,7 +23,10 @@ DEBUG_ONLY=(
 
 # An app that needs one of these adds FyreLocation, FyreMotion or FyreNotifications, or links it itself.
 # PhotosUI is not one of them: its photo picker runs outside of the app and needs no permission.
-PRIVACY_FRAMEWORKS="CoreLocation|CoreMotion|UserNotifications|AVFoundation|Contacts|Photos"
+PRIVACY_FRAMEWORKS="CoreLocation|CoreMotion|UserNotifications|Contacts|Photos"
+
+# AVFoundation plays the videos of `<VideoPlayer>`, and that needs no permission. The camera and the microphone do.
+PRIVACY_CLASSES="AVCaptureDevice|AVCaptureDeviceInput|AVCaptureSession|AVAudioRecorder"
 
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
@@ -50,6 +53,8 @@ audit() {
   otool -L "$binary" > "$work_dir/linked"
   ! linked="$(grep -oE "/($PRIVACY_FRAMEWORKS)\.framework/" "$work_dir/linked")" ||
     fail "$binary links $linked"
+  ! linked="$(nm -u "$binary" | grep -oE "OBJC_CLASS_\\\$_($PRIVACY_CLASSES)$")" ||
+    fail "$binary uses $linked"
   echo "$binary holds no debug-only code and links no privacy framework."
 }
 

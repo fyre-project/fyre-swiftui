@@ -61,9 +61,9 @@ private final class OwnedSessionBox {
     }
 }
 
-/// Embeds a live Fyre tab session inside a SwiftUI view hierarchy, synchronizing
-/// viewport geometry, system appearance/accessibility preferences, scene visibility,
-/// and native modal dialogs with the engine.
+/// Shows a page, and all pages that the user opens from there.
+///
+/// It can be anywhere in an app: in a window, on a sheet, in a tab, or in a `NavigationStack`.
 @MainActor
 public struct FyreView: View {
     private struct OpenTaskID: Hashable {

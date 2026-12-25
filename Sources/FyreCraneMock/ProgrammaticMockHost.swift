@@ -15,9 +15,7 @@ enum ProgrammaticMockHostError: Error, Sendable, Equatable, CustomStringConverti
     }
 }
 
-/// Tier 1 deterministic mock implementation of ``FyreEngineHost`` for unit and integration tests,
-/// backed by the shared Zig `crane-mock` engine (`CRANE_HOST_MODE_PROGRAMMATIC`) for thread-safe
-/// tab lifecycle, monotonic sequence allocation, FIFO event delivery, and recording queries.
+/// An engine for tests: it shows what the test sends, and remembers what the client has told it.
 public final class ProgrammaticMockHost: FyreEngineHost, @unchecked Sendable {
     public struct RecordedInput: Sendable, Equatable {
         public let tabID: FyreTabID

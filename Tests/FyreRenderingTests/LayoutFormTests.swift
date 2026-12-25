@@ -17,12 +17,25 @@ struct LayoutFormTests {
         try await expectMatch(
             #"<ScrollView style="defaultScrollAnchor(.bottom, for: .initialOffset)"><VStack>\#(rows)</VStack></ScrollView>"#
         ) {
-            ScrollView { VStack { ForEach(0..<30, id: \.self) { Text(verbatim: "Row \($0)") } } }
-                .defaultScrollAnchor(.bottom, for: .initialOffset)
+            inStackOfClient(
+                ScrollView { VStack { ForEach(0..<30, id: \.self) { Text(verbatim: "Row \($0)") } } }
+                    .defaultScrollAnchor(.bottom, for: .initialOffset)
+            )
         }
         try await expectMatch(#"<ScrollView style="defaultScrollAnchor(.center, for: .alignment)"><Text>A</Text></ScrollView>"#) {
             ScrollView { Text("A") }.defaultScrollAnchor(.center, for: .alignment)
         }
+    }
+
+    /// The client keeps a navigation stack around every page. Except on a Mac, SwiftUI first lays a view in a stack out with
+    /// room for the bar, also if the bar is hidden. A scroll view that has started at its end does not move after that.
+    @ViewBuilder
+    private func inStackOfClient(_ view: some View) -> some View {
+        #if os(macOS)
+        view
+        #else
+        SwiftUI.NavigationStack { view.toolbarVisibility(.hidden, for: .navigationBar) }
+        #endif
     }
 
     @Test("`ignoresSafeArea(alignment:)` places what reaches into the safe area as SwiftUI does")

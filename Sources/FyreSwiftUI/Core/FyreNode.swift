@@ -101,12 +101,9 @@ private extension FyrePreparedModifiers {
     var hasEffect: Bool { rawValue & ((1 << StyleEffect.modifierNames.count) - 1) != 0 }
 }
 
-/// A reactive node in the live rendered Fyre DOM tree.
+/// An element or a text of a page.
 ///
-/// Each `FyreNode` mirrors a node pushed from the engine via ``RenderCommit``
-/// operations. Because it is `@Observable` and `@MainActor`-isolated, SwiftUI
-/// views reading its attributes, text, control state, or children update with
-/// fine-grained invalidation.
+/// A view of the app gets its element as a `FyreNode`. When the page changes something that the view has read, SwiftUI draws the view again.
 ///
 /// Only the page changes an element. A view tells the page what the user wants, with ``FyreRenderContext/editControl(_:state:isFinal:)``
 /// or ``FyreRenderContext/dispatchCustomEvent(_:name:detail:isFromUser:)``, and shows what the page makes of it.

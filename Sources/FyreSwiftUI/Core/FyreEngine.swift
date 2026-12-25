@@ -4,8 +4,10 @@ import os
 import Synchronization
 import FyreBridge
 
-/// Coordinates a ``FyreEngineHost``, ``FyreElementRegistry``, ``ModifierParser``,
-/// and all active ``FyreTabSession`` instances.
+/// The engine behind all pages of an app.
+///
+/// An app makes one, and shows its pages with ``FyreView``. `host` is the engine that loads the pages. `registry` holds the views, modifiers
+/// and functions that a page can use, also those of the app.
 @Observable
 @MainActor
 public final class FyreEngine {

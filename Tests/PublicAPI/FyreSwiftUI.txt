@@ -89,7 +89,7 @@ FyreDiagnostics: @MainActor static var minimumSeverity: FyreDiagnosticSeverity
 FyreDiagnostics: @MainActor static var mirrorToStderr: Bool
 FyreDiagnostics: @MainActor static var onEvent: (@MainActor @Sendable (FyreDiagnosticEvent) -> Void)?
 FyreDiagnostics: @discardableResult @MainActor static func addObserver(_ observer: @escaping @MainActor @Sendable (FyreDiagnosticEvent) -> Void) -> UUID
-FyreElementDescriptor: init(observedAttributes: [String] = [], formRole: FyreFormRole = .none, controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
+FyreElementDescriptor: init(observedAttributes: [String] = [], formRole: FyreFormRole = .none, formRoleAttributes: [String] = [], controlStateSchema: FyreControlStateSchema = .none, valueAttributes: [String] = [], presenceAttributes: [String] = [], defaultValue: String? = nil, valueIsSecret: Bool = false, minAttributes: [String] = [], maxAttributes: [String] = [], stepAttributes: [String] = [], defaultMin: String? = nil, defaultMax: String? = nil, stateAttributes: [FyreStateAttribute] = [], selectionStartAttribute: String = "", selectionEndAttribute: String = "", defaultAriaRole: String = "", templateSlots: [String] = [], jsProperties: [String] = [], jsMethods: [String] = [], dispatchedEvents: [String] = [])
 FyreElementDescriptor: let controlStateSchema: FyreControlStateSchema
 FyreElementDescriptor: let defaultAriaRole: String
 FyreElementDescriptor: let defaultMax: String?
@@ -97,6 +97,7 @@ FyreElementDescriptor: let defaultMin: String?
 FyreElementDescriptor: let defaultValue: String?
 FyreElementDescriptor: let dispatchedEvents: [String]
 FyreElementDescriptor: let formRole: FyreFormRole
+FyreElementDescriptor: let formRoleAttributes: [String]
 FyreElementDescriptor: let jsMethods: [String]
 FyreElementDescriptor: let jsProperties: [String]
 FyreElementDescriptor: let maxAttributes: [String]
@@ -276,10 +277,12 @@ FyreView: @MainActor init(url: URL?, engine: FyreEngine, isScriptClosable: Bool 
 FyreView: @MainActor init(window request: FyreWindowOpenRequest, engine: FyreEngine, loadingIndicatorDelay: Duration = .milliseconds(150), reachability: FyreReachabilityMonitor? = nil, deepLinkConfiguration: FyreDeepLinkConfiguration? = nil, autoReloadOnReconnect: Bool = false)
 FyreView: @MainActor struct FyreView : View
 FyreView: @MainActor var body: some View { get }
+FyreWindowOpenRequest: func hash(into hasher: inout Hasher)
 FyreWindowOpenRequest: let features: String?
-FyreWindowOpenRequest: let id: UUID
+FyreWindowOpenRequest: let id: String
 FyreWindowOpenRequest: let targetName: String?
 FyreWindowOpenRequest: let url: URL
+FyreWindowOpenRequest: static func == (first: FyreWindowOpenRequest, second: FyreWindowOpenRequest) -> Bool
 FyreWindowOpenRequest: struct FyreWindowOpenRequest : Identifiable, Hashable, Codable, Sendable
 Gradient.Stop: extension Gradient.Stop : FyreStyleValue
 Gradient: extension Gradient : FyreStyleValue

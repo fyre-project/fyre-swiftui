@@ -107,11 +107,10 @@ enum LocalVMLSerializer {
 
 // MARK: - LocalVMLMockHost (Backed by CCraneMock `crane_mock_host_t`)
 
-/// Tier 2 local VML mock host backed directly by the shared Zig `crane-mock` engine (`CCraneMock`).
+/// The engine `crane-mock`, with pages that the app gives it.
 ///
-/// Parses real VML XML strings, resolves VSS stylesheets, tracks live mutable document trees,
-/// session history, and PWA offline caches in `crane-mock`, and bridges delegate callbacks,
-/// dynamic/negotiated routes, hooks, and native capability providers over the C ABI.
+/// It stands in for the real engine, and also for the server: it reads pages and stylesheets, follows links, sends forms to the routes of the
+/// app, and keeps the history. It runs no scripts.
 public final class LocalVMLMockHost: FyreEngineHost, @unchecked Sendable {
     /// Stands in for a server. Without a page and with a status such as 404, the navigation fails. With 204, nothing changes.
     public typealias RouteHandler = @Sendable (FyreRouteRequest) -> FyreRouteResponse
