@@ -343,4 +343,33 @@ struct LayoutTests {
             }
         }
     }
+
+    /// `EmptyView` is not a view of its containers: no space, no gap, no cell. What is inside it is not shown.
+    @Test func emptyView() async throws {
+        try await expectMatch("""
+        <VStack spacing="20">
+            <Text>Above</Text>
+            <EmptyView />
+            <EmptyView style="padding(40).background(.red)"><Text>Never</Text></EmptyView>
+            <HStack spacing="20"><EmptyView /><Text>Left</Text><EmptyView /></HStack>
+            <Grid>
+                <GridRow><EmptyView /><Text>1</Text></GridRow>
+                <GridRow><Text>2</Text><Text>3</Text></GridRow>
+            </Grid>
+            <LazyVStack spacing="20"><Text>4</Text><EmptyView /><Text>5</Text></LazyVStack>
+        </VStack>
+        """) {
+            VStack(spacing: 20) {
+                Text("Above")
+                EmptyView()
+                EmptyView().padding(40).background(.red)
+                HStack(spacing: 20) { EmptyView(); Text("Left"); EmptyView() }
+                Grid {
+                    GridRow { EmptyView(); Text("1") }
+                    GridRow { Text("2"); Text("3") }
+                }
+                LazyVStack(spacing: 20) { Text("4"); EmptyView(); Text("5") }
+            }
+        }
+    }
 }
