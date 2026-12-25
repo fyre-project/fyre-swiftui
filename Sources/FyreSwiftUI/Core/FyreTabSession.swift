@@ -820,10 +820,8 @@ public final class FyreTabSession: Identifiable {
                     }
                 case "body":
                     return true
-                case "head", "link", "meta", "title", "script", "style":
-                    continue
                 default:
-                    return true
+                    if node.isRenderableInContainer { return true }
                 }
             case .text:
                 if !node.textValue.allSatisfy(\.isXMLWhitespace) {

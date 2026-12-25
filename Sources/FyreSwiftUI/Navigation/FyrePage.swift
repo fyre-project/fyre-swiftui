@@ -208,7 +208,7 @@ extension FyreNode {
     var place: [String] {
         ancestors.map { node in
             guard node.tagName == "Tab" else { return node.tagName }
-            let position = node.parent?.children.firstIndex { $0 === node } ?? 0
+            let position = node.parent?.children.filter(\.isRenderableInContainer).firstIndex { $0 === node } ?? 0
             return "Tab \(TabView.explicitValue(ofTab: node) ?? "#\(position)")"
         }
     }
