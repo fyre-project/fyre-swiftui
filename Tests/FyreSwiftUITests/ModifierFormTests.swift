@@ -618,6 +618,34 @@ struct ModifierFormTests {
         #endif
     }
 
+    @Test("Several files, rows, and what a document looks like when it is shared")
+    func filesRowsAndDocuments() {
+        #if os(iOS) || os(macOS) || os(visionOS)
+        expectParses("fileMover(isPresented: attr(moving), files: ['a', 'b'], onCompletion: moved)")
+        expectIssue("fileMover(isPresented: attr(moving), files: 3)", naming: "files")
+        expectIssue("fileMover(isPresented: attr(moving), file: 'a', files: ['b'])", naming: "files")
+        expectParses("fileExporter(isPresented: attr(saving), items: ['a', 'b'], contentTypes: [.plainText], onCompletion: saved)")
+        expectIssue("fileExporter(isPresented: attr(saving), items: 'a')", naming: "items")
+        expectIssue("fileExporter(isPresented: attr(saving), items: ['a'], defaultFilename: 'a.txt')", naming: "defaultFilename")
+        #endif
+        #if !os(tvOS)
+        let address = #"URL(string: "https://fyre.dev")"#
+        for preview in [
+            #"SharePreview("Report")"#, #"SharePreview("Report", icon: Image(systemName: "doc"))"#,
+            #"SharePreview("Report", image: Image("map"))"#, #"SharePreview("Report", image: Image("map"), icon: Image("map"))"#,
+        ] {
+            expectParses("navigationDocument(\(address), preview: \(preview))")
+        }
+        expectIssue("navigationDocument(\(address), preview: 3)", naming: "preview")
+        #endif
+        if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
+            expectParses("listRowInsets(.horizontal, 20)")
+            expectParses("listRowInsets(.all, nil)")
+            expectIssue("listRowInsets(.middle, 4)", naming: "edges")
+            expectIssue("listRowInsets(.leading, .infinity)", naming: "length")
+        }
+    }
+
     private func expectParses(_ style: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let parsed = ModifierParser.parseStatic(style)
         #expect(parsed.issues.map(\.message) == [], sourceLocation: sourceLocation)

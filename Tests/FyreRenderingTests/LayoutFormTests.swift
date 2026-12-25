@@ -43,6 +43,49 @@ struct LayoutFormTests {
         }
     }
 
+    #if !os(visionOS)
+    @Test("`listRowInsets` on some edges of a row")
+    func rowInsets() async throws {
+        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
+        try await expectMatch(#"<List><Text style="listRowInsets(.leading, 40)">A</Text><Text>B</Text></List>"#) {
+            List {
+                Text("A").listRowInsets(.leading, 40)
+                Text("B")
+            }
+        }
+    }
+
+    @Test("Of the insets of a row, the innermost counts for each edge")
+    func rowInsetsTogether() async throws {
+        guard #available(iOS 26, macOS 26, tvOS 26, *) else { return }
+        let insets = EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
+        let whole = "listRowInsets(EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))"
+        let edge = "listRowInsets(.leading, 40)"
+        try await expectMatch("""
+            <List>
+              <Text style="\(edge).\(whole)">A</Text>
+              <Text style="\(whole).\(edge)">B</Text>
+              <Group style="\(edge)">
+                <Text style="\(whole)">C</Text>
+                <Text style="listRowInsets(.leading, nil)">D</Text>
+              </Group>
+              <Group style="\(whole)"><Text style="\(edge)">E</Text></Group>
+            </List>
+            """, size: CGSize(width: 320, height: 320)) {
+            List {
+                Text("A").listRowInsets(.leading, 40).listRowInsets(insets)
+                Text("B").listRowInsets(insets).listRowInsets(.leading, 40)
+                Group {
+                    Text("C").listRowInsets(insets)
+                    Text("D").listRowInsets(.leading, nil)
+                }
+                .listRowInsets(.leading, 40)
+                Group { Text("E").listRowInsets(.leading, 40) }.listRowInsets(insets)
+            }
+        }
+    }
+    #endif
+
     #if canImport(SwiftUI, _version: 8.1)
     @Test("`contentMargins(for:)` gives a scroll view the margins of its container")
     func containerMargins() async throws {
