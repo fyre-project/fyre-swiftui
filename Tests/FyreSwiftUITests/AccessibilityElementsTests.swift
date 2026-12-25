@@ -147,7 +147,8 @@ struct AccessibilityElementsTests {
         </HStack>
         """, element: "HStack")
         let elements = page.window.accessibilityElements.flatMap(\.all)
-        let mail = try #require(elements.first { $0.label == "Mail" })
+        // Combined text is the value of an element on a Mac, also in SwiftUI.
+        let mail = try #require(elements.first { $0.value == "Mail" })
         #expect(mail.actions.map(\.name) == ["Mark as read"])
         mail.perform(actionNamed: "Mark as read")
         #expect(await waitUntil {
