@@ -38,7 +38,7 @@ struct CoverageTests {
             return note[..<colon].split(separator: " ").contains(Substring(platform))
         }
 
-        /// The modifier that a form is one of.
+        /// The modifier that a form is one of, or the modifier or view that has an action.
         var modifier: String { String(name.prefix { $0 != "(" }) }
 
         func isInRunningSystem() -> Bool {
@@ -119,6 +119,11 @@ struct CoverageTests {
         let name = form.modifier
         let labels = writtenForms[form.name]
             ?? form.name.dropFirst(name.count + 1).dropLast().split(separator: ":").map(String.init)
+        return accepts(labels, of: name, registry)
+    }
+
+    /// Whether a modifier can have arguments with these labels.
+    static func accepts(_ labels: [String], of name: String, _ registry: FyreElementRegistry) -> Bool {
         let call = ModifierCall(name: name, arguments: labels.map {
             ModifierArgument(label: $0 == "_" ? nil : $0, expression: .identifier("x"))
         })
@@ -128,6 +133,29 @@ struct CoverageTests {
         let shape = registry.resolveShapeModifierWithDiagnostic(named: name, syntax: call)
         return view.modifier != nil || text.modifier != nil || image.modifier != nil || shape.modifier != nil
             || [view.lastError, text.lastError, image.lastError, shape.lastError].contains { $0.map(knowsItsLabels) == true }
+    }
+
+    /// The labels that a page writes for closures which SwiftUI names otherwise, or does not label.
+    private static let writtenLabels = [
+        "accessibilityAction(_:)": "perform", "accessibilityAction(action:)": "perform", "onChange(_:)": "perform",
+        "onHingeChange(_:)": "action", "onImmersionChange(_:)": "action", "onInteractiveResizeChange(_:)": "action",
+        "onScrollPhaseChange(_:)": "action", "onScrollTargetVisibilityChange(_:)": "action", "onSubmit(_:)": "action",
+        "onVolumeViewpointChange(_:)": "action", "renameAction(_:)": "action", "task(_:)": "action",
+        "userActivity(_:)": "update",
+    ]
+
+    /// The actions of views, each of which an event of the element tells.
+    private static let heardFromElements: Set = [
+        "Button(action:)", "HelpLink(action:)", "PasteButton(onPaste:)", "PasteButton(payloadAction:)",
+        "SignInWithAppleButton(onCompletion:)", "Slider(onEditingChanged:)", "Stepper(onDecrement:)",
+        "Stepper(onIncrement:)", "TextFieldLink(onSubmit:)",
+    ]
+
+    /// Whether an event can tell a page of an action of `SwiftUIForms.txt`.
+    static func hears(_ action: Entry, _ registry: FyreElementRegistry) -> Bool {
+        if action.name.first?.isUppercase == true { return heardFromElements.contains(action.name) }
+        let label = writtenLabels[action.name] ?? String(action.name.dropFirst(action.modifier.count + 1).dropLast(2))
+        return accepts([label], of: action.modifier, registry)
     }
 
     nonisolated static func knowsItsLabels(_ error: any Error) -> Bool {
@@ -160,10 +188,31 @@ struct CoverageTests {
         #expect(stale.isEmpty, "Taken on \(Self.platform), so the note is out of date: \(stale)")
     }
 
+    @Test("An event tells a page of each action, or the list says why not")
+    func actions() throws {
+        let registry = FyreElementRegistry.standard()
+        let registered = registry.registeredModifierNames.union(registry.registeredElementNames)
+        let all = try Self.list("actions", of: "SwiftUIForms")
+        let listed = try Self.list("actions")
+        #expect(all.count > 80)
+
+        let unknown = Set(listed.map(\.name)).subtracting(all.map(\.name))
+        #expect(unknown.isEmpty, "Listed, but SwiftUI has no such action: \(unknown.sorted())")
+
+        let leftOut = Set(listed.filter { $0.isLeftOut(on: Self.platform) }.map(\.name))
+        let here = all.filter { $0.isInRunningSystem() && registered.contains($0.modifier) }
+        let missing = here.filter { !leftOut.contains($0.name) && !Self.hears($0, registry) }.map(\.name)
+        #expect(missing.isEmpty, "Not heard on \(Self.platform), and the list does not say why: \(missing)")
+
+        let stale = here.filter { leftOut.contains($0.name) && Self.hears($0, registry) }.map(\.name)
+        #expect(stale.isEmpty, "Heard on \(Self.platform), so the note is out of date: \(stale)")
+    }
+
     @Test("Each note gives a reason")
     func reasons() throws {
         let reason = /([a-z ]+: )?(takes code.*|SwiftUI makes it|old name|an attribute|own name of the client|not done yet \(#[0-9]+\))/
-        let unclear = try (Self.list("modifiers") + Self.list("elements") + Self.list("forms"))
+        let sections = ["modifiers", "elements", "forms", "actions"]
+        let unclear = try sections.flatMap { try Self.list($0) }
             .filter { !$0.note.isEmpty && $0.note.wholeMatch(of: reason) == nil }
             .map { "\($0.name): \($0.note)" }
         #expect(unclear.isEmpty, "\(unclear)")
