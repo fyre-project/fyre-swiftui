@@ -57,11 +57,52 @@ struct StackTests {
         let site = try await Site(["/": """
         <body>
             <!-- Nothing --><style>Text { bold(); }</style><Text hidden="">Hidden</Text><template><Text>Later</Text></template>
+            <Text template="message">For a modifier</Text>
             <NavigationStack><Text style="navigationTitle('Title')">First</Text></NavigationStack>
             <script>1</script>
         </body>
         """])
         #expect(await waitUntil { site.texts == ["First"] && site.title == "Title" })
+        #expect(site.session.layers == [.stack(from: 0)])
+        await site.close()
+    }
+
+    /// The app has no view for the last one, so its children are drawn in its place.
+    @Test("What shows nothing itself can be around the stack of a page", arguments: [
+        "Group id='root' style='background(.yellow)'", "WebForm action='/orders' method='post'", "NamespaceContext id='photos'",
+        "order-page",
+    ], [["/"], ["/2"], ["/", "/2"]])
+    func invisibleElementsAroundStack(element: String, paths: [String]) async throws {
+        func page(_ text: String, at path: String) -> String {
+            let stack = "<NavigationStack>\(Self.screen(text))</NavigationStack>"
+            return paths.contains(path) ? "<\(element)>\(stack)</\(element.prefix { $0 != " " })>" : stack
+        }
+        let site = try await Site(["/": page("First", at: "/"), "/2": page("Second", at: "/2")])
+        #expect(await waitUntil { site.fields == ["First"] && site.title == "First" })
+        let field = site.field
+        site.open("/2")
+        #expect(await waitUntil { site.fields == ["Second"] && site.title == "Second" && site.hasBackButton })
+        try await site.goBack()
+        #expect(await waitUntil { site.fields == ["First"] && !site.hasBackButton && site.path == "/" })
+        // SwiftUI has not built the page again.
+        #expect(site.field === field)
+        await site.close()
+    }
+
+    @Test("A script can put the stack of a page into an element that is there before")
+    func stackFromScript() async throws {
+        let site = try await Site(["/": "<Group id='root'><Text>Loading</Text></Group>"])
+        #expect(await waitUntil { site.texts == ["Loading"] })
+        let root = try #require(site.session.store.root?.descendant(withID: "root"))
+        let text = try #require(root.children.first)
+        var id = try #require(site.host.allocateNodeIDs(count: 20, in: site.session.id))
+        let page = "<NavigationStack>\(Self.screen("Form"))</NavigationStack>"
+        let document = try LocalVMLParser.parse(page, manifest: .standard, startingNodeID: &id)
+        let stack = try #require(document.children.first)
+        site.host.emitOps(tabID: site.session.id, ops: [
+            .removeNode(nodeID: text.id), .insertSubtree(parentID: root.id, previousSiblingID: nil, node: stack),
+        ])
+        #expect(await waitUntil { site.fields == ["Form"] && site.title == "Form" })
         #expect(site.session.layers == [.stack(from: 0)])
         await site.close()
     }

@@ -63,6 +63,23 @@ struct NavigationContainerTests {
         }
     }
 
+    /// In SwiftUI, what is around a stack has no place in its bar. But a form around the whole page is in the stack of the client.
+    @Test("The buttons of a form are in the bar of the page, also if the form is around its stack")
+    func formAroundStack() async throws {
+        try await expectMatch("""
+        <WebForm action="/orders" method="post" style="toolbar(content: :actions)">
+            <NavigationStack><List style='navigationTitle("Order")'><Text>Tea</Text></List></NavigationStack>
+            <ToolbarItem template="actions" placement="primaryAction"><Button type="submit">Send</Button></ToolbarItem>
+        </WebForm>
+        """, size: size, patience: patience) {
+            NavigationStack {
+                List { Text("Tea") }.navigationTitle("Order").toolbar {
+                    ToolbarItem(placement: .primaryAction) { Button("Send") {} }
+                }
+            }
+        }
+    }
+
     @Test("A page of columns looks like the same columns in SwiftUI")
     func columns() async throws {
         try await expectMatch("""
