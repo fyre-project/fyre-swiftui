@@ -456,8 +456,8 @@ struct ScrollReportTests {
         await tab.close()
     }
 
-    /// AppKit keeps the rows on the screen where they are, so it moves the list.
-    @Test("When a row above the screen gets higher, nobody has scrolled", arguments: [Container.list, .table])
+    /// AppKit keeps the rows on the screen where they are, so it moves the table. A list only does that for a row that it has laid out.
+    @Test("When a row above the screen gets higher, nobody has scrolled", arguments: [Container.table])
     func higherRow(container: Container) async throws {
         let tab = try await EngineTab(container.unevenPage(0..<200))
         let scrollView = try #require(tab.scrollView)
