@@ -10,6 +10,9 @@ import FyreBridge
 
 /// A form element for incrementing or decrementing a value within optional bounds.
 ///
+/// While the user holds a button, each step sends `input`, and `change` comes when the user lets go. The Mac does not say
+/// when that is, so there each step sends both.
+///
 /// ## Attributes
 /// * `value`
 /// * `step`
@@ -21,6 +24,10 @@ struct Stepper: View {
     @Environment(FyreTabSession.self) private var session: FyreTabSession?
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
+
+    /// Whether the user holds a button, and has changed the value since.
+    @State private var isHeld = false
+    @State private var hasMoved = false
 
     private var activeSession: FyreTabSession? {
         session ?? fyreContext.session
@@ -79,23 +86,40 @@ struct Stepper: View {
 
     private func change(to newValue: Double) {
         guard !isDisabled, newValue.isFinite, newValue != value.wrappedValue else { return }
+        if isHeld { hasMoved = true }
         FyreControlHelpers.editControl(
             node,
             state: Self.updatedControlState(for: node, value: newValue),
+            isFinal: !isHeld,
             session: session,
             fyreContext: fyreContext,
             isFrozenSnapshot: isFrozenSnapshot
         )
     }
 
+    private func handleEditingChanged(_ isEditing: Bool) {
+        guard !isDisabled else { return }
+        isHeld = isEditing
+        if !isEditing && hasMoved {
+            hasMoved = false
+            FyreControlHelpers.editControl(
+                node,
+                state: node.controlState,
+                session: session,
+                fyreContext: fyreContext,
+                isFrozenSnapshot: isFrozenSnapshot
+            )
+        }
+    }
+
     var body: some View {
         SwiftUI.Stepper(
             value: value,
             in: bounds,
-            step: Self.resolveStep(for: node, session: activeSession)
-        ) {
-            node.childrenViews()
-        }
+            step: Self.resolveStep(for: node, session: activeSession),
+            label: { node.childrenViews() },
+            onEditingChanged: handleEditingChanged
+        )
     }
 }
 #endif

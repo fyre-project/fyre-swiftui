@@ -2,9 +2,13 @@ import SwiftUI
 import FyreBridge
 
 /// Modifier for handling long press gestures on views.
+///
+/// `onPressingChanged:` names an event that says whether the user `isPressing`, from the start of the press to its end.
 enum OnLongPressGestureModifier: @unchecked Sendable {
     /// `inputKinds` is the raw value of `GestureInputKinds`, which OS 27 has.
-    case onLongPressGesture(minimumDuration: Double, maximumDistance: CGFloat, inputKinds: Int8?, perform: String)
+    case onLongPressGesture(
+        minimumDuration: Double, maximumDistance: CGFloat, inputKinds: Int8?, perform: String, onPressingChanged: String?
+    )
 }
 
 extension OnLongPressGestureModifier: RuntimeViewModifier {
@@ -12,9 +16,9 @@ extension OnLongPressGestureModifier: RuntimeViewModifier {
 
     init(syntax: ModifierCall) throws {
         #if os(tvOS)
-        let allowedLabels: Set = ["minimumDuration", "perform"]
+        let allowedLabels: Set = ["minimumDuration", "perform", "onPressingChanged"]
         #else
-        let allowedLabels: Set = ["minimumDuration", "maximumDistance", "inputKinds", "perform"]
+        let allowedLabels: Set = ["minimumDuration", "maximumDistance", "inputKinds", "perform", "onPressingChanged"]
         #endif
         try syntax.validateArguments(
             allowedLabels: allowedLabels,
@@ -54,21 +58,26 @@ extension OnLongPressGestureModifier: RuntimeViewModifier {
             try FyreEventName($0, modifier: "OnLongPressGestureModifier").rawValue
         } ?? "longPress"
 
+        let onPressingChanged = try syntax.argument(named: "onPressingChanged").map {
+            try FyreEventName($0, modifier: "OnLongPressGestureModifier").rawValue
+        }
         let inputKinds = try syntax.inputKinds(modifier: "OnLongPressGestureModifier")
         self = .onLongPressGesture(
-            minimumDuration: minimumDuration, maximumDistance: maximumDistance, inputKinds: inputKinds, perform: perform
+            minimumDuration: minimumDuration, maximumDistance: maximumDistance, inputKinds: inputKinds, perform: perform,
+            onPressingChanged: onPressingChanged
         )
     }
 
     @ViewBuilder
     func body(content _content: Content) -> some View {
         switch self {
-        case .onLongPressGesture(let minimumDuration, let maximumDistance, let inputKinds, let perform):
+        case .onLongPressGesture(let minimumDuration, let maximumDistance, let inputKinds, let perform, let pressing):
             OnLongPressGestureModifierBody(
                 minimumDuration: minimumDuration.isFinite && minimumDuration > 0 ? minimumDuration : 0.5,
                 maximumDistance: maximumDistance.isFinite && maximumDistance > 0 ? maximumDistance : 10,
                 inputKinds: inputKinds,
                 eventName: perform,
+                pressingName: pressing,
                 content: _content
             )
         }
@@ -80,6 +89,7 @@ private struct OnLongPressGestureModifierBody<Content: View>: View {
     let maximumDistance: CGFloat
     let inputKinds: Int8?
     let eventName: String
+    let pressingName: String?
     let content: Content
 
     @Environment(FyreNode.self) private var node: FyreNode?
@@ -102,19 +112,33 @@ private struct OnLongPressGestureModifierBody<Content: View>: View {
             )
         }
 
+        let onPressingChanged: ((Bool) -> Void)? = pressingName.map { name in
+            { isPressing in
+                guard !frozen, let activeNode, let activeSession else { return }
+                // A scroll starts with a press too. So this is no tap: it opens no file picker and ends no edit.
+                activeSession.dispatchCustomEvent(
+                    activeNode.id, name: name, detail: ["isPressing": isPressing], isFromUser: false, isPress: false
+                )
+            }
+        }
+
         // A remote does not move, so Apple TV has no distance.
         #if os(tvOS)
-        content.onLongPressGesture(minimumDuration: minimumDuration, perform: perform)
+        content.onLongPressGesture(minimumDuration: minimumDuration, perform: perform, onPressingChanged: onPressingChanged)
         #else
         if let inputKinds, #available(iOS 27.0, macOS 27.0, watchOS 27.0, visionOS 27.0, *) {
             content.onLongPressGesture(
                 minimumDuration: minimumDuration,
                 maximumDistance: maximumDistance,
                 inputKinds: GestureInputKinds(rawValue: inputKinds),
-                perform: perform
+                perform: perform,
+                onPressingChanged: onPressingChanged
             )
         } else {
-            content.onLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance, perform: perform)
+            content.onLongPressGesture(
+                minimumDuration: minimumDuration, maximumDistance: maximumDistance, perform: perform,
+                onPressingChanged: onPressingChanged
+            )
         }
         #endif
     }

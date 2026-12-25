@@ -90,7 +90,7 @@ struct VMLStyleConformanceTests {
         let sheetParsed = parser.parse("sheet(isPresented: attr(show), content: :sheet)")
         #expect(!sheetParsed.hasIssues, "Unexpected issues: \(sheetParsed.issues)")
         let sheetMod = try #require(sheetParsed.modifiers.first?.viewModifier?.modifier as? SheetModifier)
-        guard case .isPresented(let isPresented, let sheetContent) = sheetMod else {
+        guard case .isPresented(let isPresented, let sheetContent, nil) = sheetMod else {
             Issue.record("Expected sheet(isPresented:content:), got \(sheetMod)")
             return
         }
@@ -459,7 +459,7 @@ struct VMLStyleConformanceTests {
         )
         #expect(!sheetAbsent.hasIssues, "Expected zero warnings for unidirectional attr() reference, got: \(sheetAbsent.issues)")
         let sheetMod1 = try #require(sheetAbsent.modifiers.first?.viewModifier?.modifier as? SheetModifier)
-        guard case .isPresented(let binding1, let content1) = sheetMod1 else {
+        guard case .isPresented(let binding1, let content1, nil) = sheetMod1 else {
             Issue.record("Expected SheetModifier.isPresented, got \(sheetMod1)")
             return
         }
@@ -474,7 +474,7 @@ struct VMLStyleConformanceTests {
         )
         #expect(!sheetPresent.hasIssues, "Unexpected issues: \(sheetPresent.issues)")
         let sheetMod2 = try #require(sheetPresent.modifiers.first?.viewModifier?.modifier as? SheetModifier)
-        guard case .isPresented(let binding2, let content2) = sheetMod2 else {
+        guard case .isPresented(let binding2, let content2, nil) = sheetMod2 else {
             Issue.record("Expected SheetModifier.isPresented, got \(sheetMod2)")
             return
         }

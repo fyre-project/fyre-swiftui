@@ -296,6 +296,23 @@ struct FilePickerTests {
         await page.close()
     }
 
+    @Test("A page hears that the user has cancelled a dialog for files", arguments: [
+        "fileImporter(isPresented: attr(open), allowedContentTypes: [.pdf], onCompletion: done, onCancellation: cancelled)",
+        "fileExporter(isPresented: attr(open), item: 'a,b', onCompletion: done, onCancellation: cancelled)",
+        "fileMover(isPresented: attr(open), file: '§', onCompletion: done, onCancellation: cancelled)",
+    ])
+    func cancellation(style: String) async throws {
+        let page = try await FilePage()
+        let record = try #require(try await pick([try page.file("report.pdf", "A report")], on: page).files.first)
+        let restorePanel = try answerPanels(with: [])
+        defer { restorePanel() }
+        page.open(style.replacingOccurrences(of: "§", with: record.id))
+        let event = try #require(await page.event("cancelled"))
+        #expect(event.isFromUser && event.json == "{}")
+        #expect(!page.events.contains { $0.name == "done" })
+        await page.close()
+    }
+
     @Test("Without the file picker, the dialogs of the modifiers stay closed, and the app hears why", arguments: [
         "fileImporter(isPresented: attr(open), allowedContentTypes: [.pdf], onCompletion: done)",
         "fileExporter(isPresented: attr(open), item: 'a,b', onCompletion: done)",

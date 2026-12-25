@@ -15,12 +15,20 @@ import FyreBridge
 /// With `from:` and `through:`, it can have `by:`, `sensitivity:`, `isContinuous:` and
 /// `isHapticFeedbackEnabled:`. `digitalCrownRotation(detent: attr(crownValue), from: 0, through: 100, by: 10)`
 /// gives the value of the last detent.
+///
+/// `onChange:` names an event for each turn, with its `offset` and `velocity`, and `onIdle:` one for when the crown stops.
+/// As in SwiftUI, they do not come with `by:` without `detent:`.
 @MainActor
 enum DigitalCrownRotationModifier: @unchecked Sendable {
     /// digitalCrownRotation(attr(crownValue))
-    case attributeReference(NodeAttributeReference<Double>)
-    case ranged(NodeAttributeReference<Double>, Limits)
-    case detent(NodeAttributeReference<Double>, by: Double, Limits)
+    case attributeReference(NodeAttributeReference<Double>, Events)
+    case ranged(NodeAttributeReference<Double>, Limits, Events)
+    case detent(NodeAttributeReference<Double>, by: Double, Limits, Events)
+
+    struct Events: Sendable {
+        let onChange: String?
+        let onIdle: String?
+    }
 
     struct Limits: Sendable {
         let from: Double
@@ -40,8 +48,10 @@ extension DigitalCrownRotationModifier: RuntimeViewModifier {
         let modifier = "DigitalCrownRotationModifier"
         let isDetent = syntax.argument(named: "detent") != nil
         let labels: Set<String> = ["from", "through", "by", "sensitivity", "isContinuous", "isHapticFeedbackEnabled"]
+        let allowedLabels = labels.union(["onChange", "onIdle"])
         try syntax.validateArguments(
-            allowedLabels: isDetent ? labels.union(["detent"]) : labels, maxUnlabeled: isDetent ? 0 : 1, modifier: modifier
+            allowedLabels: isDetent ? allowedLabels.union(["detent"]) : allowedLabels,
+            maxUnlabeled: isDetent ? 0 : 1, modifier: modifier
         )
         let reference = isDetent
             ? syntax.argument(named: "detent").flatMap { NodeAttributeReference<Double>(syntax: $0.expression) }
@@ -49,19 +59,28 @@ extension DigitalCrownRotationModifier: RuntimeViewModifier {
         guard let reference else {
             throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "detent")
         }
-        guard isDetent || syntax.arguments.count > 1 else {
-            self = .attributeReference(reference)
+        let events = Events(
+            onChange: try syntax.argument(named: "onChange").map { try FyreEventName($0, modifier: modifier).rawValue },
+            onIdle: try syntax.argument(named: "onIdle").map { try FyreEventName($0, modifier: modifier).rawValue }
+        )
+        guard isDetent || syntax.arguments.contains(where: { labels.contains($0.label ?? "") }) else {
+            self = .attributeReference(reference, events)
             return
         }
         let limits = try Self.limits(syntax, modifier: modifier)
         guard isDetent else {
-            self = .ranged(reference, limits)
+            guard limits.stride == nil || (events.onChange == nil && events.onIdle == nil) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: modifier, argument: "by", reason: "SwiftUI has no `by:` with `onChange:` or `onIdle:` without `detent:`"
+                )
+            }
+            self = .ranged(reference, limits, events)
             return
         }
         guard let stride = limits.stride else {
             throw ModifierParseError.missingRequiredArgument(modifier: modifier, argument: "by")
         }
-        self = .detent(reference, by: stride, limits)
+        self = .detent(reference, by: stride, limits, events)
     }
 
     private nonisolated static func limits(_ syntax: ModifierCall, modifier: String) throws -> Limits {
@@ -132,10 +151,20 @@ private struct DigitalCrownRotationModifierBody: View {
             let binding = { (reference: NodeAttributeReference<Double>) in
                 reference.changeBinding(node: activeNode, session: activeSession).readOnly(effectiveFrozen)
             }
+            let send = { (name: String?, detail: [String: Any]) in
+                guard !effectiveFrozen, let name else { return }
+                activeSession.dispatchCustomEvent(activeNode.id, name: name, detail: detail, isFromUser: true, isPress: false)
+            }
+            let onChange = { (events: DigitalCrownRotationModifier.Events) in
+                { (turn: DigitalCrownEvent) in send(events.onChange, ["offset": turn.offset, "velocity": turn.velocity]) }
+            }
+            let onIdle = { (events: DigitalCrownRotationModifier.Events) in
+                { send(events.onIdle, [:]) }
+            }
             switch modifier {
-            case .attributeReference(let reference):
-                content.digitalCrownRotation(binding(reference))
-            case .ranged(let reference, let limits):
+            case .attributeReference(let reference, let events):
+                content.digitalCrownRotation(binding(reference), onChange: onChange(events), onIdle: onIdle(events))
+            case .ranged(let reference, let limits, let events):
                 if let stride = limits.stride {
                     content.digitalCrownRotation(
                         binding(reference), from: limits.from, through: limits.through, by: stride,
@@ -146,14 +175,16 @@ private struct DigitalCrownRotationModifierBody: View {
                     content.digitalCrownRotation(
                         binding(reference), from: limits.from, through: limits.through,
                         sensitivity: limits.sensitivity, isContinuous: limits.isContinuous,
-                        isHapticFeedbackEnabled: limits.isHapticFeedbackEnabled
+                        isHapticFeedbackEnabled: limits.isHapticFeedbackEnabled,
+                        onChange: onChange(events), onIdle: onIdle(events)
                     )
                 }
-            case .detent(let reference, let stride, let limits):
+            case .detent(let reference, let stride, let limits, let events):
                 content.digitalCrownRotation(
                     detent: binding(reference), from: limits.from, through: limits.through, by: stride,
                     sensitivity: limits.sensitivity, isContinuous: limits.isContinuous,
-                    isHapticFeedbackEnabled: limits.isHapticFeedbackEnabled
+                    isHapticFeedbackEnabled: limits.isHapticFeedbackEnabled,
+                    onChange: onChange(events), onIdle: onIdle(events)
                 )
             }
         } else {
