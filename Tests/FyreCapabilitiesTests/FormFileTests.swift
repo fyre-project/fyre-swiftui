@@ -38,7 +38,10 @@ struct FormFileTests {
     func severalFiles() async throws {
         let page = try await FilePage(Self.form)
         let content = Data([UInt8](0...255)) + Data("\r\n--a--\r\n\r\n".utf8)
-        try page.choose(Self.names.map { try page.file($0.0, content) } + [page.file("empty.txt", "")])
+        let files = try Self.names.map { try page.file($0.0, content) } + [page.file("empty.txt", "")]
+        // Nobody can trust the date of a file.
+        try FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: files[0].path)
+        page.choose(files)
         let parts = await page.send()
         let types = ["application/pdf", "text/plain", "text/plain", "image/png", "application/octet-stream"]
         #expect(parts == zip(Self.names, types).map { name, type in

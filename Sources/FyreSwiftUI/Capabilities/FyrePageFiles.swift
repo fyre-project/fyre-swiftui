@@ -149,8 +149,8 @@ final class FyreUserFile: Sendable {
     private let hasScope: Bool
     /// Whether only the app has this one. Then it goes together with this object.
     private let isCopy: Bool
-    /// When the file had last changed before somebody read it for the first time, in nanoseconds.
-    private let firstVersion = Mutex<Int64?>(nil)
+    /// When the file had last changed before somebody read it for the first time.
+    private let firstVersion = Mutex<timespec?>(nil)
 
     private static let readingQueue = OperationQueue()
     private static let maximumLength = 1 << 20
@@ -230,10 +230,10 @@ final class FyreUserFile: Sendable {
     private func checkVersion(of file: FileHandle) throws {
         var status = stat()
         guard fstat(file.fileDescriptor, &status) == 0 else { throw CocoaError(.fileReadUnknown) }
-        let version = Int64(status.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(status.st_mtimespec.tv_nsec)
+        let version = status.st_mtimespec
         let isFirst = firstVersion.withLock { first in
             if first == nil { first = version }
-            return first == version
+            return first?.tv_sec == version.tv_sec && first?.tv_nsec == version.tv_nsec
         }
         guard isFirst, status.st_size == size else {
             throw FyreCallError(.notReadable, "The file has changed since the user has chosen it.")
