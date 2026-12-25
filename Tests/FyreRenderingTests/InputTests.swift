@@ -75,35 +75,43 @@ struct InputTests {
         }
     }
 
-    /// Whenever an editor updates, SwiftUI measures it again, and then its row gets higher.
+    /// Whenever an editor updates, SwiftUI measures it again, and then its row gets higher. When another page covers an editor,
+    /// SwiftUI often does that by itself. So the row may only get as high as that of SwiftUI's own editor on the same page.
     @Test(arguments: [false, true])
     func heightOfATextEditorAfterAnotherPage(isRich: Bool) async throws {
         // Before version 26, SwiftUI also measures it again when a page comes back.
         guard #available(iOS 26, macOS 26, visionOS 26, *) else { return }
+        let text = NotesEditors.texts[1]
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("StockEditor") { _ in NotesEditors.editor(text, isRich: isRich) }
         let host = LocalVMLMockHost()
-        let editor = NotesEditors.vml(NotesEditors.texts[1], isRich: isRich)
-        host.registerRoute("/notes", vml: "<NavigationStack><Form>\(editor)</Form></NavigationStack>")
+        let editors = NotesEditors.vml(text, isRich: isRich) + "<StockEditor />"
+        host.registerRoute("/notes", vml: "<NavigationStack><Form>\(editors)</Form></NavigationStack>")
         host.registerRoute("/next", vml: "<NavigationStack><Text>Next</Text></NavigationStack>")
-        let engine = FyreEngine(host: host)
+        let engine = FyreEngine(host: host, registry: registry)
         let session = try await engine.openTab(url: URL(string: "https://fyre.local/notes"))
         host.emitMeasurement(tabID: session.id, mode: .untilStopped)
-        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 400))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 320, height: 600))
         defer { window.close() }
-        func height() -> Double? {
+        /// How high both rows are, that of the page first.
+        func heights() -> [Double]? {
             window.layout()
             var nodes = [session.store.root].compactMap(\.self)
+            var heights: [String: Double] = [:]
             while let node = nodes.popLast() {
-                if node.tagName == "TextEditor" { return session.geometry.clientRects(for: node.id).first?.height }
+                heights[node.tagName] = session.geometry.clientRects(for: node.id).first?.height
                 nodes += node.children
             }
-            return nil
+            guard let own = heights["TextEditor"], let stock = heights["StockEditor"] else { return nil }
+            return [own, stock]
         }
-        let first = try #require(await waitUntilStill(height))
+        let before = try #require(await waitUntilStill(heights))
         session.navigate(to: try #require(URL(string: "https://fyre.local/next")))
-        #expect(await waitUntil { session.hasMountedDestination && height() == nil })
+        #expect(await waitUntil { session.hasMountedDestination && heights() == nil })
         session.goBack()
-        #expect(await waitUntil { !session.hasMountedDestination && height() != nil })
-        #expect(await waitUntilStill(height) == first)
+        #expect(await waitUntil { !session.hasMountedDestination && heights() != nil })
+        let after = try #require(await waitUntilStill(heights))
+        #expect(after[0] == before[0] || after[0] <= after[1], "\(before), \(after)")
         await engine.shutdown()
     }
 
@@ -162,14 +170,14 @@ private struct NotesEditors: View {
 
     var body: some View {
         ForEach(Self.texts, id: \.self) { text in
-            editor(text)
-            editor(text).frame(minHeight: 84)
-            editor(text).frame(height: 84)
+            Self.editor(text, isRich: isRich)
+            Self.editor(text, isRich: isRich).frame(minHeight: 84)
+            Self.editor(text, isRich: isRich).frame(height: 84)
         }
     }
 
     @ViewBuilder
-    private func editor(_ text: String) -> some View {
+    static func editor(_ text: String, isRich: Bool) -> some View {
         if isRich, #available(iOS 26, macOS 26, visionOS 26, *) {
             TextEditor(text: .constant(AttributedString(text)))
         } else {
