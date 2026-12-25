@@ -387,12 +387,12 @@ struct Phase2ImageLoaderTests {
             let imageConfig = URLSessionConfiguration.ephemeral
             let imageFetcher = FyreDefaultImageFetcher(configuration: imageConfig)
             weakImageFetcher = imageFetcher
-            weakImageClient = imageFetcher.debugStreamingClientForTesting
+            weakImageClient = imageFetcher.files
 
             let fontConfig = URLSessionConfiguration.ephemeral
             let fontFetcher = FyreDefaultFontFetcher(configuration: fontConfig)
             weakFontFetcher = fontFetcher
-            weakFontClient = fontFetcher.debugStreamingClientForTesting
+            weakFontClient = fontFetcher.files
 
             #expect(weakImageFetcher != nil)
             #expect(weakImageClient != nil)
