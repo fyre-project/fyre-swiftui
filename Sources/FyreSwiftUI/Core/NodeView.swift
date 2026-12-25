@@ -36,11 +36,29 @@ extension View {
     }
 }
 
-/// Renders a single ``FyreNode`` using the runtime ``FyreElementRegistry``,
+/// Renders a single ``FyreNode``, and holds nothing else.
+///
+/// When a container changes, SwiftUI gets a new `NodeView` for each element in it, and runs those that are not the same as before.
+/// At the start of an app, it compares their bytes for that, and those of an `@Environment` can differ each time. It compares the
+/// values only after a job in the background has looked at the type, which can take long on a busy device.
+@MainActor
+public struct NodeView: View {
+    public let node: FyreNode
+
+    public init(node: FyreNode) {
+        self.node = node
+    }
+
+    public var body: some View {
+        NodeContent(node: node)
+    }
+}
+
+/// Renders a ``FyreNode`` using the runtime ``FyreElementRegistry``,
 /// applies `style="..."` SwiftUI modifiers, and says where it is in
 /// ``FyreTabSession/geometry`` when somebody asks.
 @MainActor
-public struct NodeView: View {
+struct NodeContent: View {
     private static let logger = Logger(subsystem: "FyreSwiftUI", category: "NodeView")
 
     /// Structural SwiftUI container tags whose layout traits (such as `Section` inside
@@ -73,48 +91,22 @@ public struct NodeView: View {
         }
     }
 
-    public let node: FyreNode
+    let node: FyreNode
 
-    @Environment(FyreEngine.self) private var engine: FyreEngine?
-    @Environment(FyreTabSession.self) private var session: FyreTabSession?
-    @Environment(ModifierParser.self) private var modifierParser: ModifierParser?
+    // The context also has the engine and the session. To read one of them by its type takes SwiftUI as long as all of these.
     @Environment(\.fyreContext) private var fyreContext
     @Environment(\.fyreIsFrozenSnapshot) private var isFrozenSnapshot
     @Environment(\.fyreZOrder) private var parentZOrder
     @Environment(\.fyreGroupZIndex) private var groupZIndex
     @Environment(\.fyreOpener) private var opener
 
-    public init(node: FyreNode) {
-        self.node = node
-    }
-
-    private var activeSession: FyreTabSession? {
-        session ?? fyreContext.session
-    }
-
-    private var activeEngine: FyreEngine? {
-        engine ?? fyreContext.engine ?? activeSession?.engine
-    }
-
-    private var activeModifierParser: ModifierParser? {
-        modifierParser ?? fyreContext.modifierParser ?? activeEngine?.modifierParser
-    }
+    private var activeSession: FyreTabSession? { fyreContext.session }
 
     private var nodeContext: FyreRenderContext {
-        if fyreContext.isAttached {
-            return fyreContext.withNode(node).withFrozenSnapshot(isFrozenSnapshot)
-        }
-        return FyreRenderContext(
-            session: activeSession,
-            engine: activeEngine,
-            modifierParser: activeModifierParser,
-            node: node,
-            namespace: fyreContext.namespace,
-            isFrozenSnapshot: isFrozenSnapshot
-        )
+        fyreContext.withNode(node).withFrozenSnapshot(isFrozenSnapshot)
     }
 
-    public var body: some View {
+    var body: some View {
         switch node.kind {
         case .element where node.isHidden:
             // The containers leave it out already, so that a list has no empty row for it. This is for all other places.
@@ -180,7 +172,7 @@ public struct NodeView: View {
         registry: FyreElementRegistry
     ) -> (modifierCollection: ModifierCollection, zOrderBase: Int) {
         let isContextSpecific = registry.isContextSpecificModifierView(node.tagName)
-        guard node.hasEffectiveStyle, let parser = activeModifierParser else {
+        guard node.hasEffectiveStyle, let parser = fyreContext.modifierParser else {
             return (.empty, parentZOrder)
         }
 
@@ -240,7 +232,7 @@ public struct NodeView: View {
     @ViewBuilder
     private var trackedElementView: some View {
         let isStructural = Self.structuralContainerTags.contains(node.tagName)
-        if let registry = activeEngine?.registry {
+        if let registry = fyreContext.engine?.registry {
             let styleAndZOrder = resolveElementStyleAndZOrder(registry: registry)
             let content = focusingWrongControl(
                 resolvedElementView(
@@ -388,7 +380,7 @@ public struct NodeView: View {
     private func emitUnknownTagDiagnostic() {
         guard FyreDiagnostics.minimumSeverity <= .warning else { return }
 
-        guard let registry = activeEngine?.registry else {
+        guard let registry = fyreContext.engine?.registry else {
             FyreDiagnostics.emit(
                 code: .env001,
                 message: "Cannot resolve '<\(node.tagName)>' because FyreEngine is missing from SwiftUI environment — rendering children fallback.",

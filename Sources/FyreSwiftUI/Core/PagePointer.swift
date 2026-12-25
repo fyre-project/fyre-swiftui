@@ -265,7 +265,7 @@ final class PagePointer {
         for node in sequence(first: node, next: \.parent) {
             let style = parser.parse(for: node).viewModifiers
             guard !takesNoClicks(style) else { return nil }
-            layers.append((NodeView.explicitZIndex(in: style) ?? 0, index(of: node, parser: parser)))
+            layers.append((NodeContent.explicitZIndex(in: style) ?? 0, index(of: node, parser: parser)))
         }
         return layers.reversed()
     }
