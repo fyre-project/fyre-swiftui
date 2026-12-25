@@ -22,11 +22,10 @@ extension FyreValidationMessage {
     ]
 
     /// `texts` in the language of the user.
-    static func texts(in locale: Locale) -> [FyreValidationMessage] {
+    static func texts(in appLocale: Locale) -> [FyreValidationMessage] {
         texts.map { message in
-            var resource = LocalizedStringResource.ofClient(String.LocalizationValue(message.text))
-            resource.locale = locale
-            return FyreValidationMessage(key: message.key, text: String(localized: resource))
+            let text = String(.ofClient(String.LocalizationValue(message.text)), in: appLocale)
+            return FyreValidationMessage(key: message.key, text: text)
         }
     }
 }

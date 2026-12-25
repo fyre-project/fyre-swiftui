@@ -56,13 +56,14 @@ final class FyreServerFile: Identifiable {
     nonisolated var id: UInt64 { offer.id }
 
     init(
-        _ offer: FyreFileOffer, handling: FyreFileHandling, pageID: NavigationCoordinator.StackEntry.ID?, otherSite: String?
+        _ offer: FyreFileOffer, handling: FyreFileHandling, pageID: NavigationCoordinator.StackEntry.ID?, otherSite: String?,
+        in appLocale: Locale
     ) {
         self.offer = offer
         self.handling = handling
         self.pageID = pageID
         self.otherSite = otherSite
-        name = FyreFileName(offer.name, mimeType: offer.mimeType)
+        name = FyreFileName(offer.name, mimeType: offer.mimeType, in: appLocale)
     }
 
     /// Whether the system shows what is in it. If not, the user chooses a place for it.

@@ -10,9 +10,9 @@ struct FyreFileName: Sendable, Equatable {
     let canOpen: Bool
 
     /// `name` comes from a stranger, and can be empty.
-    init(_ name: String, mimeType: String?) {
+    init(_ name: String, mimeType: String?, in appLocale: Locale) {
         var text = Self.clean(name)
-        if text.isEmpty { text = String(localized: .ofClient("File")) }
+        if text.isEmpty { text = String(.ofClient("File"), in: appLocale) }
         // `application/octet-stream` and a type that the system does not know say nothing.
         let named = mimeType.flatMap { UTType(mimeType: $0) }.flatMap { $0 == .data || $0.isDynamic ? nil : $0 }
         let written = Self.type(ofEndingIn: text)

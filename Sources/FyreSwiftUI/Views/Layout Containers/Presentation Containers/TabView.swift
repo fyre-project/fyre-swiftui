@@ -201,10 +201,11 @@ struct TabView: View {
     @TabContentBuilder<String>
     private func makeTab(for tabNode: FyreNode) -> some TabContent<String> {
         let spec = tabNode.accessibilitySpec
+        let value = spec.resolvedValue(in: activeSession?.appLocale ?? .current)
         let tab = badgedTab(for: tabNode)
             .accessibilityLabel(SwiftUI.Text(verbatim: spec.label ?? ""), isEnabled: spec.label != nil)
             .accessibilityHint(SwiftUI.Text(verbatim: spec.hint ?? ""), isEnabled: spec.hint != nil)
-            .accessibilityValue(SwiftUI.Text(spec.resolvedValue ?? ""), isEnabled: spec.resolvedValue != nil)
+            .accessibilityValue(SwiftUI.Text(value ?? ""), isEnabled: value != nil)
             .fyreModifiers(tabNode.elementModifiers(session: activeSession))
         #if os(watchOS)
         tab

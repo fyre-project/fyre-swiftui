@@ -1080,7 +1080,8 @@ public final class FyreTabSession: Identifiable {
     }
 
     private func reportOtherSite(_ url: URL) {
-        reportMissingPage("This page leads to another website: \(url.host() ?? url.absoluteString)", at: url)
+        let message = String(.ofClient("This page leads to another website: \(url.host() ?? url.absoluteString)"), in: appLocale)
+        reportMissingPage(message, at: url)
     }
 
     /// Without a page, the tab shows an error screen instead of nothing.
@@ -1097,7 +1098,7 @@ public final class FyreTabSession: Identifiable {
 
     /// Shows the user an address that the system cannot open.
     func showAddress(_ url: URL) {
-        showMessage("You can open this address on another device:\n\(url.absoluteString)")
+        showMessage(String(.ofClient("You can open this address on another device:\n\(url.absoluteString)"), in: appLocale))
     }
 
     /// Tells the user something in the name of the client, one message at a time.
@@ -1740,6 +1741,9 @@ public final class FyreTabSession: Identifiable {
             await host.setVisibility(tabID: tabID, visible: visible)
         }
     }
+
+    /// The language of the app, which the words of the client are in. A page can have another one.
+    var appLocale: Locale { Locale(identifier: clientProfile.locale) }
 
     /// Sets the ``clientProfile`` of this tab only.
     ///
