@@ -30,6 +30,22 @@ struct WebFormTests {
         await page.close()
     }
 
+    @Test("A <HelpLink> in a form is a plain button, and never sends it")
+    func helpLink() async throws {
+        let page = try await FormPage("""
+        <WebForm action="/send" method="post">
+            <TextField name="name" value="Ada" />
+            <HelpLink id="help" type="submit" name="way" value="help" />
+            <Button id="send" type="submit" name="way" value="send">Send</Button>
+        </WebForm>
+        """)
+        try await page.press("help")
+        try await page.settle(with: "help")
+        try await page.press("send")
+        #expect(await page.sent(1) == ["name=Ada&way=send"])
+        await page.close()
+    }
+
     @Test("If Return also presses the submit button, the form is sent once", arguments: [
         """
         <WebForm action="/send" method="post">

@@ -59,7 +59,7 @@ struct HelpLinkTests {
     }
 
     @Test("Without an address that a link may have, the button does nothing, and the page hears why", arguments: [
-        #"destination="javascript:alert(1)""#, #"destination="https://ada@other.example""#, #"book="Manual""#, "",
+        #"destination="javascript:alert(1)""#, #"destination="https://ada@other.example""#, #"destination="""#,
     ])
     func refused(attributes: String) async throws {
         let (session, window) = try await show("<HelpLink \(attributes) />")
@@ -69,6 +69,24 @@ struct HelpLinkTests {
         #expect(await waitUntil { session.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" } })
         #expect(browser.opened.isEmpty)
         await close(session, window)
+    }
+
+    @Test("Without `destination` and `anchor`, the page fills the button itself, and hears `click` as from a `<Button>`",
+          arguments: ["<HelpLink />", #"<HelpLink book="Manual" />"#])
+    func action(element: String) async throws {
+        let page = try await ControlPage(element, element: "HelpLink")
+        let help = try await button(page.window)
+        #expect(help.isEnabled)
+        #expect(help.press())
+        #expect(await waitUntil { page.heard.contains { if case .activate(page.node.id) = $0 { true } else { false } } })
+        // `book` alone says nothing, so the page hears about it.
+        func isTold() -> Bool { page.session.debugDiagnostics.contains { $0.code == "FYRE-ATTR-001" } }
+        if element.contains("book") {
+            #expect(await waitUntil { isTold() })
+        } else {
+            #expect(!isTold())
+        }
+        await page.close()
     }
 
     @Test("With `destination` and `anchor`, which no view of SwiftUI takes together, the address counts")
@@ -81,12 +99,13 @@ struct HelpLinkTests {
     }
 
     @Test("VoiceOver reads them as the views of SwiftUI", arguments: [
-        #"<HelpLink destination="https://app.example/help" />"#, #"<HelpLink anchor="start" />"#,
+        #"<HelpLink destination="https://app.example/help" />"#, #"<HelpLink anchor="start" />"#, "<HelpLink />",
         "<SettingsLink />", "<SettingsLink>Preferences</SettingsLink>",
     ])
     func accessibility(element: String) async throws {
         let stock: AnyView = switch element {
         case #"<HelpLink anchor="start" />"#: AnyView(SwiftUI.HelpLink(anchor: "start"))
+        case "<HelpLink />": AnyView(SwiftUI.HelpLink {})
         case "<SettingsLink />": AnyView(SwiftUI.SettingsLink())
         case "<SettingsLink>Preferences</SettingsLink>": AnyView(SwiftUI.SettingsLink { SwiftUI.Text("Preferences") })
         default: AnyView(SwiftUI.HelpLink(destination: URL(string: "https://app.example/help")!))

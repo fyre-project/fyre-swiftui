@@ -12,6 +12,7 @@ import FyreTestSupport
 struct ElementEventTests {
     nonisolated static let pages = [
         "Button": "<Button>A</Button>",
+        "HelpLink": "<HelpLink />",
         "NavigationLink": "<NavigationLink value='a'>A</NavigationLink>",
         "Toggle": "<Toggle>A</Toggle>",
         "DisclosureGroup": "<DisclosureGroup><Text template='label'>A</Text><Text>B</Text></DisclosureGroup>",
@@ -59,7 +60,7 @@ struct ElementEventTests {
     private func use(_ element: String, on page: ControlPage) async throws {
         let window = page.window
         switch element {
-        case "Button", "NavigationLink", "Toggle", "DisclosureGroup":
+        case "Button", "HelpLink", "NavigationLink", "Toggle", "DisclosureGroup":
             let roles = ["Toggle": "AXCheckBox", "DisclosureGroup": "AXDisclosureTriangle"]
             let part = window.accessibilityElements.flatMap(\.all).first { $0.role == roles[element, default: "AXButton"] }
             #expect(try #require(part).press())
