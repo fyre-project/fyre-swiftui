@@ -32,7 +32,7 @@ extension KeyboardTypeModifier: RuntimeViewModifier {
     public func body(content _content: Content) -> some View {
         switch self {
         case .keyboardType(let value):
-            _content.keyboardType(value)
+            _content.keyboardType(value).fyreStyled(.keyboard)
         }
     }
 }

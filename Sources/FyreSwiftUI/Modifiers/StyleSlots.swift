@@ -182,7 +182,7 @@ private struct EnvironmentSlot: StyleSlot {
 
 /// The environment around a slot, so that the slot can put it back. `@Environment(\.self)` would miss some changes, such
 /// as the one from light to dark.
-private final class OuterEnvironment {
+final class OuterEnvironment {
     var values = EnvironmentValues()
 }
 

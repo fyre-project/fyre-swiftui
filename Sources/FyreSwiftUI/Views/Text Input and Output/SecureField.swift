@@ -57,6 +57,7 @@ struct SecureField: View {
                     fyreContext: fyreContext,
                     isFrozenSnapshot: isFrozenSnapshot
                 )
+                if !isFocused { activeSession?.finishFilledText(node.id) }
             }
         )
     }
@@ -75,6 +76,7 @@ struct SecureField: View {
             }
         }
         .equatable()
+        .modifier(FyreTextTraits(node: node))
         .focused($isFocused)
         .onSubmit(submit)
         .onAppear {
