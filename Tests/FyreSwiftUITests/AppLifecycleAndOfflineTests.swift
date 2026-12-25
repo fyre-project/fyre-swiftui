@@ -289,7 +289,7 @@ struct AppLifecycleAndOfflineTests {
         coordinator.bind(to: session)
 
         let popupURL = try #require(URL(string: "https://docs.example.com/reference?section=api"))
-        session.navigation.onWindowOpen?(popupURL)
+        session.navigation.onWindowOpen?(FyreWindowOpenRequest(url: popupURL))
 
         let latest = try #require(coordinator.latestRequest)
         #expect(latest.url == popupURL)
@@ -310,7 +310,7 @@ struct AppLifecycleAndOfflineTests {
 
         // Unsafe URLs are rejected without incrementing dispatchRevision.
         let unsafeURL = try #require(URL(string: "javascript:window.close()"))
-        session.navigation.onWindowOpen?(unsafeURL)
+        session.navigation.onWindowOpen?(FyreWindowOpenRequest(url: unsafeURL))
         #expect(coordinator.dispatchRevision == 1)
         #expect(coordinator.pendingRequests.count == 1)
 

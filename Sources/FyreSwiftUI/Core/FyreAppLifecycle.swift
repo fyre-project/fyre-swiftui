@@ -301,8 +301,8 @@ public final class FyreWindowCoordinator {
         pruneDeadNavigations()
         let key = ObjectIdentifier(navigation)
         boundNavigations[key] = WeakNavigationBox(value: navigation)
-        navigation.onWindowOpen = { [weak self] url in
-            self?.dispatch(url: url)
+        navigation.onWindowOpen = { [weak self] request in
+            self?.dispatch(request)
         }
     }
 
@@ -320,27 +320,16 @@ public final class FyreWindowCoordinator {
         pruneDeadNavigations()
     }
 
-    /// Records and dispatches a new ``FyreWindowOpenRequest`` for `url`.
+    /// Records and dispatches `request`.
     ///
     /// An address that cannot be the one of a page is rejected and logged.
-    @discardableResult
-    public func dispatch(
-        url: URL,
-        targetName: String? = nil,
-        features: String? = nil
-    ) -> FyreWindowOpenRequest? {
-        guard let url = FyreNode.sanitizedURL(from: url.absoluteString, context: .navigation) else {
+    public func dispatch(_ request: FyreWindowOpenRequest) {
+        guard FyreNode.sanitizedURL(from: request.url.absoluteString, context: .navigation) != nil else {
             FyreLoggers.navigation.warning(
-                "Rejected window.open request with unsafe or missing URL scheme '\(url.scheme ?? "<none>", privacy: .public)'"
+                "Rejected window.open request with unsafe or missing URL scheme '\(request.url.scheme ?? "<none>", privacy: .public)'"
             )
-            return nil
+            return
         }
-
-        let request = FyreWindowOpenRequest(
-            url: url,
-            targetName: targetName,
-            features: features
-        )
         latestRequest = request
 
         pendingRequests.append(request)
@@ -355,10 +344,9 @@ public final class FyreWindowCoordinator {
 
         dispatchRevision &+= 1
         FyreLoggers.navigation.debug(
-            "Dispatched window.open request \(request.id.uuidString, privacy: .public) for \(url.schemeAndHost, privacy: .public)"
+            "Dispatched window.open request for \(request.url.schemeAndHost, privacy: .public)"
         )
         onOpenRequest?(request)
-        return request
     }
 
     /// Removes and returns all pending requests in FIFO order.
@@ -380,9 +368,16 @@ public final class FyreWindowCoordinator {
     }
 }
 
+/// Stands in for the windows of SwiftUI in the tests, because it opens none without an app.
+struct FyreWindowsOfTest {
+    let open: @MainActor (_ windowID: String, FyreWindowOpenRequest) -> Void
+}
+
 extension EnvironmentValues {
     /// Optional ``FyreWindowCoordinator`` injected into the SwiftUI environment.
     @Entry public var fyreWindowCoordinator: FyreWindowCoordinator? = nil
+
+    @Entry var windowsOfTest: FyreWindowsOfTest?
 }
 
 @MainActor
@@ -394,6 +389,7 @@ private struct FyreWindowOpenSupportModifier: ViewModifier {
 
     @State private var ownedCoordinator = FyreWindowCoordinator()
     @Environment(\.fyreWindowCoordinator) private var environmentCoordinator
+    @Environment(\.windowsOfTest) private var windowsOfTest
     #if os(macOS) || os(iOS) || os(visionOS)
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
@@ -438,6 +434,7 @@ private struct FyreWindowOpenSupportModifier: ViewModifier {
 
     /// `nil` if the app has a single window, as on an iPhone. SwiftUI would open nothing there.
     private var showWindow: (@MainActor (FyreWindowOpenRequest) -> Void)? {
+        if let windowsOfTest { return { windowsOfTest.open(windowID, $0) } }
         #if os(macOS) || os(iOS) || os(visionOS)
         if supportsMultipleWindows { return { openWindow(id: windowID, value: $0) } }
         #endif

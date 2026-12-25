@@ -27,7 +27,7 @@ struct SystemLogTests {
         let host = ProgrammaticMockHost()
         let engine = FyreEngine(host: host)
         let session = try await engine.openTab()
-        FyreWindowCoordinator().dispatch(url: address)
+        FyreWindowCoordinator().dispatch(FyreWindowOpenRequest(url: address, targetName: "secret"))
         FyreDeepLinkRouter().handle(address, session: session)
         FyreRenderContext.detached.navigate(to: address)
         host.emitNavigationFailure(tabID: session.id, url: address, errorDescription: "secret")

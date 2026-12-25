@@ -319,7 +319,8 @@ extension Fixture {
             tabID: try tabID ?? number("tab_id"),
             url: try url("url"),
             target: try choice("target", of: [.browser, .newWindow]),
-            hasUserActivation: try bool("has_user_activation")
+            hasUserActivation: try bool("has_user_activation"),
+            windowName: try optional("window_name")
         )
     }
 
@@ -386,6 +387,7 @@ extension Fixture {
             tagName: try string("tag_name"),
             observedAttributes: try optional("observed_attributes") ?? [],
             formRole: has("form_role") ? try choice("form_role", of: FyreFormRole.allCases) : .none,
+            formRoleAttributes: try optional("form_role_attributes") ?? [],
             controlStateSchema: has("control_state_schema")
                 ? try choice("control_state_schema", of: FyreControlStateSchema.allCases) : .none,
             valueAttributes: try optional("value_attributes") ?? [],

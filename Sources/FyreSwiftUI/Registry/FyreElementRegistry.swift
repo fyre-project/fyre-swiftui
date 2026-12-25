@@ -10,6 +10,9 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     public let observedAttributes: [String]
     /// What the element is in a `<WebForm>`. A form checks the value of a `.control`, and sends it under its `name`.
     public let formRole: FyreFormRole
+    /// The element only has this role with one of these attributes, whatever it says. So a `<List>` without `selection`
+    /// is no control. If this is empty, the element always has its role.
+    public let formRoleAttributes: [String]
     public let controlStateSchema: FyreControlStateSchema
     /// The attributes that hold the value, such as `value` and `text`. The first one that the element has counts, here and
     /// below.
@@ -49,6 +52,7 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     public init(
         observedAttributes: [String] = [],
         formRole: FyreFormRole = .none,
+        formRoleAttributes: [String] = [],
         controlStateSchema: FyreControlStateSchema = .none,
         valueAttributes: [String] = [],
         presenceAttributes: [String] = [],
@@ -70,6 +74,7 @@ public struct FyreElementDescriptor: Sendable, Equatable, Hashable {
     ) {
         self.observedAttributes = observedAttributes
         self.formRole = formRole
+        self.formRoleAttributes = formRoleAttributes
         self.controlStateSchema = controlStateSchema
         self.valueAttributes = valueAttributes
         self.presenceAttributes = presenceAttributes
@@ -802,6 +807,7 @@ public final class FyreElementRegistry {
                 tagName: tagName,
                 observedAttributes: descriptor?.observedAttributes ?? [],
                 formRole: descriptor?.formRole ?? .none,
+                formRoleAttributes: descriptor?.formRoleAttributes ?? [],
                 controlStateSchema: descriptor?.controlStateSchema ?? .none,
                 valueAttributes: descriptor?.valueAttributes ?? [],
                 presenceAttributes: descriptor?.presenceAttributes ?? [],

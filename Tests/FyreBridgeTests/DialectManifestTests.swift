@@ -25,6 +25,7 @@ struct DialectManifestTests {
                 tagName: "Control\(idx)_\(schema)",
                 observedAttributes: ["value", "disabled", "attr\(idx)"],
                 formRole: try #require(FyreFormRole(rawValue: UInt8(idx % 4))),
+                formRoleAttributes: idx.isMultiple(of: 2) ? ["selection", "attr\(idx)"] : [],
                 controlStateSchema: schema,
                 defaultMin: idx.isMultiple(of: 2) ? "0" : nil,
                 defaultMax: idx.isMultiple(of: 2) ? "\(idx)" : nil,

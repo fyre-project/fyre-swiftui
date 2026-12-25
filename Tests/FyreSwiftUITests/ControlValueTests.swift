@@ -101,8 +101,11 @@ struct ControlValueTests {
         ("<DisclosureGroup />", []),
         ("<Picker required='true' />", ["invalid"]),
         ("<Picker required='true' selection='a' />", []),
-        ("<List required='true' />", ["invalid"]),
-        ("<Table required='true' />", ["invalid"]),
+        ("<List selection='' required='true' />", ["invalid"]),
+        ("<Table selection='' required='true' />", ["invalid"]),
+        // Without a selection, it only arranges its rows, and is no control.
+        ("<List required='true' />", []),
+        ("<Table required='true' />", []),
     ])
     func states(vml: String, expected: [String]) async throws {
         let host = LocalVMLMockHost()

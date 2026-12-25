@@ -14,7 +14,7 @@ extension FyreTCKTests {
     @MainActor
     func backAndForward(updatesInBetween: Bool) async throws {
         let scenarios = try Fixture(contentsOf: Self.fixtures("navigation/back_and_forward.json")).objects("scenarios")
-        #expect(scenarios.count == 20)
+        #expect(scenarios.count == 24)
         for scenario in scenarios {
             let tab = try await HistoryTab(
                 dropsCoveredViews: scenario.bool("client_drops_covered_views"), updatesInBetween: updatesInBetween

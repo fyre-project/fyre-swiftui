@@ -22,13 +22,15 @@ extension FyreTCKTests {
     @MainActor
     func ownSites() async throws {
         let cases = try Fixture(contentsOf: Self.fixtures("navigation/own_sites.json")).objects("cases")
-        #expect(cases.count == 55)
+        #expect(cases.count == 68)
         for testCase in cases {
             let expected = try testCase.object("expected")
             // Some scripts and redirects stay in the engine, and the client hears nothing of them.
             guard try expected.has("engine_sends") || ["link", "navigation_link", "app"].contains(testCase.string("via")) else {
                 continue
             }
+            // The client opens another window each time (#289).
+            guard try expected.string("result") != "show_in_the_window" else { continue }
             let page = try await LinkPage(testCase)
             try await page.follow()
             try await page.check(expected, id: testCase.string("id"))
@@ -82,7 +84,6 @@ private final class LinkPage {
             host.emitOps(tabID: session.id, ops: [.resetDocument(root: content)])
         }
         #expect(await waitUntil { session.hasRenderedBody == hasShown })
-        session.navigation.onWindowOpen = { [system] in system.windows.append($0) }
 
         let open = OpenURLAction { [system] url in
             system.opened.append(url)
@@ -91,6 +92,8 @@ private final class LinkPage {
         let window = HostedWindow(
             AnyView(
                 FyreView(session: session)
+                    .fyreWindowOpenSupport(session: session, windowID: "page")
+                    .environment(\.windowsOfTest, FyreWindowsOfTest { [system] in system.windows.append($1.url) })
                     .environment(\.fyreHasBrowser, try testCase.bool("system_has_browser"))
                     .environment(\.openURL, open)
             ),

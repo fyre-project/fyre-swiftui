@@ -544,6 +544,7 @@ struct CraneWireEncoder {
         writeString(request.url.absoluteString)
         writeU8(request.target.rawValue)
         writeBool(request.hasUserActivation)
+        writeOptString(request.windowName)
     }
 
     mutating func writeCall(_ call: FyreCall) {
@@ -714,6 +715,7 @@ struct CraneWireEncoder {
         writeString(spec.tagName)
         writeStringList(spec.observedAttributes)
         writeU8(spec.formRole.rawValue)
+        writeStringList(spec.formRoleAttributes)
         writeU8(spec.controlStateSchema.rawValue)
         writeStringList(spec.valueAttributes)
         writeStringList(spec.presenceAttributes)
@@ -1436,7 +1438,9 @@ struct CraneWireDecoder {
         guard let target = FyreOpenURLRequest.Target(rawValue: try readU8()) else {
             throw CraneWireError.invalidTag
         }
-        return FyreOpenURLRequest(tabID: tabID, url: url, target: target, hasUserActivation: try readBool())
+        return FyreOpenURLRequest(
+            tabID: tabID, url: url, target: target, hasUserActivation: try readBool(), windowName: try readOptString()
+        )
     }
 
     mutating func readCall() throws -> FyreCall {
@@ -1764,6 +1768,7 @@ struct CraneWireDecoder {
         let tagName = try readString()
         let observedAttributes = try readStringList()
         guard let formRole = FyreFormRole(rawValue: try readU8()) else { throw CraneWireError.invalidTag }
+        let formRoleAttributes = try readStringList()
         let schemaRaw = try readU8()
         guard let schema = FyreControlStateSchema(rawValue: schemaRaw) else {
             throw CraneWireError.invalidTag
@@ -1797,6 +1802,7 @@ struct CraneWireDecoder {
             tagName: tagName,
             observedAttributes: observedAttributes,
             formRole: formRole,
+            formRoleAttributes: formRoleAttributes,
             controlStateSchema: schema,
             valueAttributes: valueAttributes,
             presenceAttributes: presenceAttributes,
@@ -1827,7 +1833,7 @@ struct CraneWireDecoder {
         let contentType = try readString()
         let vssMediaType = try readString()
         let elemCount = try readCount()
-        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 67)
+        try checkListPrealloc(count: elemCount, maxItems: Self.maxListItems, minItemWireBytes: 71)
         var elements: [FyreElementDefinitionSpec] = []
         elements.reserveCapacity(elemCount)
         for _ in 0..<elemCount {

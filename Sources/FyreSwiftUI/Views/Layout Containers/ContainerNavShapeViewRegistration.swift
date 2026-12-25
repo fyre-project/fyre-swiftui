@@ -10,6 +10,8 @@ extension FyreElementRegistry {
     func registerBuiltInContainerNavShapeViews() {
         let scrollProperties = ["scrollTop", "scrollLeft", "scrollWidth", "scrollHeight"]
         let scrollMethods = ["scrollTo", "scrollIntoView"]
+        // Without any of these, a list only arranges its rows, see `List.usesSelection`.
+        let selectionAttributes = ["selection", "selectionMode", "allowsMultipleSelection", "multiple"]
         // Whether the user can select several rows. `List` reads these attributes in the same way.
         let rowSelection = [
             FyreStateAttribute(.multiple, "selectionMode", value: "multiple"),
@@ -85,6 +87,7 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
                 formRole: .control,
+                formRoleAttributes: selectionAttributes,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
                 stateAttributes: rowSelection,
@@ -113,6 +116,7 @@ extension FyreElementRegistry {
             descriptor: FyreElementDescriptor(
                 observedAttributes: ["selection", "selectionMode", "allowsMultipleSelection", "disabled"],
                 formRole: .control,
+                formRoleAttributes: selectionAttributes,
                 controlStateSchema: .selection,
                 valueAttributes: ["selection"],
                 stateAttributes: rowSelection,

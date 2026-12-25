@@ -49,6 +49,7 @@ extension FyreTCKTests {
             guard let actual = known[element.tagName] else { continue }
             let name: Comment = "\(element.tagName)"
             #expect(actual.formRole == element.formRole, name)
+            #expect(actual.formRoleAttributes == element.formRoleAttributes, name)
             guard element.formRole == .control else { continue }
             #expect(actual.controlStateSchema == element.controlStateSchema, name)
             #expect(actual.valueAttributes == element.valueAttributes, name)
@@ -78,6 +79,7 @@ private final class ControlPage {
         for element in elements {
             let descriptor = FyreElementDescriptor(
                 formRole: element.formRole,
+                formRoleAttributes: element.formRoleAttributes,
                 controlStateSchema: element.controlStateSchema,
                 valueAttributes: element.valueAttributes,
                 presenceAttributes: element.presenceAttributes,
