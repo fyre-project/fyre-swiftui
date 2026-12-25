@@ -226,6 +226,8 @@ struct FyreTransferElement {
     func send(_ detail: FyreTransferDetail, as event: String) {
         // The tab can have gone on to another page in the meantime, which must not hear of it.
         guard !isFrozen, session.pageFiles === files, let json = try? FyrePageJSON.text(detail) else { return }
+        // A wrong control has its files now.
+        session.wrongValues.end()
         session.dispatchCustomEvent(node.id, name: event, detailJSON: json, isFromUser: true)
     }
 

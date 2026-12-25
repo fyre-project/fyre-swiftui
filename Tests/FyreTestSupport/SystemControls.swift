@@ -54,6 +54,9 @@ extension HostedWindow {
         press(.return)
     }
 
+    /// Clicks into a `TextField` or a `SecureField`.
+    public func focus(in index: Int) { window.makeFirstResponder(field(index)) }
+
     /// SwiftUI draws a `Toggle` and a `Slider` itself. VoiceOver can use them.
     public func switchToggle() { #expect(accessibilityElement("AXCheckBox")?.press() == true) }
 
@@ -135,6 +138,24 @@ extension HostedWindow {
         field.becomeFirstResponder()
         if field.delegate?.textFieldShouldReturn?(field) != false { field.sendActions(for: .editingDidEndOnExit) }
         field.resignFirstResponder()
+    }
+
+    /// Taps into a `TextField` or a `SecureField`.
+    public func focus(in index: Int) { control(UITextField.self, index)?.becomeFirstResponder() }
+
+    /// Whether a `TextField` or a `SecureField` has the focus of a remote.
+    public func isFocused(in index: Int) -> Bool { control(UITextField.self, index)?.isFocused ?? false }
+
+    /// Where the first control of this type is, in the window.
+    public func frame<Control: UIView>(of type: Control.Type) -> CGRect? {
+        control(type).map { $0.convert($0.bounds, to: window) }
+    }
+
+    /// Whether a tap in the middle of the first control of this type reaches it.
+    public func reaches<Control: UIView>(_ type: Control.Type) -> Bool {
+        guard let control = control(type) else { return false }
+        let middle = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: window)
+        return window.hitTest(middle, with: nil)?.isDescendant(of: control) == true
     }
 
     /// The text fields of the alert in front of the view, once it is open.

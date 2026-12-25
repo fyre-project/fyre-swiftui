@@ -819,7 +819,7 @@ public final class FyreElementRegistry {
             fileModifiers: ["fileImporter", "photosPicker"].filter(registeredModifierNames.contains),
             nativeFunctions: nativeFunctions.keys.sorted(),
             capabilityIDs: capabilities.keys.sorted(),
-            validationMessages: FyreValidationMessage.texts
+            validationMessages: FyreValidationMessage.texts(in: .current)
         )
     }
 
