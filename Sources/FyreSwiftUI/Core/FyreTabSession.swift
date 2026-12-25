@@ -450,6 +450,7 @@ public final class FyreTabSession: Identifiable {
             return KeyboardFocus.isComposing(in: self)
         }
         self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
+        self.store.hasView = { [registry = engine.registry] in registry.hasView(for: $0) }
         self.measurement.onLeave = { [weak self] in self?.hide($0) }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }

@@ -86,6 +86,10 @@ public final class FyreNodeStore {
     @ObservationIgnored
     var coveredRoot: (FyreNodeID) -> FyreNode? = { _ in nil }
 
+    /// Whether the app has a view for elements with this tag.
+    @ObservationIgnored
+    var hasView: (String) -> Bool = { _ in true }
+
     /// New values that wait until that word is finished.
     @ObservationIgnored
     private(set) var waitingValues: [FyreNodeID: (state: FyreControlState, revision: UInt64)] = [:]
@@ -184,7 +188,7 @@ public final class FyreNodeStore {
             $0.tagName == "NavigationStack" && $0.isClientStack == nil && !$0.isInHiddenElement
         }
         guard !newStacks.isEmpty else { return }
-        let outermostStack = root?.outermostStack
+        let outermostStack = root?.outermostStack(hasView: hasView)
         for stack in newStacks { stack.isClientStack = stack === outermostStack }
     }
 
