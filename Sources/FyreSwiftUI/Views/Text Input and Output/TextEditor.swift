@@ -278,6 +278,7 @@ struct TextEditor: View {
                     if activeSession.pendingFocusNodeID != node.id {
                         activeSession.setFocus(node.id)
                     }
+                    selection.reportSoon(reportSelection)
                 } else {
                     activeSession.finishTextEdit(node.id)
                     activeSession.loseFocus(node.id) { isFocused }
