@@ -280,9 +280,18 @@ struct LeavingTests {
 
     @Test("Escape and Command-Period close a sheet of the app only after the user has answered", arguments: [
         ("\u{1b}", true), (".", true), ("\u{1b}", false),
-    ])
-    func sheetOfApp(key: String, isAsking: Bool) async throws {
-        let tab = try await AskingTab(isTouched: isAsking, around: .sheet, startsWithForm: true)
+    ], [true, false])
+    func sheetOfApp(way: (key: String, isAsking: Bool), hasButton: Bool) async throws {
+        let (key, isAsking) = way
+        let tab = try await AskingTab(isTouched: isAsking, around: .sheet, hasCancelButton: hasButton, startsWithForm: true)
+        // On macOS 15, SwiftUI lets both keys press the button of the app, and the sheet stays open.
+        if isMacOS15, hasButton {
+            try await tab.pressToClose(key)
+            #expect(await waitUntil { tab.app.cancels == 1 })
+            await tab.settle()
+            #expect(tab.app.showsPage && tab.window.window.sheets.count == 1 && tab.dialog == nil)
+            return await tab.close()
+        }
         for button in isAsking ? ["Stay", "Leave"] : [] {
             try await tab.pressToClose(key)
             let isAsked = await waitUntil { tab.hasButton(button) }
@@ -293,7 +302,7 @@ struct LeavingTests {
         }
         if !isAsking { try await tab.pressToClose(key) }
         #expect(await waitUntil { !tab.app.showsPage && tab.window.window.sheets.isEmpty })
-        // The app does the same without a page that can ask: its button is for the mouse.
+        // Newer systems do the same without a page that can ask: there, the button is for the mouse.
         #expect(tab.app.cancels == 0)
         #expect(!isAsking || tab.engine.session(for: tab.session.id) == nil)
         await tab.close()
@@ -560,11 +569,13 @@ private final class AppAround {
     }
 
     let place: Place
+    /// Whether the sheet has a button for Escape.
+    let hasCancelButton: Bool
     var showsPage = true
     /// How often the user has pressed the button of the app.
     var cancels = 0
 
-    init(_ place: Place) { self.place = place }
+    init(_ place: Place, hasCancelButton: Bool) { (self.place, self.hasCancelButton) = (place, hasCancelButton) }
 }
 
 private struct AppAroundView: View {
@@ -583,7 +594,7 @@ private struct AppAroundView: View {
             SwiftUI.Text("My App").sheet(isPresented: $app.showsPage) {
                 SwiftUI.VStack {
                     FyreView(session: session)
-                    SwiftUI.Button("Cancel") { app.cancels += 1 }.keyboardShortcut(.cancelAction)
+                    if app.hasCancelButton { SwiftUI.Button("Cancel") { app.cancels += 1 }.keyboardShortcut(.cancelAction) }
                 }
                 .frame(width: 360, height: 300)
             }
@@ -611,9 +622,9 @@ private final class AskingTab {
     init(
         language: String = "en", listener: String? = "preventDefault", isTouched: Bool = true, pagesBefore: [String] = [],
         hint: FyrePresentationHint? = nil, isInTab: Bool = false, isScriptClosable: Bool = false,
-        around place: AppAround.Place = .window, startsWithForm: Bool = false
+        around place: AppAround.Place = .window, hasCancelButton: Bool = true, startsWithForm: Bool = false
     ) async throws {
-        app = AppAround(place)
+        app = AppAround(place, hasCancelButton: hasCancelButton)
         isOnSheet = hint != nil || place == .sheet
         func page(_ content: String) -> String {
             let stack = "<NavigationStack>\(content)</NavigationStack>"
