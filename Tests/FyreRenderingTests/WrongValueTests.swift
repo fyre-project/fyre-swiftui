@@ -116,6 +116,35 @@ struct WrongValueTests {
         await page.close()
     }
 
+    #if os(tvOS)
+    /// On an Apple TV, a picker has segments, and the first one is chosen as soon as they have the focus.
+    @Test("A wrong picker chooses nothing by itself, and its message stays until the user closes it")
+    func pickerWithSegments() async throws {
+        let page = try await Page("""
+        <WebForm action="/send" method="post"><VStack>
+            <TextField id="name" name="name" value="Ada" />
+            <Picker id="size" name="size" selection="" required="true">
+                <Text tag="s">Small</Text><Text tag="l">Large</Text>
+            </Picker>
+            <Button id="send" type="submit">Send</Button>
+        </VStack></WebForm>
+        """)
+        // The user has not been at the picker.
+        #expect(await waitUntil { page.window.isFocused(in: 0) })
+        page.send()
+        let message = Page.text("valueMissing.selection")
+        #expect(await page.shows("size", message))
+        // The alert takes the focus from the field, and gives it back.
+        #expect(await waitUntil { !page.window.isFocused(in: 0) })
+        #expect(await page.shows("size", message))
+        page.session.respondToDialog(.accepted(text: nil))
+        #expect(await waitUntil { page.window.isFocused(in: 0) })
+        #expect(page.edits.isEmpty, "\(page.edits)")
+        #expect(page.focusCount("size") == 0)
+        await page.close()
+    }
+    #endif
+
     // MARK: What the client cannot show
 
     @Test("A control that nobody can see is reported, and the next one shows its message", arguments: Unseen.here)
@@ -309,13 +338,15 @@ struct WrongValueTests {
         var isField: Bool { [.textField, .secureField, .textEditor].contains(self) }
 
         /// Whether the control can have the keyboard focus here. A switch of an iPad cannot, and a checkbox of a Mac
-        /// only with keyboard navigation.
+        /// only with keyboard navigation. A picker of an Apple TV gets none, or it would choose a value by itself.
         @MainActor
         var canHaveFocus: Bool {
             #if os(macOS)
             self != .toggle || NSApplication.shared.isFullKeyboardAccessEnabled
             #elseif os(iOS)
             self != .toggle
+            #elseif os(tvOS)
+            self != .picker
             #else
             true
             #endif
