@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 import Synchronization
 import Testing
@@ -7,6 +8,7 @@ import FyreBridge
 @testable import FyreSwiftUI
 import FyreTestSupport
 
+#if os(macOS)
 /// A page with one control, its engine, and the window that shows it to a user.
 @MainActor
 final class ControlPage {
@@ -119,6 +121,7 @@ extension HostedWindow {
         return nil
     }
 }
+#endif
 
 extension FyreNode {
     /// The elements of the page that match, from top to bottom.
@@ -132,4 +135,3 @@ extension FyreNode {
         return found
     }
 }
-#endif

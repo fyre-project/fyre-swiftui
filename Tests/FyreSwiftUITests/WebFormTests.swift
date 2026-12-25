@@ -30,6 +30,22 @@ struct WebFormTests {
         await page.close()
     }
 
+    @Test("A <HelpLink> in a form is a plain button, and never sends it")
+    func helpLink() async throws {
+        let page = try await FormPage("""
+        <WebForm action="/send" method="post">
+            <TextField name="name" value="Ada" />
+            <HelpLink id="help" type="submit" name="way" value="help" />
+            <Button id="send" type="submit" name="way" value="send">Send</Button>
+        </WebForm>
+        """)
+        try await page.press("help")
+        try await page.settle(with: "help")
+        try await page.press("send")
+        #expect(await page.sent(1) == ["name=Ada&way=send"])
+        await page.close()
+    }
+
     @Test("If Return also presses the submit button, the form is sent once", arguments: [
         """
         <WebForm action="/send" method="post">
@@ -109,6 +125,35 @@ struct WebFormTests {
         let button = page.window.toolbarAccessibilityElements.flatMap(\.all).first { $0.label == "Save" }
         #expect(try #require(button).press())
         #expect(await page.sent(1) == ["token=b7Q&name=Ada&note=Soon&stars=5&outside=2"])
+        await page.close()
+    }
+
+    @Test("A form around the stack of its page also has the controls in a view that a link opens")
+    func formAroundStack() async throws {
+        let page = try await FormPage("""
+        <WebForm action="/send" method="post" style="toolbar(content: :actions)">
+            <NavigationStack><VStack>
+                <TextField id="name" name="name" value="Ada" />
+                <NavigationLink id="link">
+                    <Text>Address</Text>
+                    <VStack template="destination">
+                        <TextField id="city" name="city" value="London" /><Button id="reset" type="reset">Undo</Button>
+                    </VStack>
+                </NavigationLink>
+            </VStack></NavigationStack>
+            <ToolbarItem template="actions"><Button type="submit" name="way" value="save">Save</Button></ToolbarItem>
+        </WebForm>
+        """)
+        try await page.type("Grace", into: "name")
+        try await page.press("link")
+        #expect(await waitUntil { page.session.hasMountedDestination })
+        try await page.type("Paris", into: "city")
+        #expect(await waitUntil { page.texts(of: ["name", "city"]) == ["Grace", "Paris"] })
+        try await page.press("reset")
+        #expect(await waitUntil { page.texts(of: ["name", "city"]) == ["Ada", "London"] })
+        try await page.type("Paris", into: "city")
+        page.window.press(.return)
+        #expect(await page.sent(1) == ["name=Ada&city=Paris&way=save"])
         await page.close()
     }
 

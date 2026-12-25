@@ -5,6 +5,17 @@ public enum ScaleEffectModifier: @unchecked Sendable {
     case scaleEffectWithCoreFoundationCGSizeSwiftUICoreUnitPoint(CoreFoundation.CGSize, anchor: SwiftUICore.UnitPoint)
     case scaleEffectWithCoreFoundationCGFloatSwiftUICoreUnitPoint(CoreFoundation.CGFloat, anchor: SwiftUICore.UnitPoint)
     case scaleEffectWithCoreFoundationCGFloatCoreFoundationCGFloatSwiftUICoreUnitPoint(x: CoreFoundation.CGFloat, y: CoreFoundation.CGFloat, anchor: SwiftUICore.UnitPoint)
+    #if os(visionOS)
+    case inDepth(x: CGFloat, y: CGFloat, z: CGFloat, anchor: UnitPoint3D)
+    #endif
+
+    /// Whether it scales in depth. Then the fast layer, which only draws flat, leaves it to SwiftUI.
+    var isInDepth: Bool {
+        #if os(visionOS)
+        if case .inDepth = self { return true }
+        #endif
+        return false
+    }
 }
 
 extension ScaleEffectModifier: RuntimeViewModifier {
@@ -38,6 +49,13 @@ extension ScaleEffectModifier: RuntimeViewModifier {
             errors.append(error)
         }
         do {
+            #if os(visionOS)
+            // With `z`, it is the form for depth.
+            if syntax.argument(named: "z") != nil {
+                self = try Self.inDepth(syntax)
+                return
+            }
+            #endif
             try syntax.validateArguments(allowedLabels: ["x", "y", "anchor"], maxUnlabeled: 0, modifier: "ScaleEffectModifier")
             let x: CoreFoundation.CGFloat = try syntax.parseDefaultArgument(named: "x", default: 1.0, modifier: "ScaleEffectModifier")
             let y: CoreFoundation.CGFloat = try syntax.parseDefaultArgument(named: "y", default: 1.0, modifier: "ScaleEffectModifier")
@@ -55,6 +73,22 @@ extension ScaleEffectModifier: RuntimeViewModifier {
         }
         throw ModifierParseError.noMatchingVariant(modifier: "ScaleEffectModifier", errors: errors)
     }
+
+    #if os(visionOS)
+    private static func inDepth(_ syntax: ModifierCall) throws -> Self {
+        let modifier = "ScaleEffectModifier"
+        try syntax.validateArguments(allowedLabels: ["x", "y", "z", "anchor"], maxUnlabeled: 0, modifier: modifier)
+        func scale(_ name: String) throws -> CGFloat {
+            let value: CGFloat = try syntax.parseDefaultArgument(named: name, default: 1, modifier: modifier)
+            guard value.isFinite else {
+                throw ModifierParseError.invalidArgumentValue(modifier: modifier, argument: name, reason: "\(name) scale must be finite")
+            }
+            return value
+        }
+        let anchor: UnitPoint3D = try syntax.parseDefaultArgument(named: "anchor", default: .center, modifier: modifier)
+        return .inDepth(x: try scale("x"), y: try scale("y"), z: try scale("z"), anchor: anchor)
+    }
+    #endif
 
     private static func sanitizeScale(_ value: CoreFoundation.CGFloat) -> CoreFoundation.CGFloat {
         value.isFinite ? value : 1.0
@@ -75,6 +109,10 @@ extension ScaleEffectModifier: RuntimeViewModifier {
             _content.scaleEffect(Self.sanitizeScale(value0), anchor: anchor)
         case .scaleEffectWithCoreFoundationCGFloatCoreFoundationCGFloatSwiftUICoreUnitPoint(x: let x, y: let y, anchor: let anchor):
             _content.scaleEffect(x: Self.sanitizeScale(x), y: Self.sanitizeScale(y), anchor: anchor)
+        #if os(visionOS)
+        case .inDepth(let x, let y, let z, let anchor):
+            _content.scaleEffect(x: x, y: y, z: z, anchor: anchor)
+        #endif
         }
     }
 }

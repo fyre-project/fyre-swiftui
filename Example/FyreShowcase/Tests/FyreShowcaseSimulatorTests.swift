@@ -32,7 +32,7 @@ struct TestHostTests {
 private enum SimulatorTestSupport {
     static let shapeTags: Set<String> = [
         "Rectangle", "RoundedRectangle", "Circle", "Ellipse", "Capsule", "UnevenRoundedRectangle",
-        "ContainerRelativeShape",
+        "ContainerRelativeShape", "Path", "ButtonBorderShape", "TextInputBorderShape", "ConcentricRectangle",
     ]
 
     static let containerChildTags: Set<String> = [
@@ -278,7 +278,19 @@ struct FyreShowcaseSimulatorTests {
         #expect(registry.makeDialectManifest().fileModifiers == ["fileImporter", "photosPicker"])
         #endif
         #endif
+        #if os(watchOS)
+        #expect(!parser.parse("digitalCrownRotation(attr(crown), from: 0, through: 10, sensitivity: .low)").hasIssues)
+        #expect(!parser.parse("digitalCrownRotation(detent: attr(crown), from: 0, through: 10, by: 1, isContinuous: true)").hasIssues)
+        #expect(parser.parse("digitalCrownRotation(attr(crown), from: 10, through: 0)").hasIssues)
+        #endif
         #if os(visionOS)
+        if #available(visionOS 2.4, *) {
+            #expect(!parser.parse("glassBackgroundEffect(.plate, displayMode: .implicit)").hasIssues)
+            #expect(!parser.parse("glassBackgroundEffect(.feathered(padding: 20), in: .capsule)").hasIssues)
+        }
+        if #available(visionOS 26.0, *) {
+            #expect(!parser.parse("manipulable(coordinateSpace: .global, onChanged: moved)").hasIssues)
+        }
         #expect(!parser.parse("safeAreaPadding(8)").hasIssues)
         #expect(!parser.parse("scrollBounceBehavior(.basedOnSize)").hasIssues)
         #expect(!parser.parse("rotation3DEffect(.degrees(15), axis: (1, 0, 0))").hasIssues)
@@ -1535,6 +1547,41 @@ private final class ModelServer: FyreImageResourceFetcher {
     }
 }
 
+/// Answers the client's own fetcher with the files of the test, and says that nobody may keep them. No other fetcher can say
+/// that.
+private final class PrivateServer: URLProtocol {
+    private static let files = Mutex(FileServer())
+
+    static func fetcher(for server: FileServer) -> FyreDefaultImageFetcher {
+        files.withLock { $0 = server }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PrivateServer.self]
+        return FyreDefaultImageFetcher(configuration: configuration)
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, let answer = HTTPURLResponse(
+            url: url, statusCode: 200, httpVersion: nil, headerFields: ["Cache-Control": "no-store"]
+        ) else { return }
+        let server = Self.files.withLock(\.self)
+        nonisolated(unsafe) let download = self
+        Task {
+            do {
+                let file = try await server.fetchImageData(from: url, for: nil, maxBytes: .max).data
+                download.client?.urlProtocol(download, didReceive: answer, cacheStoragePolicy: .notAllowed)
+                download.client?.urlProtocol(download, didLoad: file)
+                download.client?.urlProtocolDidFinishLoading(download)
+            } catch {
+                download.client?.urlProtocol(download, didFailWithError: error)
+            }
+        }
+    }
+}
+
 @MainActor
 @Suite("Models", .oneAtATime)
 struct Model3DTests {
@@ -1588,6 +1635,30 @@ struct Model3DTests {
         await app.close()
     }
 
+    /// After a reload, the model is still in the same view.
+    @Test("After `no-store`, a new page shows no model before its own answer", arguments: [false, true])
+    func modelThatNobodyMayKeep(isNextPage: Bool) async throws {
+        let app = try await ModelApp(mayBeKept: false)
+        #expect(await waitUntil { app.shown == ["a": "cube", "b": "cube"] })
+
+        let names = isNextPage ? ["c", "d"] : ["a", "b"]
+        for answer in ["wide", "failed"] {
+            app.server.hold(ModelApp.address)
+            try app.open(isNextPage ? "second" : "first", with: names)
+            #expect(await waitUntil { names.allSatisfy { app.shown[$0] == "loading" } })
+            if answer == "wide" {
+                app.server.deliver(Box.wide, at: ModelApp.address)
+            } else {
+                app.server.fail(with: URLError(.notConnectedToInternet), at: ModelApp.address)
+            }
+            #expect(await waitUntil { names.allSatisfy { app.shown[$0] == answer } })
+        }
+        let history = (isNextPage ? [] : ["loading", "cube"]) + ["loading", "wide", "loading", "failed"]
+        #expect(names.map { app.history[$0] } == [history, history])
+        #expect(app.server.requests.count == 3)
+        await app.close()
+    }
+
     @Test("A model stays while its file is the same or the server does not answer, and goes when the file is gone")
     func sameModel() async throws {
         let app = try await ModelApp()
@@ -1630,7 +1701,7 @@ private final class ModelApp {
     var isLoading: Bool { engine.modelLoader.downloadCount > 0 }
 
     /// Opens the page "first" with the elements "a" and "b".
-    init() async throws {
+    init(mayBeKept: Bool = true) async throws {
         let standard = FyreElementRegistry.standard()
         let registry = FyreElementRegistry.standard()
         registry.registerView("Model3D", descriptor: standard.elementDescriptor(for: "Model3D")) { [record] node in
@@ -1646,7 +1717,7 @@ private final class ModelApp {
                 if record.history[name]?.last != shown { record.history[name, default: []].append(shown) }
             }
         }
-        host.imageResourceFetcher = server
+        host.imageResourceFetcher = mayBeKept ? server : PrivateServer.fetcher(for: server)
         engine = FyreEngine(host: host, registry: registry)
         session = try await engine.openTab(url: URL(string: "https://app.example/first")!)
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))
@@ -1676,5 +1747,81 @@ private final class ModelApp {
         window.close()
         await engine.shutdown()
     }
+}
+#endif
+
+#if !os(macOS)
+/// On a Mac, `VideoPlayerTests` check this.
+@MainActor
+@Suite("Videos", .oneAtATime)
+struct VideoLoadingTests {
+    @Test("<VideoPlayer> loads its video through the client")
+    func loads() async throws {
+        let server = try await LocalServer(headers: ["Content-Type: video/mp4"], body: Data("not a video".utf8), ranges: true)
+        defer { server.stop() }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: #"<VStack><VideoPlayer id="video" url="film.mp4" /></VStack>"#)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: server.url.appending(path: "page"))
+        try await SimulatorTestSupport.withMountedView(
+            FyreView(session: session), size: SimulatorTestSupport.defaultHostSize
+        ) {
+            #if os(watchOS)
+            // The whole video comes into a file, which goes with its element.
+            #expect(await waitUntil { Self.videos().count == 1 })
+            #expect(server.requests.count == 1 && !server.requests[0].contains("Range:"))
+            let video = try #require(session.store.root?.descendant(withID: "video"))
+            session.store.apply(RenderCommit(
+                tabID: session.id, sequence: session.store.lastSequence + 1, ops: [.removeNode(nodeID: video.id)]
+            ))
+            #expect(await waitUntil { Self.videos().isEmpty })
+            #else
+            #expect(await waitUntil { !server.requests.isEmpty })
+            #expect(server.requests.allSatisfy { $0.contains("Range: bytes=") })
+            #endif
+        }
+        await engine.shutdown()
+    }
+
+    #if os(watchOS)
+    @Test("<VideoPlayer> loads its video only once it is on the screen")
+    func loadsOnScreen() async throws {
+        let server = try await LocalServer(headers: ["Content-Type: video/mp4"], body: Data("not a video".utf8), ranges: true)
+        defer { server.stop() }
+        let host = LocalVMLMockHost()
+        host.registerRoute("/page", vml: """
+        <ScrollView id="scroll"><VStack>
+            <Color style="frame(height: 900)"/>
+            <VideoPlayer id="video" url="film.mp4" style="frame(height: 100)"/>
+        </VStack></ScrollView>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: server.url.appending(path: "page"))
+        try await SimulatorTestSupport.withMountedView(
+            FyreView(session: session), size: SimulatorTestSupport.defaultHostSize
+        ) {
+            #expect(await waitUntilStill { server.requests.count } == 0)
+            let scroll = try #require(session.store.root?.descendant(withID: "scroll"))
+            session.store.apply(RenderCommit(
+                tabID: session.id, sequence: session.store.lastSequence + 1,
+                ops: [.setAttribute(nodeID: scroll.id, name: "scrollPosition", value: "video")]
+            ))
+            #expect(await waitUntil { server.requests.count == 1 })
+            // Its file goes with it, so that the other test finds none.
+            let video = try #require(session.store.root?.descendant(withID: "video"))
+            session.store.apply(RenderCommit(
+                tabID: session.id, sequence: session.store.lastSequence + 1, ops: [.removeNode(nodeID: video.id)]
+            ))
+            #expect(await waitUntil { Self.videos().isEmpty })
+        }
+        await engine.shutdown()
+    }
+
+    /// The videos that the app keeps for a page.
+    private static func videos() -> [URL] {
+        let files = FileManager.default.enumerator(at: .cachesDirectory, includingPropertiesForKeys: nil)?.allObjects
+        return (files as? [URL] ?? []).filter { $0.pathExtension == "mp4" && $0.pathComponents.contains("dev.fyre.crane.files") }
+    }
+    #endif
 }
 #endif

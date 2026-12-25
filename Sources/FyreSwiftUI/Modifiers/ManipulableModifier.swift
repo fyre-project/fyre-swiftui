@@ -2,15 +2,18 @@ import SwiftUI
 
 #if os(visionOS)
 
-/// Lets people pick a view up, turn it and scale it: `manipulable()`, with `operations:`, `inertia:`,
-/// `isEnabled:` and `onChanged: manipulated`. `manipulable(using: handle)` moves the view with the
+/// Lets people pick a view up, turn it and scale it: `manipulable()`, with `coordinateSpace:`, `operations:`,
+/// `inertia:`, `isEnabled:` and `onChanged: manipulated`. `manipulable(using: handle)` moves the view with the
 /// `manipulationGesture(updating: handle)` of another view.
 ///
 /// The event of `onChanged` has the `phase`, the `translation`, the `scale` and the `rotation`. The page gets
 /// one for each new phase, not for each movement.
 @available(visionOS 26.0, *)
 public enum ManipulableModifier: Sendable {
-    case manipulable(operations: Manipulable.Operation.Set, inertia: Manipulable.Inertia, isEnabled: Bool, onChanged: String?)
+    case manipulable(
+        coordinateSpace: ParsedCoordinateSpace, operations: Manipulable.Operation.Set, inertia: Manipulable.Inertia,
+        isEnabled: Bool, onChanged: String?
+    )
     case manipulableUsing(name: String)
 }
 
@@ -29,16 +32,17 @@ extension ManipulableModifier: RuntimeViewModifier {
         try syntax.validateArguments(allowedLabels: ManipulationOptions.labels, maxUnlabeled: 0, modifier: modifier)
         let options = try ManipulationOptions(syntax: syntax, modifier: modifier)
         self = .manipulable(
-            operations: options.operations, inertia: options.inertia,
+            coordinateSpace: options.coordinateSpace, operations: options.operations, inertia: options.inertia,
             isEnabled: options.isEnabled, onChanged: options.onChanged
         )
     }
 
     public func body(content: Content) -> some View {
         switch self {
-        case .manipulable(let operations, let inertia, let isEnabled, let onChanged):
+        case .manipulable(let coordinateSpace, let operations, let inertia, let isEnabled, let onChanged):
             ManipulableBody(
-                operations: operations, inertia: inertia, isEnabled: isEnabled, eventName: onChanged, content: content
+                coordinateSpace: coordinateSpace, operations: operations, inertia: inertia, isEnabled: isEnabled,
+                eventName: onChanged, content: content
             )
         case .manipulableUsing(let name):
             ManipulableUsingBody(name: name, content: content)
@@ -48,6 +52,7 @@ extension ManipulableModifier: RuntimeViewModifier {
 
 @available(visionOS 26.0, *)
 private struct ManipulableBody<Content: View>: View {
+    let coordinateSpace: ParsedCoordinateSpace
     let operations: Manipulable.Operation.Set
     let inertia: Manipulable.Inertia
     let isEnabled: Bool
@@ -59,7 +64,9 @@ private struct ManipulableBody<Content: View>: View {
 
     var body: some View {
         let send = events.send
-        content.manipulable(operations: operations, inertia: inertia, isEnabled: isEnabled) { event in
+        content.manipulable(
+            coordinateSpace: coordinateSpace, operations: operations, inertia: inertia, isEnabled: isEnabled
+        ) { event in
             let detail = ManipulationOptions.detail(event)
             guard let eventName, let phase = detail["phase"] as? String, phase != last else { return }
             last = phase

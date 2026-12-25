@@ -2,10 +2,13 @@ import SwiftUI
 
 /// A type-erased InsettableShape that can be parsed from syntax.
 public struct AnyInsettableShape: InsettableShape, SyntaxConvertible {
+    /// The shape itself, because SwiftUI looks at its type in some places.
+    let base: any InsettableShape
     private let _path: @Sendable (CGRect) -> Path
     private let _inset: @Sendable (CGFloat) -> AnyInsettableShape
 
     public init<S: InsettableShape>(_ shape: S) {
+        self.base = shape
         self._path = { rect in shape.path(in: rect) }
         self._inset = { amount in AnyInsettableShape(shape.inset(by: amount)) }
     }

@@ -63,6 +63,23 @@ struct NavigationContainerTests {
         }
     }
 
+    /// In SwiftUI, what is around a stack has no place in its bar. But a form around the whole page is in the stack of the client.
+    @Test("The buttons of a form are in the bar of the page, also if the form is around its stack")
+    func formAroundStack() async throws {
+        try await expectMatch("""
+        <WebForm action="/orders" method="post" style="toolbar(content: :actions)">
+            <NavigationStack><List style='navigationTitle("Order")'><Text>Tea</Text></List></NavigationStack>
+            <ToolbarItem template="actions" placement="primaryAction"><Button type="submit">Send</Button></ToolbarItem>
+        </WebForm>
+        """, size: size, patience: patience) {
+            NavigationStack {
+                List { Text("Tea") }.navigationTitle("Order").toolbar {
+                    ToolbarItem(placement: .primaryAction) { Button("Send") {} }
+                }
+            }
+        }
+    }
+
     @Test("A page of columns looks like the same columns in SwiftUI")
     func columns() async throws {
         try await expectMatch("""
@@ -77,6 +94,32 @@ struct NavigationContainerTests {
             } detail: {
                 NavigationStack { Text("Hello").navigationTitle("Letter") }
             }
+        }
+    }
+
+    @Test("What shows nothing is neither a column nor a tab")
+    func invisibleElementsInContainers() async throws {
+        try await expectMatch("""
+        <NavigationSplitView>
+            <style>Label { bold(); }</style>
+            <List style='navigationTitle("Boxes")'><Text>Inbox</Text></List>
+            <script>1</script>
+            <Text>Choose something</Text>
+        </NavigationSplitView>
+        """, size: CGSize(width: 900, height: 600), patience: patience) {
+            NavigationSplitView(columnVisibility: .constant(.automatic)) {
+                List { Text("Inbox") }.navigationTitle("Boxes")
+            } detail: {
+                Text("Choose something")
+            }
+        }
+        try await expectMatch("""
+        <TabView>
+            <script>1</script>
+            <Text style="tabItem(:label)">First<Text template="label">One</Text></Text>
+        </TabView>
+        """, size: size, patience: patience) {
+            TabView(selection: .constant("a")) { Text("First").tabItem { Text("One") }.tag("a") }
         }
     }
     #endif

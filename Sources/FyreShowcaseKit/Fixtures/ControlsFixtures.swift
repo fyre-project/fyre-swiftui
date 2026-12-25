@@ -189,6 +189,7 @@ extension ShowcaseFixtures {
                 <RenameButton id="btn-system-rename" style="renameAction(action: rename)" />
                 <SignInWithAppleButton id="btn-system-apple" type="continue" requestedScopes="[.fullName, .email]" style="signInWithAppleButtonStyle(.black).frame(maxWidth: 280, minHeight: 44, maxHeight: 44)" />
                 <PasteButton id="btn-system-paste" />
+                <PhotosPicker id="btn-system-photos" selection="[]" matching="images">Choose Photos</PhotosPicker>
                 <Text id="buttons-system-status" style="font(.caption).monospaced().foregroundStyle(.secondary)">Sign in with Apple needs an app with that entitlement</Text>
             </VStack>
         </VStack>

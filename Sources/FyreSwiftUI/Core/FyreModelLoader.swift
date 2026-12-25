@@ -36,7 +36,7 @@ final class FyreModelLoader {
         deinit { task.cancel() }
     }
 
-    private let fetcher: any FyreImageResourceFetcher
+    let fetcher: any FyreImageResourceFetcher
     /// Elements on pages of the same origin share their models.
     private var entries: [FyreDownload: Entry] = [:]
 
@@ -47,8 +47,12 @@ final class FyreModelLoader {
     /// How many models are on their way.
     var downloadCount: Int { entries.values.count { $0.download != nil } }
 
-    /// The model from an address, if an element on a page of the same origin still shows it.
-    func modelInUse(from url: URL, for page: URL?) -> FyreModel? { entries[FyreDownload(url, for: page)]?.model }
+    /// The model from an address, if an element on a page of the same origin still shows it. For a page that has begun at
+    /// `start`, one that nobody may keep has to have come since then.
+    func modelInUse(from url: URL, for page: URL?, since start: ContinuousClock.Instant? = nil) -> FyreModel? {
+        guard let entry = entries[FyreDownload(url, for: page)], let (model, version) = entry.known else { return nil }
+        return version.mayBeKept || entry.time >= start ?? entry.time ? model : nil
+    }
 
     /// Loads a model for `page`, which has begun at `start`. For it, the server has to have answered since then.
     ///
@@ -80,8 +84,9 @@ final class FyreModelLoader {
                 await self?.finish(address, with: Entry(model: model, version: version))
                 return model
             } catch {
-                // Without an answer, the old model stays.
-                await self?.finish(address, with: error.isAnswer ? nil : Entry(model: old?.model, version: old?.version))
+                // Without an answer, the old model stays, unless nobody may keep it.
+                let isGone = error.isAnswer || old?.version.mayBeKept == false
+                await self?.finish(address, with: isGone ? nil : Entry(model: old?.model, version: old?.version))
                 throw error
             }
         })

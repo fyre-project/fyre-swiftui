@@ -7,6 +7,8 @@ import SwiftUI
 /// <scrollview modifiers="contentMargins(20)">...</scrollview>
 /// <scrollview modifiers="contentMargins(.horizontal, 16)">...</scrollview>
 /// <scrollview modifiers="contentMargins(10, for: .scrollContent)">...</scrollview>
+/// <!-- The margins of the container, from OS 27.1 -->
+/// <scrollview modifiers="contentMargins(for: .container, edges: .horizontal)">...</scrollview>
 /// ```
 #if os(iOS) || os(macOS) || os(tvOS) || os(watchOS) || os(visionOS)
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
@@ -14,6 +16,8 @@ public enum ContentMarginsModifier: @unchecked Sendable {
     case contentMarginsLength(CGFloat, for: ContentMarginPlacement)
     case contentMarginsEdges(Edge.Set, CGFloat?, for: ContentMarginPlacement)
     case contentMarginsInsets(Edge.Set, EdgeInsets, for: ContentMarginPlacement)
+    /// `for: .container`, the only `ContentMarginGuide` that SwiftUI has.
+    case containerGuide(Edge.Set, alignment: Alignment?)
 }
 
 @available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *)
@@ -21,6 +25,11 @@ extension ContentMarginsModifier: RuntimeViewModifier {
     public static var baseName: String { "contentMargins" }
 
     public init(syntax: ModifierCall) throws {
+        // Without a length, `for:` names a guide.
+        if syntax.unlabeledArgument(at: 0) == nil, syntax.argument(named: "for") != nil {
+            self = try Self.containerGuide(syntax)
+            return
+        }
         try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 2, modifier: "ContentMarginsModifier")
         let placement: ContentMarginPlacement = try syntax.parseDefaultArgument(
             named: "for",
@@ -81,6 +90,22 @@ extension ContentMarginsModifier: RuntimeViewModifier {
         )
     }
 
+    private static func containerGuide(_ syntax: ModifierCall) throws -> Self {
+        let modifier = "ContentMarginsModifier"
+        try syntax.validateArguments(allowedLabels: ["for", "edges", "alignment"], maxUnlabeled: 0, modifier: modifier)
+        guard syntax.argument(named: "for")?.expression.memberName(allowingBase: "ContentMarginGuide") == "container" else {
+            throw ModifierParseError.invalidArgumentValue(modifier: modifier, argument: "for", reason: "expected .container")
+        }
+        let edges: Edge.Set = try syntax.parseDefaultArgument(named: "edges", default: .all, modifier: modifier)
+        let alignment: Alignment? = try syntax.parseOptionalArgument(named: "alignment", modifier: modifier)
+        #if canImport(SwiftUI, _version: 8.1)
+        if #available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *) {
+            return .containerGuide(edges, alignment: alignment)
+        }
+        #endif
+        throw ModifierParseError.invalidArgumentValue(modifier: modifier, argument: "for", reason: "needs OS 27.1")
+    }
+
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {
@@ -106,6 +131,16 @@ extension ContentMarginsModifier: RuntimeViewModifier {
             } else {
                 _content
             }
+        case .containerGuide(let edges, let alignment):
+            #if canImport(SwiftUI, _version: 8.1)
+            if #available(iOS 27.1, macOS 27.1, tvOS 27.1, watchOS 27.1, visionOS 27.1, *) {
+                _content.contentMargins(for: .container, edges: edges, alignment: alignment)
+            } else {
+                _content
+            }
+            #else
+            _content
+            #endif
         }
     }
 }

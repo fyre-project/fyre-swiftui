@@ -47,6 +47,7 @@ struct ControlValueTests {
             control("DatePicker", .date, "selection", "value", "date"),
             control("DisclosureGroup", .checked, "isExpanded"),
             control("List", .selection, "selection"),
+            control("PhotosPicker", .files),
             control("Picker", .selection, "selection", "value"),
             control("Section", .checked, "isExpanded"),
             control("SecureField", .text, "value", "text"),

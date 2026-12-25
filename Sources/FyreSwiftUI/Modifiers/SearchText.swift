@@ -84,12 +84,13 @@ struct SearchText<Field: View>: View {
 
 extension View {
     /// Tells the page when the user closes the search field. Use it on the view that `searchable` is added to.
+    /// With `isPresented`, that attribute says it, and no `dismiss` is sent here.
     @MainActor
-    func reportingSearchEnd(to session: FyreTabSession, of node: FyreNode, isFrozen: Bool) -> some View {
+    func reportingSearchEnd(to session: FyreTabSession, of node: FyreNode, isFrozen: Bool, sendsDismiss: Bool = true) -> some View {
         #if os(tvOS) || os(watchOS)
         self
         #else
-        background(SearchCloser(node: node, session: session, isFrozen: isFrozen))
+        background(SearchCloser(node: node, session: session, isFrozen: isFrozen, sendsDismiss: sendsDismiss))
         #endif
     }
 }
@@ -100,6 +101,7 @@ private struct SearchCloser: View {
     let node: FyreNode
     let session: FyreTabSession
     let isFrozen: Bool
+    let sendsDismiss: Bool
 
     @Environment(\.isSearching) private var isSearching
     @Environment(\.fyreIsCovered) private var isCovered
@@ -111,9 +113,44 @@ private struct SearchCloser: View {
             .onEveryChange(of: isSearching && !isFrozen, initial: true) { place.isSearching = isSearching && !isFrozen }
             .onEveryChange(of: isCovered, initial: true) { place.isCovered = isCovered }
             .onEveryChange(of: isSearching) { wasSearching, isSearching in
-                guard !isFrozen, wasSearching, !isSearching else { return }
+                guard sendsDismiss, !isFrozen, wasSearching, !isSearching else { return }
                 session.dispatchCustomEvent(node.id, name: "dismiss", detailJSON: "{}", isFromUser: true)
             }
+    }
+}
+#endif
+
+#if os(iOS) || os(macOS) || os(visionOS)
+/// Shows and hides the search as the attribute says. What the user does shows at once, and the page hears about it.
+struct SearchPresentation<Field: View>: View {
+    let attribute: NodeAttributeReference<Bool>
+    let node: FyreNode
+    let session: FyreTabSession
+    let isFrozen: Bool
+    @ViewBuilder let field: (Binding<Bool>) -> Field
+
+    /// What the user has done, until the page asks for something else.
+    @State private var chosen: Bool?
+
+    private var isPresented: Binding<Bool> {
+        Binding(
+            get: { !isFrozen && (chosen ?? attribute.value(on: node)) },
+            set: { newValue in
+                let requested = attribute.value(on: node)
+                guard !isFrozen, newValue != chosen ?? requested else { return }
+                chosen = newValue
+                attribute.report(
+                    newValue, insteadOf: requested, to: node, in: session,
+                    as: newValue ? "change" : "dismiss", isFromUser: true
+                )
+            }
+        )
+    }
+
+    var body: some View {
+        field(isPresented)
+            .onEveryChange(of: attribute.value(on: node)) { chosen = nil }
+            .onEveryChange(of: node.instanceID) { chosen = nil }
     }
 }
 #endif

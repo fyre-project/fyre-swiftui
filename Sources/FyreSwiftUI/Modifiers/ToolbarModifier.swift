@@ -9,17 +9,49 @@ import SwiftUI
 ///         <Button><Text>Action</Text></Button>
 ///     </ToolbarItem>
 /// </NavigationStack>
+/// <NavigationSplitView style="toolbar(removing: .sidebarToggle)" />
 /// ```
 @MainActor
 public enum ToolbarModifier: @unchecked Sendable {
     case content(content: ViewReference)
     case customizable(id: String, content: ViewReference)
+    case removing(ToolbarDefaultItemKind?)
+    #if os(visionOS)
+    case visibility(Visibility, bar: ToolbarPlacement)
+    #endif
 }
 
 extension ToolbarModifier: RuntimeViewModifier {
     public static var baseName: String { "toolbar" }
 
     public init(syntax: ModifierCall) throws {
+        if let removingArg = syntax.argument(named: "removing") {
+            try syntax.validateArguments(allowedLabels: ["removing"], maxUnlabeled: 0, modifier: "ToolbarModifier")
+            guard let kind = ToolbarDefaultItemKind?(syntax: removingArg.expression) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: "ToolbarModifier", argument: "removing", reason: "expected sidebarToggle, title or search"
+                )
+            }
+            self = .removing(kind)
+            return
+        }
+
+        #if os(visionOS)
+        if let barArg = syntax.argument(named: "for") {
+            try syntax.validateArguments(allowedLabels: ["for"], maxUnlabeled: 1, modifier: "ToolbarModifier")
+            guard let visibility = syntax.unlabeledArgument(at: 0).flatMap({ Visibility(syntax: $0.expression) }) else {
+                throw ModifierParseError.missingRequiredArgument(modifier: "ToolbarModifier", argument: "visibility")
+            }
+            guard let bar = ToolbarPlacement(syntax: barArg.expression) else {
+                throw ModifierParseError.invalidArgumentValue(
+                    modifier: "ToolbarModifier", argument: "for", reason: "expected a toolbar placement"
+                )
+            }
+            self = .visibility(visibility, bar: bar)
+            return
+        }
+        #endif
+
         if let idArg = syntax.argument(named: "id") {
             try syntax.validateArguments(
                 allowedLabels: ["id", "content"],
@@ -97,6 +129,12 @@ extension ToolbarModifier: RuntimeViewModifier {
                 reference: toolbarContent.reference,
                 toolbarID: id
             )
+        case .removing(let kind):
+            _content.toolbar(removing: kind)
+        #if os(visionOS)
+        case .visibility(let visibility, let bar):
+            _content.toolbar(visibility, for: bar)
+        #endif
         }
     }
 }

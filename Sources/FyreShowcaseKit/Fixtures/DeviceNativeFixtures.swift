@@ -333,6 +333,16 @@ extension ShowcaseFixtures {
                 <PasteButton id="dn-mac-paste" />
                 <Text id="dn-mac-paste-status" style="font(.caption).foregroundStyle(.secondary).lineLimit(3)">\(xmlEscape(state.macPastedPreview))</Text>
               </VStack>
+
+              <Divider />
+
+              <VStack alignment="leading" spacing="8">
+                <Text style="font(.caption2).bold().foregroundStyle(.secondary)">MACOS HELP AND SETTINGS</Text>
+                <HStack spacing="8">
+                  <HelpLink id="dn-mac-help" destination="https://developer.apple.com/documentation/swiftui" />
+                  <SettingsLink id="dn-mac-settings" />
+                </HStack>
+              </VStack>
             </VStack>
           </ScrollView>
 

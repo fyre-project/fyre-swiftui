@@ -37,6 +37,10 @@ struct ShowcaseFixturesTests {
         "Ellipse",
         "UnevenRoundedRectangle",
         "ContainerRelativeShape",
+        "Path",
+        "ButtonBorderShape",
+        "TextInputBorderShape",
+        "ConcentricRectangle",
     ]
 
     private struct ShowcaseDocumentSpec {

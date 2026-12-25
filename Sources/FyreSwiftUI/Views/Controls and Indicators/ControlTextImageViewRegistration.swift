@@ -31,6 +31,21 @@ extension FyreElementRegistry {
             )
         ) { node in SystemControl(node: node) { PasteButton(node: node) } }
         #endif
+        #if !os(tvOS)
+        registerView(
+            "PhotosPicker",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: [
+                    "selection", "maxSelectionCount", "selectionRange", "selectionBehavior", "matching",
+                    "preferredItemEncoding", "disabled",
+                ],
+                formRole: .control,
+                controlStateSchema: .files,
+                defaultAriaRole: "button",
+                dispatchedEvents: ["input", "change"]
+            )
+        ) { node in SystemControl(node: node) { PhotosPickerView(node: node) } }
+        #endif
         // Has no attributes. It does what `renameAction` says, on the button or a view around it.
         registerView(
             "RenameButton",
@@ -78,6 +93,20 @@ extension FyreElementRegistry {
                 defaultAriaRole: "link"
             )
         ) { Link(node: $0) }
+        #if os(macOS)
+        registerView(
+            "HelpLink",
+            descriptor: FyreElementDescriptor(
+                observedAttributes: ["destination", "anchor", "book", "disabled"],
+                defaultAriaRole: "button",
+                dispatchedEvents: ["click"]
+            )
+        ) { node in SystemControl(node: node) { HelpLink(node: node) } }
+        registerView(
+            "SettingsLink",
+            descriptor: FyreElementDescriptor(observedAttributes: ["disabled"], defaultAriaRole: "button")
+        ) { node in SystemControl(node: node) { SettingsLink(node: node) } }
+        #endif
         #if !os(tvOS)
         registerView(
             "ShareLink",
@@ -311,7 +340,7 @@ extension FyreElementRegistry {
                 observedAttributes: ["family", "src", "weight", "fontStyle", "font-style", "display"],
                 dispatchedEvents: ["load", "error"]
             )
-        ) { _ in FontFaceView() }
+        ) { _ in EmptyView() }
         registerView(
             "Image",
             contextSpecificModifiers: true,
@@ -329,6 +358,7 @@ extension FyreElementRegistry {
                 templateSlots: ["phase.empty", "phase.success", "phase.failure"]
             )
         ) { AsyncImage(node: $0) }
+        registerView("VideoPlayer", descriptor: FyreElementDescriptor(observedAttributes: ["url"])) { VideoPlayer(node: $0) }
     }
 
     /// Only some systems say what the user selects in a text, and which word an input method composes.

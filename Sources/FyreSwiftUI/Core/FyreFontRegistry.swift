@@ -272,6 +272,11 @@ public final class FyreFontRegistry: Sendable {
         func version(from download: FyreDownload) -> FyreFileVersion? {
             addresses.first { $0.download == download }?.version
         }
+
+        /// Whether the next page can have the file, too, before its server has answered.
+        func isKept(from download: FyreDownload) -> Bool {
+            addresses.contains { $0.download == download && $0.version?.mayBeKept != false }
+        }
     }
 
     private struct InFlightLoad: Sendable {
@@ -638,11 +643,16 @@ public final class FyreFontRegistry: Sendable {
 
     /// The file from an address, or the one that is at ``temporaryURL(of:for:)``, if a page of the same origin has it already.
     ///
-    /// With `start`, its server has to have answered since then.
-    func fileInUse(at url: URL?, on page: URL, since start: ContinuousClock.Instant? = nil) -> FyreFontFile? {
+    /// `isNew` says whether its server has answered since `start`, when the page has begun. One that nobody may keep has to be
+    /// new.
+    func fileInUse(
+        at url: URL?, on page: URL, since start: ContinuousClock.Instant
+    ) -> (file: FyreFontFile, isNew: Bool)? {
         guard let url else { return nil }
         let download = FyreDownload(url, for: page)
-        return useFile { $0.font.fileURL == url || $0.isFrom(download, since: start) }
+        func isNew(_ file: File) -> Bool { file.font.fileURL == url || file.isFrom(download, since: start) }
+        let file = state.withLock { state in state.useFile { isNew($0) || $0.isKept(from: download) } }
+        return file.map { (FyreFontFile($0, in: self), isNew($0)) }
     }
 
     /// Loads the file of a font for `page`, which has begun at `start`. The address of the font has passed the check for it.
@@ -890,7 +900,7 @@ public final class FyreFontRegistry: Sendable {
             )
         } catch {
             // Without an answer, a page keeps the font that is still there.
-            let isMissing = error.isAnswer || useFile { $0.isFrom(FyreDownload(url, for: page)) } == nil
+            let isMissing = error.isAnswer || useFile { $0.isKept(from: FyreDownload(url, for: page)) } == nil
             if !Task.isCancelled, isMissing {
                 reportFailure(
                     code: .font001,
@@ -939,7 +949,7 @@ public final class FyreFontRegistry: Sendable {
             case .success(let file):
                 state.remember(file.font, at: download, version: version)
             case .failure(let error) where !Task.isCancelled:
-                let old = state.files.first { $0.isFrom(download) }
+                let old = state.files.first { $0.isKept(from: download) }
                 state.remember(error.isAnswer ? nil : old?.font, at: download, version: old?.version(from: download))
             case .failure:
                 break

@@ -259,11 +259,11 @@ struct FyreElementRegistryTests {
             "Label", "SecureField", "TextField",
             "Text", "FontFace", "Image", "AsyncImage",
             "Rectangle", "RoundedRectangle", "Circle", "Capsule", "Ellipse", "UnevenRoundedRectangle",
-            "ContainerRelativeShape", "RenameButton", "SignInWithAppleButton",
+            "ContainerRelativeShape", "Path", "ButtonBorderShape", "EmptyView", "RenameButton", "SignInWithAppleButton",
             "LinearGradient", "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient",
         ]
         #if !os(tvOS)
-        expectedTags += ["ShareLink", "SharePreview", "DatePicker", "Gauge", "Slider", "Stepper"]
+        expectedTags += ["ShareLink", "SharePreview", "DatePicker", "Gauge", "Slider", "Stepper", "PhotosPicker"]
         #endif
         #if !os(tvOS) && !os(watchOS)
         expectedTags += ["ColorPicker", "TextEditor"]
@@ -280,6 +280,15 @@ struct FyreElementRegistryTests {
         #if os(watchOS)
         expectedTags.append("TextFieldLink")
         #endif
+        #if os(macOS)
+        expectedTags += ["HelpLink", "SettingsLink"]
+        #endif
+        if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
+            expectedTags.append("ConcentricRectangle")
+        }
+        if #available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *) {
+            expectedTags.append("TextInputBorderShape")
+        }
 
         for tag in expectedTags {
             #expect(registry.hasView(for: tag) == true, "Expected built-in view '\(tag)' to be registered")
@@ -309,11 +318,17 @@ struct FyreElementRegistryTests {
     func contextSpecificModifierViewsExactSet() {
         let registry = FyreElementRegistry.standard()
 
-        let contextSpecificTags = [
+        var contextSpecificTags = [
             "Text", "Image", "AsyncImage",
             "Rectangle", "Circle", "RoundedRectangle",
-            "Capsule", "Ellipse", "UnevenRoundedRectangle", "ContainerRelativeShape",
+            "Capsule", "Ellipse", "UnevenRoundedRectangle", "ContainerRelativeShape", "Path", "ButtonBorderShape",
         ]
+        if #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) {
+            contextSpecificTags.append("ConcentricRectangle")
+        }
+        if #available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *) {
+            contextSpecificTags.append("TextInputBorderShape")
+        }
         for tag in contextSpecificTags {
             #expect(
                 registry.isContextSpecificModifierView(tag) == true,

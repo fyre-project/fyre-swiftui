@@ -17,18 +17,21 @@ struct PhotosPickerTests {
     @Test("A page can write every argument of SwiftUI")
     func arguments() throws {
         let simple = try PhotosPickerModifier(Self.basics)
-        #expect(simple.isPresented.attributeName == "open" && simple.selection.attributeName == "photo")
-        #expect(!simple.allowsSeveral && simple.maxSelectionCount == nil && simple.selectionBehavior == .default)
-        #expect(simple.filter == nil && simple.preferredItemEncoding == .automatic)
+        #expect(simple.isPresented.attributeName == "open" && simple.arguments.selection.attributeName == "photo")
+        let plain = simple.arguments
+        #expect(!plain.allowsSeveral && plain.maxSelectionCount == nil && plain.selectionBehavior == .default)
+        #expect(plain.filter == nil && plain.preferredItemEncoding == .automatic)
 
         let full = try PhotosPickerModifier("""
         \(Self.basics), maxSelectionCount: 3, selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current
         """)
-        #expect(full.allowsSeveral && full.maxSelectionCount == 3 && full.selectionBehavior == .ordered)
-        #expect(full.filter == .images && full.preferredItemEncoding == .current)
+        let chosen = full.arguments
+        #expect(chosen.allowsSeveral && chosen.maxSelectionCount == 3 && chosen.selectionBehavior == .ordered)
+        #expect(chosen.filter == .images && chosen.preferredItemEncoding == .current)
 
         let unlimited = try PhotosPickerModifier("\(Self.basics), maxSelectionCount: nil, matching: nil")
-        #expect(unlimited.allowsSeveral && unlimited.maxSelectionCount == nil && unlimited.filter == nil)
+        let free = unlimited.arguments
+        #expect(free.allowsSeveral && free.maxSelectionCount == nil && free.filter == nil)
     }
 
     @Test("A page can write every value of SwiftUI")
@@ -47,21 +50,21 @@ struct PhotosPickerTests {
         // Only one of them says the same as another one: `.livePhotos` and `.playbackStyle(.livePhoto)`.
         #expect(Set(filters.map(\.1)).count == filters.count - 1)
         for (text, filter) in filters {
-            #expect(try PhotosPickerModifier("\(Self.basics), matching: \(text)").filter == filter, "\(text)")
+            #expect(try PhotosPickerModifier("\(Self.basics), matching: \(text)").arguments.filter == filter, "\(text)")
         }
         let behaviors: [(String, PhotosPickerSelectionBehavior)] = [
             (".default", .default), (".ordered", .ordered), (".continuous", .continuous),
             (".continuousAndOrdered", .continuousAndOrdered),
         ]
         for (text, behavior) in behaviors {
-            #expect(try PhotosPickerModifier("\(Self.basics), selectionBehavior: \(text)").selectionBehavior == behavior, "\(text)")
+            #expect(try PhotosPickerModifier("\(Self.basics), selectionBehavior: \(text)").arguments.selectionBehavior == behavior, "\(text)")
         }
         let encodings: [(String, PhotosPickerItem.EncodingDisambiguationPolicy)] = [
             (".automatic", .automatic), (".current", .current), (".compatible", .compatible),
         ]
         for (text, encoding) in encodings {
             #expect(
-                try PhotosPickerModifier("\(Self.basics), preferredItemEncoding: \(text)").preferredItemEncoding == encoding,
+                try PhotosPickerModifier("\(Self.basics), preferredItemEncoding: \(text)").arguments.preferredItemEncoding == encoding,
                 "\(text)"
             )
         }
@@ -78,12 +81,27 @@ struct PhotosPickerTests {
         ("\(basics), matching: .any(of: [])", "matching"), ("\(basics), matching: .not(.all(of: []))", "matching"),
         ("\(basics), matching: .playbackStyle(.unsupported)", "matching"),
         ("\(basics), preferredItemEncoding: .heic", "preferredItemEncoding"),
-        ("\(basics), selectionRange: 1...3", "selectionRange"), ("\(basics), photoLibrary: .shared()", "photoLibrary"),
+        ("\(basics), selectionRange: 3...1", "selectionRange"), ("\(basics), selectionRange: ...0", "selectionRange"),
+        ("\(basics), selectionRange: 0..<1", "selectionRange"), ("\(basics), selectionRange: 2", "selectionRange"),
+        // SwiftUI takes a number or a range, never both.
+        ("\(basics), maxSelectionCount: 2, selectionRange: 1...3", "selectionRange"),
+        ("\(basics), photoLibrary: .shared()", "photoLibrary"),
     ])
     func wrongArguments(arguments: String, name: String) {
         let messages = ModifierParser.parseStatic("photosPicker(\(arguments))").issues.map(\.message)
         #expect(messages.count == 1 && messages[0].contains("'\(name)'"), "\(messages)")
     }
+
+    #if compiler(>=6.4.4)
+    @available(macOS 27.3, *)
+    @Test("A page can write each range of SwiftUI for `selectionRange`", arguments: [
+        "1...3", "0...3", "2..<4", "...3", "..<3", "2...",
+    ])
+    func selectionRanges(range: String) {
+        let issues = ModifierParser.parseStatic("photosPicker(\(Self.basics), selectionRange: \(range))").issues
+        #expect(issues.isEmpty, "\(issues.map(\.message))")
+    }
+    #endif
 
     // MARK: - The Other Modifiers
 
@@ -378,12 +396,14 @@ private final class PhotoPage {
     /// The user chooses photos. Returns when the page has heard of them.
     func choose(_ names: String...) async {
         for name in names where photos[name] == nil { photos[name] = PhotosPickerItem(itemIdentifier: name) }
-        let binding = choice.binding(for: element, modifier: modifier, photosOfPage: photosOfPage, isOpen: .constant(isOpen))
+        let binding = choice.binding(
+            for: element, arguments: modifier.arguments, photosOfPage: photosOfPage, isOpen: .constant(isOpen)
+        )
         binding.wrappedValue = names.compactMap { photos[$0] }
         await choice.loading?.value
     }
 
-    private var photosOfPage: [PhotosPickerItem] { element.photos(in: element.selection(of: modifier)) }
+    private var photosOfPage: [PhotosPickerItem] { element.photos(in: element.selection(of: modifier.arguments)) }
 
     /// The photos that are selected when the picker opens.
     var selected: [String] { photosOfPage.compactMap(\.itemIdentifier) }

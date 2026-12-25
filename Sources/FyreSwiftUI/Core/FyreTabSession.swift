@@ -463,6 +463,7 @@ public final class FyreTabSession: Identifiable {
             return KeyboardFocus.isComposing(in: self)
         }
         self.store.coveredRoot = { [navigation] in navigation.coveredRoot($0) }
+        self.store.hasView = { [registry = engine.registry] in registry.hasView(for: $0) }
         self.measurement.onLeave = { [weak self] in self?.hide($0) }
         self.navigation.onUserPop = { [weak self] popCount in
             guard let self, popCount > 0 else { return }
@@ -862,10 +863,8 @@ public final class FyreTabSession: Identifiable {
                     }
                 case "body":
                     return true
-                case "head", "link", "meta", "title", "script", "style":
-                    continue
                 default:
-                    return true
+                    if node.isRenderableInContainer { return true }
                 }
             case .text:
                 if !node.textValue.allSatisfy(\.isXMLWhitespace) {

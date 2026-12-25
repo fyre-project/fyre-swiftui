@@ -49,9 +49,10 @@ extension HostedWindow {
         #endif
     }
 
-    /// Chooses these photos in the open picker and taps "Add". Without any, it taps "Cancel".
-    public func choose(_ photos: [NSItemProvider]) throws {
-        let picker = try #require(photoPicker)
+    /// Chooses these photos in the open picker and taps "Add". Without any, it taps "Cancel". `picker` is one that stands
+    /// inside of the page.
+    public func choose(_ photos: [NSItemProvider], in picker: PHPickerViewController? = nil) throws {
+        let picker = try #require(picker ?? photoPicker)
         // Only the system can create one, so there is no public way.
         let type = try #require(NSClassFromString("PHPickerResult") as? NSObject.Type)
         let initializer = NSSelectorFromString("_initWithItemProvider:itemIdentifier:")

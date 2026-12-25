@@ -112,7 +112,8 @@ public final class FyreEngine {
     @ObservationIgnored
     private let memoryPressureMonitor = FyreMemoryPressureMonitor()
 
-    #if os(visionOS)
+    #if os(visionOS) || os(watchOS)
+    /// On a watch, videos come whole, like 3D models.
     @ObservationIgnored
     private(set) lazy var modelLoader = host.imageResourceFetcher.map { FyreModelLoader(fetcher: $0) } ?? FyreModelLoader()
     #endif
@@ -711,7 +712,7 @@ public final class FyreEngine {
         modifierParser.clearCache()
         imageLoader.clearCache()
         fontRegistry.clearCache()
-        #if os(visionOS)
+        #if os(visionOS) || os(watchOS)
         modelLoader.clearCache()
         #endif
         pruneDeadSessions()

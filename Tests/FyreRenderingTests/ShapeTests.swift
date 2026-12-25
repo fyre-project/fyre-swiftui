@@ -1,5 +1,7 @@
 import SwiftUI
 import Testing
+import FyreBridge
+import FyreSwiftUI
 #if SWIFT_PACKAGE
 import FyreTestSupport
 #endif
@@ -115,6 +117,155 @@ struct ShapeTests {
             }
             .containerShape(.rect(cornerRadius: 20))
         }
+    }
+
+    @Test(arguments: [
+        "10 10 m 90 10 l 50 40 l h",
+        "0 0 m 50 50 100 0 q",
+        "10 10 m 40 0 60 50 90 40 c",
+        "10 10 80 30 re",
+    ])
+    func path(string: String) async throws {
+        try await expectMatch(#"<Path string="\#(string)" />"#, size: size) {
+            Path(string)!
+        }
+    }
+
+    @Test func pathWithShapeModifiers() async throws {
+        let string = "10 5 m 90 5 l 50 45 l h"
+        try await expectMatch("""
+        <HStack>
+            <Path string="\(string)" style="fill(.blue)" />
+            <Path string="\(string)" style="stroke(.red, lineWidth: 4)" />
+            <Path string="\(string)" style="trim(from: 0, to: 0.5).stroke(.green, lineWidth: 4).padding(2)" />
+        </HStack>
+        """, size: CGSize(width: 320, height: 60)) {
+            HStack {
+                Path(string)!.fill(.blue)
+                Path(string)!.stroke(.red, lineWidth: 4)
+                Path(string)!.trim(from: 0, to: 0.5).stroke(.green, lineWidth: 4).padding(2)
+            }
+        }
+    }
+
+    /// As `Path(_:)` of SwiftUI, a path takes the operator after its numbers.
+    @Test(arguments: ["M 10 10 L 90 40", "0 m", "0 0 m nan 10 l"])
+    func noPath(string: String) async throws {
+        try await expectReport(#"<VStack><Path string="\#(string)" /><Text>After</Text></VStack>"#) {
+            VStack {
+                Path()
+                Text("After")
+            }
+        }
+    }
+
+    @Test("A <ButtonBorderShape> takes the shape that `buttonBorderShape` says, as `.automatic` does")
+    func buttonBorderShape() async throws {
+        try await expectMatch("""
+        <HStack>
+            <ButtonBorderShape />
+            <ButtonBorderShape style="fill(.red).buttonBorderShape(.roundedRectangle(radius: 4))" />
+            <ButtonBorderShape style="stroke(.blue, lineWidth: 4).buttonBorderShape(.circle)" />
+        </HStack>
+        """, size: CGSize(width: 320, height: 60)) {
+            HStack {
+                ButtonBorderShape.automatic
+                ButtonBorderShape.automatic.fill(.red).buttonBorderShape(.roundedRectangle(radius: 4))
+                ButtonBorderShape.automatic.stroke(.blue, lineWidth: 4).buttonBorderShape(.circle)
+            }
+        }
+    }
+
+    @available(iOS 27, macOS 27, tvOS 27, watchOS 27, visionOS 27, *)
+    @Test("A <TextInputBorderShape> takes the shape that `textInputBorderShape` says, as `.automatic` does")
+    func textInputBorderShape() async throws {
+        try await expectMatch("""
+        <HStack>
+            <TextInputBorderShape />
+            <TextInputBorderShape style="fill(.red).textInputBorderShape(.capsule)" />
+        </HStack>
+        """, size: CGSize(width: 320, height: 60)) {
+            HStack {
+                TextInputBorderShape.automatic
+                TextInputBorderShape.automatic.fill(.red).textInputBorderShape(.capsule)
+            }
+        }
+    }
+
+    @available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *)
+    @Test(arguments: [
+        ("", ConcentricRectangle()),
+        (#"corners="8""#, ConcentricRectangle(corners: 8)),
+        (#"corners="concentric(minimum: 12)" isUniform="true""#, ConcentricRectangle(corners: .concentric(minimum: 12), isUniform: true)),
+        (#"topLeadingCorner="2" bottomTrailingCorner=".fixed(16)""#, ConcentricRectangle(topLeadingCorner: 2, bottomTrailingCorner: .fixed(16))),
+        (#"uniformTopCorners="4""#, ConcentricRectangle(uniformTopCorners: 4)),
+        (#"uniformLeadingCorners="4" uniformTrailingCorners="18""#, ConcentricRectangle(uniformLeadingCorners: 4, uniformTrailingCorners: 18)),
+        (#"uniformBottomCorners=".concentric(minimum: 4)" topLeadingCorner="2""#, ConcentricRectangle(uniformBottomCorners: .concentric(minimum: 4), topLeadingCorner: 2)),
+        (#"uniformTrailingCorners="14" bottomLeadingCorner="2""#, ConcentricRectangle(uniformTrailingCorners: 14, bottomLeadingCorner: 2)),
+    ])
+    func concentricRectangle(attributes: String, expected: ConcentricRectangle) async throws {
+        try await expectMatch("""
+        <ZStack style="frame(width: 90, height: 40).containerShape(.rect(cornerRadius: 20))">
+            <ConcentricRectangle \(attributes) style="padding(4)" />
+        </ZStack>
+        """, size: size) {
+            ZStack { expected.padding(4) }
+                .frame(width: 90, height: 40)
+                .containerShape(.rect(cornerRadius: 20))
+        }
+    }
+
+    /// Initializers of SwiftUI don't take these together, so the corners stay concentric.
+    @available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *)
+    @Test(arguments: [
+        #"corners="round""#,
+        #"isUniform="true""#,
+        #"uniformTopCorners="4" topLeadingCorner="2""#,
+        #"corners="4" topLeadingCorner="2""#,
+    ])
+    func noConcentricRectangle(attributes: String) async throws {
+        try await expectReport(#"<ZStack style="containerShape(.rect(cornerRadius: 20))"><ConcentricRectangle \#(attributes) /></ZStack>"#) {
+            ZStack { ConcentricRectangle() }.containerShape(.rect(cornerRadius: 20))
+        }
+    }
+
+    #if os(macOS)
+    @Test("VoiceOver reads nothing for a shape or an <EmptyView>, as in SwiftUI")
+    func voiceOver() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <VStack>
+            <Text>Before</Text>
+            <Path string="0 0 m 40 0 l 20 20 l h" />
+            <ButtonBorderShape />
+            <ConcentricRectangle />
+            <TextInputBorderShape />
+            <EmptyView />
+            <Text>After</Text>
+        </VStack>
+        """)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 200, height: 400))
+        let words = { window.accessibilityElements.flatMap(\.all).flatMap { [$0.label, $0.value].compactMap(\.self) } }
+        let isRead = await waitUntil { words() == ["Before", "After"] }
+        #expect(isRead, "\(words())")
+        window.close()
+        await engine.shutdown()
+    }
+    #endif
+
+    /// Checks that `vml` looks like `expected` and reports an attribute.
+    private func expectReport(_ vml: String, @ViewBuilder expected: () -> some View) async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: vml)
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
+        let hasLoaded = await waitUntil { session.hasRenderedBody }
+        #expect(hasLoaded)
+        await expectMatch(session.pageAlone, size: size, expected: expected)
+        #expect(await waitUntil { session.reports.map { $0.prefix(13) } == ["FYRE-ATTR-001"] })
+        await engine.shutdown()
     }
 
     @Test func fillStrokeAndTrim() async throws {

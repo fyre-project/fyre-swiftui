@@ -96,6 +96,22 @@ struct HiddenTests {
         await page.close()
     }
 
+    @Test("An event of a list counts its empty views, which are no rows")
+    func rowEventsAfterAnEmptyView() async throws {
+        let page = try await Page("""
+        <List style="onDelete(perform: remove)">
+            <Text>0</Text>
+            <EmptyView />
+            <Text>2</Text>
+        </List>
+        """)
+        #expect(await page.rows(become: 2))
+        try page.delete(row: 1)
+        #expect(await waitUntil { page.eventDetails.count == 1 })
+        #expect(page.eventDetails == [#"{"indices":[2]}"#])
+        await page.close()
+    }
+
     @Test("A hidden item is not in the toolbar")
     func toolbar() async throws {
         let page = try await Page("""

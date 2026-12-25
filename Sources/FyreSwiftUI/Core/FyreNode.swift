@@ -57,10 +57,11 @@ struct FyreViewState: OptionSet {
         "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack", "LazyVGrid", "LazyHGrid", "Grid", "GridRow",
         "Group", "WebForm", "GroupBox", "ControlGroup", "Section", "ViewThatFits", "LabeledContent", "GlassEffectContainer",
         "NamespaceContext", "ArrangementView", "Text", "Label", "Image", "AsyncImage", "Color", "Rectangle", "RoundedRectangle",
-        "UnevenRoundedRectangle", "ContainerRelativeShape", "Circle", "Ellipse", "Capsule", "LinearGradient",
+        "UnevenRoundedRectangle", "ContainerRelativeShape", "Circle", "Ellipse", "Capsule", "Path", "ConcentricRectangle",
+        "ButtonBorderShape", "TextInputBorderShape", "EmptyView", "LinearGradient",
         "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient", "Divider", "Spacer", "Gauge",
         "ProgressView", "ContentUnavailableView", "FontFace", "Button", "RenameButton", "SignInWithAppleButton",
-        "Link", "Toggle", "Tab", "TabSection", "TableColumn", "TableRow",
+        "Link", "HelpLink", "SettingsLink", "Toggle", "Tab", "TabSection", "TableColumn", "TableRow",
         "ToolbarItem", "ToolbarItemGroup", "ToolbarSpacer", "ToolbarTitleMenu",
         "vml", "body", "head", "link", "meta", "title", "script", "style",
     ]
@@ -851,6 +852,11 @@ public final class FyreNode: Identifiable {
 
     // MARK: - Child & Template Helpers
 
+    /// `<EmptyView>` shows nothing, so a list has no row for it, and a tab view has no tab.
+    var isEmptyView: Bool {
+        kind == .element && tagName == "EmptyView"
+    }
+
     /// The child nodes that are not hidden.
     ///
     /// Reads `_isHidden`, which SwiftUI does not follow for each child, because `childStructureVersion` changes with it.
@@ -879,20 +885,10 @@ public final class FyreNode: Identifiable {
         shownChildren.filter { $0.templateName == nil }
     }
 
-    /// Returns non-template child nodes that produce visible render output,
-    /// excluding `.comment`, `.template`, whitespace-only `.text` and hidden nodes.
+    /// Returns non-template child nodes that produce visible render output, excluding `.comment`, `.template`,
+    /// whitespace-only `.text` and hidden nodes, and elements such as `<style>`.
     public func renderableNonTemplateChildren() -> [FyreNode] {
-        shownChildren.filter { child in
-            guard child.templateName == nil else { return false }
-            switch child.kind {
-            case .comment, .template:
-                return false
-            case .text:
-                return !child.textValue.allSatisfy(\.isXMLWhitespace)
-            case .document, .element, .documentType, .documentFragment:
-                return true
-            }
-        }
+        renderableChildren.filter { $0.templateName == nil }
     }
 
     /// Returns child nodes matching `template` that are not hidden, optionally including untemplated
@@ -995,7 +991,7 @@ public final class FyreNode: Identifiable {
     }
 
     /// Returns disambiguated renderable non-template children (excluding `.comment`, `.template`,
-    /// and whitespace-only `.text` nodes) with O(1) cached lookup and O(1) `@Observable` tracking.
+    /// `<EmptyView>` and whitespace-only `.text` nodes) with O(1) cached lookup and O(1) `@Observable` tracking.
     public func disambiguatedRenderableNonTemplateChildren() -> [DisambiguatedChildNode] {
         let currentChildren = self.children
         let structureVersion = self.childStructureVersion
@@ -1022,7 +1018,7 @@ public final class FyreNode: Identifiable {
                 renderable.append(child)
             }
         }
-        let computed = Self.disambiguatedChildren(renderable).filter { !$0.node._isHidden }
+        let computed = Self.disambiguatedChildren(renderable).filter { !$0.node._isHidden && !$0.node.isEmptyView }
         cachedRenderableNonTemplateDisambiguated = computed
         cachedRenderableChildrenVersion = childrenMutationVersion
         cachedRenderableStructureVersion = structureVersion
