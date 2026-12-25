@@ -553,14 +553,16 @@ private struct DownloadedModel3D<Content: View>: View {
     /// The last model that RealityKit has opened, or could not open.
     @State private var opened: FyreModel?
 
-    /// The model from this address, also if it is older than the page.
+    /// The model from this address. The loader knows whether it can also be one that is older than the page.
     private var model: FyreModel? {
-        if case .success(let model) = answer?.result { model } else { loader.modelInUse(from: url, for: page) }
+        if let answer, answer.pageStart == pageStart, case .success(let model) = answer.result { return model }
+        return loader.modelInUse(from: url, for: page, since: pageStart)
     }
 
     /// The model, and until RealityKit has opened it also the one before.
     private var models: [FyreModel] {
-        (opened === model ? [model] : [opened, model]).compactMap(\.self)
+        guard let model else { return [] }
+        return [opened === model ? nil : opened, model].compactMap(\.self)
     }
 
     private var error: (any Error)? {
@@ -572,7 +574,7 @@ private struct DownloadedModel3D<Content: View>: View {
             if let error {
                 content(.failure(error))
             } else {
-                if opened == nil {
+                if model == nil || opened == nil {
                     // The same view waits for the file and for RealityKit.
                     content(.empty)
                 }
@@ -593,6 +595,8 @@ private struct DownloadedModel3D<Content: View>: View {
     private func load() async {
         // The view has only been away.
         if let answer, answer.pageStart == pageStart, case .success = answer.result { return }
+        // The one before does not come back while RealityKit opens the new one.
+        if model == nil { opened = nil }
         do {
             let model = try await loader.loadModel(from: url, for: page, since: pageStart)
             guard !Task.isCancelled else { return }

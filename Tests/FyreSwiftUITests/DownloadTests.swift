@@ -309,14 +309,14 @@ struct DownloadsOfSitesTests {
                     let file = try await registry.loadFile(for: font, on: page, since: start)
                     return (file, file.content.path())
                 }
-                shownAtOnce = { url, page, _ in registry.fileInUse(at: url, on: page)?.content.path() }
+                shownAtOnce = { registry.fileInUse(at: $0, on: $1, since: $2)?.file.content.path() }
             case .model:
                 let loader = FyreModelLoader(fetcher: images)
                 load = {
                     let model = try await loader.loadModel(from: $0, for: $1, since: $2)
                     return (model, "\(ObjectIdentifier(model))")
                 }
-                shownAtOnce = { url, page, _ in loader.modelInUse(from: url, for: page).map { "\(ObjectIdentifier($0))" } }
+                shownAtOnce = { loader.modelInUse(from: $0, for: $1, since: $2).map { "\(ObjectIdentifier($0))" } }
             }
         }
 
