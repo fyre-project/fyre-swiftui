@@ -7,6 +7,9 @@ import FyreTestSupport
 
 /// Modifiers around a text field. Such an element always has room for the common modifiers, so that the field keeps
 /// the keyboard when one of them comes or goes.
+///
+/// One of them is a scale, and SwiftUI moves a view with one to a whole pixel. So the elements here are a whole number of
+/// pixels high. With SwiftUI's own spacing, they would not be on an Apple TV.
 @MainActor
 @Suite("Modifiers around a text field", .oneAtATime)
 struct ModifierTests {
@@ -123,7 +126,7 @@ struct ModifierTests {
 
     private func page(style: String, child: String = "") -> String {
         """
-        <VStack style='\(style)'>
+        <VStack spacing="8" style='\(style)'>
             <Text>Name</Text>
             <TextField value="Ada Lovelace">Name</TextField>
             \(child)
@@ -136,7 +139,7 @@ private struct Card<Child: View>: View {
     @ViewBuilder let child: Child
 
     var body: some View {
-        VStack {
+        VStack(spacing: 8) {
             Text("Name")
             TextField("Name", text: .constant("Ada Lovelace"))
             child
