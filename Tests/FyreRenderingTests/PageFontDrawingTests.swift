@@ -265,6 +265,31 @@ struct PageFontDrawingTests {
         await page.engine.shutdown()
     }
 
+    @Test("While a stack waits for its font, its picture is there, and VoiceOver can read its text")
+    func waitingStack() async throws {
+        let host = LocalVMLMockHost()
+        host.registerRoute("/", vml: """
+        <HStack style='font(.custom("Brand", size: 20))'>
+            <FontFace family="Brand" src="regular.ttf" display="block"/>
+            <Image systemName="cart"/>
+            <Text>Your cart</Text>
+        </HStack>
+        """)
+        let engine = FyreEngine(host: host, fontRegistry: patientFonts(from: FileServer()))
+        let session = try await engine.openTab(url: URL(string: "https://app.example/"))
+        #expect(await waitUntil { session.hasRenderedBody })
+        let page = Self.window(FyreView(session: session))
+        defer { page.close() }
+        #expect(try await Self.does(page, lookLike: SwiftUI.HStack {
+            SwiftUI.Image(systemName: "cart")
+            SwiftUI.Text("Your cart").opacity(0)
+        }.font(.custom("There is no such font", size: 20))))
+        #if os(macOS)
+        #expect(page.accessibilityElements.flatMap(\.all).contains { $0.label == "Your cart" || $0.value == "Your cart" })
+        #endif
+        await engine.shutdown()
+    }
+
     @Test("A text that waits for its bold font takes the space of the regular one, and VoiceOver can read it")
     func waitingText() async throws {
         let host = LocalVMLMockHost()

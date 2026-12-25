@@ -929,7 +929,7 @@ struct Phase2FontRegistryTests {
             try await registry.loadFont(blockDescriptor)
         }
         let enteredBlock = await waitUntil {
-            registry.resolveCustomFont(family: "BlockedWebFont").shouldHideForBlockDisplay
+            registry.resolveCustomFont(family: "BlockedWebFont").coreTextName != "BlockedWebFont"
         }
         #expect(enteredBlock == true)
 
@@ -937,7 +937,6 @@ struct Phase2FontRegistryTests {
         _ = try await loadTask.value
 
         let afterLoad = registry.resolveCustomFont(family: "BlockedWebFont")
-        #expect(afterLoad.shouldHideForBlockDisplay == false)
         #expect(afterLoad.matchedAlias == true)
     }
 

@@ -943,10 +943,9 @@ struct FontsOfSitesTests {
                 return Task { try await registry.loadFont(descriptor) }
             }
             func isHidden(inBoldStack isInBoldStack: Bool) -> Bool {
-                let font = registry.resolveCustomFont(family: "Brand")
-                let text = SwiftUI.Text("A").font(.custom(font.coreTextName, fixedSize: 20))
+                let text = SwiftUI.Text("A").font(.custom(registry.resolveCustomFont(family: "Brand").coreTextName, fixedSize: 20))
                 let image = ImageRenderer(content: SwiftUI.HStack { text }.bold(isInBoldStack)).cgImage
-                return font.shouldHideForBlockDisplay || image.flatMap { Drawing($0, scale: 1) }?.isBlank != false
+                return image.flatMap { Drawing($0, scale: 1) }?.isBlank != false
             }
 
             let bold = load("bold", .bold)

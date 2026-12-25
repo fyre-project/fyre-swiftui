@@ -1144,9 +1144,9 @@ struct FyreShowcaseSimulatorTests {
         #expect(width(.regular, isBold: true) == 13)
     }
 
-    @Test("A text in a bold stack that waits for its font shows nothing on this system, and takes the space of the regular one")
+    @Test("A text that waits for its font shows nothing on this system, and takes the space of the font that is there")
     func textThatWaitsForItsFont() async throws {
-        let server = FileServer(files: ["https://app.example/regular.ttf": BoxFont.file(width: 1000)])
+        let server = FileServer()
         let page = FyrePageFonts(FyreFontRegistry(
             fetcher: server, configuration: FyreFontRegistryConfiguration(blockDisplayTimeout: .seconds(600))
         ))
@@ -1155,13 +1155,16 @@ struct FyreShowcaseSimulatorTests {
             let descriptor = FyreFontFaceDescriptor(family: "Brand", sourceURL: address, weight: weight, display: .block)
             page.receive(FyreFontFacePayload(tabID: 1, descriptor: descriptor), for: URL(string: "https://app.example/"))
         }
-        func look(isBold: Bool) -> String {
-            let font = page.resolveCustomFont(family: "Brand")
-            let text = SwiftUI.Text("A").font(.custom(font.coreTextName, fixedSize: 20))
+        func look(_ name: String? = nil, isBold: Bool) -> String {
+            let name = name ?? page.resolveCustomFont(family: "Brand").coreTextName
+            let text = SwiftUI.Text("A").font(.custom(name, fixedSize: 20))
             let image = ImageRenderer(content: SwiftUI.HStack { text }.bold(isBold)).cgImage
-            guard !font.shouldHideForBlockDisplay, let drawing = image.flatMap({ Drawing($0, scale: 1) }) else { return "hidden" }
+            guard let drawing = image.flatMap({ Drawing($0, scale: 1) }) else { return "no picture" }
             return "\(drawing.width) points of \(drawing.isBlank ? "nothing" : "a letter")"
         }
+        #expect(look(isBold: false) == look("There is no such font", isBold: false).replacing("a letter", with: "nothing"))
+        #expect(look(isBold: true).hasSuffix("points of nothing"))
+        server.deliver(BoxFont.file(width: 1000), at: "https://app.example/regular.ttf")
         #expect(await waitUntil { look(isBold: false) == "20 points of a letter" })
         #expect(look(isBold: true) == "20 points of nothing")
         server.deliver(BoxFont.file(isBold: true), at: "https://app.example/bold.ttf")
