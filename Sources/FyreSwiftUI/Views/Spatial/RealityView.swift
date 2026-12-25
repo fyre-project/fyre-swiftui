@@ -143,7 +143,7 @@ struct RealityView: View {
                 }
         )
         #endif
-        .onChange(of: activatedEntity) { _, name in
+        .onEveryChange(of: activatedEntity) { _, name in
             guard let name else { return }
             activate(name, in: nodesByID)
             activatedEntity = nil

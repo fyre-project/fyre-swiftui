@@ -439,13 +439,13 @@ private struct FyreWindowOpenSupportModifier: ViewModifier {
                 coordinator.bind(to: session)
                 drainPendingRequests(from: coordinator)
             }
-            .onChange(of: session.id) { _, _ in
+            .onEveryChange(of: session.id) { _, _ in
                 coordinator.bind(to: session)
             }
             .onDisappear {
                 coordinator.unbind(from: session)
             }
-            .onChange(of: coordinator.dispatchRevision) { _, _ in
+            .onEveryChange(of: coordinator.dispatchRevision) { _, _ in
                 drainPendingRequests(from: coordinator)
             }
     }
@@ -987,14 +987,14 @@ private struct FyreStateRestorationModifier: ViewModifier {
                     maxAge: maxAge
                 )
             }
-            .onChange(of: fingerprint) { _, _ in
+            .onEveryChange(of: fingerprint) { _, _ in
                 persistCurrentState()
                 restorer.applyPendingScrollOffsetsIfPossible(to: session)
             }
-            .onChange(of: session.store.lastSequence) { _, _ in
+            .onEveryChange(of: session.store.lastSequence) { _, _ in
                 restorer.applyPendingScrollOffsetsIfPossible(to: session)
             }
-            .onChange(of: scenePhase) { _, newPhase in
+            .onEveryChange(of: scenePhase) { _, newPhase in
                 if newPhase == .inactive || newPhase == .background {
                     persistCurrentState()
                 }
@@ -1142,7 +1142,7 @@ public struct FyreOfflineBannerView: View {
         let currentReachability = reachability.currentSnapshot
 
         // Keep a zero-sized concrete observer node mounted at all times so `onAppear`,
-        // `onChange(of: currentReachability)`, and `onChange(of: reconnectRevision)` fire
+        // `onEveryChange(of: currentReachability)`, and `onEveryChange(of: reconnectRevision)` fire
         // reliably even while initially online and at the exact moment `isConnected` flips.
         SwiftUI.ZStack(alignment: .top) {
             SwiftUI.Color.clear
@@ -1153,10 +1153,10 @@ public struct FyreOfflineBannerView: View {
                     reachability.startIfNeeded()
                     session.engine.setNetworkReachability(reachability.currentSnapshot)
                 }
-                .onChange(of: currentReachability) { _, newSnapshot in
+                .onEveryChange(of: currentReachability) { _, newSnapshot in
                     session.engine.setNetworkReachability(newSnapshot)
                 }
-                .onChange(of: reachability.reconnectRevision) { _, _ in
+                .onEveryChange(of: reachability.reconnectRevision) { _, _ in
                     _ = FyreReconnectPolicy.handleReconnect(
                         session: session,
                         autoReloadOnReconnect: autoReloadOnReconnect
@@ -1234,10 +1234,10 @@ struct FyreStartupOfflineBannerView: View {
                     reachability.startIfNeeded()
                     engine.setNetworkReachability(reachability.currentSnapshot)
                 }
-                .onChange(of: currentReachability) { _, newSnapshot in
+                .onEveryChange(of: currentReachability) { _, newSnapshot in
                     engine.setNetworkReachability(newSnapshot)
                 }
-                .onChange(of: reachability.reconnectRevision) { _, _ in
+                .onEveryChange(of: reachability.reconnectRevision) { _, _ in
                     if hasStartupError || autoReloadOnReconnect {
                         onRetry()
                     }

@@ -328,7 +328,7 @@ private struct FyreManagedAsyncImage<Content: View>: View {
     }
 
     var body: some View {
-        content(phase).task(id: request) { await load() }
+        content(phase).task(every: request) { await load() }
     }
 
     private func load() async {

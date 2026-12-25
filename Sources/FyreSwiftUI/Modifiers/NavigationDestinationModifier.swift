@@ -174,7 +174,7 @@ private struct NavigationDestinationIsPresentedBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         if let activeNode, let activeSession, let stackID = nearestStack?.id {
-            content.onChange(of: isPresented.value(on: activeNode), initial: true) { _, isPresented in
+            content.onEveryChange(of: isPresented.value(on: activeNode), initial: true) { _, isPresented in
                 guard isPresented else { return }
                 activeSession.open(destination, of: activeNode, isPresented: self.isPresented, in: stackID)
             }

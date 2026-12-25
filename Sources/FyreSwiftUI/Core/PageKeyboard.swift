@@ -21,8 +21,8 @@ struct PageKeyboardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .focused($hasFocus)
-            .onChange(of: hasFocus) { place.hasFocus = hasFocus }
-            .onChange(of: isCovered, initial: true) { place.isCovered = isCovered }
+            .onEveryChange(of: hasFocus) { place.hasFocus = hasFocus }
+            .onEveryChange(of: isCovered, initial: true) { place.isCovered = isCovered }
             .environment(\.fyreIsCovered, isCovered)
             .background { PageAnchor(session: session, place: place, isPage: isPage) }
     }

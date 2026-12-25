@@ -87,7 +87,7 @@ private struct SearchFocusedBoolBody<Content: View>: View {
             let authoritativeValue = binding.value(on: activeNode)
             content
                 .searchFocused($isSearchFocused)
-                .onChange(of: isSearchFocused) { _, newValue in
+                .onEveryChange(of: isSearchFocused) { _, newValue in
                     if isSyncingFromAuthoritative {
                         isSyncingFromAuthoritative = false
                         return
@@ -110,7 +110,7 @@ private struct SearchFocusedBoolBody<Content: View>: View {
                         isSearchFocused = authoritativeValue
                     }
                 }
-                .onChange(of: authoritativeValue) { _, newAuthoritative in
+                .onEveryChange(of: authoritativeValue) { _, newAuthoritative in
                     guard !frozen else { return }
                     if isSearchFocused != newAuthoritative {
                         isSyncingFromAuthoritative = true
@@ -147,7 +147,7 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
             let authoritativeValue = binding.text(on: activeNode)
             content
                 .searchFocused($focusedField, equals: equals)
-                .onChange(of: focusedField) { _, newValue in
+                .onEveryChange(of: focusedField) { _, newValue in
                     if isSyncingFromAuthoritative {
                         isSyncingFromAuthoritative = false
                         return
@@ -169,7 +169,7 @@ private struct SearchFocusedEqualsBody<Content: View>: View {
                         focusedField = desired
                     }
                 }
-                .onChange(of: authoritativeValue) { _, newAuthoritative in
+                .onEveryChange(of: authoritativeValue) { _, newAuthoritative in
                     guard !frozen else { return }
                     let desired: String? = (newAuthoritative == equals) ? equals : nil
                     if focusedField != desired {

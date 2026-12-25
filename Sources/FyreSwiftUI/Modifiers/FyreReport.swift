@@ -39,7 +39,7 @@ extension View {
     /// Runs `action` when the page can be used again, or when the element has got another node.
     @MainActor
     func onReturn(to node: FyreNode?, isFrozen: Bool, perform action: @escaping () -> Void) -> some View {
-        onChange(of: isFrozen ? nil : node?.id) { _, nodeID in
+        onEveryChange(of: isFrozen ? nil : node?.id) { _, nodeID in
             if nodeID != nil { action() }
         }
     }
@@ -64,7 +64,7 @@ private struct FyreAppearance<ID: Equatable & Sendable>: ViewModifier {
                 isShown = false
                 report.note(nil)
             }
-            .onChange(of: id) { if isShown { tell() } }
+            .onEveryChange(of: id) { if isShown { tell() } }
             .onReturn(to: node, isFrozen: isFrozen) { if isShown { tell() } }
     }
 

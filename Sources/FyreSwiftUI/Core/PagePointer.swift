@@ -35,8 +35,8 @@ struct PagePointerModifier: ViewModifier {
                 }
                 pointer.look(in: session)
             }
-            .onChange(of: session?.isPointerWanted) { pointer.look(in: session) }
-            .onChange(of: isCovered, initial: true) {
+            .onEveryChange(of: session?.isPointerWanted) { pointer.look(in: session) }
+            .onEveryChange(of: isCovered, initial: true) {
                 pointer.isCovered = isCovered
                 pointer.look(in: session)
             }

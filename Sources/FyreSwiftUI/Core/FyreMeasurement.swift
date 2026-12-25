@@ -145,9 +145,8 @@ struct ViewTracker: View {
         let frame: CGRect?
         let proxy: GeometryProxy
 
-        static func == (first: Answer, second: Answer) -> Bool {
-            first.request == second.request && first.frame == second.frame
-        }
+        /// No answer is like another one, see ``SwiftUI/View/onEveryGeometryChange(for:of:action:)``.
+        static func == (first: Answer, second: Answer) -> Bool { false }
     }
 
     /// Fills its space with nothing. VoiceOver would take a clear color for a part of the element.
