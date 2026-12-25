@@ -99,15 +99,18 @@ struct TextEditor: View {
         )
     }
 
+    private var shownRichText: AttributedString {
+        let displayed = draftState.displayedText(authoritative: currentText)
+        return richDraft.markdown == displayed ? richDraft.text : Self.attributedString(fromMarkdown: displayed)
+    }
+
     @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
     private var richTextBinding: Binding<AttributedString> {
         Binding(
-            get: {
-                let displayed = draftState.displayedText(authoritative: currentText)
-                return richDraft.markdown == displayed ? richDraft.text : Self.attributedString(fromMarkdown: displayed)
-            },
+            get: { shownRichText },
             set: { newAttributed in
-                guard !isDisabled, !isFrozen else { return }
+                // SwiftUI also sets it when the user only moves the cursor. Then the page keeps its own Markdown.
+                guard !isDisabled, !isFrozen, newAttributed != shownRichText else { return }
                 let markdown = MarkdownText(newAttributed, fontContext: fontResolutionContext)
                 richDraft.text = newAttributed
                 richDraft.markdown = markdown.text
