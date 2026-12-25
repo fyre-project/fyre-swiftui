@@ -1535,6 +1535,41 @@ private final class ModelServer: FyreImageResourceFetcher {
     }
 }
 
+/// Answers the client's own fetcher with the files of the test, and says that nobody may keep them. No other fetcher can say
+/// that.
+private final class PrivateServer: URLProtocol {
+    private static let files = Mutex(FileServer())
+
+    static func fetcher(for server: FileServer) -> FyreDefaultImageFetcher {
+        files.withLock { $0 = server }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PrivateServer.self]
+        return FyreDefaultImageFetcher(configuration: configuration)
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, let answer = HTTPURLResponse(
+            url: url, statusCode: 200, httpVersion: nil, headerFields: ["Cache-Control": "no-store"]
+        ) else { return }
+        let server = Self.files.withLock(\.self)
+        nonisolated(unsafe) let download = self
+        Task {
+            do {
+                let file = try await server.fetchImageData(from: url, for: nil, maxBytes: .max).data
+                download.client?.urlProtocol(download, didReceive: answer, cacheStoragePolicy: .notAllowed)
+                download.client?.urlProtocol(download, didLoad: file)
+                download.client?.urlProtocolDidFinishLoading(download)
+            } catch {
+                download.client?.urlProtocol(download, didFailWithError: error)
+            }
+        }
+    }
+}
+
 @MainActor
 @Suite("Models", .oneAtATime)
 struct Model3DTests {
@@ -1588,6 +1623,30 @@ struct Model3DTests {
         await app.close()
     }
 
+    /// After a reload, the model is still in the same view.
+    @Test("After `no-store`, a new page shows no model before its own answer", arguments: [false, true])
+    func modelThatNobodyMayKeep(isNextPage: Bool) async throws {
+        let app = try await ModelApp(mayBeKept: false)
+        #expect(await waitUntil { app.shown == ["a": "cube", "b": "cube"] })
+
+        let names = isNextPage ? ["c", "d"] : ["a", "b"]
+        for answer in ["wide", "failed"] {
+            app.server.hold(ModelApp.address)
+            try app.open(isNextPage ? "second" : "first", with: names)
+            #expect(await waitUntil { names.allSatisfy { app.shown[$0] == "loading" } })
+            if answer == "wide" {
+                app.server.deliver(Box.wide, at: ModelApp.address)
+            } else {
+                app.server.fail(with: URLError(.notConnectedToInternet), at: ModelApp.address)
+            }
+            #expect(await waitUntil { names.allSatisfy { app.shown[$0] == answer } })
+        }
+        let history = (isNextPage ? [] : ["loading", "cube"]) + ["loading", "wide", "loading", "failed"]
+        #expect(names.map { app.history[$0] } == [history, history])
+        #expect(app.server.requests.count == 3)
+        await app.close()
+    }
+
     @Test("A model stays while its file is the same or the server does not answer, and goes when the file is gone")
     func sameModel() async throws {
         let app = try await ModelApp()
@@ -1630,7 +1689,7 @@ private final class ModelApp {
     var isLoading: Bool { engine.modelLoader.downloadCount > 0 }
 
     /// Opens the page "first" with the elements "a" and "b".
-    init() async throws {
+    init(mayBeKept: Bool = true) async throws {
         let standard = FyreElementRegistry.standard()
         let registry = FyreElementRegistry.standard()
         registry.registerView("Model3D", descriptor: standard.elementDescriptor(for: "Model3D")) { [record] node in
@@ -1646,7 +1705,7 @@ private final class ModelApp {
                 if record.history[name]?.last != shown { record.history[name, default: []].append(shown) }
             }
         }
-        host.imageResourceFetcher = server
+        host.imageResourceFetcher = mayBeKept ? server : PrivateServer.fetcher(for: server)
         engine = FyreEngine(host: host, registry: registry)
         session = try await engine.openTab(url: URL(string: "https://app.example/first")!)
         window = HostedWindow(FyreView(session: session), size: CGSize(width: 400, height: 300))

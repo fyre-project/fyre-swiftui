@@ -298,10 +298,9 @@ public final class FyrePageFonts {
     private func load(_ font: Font, _ payload: FyreFontFacePayload, on page: URL) {
         do {
             let payload = try checked(payload, on: page)
-            let address = payload.descriptor.sourceURL
-            if let file = registry.fileInUse(at: address, on: page) {
+            if let (file, isNew) = registry.fileInUse(at: payload.descriptor.sourceURL, on: page, since: start) {
                 finish(font, with: .success(file))
-                guard registry.fileInUse(at: address, on: page, since: start) == nil else { return }
+                if isNew { return }
             }
             font.loading = Task { [weak self, weak font, registry, start] in
                 let result: Result<FyreFontFile, any Error>
