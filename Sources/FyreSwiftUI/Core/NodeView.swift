@@ -55,7 +55,7 @@ struct NodeView: View {
 }
 
 /// The views of all children of an element. SwiftUI leaves them alone when something else changes in the element.
-struct NodeViews: View {
+struct ChildViews: View {
     let nodes: [FyreNode.DisambiguatedChildNode]
 
     var body: some View {

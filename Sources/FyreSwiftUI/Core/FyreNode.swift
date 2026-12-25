@@ -1025,14 +1025,14 @@ public final class FyreNode: Identifiable {
     /// Renders all non-template child nodes via ``NodeView`` with disambiguated sibling IDs.
     @ViewBuilder
     public func childrenViews() -> some View {
-        NodeViews(nodes: disambiguatedNonTemplateChildren())
+        ChildViews(nodes: disambiguatedNonTemplateChildren())
     }
 
     /// Renders child nodes belonging to `template` (and optionally untemplated
     /// children when `default` is `true`) via ``NodeView`` with disambiguated sibling IDs.
     @ViewBuilder
     public func childrenViews(in template: String, default: Bool = false) -> some View {
-        NodeViews(nodes: Self.disambiguatedChildren(childNodes(in: template, default: `default`)))
+        ChildViews(nodes: Self.disambiguatedChildren(childNodes(in: template, default: `default`)))
     }
 
     // MARK: - Teardown, Views & Copies

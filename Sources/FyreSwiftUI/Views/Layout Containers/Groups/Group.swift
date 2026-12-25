@@ -8,7 +8,7 @@ import SwiftUI
 /// A collection of elements, also for `<WebForm>`.
 struct Group: View {
     private let node: FyreNode
-    private let children: NodeViews
+    private let children: ChildViews
 
     @Environment(\.fyreRowContainer) private var rowContainer
     @Environment(\.fyreDynamicListActions) private var dynamicListActions
@@ -16,7 +16,7 @@ struct Group: View {
     /// Reads the element here, for ``NodeContent``. If `body` did, SwiftUI would follow the element once more.
     init(node: FyreNode) {
         self.node = node
-        children = NodeViews(nodes: node.disambiguatedNonTemplateChildren())
+        children = ChildViews(nodes: node.disambiguatedNonTemplateChildren())
     }
 
     private var ownsDynamicListActions: Bool {
