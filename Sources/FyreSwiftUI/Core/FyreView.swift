@@ -707,6 +707,8 @@ private struct FyreStartupLifecycleContentView: View {
                         }
                     }
                 )
+            } else if engine.lifecycleTemplates.isUnread(startupOrigin) {
+                SwiftUI.Color.clear
             } else {
                 startupFallbackView
             }
@@ -820,6 +822,8 @@ private struct FyreRootDocumentView: View {
                 context: lifecycleContext,
                 onAction: handleLifecycleAction
             )
+        } else if session.engine.lifecycleTemplates.isUnread(session.activeOrigin) {
+            SwiftUI.Color.clear
         } else if let error = session.lastNavigationError {
             SwiftUI.ContentUnavailableView {
                 SwiftUI.Label(.ofClient("Unable to Load Page"), systemImage: "wifi.exclamationmark")
