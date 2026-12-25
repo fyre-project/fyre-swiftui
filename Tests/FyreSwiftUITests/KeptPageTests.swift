@@ -202,7 +202,7 @@ struct KeptPageTests {
         }
         let scrollView = try #require(tab.scrollViews.first)
         let start = scrollView.contentView.bounds.minY
-        tab.window.scroll(scrollView, by: 500)
+        await tab.window.scroll(scrollView, by: 500)
         #expect(await waitUntil { toldRows().count == 1 })
         let told = toldRows()
         await tab.settle()

@@ -419,12 +419,12 @@ struct ScrollCommandTests {
         #expect(await page.scrolls("it", to: 20 * 48))
         #expect(page.toldRows.isEmpty)
 
-        page.userScrolls(by: 200)
+        await page.userScrolls(by: 200)
         #expect(await waitUntil { page.toldRows == ["row-24"] }, "\(page.toldRows)")
         // The page writes down what it has heard, which moves nothing.
         page.set("row", of: "it", to: "row-24")
         #expect(await page.stillShows("text-25"))
-        #expect(page.metrics(of: "it")?.offsetY == 1160)
+        #expect(await page.scrolls("it", to: 1160), "\(page.metrics(of: "it")?.offsetY ?? -1)")
         page.set("row", of: "it", to: "row-0")
         #expect(await page.scrolls("it", to: 0))
         #expect(page.toldRows == ["row-24"])
@@ -435,9 +435,9 @@ struct ScrollCommandTests {
         let page = try await ScrollPage(following(.lazyVStack, row: "row-0"))
         defer { page.close() }
         #expect(await page.stillShows("text-0"))
-        page.userScrolls(by: 200, isTouching: true)
+        await page.userScrolls(by: 200, isTouching: true)
         #expect(await waitUntil { page.toldRows == ["row-4"] }, "\(page.toldRows)")
-        page.userScrolls(by: 200, isTouching: true)
+        await page.userScrolls(by: 200, isTouching: true)
         #expect(await waitUntil { page.toldRows == ["row-4", "row-8"] }, "\(page.toldRows)")
         page.set("row", of: "it", to: "row-4")
         #expect(await page.stillShows("text-9"))
@@ -455,7 +455,7 @@ struct ScrollCommandTests {
         #expect(await page.scrolls("it", to: 30 * 48))
         page.send([.scrollTo(nodeID: page.id("it"), x: 0, y: 300)])
         #expect(await page.scrolls("it", to: 300))
-        page.userScrolls(by: 100)
+        await page.userScrolls(by: 100)
         #expect(await waitUntil { page.toldRows == ["row-8"] }, "\(page.toldRows)")
         page.send([.scrollIntoView(nodeID: page.id("row-150"), anchor: .top)])
         #expect(await page.stillShows("text-150"))
@@ -477,7 +477,7 @@ struct ScrollCommandTests {
         """)
         defer { page.close() }
         #expect(await page.stillShows("text-150"))
-        page.userScrolls(by: 100)
+        await page.userScrolls(by: 100)
         #expect(await waitUntil { page.toldRows == ["row-152"] }, "\(page.toldRows)")
         page.set("row", of: "it", to: "row-199")
         #expect(await page.stillShows("text-199"))
@@ -497,7 +497,7 @@ struct ScrollCommandTests {
         defer { page.close() }
         #expect(await page.stillShows("text-100"))
         let inner = try #require(page.scrollViews.first { $0.frame.height == 200 })
-        page.userScrolls(inner, by: 100)
+        await page.userScrolls(inner, by: 100)
         #expect(await page.scrolls("inner", to: 100))
         page.set("row", of: "it", to: "row-50")
         #expect(await page.stillShows("text-50"))
@@ -582,9 +582,9 @@ private final class ScrollPage {
         }
     }
 
-    func userScrolls(_ scrollView: NSScrollView? = nil, by distance: Int32, isTouching: Bool = false) {
+    func userScrolls(_ scrollView: NSScrollView? = nil, by distance: Int32, isTouching: Bool = false) async {
         guard let scrollView = scrollView ?? scrollViews.first else { return }
-        window?.scroll(scrollView, by: distance, isTouching: isTouching)
+        await window?.scroll(scrollView, by: distance, isTouching: isTouching)
     }
 
     func add(

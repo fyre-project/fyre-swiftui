@@ -78,26 +78,164 @@ struct UpdateTests {
     }
 }
 
+/// SwiftUI has to build the view of an element again before it can scale or rotate it for the first time.
+@MainActor
+@Suite("The first scale or rotation of an element", .oneAtATime)
+struct FirstEffectTests {
+    private nonisolated static let red = "fill(Color(red: 1, green: 0, blue: 0)).frame(width: 100, height: 100)"
+    private nonisolated static let square = "<Rectangle style='\(red)' />"
+    /// One red pixel.
+    private nonisolated static let picture = """
+    data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==
+    """
+
+    /// Each element is a square in the middle of the page. If SwiftUI faded one view into another, it would not be red.
+    @Test("It comes and goes in the animation of an update, and is there at once without one", arguments: [
+        "<VStack id='it'>\(square)</VStack>",
+        "<VStack id='it' style='padding(8).border(.clear)'>\(square)</VStack>",
+        "<VStack id='it' style='transition(.move(edge: .leading))'>\(square)</VStack>",
+        "<Group id='it'>\(square)</Group>",
+        "<Rectangle id='it' style='\(red)' />",
+        "<ScrollView><LazyVStack style='padding(50)'><HStack id='it'>\(square)</HStack></LazyVStack></ScrollView>",
+        "<VStack id='it'><AsyncImage url='\(picture)' style='resizable().frame(width: 100, height: 100)' /></VStack>",
+    ], [
+        // How wide the square is with each.
+        (style: "scaleEffect(0.5)", width: 50.0),
+        (style: "rotationEffect(.degrees(45))", width: 141),
+    ])
+    func comesAndGoes(element: String, effect: (style: String, width: CGFloat)) async throws {
+        let css = ".first { \(effect.style); }"
+        let page = try await Page(element, css: css)
+        page.setClass("first", animation: ".linear(duration: 20)")
+        let start = try #require(await page.nextWidthOfSquare())
+        #expect(abs(start - 100) < abs(start - effect.width))
+        await page.close()
+
+        let otherPage = try await Page(element, css: css)
+        otherPage.setClass("first", animation: nil)
+        let end = try #require(await otherPage.nextWidthOfSquare())
+        #expect(abs(end - effect.width) <= 1)
+        otherPage.setClass("", animation: ".linear(duration: 20)")
+        let wayBack = try #require(await otherPage.nextWidthOfSquare())
+        #expect(abs(wayBack - effect.width) < abs(wayBack - 100))
+        await otherPage.close()
+    }
+
+    @Test("What else the update changes in the element moves, too")
+    func otherChanges() async throws {
+        let css = ".first { scaleEffect(0.5); } .first Rectangle { offset(x: 40); }"
+        let page = try await Page("<VStack id='it'>\(Self.square)</VStack>", css: css)
+        page.setClass("first", animation: ".linear(duration: 20)")
+        _ = await page.nextWidthOfSquare()
+        let part = try #require(page.partOfSquare)
+        // At the end, the middle of the square is at 120.
+        #expect((part.lowerBound + part.upperBound) / 2 < 110)
+        await page.close()
+    }
+
+    @Test("Without a style sheet, it comes and goes with the style attribute", arguments: [
+        (nil, "scaleEffect(0.5)"), ("scaleEffect(0.5)", nil),
+    ] as [(String?, String?)])
+    func styleAttribute(before: String?, after: String?) async throws {
+        let page = try await Page("<VStack id='it' style='\(before ?? "")'>\(Self.square)</VStack>")
+        let width = try #require(page.widthOfSquare)
+        #expect(width == (before == nil ? 100 : 50))
+        let op: RenderOp = after.map { .setAttribute(nodeID: page.id("it"), name: "style", value: $0) }
+            ?? .removeAttribute(nodeID: page.id("it"), name: "style")
+        page.update([op], ".linear(duration: 20)")
+        let next = try #require(await page.nextWidthOfSquare())
+        #expect(abs(next - width) < 25)
+        await page.close()
+    }
+
+    @Test("An element that is on its way in does not come in again")
+    func runningTransition() async throws {
+        let page = try await Page("<ZStack id='outer'><Text>A</Text></ZStack>", css: ".first { scaleEffect(0.5); }")
+        let square = FyreSubtreeNode(id: 101, kind: .element, tagName: "Rectangle", attributes: ["style": Self.red])
+        let stack = FyreSubtreeNode(
+            id: 100, kind: .element, tagName: "VStack",
+            attributes: ["id": "it", "style": "transition(.move(edge: .leading))"], children: [square]
+        )
+        page.update([.insertSubtree(parentID: page.id("outer"), previousSiblingID: nil, node: stack)], ".linear(duration: 4)")
+        #expect(await waitUntil { page.partOfSquare.map { $0.upperBound > 50 } ?? false })
+        page.setClass("first", animation: ".linear(duration: 2)")
+        // Its right edge never comes back, until the square has its new size.
+        var isBack = false
+        #expect(await waitUntil {
+            isBack = isBack || (page.partOfSquare?.upperBound ?? 0) < 50
+            return page.widthOfSquare == 50
+        })
+        #expect(!isBack)
+        await page.close()
+    }
+
+    /// Notes each view that SwiftUI builds for an element. A new one gets another number.
+    @MainActor
+    private final class BuiltViews {
+        var ids: Set<UUID> = []
+
+        struct Item: View {
+            let views: BuiltViews
+            @State private var id = UUID()
+
+            var body: some View {
+                let _ = views.ids.insert(id)
+                Color.clear.frame(width: 1, height: 1)
+            }
+        }
+    }
+
+    @Test("SwiftUI does not build an element again that has an animation without an end, or is around one", arguments: [
+        ("<VStack id='it' style='phaseAnimator(.pulse)'><Gauge /></VStack>", ["first"], 1),
+        ("<VStack id='it' step='1' style='animation(.linear.repeatForever(), value: attr(step))'><Gauge /></VStack>", ["first"], 1),
+        ("<VStack id='it'><HStack><Image systemName='star' style='bold().symbolEffect(.pulse)' /></HStack><Gauge /></VStack>", ["first"], 1),
+        // The animation that comes with a class is new to SwiftUI. The scale after it is not.
+        ("<VStack id='it'><Gauge /></VStack>", ["pulse", "pulse first"], 2),
+        ("<VStack id='it' style='symbolEffect(.pulse, value: 1)'><Gauge /></VStack>", ["first"], 2),
+        ("<VStack id='it'><Gauge /></VStack>", ["first"], 2),
+    ])
+    func endlessAnimation(element: String, classes: [String], builtViews: Int) async throws {
+        let views = BuiltViews()
+        let registry = FyreElementRegistry.standard()
+        registry.registerView("Gauge") { _ in BuiltViews.Item(views: views) }
+        let css = ".first { scaleEffect(0.5); } .pulse { phaseAnimator(.pulse); }"
+        let page = try await Page(element, css: css, registry: registry, comesToRest: false)
+        #expect(await waitUntil { views.ids.count == 1 })
+        for name in classes {
+            page.setClass(name, animation: ".linear(duration: 0.1)")
+            let style = name == "pulse" ? "phaseAnimator(.pulse)" : "scaleEffect(0.5)"
+            #expect(await waitUntil { page.node("it")?.resolvedStyleStatements?.first == style })
+            for _ in 0..<20 { await Task.yield() }
+            _ = page.window.draw()
+        }
+        #expect(views.ids.count == builtViews)
+        await page.close()
+    }
+}
+
 /// A page in a window. It finds its elements by their `id`.
 @MainActor
 private final class Page {
     private static let size = CGSize(width: 200, height: 200)
 
     let window: HostedWindow<FyreView>
-    private let host = ProgrammaticMockHost()
+    private let host = LocalVMLMockHost()
     private let engine: FyreEngine
     private let session: FyreTabSession
 
-    init(_ vml: String) async throws {
-        engine = FyreEngine(host: host)
-        session = try await engine.openTab()
-        var nextID: FyreNodeID = 1
-        let root = try LocalVMLParser.parse(vml, manifest: .standard, startingNodeID: &nextID)
-        host.emitOps(tabID: session.id, ops: [.resetDocument(root: root)])
+    init(
+        _ body: String, css: String = "", registry: FyreElementRegistry = .standard(), comesToRest: Bool = true
+    ) async throws {
+        engine = FyreEngine(host: host, registry: registry)
+        let style = css.isEmpty ? "" : "<style type=\"text/swiftui+vss\">\(css)</style>"
+        host.registerRoute("/page", vml: "<vml><head>\(style)</head><body>\(body)</body></vml>")
+        let session = try await engine.openTab(url: URL(string: "https://fyre.local/page"))
+        self.session = session
         let window = HostedWindow(FyreView(session: session), size: Self.size)
         self.window = window
         window.ignoreSafeArea()
-        #expect(await settledDrawing { window.hasAppeared ? window.draw() : nil } != nil)
+        #expect(await waitUntil { window.hasAppeared && session.hasRenderedBody })
+        if comesToRest { _ = await settledDrawing { window.draw() } }
     }
 
     static func text(_ text: String) -> FyreSubtreeNode {
@@ -106,17 +244,24 @@ private final class Page {
         ])
     }
 
-    func id(_ name: String) -> FyreNodeID {
+    func node(_ name: String) -> FyreNode? {
         var nodes = [session.store.root].compactMap(\.self)
         while let node = nodes.popLast() {
-            if node.explicitID == name { return node.id }
+            if node.explicitID == name { return node }
             nodes += node.children
         }
-        return 0
+        return nil
     }
+
+    func id(_ name: String) -> FyreNodeID { node(name)?.id ?? 0 }
 
     func update(_ ops: [RenderOp], _ animation: String?) {
         host.emitOps(tabID: session.id, ops: ops, animation: animation)
+    }
+
+    /// Sets the class of the element "it".
+    func setClass(_ name: String, animation: String?) {
+        update([.setAttribute(nodeID: id("it"), name: "class", value: name)], animation)
     }
 
     /// Checks that the window looks the same as a new one with `expected`.
@@ -132,6 +277,17 @@ private final class Page {
         let actual = try #require(await settledDrawing(expected: expected) { self.window.draw() }, sourceLocation: sourceLocation)
         let difference = actual.difference(from: expected)
         #expect(actual.looksLike(expected), "The drawings differ by \(difference)", sourceLocation: sourceLocation)
+    }
+
+    /// Where the pure red is in the middle of the window.
+    var partOfSquare: ClosedRange<CGFloat>? { window.draw()?.part(ofRowAt: 100, red: 255, green: 0, blue: 0) }
+    var widthOfSquare: CGFloat? { partOfSquare.map { $0.upperBound - $0.lowerBound } }
+
+    /// The first other width that the square has from now on.
+    func nextWidthOfSquare() async -> CGFloat? {
+        let width = widthOfSquare
+        _ = await waitUntil { self.widthOfSquare != width }
+        return widthOfSquare
     }
 
     func close() async {
