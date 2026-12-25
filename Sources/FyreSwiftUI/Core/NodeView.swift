@@ -45,6 +45,11 @@ enum ProbeParts {
 
 extension View {
     @MainActor @ViewBuilder
+    func probeListener<Value>(_ publisher: Just<Value>, _ action: @escaping () -> Void) -> some View {
+        if ProbeParts.off.contains("receive") { self } else { onReceive(publisher) { _ in action() } }
+    }
+
+    @MainActor @ViewBuilder
     func probe(_ part: String, _ node: FyreNode, _ modifier: some ViewModifier) -> some View {
         if ProbeParts.has(part, node) { self.modifier(modifier) } else { self }
     }
@@ -551,7 +556,7 @@ struct NodeGeometryTrackingModifier: ViewModifier {
                 )
                 // Every element listens here, so this is one listener for all three. It costs less than `onEveryChange`, but can
                 // tell of the same values again.
-                .onReceive(Just((node.instanceID, zOrderBase, renderedText))) { _ in elementChanged(in: session) }
+                .probeListener(Just((node.instanceID, zOrderBase, renderedText))) { elementChanged(in: session) }
             }
             }
         }

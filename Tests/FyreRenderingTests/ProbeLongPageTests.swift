@@ -151,6 +151,38 @@ struct ProbeLongPageTests {
         ProbeParts.off = []
     }
 
+    /// What the parts of the view cost that says where an element is, and how long the page takes to answer.
+    @Test(.enabled(if: mode == "cost-tracker"))
+    func costOfTracker() async throws {
+        say(ProcessInfo.processInfo.operatingSystemVersionString)
+        let variants: [(name: String, off: Set<String>)] = [
+            ("as it is", []), ("measures only while somebody asks", ["geometry"]), ("without the listener", ["receive"]),
+            ("measures only while somebody asks, without the listener", ["geometry", "receive"]),
+            ("without appearing", ["appear"]), ("only an empty layout", ["nothing", "receive"]), ("only the background", ["tracker"]),
+            ("nothing", ["track"]),
+        ]
+        for round in 0..<6 {
+            for index in variants.indices {
+                let (name, off) = variants[(index + round * 3) % variants.count]
+                ProbeParts.off = off
+                let page = try await Self.open(Self.texts(2_000))
+                var answers: [String] = []
+                await time("2000 texts, \(name)", FyreView(session: page.session), change: {
+                    // Without a view that has appeared, nobody would answer.
+                    guard off.isDisjoint(with: ["appear", "nothing", "tracker", "track"]) else { return }
+                    for _ in 0..<3 {
+                        let start = ContinuousClock.now
+                        await page.session.measure()
+                        answers.append("\(Int(start.duration(to: .now) / .milliseconds(1)))")
+                    }
+                }, isThere: { page.session.hasRenderedBody })
+                say("answers in \(answers.joined(separator: ", ")) ms, \(name)")
+                await page.engine.shutdown()
+            }
+        }
+        ProbeParts.off = []
+    }
+
     @Test(.enabled(if: mode == "cost"))
     func cost() async throws {
         say(ProcessInfo.processInfo.operatingSystemVersionString)

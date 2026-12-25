@@ -252,7 +252,9 @@ struct ViewTracker: View {
             proposal.replacingUnspecifiedDimensions()
         }
 
-        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            for subview in subviews { subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+        }
     }
 
     var body: some View {
@@ -260,6 +262,34 @@ struct ViewTracker: View {
         let _ = ProbeRuns.note("tracker")
         let question = row?.question ?? measurement.question
         let _ = view.note(question, in: row, builds: $builds)
+        if ProbeParts.off.contains("nothing") {
+            Nothing {}
+        } else if ProbeParts.off.contains("appear") {
+            geometry(question)
+        } else if ProbeParts.off.contains("geometry") {
+            // The variant that could stay: something measures only while somebody asks.
+            Nothing {
+                if question != FyreMeasurement.Question() { geometry(question) }
+            }
+            .onAppear(perform: hasAppeared).onDisappear(perform: hasDisappeared)
+        } else {
+            geometry(question).onAppear(perform: hasAppeared).onDisappear(perform: hasDisappeared)
+        }
+    }
+
+    private func hasAppeared() {
+        view.isShown = true
+        measurement.add(view)
+        onAppear(view)
+    }
+
+    private func hasDisappeared() {
+        view.isShown = false
+        onDisappear(view)
+        measurement.remove(view)
+    }
+
+    private func geometry(_ question: FyreMeasurement.Question) -> some View {
         Nothing {}
             .onGeometryChange(for: Answer?.self) { proxy in
                 guard question != FyreMeasurement.Question() else { return nil }
@@ -276,16 +306,6 @@ struct ViewTracker: View {
                     onMove(view)
                 }
                 measurement.receiveAnswer(to: request, from: view)
-            }
-            .onAppear {
-                view.isShown = true
-                measurement.add(view)
-                onAppear(view)
-            }
-            .onDisappear {
-                view.isShown = false
-                onDisappear(view)
-                measurement.remove(view)
             }
     }
 }
