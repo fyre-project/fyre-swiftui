@@ -16,6 +16,12 @@ extension FyreTabSession {
     /// Goes back to the first page as the back button of the stack does it.
     func pressBackButton() { navigation.path = [] }
 
+    /// Opens the view of a `<NavigationLink>` on the first page, as a tap on it does.
+    func openLink(_ id: String) {
+        guard let link = store.root?.descendant(withID: id) else { return }
+        openLink(.init(of: link, template: "destination"), in: .client(from: 0))
+    }
+
     /// Whether the client has done everything that belongs to the way back.
     var isBackOnFirstPage: Bool { navigation.rootEntry?.id == navigation.activeCommittedEntryKey }
 

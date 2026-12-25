@@ -152,6 +152,7 @@ public final class FyreElementRegistry {
     private var imageModifiers: [String: [RegisteredFactory<ImageModifierFactory>]] = [:]
     private var shapeModifiers: [String: [RegisteredFactory<ShapeModifierFactory>]] = [:]
     private var attributeReferences: Set<String> = []
+    private var inheritedModifiers: Set<ObjectIdentifier> = []
     private var syntaxValidators: [String: [RegisteredFactory<OffMainSyntaxValidator>]] = [:]
     private var nativeFunctions: [String: @MainActor (FyrePageCall) async throws -> (any Encodable)?] = [:]
     private var capabilities: [String: any FyreCapabilityProvider] = [:]
@@ -484,6 +485,18 @@ public final class FyreElementRegistry {
             { AnyRuntimeViewModifier(try M(syntax: $0)) }, isSupported: { (try? M(syntax: $0)) != nil }
         )
         attributeReferences.formUnion(M.attributeReferences.map { "\(M.baseName).\($0)" })
+    }
+
+    /// Registers a modifier that only changes the environment, such as `font`, or the style of a control. SwiftUI hands both from around a
+    /// stack to every view in it.
+    func registerInheritedModifier<M: RuntimeViewModifier>(_ type: M.Type) {
+        registerViewModifier(type)
+        inheritedModifiers.insert(ObjectIdentifier(type))
+    }
+
+    /// Whether a view in a stack gets `modifier` from around the stack.
+    func isInherited(_ modifier: any ViewModifier) -> Bool {
+        inheritedModifiers.contains(ObjectIdentifier(type(of: modifier)))
     }
 
     /// Whether an argument takes the name of an attribute, not its value. `argument` is its label, or its index.

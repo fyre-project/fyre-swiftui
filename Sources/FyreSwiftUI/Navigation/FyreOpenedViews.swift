@@ -230,6 +230,24 @@ private extension FyreNode {
     }
 }
 
+extension View {
+    /// For all that `node` opens in front of its page.
+    func opened(by node: FyreNode) -> some View { modifier(OpenedByElement(opener: node)) }
+}
+
+/// SwiftUI shows what an element opens in another place, where it may lose what is around the element. For the page, it is still
+/// inside of the element: disabled with everything around that, and in the language and the direction of the page.
+private struct OpenedByElement: ViewModifier {
+    let opener: FyreNode
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(opener.ancestors.contains(where: \.isDisabled))
+            .modifier(PageLanguage(page: opener.ancestors.first { $0.tagName == "body" }))
+            .environment(\.fyreOpener, opener)
+    }
+}
+
 /// A view that a page has opened, as an item of the native stack.
 struct FyreOpenedViewContent: View {
     let id: FyreOpenedView.ID
@@ -237,10 +255,37 @@ struct FyreOpenedViewContent: View {
 
     var body: some View {
         if let view = session.navigation.openedViews.first(where: { $0.id == id }) {
-            SwiftUI.VStack { view.destination }
+            elementsAroundStack(of: view).reduce(AnyView(content(of: view))) { AnyView($0.modifier(InheritedStyle(node: $1))) }
                 .modifier(FrozenPage(isFrozen: session.isFrozen(pageWith: view.node)))
-                .environment(view.node)
-                .environment(\.fyreOpener, view.node)
         }
+    }
+
+    private func content(of view: FyreOpenedView) -> some View {
+        SwiftUI.VStack { view.destination }.environment(view.node).opened(by: view.node)
+    }
+
+    /// The elements around the stack of the client, from the inside to the outside: the `<NavigationStack>` that stands for it and all that
+    /// is around that, or else the `<body>`. What is around any other stack, SwiftUI knows itself.
+    private func elementsAroundStack(of view: FyreOpenedView) -> [FyreNode] {
+        if case .element = view.stackID { return [] }
+        return view.node.ancestors
+            .drop { $0.isClientStack != true && $0.tagName != "body" }
+            .filter { $0.tagName == "body" || session.engine.registry.hasView(for: $0.tagName) }
+    }
+}
+
+/// Gives a view in a stack what SwiftUI would hand to it from the style of `node`, which is around the stack.
+private struct InheritedStyle: ViewModifier {
+    let node: FyreNode
+
+    @Environment(\.fyreContext) private var fyreContext
+
+    func body(content: Content) -> some View {
+        let style = fyreContext.modifierParser?.parse(for: node).viewModifiers.modifiers ?? []
+        let inherited = style.filter { fyreContext.engine?.registry.isInherited($0.modifier) == true }
+        content
+            .modifier(SlottedModifiers(modifiers: inherited[...], viewState: [], room: .environment))
+            .environment(node)
+            .environment(\.fyreContext, fyreContext.withNode(node))
     }
 }

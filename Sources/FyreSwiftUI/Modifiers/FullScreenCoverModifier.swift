@@ -74,7 +74,7 @@ private struct FullScreenCoverModifierBody: View {
                     }, content: {
                         SwiftUI.VStack { coverContent }
                             .environment(activeNode)
-                            .environment(\.fyreOpener, activeNode)
+                            .opened(by: activeNode)
                             .fyreSessionEnvironment(activeSession, namespace: activeNamespace)
                             .environment(\.fyreContext, resolvedContext)
                             .environment(\.fyreIsFrozenSnapshot, false)
