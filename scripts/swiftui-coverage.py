@@ -2,7 +2,7 @@
 """Writes Tests/FyreSwiftUITests/SwiftUICoverage.txt from the SDKs of the installed Xcode.
 
 The list says on which platforms Apple has each modifier and element. Run this after a new Xcode arrives.
-It keeps the notes of the list, which are written by hand, and adds new modifiers without one.
+It keeps the notes of the list, which are written by hand, and adds new modifiers and views without one.
 CoverageTests then fails until each new one is registered or has a note.
 """
 
@@ -26,7 +26,9 @@ FRAMEWORKS = [
 MODIFIED = {"View", "Text", "Image", "Shape", "InsettableShape", "DynamicViewContent"}
 # Toolbar items and tabs have modifiers of their own. Of those that no view has, these are compared.
 CONTENT = {"ToolbarContent", "CustomizableToolbarContent", "TabContent"}
-OF_CONTENT = {"contentMarginsRemoved", "defaultSectionExpansion", "sharedBackgroundVisibility", "visibilityPriority"}
+OF_CONTENT = {
+    "axisBehavior", "contentMarginsRemoved", "defaultSectionExpansion", "sharedBackgroundVisibility", "visibilityPriority",
+}
 # Not modifiers, although they are public methods of these types.
 NOT_MODIFIERS = {"body", "path"}
 
@@ -93,8 +95,17 @@ def availability(attributes, platform):
     return introduced, deprecated, unavailable
 
 
-def declarations(source):
-    """Yields (type, member or None, attributes) for the public types and the methods of types."""
+def inherited(text):
+    """The names of what a type or protocol conforms to, read from what follows its name."""
+    clause = re.match(r'(?:<(?:[^<>]|<[^<>]*>)*>)?\s*:(.*?)(?:\bwhere\b|\{)', text)
+    parts = re.split(r'[,&]', clause.group(1)) if clause else []
+    return {part.split("<")[0].strip().rsplit(".", 1)[-1].lstrip("~") for part in parts}
+
+
+def declarations(source, conforms):
+    """Yields (type, member or None, attributes) for the public structs and the methods of types.
+
+    Adds to `conforms` what each type and protocol at the top level conforms to."""
     attributes, stack, depth = [], [], 0
     for line in source.splitlines():
         line = line.strip().replace("::", ".")
@@ -132,13 +143,14 @@ def declarations(source):
         opened = re.match(r'(?:[\w()]+ )*?(extension|struct|protocol|class|enum) ([\w.]+)', line)
         opens, closes = code.count("{"), code.count("}")
         if opened:
-            kind, name = opened.groups()
-            name = name.rsplit(".", 1)[-1]
-            if kind != "extension" and not stack and not name.startswith("_"):
-                conforms = re.search(r':(.*?)(\bwhere\b|\{)', line)
-                is_view = bool(conforms and re.search(r'\bView\b', conforms.group(1)))
-                if kind == "struct" and is_view and line.startswith("public") or " public struct " in f" {line}":
-                    yield name, None, attributes
+            kind, path_of_type = opened.groups()
+            name = path_of_type.rsplit(".", 1)[-1]
+            # A type inside of another one can have the name of a view, so only those at the top count. An extension names
+            # them with their module, such as `SwiftUI.Image`.
+            if not stack and path_of_type.count(".") <= (1 if kind == "extension" else 0):
+                conforms.setdefault(name, set()).update(inherited(line[opened.end():]))
+            if kind != "extension" and not stack and not name.startswith("_") and " public struct " in f" {line}":
+                yield name, None, attributes
             if opens > closes:
                 stack.append((depth, name, attributes))
         elif stack and depth == stack[-1][0] + 1:
@@ -155,16 +167,17 @@ def declarations(source):
 
 
 def read_sdks():
-    """Returns ({modifier: {platform: (version, deprecated)}}, {view type: {platform: (version, deprecated)}})."""
-    modifiers, views, rows = {}, {}, {}
+    """Returns the modifiers and the public structs, each as {name: {platform: (version, deprecated)}}, and the names of
+    the structs that are views."""
+    modifiers, structs, rows, conforms = {}, {}, {}, {}
     for platform, sdk in PLATFORMS.items():
         for file in interface_files(sdk):
-            for type_name, member, attributes in declarations(file.read_text()):
+            for type_name, member, attributes in declarations(file.read_text(), conforms):
                 introduced, deprecated, unavailable = availability(attributes, platform)
                 if unavailable:
                     continue
                 if member is None:
-                    table, name = views, type_name
+                    table, name = structs, type_name
                 else:
                     # What the rows of a list can do counts only for names that a view does not have.
                     table, name = rows if type_name == "DynamicViewContent" else modifiers, member
@@ -175,7 +188,11 @@ def read_sdks():
                     introduced = min(introduced, found[platform][0])
                     deprecated = deprecated and found[platform][1]
                 found[platform] = (introduced, deprecated)
-    return rows | modifiers, views
+    # A view conforms to `View`, or to a protocol that does, such as `Shape`.
+    views = {"View"}
+    while found := {name for name, names in conforms.items() if names & views} - views:
+        views |= found
+    return rows | modifiers, structs, views & structs.keys()
 
 
 def platform_words(found):
@@ -204,7 +221,7 @@ def read_list():
 
 
 def main():
-    modifiers, views = read_sdks()
+    modifiers, structs, views = read_sdks()
     old = read_list()
     header = [line for line in (LIST.read_text().splitlines() if LIST.exists() else []) if line.startswith("#")]
     lines = header + ["", "[modifiers]"]
@@ -216,13 +233,18 @@ def main():
         if not note and name in modifiers and all(deprecated for _, deprecated in modifiers[name].values()):
             note = "old name"
         lines.append(f"{name:<46}{platforms:<48}{'| ' + note if note else ''}".rstrip())
-    # The elements are the ones that the client has. Add a new one here by hand, then run this.
+    # Every public view of SwiftUI, and the elements of the client that are something else, such as `Tab`. Add one of
+    # these by hand, then run this.
     lines += ["", "[elements]"]
-    for name, (previous, note) in old["elements"].items():
-        platforms = platform_words(views[name]) if name in views and not note.startswith("own") else previous
+    elements = sorted(views | old["elements"].keys(), key=str.lower)
+    for name in elements:
+        previous, note = old["elements"].get(name, ("", ""))
+        platforms = platform_words(structs[name]) if name in structs and not note.startswith("own") else previous
+        if not note and name in views and all(deprecated for _, deprecated in structs[name].values()):
+            note = "old name"
         lines.append(f"{name:<46}{platforms:<48}{'| ' + note if note else ''}".rstrip())
     LIST.write_text("\n".join(lines).strip() + "\n")
-    print(f"Wrote {len(modifiers)} modifiers and {len(old['elements'])} elements to {LIST}")
+    print(f"Wrote {len(modifiers)} modifiers and {len(elements)} elements to {LIST}")
 
 
 if __name__ == "__main__":
