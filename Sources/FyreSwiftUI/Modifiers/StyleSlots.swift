@@ -404,7 +404,8 @@ struct StyleEffect: StyleSlot, GeometryEffect {
     }
 
     static func takes(_ modifier: any RuntimeViewModifier) -> Bool {
-        modifier is ScaleEffectModifier || modifier is RotationEffectModifier
+        if let scale = modifier as? ScaleEffectModifier { return !scale.isInDepth }
+        return modifier is RotationEffectModifier
     }
 
     /// Whether a style has a modifier that ``takes(_:)`` finds.
@@ -415,13 +416,17 @@ struct StyleEffect: StyleSlot, GeometryEffect {
     mutating func take(_ modifier: any RuntimeViewModifier) -> Bool {
         switch modifier {
         case let modifier as ScaleEffectModifier where !hasScale && !hasRotation:
-            scale = switch modifier {
+            switch modifier {
             case .scaleEffectWithCoreFoundationCGSizeSwiftUICoreUnitPoint(let size, let anchor):
-                _ScaleEffect(scale: size, anchor: anchor)
+                scale = _ScaleEffect(scale: size, anchor: anchor)
             case .scaleEffectWithCoreFoundationCGFloatSwiftUICoreUnitPoint(let s, let anchor):
-                _ScaleEffect(scale: CGSize(width: s, height: s), anchor: anchor)
+                scale = _ScaleEffect(scale: CGSize(width: s, height: s), anchor: anchor)
             case .scaleEffectWithCoreFoundationCGFloatCoreFoundationCGFloatSwiftUICoreUnitPoint(let x, let y, let anchor):
-                _ScaleEffect(scale: CGSize(width: x, height: y), anchor: anchor)
+                scale = _ScaleEffect(scale: CGSize(width: x, height: y), anchor: anchor)
+            #if os(visionOS)
+            case .inDepth:
+                return false
+            #endif
             }
             hasScale = true
         case .rotationEffect(let angle, let anchor) as RotationEffectModifier where !hasRotation:

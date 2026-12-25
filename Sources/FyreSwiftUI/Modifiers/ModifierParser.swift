@@ -838,7 +838,7 @@ public struct ModifierCollection: ViewModifier, Sendable {
 
     private nonisolated static func fastRank(for modifier: any RuntimeViewModifier) -> Int? {
         if modifier is OpacityModifier { return 0 }
-        if modifier is ScaleEffectModifier { return 1 }
+        if let scale = modifier as? ScaleEffectModifier { return scale.isInDepth ? nil : 1 }
         if modifier is RotationEffectModifier { return 2 }
         if modifier is BlurModifier { return 3 }
         if let offset = modifier as? OffsetModifier {

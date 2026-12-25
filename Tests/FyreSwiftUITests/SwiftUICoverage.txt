@@ -752,17 +752,15 @@ alert(error:)                                 ios macos tvos watchos visionos   
 alert(isPresented:error:)                     ios macos tvos watchos visionos                 | takes code: an error of the app
 confirmationDialog(_:isPresented:titleVisibility:presenting:)  ios macos tvos watchos visionos                 | takes code: a value of the app for the views
 confirmationDialog(_:item:titleVisibility:)   ios macos tvos watchos visionos                 | takes code: an item of the app
-contentMargins(for:edges:alignment:)          ios:27.1 macos:27.1 tvos:27.1 watchos:27.1 visionos:27.1 | not done yet (#284)
 contextMenu(forSelectionType:)                ios macos visionos                              | takes code: a type
 cuttable(for:)                                ios:27 macos                                    | takes code: a type
-defaultScrollAnchor(_:for:)                   ios macos tvos watchos visionos                 | not done yet (#284)
 digitalCrownRotation(_:from:through:by:sensitivity:isContinuous:isHapticFeedbackEnabled:)  watchos                                         | not done yet (#284)
 digitalCrownRotation(_:from:through:sensitivity:isContinuous:isHapticFeedbackEnabled:)  watchos                                         | not done yet (#284)
 digitalCrownRotation(detent:from:through:by:sensitivity:isContinuous:isHapticFeedbackEnabled:)  watchos                                         | not done yet (#284)
 dragConfiguration(_:)                         ios:27 macos:26 visionos:27                     | takes code: a value whose parts the client takes, such as allowMove
 dragContainer(for:in:)                        ios:27 macos:26 visionos:27                     | takes code: a type
 dragContainer(for:itemID:in:)                 ios:27 macos:26 visionos:27                     | takes code: a type and a key path
-draggable(_:containerNamespace:)              ios:27 macos:26 visionos:27                     | not done yet (#284)
+draggable(_:containerNamespace:)              ios:27 macos:26 visionos:27                     | takes code: a type
 draggable(_:id:containerNamespace:)           ios:27 macos:26 visionos:27                     | takes code: a type and a key path
 draggable(_:id:item:containerNamespace:)      ios:27 macos:26 visionos:27                     | takes code: a type and a key path
 draggable(_:item:containerNamespace:)         ios:27 macos:26 visionos:27                     | takes code: a type
@@ -772,8 +770,6 @@ fileExporter(isPresented:document:contentType:defaultFilename:)  ios macos visio
 fileExporter(isPresented:documents:contentTypes:)  ios macos visionos                              | takes code: documents of the app
 fileExporter(isPresented:items:contentTypes:)  ios macos visionos                              | not done yet (#284)
 fileMover(isPresented:files:)                 ios macos visionos                              | not done yet (#284)
-frame(depth:alignment:)                       visionos                                        | not done yet (#284)
-frame(minDepth:idealDepth:maxDepth:alignment:)  visionos                                        | not done yet (#284)
 fullScreenCover(item:)                        ios tvos watchos visionos                       | takes code: an item of the app
 gesture(_:name:isEnabled:)                    ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
 glassBackgroundEffect(_:displayMode:)         visionos:2.4                                    | not done yet (#284)
@@ -781,7 +777,6 @@ glassBackgroundEffect(_:in:displayMode:)      visionos:2.4                      
 highPriorityGesture(_:name:isEnabled:)        ios macos tvos watchos visionos                 | takes code: a gesture, and the name is for UIKit
 hoverEffect(in:isEnabled:)                    visionos                                        | takes code: the effect is the closure
 hoverEffectGroup(_:)                          visionos                                        | takes code: a group that the app makes
-ignoresSafeArea(_:edges:alignment:)           ios:27 macos:27 tvos:27 watchos:27 visionos:27  | not done yet (#284)
 importableFromServices(for:)                  macos                                           | takes code: a type
 keyframeAnimator(initialValue:repeating:)     ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
 keyframeAnimator(initialValue:trigger:)       ios macos tvos watchos visionos                 | takes code: a value and keyframes of the app
@@ -805,8 +800,6 @@ reorderContainer(for:in:isEnabled:)           ios:27 macos:27 watchos:27 visiono
 reorderContainer(for:isEnabled:)              ios:27 macos:27 watchos:27 visionos:27          | takes code: a type
 reorderContainer(for:itemID:in:isEnabled:)    ios:27 macos:27 watchos:27 visionos:27          | takes code: a type and a key path
 reorderContainer(for:itemID:isEnabled:)       ios:27 macos:27 watchos:27 visionos:27          | takes code: a type and a key path
-scaleEffect(x:y:z:anchor:)                    visionos                                        | not done yet (#284)
-scenePadding(_:edges:)                        ios macos tvos watchos visionos                 | not done yet (#284)
 scrollPosition(_:anchor:)                     ios macos tvos watchos visionos                 | takes code: a ScrollPosition
 searchable(text:editableTokens:isPresented:placement:prompt:)  ios macos visionos                              | takes code: views that edit the tokens
 searchable(text:editableTokens:placement:prompt:)  ios macos visionos                              | takes code: views that edit the tokens
