@@ -74,7 +74,7 @@ struct MarkdownTextTests {
 
     @Test("What a page has written means the same after an edit", arguments: [
         "__a__ _b_", "Some <b>bold *x*</b> text", "a <!-- b --> c", "a &amp; b &copy;", #"5 \* 3 \*a\*"#, "``a`b``", "~a~", "# A\n\n- b\n- *c*",
-        #"[a\]](b "c")"#, "see https://fyre.dev/a_b now",
+        #"[a\]](b "c")"#, "see https://fyre.dev/a_b now", "![a map](/map.png)", "a![b *c* \\*](d)![b](d) **![e\nf](g)**", "a ![](b)!",
     ])
     func ofThePage(markdown: String) {
         let text = TextEditor.attributedString(fromMarkdown: markdown)
@@ -125,6 +125,7 @@ struct MarkdownTextTests {
         let character: Unicode.Scalar
         var intent: UInt = 0
         var link: URL?
+        var picture: URL?
     }
 
     private static func opened(_ markdown: String) -> [Sign] { characters(of: TextEditor.attributedString(fromMarkdown: markdown)) }
@@ -135,7 +136,7 @@ struct MarkdownTextTests {
                 guard !character.properties.isWhitespace else { return Sign(character: character) }
                 let seen: InlinePresentationIntent = run.link == nil ? [.code] : []
                 let intent = (run.inlinePresentationIntent ?? []).intersection(seen.union([.stronglyEmphasized, .emphasized, .strikethrough]))
-                return Sign(character: character, intent: intent.rawValue, link: run.link)
+                return Sign(character: character, intent: intent.rawValue, link: run.link, picture: run.imageURL)
             }
         }
     }
