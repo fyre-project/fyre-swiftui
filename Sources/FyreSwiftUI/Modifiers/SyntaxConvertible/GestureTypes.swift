@@ -48,13 +48,13 @@ extension GestureMask: SyntaxConvertible {
 
 /// A parsed coordinate space that can be used with DragGesture.
 /// Supports .local, .global, and .named("name") coordinate spaces.
-public enum ParsedCoordinateSpace: Sendable, Equatable {
+public enum ParsedCoordinateSpace: Sendable, Equatable, CoordinateSpaceProtocol {
     case local
     case global
     case named(String)
 
     /// Convert to SwiftUI's CoordinateSpace for use with gestures.
-    var coordinateSpace: CoordinateSpace {
+    public var coordinateSpace: CoordinateSpace {
         switch self {
         case .local:
             return .local
@@ -91,6 +91,42 @@ extension ParsedCoordinateSpace: SyntaxConvertible {
         }
 
         return nil
+    }
+}
+
+// MARK: - GestureInputKinds
+
+@available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *)
+extension GestureInputKinds: SyntaxConvertible {
+    public init?(syntax: ModifierExpr) {
+        if case .array(let elements) = syntax {
+            var kinds: GestureInputKinds = []
+            for element in elements {
+                guard let kind = GestureInputKinds(syntax: element) else { return nil }
+                kinds.formUnion(kind)
+            }
+            self = kinds
+            return
+        }
+        switch syntax.memberName(allowingBase: "GestureInputKinds") {
+        case "directTouch": self = .directTouch
+        case "indirectTouch": self = .indirectTouch
+        case "pencil": self = .pencil
+        case "pointer": self = .pointer
+        case "all": self = .all
+        default: return nil
+        }
+    }
+}
+
+extension ModifierCall {
+    /// The raw value of the `GestureInputKinds` in `inputKinds:`, which OS 27 has.
+    func inputKinds(modifier: String) throws -> Int8? {
+        guard argument(named: "inputKinds") != nil else { return nil }
+        guard #available(iOS 27.0, macOS 27.0, tvOS 27.0, watchOS 27.0, visionOS 27.0, *) else {
+            throw ModifierParseError.invalidArgumentValue(modifier: modifier, argument: "inputKinds", reason: "needs OS 27")
+        }
+        return try parseDefaultArgument(named: "inputKinds", default: GestureInputKinds.all, modifier: modifier).rawValue
     }
 }
 

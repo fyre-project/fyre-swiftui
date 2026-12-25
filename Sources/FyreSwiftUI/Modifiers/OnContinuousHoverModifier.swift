@@ -7,7 +7,7 @@ import FyreBridge
 #if os(iOS) || os(macOS) || os(tvOS) || os(visionOS)
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, visionOS 1.0, *)
 public enum OnContinuousHoverModifier: @unchecked Sendable {
-    case onContinuousHover(perform: String)
+    case onContinuousHover(coordinateSpace: ParsedCoordinateSpace, perform: String)
 }
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, visionOS 1.0, *)
@@ -16,21 +16,24 @@ extension OnContinuousHoverModifier: RuntimeViewModifier {
 
     public init(syntax: ModifierCall) throws {
         try syntax.validateArguments(
-            allowedLabels: ["perform"],
+            allowedLabels: ["coordinateSpace", "perform"],
             maxUnlabeled: 0,
             modifier: "OnContinuousHoverModifier"
         )
         let perform = try syntax.argument(named: "perform").map {
             try FyreEventName($0, modifier: "OnContinuousHoverModifier").rawValue
         } ?? "continuousHover"
-        self = .onContinuousHover(perform: perform)
+        let space: ParsedCoordinateSpace = try syntax.parseDefaultArgument(
+            named: "coordinateSpace", default: .local, modifier: "OnContinuousHoverModifier"
+        )
+        self = .onContinuousHover(coordinateSpace: space, perform: perform)
     }
 
     @ViewBuilder
     public func body(content _content: Content) -> some View {
         switch self {
-        case .onContinuousHover(let perform):
-            OnContinuousHoverModifierBody(eventName: perform, content: _content)
+        case .onContinuousHover(let space, let perform):
+            OnContinuousHoverModifierBody(coordinateSpace: space, eventName: perform, content: _content)
         }
     }
 }
@@ -44,6 +47,7 @@ private struct OnContinuousHoverModifierBody<Content: View>: View {
         let y: Double
     }
 
+    let coordinateSpace: ParsedCoordinateSpace
     let eventName: String
     let content: Content
 
@@ -62,7 +66,7 @@ private struct OnContinuousHoverModifierBody<Content: View>: View {
         let frozen = isFrozenSnapshot || fyreContext.isFrozenSnapshot
 
         content
-            .onContinuousHover { phase in
+            .onContinuousHover(coordinateSpace: coordinateSpace) { phase in
                 guard !frozen, let activeNode, let activeSession else { return }
                 switch phase {
                 case .active(let location):
