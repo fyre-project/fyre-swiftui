@@ -78,12 +78,27 @@ struct PhotosPickerTests {
         ("\(basics), matching: .any(of: [])", "matching"), ("\(basics), matching: .not(.all(of: []))", "matching"),
         ("\(basics), matching: .playbackStyle(.unsupported)", "matching"),
         ("\(basics), preferredItemEncoding: .heic", "preferredItemEncoding"),
-        ("\(basics), selectionRange: 1...3", "selectionRange"), ("\(basics), photoLibrary: .shared()", "photoLibrary"),
+        ("\(basics), selectionRange: 3...1", "selectionRange"), ("\(basics), selectionRange: ...0", "selectionRange"),
+        ("\(basics), selectionRange: 0..<1", "selectionRange"), ("\(basics), selectionRange: 2", "selectionRange"),
+        // SwiftUI takes a number or a range, never both.
+        ("\(basics), maxSelectionCount: 2, selectionRange: 1...3", "selectionRange"),
+        ("\(basics), photoLibrary: .shared()", "photoLibrary"),
     ])
     func wrongArguments(arguments: String, name: String) {
         let messages = ModifierParser.parseStatic("photosPicker(\(arguments))").issues.map(\.message)
         #expect(messages.count == 1 && messages[0].contains("'\(name)'"), "\(messages)")
     }
+
+    #if compiler(>=6.4.4)
+    @available(macOS 27.3, *)
+    @Test("A page can write each range of SwiftUI for `selectionRange`", arguments: [
+        "1...3", "0...3", "2..<4", "...3", "..<3", "2...",
+    ])
+    func selectionRanges(range: String) {
+        let issues = ModifierParser.parseStatic("photosPicker(\(Self.basics), selectionRange: \(range))").issues
+        #expect(issues.isEmpty, "\(issues.map(\.message))")
+    }
+    #endif
 
     // MARK: - The Other Modifiers
 

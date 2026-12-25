@@ -263,7 +263,7 @@ struct FyreElementRegistryTests {
             "LinearGradient", "RadialGradient", "AngularGradient", "EllipticalGradient", "MeshGradient",
         ]
         #if !os(tvOS)
-        expectedTags += ["ShareLink", "SharePreview", "DatePicker", "Gauge", "Slider", "Stepper"]
+        expectedTags += ["ShareLink", "SharePreview", "DatePicker", "Gauge", "Slider", "Stepper", "PhotosPicker"]
         #endif
         #if !os(tvOS) && !os(watchOS)
         expectedTags += ["ColorPicker", "TextEditor"]
