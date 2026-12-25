@@ -277,23 +277,22 @@ struct LeavingTests {
         #expect(await waitUntil { session == nil })
     }
 
-    @Test("Escape closes a sheet of the app only after the user has answered", arguments: [true, false])
-    func sheetOfApp(isAsking: Bool) async throws {
+    @Test("Escape and Command-Period close a sheet of the app only after the user has answered", arguments: [
+        ("\u{1b}", true), (".", true), ("\u{1b}", false),
+    ])
+    func sheetOfApp(key: String, isAsking: Bool) async throws {
         let tab = try await AskingTab(isTouched: isAsking, around: .sheet, startsWithForm: true)
-        if isAsking {
-            #expect(await waitUntil { tab.session.leaving.canAsk })
-            tab.pressEscape()
-            try #require(await waitUntil { tab.hasButton("Stay") })
-            tab.pressInDialog("Stay")
-            #expect(await waitUntil { tab.dialog == nil })
+        for button in isAsking ? ["Stay", "Leave"] : [] {
+            try await tab.pressToClose(key)
+            try #require(await waitUntil { tab.hasButton(button) })
             #expect(tab.app.showsPage && tab.window.window.sheets.count == 1)
+            tab.pressInDialog(button)
+            #expect(await waitUntil { tab.dialog == nil })
         }
-        tab.pressEscape()
-        if isAsking {
-            #expect(await waitUntil { tab.hasButton("Leave") })
-            tab.pressInDialog("Leave")
-        }
+        if !isAsking { try await tab.pressToClose(key) }
         #expect(await waitUntil { !tab.app.showsPage && tab.window.window.sheets.isEmpty })
+        // The app does the same without a page that can ask: its button is for the mouse.
+        #expect(tab.app.cancels == 0)
         #expect(!isAsking || tab.engine.session(for: tab.session.id) == nil)
         await tab.close()
     }
@@ -560,6 +559,8 @@ private final class AppAround {
 
     let place: Place
     var showsPage = true
+    /// How often the user has pressed the button of the app.
+    var cancels = 0
 
     init(_ place: Place) { self.place = place }
 }
@@ -578,7 +579,11 @@ private struct AppAroundView: View {
             }
         case .sheet:
             SwiftUI.Text("My App").sheet(isPresented: $app.showsPage) {
-                FyreView(session: session).frame(width: 360, height: 300)
+                SwiftUI.VStack {
+                    FyreView(session: session)
+                    SwiftUI.Button("Cancel") { app.cancels += 1 }.keyboardShortcut(.cancelAction)
+                }
+                .frame(width: 360, height: 300)
             }
         }
     }
@@ -692,14 +697,16 @@ private final class AskingTab {
         for letter in text { window.press(KeyEquivalent(letter)) }
     }
 
-    /// Presses Escape in the field of a sheet. Whoever listens to all keys of the app hears it first.
-    func pressEscape() {
-        guard let sheet = window.window.sheets.first else { return }
+    /// Presses Escape, or Command and a period, in the field of a sheet. Whoever listens to all keys of the app hears it first.
+    func pressToClose(_ key: String) async throws {
+        let isThere = await waitUntil { window.window.sheets.first.map { !views(NSTextField.self, in: $0).isEmpty } == true }
+        #expect(isThere)
+        let sheet = try #require(window.window.sheets.first)
         sheet.makeFirstResponder(views(NSTextField.self, in: sheet).first(where: \.isEditable))
         let event = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: sheet.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
-            isARepeat: false, keyCode: 53
+            with: .keyDown, location: .zero, modifierFlags: key == "." ? .command : [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber, context: nil, characters: key,
+            charactersIgnoringModifiers: key, isARepeat: false, keyCode: key == "." ? 47 : 53
         )
         event.map(NSApplication.shared.sendEvent)
     }
