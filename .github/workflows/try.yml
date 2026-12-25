@@ -1,0 +1,22 @@
+name: Try
+on:
+  push:
+    branches: [try-oldest]
+permissions:
+  contents: read
+concurrency:
+  group: try-oldest
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 4a5cdacee8759c77de47c7fd90e05924d232b870
+      - run: |
+          swift --version
+          swift build --build-tests > build.log 2>&1 && echo "RESULT the build is fine" || { echo "RESULT the build failed"; grep -aE 'error:' build.log | sort -u | head -40; exit 1; }
