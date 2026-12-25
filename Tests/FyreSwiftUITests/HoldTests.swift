@@ -129,9 +129,12 @@ struct HoldTests {
 private final class HeldPage {
     static let start = URL(string: "https://app.example/")!
     static let form = URL(string: "https://app.example/form")!
+    /// The field stays in sight when the user scrolls a bit. Otherwise the system itself scrolls to it when the keyboard comes back,
+    /// in any app.
     private static let content = """
-    <ScrollView><VStack><TextField id="field" prompt="Name" />\((1...80).map { "<Text>Row \($0)</Text>" }.joined())</VStack></ScrollView>
+    <ScrollView><VStack>\(rows(1...6))<TextField id="field" prompt="Name" />\(rows(7...80))</VStack></ScrollView>
     """
+    private static func rows(_ numbers: ClosedRange<Int>) -> String { numbers.map { "<Text>Row \($0)</Text>" }.joined() }
 
     /// An app that shows the tab in a stack on a sheet.
     private struct SheetOfApp: View {
