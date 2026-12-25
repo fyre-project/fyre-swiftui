@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 #endif
+import FyreBridge
 import FyreSwiftUI
 import Synchronization
 import Testing
@@ -35,6 +36,7 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
         FyreFileMark.action.withLock { $0 = { _, _ in } }
         #endif
         #endif
+        _ = Self.hasEngine
         // A test takes part in the turn of its suite.
         let needsTurn = !Self.hasTurn
         if needsTurn { await Turn.take() }
@@ -83,6 +85,12 @@ public struct OneAtATimeTrait: SuiteTrait, TestTrait, TestScoping {
         try await $hasTurn.withValue(true) { try await body() }
     }
     #endif
+
+    /// Without an engine, the client refuses every address, and not every test that has one makes an engine.
+    @MainActor private static let hasEngine: Bool = {
+        _ = FyreEngine(host: ProgrammaticMockHost())
+        return true
+    }()
 
     static func requireTurn() {
         precondition(hasTurn, "The suite of a test that creates a HostedWindow needs the .oneAtATime trait")

@@ -1601,17 +1601,6 @@ private struct ShowcaseLifecycleSimulatorBar: View {
                         Text(controller.activeLifecycleConnectionStateLabel)
                             .font(.caption.weight(.medium).monospaced())
                             .foregroundStyle(.primary)
-
-                        Text("•")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-
-                        Text(controller.activeLifecycleTemplateTierLabel)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(.quinary, in: Capsule())
                     }
                 }
 
@@ -1725,16 +1714,6 @@ private struct ShowcaseLifecycleSimulatorBar: View {
 
                 Text(controller.activeLifecycleConnectionStateLabel)
                     .font(.callout.weight(.medium).monospaced())
-
-                Text("•")
-                    .foregroundStyle(.tertiary)
-
-                Text(controller.activeLifecycleTemplateTierLabel)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 5)
-                    .background(.quinary, in: Capsule())
 
                 Spacer(minLength: 12)
             }
@@ -1860,7 +1839,6 @@ private struct WatchLifecycleSimulatorSheet: View {
                 Section("Status") {
                     LabeledContent("Network", value: controller.isLifecycleOfflineSimulated ? "Offline" : "Online")
                     LabeledContent("State", value: controller.activeLifecycleConnectionStateLabel)
-                    LabeledContent("Tier", value: controller.activeLifecycleTemplateTierLabel)
                 }
 
                 Section("Simulate") {

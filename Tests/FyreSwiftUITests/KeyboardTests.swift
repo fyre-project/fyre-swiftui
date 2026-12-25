@@ -455,7 +455,7 @@ private final class Page {
     init(hasStack: Bool = false, isInToolbar: Bool = false, hasSearch: Bool = false) async throws {
         let offline = "<Text template=\"disconnected\" presentation=\"replace\">Offline</Text>"
         engine = FyreEngine(host: host, lifecycleTemplateStore: FyreLifecycleTemplateStore(
-            bundledTemplates: try FyreLifecycleTemplateSet(vml: offline), cacheDirectory: nil
+            bundledTemplates: try FyreLifecycleTemplateSet(vml: offline, host: host, registry: .standard()), cacheDirectory: nil
         ))
         session = try await engine.openTab(url: URL(string: "https://fyre.local/"))
         let content = Self.content(isInToolbar: isInToolbar, hasSearch: hasSearch)

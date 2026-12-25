@@ -524,8 +524,11 @@ private final class WaitingHost: FyreEngineHost {
         state.withLock { $0.answersBeforeClosing = $0.answers }
     }
 
+    static func address(_ address: String, relativeTo page: URL?) -> FyreAddress? { LocalVMLMockHost.address(address, relativeTo: page) }
+    func parse(_ vml: String, manifest: FyreDialectManifest) -> FyreSubtreeNode { FyreSubtreeNode(id: 1, kind: .document) }
     func start() async throws {}
     func shutdown() async {}
+    func setSites(_ sites: [String]) async {}
     func createTab(
         initialURL: URL?, profile: FyreClientProfile?, isScriptClosable: Bool, geometry: GeometrySnapshot
     ) async throws -> FyreTabID { 1 }
@@ -538,6 +541,10 @@ private final class WaitingHost: FyreEngineHost {
     func setVisibility(tabID: FyreTabID, visible: Bool) async {}
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {}
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
+    func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async {}
+    func setNetworkReachability(_ reachability: FyreReachabilityState) async {}
+    func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async {}
+    func registerDialectManifest(_ manifest: FyreDialectManifest) async {}
     func respondToCall(id: UInt64, response: FyreCallResponse) async {}
     func respondToFile(id: UInt64, destination: URL?) async {}
     func retryFile(id: UInt64) async {}

@@ -28,6 +28,9 @@ private final class ForgetfulHost: FyreEngineHost {
     var requests: [FyreClientProfile?] { state.withLock { $0.requests } }
     var refreshRates: [Double] { state.withLock { $0.refreshRates } }
 
+    static func address(_ address: String, relativeTo page: URL?) -> FyreAddress? { LocalVMLMockHost.address(address, relativeTo: page) }
+    func parse(_ vml: String, manifest: FyreDialectManifest) -> FyreSubtreeNode { FyreSubtreeNode(id: 1, kind: .document) }
+
     func start() async throws { state.withLock { $0.isRunning = true } }
     func shutdown() async { state.withLock { $0 = State() } }
 
@@ -63,7 +66,11 @@ private final class ForgetfulHost: FyreEngineHost {
     func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async {
         state.withLock { $0.refreshRates.append(metrics.refreshRateHz) }
     }
+    func setSites(_ sites: [String]) async {}
     func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async {}
+    func setNetworkReachability(_ reachability: FyreReachabilityState) async {}
+    func setDialectCapabilities(_ capabilities: FyreDialectCapabilities) async {}
+    func registerDialectManifest(_ manifest: FyreDialectManifest) async {}
     func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async {}
     func flushStorage() async {}
     func registerCapability(_ provider: any FyreCapabilityProvider) async {}

@@ -68,7 +68,7 @@ struct DeviceNativeShowcaseTests {
 
     @Test("ShowcaseController dynamically renegotiates /device-native on runtime color-scheme and orientation updates")
     func showcaseControllerRenegotiatesOnRuntimeProfileChanges() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.selectedRoute = .deviceNative
         await controller.ensureStartedAndOpenActive()
 
@@ -107,7 +107,7 @@ struct DeviceNativeShowcaseTests {
 
     @Test("macOS Device Native interactions handle Cmd shortcuts, Table selection, and PasteButton custom events")
     func macOSDeviceNativeInteractions() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.engine.setClientProfile(.currentSystemDefault(target: .macos))
         controller.selectedRoute = .deviceNative
         await controller.ensureStartedAndOpenActive()
@@ -154,7 +154,7 @@ struct DeviceNativeShowcaseTests {
     /// there, and the user may have chosen something.
     @Test("The page does not come a second time for the profile that it has been made for")
     func keepsPageForSameProfile() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.engine.setClientProfile(.currentSystemDefault(target: .ios))
         controller.selectedRoute = .deviceNative
         await controller.ensureStartedAndOpenActive()
@@ -180,7 +180,7 @@ struct DeviceNativeShowcaseTests {
 
     @Test("iOS Device Native ColorPicker applies incremental tint without resetting document, and EditButton List handles delete/move")
     func iOSDeviceNativeColorPickerIncrementalAndEditableList() async throws {
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         var iosProfile = FyreClientProfile.currentSystemDefault(target: .ios)
         iosProfile.horizontalSizeClass = .compact
         iosProfile.orientation = .portrait

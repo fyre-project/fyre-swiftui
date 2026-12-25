@@ -324,11 +324,9 @@ public final class ShowcaseController {
     @ObservationIgnored private var benchmarkTask: Task<Void, Never>?
     @ObservationIgnored private var benchmarkGeneration: UInt64 = 0
 
-    /// - Parameter usesDiskCache: Whether offline screens are kept on disk for the next launch.
-    public init(usesDiskCache: Bool = true) {
+    public init() {
         let localHost = LocalVMLMockHost()
-        let fontFetcher = ShowcaseFontResourceFetcher()
-        localHost.fontResourceFetcher = fontFetcher
+        localHost.fontResourceFetcher = ShowcaseFontResourceFetcher()
         ShowcaseFixtures.registerAllRoutes(on: localHost)
 
         let stateBox = self.deviceNativeStateBox
@@ -345,21 +343,8 @@ public final class ShowcaseController {
             throw SimulatedShowcaseViewError()
         }
 
-        let bundledLifecycleTemplates = (try? FyreLifecycleTemplateSet(
-            vml: ShowcaseFixtures.bundledLifecycleVML,
-            source: .bundled
-        )) ?? FyreLifecycleTemplateSet()
-
         self.host = localHost
-        self.engine = FyreEngine(
-            host: localHost,
-            registry: registry,
-            fontRegistry: FyreFontRegistry(fetcher: fontFetcher),
-            lifecycleTemplateStore: FyreLifecycleTemplateStore(
-                bundledTemplates: bundledLifecycleTemplates,
-                cacheDirectory: usesDiskCache ? FyreLifecycleTemplateStore.defaultCacheDirectory() : nil
-            )
-        )
+        self.engine = FyreEngine(host: localHost, registry: registry, bundledTemplates: ShowcaseFixtures.bundledLifecycleVML)
 
         if let initialRoute = Self.routeFromLaunchArguments() {
             self.selectedRoute = initialRoute
@@ -438,26 +423,6 @@ public final class ShowcaseController {
     }
 
     // MARK: - Lifecycle & PWA Simulator
-
-    /// Canonical origin key used to scope persisted `<head>` lifecycle templates for `/lifecycle`.
-    public var lifecycleOriginKey: String {
-        FyreLifecycleTemplateStore.originKey(for: ShowcaseRoute.lifecycleAndPWA.url) ?? "https://showcase.fyre.local"
-    }
-
-    /// Human-readable label for the highest-priority template tier currently active for `/lifecycle`.
-    public var activeLifecycleTemplateTierLabel: String {
-        _ = engine.lifecycleTemplates.revision
-        switch engine.lifecycleTemplates.template(for: .disconnected, origin: lifecycleOriginKey)?.source {
-        case .liveRemoteHead:
-            return "Remote <head> (Tier 1)"
-        case .cachedRemoteHead:
-            return "Disk Cache (Tier 2)"
-        case .bundled:
-            return "App-Bundled (Tier 3)"
-        case .builtIn, nil:
-            return "Built-in (Tier 4)"
-        }
-    }
 
     /// Human-readable label for the live connection state of the `/lifecycle` tab session.
     public var activeLifecycleConnectionStateLabel: String {
@@ -568,10 +533,10 @@ public final class ShowcaseController {
         }
     }
 
-    /// Clears live and on-disk `<head>` lifecycle templates for the showcase origin,
+    /// Clears live and on-disk `<head>` lifecycle templates,
     /// falling back immediately to Tier 3 App-Bundled templates.
     public func clearLifecycleHeadCache() {
-        engine.lifecycleTemplates.clearCachedTemplates(forOrigin: lifecycleOriginKey)
+        engine.clearSavedScreens()
     }
 
     /// Returns the live VML source displayed by the VML Source Inspector for `route`.

@@ -29,7 +29,7 @@ private final class AtomicCounter: Sendable {
 
 /// Async mock host with controllable suspension gates for testing startup coalescing
 /// and mid-flight `openTab` cancellation / shutdown cleanup.
-private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
+private final class SlowAsyncMockHost: HostInFront, Sendable {
     private struct GateState: Sendable {
         var startCalls: Int = 0
         var startGate: CheckedContinuation<Void, Never>?
@@ -46,13 +46,8 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
         var onRegisterCapability: (@MainActor @Sendable () -> Void)?
     }
 
-    private let inner = ProgrammaticMockHost()
+    let inner = ProgrammaticMockHost()
     private let gate = Mutex<GateState>(GateState())
-
-    var delegate: (any FyreHostDelegate)? {
-        get { inner.delegate }
-        set { inner.delegate = newValue }
-    }
 
     var startCallCount: Int { gate.withLock { $0.startCalls } }
     var openTabs: [FyreTabID] { inner.openTabs }
@@ -162,10 +157,6 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
         try await inner.start()
     }
 
-    func shutdown() async {
-        await inner.shutdown()
-    }
-
     func createTab(
         initialURL: URL?,
         profile: FyreClientProfile?,
@@ -201,30 +192,10 @@ private final class SlowAsyncMockHost: FyreEngineHost, Sendable {
         await inner.closeTab(tabID, promptUnload: promptUnload)
     }
 
-    func navigate(tabID: FyreTabID, url: URL) async { await inner.navigate(tabID: tabID, url: url) }
-    func reload(tabID: FyreTabID) async { await inner.reload(tabID: tabID) }
-    func retry(tabID: FyreTabID, isFromUser: Bool) async { await inner.retry(tabID: tabID, isFromUser: isFromUser) }
-    func goHistory(tabID: FyreTabID, delta: Int, isLeaving: Bool) async {
-        await inner.goHistory(tabID: tabID, delta: delta, isLeaving: isLeaving)
-    }
-    func requestResync(tabID: FyreTabID) async { await inner.requestResync(tabID: tabID) }
-    func dispatchInput(tabID: FyreTabID, event: FyreInputEvent) async { await inner.dispatchInput(tabID: tabID, event: event) }
-    func respondToDialog(requestID: UInt64, response: FyreDialogResponse) async { await inner.respondToDialog(requestID: requestID, response: response) }
-    func respondToCall(id: UInt64, response: FyreCallResponse) async { await inner.respondToCall(id: id, response: response) }
-    func respondToFile(id: UInt64, destination: URL?) async { await inner.respondToFile(id: id, destination: destination) }
-    func retryFile(id: UInt64) async { await inner.retryFile(id: id) }
-    func notifyLayoutUpdated(tabID: FyreTabID) async { await inner.notifyLayoutUpdated(tabID: tabID) }
-    func setVisibility(tabID: FyreTabID, visible: Bool) async { await inner.setVisibility(tabID: tabID, visible: visible) }
-    func setViewport(tabID: FyreTabID, metrics: FyreViewportMetrics) async { await inner.setViewport(tabID: tabID, metrics: metrics) }
-    func setClientProfile(_ profile: FyreClientProfile, tabID: FyreTabID) async { await inner.setClientProfile(profile, tabID: tabID) }
-    func setCSSEnv(tabID: FyreTabID, env: FyreCSSEnv) async { await inner.setCSSEnv(tabID: tabID, env: env) }
-    func notifyMemoryPressure(_ level: FyreMemoryPressureLevel) async { await inner.notifyMemoryPressure(level) }
-    func flushStorage() async { await inner.flushStorage() }
     func registerCapability(_ provider: any FyreCapabilityProvider) async {
         await gate.withLock { $0.onRegisterCapability.take() }?()
         await inner.registerCapability(provider)
     }
-    func unregisterCapability(id: String) async { await inner.unregisterCapability(id: id) }
 }
 
 @MainActor

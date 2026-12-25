@@ -1002,7 +1002,7 @@ struct Phase2FontRegistryTests {
 
         #if !os(tvOS)
         // 3. Showcase Typography remote font buttons work end-to-end with zero diagnostics.
-        let controller = ShowcaseController(usesDiskCache: false)
+        let controller = ShowcaseController()
         controller.selectedRoute = .typography
         await controller.ensureStartedAndOpenActive()
         let typoSession = try #require(controller.sessionsByRoute[.typography])
