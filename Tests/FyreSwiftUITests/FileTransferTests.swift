@@ -82,6 +82,23 @@ struct FileTransferTests {
         }
     }
 
+    /// As from Photos or Mail. The other ways that a file can take its time are in `DropLoadingTests`.
+    @Test("A page gets files that another app still has to write, and hears if one of them does not come", arguments: drops, [true, false])
+    func promisedFiles(style: String, allCome: Bool) async throws {
+        let promises = FilePromises(["film.mp4", "photo.jpeg"])
+        defer { promises.close() }
+        let page = try await FilePage(#"<Text style="\#(Self.area).\#(style)">Here</Text>"#)
+        #expect(await page.drop(promises.items))
+        #expect(await waitUntil { promises.areAwaited })
+        try promises.answer("photo.jpeg", with: Data("Photo".utf8))
+        try promises.answer("film.mp4", with: allCome ? Data("Film".utf8) : nil)
+        let event = try #require(await page.event("dropped"))
+        #expect(event.files.map(\.name) == (allCome ? ["film.mp4", "photo.jpeg"] : ["photo.jpeg"]))
+        #expect(event.fields["success"] as? Bool == allCome)
+        #expect(await page.text(of: try #require(event.files.last)) == "Photo")
+        await page.close()
+    }
+
     @Test("A page hears nothing of a folder", arguments: drops)
     func dropsFolder(style: String) async throws {
         let page = try await FilePage(#"<Text style="\#(Self.area).\#(style)">Here</Text>"#)
@@ -176,6 +193,38 @@ struct FileTransferTests {
         #expect(event.text == ["a text"])
         #expect(event.isFromUser)
         #expect(await page.text(of: try #require(event.files.first)) == "Hello")
+        await page.close()
+    }
+
+    @Test("If something that people paste does not come, the page gets the rest, and hears that something is missing", arguments: pastes)
+    func missingPaste(style: String) async throws {
+        let page = try await FilePage(#"<Text style="\#(Self.area).focusable().\#(style)">Here</Text>"#)
+        let clipboard = Clipboard([LostItem.make(.png), "a text" as NSString])
+        defer { clipboard.close() }
+        #expect(await page.edit(#selector(NSText.paste(_:))))
+        let event = try #require(await page.event("pasted"))
+        #expect(event.files.isEmpty && event.text == ["a text"])
+        #expect(event.fields["success"] as? Bool == false)
+        await page.close()
+    }
+
+    @Test("If something has the address of a file and of a website, the page gets the file", arguments: drops + pastes)
+    func fileWithWebsite(style: String) async throws {
+        let page = try await FilePage(#"<Text style="\#(Self.area).focusable().\#(style)">Here</Text>"#)
+        let file = try page.file("a.webloc", "Link")
+        func item() -> NSPasteboardItem {
+            NSPasteboardItem([.fileURL: file.dataRepresentation, .url: Data("https://fyre.dev/".utf8)])
+        }
+        let clipboard = Clipboard([item()])
+        defer { clipboard.close() }
+        if Self.drops.contains(style) {
+            #expect(await page.drop([item()]))
+        } else {
+            #expect(await page.edit(#selector(NSText.paste(_:))))
+        }
+        #expect(await waitUntil { !page.events.isEmpty })
+        let event = try #require(page.events.first)
+        #expect(event.files.map(\.name) == ["a.webloc"] && event.text.isEmpty)
         await page.close()
     }
 

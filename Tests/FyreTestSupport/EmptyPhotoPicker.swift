@@ -68,7 +68,7 @@ extension HostedWindow {
     }
 }
 
-/// A photo that comes when the test says so, as if it had to come from iCloud first.
+/// A photo or another file that comes when the test says so, as if it had to come from iCloud first.
 public final class SlowPhoto: Sendable {
     private final class Loading: Sendable {
         let finish = Mutex<(@Sendable (URL?, Bool, (any Error)?) -> Void)?>(nil)
@@ -79,11 +79,21 @@ public final class SlowPhoto: Sendable {
     private let file: URL
     private let loading = Loading()
 
-    public init(_ file: URL) {
+    /// With `answersOnce`, nobody gets the file who asks a second time. That is so after a drop: on an iPhone, it is over then,
+    /// and on a Mac, SwiftUI hands over a promised file only once.
+    public init(_ file: URL, type: UTType = .png, answersOnce: Bool = false) {
         self.file = file
         provider.suggestedName = file.lastPathComponent
-        provider.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier, visibility: .all) { [loading] finish in
-            loading.finish.withLock { $0 = finish }
+        provider.registerFileRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { [loading] finish in
+            let isTooLate = loading.finish.withLock { waiting in
+                if answersOnce, waiting != nil { return true }
+                waiting = finish
+                return false
+            }
+            if isTooLate {
+                finish(nil, false, CocoaError(.fileReadUnknown))
+                return nil
+            }
             let progress = Progress(totalUnitCount: 1)
             progress.cancellationHandler = { loading.isCancelled.withLock { $0 = true } }
             return progress

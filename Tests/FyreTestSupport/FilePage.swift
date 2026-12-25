@@ -49,7 +49,7 @@ public final class FilePage {
     private static let folderPrefix = "secret-project-"
     public let host = LocalVMLMockHost()
     private let heard = Heard()
-    #if os(macOS)
+    #if !os(tvOS)
     /// SwiftUI reads some of what has been dropped only later.
     private var drags: [Drag] = []
     #endif
@@ -141,6 +141,25 @@ public final class FilePage {
         }
         guard !destination.draggingEntered(drag).isEmpty || !destination.draggingUpdated(drag).isEmpty else { return false }
         return destination.prepareForDragOperation(drag) && destination.performDragOperation(drag)
+    }
+    #elseif !os(tvOS)
+    /// Drops `items` on the element, and says whether it takes them.
+    @discardableResult
+    public func drop(_ items: [NSItemProvider]) async -> Bool {
+        _ = await waitUntil { window.dropDestination != nil }
+        guard let destination = window.dropDestination, let delegate = destination.delegate else { return false }
+        window.layout()
+        let drag = Drag(of: items, in: window.window)
+        drags.append(drag)
+        delegate.dropInteraction?(destination, sessionDidEnter: drag)
+        defer { delegate.dropInteraction?(destination, sessionDidEnd: drag) }
+        // SwiftUI can have the interaction before it shows the element.
+        let isTaken = await waitUntil { delegate.dropInteraction?(destination, sessionDidUpdate: drag).operation == .copy }
+        if isTaken {
+            delegate.dropInteraction?(destination, performDrop: drag)
+            delegate.dropInteraction?(destination, concludeDrop: drag)
+        }
+        return isTaken
     }
     #endif
 

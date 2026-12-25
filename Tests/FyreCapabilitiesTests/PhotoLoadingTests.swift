@@ -1,6 +1,7 @@
 #if os(macOS) || os(iOS) || os(visionOS)
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 import FyreBridge
 @testable import FyreSwiftUI
 #if SWIFT_PACKAGE
@@ -198,6 +199,102 @@ struct PhotoLoadingTests {
         try await page.chooseAndWait(page.photo("a.png"))
         #expect(await page.send().map(\.content) == [Data("Photo a.png".utf8)])
         await page.close()
+    }
+}
+
+/// The same for what the user drops or pastes. Another app often has to write or download a file first.
+@MainActor
+@Suite("Dropped files that still load", .oneAtATime)
+struct DropLoadingTests {
+    @Test("A page gets a dropped file however late it comes, and nobody asks for it twice", arguments: [
+        "film.mp4", "picture.png", "letter.pdf", "archive.zip",
+    ])
+    func lateFile(name: String) async throws {
+        let page = try await DropPage()
+        let file = try page.file(name)
+        page.drop([file], on: "first")
+        #expect(await waitUntil { file.isLoading })
+        file.arrive()
+        let event = try #require(await page.files.event("first"))
+        #expect(event.files.map(\.name) == [name])
+        #expect(event.fields["success"] as? Bool == true)
+        #expect(await page.files.text(of: try #require(event.files.first)) == "File \(name)")
+        await page.files.close()
+    }
+
+    @Test("If some of the dropped files do not come, the page gets the others, and hears that something is missing", arguments: [
+        [true, false, true], [false, true], [false], [false, false],
+    ])
+    func missingFiles(arrives: [Bool]) async throws {
+        let page = try await DropPage()
+        let files = try arrives.indices.map { try page.file("\($0).png") }
+        page.drop(files, on: "first")
+        #expect(await waitUntil { files.allSatisfy(\.isLoading) })
+        for (file, arrives) in zip(files, arrives).reversed() { if arrives { file.arrive() } else { file.fail() } }
+        let event = try #require(await page.files.event("first"))
+        #expect(event.files.map(\.name) == arrives.indices.filter { arrives[$0] }.map { "\($0).png" })
+        #expect(event.fields["success"] as? Bool == false)
+        await page.files.close()
+    }
+
+    #if !os(macOS)
+    /// The other tests here hand the files to the client themselves. For a Mac, `FileTransferTests` drops them on a page.
+    @Test("A page gets what people drop on it, and hears that something is missing", arguments: [
+        "dropDestination(action: dropped)", "onDrop(of: [.item], perform: dropped)",
+    ])
+    func drop(style: String) async throws {
+        let page = try await FilePage(#"<Text style="frame(width: 300, height: 200).contentShape(.rect).\#(style)">Here</Text>"#)
+        let film = SlowPhoto(try page.file("film.mp4", "Film"), type: .mpeg4Movie, answersOnce: true)
+        let lost = SlowPhoto(try page.file("lost.png", ""), answersOnce: true)
+        let text = NSItemProvider(object: "a text" as NSString)
+        let link = NSItemProvider(object: try #require(NSURL(string: "https://fyre.dev/logo.png")))
+        #expect(await page.drop([film.provider, lost.provider, text, link]))
+        #expect(await waitUntil { film.isLoading && lost.isLoading })
+        lost.fail()
+        film.arrive()
+        let event = try #require(await page.event("dropped"))
+        #expect(event.files.map(\.name) == ["film.mp4"] && event.text == ["a text", "https://fyre.dev/logo.png"])
+        #expect(event.fields["success"] as? Bool == false)
+        #expect(event.fields["location"] is [String: Any] && event.isFromUser)
+        #expect(await page.text(of: try #require(event.files.first)) == "Film")
+        await page.close()
+    }
+    #endif
+
+    @Test("A folder is nothing for a page. So it does not count as missing")
+    func folder() async throws {
+        let page = try await DropPage()
+        let file = try page.file("a.png")
+        let folder = SlowPhoto(page.files.folder, type: .folder)
+        page.drop([folder, file], on: "first")
+        #expect(await waitUntil { file.isLoading })
+        file.arrive()
+        let event = try #require(await page.files.event("first"))
+        #expect(event.files.map(\.name) == ["a.png"])
+        #expect(event.fields["success"] as? Bool == true)
+        #expect(!folder.isLoading)
+        await page.files.close()
+    }
+}
+
+/// A page with two elements that take what the user drops.
+@MainActor
+private struct DropPage {
+    let files: FilePage
+
+    init() async throws {
+        files = try await FilePage(#"<VStack><Text id="first">One</Text><Text id="second">Two</Text></VStack>"#)
+    }
+
+    func file(_ name: String) throws -> SlowPhoto {
+        let file = try files.file(name, "File \(name)")
+        return SlowPhoto(file, type: UTType(filenameExtension: file.pathExtension) ?? .data, answersOnce: true)
+    }
+
+    /// Hands these files to an element, as the system does after a drop. The event has the name of the element.
+    func drop(_ items: [SlowPhoto], on id: String) {
+        guard let node = files.node(id) else { return }
+        FyreTransferElement(node: node, session: files.session).receive(items.map { [$0.provider] }, as: id)
     }
 }
 
