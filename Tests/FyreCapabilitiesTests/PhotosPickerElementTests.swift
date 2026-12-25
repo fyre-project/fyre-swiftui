@@ -130,6 +130,44 @@ struct PhotosPickerElementTests {
         #expect(await waitUntil { page.files.session.debugDiagnostics.filter { $0.code == "FYRE-ATTR-001" }.count == 4 })
         await page.close()
     }
+
+    @Test("In a form, it is a file field: `required` holds the form back, and then the server gets the photo")
+    func inForm() async throws {
+        let page = try await PickerPage(PickerPage.form(#"required="true""#))
+        page.files.press("send")
+        try await page.open()
+        try await page.choose(["a.png"])
+        #expect(await page.send() == [
+            FormPart(name: "photo", fileName: "a.png", type: "image/png", content: Data("Photo a.png".utf8)),
+        ])
+        await page.close()
+    }
+
+    @Test("`reset` takes the photo away")
+    func resets() async throws {
+        let page = try await PickerPage(PickerPage.form())
+        try await page.open()
+        try await page.choose(["a.png"])
+        page.files.press("reset")
+        #expect(await page.send() == [FormPart(name: "photo", fileName: "", type: "application/octet-stream", content: Data())])
+        await page.close()
+    }
+
+    @Test("A disabled fieldset turns it off, and the form leaves it out")
+    func disabledFieldset() async throws {
+        let page = try await PickerPage("""
+        <WebForm action="/send" method="post" enctype="multipart/form-data">
+            <VStack disabled="true"><PhotosPicker name="photo">Choose</PhotosPicker></VStack>
+            <TextField name="note" value="Hello" /><Button id="send" type="submit">Send</Button>
+        </WebForm>
+        """)
+        let button = try #require(await page.button())
+        #expect(!button.isEnabled)
+        _ = button.press()
+        #expect(await waitUntilStill { page.picker == nil } == true)
+        #expect(await page.send().map(\.name) == ["note"])
+        await page.close()
+    }
 }
 
 /// A page with a `<PhotosPicker>`, whose button the test presses.
@@ -182,6 +220,23 @@ private final class PickerPage {
         #expect(await waitUntil { photos.allSatisfy(\.isLoading) })
         for photo in photos { photo.arrive() }
         #expect(await waitUntil { self.picker == nil && self.events.count > count })
+    }
+
+    /// A form with a `<PhotosPicker>` for the photo.
+    static func form(_ attributes: String = "") -> String {
+        """
+        <WebForm action="/send" method="post" enctype="multipart/form-data">
+            <PhotosPicker name="photo" \(attributes)>Choose</PhotosPicker>
+            <Button id="send" type="submit">Send</Button><Button id="reset" type="reset">Start Again</Button>
+        </WebForm>
+        """
+    }
+
+    /// Presses "Send", and returns what the server gets.
+    func send() async -> [FormPart] {
+        files.press("send")
+        #expect(await waitUntil { self.files.requests.count == 1 }, "\(files.session.lastNavigationError ?? "")")
+        return files.requests.last?.formParts ?? []
     }
 
     func close() async {
