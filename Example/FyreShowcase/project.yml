@@ -138,6 +138,8 @@ targets:
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/ImageSizeTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
+      - path: ../../Tests/FyreSwiftUITests/ImageFileTests.swift
+        destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/CoverageTests.swift
         destinationFilters: [iOS, tvOS, visionOS]
       - path: ../../Tests/FyreSwiftUITests/SwiftUICoverage.txt

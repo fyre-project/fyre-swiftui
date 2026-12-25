@@ -258,6 +258,7 @@ protocol RuntimeTextModifier {
 protocol RuntimeImageModifier {
     static var baseName: String { get }
     init(syntax: ModifierCall) throws
+    var pixels: ImagePixels { get } // `.all` if the image needs each pixel of its file
     func imageBody(content: SwiftUI.Image) -> SwiftUI.Image
 }
 
@@ -365,6 +366,8 @@ Anyone who gets a system log can read what is `.public` in it. Mark everything t
 A page must not find out what pages of another origin have loaded. Say for which page you load an image, a model or a font. The page of a view is `FyreControlHelpers.pageURL(of:in:)`, and the fonts that it can use are `FyreControlHelpers.fonts(of:in:engine:)`.
 
 Only the fetcher knows how long a file is good for. So each page asks for its images, fonts and models again, and shows what the client still has until the answer comes. `FyrePageFiles.start` says when the page has begun, and `FyreFileVersion` which file is still there, so that the server does not send the same one again.
+
+An image only gets the pixels that its view needs on the screen. `FyreImageFile` decodes it and keeps the file, so that the client can decode it again when the view gets larger, and the server does not hear of that.
 
 Read an address only with `FyreAddress`, which asks the engine. Then every part of the client agrees on where it leads.
 

@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Synchronization
 import FyreBridge
 
 /// Displays an image asynchronously loaded from a URL with context-specific `Image` modifiers.
@@ -167,9 +168,9 @@ struct AsyncImage: View {
         let parsedStyle = parseStyleOnce()
 
         if isImagePlaceholder {
-            if case let .success(image) = phase {
-                let (modifiedImage, viewModifiers) = parsedStyle?.applyToImage(image) ?? (image, .empty)
-                modifiedImage.modifier(viewModifiers.on(node))
+            if case let .success(image, scale) = phase {
+                let split = splitImageAndViewModifiers(from: parsedStyle)
+                show(image, scale: scale, with: split.imageModifiers).modifier(split.viewModifiers.on(node))
             }
         } else if isErrorPlaceholder {
             if case let .failure(error) = phase {
@@ -193,6 +194,32 @@ struct AsyncImage: View {
             )
             .modifier(split.viewModifiers.on(node))
         }
+    }
+
+    @ViewBuilder
+    private func show(_ image: FyreDecodedImage, scale: CGFloat, with modifiers: [AnyRuntimeImageModifier]) -> some View {
+        let modified = modifiers.reduce(image.swiftUIImage(scale: scale)) { current, modifier in modifier.imageBody(content: current) }
+        if image.file.isSmall {
+            modified
+        } else {
+            MeasuredImage(
+                image: image, scale: scale, needsAllPixels: modifiers.needAllPixels, loader: activeImageLoader, content: modified
+            )
+        }
+    }
+
+    /// Whether a view in `templates` shows the image with all of its pixels.
+    private func needAllPixels(_ templates: [FyreNode]) -> Bool {
+        var nodes = templates
+        while let node = nodes.popLast() {
+            guard node.tagName == "AsyncImage", node.presenceBool(for: "image") else {
+                nodes += node.renderableChildren
+                continue
+            }
+            let parsed = activeModifierParser?.parse(for: node) ?? ModifierParser.parseStatic(for: node)
+            if parsed.modifiers.compactMap(\.imageModifier).needAllPixels { return true }
+        }
+        return false
     }
 
     /// What the user reads where an image does not load. The system has its own words for its own errors.
@@ -262,27 +289,28 @@ struct AsyncImage: View {
                 page: page,
                 pageStart: pageStart,
                 scale: scale,
-                loader: activeImageLoader
-            ) { phase in
+                loader: activeImageLoader,
+                needsAllPixels: templates.success.isEmpty ? imageModifiers.needAllPixels : needAllPixels(templates.success)
+            ) { phase, room in
                 SwiftUI.Group {
                     switch phase {
                     case .empty:
                         if !templates.empty.isEmpty {
                             ForEach(FyreNode.disambiguatedChildren(templates.empty)) { item in
-                                NodeView(node: item.node)
+                                NodeView(node: item.node).onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                                    room.note(ProposedViewSize(size))
+                                }
                             }
                         } else {
-                            SwiftUI.ProgressView().progressViewStyle(.circular)
+                            RoomLayout(room: room) { SwiftUI.ProgressView().progressViewStyle(.circular) }
                         }
-                    case let .success(image):
+                    case let .success(image, scale):
                         if !templates.success.isEmpty {
                             ForEach(FyreNode.disambiguatedChildren(templates.success)) { item in
                                 NodeView(node: item.node)
                             }
                         } else {
-                            imageModifiers.reduce(image) { current, mod in
-                                mod.imageBody(content: current)
-                            }
+                            show(image, scale: scale, with: imageModifiers)
                         }
                     case let .failure(error):
                         let _ = reportUnusableURL(targetURL, error: error)
@@ -293,8 +321,6 @@ struct AsyncImage: View {
                         } else {
                             failureText(error)
                         }
-                    @unknown default:
-                        EmptyView()
                     }
                 }
                 .environment(\.asyncImagePhase, phase)
@@ -303,8 +329,152 @@ struct AsyncImage: View {
     }
 }
 
+/// What an `<AsyncImage>` shows. In the environment, it also keeps the image, because the loader only knows one that somebody has.
+private enum ImagePhase {
+    case empty
+    case success(FyreDecodedImage, scale: CGFloat)
+    case failure(any Error)
+}
+
+private extension EnvironmentValues {
+    @Entry var asyncImagePhase = ImagePhase.empty
+    @Entry var shownImage: ShownImage?
+}
+
+/// A size in which the client can decode an image.
+private struct ImageSize: Equatable {
+    let file: FyreImageFile
+    let halvings: Int
+
+    static func == (one: Self, other: Self) -> Bool { one.file === other.file && one.halvings == other.halvings }
+}
+
+/// The image that an `<AsyncImage>` has decoded, in the size that its views need.
+@MainActor
+@Observable
+private final class ShownImage {
+    @ObservationIgnored private let _$observationRegistrar = FyreObservationRegistrar()
+
+    private(set) var image: FyreDecodedImage?
+    @ObservationIgnored let room = Room()
+    @ObservationIgnored private var neededSize: ImageSize?
+    @ObservationIgnored private var decoding: Task<Void, Never>?
+
+    func show(_ image: FyreDecodedImage, from loader: FyreImageLoader) {
+        self.image = image
+        decodeAgain(image, from: loader)
+    }
+
+    func showNothing() {
+        image = nil
+        decoding?.cancel()
+    }
+
+    /// A view shows `image`, and needs it in this size.
+    func need(_ size: ImageSize, of image: FyreDecodedImage, from loader: FyreImageLoader) {
+        // If the view gets smaller, it can get larger again.
+        if let neededSize, neededSize.file === size.file, neededSize.halvings <= size.halvings { return }
+        neededSize = size
+        decodeAgain(image, from: loader)
+    }
+
+    /// Decodes `image` in the size that the views need, unless it has that size. It stays until then.
+    private func decodeAgain(_ image: FyreDecodedImage, from loader: FyreImageLoader) {
+        decoding?.cancel()
+        guard let neededSize, neededSize.file === image.file, neededSize.halvings != image.halvings else { return }
+        decoding = Task { [weak self] in
+            // The view may still be growing. So an image with too many pixels has time.
+            if neededSize.halvings > image.halvings { try? await Task.sleep(for: .milliseconds(500)) }
+            guard !Task.isCancelled, let resized = try? await loader.resize(image, halved: neededSize.halvings) else { return }
+            if !Task.isCancelled { self?.image = resized }
+        }
+    }
+}
+
+/// How much room there is for an image that is not there yet, in points. An object, so that nothing updates when it changes.
+private final class Room: Sendable {
+    private let largest = Mutex(CGSize.zero)
+
+    var size: CGSize { largest.withLock { $0 } }
+
+    /// The views around ask a view several times, also how small or large it can be. So the largest offer with an end counts.
+    func note(_ offer: ProposedViewSize) {
+        let offer = offer.replacingUnspecifiedDimensions(by: .zero)
+        guard offer.width.isFinite, offer.height.isFinite else { return }
+        largest.withLock { $0 = CGSize(width: max($0.width, offer.width), height: max($0.height, offer.height)) }
+    }
+}
+
+/// Notes how much room the views around the placeholder of an image offer it. It has a size of its own, but most images have not.
+private struct RoomLayout: Layout {
+    let room: Room
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        room.note(proposal)
+        return subviews.first?.sizeThatFits(proposal) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: proposal)
+    }
+}
+
+private extension CGSize {
+    /// How many pixels of the screen something takes up that has this size in points.
+    func pixels(displayScale: CGFloat) -> CGSize {
+        #if os(visionOS)
+        // People can come close to a window there.
+        let scale = 2 * displayScale
+        #else
+        let scale = displayScale
+        #endif
+        return CGSize(width: width * scale, height: height * scale)
+    }
+}
+
+/// An image that says in which size its view needs it.
+private struct MeasuredImage: View {
+    let image: FyreDecodedImage
+    let scale: CGFloat
+    let needsAllPixels: Bool
+    let loader: FyreImageLoader
+    let content: SwiftUI.Image
+
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.shownImage) private var shownImage
+
+    var body: some View {
+        SwiftUI.Group {
+            if needsAllPixels { content } else { ImageLayout(size: image.size(scale: scale)) { content } }
+        }
+        // The frame on the screen is also larger when something around the view makes it larger, such as `scaleEffect`.
+        .onGeometryChange(for: ImageSize.self) { [file = image.file, needsAllPixels, displayScale] geometry in
+            let pixels = geometry.frame(in: .global).size.pixels(displayScale: displayScale)
+            return ImageSize(file: file, halvings: file.halvings(for: needsAllPixels ? nil : pixels))
+        } action: { size in
+            shownImage?.need(size, of: image, from: loader)
+        }
+    }
+}
+
+/// Lays out a stretched image by the size of its file. With fewer pixels, its own size is not exactly the same.
+private struct ImageLayout: Layout {
+    let size: CGSize
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: size)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 /// Bridges ``FyreImageLoader`` (off-main-actor `ImageIO` decoding, request coalescing,
 /// and memory-pressure-evictable LRU caching) into SwiftUI's `AsyncImagePhase` view contract.
+///
+/// The image only has as many pixels as the view needs on the screen. If it gets larger there, the image stays until the one with more
+/// pixels is decoded.
 @MainActor
 private struct FyreManagedAsyncImage<Content: View>: View {
     private struct Request: Equatable {
@@ -318,9 +488,13 @@ private struct FyreManagedAsyncImage<Content: View>: View {
     let pageStart: ContinuousClock.Instant?
     let scale: CGFloat
     let loader: FyreImageLoader
-    @ViewBuilder let content: (AsyncImagePhase) -> Content
+    let needsAllPixels: Bool
+    @ViewBuilder let content: (ImagePhase, Room) -> Content
 
-    @State private var answer: (request: Request, result: Result<FyreDecodedImage, any Error>)?
+    @Environment(\.displayScale) private var displayScale
+    /// What the server has said, and why there is no image if there is none.
+    @State private var answer: (request: Request, error: (any Error)?)?
+    @State private var shown = ShownImage()
 
     private var request: Request? {
         url.map { Request(download: FyreDownload($0, for: page), pageStart: $0.isDataURL ? nil : pageStart) }
@@ -329,34 +503,37 @@ private struct FyreManagedAsyncImage<Content: View>: View {
     /// The image from this address. The loader knows whether it can also be one that is older than the page.
     private var image: FyreDecodedImage? {
         guard let url, let request else { return nil }
-        if let answer, answer.request == request, case .success(let image) = answer.result { return image }
-        return loader.cachedImage(from: url, for: page, since: pageStart)
+        if let answer, answer.request == request { return shown.image }
+        let cached = loader.cachedImage(from: url, for: page, since: pageStart)
+        return cached?.file === shown.image?.file ? shown.image : cached
     }
 
-    private var phase: AsyncImagePhase {
-        if let answer, answer.request == request, case .failure(let error) = answer.result { return .failure(error) }
-        return image.map { .success($0.swiftUIImage(scale: scale)) } ?? .empty
+    private var phase: ImagePhase {
+        if let answer, answer.request == request, let error = answer.error { return .failure(error) }
+        return image.map { .success($0, scale: scale) } ?? .empty
     }
 
     var body: some View {
-        content(phase).task(every: request) { await load() }
+        content(phase, shown.room)
+            .environment(\.shownImage, shown)
+            .task(every: request) { await load() }
     }
 
     private func load() async {
         guard let url, let request else { return }
         // The view has only been away.
-        if let answer, answer.request == request, case .success = answer.result { return }
+        if let answer, answer.request == request, answer.error == nil { return }
         do {
-            let image = try await loader.loadImage(from: url, for: page, since: pageStart)
+            let pixels = needsAllPixels ? nil : shown.room.size.pixels(displayScale: displayScale)
+            let image = try await loader.loadImage(from: url, for: page, since: pageStart, pixels: pixels)
             guard !Task.isCancelled else { return }
-            answer = (request, .success(image))
+            // If the server still has the same image, that already has the right size.
+            if shown.image?.file !== image.file { shown.show(image, from: loader) }
+            answer = (request, nil)
         } catch {
             guard !Task.isCancelled, error.isAnswer || image == nil else { return }
-            answer = (request, .failure(error))
+            shown.showNothing()
+            answer = (request, error)
         }
     }
-}
-
-private extension EnvironmentValues {
-    @Entry var asyncImagePhase: AsyncImagePhase = .empty
 }

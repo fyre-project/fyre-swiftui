@@ -131,22 +131,22 @@ struct Phase2ImageLoaderTests {
     @Test("ImageIO decoding decodes valid PNGs, downsamples oversized dimensions, and rejects corrupt bytes")
     func imageIODecodeAndDownsample() throws {
         let smallPNG = try MediaTestFixtures.makePNGData(width: 12, height: 8)
-        let small = try FyreImageLoader.decodeImage(from: smallPNG, maxPixelDimension: 128)
+        let small = try FyreImageFile.decode(smallPNG, maxSide: 128)
         #expect(small.pixelWidth == 12)
         #expect(small.pixelHeight == 8)
         #expect(small.byteCost >= 12 * 8 * 4)
 
         let largePNG = try MediaTestFixtures.makePNGData(width: 128, height: 64)
-        let downsampled = try FyreImageLoader.decodeImage(from: largePNG, maxPixelDimension: 32)
+        let downsampled = try FyreImageFile.decode(largePNG, maxSide: 32)
         #expect(max(downsampled.pixelWidth, downsampled.pixelHeight) == 32)
         #expect(downsampled.pixelWidth == 32)
         #expect(downsampled.pixelHeight == 16)
 
         #expect(throws: FyreImageLoadError.emptyResponse) {
-            _ = try FyreImageLoader.decodeImage(from: Data())
+            _ = try FyreImageFile.decode(Data())
         }
         #expect(throws: FyreImageLoadError.decodeFailed) {
-            _ = try FyreImageLoader.decodeImage(from: Data("not-a-valid-image".utf8))
+            _ = try FyreImageFile.decode(Data("not-a-valid-image".utf8))
         }
     }
 
@@ -280,7 +280,7 @@ struct Phase2ImageLoaderTests {
 
         // Byte-budget enforcement: 2 images of 16x16 (~1024 bytes each) with 1500 byte budget keeps only newest.
         let bigPNG = try MediaTestFixtures.makePNGData(width: 16, height: 16)
-        let decodedSample = try FyreImageLoader.decodeImage(from: bigPNG)
+        let decodedSample = try FyreImageFile.decode(bigPNG)
         let byteFetcher = StubImageFetcher(responses: [
             urlA: .success(FyreImageFetchResponse(data: bigPNG)),
             urlB: .success(FyreImageFetchResponse(data: bigPNG)),
