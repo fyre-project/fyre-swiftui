@@ -26,12 +26,25 @@ struct FyreFileVersion: Sendable {
     /// `nil` if nobody can ask a server whether it still has this file.
     let source: FyreFileSource?
 
-    /// `task` is the download, if the client has loaded the file itself.
-    init(of file: Data, from task: URLSessionTask? = nil) {
+    init(of file: Data, mayBeKept: Bool = true) {
         digest = SHA256.hash(data: file)
-        let rules = (task?.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control")
-        mayBeKept = rules?.lowercased().contains("no-store") != true
-        source = mayBeKept ? FyreFileSource(of: task?.response, from: task?.currentRequest?.url) : nil
+        self.mayBeKept = mayBeKept
+        source = nil
+    }
+
+    /// `task` is the download, if the client has loaded the file itself.
+    init(of file: Data, from task: URLSessionTask) {
+        digest = SHA256.hash(data: file)
+        mayBeKept = task.fileMayBeKept
+        source = mayBeKept ? FyreFileSource(of: task.response, from: task.currentRequest?.url) : nil
+    }
+}
+
+extension URLSessionTask {
+    /// `false` after `Cache-Control: no-store`.
+    var fileMayBeKept: Bool {
+        let rules = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control")
+        return rules?.lowercased().contains("no-store") != true
     }
 }
 

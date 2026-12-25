@@ -359,7 +359,7 @@ public final class FyreDefaultImageFetcher: FyreImageResourceFetcher, Sendable {
 
     public func fetchImageData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreImageFetchResponse {
         let answer = try await files.fetch(from: url, for: page, maxBytes: maxBytes)
-        return FyreImageFetchResponse(data: answer.data, statusCode: answer.statusCode)
+        return FyreImageFetchResponse(data: answer.data, statusCode: answer.statusCode, mayBeKept: answer.task.fileMayBeKept)
     }
 }
 
@@ -390,7 +390,7 @@ public final class FyreDefaultFontFetcher: FyreFontResourceFetcher, Sendable {
 
     public func fetchFontData(from url: URL, for page: URL?, maxBytes: Int) async throws -> FyreFontFetchResponse {
         let answer = try await files.fetch(from: url, for: page, maxBytes: maxBytes)
-        return FyreFontFetchResponse(data: answer.data, statusCode: answer.statusCode)
+        return FyreFontFetchResponse(data: answer.data, statusCode: answer.statusCode, mayBeKept: answer.task.fileMayBeKept)
     }
 }
 
@@ -404,8 +404,8 @@ extension FyreImageResourceFetcher {
         if let files = (self as? FyreDefaultImageFetcher)?.files {
             return try await files.fetchFile(from: url, for: page, maxBytes: maxBytes, unlessSameAs: version)
         }
-        let data = try await fetchImageData(from: url, for: page, maxBytes: maxBytes).data
-        return (data, FyreFileVersion(of: data))
+        let answer = try await fetchImageData(from: url, for: page, maxBytes: maxBytes)
+        return (answer.data, FyreFileVersion(of: answer.data, mayBeKept: answer.mayBeKept))
     }
 }
 
@@ -417,7 +417,7 @@ extension FyreFontResourceFetcher {
         if let files = (self as? FyreDefaultFontFetcher)?.files {
             return try await files.fetchFile(from: url, for: page, maxBytes: maxBytes, unlessSameAs: version)
         }
-        let data = try await fetchFontData(from: url, for: page, maxBytes: maxBytes).data
-        return (data, FyreFileVersion(of: data))
+        let answer = try await fetchFontData(from: url, for: page, maxBytes: maxBytes)
+        return (answer.data, FyreFileVersion(of: answer.data, mayBeKept: answer.mayBeKept))
     }
 }
