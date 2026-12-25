@@ -492,9 +492,9 @@ struct FyrePageFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onEveryChange(of: isFrozen ? nil : session?.store.focusedNodeID) { _, focusedNodeID in
-                guard !isFrozen else { return }
-                let shouldFocus = !node.isDisabled && focusedNodeID == node.id
+            .onEveryChange(of: isFrozen ? nil : session?.store.focusRequest) { _, request in
+                guard let request else { return }
+                let shouldFocus = !node.isDisabled && request.nodeID == node.id
                 if isFocused.wrappedValue != shouldFocus {
                     isFocused.wrappedValue = shouldFocus
                 }
@@ -511,7 +511,7 @@ struct FyrePageFocus: ViewModifier {
                 // A page that the next one replaces can also be told that it comes back, for a moment.
                 guard isFocused.wrappedValue, let store = session?.store, store.node(for: node.id) === node else { return }
                 node.bringBackSelection(in: session)
-                if store.focusedNodeID == nil { session?.setFocus(node.id) }
+                if store.focusRequest == nil { session?.setFocus(node.id) }
             }
     }
 }

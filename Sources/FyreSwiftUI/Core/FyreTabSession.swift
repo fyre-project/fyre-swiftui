@@ -641,15 +641,9 @@ public final class FyreTabSession: Identifiable {
             }
             pageFiles.fonts?.dropFontsOfMissingElements()
 
-            // Keep `pendingFocusNodeID` synced when server updates focus, or removes the node
-            // that had pending focus.
-            let touchedFocus = commit.ops.contains { op in
-                if case .setFocus = op { true } else { false }
-            }
-            if isNewPage || touchedFocus || (pendingFocusNodeID.map { store.node(for: $0) == nil } ?? false) {
-                if pendingFocusNodeID != store.focusedNodeID {
-                    pendingFocusNodeID = store.focusedNodeID
-                }
+            // The page has moved the focus, or has removed the element that had it.
+            if pendingFocusNodeID != store.focusedNodeID {
+                pendingFocusNodeID = store.focusedNodeID
             }
 
             // Dispatch any programmatic scroll commands after structural mutations complete.
@@ -1487,6 +1481,7 @@ public final class FyreTabSession: Identifiable {
             if let previous = pendingFocusNodeID { finishTextEdit(previous) }
             pendingFocusNodeID = nodeID
         }
+        store.noteFocus(nodeID)
         dispatchInput(.focus(nodeID: nodeID))
     }
 

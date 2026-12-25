@@ -37,8 +37,18 @@ public final class FyreNodeStore {
     /// The sequence number of the last successfully applied commit.
     public private(set) var lastSequence: UInt64 = 0
 
-    /// The currently focused node identifier, if any.
+    /// The element that has the focus, if any.
     public private(set) var focusedNodeID: FyreNodeID?
+
+    /// A wish of the page for the focus. It can have the same one twice.
+    struct FocusRequest: Equatable {
+        let id = UUID()
+        let nodeID: FyreNodeID?
+    }
+
+    /// The last wish of the page, until the user moves the focus. The views follow only this, and not ``focusedNodeID``,
+    /// because the user moves the focus in them.
+    private(set) var focusRequest: FocusRequest?
 
     /// Observable total number of live nodes indexed in this store.
     public private(set) var nodeCount: Int = 0
@@ -190,9 +200,7 @@ public final class FyreNodeStore {
         if root != nil {
             root = nil
         }
-        if focusedNodeID != nil {
-            focusedNodeID = nil
-        }
+        noteFocus(nil)
         if lastSequence != 0 {
             lastSequence = 0
         }
@@ -269,13 +277,15 @@ public final class FyreNodeStore {
             }
             geometry?.removeNodes(removed.map(\.id))
             if isNewPage {
+                noteFocus(nil)
                 // On a page that comes back, the same element has the focus.
-                let focusedNode = nodesByID.values.first { $0.interactionStates.contains(.focus) }
-                setFocus(focusedNode?.id)
-                // If the element is new and the engine knows no selection, nobody does.
-                focusedNode?.isWaitingForFocus = !known.isEmpty || focusedNode?.selectedPositions != nil
+                if let focusedNode = nodesByID.values.first(where: { $0.interactionStates.contains(.focus) }) {
+                    setFocus(focusedNode.id)
+                    // If the element is new and the engine knows no selection, nobody does.
+                    focusedNode.isWaitingForFocus = !known.isEmpty || focusedNode.selectedPositions != nil
+                }
             } else if let focusedNodeID, nodesByID[focusedNodeID] == nil {
-                self.focusedNodeID = nil
+                noteFocus(nil)
             }
             paintOrderDirty = true
             shrinkIfNeeded()
@@ -388,11 +398,21 @@ public final class FyreNodeStore {
         pageDepth.add(node)
     }
 
+    // MARK: - Focus
+
+    /// The page moves the focus.
     private func setFocus(_ nodeID: FyreNodeID?) {
+        noteFocus(nodeID)
+        focusRequest = FocusRequest(nodeID: nodeID)
+        if let node = nodeID.flatMap({ nodesByID[$0] }), !node.hasHadFocus { node.hasHadFocus = true }
+    }
+
+    /// The focus has moved, and not because the page wants it. So what the page has wanted before does not count any more.
+    func noteFocus(_ nodeID: FyreNodeID?) {
+        if focusRequest != nil { focusRequest = nil }
         guard focusedNodeID != nodeID else { return }
-        focusedNodeID.flatMap { nodesByID[$0] }?.isWaitingForFocus = false
+        if nodeID != nil { focusedNodeID.flatMap { nodesByID[$0] }?.isWaitingForFocus = false }
         focusedNodeID = nodeID
-        nodeID.flatMap { nodesByID[$0] }?.hasHadFocus = true
     }
 
     // MARK: - Styles
@@ -642,7 +662,7 @@ public final class FyreNodeStore {
             navigationContainers.removeAll { removedContainers.contains(ObjectIdentifier($0)) }
         }
         if clearFocus {
-            focusedNodeID = nil
+            noteFocus(nil)
         }
         if !removedIDs.isEmpty {
             geometry?.removeNodes(removedIDs)
@@ -703,7 +723,7 @@ public final class FyreNodeStore {
             navigationContainers.removeAll { removedContainers.contains(ObjectIdentifier($0)) }
         }
         if clearFocus {
-            focusedNodeID = nil
+            noteFocus(nil)
         }
         if !removedIDs.isEmpty {
             geometry?.removeNodes(removedIDs)

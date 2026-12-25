@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 @testable import FyreBridge
 @testable import FyreSwiftUI
 @testable import FyreShowcaseKit
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #elseif os(watchOS)
 @testable import FyreShowcaseWatch
@@ -1042,6 +1042,98 @@ struct FyreShowcaseSimulatorTests {
         #expect(pages.map { width(of: "Brand Qeorgia", on: $0.fonts, isBold: true) } == [30, 10])
     }
 }
+
+#if os(iOS) || os(tvOS)
+@MainActor
+@Suite("The focus of the page", .oneAtATime)
+struct PageFocusTests {
+    @Test("The page can bring the user back to a field, each time that the user has left it", arguments: [3, nil])
+    func focusesAgain(next: FyreNodeID?) async throws {
+        let host = ProgrammaticMockHost()
+        let engine = FyreEngine(host: host)
+        let session = try await engine.openTab()
+        func element(_ id: FyreNodeID, _ name: String, _ children: [FyreSubtreeNode] = []) -> FyreSubtreeNode {
+            FyreSubtreeNode(id: id, kind: .element, tagName: name, children: children)
+        }
+        host.emitOps(tabID: session.id, ops: [
+            .resetDocument(root: FyreSubtreeNode(id: 1, kind: .document, children: [
+                element(10, "VStack", [
+                    element(2, "TextField"), element(3, "TextField"),
+                    element(4, "Button", [FyreSubtreeNode(id: 5, kind: .text, textValue: "Save")]),
+                ]),
+            ])),
+            .setFocus(nodeID: 2),
+        ])
+        let window = HostedWindow(FyreView(session: session), size: CGSize(width: 600, height: 600))
+        defer { window.close() }
+        #expect(await waitUntil { window.hasAppeared && window.fields.count == 2 })
+        let fields = window.fields
+        #expect(await waitUntil { window.fieldWithFocus === fields[0] })
+        for _ in 0..<3 {
+            window.userGoes(to: next == nil ? nil : fields[1])
+            #expect(await waitUntil { session.pendingFocusNodeID == next })
+            host.emitOps(tabID: session.id, ops: [.setFocus(nodeID: 2)])
+            #expect(await waitUntil { window.fieldWithFocus === fields[0] })
+        }
+        // The page hears what the user does, and nothing of its own.
+        session.dispatchCustomEvent(1, name: "last")
+        #expect(await waitUntil { host.recordedInputs.last?.event == .customEvent(nodeID: 1, name: "last", detailJSON: nil) })
+        let moves = host.recordedInputs.compactMap { if case .focus(let nodeID) = $0.event { .some(nodeID) } else { nil } }
+        #expect(moves == [next, next, next])
+        await engine.shutdown()
+    }
+}
+
+private extension HostedWindow {
+    /// The text fields from top to bottom.
+    var fields: [UITextField] {
+        views(UITextField.self).sorted { $0.convert($0.bounds, to: nil).midY < $1.convert($1.bounds, to: nil).midY }
+    }
+
+    func views<V: UIView>(_ type: V.Type) -> [V] {
+        var found: [V] = []
+        var views: [UIView] = [window]
+        while let view = views.popLast() {
+            if let match = view as? V { found.append(match) }
+            views += view.subviews
+        }
+        return found
+    }
+
+    var fieldWithFocus: UITextField? {
+        #if os(tvOS)
+        UIFocusSystem.focusSystem(for: window)?.focusedItem as? UITextField
+        #else
+        fields.first(where: \.isFirstResponder)
+        #endif
+    }
+
+    #if os(tvOS)
+    /// The user goes to a field with the remote, or to the button.
+    func userGoes(to field: UITextField?) {
+        (field ?? focusItems.first { !($0 is UITextField) }).map(moveFocus)
+    }
+
+    /// Everything that the remote can go to.
+    private var focusItems: [any UIFocusItem] {
+        var found: [any UIFocusItem] = []
+        var containers = [window.focusItemContainer].compactMap(\.self)
+        while let container = containers.popLast() {
+            for item in container.focusItems(in: container.coordinateSpace.bounds) {
+                if item.canBecomeFocused { found.append(item) }
+                if let inner = item.focusItemContainer, inner !== container { containers.append(inner) }
+            }
+        }
+        return found
+    }
+    #else
+    /// The user taps on a field, or only closes the keyboard.
+    func userGoes(to field: UITextField?) {
+        if let field { field.becomeFirstResponder() } else { fieldWithFocus?.resignFirstResponder() }
+    }
+    #endif
+}
+#endif
 
 #if os(iOS)
 @MainActor
